@@ -36,13 +36,15 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
 
   const calendarWeekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
 
-  const { data: status } = useQuery<{ connected: boolean }>({
+  const { data: status } = useQuery<{ connected: boolean; canView: boolean }>({
     queryKey: ["/api/calendar/status"],
   });
 
   const { data: events = [], isLoading, error } = useQuery<CalendarEvent[]>({
     queryKey: ["/api/calendar/events", calendarWeekStart.toISOString()],
-    enabled: status?.connected === true,
+    enabled: status?.connected === true && status.canView,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const handlePreviousWeek = () => {

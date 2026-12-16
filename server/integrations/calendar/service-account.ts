@@ -1,10 +1,10 @@
-// The older way in, kept as a fallback (plan 5.12; INTG-030..INTG-039): a Google service account
+// Local development fallback only (plan 5.12; INTG-030..INTG-039): a Google service account
 // (GOOGLE_CALENDAR_CREDENTIALS, the key file's JSON; each calendar in GOOGLE_CALENDAR_IDS is shared with the account's
 // client_email). Used only when no admin connection exists, and, as before, only while the Google Calendar switch is
 // on. The key and its tokens are never logged.
 import { createSign } from 'node:crypto';
 import { env } from '../../env';
-import { calendarFetch, GoogleCalendarError, onCalendarFetchReset } from './http';
+import { CALENDAR_SCOPES, calendarFetch, GoogleCalendarError, onCalendarFetchReset } from './http';
 
 export const serviceAccountCalendarIds = (): string[] =>
   (env().GOOGLE_CALENDAR_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -21,7 +21,9 @@ function serviceAccount(): ServiceAccount | null {
 }
 
 /** A usable service-account key and at least one calendar listed. */
-export const serviceAccountConfigured = () => serviceAccount() !== null && serviceAccountCalendarIds().length > 0;
+export const serviceAccountConfigured = () =>
+  process.env.NODE_ENV !== 'production' && !process.env.VERCEL && !process.env.VERCEL_ENV &&
+  serviceAccount() !== null && serviceAccountCalendarIds().length > 0;
 
 let cached: { token: string; expiresAt: number } | null = null;
 onCalendarFetchReset(() => { cached = null; });
@@ -35,7 +37,7 @@ export async function serviceAccountToken(): Promise<string> {
   const tokenUri = sa.token_uri ?? 'https://oauth2.googleapis.com/token';
   const now = Math.floor(Date.now() / 1000);
   const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify({
-    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/calendar', aud: tokenUri, iat: now, exp: now + 3600,
+    iss: sa.client_email, scope: CALENDAR_SCOPES.join(' '), aud: tokenUri, iat: now, exp: now + 3600,
   }))}`;
   const signature = createSign('RSA-SHA256').update(unsigned).sign(sa.private_key);
   const res = await calendarFetch(tokenUri, {

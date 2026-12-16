@@ -65,13 +65,28 @@ describe('Integration Health local diagnostics', () => {
     expect(JSON.stringify({ rows, check })).not.toContain(marker);
   });
 
+  it('reports only the selected read-only connection and requires fresh activity after setup', async () => {
+    const status = async () => (await getConnectionHealth(db)).find(c => c.id === 'google_calendar')!;
+    await db.insert(googleCalendarConnection).values({
+      id: 'default', googleEmail: marker, sealedTokens: seal(grant), scopes: 'openid', calendarIds: [],
+    });
+    expect((await status()).issue).toContain('Reconnect');
+    await db.update(googleCalendarConnection).set({ scopes: 'https://www.googleapis.com/auth/calendar.readonly' });
+    expect((await status()).issue).toContain('Choose');
+    await db.update(googleCalendarConnection).set({ calendarIds: [marker] });
+    expect(await status()).toMatchObject({ status: 'configured', href: '/admin/integrations?section=google_calendar' });
+    await db.update(googleCalendarConnection).set({ lastErrorAt: new Date() });
+    expect((await status()).status).toBe('error');
+    expect(JSON.stringify(await status())).not.toContain(marker);
+  });
+
   it('distinguishes readable grants, corrupt keys and failed syncs without refreshing them', async () => {
     vi.stubEnv('QBO_CLIENT_ID', marker);
     vi.stubEnv('QBO_CLIENT_SECRET', marker);
     resetEnvCache();
     await db.insert(qboConnection).values({ id: 'default', sealedTokens: seal(grant), lastSyncStatus: 'error', lastSyncAt: time, lastSyncDetail: marker });
     await db.insert(googleCalendarConnection).values({
-      id: 'default', googleEmail: marker, sealedTokens: seal(grant), lastSyncAt: time, calendarIds: [marker],
+      id: 'default', googleEmail: marker, scopes: 'https://www.googleapis.com/auth/calendar.readonly', sealedTokens: seal(grant), lastSyncAt: time, calendarIds: [marker],
     });
     await db.insert(mailboxes).values({ coreUserId: randomUUID(), gmailAccessToken: seal(marker), gmailRefreshToken: seal(marker), lastEmailScan: time });
     await db.insert(companycamConnection).values({ id: 'companycam', sealedToken: seal(marker), checkedAt: time, companyName: marker });

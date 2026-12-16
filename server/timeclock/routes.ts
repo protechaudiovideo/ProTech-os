@@ -33,6 +33,7 @@ import {
   normalizePlaceSuggestions,
   parseCoordinates,
 } from "./address-geocoding";
+import { CALENDAR_SETTINGS_PATH } from "../integrations/calendar";
 import { CALENDAR_NOT_CONNECTED, calendarStatus, getEventsBetween } from "./google-calendar";
 import { sendCalendarDigest } from "./jobs";
 import {
@@ -1349,23 +1350,17 @@ export async function registerRoutes(
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
     }
-    res.status(409).json({ message: CONNECT_ELSEWHERE, url: "/admin/integrations" });
+    res.status(409).json({ message: CONNECT_ELSEWHERE, url: CALENDAR_SETTINGS_PATH });
   });
 
-  // The app's per-person tokens (copied from Replit) are not used by ProTech OS; this still deletes the person's own.
+  // Old clients must never disconnect the shared service or delete legacy data.
   app.post("/api/calendar/disconnect", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
     }
 
-    try {
-      await storage.deleteUserCalendarCredentials(user.id);
-      res.json({ success: true, message: CONNECT_ELSEWHERE });
-    } catch (error) {
-      console.error('Calendar disconnect error:', error);
-      res.status(500).json({ message: "Failed to disconnect calendar" });
-    }
+    res.status(409).json({ message: CONNECT_ELSEWHERE, url: CALENDAR_SETTINGS_PATH });
   });
 
   app.get("/api/calendar/status", async (req, res) => {
@@ -1377,7 +1372,12 @@ export async function registerRoutes(
     try {
       const status = await calendarStatus();
       // It is Ben's calendar: the Calendar page shows it to Time Clock admins only.
-      res.json({ ...status, canView: user.role === "admin" });
+      if (user.role !== "admin") {
+        const { connected, available, message, managedIn } = status;
+        return res.json({ connected, available, message, managedIn, canView: false });
+      }
+      const principal = (req as unknown as { principal?: Principal }).principal;
+      res.json({ ...status, canView: true, canConfigure: principal?.isAdmin === true });
     } catch (error) {
       res.json({ connected: false });
     }

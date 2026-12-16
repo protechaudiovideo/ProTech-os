@@ -1,17 +1,16 @@
 // The one admin Google Calendar connection (D-44; docs/features/integrations.md INTG-045..INTG-054): the OAuth state
 // (a calendar connect is never a sign-in), sealed tokens, refresh, the calendar picker, disconnect, the service-account
 // fallback, every module reading through the calendar service (Auto SMS, Time Clock, Projects, the slot check), and no
-// writes to Google without the switch and OUTBOUND_ENABLED. Google is a fake: nothing here reaches it.
+// writes even with OUTBOUND_ENABLED. Google is a fake: nothing here reaches it.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
 import { calendarBookings, googleCalendarConnection, integrationEvents, oauthStates, sessions, smsEvents } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { seal, unseal } from '../../server/lib/seal';
 import { setTokenExchange } from '../../server/auth/google';
 import {
-  CalendarWriteBlocked, calendarSource, createEvent, listEvents, listEventsPage, setCalendarFetch, writeBlockedReason,
+  CalendarWriteBlocked, calendarSource, createEvent, listEvents, listEventsPage, setCalendarFetch, updateEvent, writeBlockedReason,
 } from '../../server/integrations/calendar';
 import { busyBetween } from '../../server/integrations/google-calendar';
 import { setIntegrationSetting } from '../../server/integrations/settings';
@@ -30,7 +29,7 @@ const BEN = 'ben@protech.example';
 const VITAL = 'vital@group.calendar.google.com';
 const FAMILY = 'family@group.calendar.google.com';
 const BASE = '/api/admin/integrations/google-calendar';
-const ENV_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DATA_ENCRYPTION_KEY', 'GOOGLE_CALENDAR_CREDENTIALS', 'GOOGLE_CALENDAR_IDS', 'OUTBOUND_ENABLED', 'APP_URL'];
+const ENV_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DATA_ENCRYPTION_KEY', 'GOOGLE_CALENDAR_CREDENTIALS', 'GOOGLE_CALENDAR_IDS', 'OUTBOUND_ENABLED', 'APP_URL', 'VERCEL', 'VERCEL_ENV'];
 
 function setEnv(vars: Record<string, string | undefined>) {
   for (const [k, v] of Object.entries(vars)) {
@@ -55,10 +54,12 @@ let g: {
   events: Record<string, Array<ReturnType<typeof ev>>>;
   refreshFails: boolean;
   api401Once: boolean;
-  revoke: 'ok' | 'throw';
+  failedId?: string;
+  repeatPage?: boolean;
+  paginate?: boolean;
   accessN: number;
 };
-const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events';
+const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly';
 
 function fakeGoogle() {
   g = {
@@ -68,7 +69,7 @@ function fakeGoogle() {
       { id: VITAL, summary: 'Vital Jobs', accessRole: 'writer' },
       { id: FAMILY, summary: 'Family', accessRole: 'reader' },
     ],
-    events: {}, refreshFails: false, api401Once: false, revoke: 'ok', accessN: 1,
+    events: {}, refreshFails: false, api401Once: false, accessN: 1,
   };
   setCalendarFetch(async (url, init) => {
     const method = init?.method ?? 'GET';
@@ -88,22 +89,21 @@ function fakeGoogle() {
       }
       if (p.get('grant_type')?.includes('jwt-bearer')) return json({ access_token: 'sa-access', expires_in: 3600 });
     }
-    if (u.origin + u.pathname === 'https://oauth2.googleapis.com/revoke') {
-      if (g.revoke === 'throw') throw new Error('network down');
-      return json({});
-    }
     if (u.origin === 'https://www.googleapis.com' && u.pathname.startsWith('/calendar/v3/')) {
-      if (g.api401Once && method === 'GET' && u.pathname.includes('/events')) {
+      if (g.api401Once && method === 'GET') {
         g.api401Once = false;
         return json({ error: 'expired' }, 401);
       }
       const path = u.pathname.slice('/calendar/v3'.length);
       if (path === '/calendars/primary') return json({ id: BEN });
-      if (path === '/users/me/calendarList') return json({ items: g.calendars });
+      if (path === '/users/me/calendarList') {
+        if (g.paginate && !u.searchParams.has('pageToken')) return json({ items: g.calendars.slice(0, 1), nextPageToken: 'second' });
+        return json({ items: g.paginate ? g.calendars.slice(1) : g.calendars });
+      }
       const m = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(path);
       if (m) {
-        if (method === 'POST') return json({ id: 'gev-new' });
-        if (method === 'PATCH') return json({ id: decodeURIComponent(m[2]!) });
+        if (decodeURIComponent(m[1]!) === g.failedId) return json({ error: 'private-provider-error' }, 403);
+        if (u.searchParams.get('fields') === 'kind') return json({ kind: 'calendar#events' });
         const min = u.searchParams.get('timeMin');
         const max = u.searchParams.get('timeMax');
         const q = u.searchParams.get('q')?.toLowerCase();
@@ -113,7 +113,8 @@ function fakeGoogle() {
           if (max && s >= max) return false;
           return !q || `${e.summary} ${(e as { description?: string }).description ?? ''}`.toLowerCase().includes(q);
         });
-        return json({ items });
+        if (g.repeatPage || (g.paginate && !u.searchParams.has('pageToken'))) return json({ items: items.slice(0, 1), nextPageToken: 'another' });
+        return json({ items: g.paginate ? items.slice(1) : items });
       }
     }
     throw new Error(`unexpected network call to ${url}`);
@@ -184,7 +185,7 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
 
     expect(cb.status).toBe(302);
-    expect(cb.headers.location).toBe('/admin/integrations?calendar=connected');
+    expect(cb.headers.location).toBe('/admin/integrations?section=google_calendar&calendar=connected');
     const exchange = new URLSearchParams(googleCalls('oauth2.googleapis.com/token')[0]!.body);
     expect(exchange.get('grant_type')).toBe('authorization_code');
     expect(exchange.get('code')).toBe('cal-code');
@@ -192,9 +193,12 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     expect(exchange.get('redirect_uri')).toBe(url.searchParams.get('redirect_uri'));
 
     const status = (await a.get(`${BASE}/connection`)).body;
-    expect(status).toMatchObject({ connected: true, email: BEN, connectedByName: 'Ben Admin', calendarIds: [BEN], defaultCalendarId: BEN, canWrite: true, lastError: null });
-    expect(status.calendars.map((c: { summary: string; selected: boolean }) => `${c.summary}:${c.selected}`)).toEqual(['ProTech - Audio & Video:true', 'Family:false', 'Vital Jobs:false']);
-    // The Integrations card shows it as connected, read-only until the switch is on.
+    expect(status).toMatchObject({ connected: true, email: BEN, connectedByName: 'Ben Admin', calendarIds: [], defaultCalendarId: null, canWrite: false, lastSyncAt: null, lastError: null });
+    expect(status.calendars.map((c: { summary: string; selected: boolean }) => `${c.summary}:${c.selected}`)).toEqual(['ProTech - Audio & Video:false', 'Family:false', 'Vital Jobs:false']);
+    expect(await calendarSource(db)).toBeNull();
+    expect((await a.post(`${BASE}/check`)).status).toBe(400);
+    expect(googleCalls('/events')).toHaveLength(0);
+    // OAuth consent is separate from selecting calendars.
     const card = (await a.get('/api/admin/integrations')).body.items.find((i: { key: string }) => i.key === 'google_calendar');
     expect(card.status).toMatchObject({ state: 'connected', via: 'oauth' });
     expect(card.status.label).toContain(`Connected as ${BEN}`);
@@ -202,12 +206,27 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     expect((await db.select().from(integrationEvents)).map((e) => e.kind)).toContain('connected');
   });
 
+  it('rejects an insufficient grant and leaves the prior selection intact', async () => {
+    const a = await admin();
+    await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [VITAL] });
+    g.scope = 'openid email';
+    expect((await connect(a)).cb.headers.location).toContain('calendar_error=scope_missing');
+    expect((await a.get(`${BASE}/connection`)).body.calendarIds).toEqual([VITAL]);
+    g.calendars = g.calendars.filter((c) => c.id !== VITAL);
+    const refreshed = await a.post(`${BASE}/calendars/refresh`);
+    expect(refreshed.body).toMatchObject({ calendarIds: [], defaultCalendarId: null });
+    expect(await calendarSource(db)).toBeNull();
+    const result = await a.post('/api/integrations/calendar/check').send({ start: ET(14, 8).toISOString(), end: ET(14, 18).toISOString() });
+    expect(result.body.slot).toMatchObject({ complete: false, free: false });
+  });
+
   it('a calendar connect is never a sign-in, and a sign-in state is never a calendar connect', async () => {
     const a = await admin();
     const sessionsBefore = (await db.select().from(sessions)).length;
     const me = (await a.get('/api/auth/me')).body;
     const { cb } = await connect(a);
-    expect(cb.headers.location).toBe('/admin/integrations?calendar=connected');
+    expect(cb.headers.location).toBe('/admin/integrations?section=google_calendar&calendar=connected');
     expect(loginExchanges).toBe(0); // the sign-in code path never ran
     expect((await db.select().from(sessions)).length).toBe(sessionsBefore); // no new session
     expect((await a.get('/api/auth/me')).body.id).toBe(me.id); // still the same person, same session
@@ -218,7 +237,7 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     const state = new URL(start.headers.location!).searchParams.get('state');
     const stranger = agent();
     const res = await stranger.get(`/api/auth/google/callback?code=cal-code&state=${state}`);
-    expect(res.headers.location).toBe('/admin/integrations?calendar_error=signed_out');
+    expect(res.headers.location).toBe('/admin/integrations?section=google_calendar&calendar_error=signed_out');
     expect((await stranger.get('/api/auth/me')).status).toBe(401);
     expect(await db.select().from(googleCalendarConnection)).toHaveLength(0);
     // The state was used up.
@@ -244,6 +263,7 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     const pm = await loggedIn('pm@example.com');
     expect((await pm.get(`${BASE}/connect`)).status).toBe(403);
     expect((await pm.get(`${BASE}/connection`)).status).toBe(403);
+    expect((await pm.post(`${BASE}/check`)).status).toBe(403);
     expect((await request(app).get(`${BASE}/connect`)).status).toBe(401);
 
     const start = await a.get(`${BASE}/connect`);
@@ -251,16 +271,16 @@ describe('Connect Google Calendar (INTG-045, INTG-046)', () => {
     const [row] = await db.select().from(oauthStates);
     expect(row).toMatchObject({ purpose: 'calendar_connect' });
     const other = await loggedIn('admin2@example.com');
-    expect((await other.get(`/api/auth/google/callback?code=x&state=${state}`)).headers.location).toBe('/admin/integrations?calendar_error=not_admin');
+    expect((await other.get(`/api/auth/google/callback?code=x&state=${state}`)).headers.location).toBe('/admin/integrations?section=google_calendar&calendar_error=not_admin');
 
     const again = await a.get(`${BASE}/connect`);
     const s2 = new URL(again.headers.location!).searchParams.get('state')!;
-    expect((await a.get(`/api/auth/google/callback?error=access_denied&state=${s2}`)).headers.location).toBe('/admin/integrations?calendar_error=cancelled');
+    expect((await a.get(`/api/auth/google/callback?error=access_denied&state=${s2}`)).headers.location).toBe('/admin/integrations?section=google_calendar&calendar_error=cancelled');
     expect(await db.select().from(googleCalendarConnection)).toHaveLength(0);
 
     // Without the Google OAuth client nothing starts.
     setEnv({ GOOGLE_CLIENT_SECRET: undefined });
-    expect((await a.get(`${BASE}/connect`)).headers.location).toBe('/admin/integrations?calendar_error=not_configured');
+    expect((await a.get(`${BASE}/connect`)).headers.location).toBe('/admin/integrations?section=google_calendar&calendar_error=not_configured');
     expect((await a.get(`${BASE}/connection`)).body).toMatchObject({ ready: false, missing: ['GOOGLE_CLIENT_SECRET'] });
   });
 });
@@ -283,6 +303,7 @@ describe('Tokens at rest and refresh (INTG-046)', () => {
   it('refreshes an expired access token, retries once after a 401, and records a refused refresh as the last error', async () => {
     const a = await admin();
     await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN] });
     g.events[BEN] = [ev('e1', 'Consultation - Kim Park', ET(14, 10))];
     const expire = async () => {
       const [row] = await db.select().from(googleCalendarConnection);
@@ -347,22 +368,58 @@ describe('The calendar picker (INTG-047)', () => {
 });
 
 describe('Disconnect (INTG-048)', () => {
-  it('revokes the token at Google and deletes it; a failed revoke still deletes it', async () => {
+  it('forgets the encrypted credentials locally without revoking other Google grants', async () => {
     const a = await admin();
     await connect(a);
     calls = [];
     const res = await a.delete(`${BASE}/connection`);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ revoked: true, email: BEN, status: { connected: false } });
-    expect(new URLSearchParams(googleCalls('oauth2.googleapis.com/revoke')[0]!.body).get('token')).toBe('refresh-1');
+    expect(res.body).toMatchObject({ revoked: false, email: BEN, status: { connected: false } });
+    expect(calls).toHaveLength(0);
     expect(await db.select().from(googleCalendarConnection)).toHaveLength(0);
     expect(await calendarSource(db)).toBeNull();
+  });
+});
 
+describe('Testing shared access', () => {
+  it('checks only selected calendars and requests no event details, even when paginated or refreshed', async () => {
+    const a = await admin();
+    g.paginate = true;
     await connect(a);
-    g.revoke = 'throw';
-    const res2 = await a.delete(`${BASE}/connection`);
-    expect(res2.body.revoked).toBe(false);
-    expect(await db.select().from(googleCalendarConnection)).toHaveLength(0);
+    expect((await a.put(`${BASE}/calendars`).send({ calendarIds: [VITAL, BEN] })).status).toBe(200);
+    await connect(a);
+    g.api401Once = true;
+    expect((await a.post(`${BASE}/calendars/refresh`)).body.lastSyncAt).toBeNull();
+    expect((await a.post(`${BASE}/check`)).body).toEqual({ ok: true, calendarsChecked: 2 });
+    expect(googleCalls('/events')).toHaveLength(2);
+    expect(googleCalls('/events').every((c) => c.method === 'GET' && new URL(c.url).searchParams.get('fields') === 'kind')).toBe(true);
+    expect(googleCalls(encodeURIComponent(FAMILY))).toHaveLength(0);
+    expect((await a.get(`${BASE}/connection`)).body.lastSyncAt).toBeTruthy();
+    g.events[BEN] = [ev('one', 'First', ET(14, 9)), ev('two', 'Second', ET(14, 10))];
+    const range = { timeMin: ET(14, 0), timeMax: ET(15, 0) };
+    expect((await listEvents(db, range)).map((e) => e.title)).toEqual(['First', 'Second']);
+    g.repeatPage = true;
+    await expect(listEvents(db, range)).rejects.toThrow(/repeated/);
+  });
+
+  it('fails closed on a partial read and never includes private results in a failed check', async () => {
+    const a = await admin();
+    await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN, VITAL] });
+    g.failedId = VITAL;
+    g.events[BEN] = [ev('private', 'Sensitive personal event', ET(14, 10))];
+    const failed = await a.post(`${BASE}/check`);
+    expect(failed.status).toBe(502);
+    expect(failed.text).not.toContain('private-provider-error');
+    const res = await a.post('/api/integrations/calendar/check').send({ start: ET(14, 8).toISOString(), end: ET(14, 18).toISOString() });
+    expect(res.body.slot).toMatchObject({ source: 'protech_os', complete: false, free: false, calendars: [] });
+    expect(res.text).not.toContain('Sensitive personal event');
+    expect((await a.get(`${BASE}/connection`)).body.lastError).toContain('403');
+    await listEventsPage(db, { calendarId: BEN, timeMin: ET(14, 0).toISOString(), timeMax: ET(15, 0).toISOString() });
+    expect((await a.get(`${BASE}/connection`)).body.lastError).toContain('403');
+    g.failedId = undefined;
+    expect((await a.post(`${BASE}/check`)).status).toBe(200);
+    expect((await a.get(`${BASE}/connection`)).body.lastError).toBeNull();
   });
 });
 
@@ -380,7 +437,11 @@ describe('The service account stays as a fallback (INTG-052)', () => {
     expect(googleCalls('oauth2.googleapis.com/token').some((c) => c.body.includes('jwt-bearer'))).toBe(true);
 
     const a = await admin();
+    setEnv({ VERCEL_ENV: 'preview' });
+    expect(await calendarSource(db)).toBeNull();
     await connect(a);
+    expect(await calendarSource(db)).toBeNull();
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN] });
     calls = [];
     busy = await busyBetween(db, ET(14, 0), ET(15, 0));
     expect(busy.events.map((e) => e.title)).toEqual(['Ben busy']);
@@ -392,7 +453,7 @@ describe('The service account stays as a fallback (INTG-052)', () => {
   });
 });
 
-describe('Writes stay off without the switch and OUTBOUND_ENABLED (INTG-054)', () => {
+describe('Writes stay off regardless of the switch and OUTBOUND_ENABLED (INTG-054)', () => {
   const good = {
     title: 'Security Install (UniFi) - Ari Shahdadi', description: 'Project\nAri Shahdadi\n(610) 555-0142',
     location: '43 Blue Stone Dr, Chadds Ford, PA 19317', start: ET(14, 8).toISOString(), end: ET(14, 18).toISOString(),
@@ -400,46 +461,21 @@ describe('Writes stay off without the switch and OUTBOUND_ENABLED (INTG-054)', (
   const body = { summary: 'x', start: { dateTime: ET(15, 8).toISOString() }, end: { dateTime: ET(15, 9).toISOString() } };
   const writes = () => calls.filter((c) => c.method !== 'GET' && c.url.includes('/calendar/v3/'));
 
-  it('holds bookings and refuses createEvent until both are on; then writes to the default calendar with no guests', async () => {
+  it('holds bookings and refuses both create and update even with old grants and switches enabled', async () => {
     const a = await admin();
+    g.scope += ' https://www.googleapis.com/auth/calendar.events';
     await connect(a);
-    await createUser({ email: 'pm@example.com', role: 'project_manager' });
-    const pm = await loggedIn('pm@example.com');
-
-    const off = await pm.post('/api/integrations/calendar/bookings').send(good);
-    expect(off.status).toBe(201);
-    expect(off.body).toMatchObject({ sent: false, booking: { status: 'held', calendarId: BEN } });
-    expect(off.body.heldReason).toContain('switched off');
-    await expect(createEvent(db, { body })).rejects.toBeInstanceOf(CalendarWriteBlocked);
-
-    await setIntegrationSetting(db, 'google_calendar', { enabled: true }, null);
-    expect(await writeBlockedReason(db)).toContain('OUTBOUND_ENABLED');
-    const held = await pm.post('/api/integrations/calendar/bookings').send({ ...good, title: 'Audio Install (Sonos) - Kim Park', description: 'Project\nKim Park\n6105550100', start: ET(15, 8).toISOString(), end: ET(15, 18).toISOString() });
-    expect(held.body.heldReason).toContain('OUTBOUND_ENABLED');
-    await expect(createEvent(db, { body })).rejects.toThrow(/OUTBOUND_ENABLED/);
-    expect(writes()).toHaveLength(0);
-
-    setEnv({ OUTBOUND_ENABLED: 'true' });
-    const sent = await pm.post('/api/integrations/calendar/bookings').send({ ...good, title: 'Audio Install (Sonos) - Lee Ray', description: 'Project\nLee Ray\n6105550111', start: ET(16, 8).toISOString(), end: ET(16, 18).toISOString() });
-    expect(sent.body).toMatchObject({ sent: true, booking: { status: 'synced', googleEventId: 'gev-new', calendarId: BEN } });
-    const insert = writes()[0]!;
-    expect(insert.url).toContain(`/calendars/${encodeURIComponent(BEN)}/events?sendUpdates=none&conferenceDataVersion=0`);
-    expect(insert.auth).toBe('Bearer access-1');
-    expect(JSON.parse(insert.body)).toMatchObject({ summary: 'Audio Install (Sonos) - Lee Ray', attendees: [] });
-    expect(JSON.parse(insert.body).conferenceData).toBeUndefined();
-    const [row] = await db.select().from(calendarBookings).where(eq(calendarBookings.googleEventId, 'gev-new'));
-    expect(row!.status).toBe('synced');
-  });
-
-  it('a connection Google gave read-only access never writes', async () => {
-    g.scope = 'https://www.googleapis.com/auth/calendar.readonly';
-    const a = await admin();
-    await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN] });
     await setIntegrationSetting(db, 'google_calendar', { enabled: true }, null);
     setEnv({ OUTBOUND_ENABLED: 'true' });
-    expect(await writeBlockedReason(db)).toMatch(/may only read/);
+    expect(await writeBlockedReason(db)).toContain('read-only');
     expect((await a.get(`${BASE}/connection`)).body.canWrite).toBe(false);
     await expect(createEvent(db, { body })).rejects.toBeInstanceOf(CalendarWriteBlocked);
+    await expect(updateEvent(db, { body, eventId: 'existing' })).rejects.toBeInstanceOf(CalendarWriteBlocked);
+    const held = await a.post('/api/integrations/calendar/bookings').send(good);
+    expect(held.status).toBe(201);
+    expect(held.body).toMatchObject({ sent: false, booking: { status: 'held', calendarId: BEN } });
+    expect((await db.select().from(calendarBookings))[0]!.googleEventId).toBeNull();
     expect(writes()).toHaveLength(0);
   });
 });
@@ -455,7 +491,7 @@ describe('Every module reads through the service (INTG-051, INTG-053)', () => {
       [FAMILY]: [ev('a3', 'Dinner', new Date(Date.now() + 50 * 3600_000), 1, { description: 'Consultation 215-555-0103' })],
     };
     const status = (await a.get('/api/autosms/calendar/status')).body;
-    expect(status).toMatchObject({ connected: true, account: BEN, managedIn: '/admin/integrations' });
+    expect(status).toMatchObject({ connected: true, account: BEN, managedIn: '/admin/integrations?section=google_calendar' });
     expect((await a.get('/api/autosms/calendar/list')).body).toEqual([
       { id: BEN, summary: 'ProTech - Audio & Video', primary: true }, { id: VITAL, summary: 'Vital Jobs', primary: false },
     ]);
@@ -493,7 +529,7 @@ describe('Every module reads through the service (INTG-051, INTG-053)', () => {
       [VITAL]: [ev('t6', 'Vital walkthrough', ET(7, 12))],
     };
     const st = (await a.get('/api/timeclock/calendar/status')).body;
-    expect(st).toMatchObject({ connected: true, email: BEN, canView: true, managedIn: '/admin/integrations' });
+    expect(st).toMatchObject({ connected: true, email: BEN, canView: true, managedIn: '/admin/integrations?section=google_calendar' });
 
     expect(await runCalendarDigest(new Date('2026-12-07T12:00:00Z'))).toBe('Digest sent: 2 events.');
     const digest = sentForTests.find((n) => n.kind === 'calendar-digest')!;
@@ -515,6 +551,7 @@ describe('Every module reads through the service (INTG-051, INTG-053)', () => {
   it('Projects: “Get Client Info from Calendar” searches the connected calendars', async () => {
     const a = await admin();
     await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN] });
     g.events = { [BEN]: [ev('p1', 'Consultation - Jordan Smith', new Date(Date.now() - 5 * 24 * 3600_000), 1, { description: 'Jordan Smith\n(610) 555-0101\njordan@example.invalid\n12 Oak Lane, Bryn Mawr' })] };
     const job = await a.post('/api/projects/projects').send({ name: 'Smith theater', clientName: 'Jordan Smith' });
     expect(job.status).toBe(201);
@@ -528,6 +565,7 @@ describe('Every module reads through the service (INTG-051, INTG-053)', () => {
   it('The calendar check (calendar_check_slot) reads the connected calendars', async () => {
     const a = await admin();
     await connect(a);
+    await a.put(`${BASE}/calendars`).send({ calendarIds: [BEN] });
     g.events = { [BEN]: [ev('c1', 'Mike dentist', ET(16, 9))] };
     const res = await a.post('/api/integrations/calendar/check').send({ start: ET(16, 8).toISOString(), end: ET(16, 18).toISOString() });
     expect(res.body.slot).toMatchObject({ source: 'google', free: false, calendars: [BEN] });

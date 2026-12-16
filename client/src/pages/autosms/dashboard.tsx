@@ -321,8 +321,14 @@ export default function Dashboard() {
   });
 
   const refreshMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/autosms/calendar/sync"),
-    onSuccess: () => {
+    mutationFn: async () => (await apiRequest("POST", "/api/autosms/calendar/sync")).json(),
+    onSuccess: (data: { partial?: boolean }) => {
+      if (data.partial) toast({
+        title: "Calendar sync incomplete",
+        description: "Some calendars couldn’t be read. Check the selection in Auto SMS settings and retry.",
+        variant: "destructive",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/autosms/calendar/status"] });
       queryClient.invalidateQueries({ queryKey: ["/api/autosms/events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/autosms/stats"] });
     },
@@ -522,7 +528,7 @@ export default function Dashboard() {
             <div className="p-8 md:p-12 text-center">
               <CalendarClock className="w-10 h-10 mx-auto text-muted-foreground/50 mb-2" />
               <p className="text-muted-foreground font-medium text-sm">No events found</p>
-              <p className="text-xs text-muted-foreground mt-1">Add events manually or connect your Google Calendar</p>
+              <p className="text-xs text-muted-foreground mt-1">Add events manually or refresh from the shared calendar.</p>
             </div>
           ) : (
             <div className="divide-y divide-line">

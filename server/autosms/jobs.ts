@@ -1,9 +1,8 @@
 // SMS-027 / A-SMS-23: the app's node-cron timer (calendar sync, then the scheduler, every 10 minutes) becomes a
-// ProTech OS job that Vercel Cron calls every 10 minutes. The job lease means two runs never overlap. As in the
-// app, a failing step does not stop the other. (The app's extra run 5 seconds after start-up has no equivalent:
-// a Vercel function has no start-up; the next 10-minute run covers it.)
+// ProTech OS job that Vercel Cron calls every 10 minutes. Manual appointments
+// can run without Calendar. Calendar reminders require a complete read.
 import { registerJob } from '../platform/jobs';
-import { syncCalendarEvents } from './calendar';
+import { refreshCalendar } from './calendar';
 import { runScheduler } from './scheduler';
 
 export const AUTOSMS_JOB = 'autosms-scheduler';
@@ -14,14 +13,17 @@ registerJob({
   leaseSeconds: 300,
   async run({ db }) {
     const lines: string[] = [];
+    let refreshedIds: ReadonlySet<string> | undefined;
     try {
-      const s = await syncCalendarEvents(db);
+      const { result: s, eligibleIds } = await refreshCalendar(db);
+      refreshedIds = eligibleIds;
+      if (s.partial) lines.push('Calendar refresh incomplete. Calendar reminders held.');
       lines.push(`calendar: ${s.created} new, ${s.updated} updated, ${s.deleted} removed, ${s.skippedByFilter} filtered out, ${s.total} total`);
     } catch (err) {
       lines.push(`calendar sync error: ${err instanceof Error ? err.message : String(err)}`);
     }
     try {
-      const r = await runScheduler(db);
+      const r = await runScheduler(db, refreshedIds);
       lines.push(`scheduler: ${r.processed} events, ${r.sent} sent, ${r.errors} errors, ${r.held} held, ${r.missed} missed`);
     } catch (err) {
       lines.push(`scheduler error: ${err instanceof Error ? err.message : String(err)}`);

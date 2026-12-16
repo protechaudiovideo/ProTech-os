@@ -2,7 +2,7 @@
 // The app had each person connect their own Google Calendar. ProTech OS has one Google Calendar connection, made by
 // an admin in Admin → Integrations (D-44), read through the calendar service (server/integrations/calendar):
 //  - the 7 AM digest and "Send to Slack" read today's events from it (calendars named "ProTech" or "Vital" among the
-//    calendars ticked there, as in the app; all ticked calendars when none has such a name);
+//    calendars ticked there);
 //  - the Calendar page shows it to Time Clock admins (it is Ben's calendar, not each worker's);
 //  - Settings says "Uses the calendar connected in Admin → Integrations" instead of its own Connect button.
 // The app's event filters for the digest are unchanged (and tested).
@@ -52,13 +52,13 @@ const matches = (name: string, only?: string | string[]) => {
 
 /**
  * Events between two times from the connected calendar. With `onlyCalendarMatching`, only calendars whose name
- * contains one of the words (the digest's "ProTech" / "Vital"); when no ticked calendar has such a name, all of them.
+ * contains one of the words (the digest's "ProTech" / "Vital"). Never substitute unrelated calendars.
  */
 export async function getEventsBetween(timeMin: Date, timeMax: Date, onlyCalendarMatching?: string | string[]): Promise<CalendarEvent[]> {
-  if (!(await calendarConnected(db))) throw new Error(CALENDAR_NOT_CONNECTED);
   const calendars = await listCalendars(db);
-  const named = calendars.filter((c) => matches(c.summary, onlyCalendarMatching));
-  const ids = (named.length ? named : calendars).map((c) => c.id);
+  if (!calendars.length) throw new Error(CALENDAR_NOT_CONNECTED);
+  const ids = calendars.filter((c) => matches(c.summary, onlyCalendarMatching)).map((c) => c.id);
+  if (!ids.length) return [];
   const events = await listEvents(db, { timeMin, timeMax }, ids);
   return events
     .filter((e) => e.status !== "cancelled")

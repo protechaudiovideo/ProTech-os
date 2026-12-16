@@ -834,7 +834,7 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     const a = await admin();
     const st = (await a.get('/api/autosms/calendar/status')).body;
     // D-44: Auto SMS uses the one calendar connected in Admin → Integrations.
-    expect(st).toMatchObject({ connected: false, message: 'Google Calendar is not connected. An admin connects it in Admin → Integrations.', account: null, managedIn: '/admin/integrations', syncEnabled: false, selectedCalendars: [], lastSyncAt: null });
+    expect(st).toMatchObject({ connected: false, message: 'Google Calendar is not connected. An admin connects it in Admin → Integrations.', account: null, managedIn: '/admin/integrations?section=google_calendar', syncEnabled: false, selectedCalendars: [], lastSyncAt: null });
     const sync = await a.post('/api/autosms/calendar/sync');
     expect(sync.status).toBe(409);
     expect(sync.body.error).toBe('Google Calendar is not connected');
@@ -878,9 +878,8 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     const list = [ev('a', 'Consultation 215-555-0101', 24), ev('b', 'meeting', 30)];
     fakeCalendar({ primary: list });
     const a = await admin();
-    await a.patch('/api/autosms/settings').send({ calendarIds: ['primary'], calendarFilters: [] });
-    await a.post('/api/autosms/calendar/sync');
-    await runScheduler(db);
+    await a.patch('/api/autosms/settings').send({ calendarIds: ['primary'], calendarFilters: [], calendarSyncEnabled: true });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
     const [ea] = await db.select().from(smsEvents).where(eq(smsEvents.calendarEventId, 'a'));
     expect(ea!.status).toBe('sent');
     const [eb] = await db.select().from(smsEvents).where(eq(smsEvents.calendarEventId, 'b'));
@@ -891,16 +890,15 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect(await eventRow(ea!.id)).toMatchObject({ status: 'ready' });
     expect(await eventRow(eb!.id)).toMatchObject({ status: 'ready', phoneNormalized: '+12155550109' });
     setSchedulerClock(() => at(24 * HOUR));
-    expect((await runScheduler(db)).sent).toBe(1); // the new time has its own dedupe key
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1); // the new time has its own dedupe key
   });
 
   it('a conference added after queueing blocks approval and auto-replies, even if a filter now hides the invite', async () => {
     const invite = ev('a', 'Meeting 215-555-0101', 24);
     fakeCalendar({ primary: [invite] });
     const a = await admin();
-    await setMode(a, { calendarFilters: ['meeting'], globalSendEnabled: true, sendMode: 'manual_approval' });
-    await a.post('/api/autosms/calendar/sync');
-    await runScheduler(db);
+    await setMode(a, { calendarFilters: ['meeting'], calendarSyncEnabled: true, globalSendEnabled: true, sendMode: 'manual_approval' });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
     const [queued] = await msgs();
     expect(queued?.status).toBe('queued');
     invite.description = 'Schedule updated';
@@ -911,6 +909,35 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect((await a.post(`/api/autosms/events/${id}/send-now`)).status).toBe(409);
     await inbound({ from: '+12155550101', body: 'YES' });
     expect((await eventRow(id)).status).toBe('skipped');
+    expect((await msgs()).filter(m => m.direction === 'outbound')).toEqual([queued]);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('an approved calendar reminder cannot be sent again by a second tap', async () => {
+    texting(true);
+    fakeCalendar({ primary: [ev('a', 'Meeting 215-555-0101', 24)] });
+    const a = await admin();
+    await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'manual_approval' });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    const [queued] = await msgs();
+    const url = `/api/autosms/events/${queued!.eventId}/send-now`;
+    expect((await a.post(url)).body.success).toBe(true);
+    expect((await a.post(url)).status).toBe(409);
+    expect(sent).toHaveLength(1);
+    expect(await msgs()).toHaveLength(1);
+  });
+
+  it('between syncs, rechecks the appointment before approval or a YES auto-reply', async () => {
+    const invite = ev('a', 'Meeting 215-555-0101', 24);
+    const calls = fakeCalendar({ primary: [invite] });
+    const a = await admin();
+    await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'manual_approval' });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    const [queued] = await msgs();
+    invite.hangoutLink = 'https://meet.google.com/example';
+    expect((await a.post(`/api/autosms/events/${queued!.eventId}/send-now`)).status).toBe(409);
+    await inbound({ from: '+12155550101', body: 'YES' });
+    expect(calls).toHaveLength(3);
     expect((await msgs()).filter(m => m.direction === 'outbound')).toEqual([queued]);
     expect(sent).toHaveLength(0);
   });
@@ -930,6 +957,9 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     // b (sent) and a vanish from primary; work fails to load this time.
     cals.primary = [];
     cals.work = new Error('Google 500');
+    expect((await a.post('/api/autosms/calendar/sync')).body).toMatchObject({ deleted: 0, partial: true });
+    expect((await db.select().from(smsEvents)).map(e => e.calendarEventId ?? 'manual').sort()).toEqual(['a', 'b', 'manual', 'w']);
+    cals.work = [ev('w', 'meeting 215-555-0103', 50)];
     expect((await a.post('/api/autosms/calendar/sync')).body.deleted).toBe(1);
     const ids = (await db.select().from(smsEvents)).map((e) => e.calendarEventId ?? 'manual').sort();
     expect(ids).toEqual(['b', 'manual', 'w']);

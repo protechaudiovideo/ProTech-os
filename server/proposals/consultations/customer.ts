@@ -73,10 +73,10 @@ export async function guessCustomer(db: Db, input: { title: string; recordedAt: 
     } else for (const id of bookedIds) maybe.set(id, 'Consultation booked around the time of the recording');
     try {
       const busy = await busyBetween(db, from, to);
-      for (const e of busy.events) {
+      for (const e of busy.complete ? busy.events : []) {
         if (!/consult/i.test(e.title)) continue;
         const name = nameFromTitle(e.title);
-        for (const id of await sameNameCustomers(db, name)) if (!clear.has(id)) maybe.set(id, `Calendar: “${e.title.slice(0, 120)}”`);
+        for (const id of await sameNameCustomers(db, name)) if (!clear.has(id)) maybe.set(id, 'A consultation on the work calendar matches this name and recording time');
       }
     } catch {
       /* the calendar is a hint only */

@@ -152,7 +152,7 @@ test('settings: notifications replace Slack; Google Calendar uses Admin → Inte
   await page.goto('/timeclock/settings');
   await expect(page.getByTestId('toggle-row-notifyClockEvents')).toBeVisible();
   await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
-  await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations');
+  await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations?section=google_calendar');
   await expect(page.getByTestId('button-connect-calendar')).toHaveCount(0);
   await expect(page.getByTestId('text-mcp-protech-tokens')).toContainText('Admin → Bot tokens');
 });
