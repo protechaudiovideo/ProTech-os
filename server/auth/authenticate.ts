@@ -30,6 +30,8 @@ export function authenticate(db: Db): RequestHandler {
             ),
           );
         if (!t) return next(unauthorized('This token is not valid.'));
+        // A bridge token cannot inherit its owner's access on any regular API route.
+        if (t.scopes.includes('bridge:read') && (req.baseUrl!=='/mcp' || t.scopes.length!==1)) return next(forbidden());
         const p = await loadPrincipal(db, t.userId, 'token');
         if (!p) return next(unauthorized('The user behind this token is inactive.'));
         p.scopes = t.scopes;

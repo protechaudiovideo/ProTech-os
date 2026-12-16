@@ -101,6 +101,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
     }
   }
   const label = (s: string) => {
+    if(s==='bridge:read') return 'GrokBot connection and release notes only';
     const [mod, access] = s.split(':');
     return `${mod === 'core' ? 'ProTech OS basics' : getModule(mod!)?.name ?? mod} · ${access === 'read' ? 'read' : 'read and change'}`;
   };
@@ -127,11 +128,11 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
               <div className="grid gap-1.5">
                 {Array.from(new Set(scopes.map(s => s.split(':')[0]!))).map(key => (
                   <fieldset key={key} className="rounded-xl border p-2">
-                  <legend className="px-2 text-sm font-semibold">{key === 'core' ? 'ProTech OS basics' : getModule(key)?.name ?? key}</legend>
+                  <legend className="px-2 text-sm font-semibold">{key === 'core' ? 'ProTech OS basics' : key==='bridge' ? 'GrokBot bridge' : getModule(key)?.name ?? key}</legend>
                   {scopes.filter(s => s.split(':')[0] === key).map((s) => (
                   <label key={s} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-muted">
-                    <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? [...picked, s] : picked.filter((x) => x !== s))} />
-                    <span className="sr-only">{label(s)}</span><span aria-hidden>{s.endsWith(':read') ? 'Read only' : 'Read and change'}</span>
+                    <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? (s==='bridge:read' ? [s] : [...picked.filter(x=>x!=='bridge:read'), s]) : picked.filter((x) => x !== s))} />
+                    <span className="sr-only">{label(s)}</span><span aria-hidden>{s==='bridge:read' ? 'Connection and release notes only' : s.endsWith(':read') ? 'Read only' : 'Read and change'}</span>
                   </label>
                   ))}
                   </fieldset>

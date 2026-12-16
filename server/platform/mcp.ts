@@ -13,7 +13,7 @@ import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 
-export const BOT_SCOPES: string[] = ['core:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
 export interface ToolContext {
   db: Db;
@@ -48,6 +48,10 @@ export function visibleTools(p: Principal): ToolDef[] {
 }
 
 function allowed(p: Principal, t: ToolDef): boolean {
+  if (p.via==='token' && p.scopes?.includes('bridge:read')) {
+    return p.scopes.length===1 && (t.name==='core_connection_check'||t.name==='core_release_notes');
+  }
+  if(t.name==='core_connection_check') return false;
   const need = t.access === 'read' ? 'view' : 'edit';
   if (t.module === 'core') return p.via !== 'token' || (p.scopes ?? []).includes('core:read');
   return atLeast(p.access[t.module] ?? 'none', need) && hasScope(p, t.module, need);

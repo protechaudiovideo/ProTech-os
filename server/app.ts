@@ -10,6 +10,7 @@ import { googleRoutes } from './auth/google';
 import './purchasing/order-tools';
 import { orderLedgerRoutes } from './purchasing/ledger';
 import { nativeReturnRoutes, slackReturnRoutes } from './purchasing/native-returns';
+import { grokProbeRoutes } from './platform/grok-probe';
 import { releaseRoutes } from './platform/releases';
 import { adminRoutes } from './admin/routes';
 import { coreRoutes } from './core/routes';
@@ -145,6 +146,7 @@ export function createApp(db: Db) {
   api.use('/admin/datamove/dtools', dtoolsMoveRoutes(db));
   api.use('/admin/datamove/companycam', companyCamMoveRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
+  api.use('/admin/grok-probe', grokProbeRoutes(db));
   api.use('/admin/releases', releaseRoutes(db));
   api.use('/admin/health', healthRoutes(db));
   api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
