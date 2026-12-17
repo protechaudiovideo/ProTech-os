@@ -32,6 +32,10 @@ import { reminderActionToken } from "./signing";
 import { CALENDAR_NOT_CONNECTED, digestOwner, easternDay, filterDigestEvents, getTodayEvents } from "./google-calendar";
 import { calendarConnected, getConnection } from "../integrations/calendar";
 import { db } from "./db";
+import { onProposalAccepted } from "../proposals/os/accepted";
+import { syncProjectDirectory } from "./project-directory";
+
+onProposalAccepted(async () => { await syncProjectDirectory(); });
 
 /** Who paycheck auto-generation records as the creator (audit A-TCK-29: was whichever admin came first). */
 export const SYSTEM_ACTOR_ID = "system";
@@ -279,6 +283,8 @@ registerJob({
   async run({ log }) {
     for (const line of await runReminderTick()) log(line);
     const delivered = await drainTimeChangeAudits();
+    const sync = await syncProjectDirectory();
+    if (sync.linked || sync.created) log(`Timeclock directory: ${sync.linked} linked, ${sync.created} created`);
     if (delivered) log(`time-change audit: ${delivered} delivered`);
   },
 });

@@ -2,8 +2,7 @@ import { useForm } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
 import { workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
-import { Building2, Laptop, HardHat, Wrench, Car, Users, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,20 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
-import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
+import { ProjectSelector, selectedJob } from "@/pages/timeclock-app/components/project-selector";
 import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
-import { cn } from "@/pages/timeclock-app/lib/utils";
-import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
-import { manualEntrySchema, insertProjectSchema, type ManualEntryInput, type Project, type LocationType, type User } from "@shared/schema/timeclock";
-import { z } from "zod";
+import { manualEntrySchema, type ManualEntryInput, type Project, type User } from "@shared/schema/timeclock";
 import { useEffect, useState } from "react";
 import { easternToday } from "@/pages/timeclock-app/hooks/use-pto";
 import { locationOptionsIn, CLOCK_IN_ORDER } from "@/pages/timeclock-app/lib/location-options";
-
-const projectFormSchema = insertProjectSchema.pick({ clientName: true, address: true }).extend({
-  clientName: z.string().min(1, "Client name is required"),
-});
 
 interface ManualEntryDialogProps {
   projects: Project[];
@@ -41,58 +32,10 @@ const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
 export function ManualEntryDialog({ projects, onSubmit, isLoading, users, triggerButton, open: controlledOpen, onOpenChange: controlledOnOpenChange, userRole }: ManualEntryDialogProps) {
   const remoteOnly = userRole === "manager" && !users;
-  const { toast } = useToast();
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
   const setOpen = isControlled ? (controlledOnOpenChange || (() => {})) : setInternalOpen;
-  const [addProjectDialogOpen, setAddProjectDialogOpen] = useState(false);
-  const [newlyCreatedProject, setNewlyCreatedProject] = useState<Project | undefined>();
-
-  const projectForm = useForm<z.infer<typeof projectFormSchema>>({
-    resolver: zodResolver(projectFormSchema),
-    defaultValues: { clientName: "", address: "" },
-  });
-
-  const createProjectMutation = useMutation({
-    mutationFn: async (data: { clientName: string; address?: string }) => {
-      const res = await apiRequest("POST", "/api/projects", {
-        name: data.clientName,
-        clientName: data.clientName,
-        address: data.address || null,
-        status: "active",
-      });
-      return await res.json() as Project;
-    },
-    onSuccess: (newProject: Project) => {
-      queryClient.setQueryData<Project[]>(["/api/projects"], (current = []) =>
-        current.some((project) => project.id === newProject.id) ? current : [...current, newProject]
-      );
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({ title: "Project created!", description: `"${newProject.clientName || newProject.name}" has been added` });
-      form.setValue("projectId", newProject.id);
-      setNewlyCreatedProject(newProject);
-      if (newProject.address) {
-        form.setValue("address", newProject.address);
-      }
-      setAddProjectDialogOpen(false);
-      projectForm.reset();
-    },
-    onError: (error: Error) => {
-      toast({ title: "Failed to create project", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const handleOpenAddProjectDialog = (search: string) => {
-    projectForm.setValue("clientName", search);
-    projectForm.setValue("address", form.getValues("address") || "");
-    setAddProjectDialogOpen(true);
-  };
-
-  const handleProjectSubmit = (data: z.infer<typeof projectFormSchema>) => {
-    createProjectMutation.mutate({ clientName: data.clientName, address: data.address || undefined });
-  };
-  
   // ProTech OS: today's Eastern date (the app used the UTC date, so after ~7–8 PM it showed tomorrow; audit A-TCK-22).
   const today = easternToday();
   
@@ -127,7 +70,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
       form.setError("userId", { message: "Please select a worker" });
       return;
     }
-    if (requiresProject && !data.projectId) {
+    if ((requiresProject || data.projectId) && !selectedJob(projects, data.projectId)) {
       form.setError("projectId", { message: "Please select a project" });
       return;
     }
@@ -273,18 +216,14 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                     <ProjectSelector
                       projects={projects}
                       value={field.value}
-                      selectedProject={newlyCreatedProject?.id === field.value ? newlyCreatedProject : undefined}
                       onValueChange={(projectId, project) => {
                         field.onChange(projectId || undefined);
                         form.setValue("address", project?.address || "");
-                        if (projectId !== newlyCreatedProject?.id) setNewlyCreatedProject(undefined);
                       }}
-                      onAddProject={handleOpenAddProjectDialog}
                       allowClear={!requiresProject}
                       resetKey={`${open}-${selectedType || ""}`}
                       testIdPrefix="button-manual-project"
                       searchTestId="input-manual-project-search"
-                      addTestId="button-manual-add-new-project"
                     />
                     <FormMessage />
                   </FormItem>
@@ -292,7 +231,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
               />
             )}
 
-            {showProjectField && (
+            {showProjectField && userRole === "admin" && (
               <FormField
                 control={form.control}
                 name="address"
@@ -373,71 +312,6 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
           </form>
         </Form>
       </DialogContent>
-
-      <Dialog open={addProjectDialogOpen} onOpenChange={setAddProjectDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Project</DialogTitle>
-          </DialogHeader>
-          <Form {...projectForm}>
-            <form onSubmit={projectForm.handleSubmit(handleProjectSubmit)} className="space-y-4">
-              <FormField
-                control={projectForm.control}
-                name="clientName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Client Name <span className="text-destructive">*</span></FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="e.g., Acme Corporation"
-                        {...field}
-                        value={field.value || ""}
-                        data-testid="input-manual-new-project-client-name"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={projectForm.control}
-                name="address"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Address</FormLabel>
-                    <FormControl>
-                      <AddressAutocomplete
-                        value={field.value || ""}
-                        onChange={field.onChange}
-                        placeholder="Start typing an address..."
-                        data-testid="input-manual-new-project-address"
-                      />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-              <div className="flex gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setAddProjectDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="flex-1"
-                  disabled={createProjectMutation.isPending}
-                  data-testid="button-manual-save-new-project"
-                >
-                  {createProjectMutation.isPending ? "Saving..." : "Save"}
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
     </Dialog>
   );
 }

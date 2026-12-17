@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { cn } from "@/pages/timeclock-app/lib/utils";
 import { reverseGeocode } from "@/pages/timeclock-app/lib/geocoding";
 import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
-import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
+import { ProjectSelector, selectedJob } from "@/pages/timeclock-app/components/project-selector";
 import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -71,7 +71,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
 
   const selectedType = form.watch("locationType");
   const requiresProject = !remoteOnly && (selectedType === "on-site" || selectedType === "service-call" || selectedType === "consultation");
-  const selectedProjectId = form.watch("projectId");
+  const selectedProject = selectedJob(projects, form.watch("projectId"));
 
   const requestGpsLocation = () => requestGpsFix({
     setGpsStatus, setGpsError, setGpsCoords, setAddressLoading,
@@ -107,7 +107,8 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
         notes: data.notes || null,
         latitude: gpsCoords?.latitude || null,
         longitude: gpsCoords?.longitude || null,
-        address: data.address || resolvedAddress || null,
+        address: userRole === "admin" ? data.address || resolvedAddress || null
+          : requiresProject ? selectedProject?.address || null : resolvedAddress || null,
         timeEntryId: timeEntryId || null,
       });
       if (!res.ok) {
@@ -136,7 +137,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
   });
 
   const handleSubmit = (data: RequestFormInput) => {
-    if (requiresProject && !data.projectId) {
+    if (requiresProject && !selectedProject) {
       form.setError("projectId", { message: "Please select a project" });
       return;
     }
@@ -288,27 +289,29 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="address"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5" />
-                    Address (optional)
-                  </FormLabel>
-                  <FormControl>
-                    <AddressAutocomplete
-                      value={field.value || ""}
-                      onChange={field.onChange}
-                      placeholder={addressLoading ? "Detecting location..." : "Enter address or leave blank for GPS"}
-                      coords={gpsCoords}
-                      data-testid="input-request-address"
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
+            {userRole === "admin" && (
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5" />
+                      Address (optional)
+                    </FormLabel>
+                    <FormControl>
+                      <AddressAutocomplete
+                        value={field.value || ""}
+                        onChange={field.onChange}
+                        placeholder={addressLoading ? "Detecting location..." : "Enter address or leave blank for GPS"}
+                        coords={gpsCoords}
+                        data-testid="input-request-address"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            )}
 
             <div className="flex gap-2 pt-1">
               <Button
@@ -322,7 +325,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
               <Button
                 type="submit"
                 className="min-w-0 flex-1 px-2"
-                disabled={submitRequestMutation.isPending || (!remoteOnly && !selectedType) || (requiresProject && !selectedProjectId)}
+                disabled={submitRequestMutation.isPending || (!remoteOnly && !selectedType) || (requiresProject && !selectedProject)}
                 data-testid="button-submit-request"
               >
                 {submitRequestMutation.isPending ? (

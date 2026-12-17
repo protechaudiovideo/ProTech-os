@@ -72,3 +72,11 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Accepted jobs and client changes originate outside Timeclock. Refresh the
+// picker on return and while it is open, without polling historical entries.
+queryClient.setQueryDefaults(["/api/projects"], {
+  staleTime: 15_000,
+  refetchOnWindowFocus: true,
+  refetchInterval: query => query.queryKey.length === 1 ? 60_000 : false,
+});

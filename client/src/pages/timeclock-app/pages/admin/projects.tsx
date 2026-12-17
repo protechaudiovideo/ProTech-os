@@ -11,30 +11,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
+import { canSelect, type TimeclockJob } from "@/pages/timeclock-app/components/project-selector";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Archive, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
+import { Plus, Archive, Download, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { insertProjectSchema, type Project, type InsertProject, type TimeEntryWithProject } from "@shared/schema/timeclock";
 import { z } from "zod";
 import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
+const outsidePicker = (project: TimeclockJob) => project.status === "active" && !canSelect(project);
+
+function PickerIssue({ project }: { project: TimeclockJob }) {
+  if (!outsidePicker(project)) return null;
+  return (
+    <p className="mt-1 text-xs font-normal leading-4 text-warn [overflow-wrap:anywhere]">
+      <span className="font-medium">Not in picker</span>{project.selectionIssue && ` · ${project.selectionIssue}`}
+    </p>
+  );
+}
+
 export default function AdminProjects() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived" | "review">("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [hoursProject, setHoursProject] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [deleteError, setDeleteError] = useState("");
 
-  const { data: projects = [], isLoading } = useQuery<Project[]>({
+  const { data: projects = [], isLoading, isError, refetch } = useQuery<TimeclockJob[]>({
     queryKey: ["/api/projects"],
   });
 
@@ -50,11 +62,20 @@ export default function AdminProjects() {
     },
   });
 
+  const sync = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/projects/sync", {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Accepted jobs synced" });
+    },
+    onError: (error: Error) => toast({ title: "Sync failed", description: error.message, variant: "destructive" }),
+  });
+
   const createMutation = useMutation({
     mutationFn: (data: InsertProject) => apiRequest("POST", "/api/projects", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({ title: "Project created successfully!" });
+      toast({ title: "Saved for review. Link an accepted job to enable clock-in." });
       setDialogOpen(false);
       form.reset();
     },
@@ -143,14 +164,16 @@ export default function AdminProjects() {
   };
 
   const filteredProjects = projects
-    .filter(p => statusFilter === "all" || p.status === statusFilter)
+    .filter(p => statusFilter === "review" ? outsidePicker(p) : statusFilter === "all" || p.status === statusFilter)
     .filter(p => 
       p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.clientName?.toLowerCase().includes(search.toLowerCase())
+      p.clientName?.toLowerCase().includes(search.toLowerCase()) ||
+      p.address?.toLowerCase().includes(search.toLowerCase())
     )
     .sort((a, b) => compareNames(a.clientName || a.name, b.clientName || b.name));
 
   const activeCount = projects.filter(p => p.status === "active").length;
+  const reviewCount = projects.filter(outsidePicker).length;
   const archivedCount = projects.filter(p => p.status === "archived").length;
 
   return (
@@ -159,7 +182,7 @@ export default function AdminProjects() {
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Manage jobs and projects for time tracking
+            Accepted jobs appear automatically. Open Hours to check a job link.
           </p>
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -172,7 +195,7 @@ export default function AdminProjects() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{editingProject ? "Edit Project" : "Add New Project"}</DialogTitle>
-              {!editingProject && <p className="text-sm text-muted-foreground">A job for tracking work hours in Timeclock. Use the client name to identify it when clocking in.</p>}
+              {!editingProject && <p className="text-sm text-muted-foreground">Check for an existing job first. Use the name and site address saved in Clients.</p>}
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
@@ -235,6 +258,26 @@ export default function AdminProjects() {
         </Dialog>
       </div>
 
+      {!isLoading && !isError && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="project-picker-summary">
+          <span>{activeCount - reviewCount} in picker</span>
+          <button
+            type="button"
+            aria-pressed={statusFilter === "review"}
+            className="min-h-9 rounded-lg px-2 font-medium text-primary aria-pressed:bg-accent"
+            onClick={() => setStatusFilter(statusFilter === "review" ? "all" : "review")}
+            data-testid="button-filter-review"
+          >
+            {reviewCount} not in picker
+          </button>
+          <Button variant="ghost" size="sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
+            {sync.isPending ? "Syncing…" : "Sync accepted jobs"}
+          </Button>
+          <a href="/api/timeclock/projects/review.csv" download className="inline-flex min-h-9 items-center gap-1 font-medium text-primary sm:ml-auto">
+            <Download aria-hidden className="size-3.5" /> Download review CSV
+          </a>
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -264,13 +307,15 @@ export default function AdminProjects() {
 
       {isLoading ? (
         <Skeleton className="h-48" />
+      ) : isError ? (
+        <p role="alert" className="text-sm">Couldn’t load projects. <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button></p>
       ) : filteredProjects.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-8">
             <FolderKanban className="h-6 w-6 text-muted-foreground/50 mb-2" />
             <h3 className="text-base font-medium mb-1">No projects found</h3>
             <p className="text-muted-foreground text-sm text-center">
-              {search ? "Try adjusting your search" : "Add your first project to get started"}
+              {search ? "Try adjusting your search" : statusFilter === "review" ? "All active projects are in the picker." : "Check the project status filter."}
             </p>
           </CardContent>
         </Card>
@@ -288,6 +333,7 @@ export default function AdminProjects() {
                       <div className="mt-0.5 break-words text-[12px] leading-4 text-muted-foreground [overflow-wrap:anywhere]">
                         {project.address || "No address"}
                       </div>
+                      <PickerIssue project={project} />
                     </div>
                     <Badge
                       variant="secondary"
@@ -319,7 +365,7 @@ export default function AdminProjects() {
                       variant="outline"
                       size="sm"
                       className="gap-1.5 px-2.5"
-                      onClick={() => handleOpenDialog(project)}
+                      disabled={!!project.coreProjectId} title={project.coreProjectId ? "Edit the client or linked job" : undefined} onClick={() => handleOpenDialog(project)}
                       data-testid={`button-edit-mobile-${project.id}`}
                     >
                       <EditIcon />
@@ -389,6 +435,7 @@ export default function AdminProjects() {
                 <TableRow key={project.id} data-alpha-index={i} className="group" data-testid={`row-project-${project.id}`}>
                   <TableCell className="py-2 font-medium">
                     <div className="break-words [overflow-wrap:anywhere]">{project.clientName || project.name}</div>
+                    <PickerIssue project={project} />
                   </TableCell>
                   <TableCell className="py-2 text-muted-foreground">
                     <div className="break-words [overflow-wrap:anywhere]">{project.address || "—"}</div>
@@ -422,7 +469,7 @@ export default function AdminProjects() {
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7"
-                        onClick={() => handleOpenDialog(project)}
+                        disabled={!!project.coreProjectId} title={project.coreProjectId ? "Edit the client or linked job" : undefined} onClick={() => handleOpenDialog(project)}
                         aria-label={`Edit ${project.name}`}
                         data-testid={`button-edit-${project.id}`}
                       >
@@ -526,7 +573,11 @@ export default function AdminProjects() {
 
       <ProjectHoursDialog
         project={hoursProject}
-        onClose={() => setHoursProject(null)}
+        onClose={() => {
+          setHoursProject(null);
+          // A manager can change the linked job in this dialog.
+          void queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
+        }}
       />
     </div>
   );
