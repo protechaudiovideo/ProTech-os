@@ -16,7 +16,8 @@ import type { Db } from '../db';
 import { HttpError } from '../lib/http';
 import { launchBrowser, Portal } from './browser';
 import { checkApprovedRun } from './approved-run';
-import { credentialsFor, paymentsLive, SITE_LEASE_SECONDS } from './config';
+import { credentialsFor } from './credentials';
+import { paymentsLive, SITE_LEASE_SECONDS } from './config';
 import { redact } from './errors';
 import { payOrigin } from './pay/origin';
 import { paySnapAv } from './pay/snapav';
@@ -45,15 +46,14 @@ export async function payInvoices(db: Db, site: SiteId, req: PayRequest, userId:
   const live = !req.dryRun;
   if (live && !paymentsLive()) throw new HttpError(403, PAYMENTS_OFF_MESSAGE, 'payments_off');
 
-  const creds = credentialsFor(site);
-  if (!creds) throw new HttpError(400, `${SITE_NAMES[site]} is not configured (login settings missing).`, 'not_configured');
-
   const owner = randomBytes(8).toString('hex');
   if (!(await acquireLease(db, site, 'payment', owner))) {
     throw new HttpError(409, `${SITE_NAMES[site]} is being refreshed or paid right now. Try again in a minute.`, 'busy');
   }
   let paymentId = '';
   try {
+    const creds = await credentialsFor(db, site);
+    if (!creds) throw new HttpError(400, `${SITE_NAMES[site]} is not configured (login settings missing).`, 'not_configured');
     const s = await getSite(db, site);
     const data = s.data as SiteData | null;
     const age = s.fetchedAt ? Date.now() - s.fetchedAt.getTime() : Infinity;
@@ -166,7 +166,7 @@ export async function payInvoices(db: Db, site: SiteId, req: PayRequest, userId:
 
     const ambiguous = live && result.status === 'error' && (result.submitted || result.possibleDuplicate === true);
     const status = result.status === 'ok' ? 'ok' : result.status === 'already_paid' ? (live ? 'already_paid' : 'failed') : ambiguous ? 'ambiguous' : 'failed';
-    const error = result.error ? redact(redactCvv(result.error, req.cvv)).slice(0, 400) : null;
+    const error = result.error ? redact(redactCvv(result.error.replaceAll(creds.password, '[hidden]').replaceAll(creds.username, '[hidden]'), req.cvv)).slice(0, 400) : null;
     const out: PayResult = {
       status: result.status,
       dryRun: !live,

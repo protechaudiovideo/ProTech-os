@@ -1,7 +1,6 @@
 // Account Balances settings: the three distributor sites, their login settings, and the switches.
 //
-// Credentials come only from SNAPAV_USERNAME/PASSWORD, SNAPONE_USERNAME/PASSWORD and ORIGIN_USERNAME/PASSWORD
-// (Ben adds them in Vercel). They are read when a run starts, handed to the browser and never logged or stored.
+// These environment values are fallbacks for sites without an admin-saved login.
 import { createHash } from 'node:crypto';
 import { env, outboundEnabled } from '../env';
 import type { SiteId } from '@shared/balances/types';
@@ -38,7 +37,7 @@ export interface Credentials {
   password: string;
 }
 
-export function credentialsFor(site: SiteId): Credentials | null {
+export function environmentCredentials(site: SiteId): Credentials | null {
   const c = SITES[site];
   const username = process.env[c.usernameVar]?.trim();
   const password = process.env[c.passwordVar];

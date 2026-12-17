@@ -6,7 +6,8 @@ import { REASON_HELP, REASON_LABELS, SITE_IDS, SITE_NAMES, isSiteId, type Balanc
 import { CONFIRM_OVER_CENTS } from '@shared/balances/sop';
 import type { Db } from '../db';
 import { sealingConfigured, seal, unseal } from '../lib/seal';
-import { MAX_FAILED_LOGINS_PER_DAY, MAX_LOGINS_PER_DAY, SITE_LEASE_SECONDS, credentialsFor, localDay, nextLocalMidnight, paymentsLive } from './config';
+import { MAX_FAILED_LOGINS_PER_DAY, MAX_LOGINS_PER_DAY, SITE_LEASE_SECONDS, localDay, nextLocalMidnight, paymentsLive } from './config';
+import { credentialStatus } from './credentials';
 import type { SavedSession } from './browser';
 import { ReaderError } from './errors';
 
@@ -148,6 +149,7 @@ export async function blockedInvoices(db: Db, id: SiteId): Promise<Map<string, {
 export async function buildView(db: Db, opts: { manage: boolean }): Promise<BalancesView> {
   await ensureSites(db);
   const rows = await db.select().from(balanceSites);
+  const credentials = await credentialStatus(db);
   const now = new Date();
   const sites: SiteView[] = [];
   let lastUpdated: Date | null = null;
@@ -175,7 +177,7 @@ export async function buildView(db: Db, opts: { manage: boolean }): Promise<Bala
       paying: leased && s.lockKind === 'payment',
       queued: Boolean(s.queuedAt),
       hold,
-      configured: credentialsFor(id) !== null,
+      configured: credentials.sites.find(site => site.id === id)!.configured,
       payBlocked: [...blocked.keys()],
     };
     if (opts.manage) {

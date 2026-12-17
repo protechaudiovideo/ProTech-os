@@ -53,6 +53,7 @@ export function settingsGroups(user: Me): Group[] {
       ['Client portal', 'Client channels and sign-off reminders', '/admin/integrations?section=client-portal', admin, 'proposals SMS'],
     ] },
     { key: 'finance', name: 'Finance', icon: CircleDollarSign, rows: [
+      ['Vendor Credentials', 'Manage and test Account Balances logins', '/admin/vendor-credentials', admin, 'username password sign in Snap AV SnapAV Snap One SnapOne Partner Store Origin Acoustics'],
       ['Accounting', 'QuickBooks connection and mappings', '/accounting', finance, 'invoices QBO'],
       ['Invoices', 'Invoice defaults and overdue reminders', '/invoices', finance],
       ['Proposal library', 'Rates, payment terms, schedules and service plans', '/proposals/library', has('proposals'), 'Proposals labor milestones payments deposits'],

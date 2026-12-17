@@ -1,3 +1,5 @@
+import { credentialStatus } from '../balances/credentials';
+import { SITE_NAMES } from '@shared/balances/types';
 import { amazonCredentials, canAuthorizeAmazon } from '../protrack/amazon-connection';
 import { trackingHealth } from '../protrack/monitoring';
 import { registeredHere } from '../platform/push-registration';
@@ -269,12 +271,13 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
   add('wise', 'Wise', 'Time Clock', {
     ready: has(process.env.WISE_API_TOKEN), need: 'Optional for quote previews.', detail: 'Quote previews only. This check cannot send funds.',
   });
-  for (const [prefix, name] of [['SNAPAV', 'Snap AV'], ['SNAPONE', 'Snap One'], ['ORIGIN', 'Origin Acoustics']]) {
-    const site = balances.find(b => b.id === prefix.toLowerCase());
-    add(prefix.toLowerCase(), name, 'Account Balances', {
+  for (const credential of (await credentialStatus(db)).sites) {
+    const site = balances.find(b => b.id === credential.id);
+    add(credential.id, SITE_NAMES[credential.id], 'Account Balances', {
       last: site?.last, error: site?.status === 'error' ? 'The latest balance check failed. Review portal access.' : null,
-      ready: has(process.env[prefix + '_USERNAME'], process.env[prefix + '_PASSWORD']),
-      need: 'Optional for distributor balances.', detail: 'Portal credentials are present. Sign-in needs separate verification.',
+      ready: credential.configured, link: '/admin/vendor-credentials?section=' + credential.id,
+      need: credential.source === 'unreadable' ? invalid : 'Add a login under Vendor Credentials.',
+      detail: 'Portal credentials are present. Sign-in needs separate verification.',
     });
   }
   add('stripe', 'Stripe', 'Payments', {
