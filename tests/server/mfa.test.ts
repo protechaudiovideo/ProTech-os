@@ -116,3 +116,13 @@ test('passwords of unknown age or 365 days old require rotation with MFA before 
   await db.update(sessions).set({passwordExpiresAt:new Date(0)});
   await b.a.get('/api/auth/me').expect(401);
 });
+
+test('a pre-release Google setup cannot display a key or create an authenticated session', async () => {
+  const { a, secret } = await begin();
+  await db.update(mfaChallenges).set({ method: 'google' });
+  const state = await a.get('/api/auth/state?enroll=1').expect(200);
+  expect(state.body.challenge).toBeNull();
+  await a.post('/api/auth/mfa').send({ code: otp(secret!) }).expect(401);
+  await a.get('/api/auth/me').expect(401);
+  expect(await db.select().from(mfaFactors)).toHaveLength(0);
+});

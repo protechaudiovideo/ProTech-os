@@ -19,15 +19,16 @@ import { HttpError, notFound, parseBody } from '../lib/http';
 import { acceptLink, canSignIn, findLink } from './invite-acceptance';
 import { randomToken, sha256 } from '../lib/crypto';
 import { audit } from '../core/audit';
-import { beginChallenge } from './mfa';
+import { cancelChallenge } from './mfa';
+import { createVerifiedSession, destroySession } from './sessions';
 import { finishCalendarConnect, takeCalendarState } from '../integrations/calendar/connection';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 const STATE_MINUTES = 10;
-const inviteCookie = (value: string) => stringifySetCookie({
-  name: 'pt_invite_state', value, maxAge: value ? STATE_MINUTES * 60 : 0,
+const stateCookie = (value: string) => stringifySetCookie({
+  name: 'pt_google_state', value, maxAge: value ? STATE_MINUTES * 60 : 0,
   path: '/api/auth/google/callback', httpOnly: true, secure: isProduction(), sameSite: 'lax',
 });
 
@@ -103,7 +104,9 @@ export function googleRoutes(db: Db) {
 
   r.get('/start', async (req, res) => {
     if (!googleConfigured()) return void res.redirect(302, '/login?error=google_failed');
-    res.redirect(302, (await start(req)).url);
+    const { state, url } = await start(req);
+    res.append('Set-Cookie', stateCookie(sha256(state)));
+    res.set('Cache-Control', 'no-store').redirect(302, url);
   });
 
   // The raw grant stays out of the provider URL. Bind this browser to the
@@ -114,7 +117,7 @@ export function googleRoutes(db: Db) {
     const link = await findLink(db, token, 'google');
     if (link.authMethod !== 'google') throw notFound();
     const { state, url } = await start(req, link);
-    res.append('Set-Cookie', inviteCookie(sha256(state)));
+    res.append('Set-Cookie', stateCookie(sha256(state)));
     res.set('Cache-Control', 'no-store').json({ url });
   });
 
@@ -138,10 +141,11 @@ export function googleRoutes(db: Db) {
       .where(and(eq(oauthStates.stateHash, sha256(state)), eq(oauthStates.purpose, 'login'), gt(oauthStates.expiresAt, new Date())))
       .returning();
     if (!saved) return fail('google_expired');
-    if (saved.inviteLinkId) {
-      if (!saved.userId || parseCookie(req.headers.cookie ?? '').pt_invite_state !== saved.stateHash) return fail('google_invite');
-      res.append('Set-Cookie', inviteCookie(''));
+    if (parseCookie(req.headers.cookie ?? '').pt_google_state !== saved.stateHash) {
+      return fail(saved.inviteLinkId ? 'google_invite' : 'google_expired');
     }
+    res.append('Set-Cookie', stateCookie(''));
+    if (saved.inviteLinkId && !saved.userId) return fail('google_invite');
 
     let claims: GoogleClaims;
     try {
@@ -191,7 +195,20 @@ export function googleRoutes(db: Db) {
       userId = user.id;
     }
 
-    await beginChallenge(db, req, res, userId, { method: 'google', sub: claims.sub });
+    // Recheck the account under lock after linking or accepting an invitation.
+    // Google handles its own verification. Do not enroll an app authenticator here.
+    const signedIn = await db.transaction(async tx => {
+      const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      if (!user || !canSignIn(user, 'google') || user.googleSub !== claims.sub ||
+          (user.authMethod === 'google' && user.email.toLowerCase() !== email)) return false;
+      if (req.sessionId) await destroySession(tx, res, req.sessionId);
+      await cancelChallenge(tx, req, res);
+      const now = new Date();
+      await tx.update(users).set({ lastLoginAt: now }).where(eq(users.id, userId));
+      await createVerifiedSession(tx, req, res, userId, { googleVerifiedAt: now });
+      return true;
+    });
+    if (!signedIn) return fail('google_no_account');
     res.redirect(302, '/');
   });
 

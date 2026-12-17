@@ -73,12 +73,14 @@ async function startGoogle(token?: string) {
       email: address, email_verified: verified,
     };
     setTokenExchange(async () => ({ id_token: 'test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.fixture' }));
-    return (await session.get(callback)).headers.location;
+    const response = await session.get(callback).expect(302);
+    expect((await session.get('/api/auth/state').expect(200)).body.challenge).toBeNull();
+    return response.headers.location;
   }
   return { browser, finish };
 }
 
-it('emails the invited address and requires Google verification and MFA before granting access', async () => {
+it('emails the invited address and grants access directly after Google verifies it', async () => {
   vi.stubEnv('INVITE_EMAIL_ENABLED', 'true');
   resetEnvCache();
   const result = await invite('google', true);
@@ -104,9 +106,7 @@ it('emails the invited address and requires Google verification and MFA before g
 
   const flow = await startGoogle(token);
   expect(await flow.finish('Invitee@Example.com')).toBe('/');
-  expect((await flow.browser.get('/api/auth/me')).status).toBe(401);
-  await completeMfa(flow.browser);
-  expect((await flow.browser.get('/api/auth/me')).body).toMatchObject({
+  expect((await flow.browser.get('/api/auth/me').expect(200)).body).toMatchObject({
     id: result.id, role: 'Project Manager', authMethod: 'google', isAdmin: false,
     access: { projects: 'manage', proposals: 'edit', balances: 'none' },
   });
@@ -119,9 +119,7 @@ it('emails the invited address and requires Google verification and MFA before g
   expect(await (await startGoogle()).finish('different@example.com')).toBe('/login?error=google_no_account');
   const returning = await startGoogle();
   expect(await returning.finish()).toBe('/');
-  expect((await returning.browser.get('/api/auth/state')).body.challenge.mode).toBe('verify');
-  await completeMfa(returning.browser);
-  expect((await returning.browser.get('/api/auth/me')).body.id).toBe(result.id);
+  expect((await returning.browser.get('/api/auth/me').expect(200)).body.id).toBe(result.id);
 });
 
 it('allows password acceptance only once, applies role changes and preserves password-only access through a reset', async () => {

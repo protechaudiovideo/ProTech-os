@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { roles, users } from '@shared/schema';
+import { roles, sessions, users } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
 import { badRequest, clientIp, forbidden, HttpError, parseBody, unauthorized } from '../lib/http';
@@ -52,7 +52,7 @@ export function authRoutes(db: Db) {
       throw unauthorized('Email or password is not right.');
     }
     await clearFailures(db, keys[0]!);
-    await beginChallenge(db, req, res, user.id, { method: 'password', hash: user.passwordHash! });
+    await beginChallenge(db, req, res, user.id, user.passwordHash!);
     res.json({ mfaRequired: true });
   });
 
@@ -87,7 +87,7 @@ export function authRoutes(db: Db) {
         .returning();
       return created!;
     });
-    await beginChallenge(db, req, res, user.id, { method: 'password', hash: user.passwordHash! });
+    await beginChallenge(db, req, res, user.id, user.passwordHash!);
     await audit(db, null, { module: 'core', action: 'setup.first_admin', entity: 'user', entityId: user.id, after: { email: user.email, name: user.name } });
     res.status(201).json({ mfaRequired: true });
   });
@@ -105,7 +105,7 @@ export function authRoutes(db: Db) {
     const link = await findLink(db, req.params.token, 'password');
     const hash = await hashPassword(password);
     await acceptLink(db, link.id, link.userId, { method: 'password', passwordHash: hash, password });
-    await beginChallenge(db, req, res, link.userId, { method: 'password', hash });
+    await beginChallenge(db, req, res, link.userId, hash);
     res.json({ mfaRequired: true });
   });
 
@@ -124,9 +124,15 @@ export function authRoutes(db: Db) {
       const now = new Date();
       const [locked] = await tx.select().from(users).where(eq(users.id, p.userId)).for('update');
       if (!locked || !canSignIn(locked, 'password') || locked.passwordHash !== user.passwordHash) throw forbidden();
+      // Legacy accounts may use either sign-in method. Preserve the proof that
+      // actually started this session when rotating its cookie.
+      const [current] = await tx.select().from(sessions).where(eq(sessions.id, req.sessionId!));
+      if (!current || current.userId !== p.userId || (!current.googleVerifiedAt && !current.mfaVerifiedAt)) throw forbidden();
       await tx.update(users).set({ passwordHash: hash, passwordChangedAt: now, updatedAt: now }).where(eq(users.id, p.userId));
       await destroyUserSessions(tx, p.userId);
-      await createVerifiedSession(tx, req, res, p.userId, passwordExpiry(now));
+      await createVerifiedSession(tx, req, res, p.userId, current.googleVerifiedAt
+        ? { googleVerifiedAt: current.googleVerifiedAt }
+        : { mfaVerifiedAt: current.mfaVerifiedAt!, passwordExpiresAt: passwordExpiry(now) });
     });
     await audit(db, req, { module: 'core', action: 'account.password_changed', entity: 'user', entityId: p.userId });
     res.json({ ok: true });
