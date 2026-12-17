@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { balanceSites, balanceState } from '@shared/schema';
+import * as mail from '../../server/balances/partner-mail';
+import { partnerSnapshot, paymentWarning } from '../../server/balances/partner-sync';
+import { dueTrigger, runSite } from '../../server/balances/runner';
+import { acquireLease, ensureSites, getSite } from '../../server/balances/store';
+import { getJobHealth, runJob } from '../../server/platform/jobs';
+import { createUser, db, loggedIn, resetDb } from './helpers';
+import { resetEnvCache } from '../../server/env';
+
+const url = '/api/balances/partner-store/sync';
+const order = { id: 'order', date: '2026-12-04T14:30:00Z', subject: 'Snap One Partner Store Order Confirmation',
+  body: 'The order number is: SO-1234567 Total incl. tax $19.99', pdfs: [], from: 'test' };
+const batch: mail.PartnerMail[] = [
+  order, { ...order, id: 'pdf', body: '', pdfs: ['Sales order confirmation\n12/04/2026\nSO-1234567\nOn Acct\nInvoice Total 19.99'] },
+  { ...order, id: 'st', body: '', subject: 'Snap One Partner Store Account Statement', pdfs: [
+    'Account statement Date 12/01/2026 Account number S111111 Total balance due 0.00 Total account balance 0.00'] },
+  { ...order, id: 'inv', body: '', subject: 'Snap One Partner Store Invoice', pdfs: [
+    'Invoice number INV-2345678 Invoice date 12/04/2026 Account number S111111 Sales order number SO-1234567 Invoice total 19.99 Invoice balance 19.99'] },
+];
+beforeEach(async () => {
+  await resetDb();
+  vi.stubEnv('BALANCES_TEST_PORTALS_URL', '');
+  resetEnvCache();
+  await createUser({ role: 'admin', email: 'admin@company.test' });
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); resetEnvCache(); });
+
+it('imports once per day, links duplicate confirmations to one invoice and refreshes offline', async () => {
+  const scan = vi.spyOn(mail, 'readPartnerMail').mockResolvedValueOnce(batch).mockResolvedValue([]);
+  await ensureSites(db);
+  await db.update(balanceSites).set({ hold: 'verification_needed', lastReason: 'verification_needed', lastStatus: 'error' })
+    .where(eq(balanceSites.id, 'snapone'));
+  expect(await dueTrigger(db, 'snapone')).toBe('schedule');
+  expect((await runJob(db, 'balances-snapone')).status).toBe('ok');
+  expect(await dueTrigger(db, 'snapone')).toBeNull();
+  expect((await runJob(db, 'balances-snapone')).detail).toBe('Not due.');
+  const stored = await partnerSnapshot(db);
+  expect(stored.orders).toEqual([{ orderNumber: 'SO-1234567', date: '2026-12-04', totalCents: 1999, needsReview: false, invoiceNumbers: ['INV-2345678'] }]);
+  const admin = await loggedIn('admin@company.test');
+  const refresh = await admin.post('/api/balances/sites/snapone/run').send({ trigger: 'manual' }).expect(200);
+  expect(refresh.body.status).toBe('ok');
+  expect(scan).toHaveBeenCalledTimes(1);
+  const view = (await admin.get('/api/balances').expect(200)).body.sites.find((s: { id: string }) => s.id === 'snapone');
+  expect(view).toMatchObject({ hold: null, fetchedAt: stored.lastSyncAt, data: { balanceDueCents: 1999 }, partnerLedger: { invoiceCount: 1 } });
+  await admin.post(url).send({}).expect(200);
+  expect(scan.mock.calls[1]![1]).toEqual(new Set(batch.map(x => x.id)));
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 1999 });
+  expect(JSON.stringify(await db.select().from(balanceState))).not.toContain('Account number S111111');
+  const noReceipt = { ...stored, warnings: [] as string[] };
+  paymentWarning('2026-12-17', noReceipt);
+  expect(noReceipt.warnings.join(' ')).toContain('16th');
+});
+
+it('keeps the prior estimate, scan timestamp and warning on Gmail failure and ledger refresh', async () => {
+  vi.spyOn(mail, 'readPartnerMail').mockResolvedValueOnce(batch).mockRejectedValue(new Error('private transport error'));
+  const sync = () => runSite(db, 'snapone', { trigger: 'manual', syncMail: true });
+  await sync();
+  const before = await partnerSnapshot(db);
+  const failure = await sync();
+  expect(failure.status).toBe('error');
+  expect(failure.detail).not.toContain('private transport');
+  await runSite(db, 'snapone', { trigger: 'refresh' });
+  expect(await partnerSnapshot(db)).toMatchObject({ lastSyncAt: before.lastSyncAt, syncError: expect.stringContaining('Gmail') });
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 1999 });
+});
+
+it('restricts syncing to admins, honors a busy lease and disables Partner Store browser controls', async () => {
+  const scan = vi.spyOn(mail, 'readPartnerMail');
+  const admin = await loggedIn('admin@company.test');
+  await createUser({ role: 'technician', email: 'tech@company.test' });
+  const tech = await loggedIn('tech@company.test');
+  await tech.post(url).send({}).expect(403);
+  await admin.put('/api/balances/credentials/snapone').send({ username: 'unused', password: 'ignore' }).expect(400);
+  await admin.post('/api/balances/credentials/snapone/test').send({}).expect(400);
+  await acquireLease(db, 'snapone', 'run', 'busy');
+  await admin.post(url).send({}).expect(409);
+  expect(scan).not.toHaveBeenCalled();
+});
+
+it('only opts in the dedicated production feed and respects a subsequent pause', async () => {
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+  vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');
+  vi.stubEnv('PARTNER_STORE_GMAIL_DAILY', 'true');
+  resetEnvCache();
+  expect((await getJobHealth(db)).filter(j => j.active).map(j => j.name)).toEqual(['balances-snapone']);
+  const admin = await loggedIn('admin@company.test');
+  await admin.post('/api/admin/health/jobs/balances-snapone').send({ enabled: false }).expect(200);
+  expect((await runJob(db, 'balances-snapone')).status).toBe('skipped');
+});

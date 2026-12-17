@@ -441,13 +441,26 @@ human-like pauses and a fresh login; with a saved login it is shorter.
 **Access.** Admin only by default (`shared/modules.ts`; every other built-in role is `none`). If an admin gives a role
 more: view = dashboard and invoices; edit = Refresh All; manage = Run now, run history and diagnostics, Pay/Validate.
 
-**Vendor logins.** Signed-in administrators can open **Settings → Finance → Vendor Credentials**.
+**Partner Store Gmail ledger.** Open Account Balances → Snap One Partner Store → Order confirmations.
+The daily scan uses the company Gmail connection in Package Track. It searches the last 90 days for Partner Store documents
+and records new mail as structured entries in `balances.state`. It keeps earlier records even after a message ages out.
+Order confirmations from the branch and the web store merge by sales order number. They do not increase the balance.
+The estimate starts with the latest statement, adds later invoices and deducts credits and verified payments.
+A scheduled payment alone changes nothing. Check any unreadable receipt or discrepancy against the vendor portal.
+
+**Refresh ledger** and **Refresh all** recalculate from stored entries. **Sync Gmail** is an admin-only immediate scan.
+The existing `balances-snapone` job checks for work each quarter hour. The first run imports immediately.
+Subsequent runs scan once per New York calendar day starting at 12:07 UTC. A failed scan retains the last good data
+and displays a warning. The production `PARTNER_STORE_GMAIL_DAILY=true` switch enables only this read-only job.
+Integration Health can pause it. No Partner Store credentials, browser or external spreadsheet are used.
+
+**Snap AV and Origin logins.** Signed-in administrators can open **Settings → Finance → Vendor Credentials**.
 Enter both fields for a vendor and select **Save credentials**, then **Test connection**. The test signs in
 fresh and refreshes the balance. It counts toward daily login limits and never submits a payment.
 The API returns configuration status only. ProTech OS encrypts both fields with `DATA_ENCRYPTION_KEY`
 in `balances.state`. Changing or removing a login clears cached invoices, cards and browser sessions.
 If a saved login is unreadable, restore the key or replace the login. Removing a saved login restores any
-Vercel fallback pair (`SNAPAV_USERNAME`/`SNAPAV_PASSWORD`, `SNAPONE_USERNAME`/`SNAPONE_PASSWORD` or
+Vercel fallback pair (`SNAPAV_USERNAME`/`SNAPAV_PASSWORD` or
 `ORIGIN_USERNAME`/`ORIGIN_PASSWORD`). Each deployment environment has its own database.
 
 **Payments.** Real payments require both `OUTBOUND_ENABLED=true` and `BALANCES_PAYMENTS_ENABLED=true`.

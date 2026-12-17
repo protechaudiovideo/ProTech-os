@@ -10,7 +10,8 @@ import { audit } from '../core/audit';
 import { env } from '../env';
 import { badRequest, conflict } from '../lib/http';
 import { seal, unseal } from '../lib/seal';
-import { environmentCredentials, type Credentials } from './config';
+import { partnerMailboxConnected } from './partner-mail';
+import { environmentCredentials, partnerUsesGmail, type Credentials } from './config';
 
 export const credentialBody = z.object({
   username: z.string().trim().min(1).max(320),
@@ -32,15 +33,20 @@ function open(site: SiteId, value: unknown): Credentials | null {
 }
 
 export async function credentialsFor(db: Db, site: SiteId) {
+  if (site === 'snapone' && partnerUsesGmail()) return null;
   const [row] = await db.select().from(balanceState).where(eq(balanceState.key, key(site)));
   return row ? open(site, row.value) : environmentCredentials(site);
 }
 
 export async function credentialStatus(db: Db): Promise<VendorCredentialsView> {
+  const gmail = partnerUsesGmail() ? await partnerMailboxConnected(db).catch(() => false) : null;
   const rows = await db.select().from(balanceState).where(inArray(balanceState.key, SITE_IDS.map(key)));
   return {
     encryptionReady: encryptionReady(),
     sites: SITE_IDS.map(id => {
+      if (id === 'snapone' && gmail !== null) {
+        return { id, configured: gmail, source: 'gmail', hasEnvironment: false, updatedAt: null };
+      }
       const row = rows.find(r => r.key === key(id));
       const hasEnvironment = !!environmentCredentials(id);
       const configured = row ? !!open(id, row.value) : hasEnvironment;
@@ -54,6 +60,16 @@ export async function credentialStatus(db: Db): Promise<VendorCredentialsView> {
 }
 
 export async function changeCredentials(db: Db, req: Request, site: SiteId, login: Credentials | null) {
+  if (site === 'snapone' && partnerUsesGmail()) {
+    if (login) throw badRequest('Partner Store uses Gmail. A portal login is no longer required.');
+    // Removing an obsolete login must not discard any ledger data.
+    await db.transaction(async tx => {
+      await tx.delete(balanceState).where(eq(balanceState.key, key(site)));
+      await tx.update(balanceSites).set({ sessionSealed: null, sessionSavedAt: null }).where(eq(balanceSites.id, site));
+      await audit(tx, req, { module: 'balances', entity: 'site', entityId: site, action: 'credentials.removed' });
+    });
+    return;
+  }
   if (login && !encryptionReady()) throw badRequest('Encryption is unavailable. Check the server encryption key before saving.', 'not_configured');
   const value = login && seal({ site, login });
   await db.transaction(async tx => {

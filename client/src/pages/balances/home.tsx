@@ -20,6 +20,7 @@ import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { SITE_IDS, type SiteView } from '@shared/balances/types';
 import { BALANCES_KEY, TimeAgo, queueAll, runSite, useBalances, useBalancesLevel } from './api';
 import { PageHeader } from '@/components/page-chrome';
+import { LedgerActions, LedgerDetails, LedgerSource } from './partner-ledger';
 
 // Thin top-of-page progress bar during a refresh: crawls to ~85% over CRAWL_MS, then completes (BAL-004).
 const CRAWL_MS = 18_000;
@@ -111,11 +112,11 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
     // Label at the left, the figure at the right, hairlines between: the iOS Settings look.
     <div className={cn('flex flex-col divide-y divide-line', dim && 'opacity-70')}>
       <div className="flex items-baseline justify-between gap-3 py-2">
-        <span className="text-small text-ink-muted">Balance due</span>
+        <span className="text-small text-ink-muted">{site.partnerLedger ? 'Estimated balance' : 'Balance due'}</span>
         <span className="font-mono text-[17px] font-semibold tabular-nums text-ink" data-testid={`balance-${site.id}`}>{formatCentsOrDash(d.balanceDueCents)}</span>
       </div>
       <div className="flex items-baseline justify-between gap-3 py-2">
-        <span className="text-small text-ink-muted">Available credit</span>
+        <span className="text-small text-ink-muted">{site.partnerLedger ? 'Est. available credit' : 'Available credit'}</span>
         <span className="font-mono text-[15px] tabular-nums text-primary" data-testid={`available-${site.id}`}>{formatCentsOrDash(d.availableCreditCents)}</span>
       </div>
       {d.creditMemos.length > 0 && (
@@ -130,7 +131,7 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
               </li>
             ))}
           </ul>
-          <span className="text-xs italic text-muted-foreground">Applied before your card is charged.</span>
+          {!site.partnerLedger && <span className="text-xs italic text-muted-foreground">Applied before your card is charged.</span>}
         </div>
       )}
       <div className="flex items-baseline justify-between gap-3 py-2">
@@ -155,6 +156,7 @@ function NotChecked({ site, canManage, canRefresh }: { site: SiteView; canManage
 
 function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: { site: SiteView; refreshing: boolean; canManage: boolean; canRefresh: boolean; onRunNow: () => void; flash: boolean }) {
   const { user } = useAuth();
+  const ledger = site.partnerLedger;
   const busy = site.running || site.queued || refreshing;
   const failed = site.status === 'error';
   const invoices = site.data?.invoices.length ?? 0;
@@ -170,19 +172,21 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
             </span>
           )}
         </div>
-        <p className="text-xs text-ink-muted" data-testid={`fetched-${site.id}`}>
+        {ledger ? <LedgerSource ledger={ledger} /> : <p className="text-xs text-ink-muted" data-testid={`fetched-${site.id}`}>
           {site.fetchedAt ? <TimeAgo date={site.fetchedAt} /> : site.status === 'pending' ? (busy ? 'Pending' : 'Not checked yet') : 'Never loaded'}
-        </p>
+        </p>}
       </div>
       <div className={cn('relative flex flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface px-3.5 py-1.5 shadow-card transition-all duration-500', flash && 'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary')}>
-        {failed && <ReasonBox site={site} compact={Boolean(site.data)} />}
-        {failed && site.data && site.fetchedAt && (
+        {!ledger && failed && <ReasonBox site={site} compact={Boolean(site.data)} />}
+        {!ledger && failed && site.data && site.fetchedAt && (
           <p className="text-xs text-muted-foreground" data-testid={`stale-${site.id}`}>
             Showing the last good numbers, from <TimeAgo date={site.fetchedAt} />.
           </p>
         )}
         {site.data ? (
           <Numbers site={site} dim={failed} />
+        ) : ledger ? (
+          <p className="pt-2 text-sm font-medium">No balance estimate yet</p>
         ) : site.status === 'pending' && !busy ? (
           <NotChecked site={site} canManage={canManage} canRefresh={canRefresh} />
         ) : site.status === 'pending' ? (
@@ -192,8 +196,9 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
             <div className="flex items-center justify-between gap-3 py-2"><span className="text-small text-ink-muted">Credit limit</span><Skeleton className="h-5 w-20" /></div>
           </div>
         ) : null}
+        {ledger && <LedgerDetails ledger={ledger} />}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
-          {user?.isAdmin && (!site.configured || site.reason === 'login_refused') && (
+          {!ledger && user?.isAdmin && (!site.configured || site.reason === 'login_refused') && (
             <Button asChild variant="secondary" size="sm">
               <Link href={`~/admin/vendor-credentials?section=${site.id}`} data-testid={`link-credentials-${site.id}`}>Vendor Credentials</Link>
             </Button>
@@ -201,17 +206,17 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
           <Link href={`/invoices/${site.id}`}>
             <Button variant="secondary" size="sm" data-testid={`link-invoices-${site.id}`}>
               <FileText />
-              View invoices ({invoices} open)
+              {ledger ? `${invoices} invoice${invoices === 1 ? '' : 's'} · ${ledger.orders?.length ?? 0} order${ledger.orders?.length === 1 ? '' : 's'}` : `View invoices (${invoices} open)`}
             </Button>
           </Link>
-          {canManage && (
+          {ledger ? <LedgerActions canSync={!!user?.isAdmin} canRefresh={canManage} busy={busy} /> : canManage && (
             <Button variant="ghost" size="sm" className="px-2 text-brand" onClick={onRunNow} disabled={busy || site.paying} data-testid={`button-run-now-${site.id}`}>
               <Play />
               Run now
             </Button>
           )}
         </div>
-        {canManage && <div className="pb-1.5"><LastRun site={site} /></div>}
+        {!ledger && canManage && <div className="pb-1.5"><LastRun site={site} /></div>}
       </div>
     </section>
   );
@@ -255,7 +260,8 @@ export default function Home() {
   // BAL-001: the total of every site with numbers. Sites whose latest refresh failed still count with their last
   // good numbers, and the label says so; "N of M accounts loaded" counts sites whose latest refresh worked.
   const withData = sites.filter((s) => s.data && s.data.balanceDueCents !== null);
-  const okSites = sites.filter((s) => s.status === 'ok');
+  const includesEstimate = withData.some(s => !!s.partnerLedger);
+  const okSites = sites.filter((s) => s.status === 'ok' && (!s.partnerLedger || s.data?.balanceDueCents != null));
   const totalCents = withData.reduce((sum, s) => sum + (s.data!.balanceDueCents ?? 0), 0);
   // D-41: "see card errors" only when a card has one; sites never checked are named as such.
   const hasErrors = sites.some((s) => s.status === 'error');
@@ -285,7 +291,7 @@ export default function Home() {
             />
             {view && !view.sessionsSaved && (
               <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="text-sessions-off">
-                Logins are not saved. Each refresh signs in again, up to eight times per site daily.
+                Portal sessions are not saved. Each portal refresh signs in again, up to eight times per site daily.
               </p>
             )}
           </div>
@@ -296,6 +302,7 @@ export default function Home() {
               <div className={cn('mt-0.5 font-semibold tracking-tight', nothingChecked ? 'text-[17px] text-ink-muted' : 'text-[26px] leading-8 tabular-nums', refreshing && 'opacity-60')} data-testid="text-total">
                 {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : nothingChecked ? 'No accounts checked yet' : '—'}
               </div>
+              {includesEstimate && <p className="mt-1 text-xs text-ink-muted">Includes the Partner Store email estimate.</p>}
             </div>
             <p className="text-xs text-ink-muted md:text-right" data-testid="text-loaded-count">
               {okSites.length} of {sites.length || 3} accounts loaded

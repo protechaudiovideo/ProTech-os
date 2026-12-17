@@ -18,6 +18,7 @@ import { getStorage } from '../platform/files';
 import { audit } from '../core/audit';
 import { buildView, getSite, parseSiteParam, queueSites, runView } from './store';
 import { runSite } from './runner';
+import { partnerUsesGmail } from './config';
 import { changeCredentials, credentialBody, credentialStatus } from './credentials';
 import { payInvoices } from './payments';
 
@@ -55,6 +56,13 @@ export function balancesRoutes(db: Db) {
   const r = Router();
   r.use(noStore);
 
+  r.post('/partner-store/sync', requireAdmin, async (req, res) => {
+    if (!partnerUsesGmail()) throw notFound();
+    const result = await runSite(db, 'snapone', { trigger: 'manual', syncMail: true, userId: currentPrincipal(req).userId });
+    await audit(db, req, { module: 'balances', action: 'partner.gmail_sync', entity: 'site', entityId: 'snapone', after: { outcome: result.status } });
+    res.status(result.status === 'busy' ? 409 : 200).json({ status: result.status, detail: result.detail, ...(result.status === 'busy' ? { error: result.detail } : {}) });
+  });
+
   r.use('/credentials', requireAdmin);
   r.get('/credentials', async (_req, res) => {
     res.json(await credentialStatus(db));
@@ -74,6 +82,7 @@ export function balancesRoutes(db: Db) {
   });
   r.post('/credentials/:site/test', async (req, res) => {
     const site = siteParam(req.params.site);
+    if (site === 'snapone' && partnerUsesGmail()) throw badRequest('Partner Store uses Gmail. Sync it in Account Balances.');
     const result = await runSite(db, site, { trigger: 'manual', userId: currentPrincipal(req).userId, testLogin: true });
     await audit(db, req, { module: 'balances', action: 'credentials.tested', entity: 'site', entityId: site, after: { outcome: result.status } });
     if (result.status === 'busy') throw new HttpError(409, result.detail, 'busy');

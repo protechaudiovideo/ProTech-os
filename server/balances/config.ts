@@ -97,3 +97,8 @@ export function nextLocalMidnight(now = new Date()): Date {
   const minutes = t.getUTCMinutes();
   return new Date(t.getTime() - minutes * 60_000 - t.getUTCSeconds() * 1000 - t.getUTCMilliseconds());
 }
+
+/** Local portal fixtures still test the legacy reader. Deployed Partner Store access is Gmail-only. */
+export function partnerUsesGmail() {
+  return !(env().NODE_ENV === 'test' && process.env.BALANCES_TEST_PORTALS_URL);
+}

@@ -42,14 +42,18 @@ export function listJobs(): JobDef[] {
 // cannot establish that anything was run or approved in a new deployment environment.
 const keyFor = (name: string) => `job:${env().VERCEL_ENV ?? 'local'}:${name}`;
 const leaseFor = (name: string) => env().VERCEL_ENV ? keyFor(name) : name;
-const defaultEnabled = () => !env().VERCEL_ENV && env().NODE_ENV === 'test';
+// Independent production opt-in for the read-only Partner Store feed. Existing
+// per-job pauses still win. Never enable another schedule with this switch.
+const partnerFeed = (name: string) => name === 'balances-snapone' && env().VERCEL_ENV === 'production'
+  && process.env.PARTNER_STORE_GMAIL_DAILY === 'true';
+const defaultEnabled = (name: string) => partnerFeed(name) || (!env().VERCEL_ENV && env().NODE_ENV === 'test');
 
 function masterHold(name: string) {
   // The pilot value releases only this worker for individual approval in Integration Health.
   // It never enables the worker or releases other schedules, even if controls were copied.
   const mode = process.env.PRODUCTION_JOBS_ENABLED;
   const packagePilot = mode === 'protrack-email-checks' && name === mode;
-  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot) {
+  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot && !partnerFeed(name)) {
     return 'Production schedules are held for launch review.';
   }
   if (!env().CRON_SECRET) return 'Scheduler credentials are missing.';
@@ -66,7 +70,7 @@ export async function getJobHealth(db: Db) {
   return defs.map(({ name, schedule }) => {
     const control = controls.find(c => c.key === keyFor(name));
     const lease = leases.find(l => l.name === leaseFor(name));
-    const enabled = control?.enabled ?? defaultEnabled();
+    const enabled = control?.enabled ?? defaultEnabled(name);
     const blockedReason = masterHold(name);
     const active = enabled && !blockedReason;
     const running = !!lease?.lockedUntil && lease.lockedUntil > now;
@@ -102,7 +106,7 @@ export function jobControlRoutes(db: Db) {
     if (enabled && reason) throw conflict(reason);
     const key = keyFor(name);
     await db.transaction(async tx => {
-      await tx.insert(integrationSettings).values({ key, enabled: defaultEnabled() }).onConflictDoNothing();
+      await tx.insert(integrationSettings).values({ key, enabled: defaultEnabled(name) }).onConflictDoNothing();
       const [before] = await tx.select().from(integrationSettings).where(eq(integrationSettings.key, key)).for('update');
       if (before!.enabled === enabled) return;
       await tx.update(integrationSettings).set({ enabled, updatedById: currentPrincipal(req).userId, updatedAt: new Date() })
@@ -128,7 +132,7 @@ export async function runJob(db: Db, name: string): Promise<{ status: 'ok' | 'er
   // Serialize a pause with the lease claim. Pausing never interrupts an in-flight worker.
   const skipped = await db.transaction(async tx => {
     const [control] = await tx.select().from(integrationSettings).where(eq(integrationSettings.key, key)).for('share');
-    if (!(control?.enabled ?? defaultEnabled())) return 'Schedule is paused.';
+    if (!(control?.enabled ?? defaultEnabled(name))) return 'Schedule is paused.';
     await tx.insert(jobs).values({ name: lease }).onConflictDoNothing();
     const now = new Date();
     const claimed = await tx
