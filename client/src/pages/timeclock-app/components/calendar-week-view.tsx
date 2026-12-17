@@ -3,8 +3,10 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock } from "lucide-react";
-import { format, parseISO, isSameDay, addDays, addWeeks, startOfDay, startOfWeek } from "date-fns";
-import { useState, useEffect } from "react";
+import { format, parseISO, isSameDay, addDays, addWeeks, startOfWeek } from "date-fns";
+import { useState } from "react";
+import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
 
 interface CalendarEvent {
@@ -20,93 +22,38 @@ interface CalendarEvent {
 
 type ViewMode = "weekly" | "daily";
 
-interface CalendarWeekViewProps {
-  weekStart: Date;
-}
+// Leave is a date on the Eastern payroll calendar, not an instant in the viewer's time zone.
+const easternToday = () => parseISO(getPayrollDateKey(new Date()));
 
-export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
+export function CalendarWeekView({ googleConnected }: { googleConnected: boolean }) {
   const [viewMode, setViewMode] = useState<ViewMode>("weekly");
-  const [currentDate, setCurrentDate] = useState(weekStart);
-  const [selectedDay, setSelectedDay] = useState(new Date());
+  const [selectedDay, setSelectedDay] = useState(easternToday);
+  const calendarWeekStart = startOfWeek(selectedDay, { weekStartsOn: 0 });
 
-  // Sync with parent's weekStart prop when it changes
-  useEffect(() => {
-    setCurrentDate(weekStart);
-  }, [weekStart]);
-
-  const calendarWeekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
-
-  const { data: status } = useQuery<{ connected: boolean; canView: boolean }>({
-    queryKey: ["/api/calendar/status"],
-  });
-
-  const { data: events = [], isLoading, error } = useQuery<CalendarEvent[]>({
+  const google = useQuery<CalendarEvent[]>({
     queryKey: ["/api/calendar/events", calendarWeekStart.toISOString()],
-    enabled: status?.connected === true && status.canView,
+    enabled: googleConnected,
     staleTime: 0,
     gcTime: 0,
   });
 
-  const handlePreviousWeek = () => {
-    setCurrentDate(addWeeks(currentDate, -1));
-  };
+  const leave = useQuery<CalendarEvent[]>({
+    queryKey: ["/api/calendar/leave", format(calendarWeekStart, "yyyy-MM-dd")],
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  });
 
-  const handleNextWeek = () => {
-    setCurrentDate(addWeeks(currentDate, 1));
-  };
-
-  const handlePreviousDay = () => {
-    const newDay = addDays(selectedDay, -1);
-    setSelectedDay(newDay);
-    if (newDay < calendarWeekStart) {
-      setCurrentDate(addWeeks(currentDate, -1));
-    }
-  };
-
-  const handleNextDay = () => {
-    const newDay = addDays(selectedDay, 1);
-    setSelectedDay(newDay);
-    const weekEnd = addDays(calendarWeekStart, 6);
-    if (newDay > weekEnd) {
-      setCurrentDate(addWeeks(currentDate, 1));
-    }
-  };
-
-  const handleToday = () => {
-    const today = new Date();
-    setCurrentDate(today);
-    setSelectedDay(today);
-  };
-
+  // Show absences first, including on busy days with a limited number of visible events.
+  const events = [...(leave.data ?? []), ...(googleConnected ? google.data ?? [] : [])];
   const handleDayClick = (day: Date) => {
     setSelectedDay(day);
     setViewMode("daily");
   };
 
-  if (!status?.connected || isLoading) {
-    return (
-      <Card className="p-4 md:p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Calendar className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">Google Calendar</h2>
-        </div>
-        <Skeleton className="h-40" />
-      </Card>
-    );
-  }
-
-  if (error) {
-    return (
-      <Card className="p-4 md:p-6" data-testid="card-calendar-error">
-        <div className="flex items-center gap-2 mb-4">
-          <Calendar className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">Google Calendar</h2>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Failed to load calendar events.
-        </p>
-      </Card>
-    );
+  if (leave.isLoading && !google.data) {
+    return <Skeleton className="h-40" />;
   }
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(calendarWeekStart, i));
@@ -114,11 +61,11 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
   const getEventsForDay = (day: Date) => {
     return events.filter(event => {
       const eventStart = parseISO(event.start);
-      return isSameDay(startOfDay(eventStart), startOfDay(day));
+      return isSameDay(eventStart, day);
     });
   };
 
-  const weekEndDate = addDays(calendarWeekStart, 6);
+  const today = easternToday();
 
   return (
     <Card className="p-3 md:p-6" data-testid="card-calendar">
@@ -126,7 +73,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <Calendar className="h-4 w-4 shrink-0 text-brand" />
-          <h2 className="truncate text-[15px] font-semibold leading-5">Google Calendar</h2>
+          <h2 className="truncate text-[15px] font-semibold leading-5">{googleConnected ? "Team schedule" : "Team leave"}</h2>
         </div>
         <Segmented label="Calendar view" className="shrink-0">
           <Segment active={viewMode === "weekly"} onClick={() => setViewMode("weekly")} data-testid="button-view-weekly">
@@ -140,59 +87,56 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
         </Segmented>
       </div>
 
+      {(leave.isError || (googleConnected && google.isError)) && (
+        <p role="alert" className="mb-2 text-sm text-destructive" data-testid="card-calendar-error">
+          {leave.isError && "Couldn’t load team leave. "}
+          {googleConnected && google.isError && "Couldn’t load Google Calendar events. "}
+          <button type="button" className="underline" onClick={() => {
+            if (leave.isError) void leave.refetch();
+            if (googleConnected && google.isError) void google.refetch();
+          }}>Try again</button>
+        </p>
+      )}
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-0.5">
-          <Button 
-            variant="ghost" 
-            size="icon"
-            className="h-8 w-8 text-brand"
-            aria-label={viewMode === "weekly" ? "Previous week" : "Previous day"}
-            onClick={viewMode === "weekly" ? handlePreviousWeek : handlePreviousDay}
-            data-testid="button-calendar-prev"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button 
-            variant="ghost" 
-            size="icon"
-            className="h-8 w-8 text-brand"
-            aria-label={viewMode === "weekly" ? "Next week" : "Next day"}
-            onClick={viewMode === "weekly" ? handleNextWeek : handleNextDay}
-            data-testid="button-calendar-next"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-          <Button 
-            variant="ghost" 
-            size="sm"
-            className="px-2 text-brand"
-            onClick={handleToday}
-            data-testid="button-calendar-today"
-          >
-            Today
-          </Button>
-        </div>
-        
-        <div className="text-[13px] font-medium text-right text-ink-muted tabular-nums" data-testid="text-calendar-range">
-          {viewMode === "weekly" ? (
-            <>
-              {format(calendarWeekStart, 'MMM d')} — {format(weekEndDate, 'MMM d, yyyy')}
-            </>
-          ) : (
-            <>
+        {viewMode === "weekly" ? (
+          <WeekNavigation
+            currentDate={selectedDay}
+            onPreviousWeek={() => setSelectedDay(addWeeks(selectedDay, -1))}
+            onNextWeek={() => setSelectedDay(addWeeks(selectedDay, 1))}
+            onToday={() => setSelectedDay(today)}
+            onDateSelect={setSelectedDay}
+          />
+        ) : (
+          <>
+            <div className="flex items-center gap-0.5">
+              <Button variant="ghost" size="icon" aria-label="Previous day" onClick={() => setSelectedDay(addDays(selectedDay, -1))} data-testid="button-calendar-prev">
+                <ChevronLeft />
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Next day" onClick={() => setSelectedDay(addDays(selectedDay, 1))} data-testid="button-calendar-next">
+                <ChevronRight />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedDay(today)} data-testid="button-calendar-today">
+                Today
+              </Button>
+            </div>
+            <div className="text-[13px] font-medium text-right text-ink-muted tabular-nums" data-testid="text-calendar-range">
               <span className="hidden sm:inline">{format(selectedDay, 'EEEE, MMMM d, yyyy')}</span>
               <span className="sm:hidden">{format(selectedDay, 'EEE, MMM d')}</span>
-            </>
-          )}
-        </div>
+            </div>
+          </>
+        )}
       </div>
+
+      {googleConnected && google.isLoading && (
+        <p role="status" className="mb-2 text-sm text-muted-foreground">Loading Google Calendar…</p>
+      )}
 
       {viewMode === "weekly" ? (
         <>
           <div className="hidden md:grid grid-cols-7 gap-2">
             {days.map((day) => {
               const dayEvents = getEventsForDay(day);
-              const isToday = isSameDay(day, new Date());
+              const isToday = isSameDay(day, today);
               const isSelected = isSameDay(day, selectedDay);
               
               return (
@@ -217,7 +161,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
                     {dayEvents.slice(0, 3).map((event) => (
                       <div 
                         key={event.id}
-                        className="text-xs p-1 rounded bg-accent/50 truncate"
+                        className={event.id.startsWith("leave-") ? "text-xs p-1 rounded bg-brand-soft text-brand [overflow-wrap:anywhere]" : "text-xs p-1 rounded bg-accent/50 truncate"}
                         title={event.title}
                         data-testid={`calendar-event-${event.id}`}
                       >
@@ -238,7 +182,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
           <div className="md:hidden -mx-3 -mb-3 overflow-hidden border-t border-line">
             {days.map((day) => {
               const dayEvents = getEventsForDay(day);
-              const isToday = isSameDay(day, new Date());
+              const isToday = isSameDay(day, today);
               
               return (
                 <div 

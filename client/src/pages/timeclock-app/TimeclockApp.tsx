@@ -146,9 +146,8 @@ function TimeclockTabs({ user }: { user: User }) {
       tabs={[
         { href: "/", label: "Clock in", icon: Clock, testId: "nav-clock-in", active: "exact" },
         { href: "/timesheet", label: "Timesheets", icon: FileText, testId: "nav-timesheets" },
-        reportsTab
-          ? { href: "/admin/reports", label: "Reports", icon: BarChart3, testId: "nav-reports" }
-          : { href: "/calendar", label: "Calendar", icon: CalendarIcon, testId: "nav-calendar" },
+        { href: "/admin/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !reportsTab },
+        { href: "/calendar", label: "Calendar", icon: CalendarIcon, testId: "nav-calendar", hidden: reportsTab && !isAdmin },
       ]}
       moreLabel="Settings"
       moreAriaLabel="Timeclock menu"

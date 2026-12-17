@@ -185,11 +185,11 @@ tool("list_leave", "read", "Read annual PTO and sick-leave allowances, used/pend
       : "No stored leave records match this year/user. Allowances are not leave taken; calendar events must be explicitly recorded. Use get_leave_and_off_days for a range and database-wide empty-data check." };
   }));
 
-tool("set_leave_allowance", "write", "Admin-write only: set an employee's total annual PTO or sick allowance in hours, not an increment. Cannot reduce below used plus pending leave. Does not record time off.",
+tool("set_leave_allowance", "write", "Admin-write only: set an employee's total annual PTO or sick allowance in multiples of eight hours. Use alsoSetNextYear only to apply the same total to the following year. Cannot reduce below used plus pending leave. Does not record time off.",
   { ...mutationFields, ...allowanceSchema.shape },
   (input, ctx) => mutate(ctx, "set_leave_allowance", input, () => setPtoAllowance(input), { type: "leave_allowance", id: input.userId }));
 
-tool("record_leave", "write", "Admin-write only: automatically approve and deduct PTO or paid sick leave for an active employee on a specific Eastern date and add straight-time pay to unpaid payroll. Requires explicit hours (quarter-hour steps); never infer a day length or leave type from an ambiguous calendar event. sourceEventId must be the stable calendar ID + event ID (and recurrence instance if applicable); use the same value on retries. Repeat each date separately for multi-day events. Existing same-day leave, exhausted allowances, changed/cancelled source events and paid/payment-claimed payroll are protected. Does not create worked time or overtime. Read list_leave first.",
+tool("record_leave", "write", "Admin-write only: automatically approve and deduct PTO or paid sick leave for an active employee on a specific Eastern date and add straight-time pay to unpaid payroll. Requires hours=8 for one full day. Sick leave cannot be scheduled in advance. Confirm leave type for ambiguous calendar events. sourceEventId must be the stable calendar ID + event ID (and recurrence instance if applicable); use the same value on retries. Repeat each date separately for multi-day events. Existing same-day leave, exhausted allowances, changed/cancelled source events and paid/payment-claimed payroll are protected. Does not create worked time or overtime. Read list_leave first.",
   { ...mutationFields, ...recordLeaveSchema.shape, sourceEventId: z.string().trim().min(1).max(500) },
   (input, ctx) => mutate(ctx, "record_leave", input, () => recordLeave(input, null), { type: "leave", id: input.userId }));
 

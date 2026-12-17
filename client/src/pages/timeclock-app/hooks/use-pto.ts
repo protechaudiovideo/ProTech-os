@@ -1,4 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { LEAVE_DAY_HOURS, LEAVE_DAY_MINUTES } from "@shared/timeclock/leave";
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 
 export type LeaveType = "pto" | "sick";
@@ -33,17 +35,11 @@ export interface PtoData {
   requests: PtoRequest[];
 }
 
-export function easternToday() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (name: string) => parts.find(p => p.type === name)?.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
+export const easternToday = () => getPayrollDateKey(new Date());
 
 export const ptoHours = (minutes: number) => (minutes / 60).toLocaleString("en-US", { maximumFractionDigits: 2 });
-/** Display equivalent only; leave is always recorded with explicit hours. */
-export const ptoDays = (minutes: number, maximumFractionDigits = 2) => (minutes / 480).toLocaleString("en-US", { maximumFractionDigits });
+// Retain precision for historical partial days.
+export const ptoDays = (minutes: number, maximumFractionDigits = 2) => (minutes / LEAVE_DAY_MINUTES).toLocaleString("en-US", { maximumFractionDigits });
 export const ptoDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
   timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
 });
@@ -67,9 +63,12 @@ async function ptoApi(method: string, url: string, data?: unknown) {
   }
 }
 
-export function usePto(year: number) {
+export function usePto(year: number, enabled = true) {
   return useQuery<PtoData>({
     queryKey: ["/api/pto", year],
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async () => (await ptoApi("GET", `/api/pto?year=${year}`)).json(),
   });
 }
@@ -77,6 +76,7 @@ export function usePto(year: number) {
 async function refreshPto() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["/api/pto"] }),
+    queryClient.invalidateQueries({ queryKey: ["/api/calendar/leave"] }),
     queryClient.invalidateQueries({ queryKey: ["/api/admin/paychecks"] }),
     queryClient.invalidateQueries({ queryKey: ["/api/admin/paychecks/calculate"] }),
   ]);
@@ -89,11 +89,11 @@ export function useRecordLeave() {
   });
 }
 
-/** Self-scoped leave; the server always creates a pending request. */
+type LeaveSubmission = { leaveType: "pto"; dates: string[]; notes?: string } | { leaveType: "sick"; date: string };
 export function useRequestLeave() {
   return useMutation({
-    mutationFn: (data: { leaveType: LeaveType; date: string; hours: number; notes?: string }) =>
-      ptoApi("POST", "/api/leave/requests", data),
+    mutationFn: (data: LeaveSubmission) =>
+      ptoApi("POST", "/api/leave/requests", { ...data, hours: LEAVE_DAY_HOURS }),
     onSuccess: refreshPto,
   });
 }
@@ -108,7 +108,7 @@ export function useReviewPto() {
 
 export function usePtoAllowance() {
   return useMutation({
-    mutationFn: (data: { userId: string; year: number; hours: number; leaveType: LeaveType }) => ptoApi("PUT", "/api/pto/allowances", data),
+    mutationFn: (data: { userId: string; year: number; hours: number; leaveType: LeaveType; alsoSetNextYear?: boolean }) => ptoApi("PUT", "/api/pto/allowances", data),
     onSuccess: refreshPto,
   });
 }

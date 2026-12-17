@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import request from 'supertest';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { calendarBookings, googleCalendarConnection, integrationEvents, oauthStates, sessions, smsEvents } from '@shared/schema';
+import { ptoRequests } from '@shared/schema/timeclock';
 import { resetEnvCache } from '../../server/env';
 import { seal, unseal } from '../../server/lib/seal';
 import { setTokenExchange } from '../../server/auth/google';
@@ -510,6 +511,35 @@ describe('Every module reads through the service (INTG-051, INTG-053)', () => {
     calls = [];
     expect((await a.post('/api/autosms/calendar/sync')).body).toMatchObject({ created: 1 });
     expect(googleCalls('/events').map((c) => decodeURIComponent(new URL(c.url).pathname.split('/')[4]!))).toEqual([VITAL]);
+  });
+
+  it('Time Clock: only admins see approved leave, even without Google and across a DST change', async () => {
+    const a = await admin();
+    await createUser({ email: 'crew@example.com', name: 'Jamie Crew', role: 'technician' });
+    const tech = await loggedIn('crew@example.com');
+    const userId = (await tech.get('/api/timeclock/auth/me')).body.id;
+    const url = '/api/timeclock/calendar/leave?weekStart=2026-11-01';
+    expect((await tech.get(url)).status).toBe(403);
+    expect((await a.get('/api/timeclock/calendar/leave?weekStart=2026-11-31')).status).toBe(400);
+    const item = { userId, minutes: 480, status: 'approved', notes: 'Private note', reviewNote: 'Private review' };
+    const [sick, pto] = await db.insert(ptoRequests).values([
+      { ...item, leaveType: 'sick', date: '2026-11-01' },
+      { ...item, leaveType: 'pto', date: '2026-11-07' },
+      { ...item, date: '2026-10-31' },
+      { ...item, date: '2026-11-02', status: 'pending' },
+      { ...item, date: '2026-11-03', status: 'rejected' },
+      { ...item, date: '2026-11-08' },
+    ]).returning();
+    const week = await a.get(url);
+    expect(week.status).toBe(200);
+    expect(week.body).toEqual([
+      { id: `leave-${sick.id}`, title: 'Sick day · Jamie Crew', start: '2026-11-01', end: '2026-11-02', allDay: true, calendarName: 'Timeclock' },
+      { id: `leave-${pto.id}`, title: 'PTO · Jamie Crew', start: '2026-11-07', end: '2026-11-08', allDay: true, calendarName: 'Timeclock' },
+    ]);
+    expect((await a.put('/api/timeclock/pto/allowances').send({ userId, year: 2026, hours: 8, leaveType: 'sick' })).status).toBe(200);
+    expect((await a.patch(`/api/timeclock/pto/${sick.id}`).send({ status: 'cancelled' })).status).toBe(200);
+    expect((await a.get(url)).body).toEqual([week.body[1]]);
+    expect(googleCalls('/events')).toHaveLength(0);
   });
 
   it('Time Clock: the 7 AM digest and the Calendar page read today’s events, filtered as in the app', async () => {

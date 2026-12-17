@@ -1,7 +1,8 @@
-import { and, eq, gte, lte, sql, desc } from "drizzle-orm";
+import { and, eq, gte, lte, sql, desc, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
 import { paychecks, ptoAllowances, ptoRequests, users, type User } from "@shared/schema/timeclock";
+import { earliestPtoDate, LEAVE_DAY_HOURS, LEAVE_DAY_MINUTES } from "@shared/timeclock/leave";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { PayrollError, assertUnsent } from "./payroll-calculation";
 import { isEmployee } from "@shared/timeclock/worker-policy";
@@ -9,17 +10,26 @@ import { isEmployee } from "@shared/timeclock/worker-policy";
 type Reader = Pick<typeof db, "select">;
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export const ptoYearSchema = z.coerce.number().int().min(2000).max(2100);
-const hours = z.number().finite().min(0).max(8784).multipleOf(0.25);
 export const leaveTypeSchema = z.enum(["pto", "sick"]);
-export const allowanceSchema = z.object({ userId: z.string().min(1), year: ptoYearSchema, hours, leaveType: leaveTypeSchema.optional() });
-export const requestPtoSchema = z.object({
+export const allowanceSchema = z.object({
+  userId: z.string().min(1),
+  year: ptoYearSchema,
+  hours: z.number().min(0).max(8784).multipleOf(LEAVE_DAY_HOURS, "Set the allowance in whole days."),
   leaveType: leaveTypeSchema.optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-    try { return getPayrollDateKey(value) === value; } catch { return false; }
-  }, "Enter a valid date"),
-  hours: hours.min(0.25).max(24),
-  notes: z.string().trim().max(1000).optional(),
+  alsoSetNextYear: z.boolean().optional(),
 });
+const leaveDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  try { return getPayrollDateKey(value) === value; } catch { return false; }
+}, "Enter a valid date");
+const dayFields = {
+  hours: z.literal(LEAVE_DAY_HOURS, "Leave is paid in full eight-hour days only."),
+  notes: z.string().trim().max(1000).optional(),
+};
+export const requestPtoSchema = z.strictObject({ ...dayFields, date: leaveDate, leaveType: z.literal("pto").optional() });
+const employeeLeaveSchema = z.union([
+  z.strictObject({ ...dayFields, date: leaveDate, leaveType: leaveTypeSchema }),
+  z.strictObject({ ...dayFields, dates: z.array(leaveDate).min(1).max(366), leaveType: z.literal("pto") }),
+]);
 export const recordLeaveSchema = requestPtoSchema.extend({
   userId: z.string().min(1),
   leaveType: leaveTypeSchema,
@@ -50,26 +60,35 @@ async function balance(reader: Reader, userId: string, year: number, leaveType =
   const rows = await reader.select().from(ptoRequests).where(and(
     eq(ptoRequests.userId, userId), eq(ptoRequests.leaveType, leaveType), gte(ptoRequests.date, `${year}-01-01`), lte(ptoRequests.date, `${year}-12-31`),
   ));
+  return summarizeLeave(userId, allowance?.minutes ?? 0, rows);
+}
+
+function summarizeLeave(userId: string, allowedMinutes: number, rows: { status: string; minutes: number }[]) {
   const approvedMinutes = rows.filter(r => r.status === "approved").reduce((sum, r) => sum + r.minutes, 0);
   const pendingMinutes = rows.filter(r => r.status === "pending").reduce((sum, r) => sum + r.minutes, 0);
-  const allowedMinutes = allowance?.minutes ?? 0;
   return { userId, allowedMinutes, approvedMinutes, pendingMinutes, remainingMinutes: allowedMinutes - approvedMinutes - pendingMinutes };
 }
 
 export async function getPto(actor: Pick<User, "id" | "role">, year: number) {
   const people = await db.select({ id: users.id, displayName: users.displayName, username: users.username }).from(users)
     .where(and(eq(users.employmentType, "employee"), actor.role === "admin" ? undefined : eq(users.id, actor.id)));
-  const balances = await Promise.all(people.map(async person => ({
-    ...await balance(db, person.id, year), displayName: person.displayName || person.username,
-  })));
-  const sickBalances = await Promise.all(people.map(async person => ({
-    ...await balance(db, person.id, year, "sick"), displayName: person.displayName || person.username,
-  })));
+  // Use the same rows for the totals and history. Loading both years in Settings
+  // should cost a fixed number of queries regardless of team size.
+  const allowances = await db.select().from(ptoAllowances).where(and(
+    actor.role === "admin" ? undefined : eq(ptoAllowances.userId, actor.id), eq(ptoAllowances.year, year),
+  ));
   const requests = await db.select().from(ptoRequests).where(and(
     actor.role === "admin" ? undefined : eq(ptoRequests.userId, actor.id),
     gte(ptoRequests.date, `${year}-01-01`), lte(ptoRequests.date, `${year}-12-31`),
   )).orderBy(desc(ptoRequests.date), desc(ptoRequests.createdAt));
-  return { year, balances, sickBalances, requests };
+  const balancesFor = (leaveType: "pto" | "sick") => people.map(person => {
+    const matches = (row: { userId: string; leaveType: string }) => row.userId === person.id && row.leaveType === leaveType;
+    return {
+      ...summarizeLeave(person.id, allowances.find(matches)?.minutes ?? 0, requests.filter(matches)),
+      displayName: person.displayName || person.username,
+    };
+  });
+  return { year, balances: balancesFor("pto"), sickBalances: balancesFor("sick"), requests };
 }
 
 export async function setPtoAllowance(data: z.infer<typeof allowanceSchema>) {
@@ -79,41 +98,85 @@ export async function setPtoAllowance(data: z.infer<typeof allowanceSchema>) {
     const [person] = await tx.select().from(users).where(eq(users.id, data.userId));
     if (!person) throw new PayrollError("Employee not found", 404);
     if (!isEmployee(person)) throw new PayrollError("Subcontractors are not eligible for PTO", 400);
-    const current = await balance(tx, data.userId, data.year, leaveType);
-    const minutes = Math.round(data.hours * 60);
-    if (minutes < current.approvedMinutes + current.pendingMinutes) {
-      throw new PayrollError("Allowance cannot be less than approved and pending PTO. Reject pending requests first.");
+    const years = [data.year];
+    if (data.alsoSetNextYear) years.push(ptoYearSchema.parse(data.year + 1));
+    const minutes = data.hours * 60;
+    for (const year of years) {
+      const current = await balance(tx, data.userId, year, leaveType);
+      if (minutes < current.approvedMinutes + current.pendingMinutes) {
+        throw new PayrollError(`The ${year} allowance cannot be less than approved and pending leave.`);
+      }
     }
-    const [saved] = await tx.insert(ptoAllowances).values({ userId: data.userId, year: data.year, minutes, leaveType })
+    const [saved] = await tx.insert(ptoAllowances).values(years.map(year => ({ userId: data.userId, year, minutes, leaveType })))
       .onConflictDoUpdate({ target: [ptoAllowances.userId, ptoAllowances.year, ptoAllowances.leaveType], set: { minutes } }).returning();
     return saved;
   });
 }
 
-async function coveringPaychecks(tx: Transaction, userId: string, date: string) {
+async function coveringPaychecks(tx: Transaction, userId: string, dates: string[]) {
   const rows = await tx.select().from(paychecks).where(eq(paychecks.userId, userId));
-  return rows.filter(row => getPayrollDateKey(row.periodStart) <= date && getPayrollDateKey(row.periodEnd) >= date);
+  return rows.filter(row => {
+    const start = getPayrollDateKey(row.periodStart);
+    const end = getPayrollDateKey(row.periodEnd);
+    return dates.some(date => start <= date && date <= end);
+  });
+}
+
+// Reserve all selected days together. A conflict on any date leaves the entire request untouched.
+async function reservePto(actor: User, dates: string[], notes?: string) {
+  if (!isEmployee(actor)) throw new PayrollError("Subcontractors are not eligible for PTO", 403);
+  if (new Set(dates).size !== dates.length) throw new PayrollError("Select each PTO date only once.", 400);
+  const firstDay = earliestPtoDate(getPayrollDateKey(new Date()));
+  if (dates.some(date => date < firstDay)) throw new PayrollError(`PTO requires at least 14 days' notice. Choose ${firstDay} or later.`, 400);
+  return db.transaction(async tx => {
+    await lockEmployee(tx, actor.id);
+    const existing = await tx.select().from(ptoRequests).where(and(eq(ptoRequests.userId, actor.id), inArray(ptoRequests.date, dates)));
+    if (existing.some(row => row.status === "pending" || row.status === "approved")) {
+      throw new PayrollError("One or more dates already have pending or approved leave.");
+    }
+    const byYear = new Map<number, number>();
+    for (const date of dates) {
+      const year = Number(date.slice(0, 4));
+      byYear.set(year, (byYear.get(year) ?? 0) + LEAVE_DAY_MINUTES);
+    }
+    for (const [year, minutes] of byYear) {
+      const current = await balance(tx, actor.id, year);
+      if (minutes > current.remainingMinutes) throw new PayrollError(`Not enough available PTO in ${year}. Ask an admin to check your allowance.`);
+    }
+    const checks = await coveringPaychecks(tx, actor.id, dates);
+    for (const check of checks) assertUnsent(check);
+    return tx.insert(ptoRequests).values(dates.map(date => ({
+      userId: actor.id, date, minutes: LEAVE_DAY_MINUTES, notes: notes || null, leaveType: "pto",
+    }))).returning();
+  });
 }
 
 export async function requestPto(actor: User, data: z.infer<typeof requestPtoSchema>) {
-  if (!isEmployee(actor)) throw new PayrollError("Subcontractors are not eligible for PTO", 403);
-  const label = data.leaveType === "sick" ? "sick leave" : "PTO";
-  return db.transaction(async tx => {
-    await lockEmployee(tx, actor.id);
-    const current = await balance(tx, actor.id, Number(data.date.slice(0, 4)), data.leaveType ?? "pto");
-    const minutes = Math.round(data.hours * 60);
-    if (minutes > current.remainingMinutes) throw new PayrollError(`Not enough available ${label}. Ask an admin to check your yearly allowance.`);
-    const existing = await tx.select().from(ptoRequests).where(and(eq(ptoRequests.userId, actor.id), eq(ptoRequests.date, data.date)));
-    if (existing.some(row => row.status === "pending" || row.status === "approved")) {
-      throw new PayrollError("You already have pending or approved leave for this date.");
-    }
-    const checks = await coveringPaychecks(tx, actor.id, data.date);
-    for (const check of checks) assertUnsent(check);
-    const [created] = await tx.insert(ptoRequests).values({
-      userId: actor.id, date: data.date, minutes, notes: data.notes || null, leaveType: data.leaveType ?? "pto",
-    }).returning();
-    return created;
-  });
+  const [created] = await reservePto(actor, [data.date], data.notes);
+  return created;
+}
+
+export async function submitEmployeeLeave(actor: User, input: unknown) {
+  if (actor.role !== "technician" || actor.employmentType !== "employee" || !actor.loginEnabled || !actor.isActive) {
+    throw new PayrollError("Only employee technicians can request leave", 403);
+  }
+  const data = employeeLeaveSchema.parse(input);
+  if ("dates" in data) return reservePto(actor, data.dates, data.notes);
+  if (data.leaveType === "sick") {
+    if (data.date !== getPayrollDateKey(new Date())) throw new PayrollError("You can only report a sick day for today.", 400);
+    return recordLeave({ ...data, userId: actor.id }, null);
+  }
+  return requestPto(actor, { ...data, leaveType: "pto" });
+}
+
+// Historical approvals still count as saved and can be reversed at their original amount.
+function assertApprovable(leaveType: string, date: string, minutes: number) {
+  if (minutes !== LEAVE_DAY_MINUTES) {
+    throw new PayrollError("Only full eight-hour days can be approved. Reject this request and record a full day if needed.");
+  }
+  if (leaveType === "sick" && date > getPayrollDateKey(new Date())) {
+    throw new PayrollError("Sick days cannot be scheduled in advance.", 400);
+  }
 }
 
 export async function reviewPto(actor: Pick<User, "id" | "role">, id: string, data: z.infer<typeof reviewPtoSchema>) {
@@ -127,10 +190,11 @@ export async function reviewPto(actor: Pick<User, "id" | "role">, id: string, da
     const [current] = await tx.select().from(ptoRequests).where(eq(ptoRequests.id, id)).for("update");
     const reversing = current.status === "approved" && data.status === "cancelled";
     if (current.status !== "pending" && !reversing) throw new PayrollError("Only pending leave or approved leave being cancelled can be changed");
+    if (data.status === "approved") assertApprovable(current.leaveType, current.date, current.minutes);
     if (data.status === "approved" || reversing) {
       const available = await balance(tx, current.userId, Number(current.date.slice(0, 4)), current.leaveType);
       if (available.remainingMinutes < 0) throw new PayrollError("Yearly PTO allowance exceeded");
-      const checks = await coveringPaychecks(tx, current.userId, current.date);
+      const checks = await coveringPaychecks(tx, current.userId, [current.date]);
       if (checks.length > 1) throw new PayrollError("Overlapping paychecks must be corrected before approving PTO");
       for (const check of checks) {
         assertUnsent(check);
@@ -150,14 +214,14 @@ export async function reviewPto(actor: Pick<User, "id" | "role">, id: string, da
   });
 }
 
-// Trusted admin/MCP path: create approved leave and adjust unpaid payroll in ONE transaction.
-// MCP identity is recorded by the MCP audit; it is not a fake users-table account.
+// Admin entries, MCP imports and same-day sick check-ins use one payroll transaction.
+// Only a human admin review supplies a reviewer ID.
 export async function recordLeave(data: z.infer<typeof recordLeaveSchema>, reviewedBy: string | null) {
   return db.transaction(async tx => {
     await lockEmployee(tx, data.userId);
     const [person] = await tx.select().from(users).where(eq(users.id, data.userId));
     if (!person || !isEmployee(person) || !person.isActive) throw new PayrollError("An active employee is required");
-    const minutes = Math.round(data.hours * 60);
+    const minutes = LEAVE_DAY_MINUTES;
     const existing = await tx.select().from(ptoRequests).where(and(eq(ptoRequests.userId, data.userId), eq(ptoRequests.date, data.date)));
     const sourced = data.sourceEventId && existing.find(row => row.sourceEventId === data.sourceEventId);
     if (sourced) {
@@ -165,11 +229,12 @@ export async function recordLeave(data: z.infer<typeof recordLeaveSchema>, revie
         throw new PayrollError("This calendar event was already recorded with different details or cancelled. Review the existing leave; do not create another entry.");
       return sourced;
     }
+    assertApprovable(data.leaveType, data.date, minutes);
     if (existing.some(row => row.status === "pending" || row.status === "approved"))
       throw new PayrollError("Pending or approved leave already exists for this employee and date. Review it before recording another entry.");
     const available = await balance(tx, data.userId, Number(data.date.slice(0, 4)), data.leaveType);
     if (minutes > available.remainingMinutes) throw new PayrollError("Not enough remaining leave. An admin must adjust the annual allowance first.");
-    const checks = await coveringPaychecks(tx, data.userId, data.date);
+    const checks = await coveringPaychecks(tx, data.userId, [data.date]);
     if (checks.length > 1) throw new PayrollError("Overlapping paychecks must be corrected before recording leave");
     for (const check of checks) {
       assertUnsent(check);

@@ -2,12 +2,12 @@
 // (server/timeclock/index.ts). Changes for ProTech OS are marked "ProTech OS:"; everything else is as the app had it.
 import type { Express, Request, Response, NextFunction } from "express4";
 import type { Server } from "http";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, lt } from "drizzle-orm";
 import { storage, SwitchTimeEntryConflictError } from "./storage";
 import { saveManualProject, DirectoryConflict, projectDirectory, reviewCsv, selectableProject, syncProjectDirectory } from "./project-directory";
 import { createDeleteProjectHandler } from "./project-deletion";
 import { managerClockInError, managerClockInRequestError } from "./manager-clock-in";
-import { getPayrollDateKey, payrollDateRange, easternDateTime, endOfEasternDay } from "@shared/timeclock/payroll-period";
+import { addEasternDays, getPayrollDateKey, payrollDateRange, easternDateTime, endOfEasternDay } from "@shared/timeclock/payroll-period";
 import { loadPaycheckReadData, paycheckOvertime } from "./paycheck-read-report";
 import { PayrollError } from "./payroll-calculation";
 import { registerPtoRoutes } from "./pto-routes";
@@ -18,7 +18,7 @@ import {
   previewPaycheck, recalculatePaycheck, createPayrollPaycheck,
   editPayrollPaycheck, deletePayrollPaycheck,
 } from "./payroll";
-import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, submitClockInRequestSchema, submitClockOutRequestSchema, JOB_LOCATION_TYPES, LOCATION_TYPES, clockInRequests, clockOutRequests, type User, type TimeEntry } from "@shared/schema/timeclock";
+import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, submitClockInRequestSchema, submitClockOutRequestSchema, JOB_LOCATION_TYPES, LOCATION_TYPES, clockInRequests, clockOutRequests, ptoRequests, users, type User, type TimeEntry } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 import {
   auditedCreateTimeEntry,
@@ -1413,6 +1413,38 @@ export async function registerRoutes(
       res.json({ ...status, canView: true, canConfigure: principal?.isAdmin === true });
     } catch (error) {
       res.json({ connected: false });
+    }
+  });
+
+  // Admin-only overlay, independent of the read-only Google connection and its digest.
+  // Use the approved rows directly so cancellations disappear without a second write.
+  app.get("/api/calendar/leave", async (req, res, next) => {
+    try {
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+      const start = z.iso.date().safeParse(req.query.weekStart).data;
+      if (!start || start < "2000-01-01" || start > "2100-12-31") {
+        return res.status(400).json({ message: "Invalid weekStart" });
+      }
+      const end = getPayrollDateKey(addEasternDays(easternDateTime(start, "00:00"), 7));
+      const rows = await db.select({
+        id: ptoRequests.id, date: ptoRequests.date, leaveType: ptoRequests.leaveType,
+        displayName: users.displayName, username: users.username,
+      }).from(ptoRequests).innerJoin(users, eq(users.id, ptoRequests.userId)).where(and(
+        eq(ptoRequests.status, "approved"), gte(ptoRequests.date, start), lt(ptoRequests.date, end),
+      )).orderBy(ptoRequests.date, users.displayName, users.username);
+      res.set("Cache-Control", "private, no-store");
+      res.json(rows.map(row => ({
+        id: `leave-${row.id}`,
+        title: `${row.leaveType === "sick" ? "Sick day" : "PTO"} · ${row.displayName || row.username}`,
+        start: row.date,
+        end: getPayrollDateKey(addEasternDays(easternDateTime(row.date, "00:00"), 1)),
+        allDay: true,
+        calendarName: "Timeclock",
+      })));
+    } catch (error) {
+      next(error);
     }
   });
 

@@ -375,6 +375,7 @@ export default function Settings({ user }: SettingsProps) {
     updateExcludedMutation.mutate(excludedEmails.filter(e => e !== emailToRemove));
   };
 
+  const leaveFirst = new URLSearchParams(window.location.search).get("section") === "leave";
   return (
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div>
@@ -383,6 +384,8 @@ export default function Settings({ user }: SettingsProps) {
           {user.role === "admin" ? "Company rules, alerts and calendar access" : "Calendar access and reminders"}
         </p>
       </div>
+
+      {user.role === "admin" && leaveFirst && <AdminPtoSettings />}
 
       {user.role === "admin" && (
         <Card>
@@ -448,7 +451,7 @@ export default function Settings({ user }: SettingsProps) {
 
       {user.role === "admin" && <RequireProjectCard />}
 
-      {user.role === "admin" && <AdminPtoSettings />}
+      {user.role === "admin" && !leaveFirst && <AdminPtoSettings />}
 
       {user.role === "admin" && (
         <GrokbotMcpAccessCard />

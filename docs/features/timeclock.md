@@ -12,7 +12,7 @@ The app calls itself "TimeTrack Pro" on screen. The live MCP endpoint is `protec
 
 Time Track is ProTech's field time clock. Technicians clock in and out from their phones with a location type
 (warehouse, remote, on-site, service call, consultation, drive), a project for job work, and GPS/address. They can take
-breaks, switch activity, ask for time corrections and request PTO or sick days. Admins (Ben) review requests, edit
+breaks, switch activity, ask for time corrections and request PTO or report being sick today. Admins (Ben) review requests, edit
 entries, run reports with overtime and CSV export, manage projects, users and tracking-only subcontractors, build
 biweekly paychecks (QuickBooks-aligned, with drive-time and overtime rules) and pay one worker through Wise. Slack gets
 clock events, reminders, alerts and an audit of every time change. GrokBot (and the payroll/labor bots) use a
@@ -264,9 +264,9 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Where:** `client/src/pages/timesheet.tsx`, `server/routes.ts:565`.
 - **Proof:** browser test.
 
-#### TCK-043 Personal Google Calendar view
-- **What:** Each user can connect their own Google Calendar (read-only) in Settings, then see a week grid (Sunday start, 3 events per day + "more") or a day list (time, calendar name, location linked to Google Maps, description). Events come from all visible calendars of the account (50 per calendar per week).
-- **Where:** `client/src/pages/calendar.tsx`, `client/src/components/calendar-week-view.tsx`, `server/routes.ts:1352-1466`, `server/google-calendar.ts:40-160`.
+#### TCK-043 Timeclock calendar
+- **What:** Timeclock admins see approved PTO and sick days as all-day entries in the week and day views, alongside the connected Google Calendar. Leave comes directly from approved records and remains visible with Google disconnected. Cancellations drop off automatically. Employee notes and review notes are private. Google Calendar access is read-only and leave stays out of the Slack digest.
+- **Where:** `client/src/pages/timeclock-app/pages/calendar.tsx`, `client/src/pages/timeclock-app/components/calendar-week-view.tsx`, `GET /api/timeclock/calendar/leave?weekStart=YYYY-MM-DD`.
 - **Proof:** server test with a fake Google API + browser test.
 
 #### TCK-044 Google Calendar connect / disconnect
@@ -456,7 +456,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** job test with fake clock.
 
 #### TCK-110 Paid leave units
-- **What:** Leave hours are in quarter-hour steps; technician requests are 0.25–1 day where 1 day = 8 hours; admin records 0.25–24 hours; allowances 0–8,784 hours. Displays convert minutes/480 to days. Balances are per Eastern calendar year, no rollover, remaining = allowance − approved − pending.
+- **What:** One full PTO or sick day pays eight hours (480 minutes), including on a ten-hour schedule. Leave counts separately from worked hours and overtime. Coming in later does not reduce the leave day. Previously approved partial records keep their saved minutes. Balances reset each Eastern calendar year. Remaining days exclude approved and pending days.
 - **Why:** docs/paid-leave.md.
 - **Where:** `server/pto.ts:11-57`, `client/src/hooks/use-pto.ts`, `client/src/components/pto-card.tsx`.
 - **Proof:** server test `server/pto.test.ts`.
@@ -519,31 +519,27 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 
 ### Paid leave (PTO and sick)
 
-#### TCK-130 Technician leave request
-- **What:** "PTO / Sick" button (next to location types, also during a shift, does not start a timer). It shows for every signed-in user, but only employee technicians get the request form (managers, admins and subcontractors see balances/history read-only). Technicians choose PTO or Sick, an Eastern date and 0.25–1 day; it becomes a pending request that reserves balance. Refused if not enough balance, if the date already has pending/approved leave, or if a paid paycheck covers the date. Errors keep the form values.
-- **Why:** docs/paid-leave.md (self-scoped, admin approval, no separate home card).
-- **Where:** `client/src/components/pto-card.tsx` `PtoDialog`, `server/pto-routes.ts:28` (`POST /api/leave/requests`, default type sick), `server/pto.ts:98`.
-- **Proof:** browser test `client/src/tests/pto.spec.ts`; server test `server/pto.test.ts`.
+#### TCK-130 Technician time off
+- **What:** Employee technicians can open **PTO / Sick** before or during a shift. **Request PTO** accepts individual workdays at least 14 Eastern calendar days ahead. The employee can add a note and sees a reminder to talk to Ben. One submission reserves all selected dates together, including across New Year. Admins can review each day separately.
+- **Sick today** requires confirmation and immediately records one approved day for today. The employee cannot schedule sick days. Neither action changes an active shift. Insufficient balance, an existing pending or approved absence or an already-paid paycheck blocks the submission.
+- **Where:** `client/src/pages/timeclock-app/components/pto-card.tsx`, `server/timeclock/pto-routes.ts` (`POST /api/timeclock/leave/requests`), `server/timeclock/pto.ts`, `shared/timeclock/leave.ts`.
+- **Proof:** `tests/e2e/timeclock-app/pto.spec.ts`, `tests/server/timeclock/pto.test.ts`.
 
-#### TCK-131 Leave balances and history (technician)
-- **What:** Same dialog shows the year selector (next, current, two past), PTO and sick balances in days, and the user's dated history with status and review note.
-- **Where:** `client/src/components/pto-card.tsx`, `server/pto-routes.ts:24` (`GET /api/pto?year=`; non-admins see only themselves).
-- **Proof:** browser test.
+#### TCK-131 Leave balances and history
+- **What:** The dialog opens on the current Eastern year with separate PTO and sick days remaining, upcoming absences, history and review notes. Employees see approved leave on the relevant day of their timesheet. Admins have a shortcut to team leave settings.
+- **Where:** `client/src/pages/timeclock-app/components/pto-card.tsx`, `client/src/pages/timeclock-app/components/timesheet-table.tsx`, `GET /api/timeclock/pto?year=`.
 
 #### TCK-132 Admin allowances
-- **What:** Admin sets each employee's yearly PTO and sick allowance in hours (a total, not an increment); cannot go below approved + pending.
-- **Where:** `client/src/components/admin-pto-settings.tsx`, `server/pto-routes.ts:26` (`PUT /api/pto/allowances`), `server/pto.ts:75`.
-- **Proof:** server test.
+- **What:** Under **Timeclock → Settings → Paid leave**, admins set each employee’s annual PTO and sick totals in whole days. Each allowance must cover approved and pending leave. An optional checkbox applies the same total to next year. The server verifies both years before saving either.
+- **Where:** `client/src/pages/timeclock-app/components/admin-pto-settings.tsx`, `PUT /api/timeclock/pto/allowances`.
 
-#### TCK-133 Admin review: approve, reject, cancel
-- **What:** Pending requests can be approved (adds straight-time pay to the one unpaid paycheck covering the date, refusing if two paychecks overlap), rejected (releases the reserve) or cancelled. Approved leave can be cancelled (removes its pay from an unpaid paycheck and restores the balance). Optional review note. Pending shown first; "History & corrections" shows all.
-- **Where:** `server/pto.ts:119-151`, `server/pto-routes.ts:37` (`PATCH /api/pto/:id`), `client/src/components/admin-pto-settings.tsx`.
-- **Proof:** server test `server/pto.test.ts`.
+#### TCK-133 Admin review
+- **What:** Approving a pending day adds straight-time pay to the covering unpaid paycheck. Overlapping paychecks block approval. Admins can reject or cancel pending requests to release reserved days. Legacy partial requests and future sick requests cannot be approved. Cancelling approved leave restores the balance and reverses the leave from unpaid payroll. Paid records stay locked.
+- **Where:** `server/timeclock/pto.ts`, `PATCH /api/timeclock/pto/:id`, **History & corrections** in Paid leave settings.
 
 #### TCK-134 Admin records approved leave directly
-- **What:** "Record leave" for an active employee: type, Eastern date, actual hours (0.25–24); saved as approved and added to the covering unpaid paycheck. Same duplicate/balance/paid-paycheck guards.
-- **Where:** `server/pto-routes.ts:36` (`POST /api/leave`), `server/pto.ts:155-190`, `client/src/components/admin-pto-settings.tsx`.
-- **Proof:** server test.
+- **What:** Admins can record a full day for an active employee, including corrections within the usual PTO notice window. Sick leave must be for today or earlier. Duplicate, balance and paid-paycheck safeguards apply.
+- **Where:** `POST /api/timeclock/leave`, `server/timeclock/pto.ts`, `client/src/pages/timeclock-app/components/admin-pto-settings.tsx`.
 
 #### TCK-135 Leave from calendar events (bot)
 - **What:** `record_leave` with a stable `sourceEventId`: a retry with the same source/date/type/hours returns the existing record; a changed or cancelled source is a conflict; any other pending/approved leave that day blocks it.
@@ -728,7 +724,7 @@ All 32 tools (`server/mcp.ts`), server name `timetrack-pro`, version 1.3.0. "Aud
 | `get_time_entry_issues` | read (not audited) | Overlap, duplicate, open, non-positive, long, break problems | `server/payroll-read-reports.ts:146` |
 | `list_users` | read | Employees and subcontractors (optionally include archived) | `server/mcp.ts:137` |
 | `list_leave` | read | Yearly PTO and sick balances and leave records, optional user | `server/mcp.ts:138` |
-| `set_leave_allowance` | write | Set yearly PTO or sick allowance total (hours) | `server/mcp.ts:152` |
+| `set_leave_allowance` | write | Set annual PTO or sick allowance in multiples of eight hours | `server/mcp.ts:152` |
 | `record_leave` | write | Record approved leave for a date, with calendar source id | `server/mcp.ts:156` |
 | `cancel_leave` | write | Cancel pending or approved leave, restore balance and unpaid pay | `server/mcp.ts:160` |
 | `create_user` | write | Create employee login or tracking-only subcontractor | `server/mcp.ts:164` |
@@ -816,7 +812,7 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | TCK-034/157/158 company settings (A-TCK-09) | The notification switches, reminder times and drive allowance are company settings; in the app they changed only the admin's own row. Until they are first saved, they read the first admin's row, as the app did. Saving the drive allowance sets every employee's allowance, because payroll reads each worker's own; bots can still change one worker's. Follow-up clock-out reminders use the company clock-out time; the app read each technician's own time, which no screen could set. |
 | TCK-036/037 requests (A-TCK-06/08/24) | Same screens. Each request is checked like an admin edit: clock-out after clock-in, and the break within the entry. Approve and reject claim the request first, so it is applied once. A rejection notifies the technician, and My Requests lists the last 30 days of decisions with the reason. |
 | TCK-040/041/053 weeks and overtime (D-06, D-11, D-12, A-TCK-16) | One rule everywhere, the paycheck rule (`computeOvertimeBreakdown`): overtime is time over 40 hours in a Sunday–Saturday Eastern week, after the drive-time rule, with each entry counted on its clock-in day. The timesheet and calendar weeks run Sunday–Saturday, and the timesheet's Work Hours card shows overtime when there is any. Reports use the QuickBooks two-week period (anchored on Sunday 25 Oct 2026). |
-| TCK-043/044/156 Google Calendar (Q9, D-44) | One Google Calendar for the company: the one connected in **Admin → Integrations** (integrations.md INTG-045..INTG-054), read through the shared calendar service. No per-person connect: Settings' Google Calendar card says "Uses the calendar connected in Admin → Integrations" (a link) and shows the connected account, last read and last error; `GET /api/timeclock/calendar/connect` answers 409 with that link. The **Calendar page** shows the connected calendar's week to Time Clock admins (it is Ben's calendar; others see "shown to Time Clock admins only"). The **7 AM digest** (and Settings' **Send to Slack**) reads today's events (Eastern) from the ticked calendars whose name contains "ProTech" or "Vital" (all ticked calendars when none does), applies the app's filters (excluded guests of the admin who connected, "install" titles, internal meetings by the connected account's domain), and sends "Ben's Schedule & Availability" as a Time Clock notification (D-16; once a day for the job), when the company "Calendar Digest" switch is on. Not connected: each says "Google Calendar is not connected. An admin connects it in Admin → Integrations." The account email comes from the primary calendar, so no extra email scope is asked (A-TCK-23). The old per-person `user_calendar_credentials` table is kept, unused. |
+| TCK-043/044/156 Google Calendar (Q9, D-44) | One Google Calendar for the company: the one connected in **Admin → Integrations** (integrations.md INTG-045..INTG-054), read through the shared calendar service. No per-person connect: Settings' Google Calendar card says "Uses the calendar connected in Admin → Integrations" (a link) and shows the connected account, last read and last error; `GET /api/timeclock/calendar/connect` answers 409 with that link. The **Calendar page** shows approved leave and the connected calendar's week to Time Clock admins (it is Ben's calendar; others see "shown to Time Clock admins only"). The **7 AM digest** (and Settings' **Send to Slack**) reads today's events (Eastern) from the ticked calendars whose name contains "ProTech" or "Vital" (all ticked calendars when none does), applies the app's filters (excluded guests of the admin who connected, "install" titles, internal meetings by the connected account's domain), and sends "Ben's Schedule & Availability" as a Time Clock notification (D-16; once a day for the job), when the company "Calendar Digest" switch is on. Not connected: each says "Google Calendar is not connected. An admin connects it in Admin → Integrations." The account email comes from the primary calendar, so no extra email scope is asked (A-TCK-23). The old per-person `user_calendar_credentials` table is kept, unused. |
 | TCK-056 CSV (A-TCK-21) | Quotes inside a cell are doubled. Cells that start with `=`, `+`, `-` or `@` get a leading `'`. |
 | TCK-058 delete (A-TCK-05) | Admins only; the app also let technicians delete their own entries. |
 | TCK-059 manual entry (A-TCK-11, A-TCK-22) | The server reads the times as Eastern time (Vercel runs in UTC). The dialog's default date is the Eastern date. |

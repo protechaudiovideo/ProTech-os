@@ -4,7 +4,7 @@ import { z } from "zod";
 import { PayrollError } from "./payroll-calculation";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { allowanceSchema, getPto, ptoYearSchema, requestPto, requestPtoSchema, reviewPto, reviewPtoSchema, setPtoAllowance } from "./pto";
-import { recordLeave, recordLeaveSchema } from "./pto";
+import { recordLeave, recordLeaveSchema, submitEmployeeLeave } from "./pto";
 
 export function registerPtoRoutes(app: Express, getUser: (req: Request) => Promise<User | null | undefined>) {
   const handle = (action: (req: Request, user: User) => Promise<unknown>, admin = false) =>
@@ -25,14 +25,7 @@ export function registerPtoRoutes(app: Express, getUser: (req: Request) => Promi
     ptoYearSchema.parse(req.query.year ?? getPayrollDateKey(new Date()).slice(0, 4)))));
   app.put("/api/pto/allowances", handle(req => setPtoAllowance(allowanceSchema.parse(req.body)), true));
   app.post("/api/pto", handle((req, user) => requestPto(user, requestPtoSchema.parse(req.body)), true));
-  app.post("/api/leave/requests", handle((req, user) => {
-    if (user.role !== "technician" || user.employmentType !== "employee" || !user.loginEnabled) {
-      throw new PayrollError("Only employee technicians can request leave", 403);
-    }
-    // A strict, self-scoped request: callers cannot choose an employee or approval status.
-    const data = requestPtoSchema.strict().parse(req.body);
-    return requestPto(user, { ...data, leaveType: data.leaveType ?? "sick" });
-  }));
+  app.post("/api/leave/requests", handle((req, user) => submitEmployeeLeave(user, req.body)));
   app.post("/api/leave", handle((req, user) => recordLeave(recordLeaveSchema.parse(req.body), user.id), true));
   app.patch("/api/pto/:id", handle((req, user) => reviewPto(user, req.params.id, reviewPtoSchema.parse(req.body)), true));
 }
