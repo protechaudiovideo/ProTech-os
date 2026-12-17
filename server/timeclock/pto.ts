@@ -1,4 +1,5 @@
-import { and, eq, gte, lte, sql, desc, inArray } from "drizzle-orm";
+import { runs, evidence } from "./pay-run-store";
+import { and, eq, gte, lte, sql, desc, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
 import { paychecks, ptoAllowances, ptoRequests, users, type User } from "@shared/schema/timeclock";
@@ -119,11 +120,19 @@ export async function setPtoAllowance(data: z.infer<typeof allowanceSchema>) {
 
 async function coveringPaychecks(tx: Transaction, userId: string, dates: string[]) {
   const rows = await tx.select().from(paychecks).where(eq(paychecks.userId, userId));
-  return rows.filter(row => {
+  const approved = await tx.select({start:runs.start,end:runs.end}).from(runs)
+    .where(and(eq(runs.userId,userId),isNotNull(runs.approvedAt)));
+  if (approved.some(check => dates.some(d=>check.start<=d && check.end>=d)))
+    throw new PayrollError("An approved paycheck covers these dates. Reconcile payroll first.");
+  const covered = rows.filter(row => {
     const start = getPayrollDateKey(row.periodStart);
     const end = getPayrollDateKey(row.periodEnd);
     return dates.some(date => start <= date && date <= end);
   });
+  if (covered.length && (await tx.select({id:evidence.id}).from(evidence)
+      .where(inArray(evidence.recordId,covered.map(c=>c.id))).limit(1)).length)
+    throw new PayrollError("A recorded payment covers these dates.");
+  return covered;
 }
 
 // Reserve all selected days together. A conflict on any date leaves the entire request untouched.

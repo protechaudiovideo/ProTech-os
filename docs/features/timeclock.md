@@ -818,14 +818,25 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | TCK-059 manual entry (A-TCK-11, A-TCK-22) | The server reads the times as Eastern time (Vercel runs in UTC). The dialog's default date is the Eastern date. |
 | TCK-074 project hours (A-TCK-12) | Archived workers keep their names. |
 | TCK-080 employee users (D-07) | Employees are ProTech OS users. Add User explains this, and everyone with Timeclock access in ProTech OS appears on the Users page. The edit dialog keeps display name, role and the sign-in switch; passwords are managed in ProTech OS. |
-| TCK-123 automatic paychecks (A-TCK-10, A-TCK-29) | A daily job (`timeclock-paychecks`) creates every period that has ended in one run, as the fixed `system` actor. An overlap for one worker does not stop the others. |
+| TCK-123 automatic paychecks (A-TCK-10, A-TCK-29) | The daily `timeclock-paychecks` job refreshes drafts from confirmed settings. It cannot approve, pay or change an approved snapshot. |
 | TCK-140–143 Wise (Q4, A-TCK-19/20/28) | Status, saved recipients, linking and quotes work once `WISE_API_TOKEN` is set. **The send route never sends money:** it answers 501, "not switched on in ProTech OS". The status route reads only the saved status. Bank details are never stored or returned. The legacy form creates a Wise recipient only when outbound sends are switched on. |
-| TCK-170–173 MCP | One ProTech OS MCP endpoint, with a REST mirror. All 32 tools keep their names as `timeclock_<name>`; no user-admin tools were added, and create/update_user take no password or role (A-TCK-17). Bots use ProTech OS bot tokens with `timeclock:read` or `timeclock:write`, for a user with Timeclock manage. Dates come out as ISO strings (A-TCK-04). Reasons, idempotency keys and the MCP audit list are kept, and admins can expand Recent MCP activity in Settings to load the last 50 events. Token setup lives only in Admin → Bot tokens. |
+| TCK-170–173 MCP | One ProTech OS MCP endpoint, with a REST mirror. The existing tools keep their names as `timeclock_<name>`; no user-admin tools were added, and create/update_user take no password or role (A-TCK-17). Bots use ProTech OS bot tokens with `timeclock:read` or `timeclock:write`, for a user with Timeclock manage. Dates come out as ISO strings (A-TCK-04). Reasons, idempotency keys and the MCP audit list are kept, and admins can expand Recent MCP activity in Settings to load the last 50 events. Token setup lives only in Admin → Bot tokens. |
 | TCK-179 QuickBooks | Nothing to call: the sync was removed before the port. The tables are kept as history. |
 | TCK-190 address search (A-TCK-02) | Needs sign-in, and allows 60 searches a minute per person. |
 | TCK-192 caching | ProTech OS's static server: hashed assets are immutable, HTML is no-cache. |
 | Timers (A-TCK-10) | Scheduled jobs in `vercel.json`: `timeclock-minute` (reminders, follow-ups, drive alerts, audit delivery), `timeclock-overtime-watch` (hourly), `timeclock-paychecks` (daily) and `timeclock-calendar-digest` (7 AM Eastern on weekdays; reads the calendar connected in Admin → Integrations). The "already sent" markers are stored in the database. |
 | Other audit items Ben picked | A-TCK-01: project routes need sign-in, renaming needs an admin, and only known fields are accepted. A-TCK-03: no seed users or demo data; the signing key is made on first use and kept in the database. A-TCK-20: the unused Wise, Slack and sidebar code is not ported. A-TCK-27: Record a Day, GPS capture and the location lists are shared code. A-TCK-30: errors are logged, never re-thrown. |
+
+### Payroll operations
+
+The current workflow supersedes manual paycheck creation, the cost calculator, editable history, the separate overtime approval and weekly Wise review described in the original app inventory.
+
+1. In **Settings → Payroll**, confirm each active employee’s terms, overtime eligibility and hourly overtime rate. The effective date starts a complete pay period. QuickBooks biweekly uses the Sunday cycle anchored October 25, 2026. Existing Wise recipients start with the Monday cycle anchored November 9, 2026. Optional production-only `TIMECLOCK_SALARY_HINTS` contains arrays of unique names under `wise` and `quickbooks`. These only prefill initial form values. No person is enrolled by name. Tracking-only subcontractors and archived workers cannot be enrolled.
+2. **Paychecks → Upcoming** calculates from timesheets and approved paid leave. Salary conversions use 52 weeks, 26 biweekly periods or 12 months per year. Paid leave adds eight hours per day to hourly pay and is already included in salary. Check the weekly overtime calculation, drive exclusions and open time issues. Only admins using a signed-in session can approve closed periods.
+3. Grok can read `timeclock_list_payroll_handoffs` through the universal MCP connection with Timeclock manage and read access. Use only the current approved ID for the existing payment routine. Verify provider identity, amounts and history first. Stop on an existing or uncertain payment. Approval never sends money, starts a second routine or authorizes QuickBooks submission. A changed source hides its handoff.
+4. **Paychecks → Ledger** retains legacy checks as unverified until reconciled. Record provider evidence with a unique per-employee payment reference, gross, deductions and net. Grok can return submitted, paid or failed evidence through `timeclock_record_payroll_receipt` with write scope, reason and an idempotency key. All amounts are integer USD cents. A submitted or failed record leaves the queue. Resolve discrepancies with the provider before appending evidence. Only admins can add a separate signed adjustment to a paid row.
+
+Coverage includes `timeclock-pay-runs.test.ts`, `pay-run-calculation.test.ts`, `pay-settings.spec.ts` and `pay-runs.spec.ts`.
 
 **Phase 6 (data move):** `server/datamove/copiers/timeclock.ts` (tests `tests/server/datamove/timeclock.test.ts`) copies
 every table the module uses, with its ids: workers, projects, time entries, clock-in and clock-out requests, paychecks
@@ -904,22 +915,22 @@ and `mcp_idempotency_records` tables.
 | TCK-102 Paycheck period | app server: payroll-period.test.ts; app browser: paychecks-recalculate.spec.ts (QuickBooks defaults across DST) |
 | TCK-103 Paycheck regular/overtime split | app server: paycheck-read-report.test.ts; features: TCK-120/121/124… (45 hours → 5 hours overtime) |
 | TCK-104 Paycheck pay formula | app server: paycheck-read-report.test.ts; features: TCK-120/121/124… |
-| TCK-105 Manual overtime override | app browser: paycheck-overtime.spec.ts; app server: paycheck-read-report.test.ts |
-| TCK-106 Legacy recalculation rule | app server: payroll-calculation.test.ts; pto.test.ts; app browser: paychecks-recalculate.spec.ts |
+| TCK-105 Manual overtime override retired | paycheck-overtime.spec.ts |
+| TCK-106 Legacy recalculation retired | paychecks-recalculate.spec.ts |
 | TCK-107 Hours summary (changed: one rule, D-11/D-12) | app server: payroll-read-reports.test.ts (one overtime rule…) |
 | TCK-108 Overtime watch threshold (changed: Sunday week) | module: the 32-hour warning…; app server: slack.test.ts |
 | TCK-109 Drive time alert threshold | module: reminders: … drive alert |
 | TCK-110 Paid leave units | app server: pto.test.ts; app browser: pto.spec.ts |
-| TCK-111 Payroll Cost Calculator | browser: paychecks: the payroll cost calculator uses the PA rates… |
+| TCK-111 Cost calculator retired | pay-runs.spec.ts |
 | TCK-112 Minutes in the project hours dialog | app browser: projects-mobile-delete.spec.ts (hours dialog) |
-| TCK-120 Calculate preview | features: TCK-120/121/124/125/126/104…; app browser: paycheck-overtime.spec.ts |
-| TCK-121 Create paycheck | features: TCK-120/121/124… (overlap refused); module: paychecks: automatic periods…; app browser: paycheck-overtime.spec.ts |
-| TCK-122 Save hourly rate | module: workers… (PATCH hourlyRate); app browser: paycheck-overtime.spec.ts |
-| TCK-123 Automatic next paycheck (changed: catches up; system actor) | module: paychecks: automatic periods catch up with the system actor… |
-| TCK-124 Paycheck history and edit | features: TCK-120/121/124…; app browser: paycheck-overtime.spec.ts (saved paycheck comparison) |
-| TCK-125 Delete paycheck | features: TCK-120/121/124/125… |
-| TCK-126 Sent paychecks are frozen | features: TCK-120/121/124/125/126…; app server: payroll-calculation.test.ts |
-| TCK-127 Payroll locking | app server: payroll-calculation.test.ts (concurrent recalculations…); pto.test.ts (races) |
+| TCK-120 Timesheet preview | pay-run-calculation.test.ts |
+| TCK-121 Approve once | timeclock-pay-runs.test.ts |
+| TCK-122 Employee terms and rate history | pay-settings.spec.ts |
+| TCK-123 Automatic payroll previews | timeclock-pay-runs.test.ts and timeclock-module.test.ts |
+| TCK-124 Read-only ledger | pay-runs.spec.ts |
+| TCK-125 Deletion disabled | timeclock-features.test.ts |
+| TCK-126 Provider evidence and signed adjustments | timeclock-pay-runs.test.ts |
+| TCK-127 Payroll locking | timeclock-pay-runs.test.ts and pto.test.ts |
 | TCK-130 Technician leave request | app server: pto.test.ts; app browser: pto.spec.ts |
 | TCK-131 Leave balances and history | app browser: pto.spec.ts |
 | TCK-132 Admin allowances | app server: pto.test.ts; app browser: pto.spec.ts |

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
+import { PaySettingsCard } from "@/pages/timeclock-app/components/pay-settings";
 import { useState } from "react";
 import { useSearch } from "wouter";
 import type { User } from "@shared/schema/timeclock";
@@ -356,7 +357,13 @@ export default function Settings({ user }: SettingsProps) {
     updateExcludedMutation.mutate(excludedEmails.filter(e => e !== emailToRemove));
   };
 
-  const leaveFirst = new URLSearchParams(useSearch()).get("section") === "leave";
+  const params = new URLSearchParams(useSearch());
+  const leaveFirst = params.get("section") === "leave";
+  const payrollFirst = params.get("section") === "payroll";
+  const workerId = payrollFirst ? params.get("worker") : null;
+  const paySettings = user.role === "admin" && (
+    <PaySettingsCard key={payrollFirst ? `payroll-${workerId}` : "payroll"} defaultOpen={payrollFirst} workerId={workerId} />
+  );
   const leaveSettings = user.role === "admin" && (
     <AdminPtoSettings key={leaveFirst ? "leave" : "settings"} defaultOpen={leaveFirst} />
   );
@@ -370,6 +377,7 @@ export default function Settings({ user }: SettingsProps) {
       </div>
 
       {leaveFirst && leaveSettings}
+      {payrollFirst && paySettings}
 
       {user.role === "admin" && (
         <Card>
@@ -436,6 +444,7 @@ export default function Settings({ user }: SettingsProps) {
       {user.role === "admin" && <RequireProjectCard />}
 
       {!leaveFirst && leaveSettings}
+      {!payrollFirst && paySettings}
 
       {user.role === "admin" && (
         <Card>

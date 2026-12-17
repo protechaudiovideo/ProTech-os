@@ -22,7 +22,21 @@ async function mockWorkers(page: Page, includeArchived = false) {
     if (path === "/api/auth/me") data = admin;
     if (path === "/api/admin/users" || path === "/api/time-adjustment/users") data = workers;
     if (path === "/api/time-entries/active") data = null;
+    if (path === "/api/pto") data = { year: 2026, balances: [], sickBalances: [], requests: [] };
     if (path === "/api/calendar/status") data = { connected: false };
+    if (path === "/api/admin/pay-settings") data = {
+      today: "2026-12-17",
+      employees: [{ userId: employee.id, name: employee.displayName, hourlyRate: null, profiles: [], version: "v1" }],
+    };
+    if (path === "/api/admin/pay-runs") data = {
+      today: "2026-12-17", runs: [],
+      ledger: includeArchived ? [{
+        id: "old", name: "Former Employee", userId: "former", archived: true, legacy: true,
+        start: "2026-11-22", end: "2026-12-05", provider: "wise", status: "unverified",
+        regularMinutes: 480, overtimeMinutes: 0, ptoMinutes: 0, sickMinutes: null, grossCents: 20000,
+        netCents: null, deductionsCents: null, reference: null, payDate: null, approvedAt: null, note: null,
+      }] : [],
+    };
     if (method !== "GET") {
       const body = request.postData() ? request.postDataJSON() : null;
       writes.push({ method, path, body });
@@ -105,10 +119,10 @@ test("manual entry labels subcontractors while payroll excludes them", async ({ 
   await page.getByTestId("select-manual-user").click();
   await expect(page.getByRole("option", { name: /Riley Audio · Subcontractor/ })).toBeVisible();
   await page.goto("/timeclock/admin/paychecks");
-  await page.getByTestId("button-add-recipient").click();
-  await page.getByTestId("select-recipient-user").click();
-  await expect(page.getByRole("option", { name: /Morgan Field/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /Riley Audio/ })).toHaveCount(0);
+  await expect(page.getByTestId("button-add-recipient")).toHaveCount(0);
+  await page.getByTestId("link-pay-settings").click();
+  await expect(page.getByTestId("pay-worker-employee")).toContainText("Morgan Field");
+  await expect(page.getByTestId("card-pay-settings")).not.toContainText("Riley Audio");
 });
 
 test("mobile cards safely render nullable usernames and emails", async ({ page }) => {
@@ -141,15 +155,18 @@ test("archived employees are recoverable without offering new work, leave or pay
   await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
   await page.goto("/timeclock/admin/paychecks");
-  await page.getByTestId("select-paycheck-user").click();
-  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByText("Payroll Cost Calculator").click();
-  await expect(page.locator('[data-testid^="input-payroll-name-"]')).toHaveCount(1);
-  await page.getByTestId("button-add-recipient").click();
-  await page.getByTestId("select-recipient-user").click();
-  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
+  await expect(page.getByTestId("filter-pay-worker")).not.toContainText("Former Employee");
+  await page.getByTestId("tab-ledger").click();
+  await page.getByTestId("filter-pay-worker").selectOption("former");
+  await expect(page.getByTestId("link-pay-settings")).toHaveAttribute("href", "/timeclock/settings?section=payroll");
+  const old = page.getByTestId("ledger-old");
+  await old.getByText("Former Employee").click();
+  await expect(old).toContainText("Archived");
+  await expect(old.getByText("8h regular")).toBeVisible();
+  await expect(old.getByRole("button")).toHaveCount(0);
+  await page.getByTestId("link-pay-settings").click();
+  await expect(page.getByTestId("edit-pay-employee")).toBeVisible();
+  await expect(page.getByTestId("edit-pay-former")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes).toHaveLength(0);
 });

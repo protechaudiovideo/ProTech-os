@@ -5,17 +5,17 @@
 //  - timeclock-minute (every minute): daily clock-in/clock-out reminders, follow-up reminders (every 5 min),
 //    drive time alerts (every 15 min) and delivery of the time-change audit outbox (the app polled every 15 s).
 //  - timeclock-overtime-watch (hourly): the 32-hour warning, on the one overtime rule (D-12).
-//  - timeclock-paychecks (daily): automatic next paychecks, caught up period by period (audit A-TCK-29).
+//  - timeclock-paychecks (daily): refresh configured drafts for review.
 //  - timeclock-calendar-digest (weekdays 7 AM Eastern): today's events from the Google Calendar connected in
 //    Admin → Integrations (D-44), filtered as in the app, as a Time Clock notification (TCK-156).
 import crypto from "node:crypto";
 import { registerJob } from "../platform/jobs";
 import { easternParts, payrollDateRange } from "@shared/timeclock/payroll-period";
 import { computeCurrentWeeklyBillableMinutes, getOvertimeWeekRange } from "@shared/timeclock/weekly-hours";
-import { isEmployee, receivesWorkerReminders } from "@shared/timeclock/worker-policy";
+import { receivesWorkerReminders } from "@shared/timeclock/worker-policy";
 import type { User } from "@shared/schema/timeclock";
 import { storage } from "./storage";
-import { generateNextPaycheck } from "./payroll";
+import { refreshPayRuns } from "./pay-runs";
 import { getCompanySettings } from "./company-settings";
 import { drainTimeChangeAudits } from "./time-change-audit";
 import {
@@ -36,9 +36,6 @@ import { onProposalAccepted } from "../proposals/os/accepted";
 import { syncProjectDirectory } from "./project-directory";
 
 onProposalAccepted(async () => { await syncProjectDirectory(); });
-
-/** Who paycheck auto-generation records as the creator (audit A-TCK-29: was whichever admin came first). */
-export const SYSTEM_ACTOR_ID = "system";
 
 function parseTimeString(timeStr: string): { hour: number; minute: number } {
   const [h, m] = timeStr.split(':').map(Number);
@@ -218,29 +215,8 @@ export async function checkWeeklyOvertime(now: Date = new Date()): Promise<strin
   return log;
 }
 
-/**
- * Automatic next paychecks for employee technicians/managers with a rate who already have a paycheck.
- * ProTech OS (audit A-TCK-29): every ended period is created in one run (the app made one per day), the
- * creator is the fixed "system" actor, and one worker's refusal (overlap) does not stop the others.
- */
-export async function autoGeneratePaychecks(): Promise<string[]> {
-  const log: string[] = [];
-  const technicians = (await storage.getAllUsers()).filter(u => isEmployee(u) && (u.role === 'technician' || u.role === 'manager') && u.hourlyRate);
-  for (const tech of technicians) {
-    for (let i = 0; i < 60; i++) {
-      let paycheck;
-      try {
-        paycheck = await generateNextPaycheck(tech.id, SYSTEM_ACTOR_ID);
-      } catch (error) {
-        log.push(`${nameOf(tech)}: ${error instanceof Error ? error.message : String(error)}`);
-        break;
-      }
-      if (!paycheck) break;
-      log.push(`Auto-generated paycheck for ${nameOf(tech)}: ${paycheck.totalMinutes} min, $${paycheck.totalPay.toFixed(2)}`);
-    }
-  }
-  return log;
-}
+/** Prepare drafts only. No provider, approval or history writes. */
+export const autoGeneratePaychecks = refreshPayRuns;
 
 /** The calendars the digest reads, as in the app (TCK-156). */
 export const DIGEST_CALENDAR_WORDS = ["ProTech", "Vital"];
