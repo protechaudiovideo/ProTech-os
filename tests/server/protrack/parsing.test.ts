@@ -129,6 +129,17 @@ describe('Email rules (TRK-067…085)', () => {
     assert.ok(amazonNameRank('Sonos Era 100 Speaker') > amazonNameRank(null));
   });
 
+  test('Amazon expands a cut-off product name from the purchased line only', () => {
+    const from = 'shipment-tracking@amazon.com';
+    const text = 'Order #112-1234567-7654321\n* Example Laptop Backpack, water resistant\r\n  Quantity: 1\n';
+    const name = (subject: string, body = text) => extractTrackingNumbers(body, subject, from, date)[0]?.itemName;
+    assert.equal(name('Shipped: "Example Laptop..."'), 'Example Laptop Backpack');
+    assert.equal(name('Shipped: "Other Product..."'), 'Other Product');
+    assert.equal(name('Shipped: "Example Laptop"'), 'Example Laptop');
+    assert.equal(name('Shipped: "Example Laptop..."', text.replace('Quantity:', 'Recommended:')), 'Example Laptop');
+    assert.equal(name('Shipped: 2 Essentials items', text + '* Network Patch Cable\n Quantity: 2'), 'Example Laptop Backpack, Network Patch Cable');
+  });
+
   test('TRK-073/074: Amazon Business P.O. and dirty P.O. repair', () => {
     const pkg = extractTrackingNumbers('<table><tr><td>Order #</td><td>112-1234567-7654321</td></tr><tr><td>P.O. Number</td><td>Smith Residence</td></tr></table>', 'Your Amazon.com order of "Cable"', 'auto-confirm@amazon.com', date)[0]!;
     assert.equal(pkg.poNumber, 'Smith Residence');
