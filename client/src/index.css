@@ -577,6 +577,16 @@ html { background: hsl(var(--background)); }
     transition: opacity var(--drawer-bar-timing, 0s), visibility var(--drawer-bar-timing, 0s);
   }
   :root:has([data-apps-panel-scrim]) [data-bar-hidden] { visibility: hidden; }
+  /* The iPhone keyboard toolbar can expose content below fixed elements.
+     The drawer is a sibling of #root. Hide the page without losing its scroll position. */
+  :root:has([data-apps-panel-root] #global-search-input:focus) {
+    background-color: hsl(var(--surface));
+    body { background-color: hsl(var(--surface)); }
+    body > #root { opacity: 0; }
+  }
+  [data-apps-panel-root] [data-sidebar-search-area]:has(#global-search-input:focus) {
+    --drawer-bottom-safe: 0px;
+  }
   /* A route may finish loading while the drawer is already open. */
   :root:has([data-apps-panel-root]:not([inert])) {
     --drawer-bar-opacity: 0;
@@ -656,7 +666,11 @@ html { background: hsl(var(--background)); }
   border-color: hsl(var(--ink) / .28);
   background-color: hsl(var(--ink) / .05);
   box-shadow: inset 0 1px 1px rgb(255 255 255 / .18);
-  caret-color: hsl(var(--brand));
+  caret-color: currentColor;
+}
+[data-apps-panel-root] [data-glass-host] #global-search-input:focus {
+  border-color: transparent;
+  box-shadow: none;
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   [data-apps-panel-root] #global-search-input:focus { outline: 2px solid CanvasText; }
