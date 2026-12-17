@@ -1,3 +1,4 @@
+import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cleanItemTitle } from "@shared/protrack-titles";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -130,6 +131,7 @@ function AlertRow({ alert, onOpen }: { alert: TrackingAlert; onOpen?: (id: strin
 }
 
 export function TrackingReview({ userId, returns = false, onOpenPackage }: { userId: string; returns?: boolean; onOpenPackage?: (id: string) => void }) {
+  const { hidden } = useTemporaryArchive();
   const [search, setSearch] = useState("");
   const review = useQuery<{ items: ReviewItem[]; alerts?: TrackingAlert[] }>({
     queryKey: [REVIEW_URL, userId],
@@ -147,7 +149,7 @@ export function TrackingReview({ userId, returns = false, onOpenPackage }: { use
     return title ? [{ ...item, title }] : [];
   });
   const packages = (review.data?.alerts ?? []).flatMap(alert => {
-    if (Boolean(alert.isReturn) !== returns) return [];
+    if (hidden.has(alert.id) || Boolean(alert.isReturn) !== returns) return [];
     const name = cleanItemTitle(alert.name, alert);
     return name ? [{ ...alert, name }] : [];
   });

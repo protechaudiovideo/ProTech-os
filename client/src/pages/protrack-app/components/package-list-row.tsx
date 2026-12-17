@@ -444,7 +444,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <SelectValue placeholder="Select location..." />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="locker">Locker</SelectItem>
+              <SelectItem value="locker">NextFab</SelectItem>
               <SelectItem value="on_site">On-Site</SelectItem>
               <SelectItem value="van">Van</SelectItem>
               <SelectItem value="Ben's House">Ben's House</SelectItem>

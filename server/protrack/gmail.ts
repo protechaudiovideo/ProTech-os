@@ -2242,6 +2242,8 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
           receipt.source = 'Amazon';
           receipt.order = amazon?.amazonOrderRef ?? fullText.match(/\b\d{3}-\d{7}-\d{7}\b/)?.[0];
           receipt.shipment = amazon?.amazonShipmentHash;
+          receipt.box = amazon?.amazonPackageRef;
+          if (amazon && amazon.trackingNumber !== receipt.order) receipt.tracking = amazon.trackingNumber;
           receipt.title = cleanItemTitle(amazon?.itemName, receipt) ?? receipt.title;
           if (!amazon || (amazon.status !== 'ordered' && !amazon.amazonShipmentHash &&
               amazon.trackingNumber === amazon.amazonOrderRef)) {
@@ -2271,6 +2273,8 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
           }
         }
 
+        // A single unambiguous ID lets review follow permanent package removals.
+        if (extracted.length === 1) receipt.tracking = extracted[0].trackingNumber;
         if (receipt.state !== 'done' && !receipt.title) {
           receipt.title = cleanItemTitle(extracted[0]?.itemName, receipt) ??
             cleanItemTitle(extractGenericShipmentItemNames(bodyText), receipt);

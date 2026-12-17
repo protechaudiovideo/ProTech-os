@@ -1,3 +1,4 @@
+import { TemporaryArchiveProvider } from "./contexts/temporary-archive";
 // ProTrack module (the Replit "ProTrack" package tracker) inside ProTech OS: the app's own App.tsx under the
 // /protrack base path and inside the ProTech OS shell. Kept: its pages (dashboard, received photos, settings,
 // activity log), header, floating phone bar, dialogs and sheet. ProTech OS sign-in replaces its landing (login)
@@ -116,7 +117,7 @@ export default function ProtrackApp() {
           <PhotoDialogProvider>
             <WouterRouter base={PROTRACK_BASE}>
               <div className="protrack-app -m-4 sm:-m-6" data-testid="page-protrack" data-tap-native>
-                <Router />
+                <TemporaryArchiveProvider><Router /></TemporaryArchiveProvider>
               </div>
             </WouterRouter>
           </PhotoDialogProvider>

@@ -1,3 +1,5 @@
+import { PackageActionsDialog } from "./package-actions-dialog";
+import { usePhotoDialog } from "../contexts/photo-dialog-context";
 import { REVIEW_URL } from "./tracking-review";
 import { packageTitle } from "../lib/package-title";
 import { DeliveryLocation } from "./delivery-location";
@@ -34,7 +36,7 @@ import {
 import type { ProcessedLocation, PackageWithLabels } from "@shared/schema/protrack";
 import { Button } from "@/components/ui/button";
 import { CarrierIcon, getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
-import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
+import { packageLocationText } from "../lib/package-location";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { PackageLabelSelector } from "@/pages/protrack-app/components/label-manager";
@@ -52,20 +54,16 @@ import {
 } from "@/components/ui/popover";
 import { 
   MapPin, 
-  Clock, 
-  Archive, 
+  ArrowLeft,
   Trash2, 
   ExternalLink,
   Copy,
   Check,
   CheckCheck,
-  Tags,
   X,
   CalendarIcon,
-  FileText,
   RotateCcw,
   Undo2,
-  Ban
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Calendar } from "@/components/ui/calendar";
@@ -75,57 +73,86 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CameraCapture, PhotoGallery } from "@/pages/protrack-app/components/camera-capture";
 
-function getAmazonLocationFromStatus(status: PackageStatus): string {
-  switch (status) {
-    case 'pending':
-      return 'Order placed';
-    case 'in_transit':
-      return 'On the way';
-    case 'out_for_delivery':
-      return 'Out for delivery';
-    case 'delivered':
-      return 'Delivered';
-    case 'exception':
-      return 'Delivery issue';
-    default:
-      return 'Processing';
-  }
-}
-
-
 interface PackageDetailProps {
-  mobileActions?: React.ReactNode;
   pkg: PackageWithLabels | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onMutationStateChange?: (isPending: boolean) => void;
 }
 
-function TimelineEvent({ event, isLast }: { event: TrackingEvent; isLast?: boolean }) {
-  const formattedTime = formatEventTimestamp(event.timestamp);
-
+function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending }: {
+  field: "name" | "tracking" | "po";
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  pending: boolean;
+}) {
   return (
-    <div className="flex gap-4">
-      <div className="flex flex-col items-center">
-        <div className="h-3 w-3 rounded-full bg-primary" />
-        {!isLast && <div className="w-0.5 flex-1 bg-border" />}
+    <form
+      className="flex min-w-0 items-center gap-1"
+      onSubmit={event => {
+        event.preventDefault();
+        if (!pending) onSave();
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onCancel();
+      }}
+    >
+      <div className="relative min-w-0 flex-1">
+        <Input
+          value={value}
+          aria-label={label}
+          placeholder={label}
+          onChange={event => onChange(event.target.value)}
+          autoFocus
+          className="h-9 pr-9"
+          data-testid={field === "name" ? "input-package-name" : `input-${field}-number`}
+        />
+        {value && (
+          <button
+            type="button"
+            className="absolute right-0 top-0 flex size-9 items-center justify-center rounded-lg text-muted-foreground"
+            aria-label={`Clear ${label}`}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => onChange("")}
+            data-testid={`button-clear-${field}`}
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
-      <div className={isLast ? "flex-1" : "pb-6 flex-1"}>
-        <p className="font-medium text-sm">{event.description}</p>
-        <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-muted-foreground">
-          {event.location && (
-            <span className="flex items-center gap-1">
-              <MapPin className="h-3 w-3" />
-              {event.location}
-            </span>
-          )}
-          <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {formattedTime}
-          </span>
-        </div>
-      </div>
-    </div>
+      <Button
+        type="submit"
+        variant="ghost"
+        size="icon"
+        aria-label={`Save ${label}`}
+        disabled={pending || (field === "tracking" && !value.trim())}
+        onMouseDown={event => event.preventDefault()}
+        data-testid={`button-save-${field}`}
+      >
+        <Check className="text-primary" />
+      </Button>
+    </form>
+  );
+}
+
+function TimelineEvent({ event }: { event: TrackingEvent }) {
+  return (
+    <li className="min-w-0 [overflow-wrap:anywhere]">
+      <p>{packageLocationText(event.description)}</p>
+      <p className="text-xs text-muted-foreground">
+        {formatEventTimestamp(event.timestamp)}
+        {event.location && <> · {packageLocationText(event.location)}</>}
+      </p>
+    </li>
   );
 }
 
@@ -135,7 +162,9 @@ function refreshPackageLists() {
   void queryClient.invalidateQueries({ queryKey: [REVIEW_URL] });
 }
 
-function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktopButtons }: { pkg: PackageWithLabels; onClose: () => void; onMutationStateChange?: (isPending: boolean) => void; hideDesktopButtons?: boolean }) {
+function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels; onClose: () => void; mobile: boolean }) {
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const { isPhotoDialogOpen } = usePhotoDialog();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -374,7 +403,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
   const newestEvents = [...events].sort(
     (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
   );
-  const visibleEvents = showAllEvents ? newestEvents : newestEvents.slice(0, 2);
+  const visibleEvents = showAllEvents ? newestEvents : newestEvents.slice(0, 1);
 
   const { data: packageLabels = [], refetch: refetchLabels } = useQuery<Label[]>({
     queryKey: ["/api/packages", pkg.id, "labels"],
@@ -386,46 +415,6 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
   const { data: processorUser } = useQuery<{ id: string; firstName: string | null; lastName: string | null; email: string }>({
     queryKey: ["/api/users", pkg.processedBy],
     enabled: !!pkg.processedBy,
-  });
-
-  const archiveMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("PATCH", `/api/packages/${pkg.id}`, { isArchived: !pkg.isArchived });
-    },
-    onSuccess: () => {
-      refreshPackageLists();
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      onClose();
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 500);
-        return;
-      }
-      
-      // Handle photos required error
-      if (error.message.includes('PHOTOS_REQUIRED')) {
-        toast({
-          title: "Photo required",
-          description: "Please take at least 1 photo before marking this package as picked up.",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      toast({
-        title: "Error",
-        description: "Failed to update package.",
-        variant: "destructive",
-      });
-    },
   });
 
   const returnMutation = useMutation({
@@ -442,47 +431,9 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("DELETE", `/api/packages/${pkg.id}`);
-    },
-    onMutate: () => {
-      onMutationStateChange?.(true);
-    },
-    onSuccess: () => {
-      refreshPackageLists();
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      onClose();
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 500);
-        return;
-      }
-      toast({
-        title: "Error",
-        description: "Failed to delete package.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      onMutationStateChange?.(false);
-    },
-  });
-
   const updateStatusMutation = useMutation({
     mutationFn: async ({ status, processedLocation }: { status: PackageStatus; processedLocation?: ProcessedLocation }) => {
       await apiRequest("PATCH", `/api/packages/${pkg.id}/status`, { status, processedLocation });
-    },
-    onMutate: () => {
-      onMutationStateChange?.(true);
     },
     onSuccess: (_, { status: newStatus }) => {
       if (newStatus === 'processed') {
@@ -494,12 +445,14 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       refreshPackageLists();
       queryClient.invalidateQueries({ queryKey: ["/api/packages", pkg.id, "events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      if (newStatus === 'processed') {
-        onClose();
-      }
+      if (newStatus === 'processed' || pkg.status === 'processed' || pkg.status === 'canceled') onClose();
     },
-    onSettled: () => {
-      onMutationStateChange?.(false);
+    onError: (error: Error) => {
+      if (error.message.includes('PHOTOS_REQUIRED')) {
+        toast({ title: "Photo required", description: "Add a photo before processing this package.", variant: "destructive" });
+      } else {
+        toast({ title: "Couldn’t update package status", variant: "destructive" });
+      }
     },
   });
 
@@ -524,43 +477,6 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
     },
   });
 
-  const statusMutationErrorHandler = useMutation({
-    mutationFn: async () => {},
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 500);
-        return;
-      }
-      
-      // Handle photos required error
-      if (error.message.includes('PHOTOS_REQUIRED') || error.message.includes('photos required')) {
-        toast({
-          title: "Photos required",
-          description: "Please take at least 1 photo before marking this package as processed.",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      toast({
-        title: "Error",
-        description: "Failed to update package status.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      // Notify parent that mutation is complete
-      onMutationStateChange?.(false);
-    },
-  });
-
   const handleCopyTracking = () => {
     navigator.clipboard.writeText(savedTracking ?? pkg.trackingNumber);
     setCopied(true);
@@ -570,134 +486,37 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
   // Show estimated delivery if it exists (carrier APIs provide accurate dates)
   // Format in EST timezone
   const estimatedDelivery = formatEstimatedDeliveryFull(pkg.estimatedDelivery);
+  const displayTracking = savedTracking ?? pkg.trackingNumber;
+  const trackingUrl = getCarrierTrackingUrl(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
+  const notes = savedNotes ?? pkg.description ?? "";
 
   const lastUpdated = pkg.lastUpdated
     ? formatRelativeEST(pkg.lastUpdated)
     : "Unknown";
 
+  const busy = updateStatusMutation.isPending || returnMutation.isPending;
+  const canceled = pkg.status === "canceled";
+  const processed = pkg.status === "processed";
   return (
-    <div className="space-y-6 sm:space-y-4">
-      {/* Desktop actions for uses outside the desktop modal. */}
-      {!hideDesktopButtons && <div className="hidden sm:flex gap-3 justify-end">
-        {pkg.status === 'processed' ? (
-          <Button
-            type="button"
-            variant="secondary"
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              onMutationStateChange?.(true);
-              updateStatusMutation.mutate({ status: 'delivered' });
-            }}
-            disabled={updateStatusMutation.isPending}
-            data-testid="button-desktop-unarchive"
-            className="gap-1.5"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Mark Active
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              setSelectedLocation('locker');
-              setCustomLocation('');
-              setShowLocationDialog(true);
-            }}
-            disabled={updateStatusMutation.isPending}
-            data-testid="button-desktop-process"
-            className="gap-1.5"
-          >
-            <CheckCheck className="h-4 w-4" />
-            Process
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="destructive"
-          size="icon"
-          title="Delete package"
-          aria-label="Delete package"
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            if (confirm('Delete this package? This cannot be undone.')) {
-              deleteMutation.mutate();
-            }
-          }}
-          disabled={deleteMutation.isPending}
-          data-testid="button-desktop-delete"
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
-      </div>}
-      {/* Header section - stacks on mobile */}
-      <div className="flex flex-col gap-4">
-        {/* Top row: icon, name with tracking number below, and status on right */}
-        <div className="flex items-start gap-3">
-          <div className="h-12 w-12 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
-            <CarrierIcon carrier={pkg.carrier} className="h-6 w-6" />
-          </div>
-          <div className="flex-1 min-w-0">
-            {isEditingName ? (
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="relative flex-1 min-w-[120px]">
-                  <Input
-                    value={editedName}
-                    onChange={(e) => setEditedName(e.target.value)}
-                    placeholder="Package name"
-                    className="h-8 text-base font-semibold pr-8 w-full"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSaveName();
-                      if (e.key === 'Escape') handleCancelEdit();
-                    }}
-                    onBlur={() => {
-                      setTimeout(() => {
-                        handleCancelEdit();
-                      }, 150);
-                    }}
-                    data-testid="input-package-name"
-                  />
-                  {editedName && (
-                    <button 
-                      type="button"
-                      className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setEditedName("");
-                      }}
-                      data-testid="button-clear-name"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  onClick={handleSaveName}
-                  disabled={updateNameMutation.isPending}
-                  data-testid="button-save-name"
-                >
-                  <Check className="h-4 w-4 text-green-600" />
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="min-w-0 break-words font-heading font-semibold text-lg" data-testid="text-detail-name">
+    <>
+      <div className="min-h-0 overflow-y-auto overscroll-contain" data-testid="detail-scroll">
+        <section data-testid="package-detail-summary" data-tap-native className="min-w-0 text-sm [overflow-wrap:anywhere]">
+          <header className="pb-2">
+            <div className="pr-9">
+              {isEditingName ? (
+                <DetailEditor field="name" label="Package name" value={editedName} onChange={setEditedName}
+                  onSave={handleSaveName} onCancel={handleCancelEdit} pending={updateNameMutation.isPending} />
+              ) : (
+                <div className="flex items-center gap-1">
+                  <h2 className="min-w-0 font-heading text-[17px] font-semibold leading-snug" data-testid="text-detail-name">
                     {packageTitle(pkg, savedName ?? pkg.name)}
                   </h2>
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-6 w-6 flex-shrink-0" 
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 text-muted-foreground"
                     onClick={() => {
-                      setEditedName(savedName ?? pkg.name ?? '');
+                      setEditedName(savedName ?? pkg.name ?? "");
                       setIsEditingName(true);
                     }}
                     aria-label="Edit package name"
@@ -706,517 +525,362 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                     <EditIcon />
                   </Button>
                 </div>
-                {/* Tracking number */}
-                {isEditingTracking ? (
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 min-w-[120px]">
-                      <Input
-                        value={editedTracking}
-                        onChange={(e) => setEditedTracking(e.target.value)}
-                        placeholder="Tracking number"
-                        className="h-7 text-sm font-mono pr-8 w-full"
-                        autoFocus
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveTracking();
-                          if (e.key === 'Escape') handleCancelTrackingEdit();
-                        }}
-                        onBlur={() => {
-                          setTimeout(() => handleCancelTrackingEdit(), 150);
-                        }}
-                        data-testid="input-tracking-number"
-                      />
-                      {editedTracking && (
-                        <button
-                          type="button"
-                          className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setEditedTracking("");
-                          }}
-                          data-testid="button-clear-tracking"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSaveTracking();
-                      }}
-                      disabled={updateTrackingMutation.isPending}
-                      data-testid="button-save-tracking"
-                    >
-                      <Check className="h-3 w-3 text-green-600" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5">
-                    {(() => {
-                      const displayTracking = savedTracking ?? pkg.trackingNumber;
-                      const trackingUrl = getCarrierTrackingUrl(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
-                      return trackingUrl ? (
-                        <a
-                          href={trackingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => {
-                            navigator.clipboard.writeText(displayTracking).catch(() => {});
-                          }}
-                          className="text-sm text-primary font-mono flex items-center gap-1 hover:underline break-all"
-                          data-testid="link-detail-tracking"
-                        >
-                          {displayTracking}
-                          <ExternalLink className="h-3 w-3 flex-shrink-0" />
-                        </a>
-                      ) : (
-                        <code className="text-sm text-muted-foreground font-mono break-all" data-testid="text-detail-tracking">
-                          {displayTracking}
-                        </code>
-                      );
-                    })()}
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="h-5 w-5 flex-shrink-0" 
-                      onClick={handleCopyTracking}
-                      data-testid="button-copy-tracking"
-                    >
-                      {copied ? (
-                        <Check className="h-3 w-3 text-green-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 flex-shrink-0"
-                      onClick={() => {
-                        setEditedTracking(savedTracking ?? pkg.trackingNumber);
-                        setIsEditingTracking(true);
-                      }}
-                      aria-label="Edit tracking number"
-                      data-testid="button-edit-tracking"
-                    >
-                      <EditIcon />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <ProgressTracker status={pkg.status} />
-
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-y-2 text-sm">
-        <div>
-          <p className="text-muted-foreground">Carrier</p>
-          <p className="font-medium">{getCarrierLabel(pkg.carrier)}</p>
-        </div>
-        <div>
-          <p className="text-muted-foreground">Last Updated</p>
-          <p className="font-medium">{lastUpdated}</p>
-        </div>
-        {pkg.processedLocation && (
-          <div>
-            <p className="text-muted-foreground">Storage Location</p>
-            <div className="mt-1">
-              <Select 
-                value={['locker', 'on_site', 'van', "Ben's House"].includes(pkg.processedLocation) ? pkg.processedLocation : '__custom'}
-                onValueChange={(val) => {
-                  if (val === '__custom') {
-                    const loc = prompt('Enter storage location:');
-                    if (loc && loc.trim()) {
-                      updateLocationMutation.mutate(loc.trim());
-                    }
-                  } else {
-                    updateLocationMutation.mutate(val);
-                  }
-                }}
-                disabled={updateLocationMutation.isPending}
-              >
-                <SelectTrigger className="w-[160px] h-8" data-testid="select-storage-location">
-                  <span>{getLocationLabel(pkg.processedLocation)}</span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="locker">Locker</SelectItem>
-                  <SelectItem value="on_site">On-Site</SelectItem>
-                  <SelectItem value="van">Van</SelectItem>
-                  <SelectItem value="Ben's House">Ben's House</SelectItem>
-                  <SelectItem value="__custom">Custom...</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        )}
-        {pkg.processedBy && (
-          <div>
-            <p className="text-muted-foreground">Processed By</p>
-            <p className="font-medium" data-testid="text-processed-by">
-              {processorUser 
-                ? (processorUser.firstName && processorUser.lastName 
-                    ? `${processorUser.firstName} ${processorUser.lastName}` 
-                    : processorUser.email)
-                : 'Loading...'}
-            </p>
-          </div>
-        )}
-        {pkg.currentLocation && pkg.carrier !== 'amazon' && (
-          <div>
-            <p className="text-muted-foreground">Current Location</p>
-            <p className="font-medium">{pkg.currentLocation}</p>
-          </div>
-        )}
-        {pkg.status !== 'delivered' && (
-          <div>
-            <p className="text-muted-foreground">Est. Delivery</p>
-            <div className="flex items-center gap-1 mt-1">
-              <Popover open={isEditingDelivery} onOpenChange={setIsEditingDelivery}>
-                <PopoverTrigger asChild>
-                  <button 
-                    className="inline-flex items-center gap-1 cursor-pointer text-left"
-                    data-testid="button-edit-delivery"
-                  >
-                    <span className="font-medium">
-                      {savedEstimatedDelivery 
-                        ? formatEstimatedDeliveryFull(savedEstimatedDelivery)
-                        : (estimatedDelivery || "Not set")}
-                    </span>
-                    <EditIcon className="text-muted-foreground" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={savedEstimatedDelivery || (pkg.estimatedDelivery ? new Date(pkg.estimatedDelivery) : undefined)}
-                    onSelect={(date) => {
-                      if (date) {
-                        updateEstimatedDeliveryMutation.mutate(date);
-                      }
-                    }}
-                    disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                    initialFocus
-                  />
-                  {(savedEstimatedDelivery || pkg.estimatedDelivery) && (
-                    <div className="p-2 border-t">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-full text-destructive"
-                        onClick={() => updateEstimatedDeliveryMutation.mutate(null)}
-                        disabled={updateEstimatedDeliveryMutation.isPending}
-                        data-testid="button-clear-delivery"
-                      >
-                        Clear Date
-                      </Button>
-                    </div>
-                  )}
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Status row - full width below the grid */}
-      <div className="flex items-center gap-2">
-        <p className="text-muted-foreground text-sm">
-          {pkg.carrier === 'amazon' ? 'Shipping Status:' : 'Status:'}
-        </p>
-        <StatusSelector 
-          currentStatus={pkg.status} 
-          onStatusChange={(value) => {
-            // If changing to processed, show location dialog
-            if (value === 'processed') {
-              setSelectedLocation('locker');
-              setCustomLocation('');
-              setShowLocationDialog(true);
-            } else {
-              updateStatusMutation.mutate({ status: value });
-            }
-          }}
-          disabled={updateStatusMutation.isPending}
-        />
-      </div>
-
-      <div className="text-sm">
-        <div className="flex items-center gap-2 mb-2">
-          <FileText className="h-4 w-4 text-muted-foreground" />
-          <h3 className="font-medium">Notes</h3>
-          {!isEditingNotes && (
-            <button
-              onClick={() => {
-                setEditedNotes(savedNotes !== null ? savedNotes : (pkg.description || ''));
-                setIsEditingNotes(true);
-              }}
-              className="inline-flex items-center"
-              aria-label="Edit notes"
-              data-testid="button-edit-notes"
-            >
-              <EditIcon className="text-muted-foreground" />
-            </button>
-          )}
-        </div>
-        {isEditingNotes ? (
-          <div className="space-y-2">
-            <Textarea
-              value={editedNotes}
-              onChange={(e) => setEditedNotes(e.target.value)}
-              placeholder="Add notes about this package..."
-              className="min-h-[80px] text-sm"
-              autoFocus
-              data-testid="input-notes"
-            />
-            <div className="flex gap-2 justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleCancelNotesEdit}
-                data-testid="button-cancel-notes"
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleSaveNotes}
-                disabled={updateNotesMutation.isPending}
-                data-testid="button-save-notes"
-              >
-                {updateNotesMutation.isPending ? "Saving..." : "Save"}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <p 
-            className="text-muted-foreground cursor-pointer hover:text-foreground transition-colors"
-            onClick={() => {
-              setEditedNotes(savedNotes !== null ? savedNotes : (pkg.description || ''));
-              setIsEditingNotes(true);
-            }}
-            data-testid="text-notes"
-          >
-            {(savedNotes !== null ? savedNotes : pkg.description) || "Tap to add notes..."}
-          </p>
-        )}
-      </div>
-
-      <div className="border-t border-border pt-4 sm:pt-3">
-        <div className="flex items-center gap-2 mb-2">
-          <Tags className="h-4 w-4 text-muted-foreground" />
-          <h3 className="font-medium text-sm">Labels</h3>
-        </div>
-        <PackageLabelSelector
-          packageId={pkg.id}
-          packageLabels={packageLabels}
-          packageCarrier={pkg.carrier}
-          packageName={savedName !== null ? savedName : (pkg.name || undefined)}
-          nameManuallyEdited={hasManuallyRenamed}
-          onLabelsChange={() => refetchLabels()}
-          onPackageNameChange={(newName) => setSavedName(newName)}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-4">
-      <div className="border-t border-border pt-4 sm:pt-3 min-w-0">
-        <div className="flex items-center gap-2 mb-2">
-          <FileText className="h-4 w-4 text-muted-foreground" />
-          <h3 className="font-medium text-sm">P.O. Number</h3>
-        </div>
-        {isEditingPO ? (
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Input
-                value={editedPO}
-                onChange={(e) => setEditedPO(e.target.value)}
-                placeholder="Enter P.O. number"
-                className="h-8 text-sm pr-8 w-full"
-                data-testid="input-po-number"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSavePO();
-                  } else if (e.key === 'Escape') {
-                    handleCancelPOEdit();
-                  }
-                }}
-                onBlur={() => {
-                  setTimeout(() => {
-                    handleCancelPOEdit();
-                  }, 150);
-                }}
-                autoFocus
-              />
-              {editedPO && (
-                <button 
-                  type="button"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    setEditedPO("");
-                  }}
-                  data-testid="button-clear-po"
-                >
-                  <X className="h-4 w-4" />
-                </button>
               )}
             </div>
-            <Button
-              size="sm"
-              onClick={handleSavePO}
-              disabled={updatePOMutation.isPending}
-              data-testid="button-save-po"
-            >
-              <Check className="h-4 w-4" />
-            </Button>
+            {isEditingTracking ? (
+              <DetailEditor field="tracking" label="Tracking number" value={editedTracking} onChange={setEditedTracking}
+                onSave={handleSaveTracking} onCancel={handleCancelTrackingEdit} pending={updateTrackingMutation.isPending} />
+            ) : (
+              <div className="flex items-center text-muted-foreground">
+                {trackingUrl ? (
+                  <a
+                    href={trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => navigator.clipboard.writeText(displayTracking).catch(() => {})}
+                    className="flex min-w-0 items-center gap-1 break-all font-mono text-[13px] text-primary hover:underline"
+                    data-testid="link-detail-tracking"
+                  >
+                    {displayTracking}
+                    <ExternalLink className="size-3 shrink-0" />
+                  </a>
+                ) : (
+                  <code className="break-all text-[13px]" data-testid="text-detail-tracking">{displayTracking}</code>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="ml-1 size-8 shrink-0"
+                  onClick={handleCopyTracking}
+                  aria-label={copied ? "Copied" : "Copy tracking number"}
+                  data-testid="button-copy-tracking"
+                >
+                  {copied ? <Check className="text-primary" /> : <Copy />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  onClick={() => {
+                    setEditedTracking(displayTracking);
+                    setIsEditingTracking(true);
+                  }}
+                  aria-label="Edit tracking number"
+                  data-testid="button-edit-tracking"
+                >
+                  <EditIcon />
+                </Button>
+              </div>
+            )}
+          </header>
+
+          <div className="rounded-xl bg-muted/50 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-medium">
+                  <CarrierIcon carrier={pkg.carrier} className="size-4" />
+                  {getCarrierLabel(pkg.carrier)}
+                </div>
+                <p className="text-xs text-muted-foreground">{pkg.lastUpdated ? `Updated ${lastUpdated}` : "No updates yet"}</p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <StatusSelector
+                  currentStatus={pkg.status}
+                  onStatusChange={value => {
+                    if (value === "processed") {
+                      setSelectedLocation("locker");
+                      setCustomLocation("");
+                      setShowLocationDialog(true);
+                    } else {
+                      updateStatusMutation.mutate({ status: value });
+                    }
+                  }}
+                  disabled={updateStatusMutation.isPending}
+                />
+                {["pending", "in_transit", "out_for_delivery", "delivered", "exception"].includes(pkg.status) && (
+                  <ProgressTracker status={pkg.status} compact />
+                )}
+              </div>
+            </div>
+            {pkg.currentLocation && pkg.carrier !== "amazon" && (
+              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="size-3 shrink-0" /> {packageLocationText(pkg.currentLocation)}
+              </p>
+            )}
           </div>
-        ) : (
-          <button
-            onClick={() => setIsEditingPO(true)}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            data-testid="button-edit-po"
-          >
-            <span>{savedPO ?? pkg.poNumber ?? "Not set"}</span>
-            <EditIcon />
-          </button>
-        )}
-      </div>
 
-      <div className="border-t border-border pt-4 sm:pt-3 min-w-0">
-        <div className="flex items-center gap-2 mb-2">
-          <MapPin className="h-4 w-4 text-muted-foreground" />
-          <h3 className="font-medium text-sm">Delivery Location</h3>
-        </div>
-        {pkg.isReturn ? <p className="break-words text-sm">{pkg.deliveryLocation || "Not set"}</p>
-          : <DeliveryLocation pkg={pkg} view="detail" />}
-      </div>
-      </div>
-
-      <div className="border-t border-border pt-4 sm:pt-3">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <h3 className="font-medium text-sm">Photos</h3>
-          <CameraCapture 
-            packageId={pkg.id} 
-            packageStatus={pkg.status}
-            onProcess={() => {
-              setSelectedLocation('locker');
-              setCustomLocation('');
-              setShowLocationDialog(true);
-            }}
-          />
-        </div>
-        {pkg.photos && pkg.photos.length > 0 ? (
-          <PhotoGallery packageId={pkg.id} photos={pkg.photos} />
-        ) : (
-          <p className="text-sm text-muted-foreground">No photos yet. Tap the camera icon to add one.</p>
-        )}
-      </div>
-
-      <div className="border-t border-border pt-4 sm:pt-3">
-        <h3 className="font-heading font-semibold mb-4">Tracking History</h3>
-        {eventsLoading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-4 animate-pulse">
-                <div className="h-3 w-3 rounded-full bg-muted" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-muted rounded w-3/4" />
-                  <div className="h-3 bg-muted rounded w-1/2" />
+          <div className="divide-y divide-border">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(7.5rem,40%)] gap-3 py-2">
+              <div className={isEditingPO ? "col-span-2" : "min-w-0"}>
+                <h3 className="mb-0.5 text-xs text-muted-foreground">P.O. number</h3>
+                {isEditingPO ? (
+                  <DetailEditor field="po" label="P.O. number" value={editedPO} onChange={setEditedPO}
+                    onSave={handleSavePO} onCancel={handleCancelPOEdit} pending={updatePOMutation.isPending} />
+                ) : (
+                  <button
+                    onClick={() => {
+                      setEditedPO(savedPO ?? pkg.poNumber ?? "");
+                      setIsEditingPO(true);
+                    }}
+                    className="flex min-h-9 max-w-full items-center gap-1.5 text-left font-medium"
+                    data-testid="button-edit-po"
+                  >
+                    <span>{savedPO ?? pkg.poNumber ?? "Add P.O."}</span>
+                    <EditIcon className="text-muted-foreground" />
+                  </button>
+                )}
+              </div>
+              <div className={isEditingPO ? "col-span-2" : "min-w-0"}>
+                <h3 className="mb-0.5 text-xs text-muted-foreground">Delivery location</h3>
+                {pkg.isReturn ? <p className="flex min-h-9 items-center">{packageLocationText(pkg.deliveryLocation || "Not set")}</p>
+                  : <DeliveryLocation pkg={pkg} view="detail" />}
+              </div>
+            </div>
+            {pkg.status !== "delivered" && (
+              <div className="flex min-h-10 items-center justify-between gap-2">
+                <h3 className="shrink-0 text-muted-foreground">Est. delivery</h3>
+                <Popover open={isEditingDelivery} onOpenChange={setIsEditingDelivery}>
+                  <PopoverTrigger asChild>
+                    <button
+                      className="inline-flex min-h-9 items-center gap-1.5 text-right"
+                      data-testid="button-edit-delivery"
+                    >
+                      <span className="font-medium">
+                        {savedEstimatedDelivery
+                          ? formatEstimatedDeliveryFull(savedEstimatedDelivery)
+                          : (estimatedDelivery || "Not set")}
+                      </span>
+                      <EditIcon className="text-muted-foreground" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={savedEstimatedDelivery || (pkg.estimatedDelivery ? new Date(pkg.estimatedDelivery) : undefined)}
+                      onSelect={(date) => {
+                        if (date) {
+                          updateEstimatedDeliveryMutation.mutate(date);
+                        }
+                      }}
+                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                      initialFocus
+                    />
+                    {(savedEstimatedDelivery || pkg.estimatedDelivery) && (
+                      <div className="p-2 border-t">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full text-destructive"
+                          onClick={() => updateEstimatedDeliveryMutation.mutate(null)}
+                          disabled={updateEstimatedDeliveryMutation.isPending}
+                          data-testid="button-clear-delivery"
+                        >
+                          Clear Date
+                        </Button>
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+            {pkg.processedLocation && (
+              <div className="flex min-h-10 items-center justify-between gap-2 py-1">
+                <h3 className="shrink-0 text-muted-foreground">Stored at</h3>
+                <Select
+                  value={['locker', 'on_site', 'van', "Ben's House"].includes(pkg.processedLocation) ? pkg.processedLocation : '__custom'}
+                  onValueChange={(val) => {
+                    if (val === '__custom') {
+                      const loc = prompt('Enter storage location:');
+                      if (loc && loc.trim()) {
+                        updateLocationMutation.mutate(loc.trim());
+                      }
+                    } else {
+                      updateLocationMutation.mutate(val);
+                    }
+                  }}
+                  disabled={updateLocationMutation.isPending}
+                >
+                  <SelectTrigger aria-label="Storage location" className="h-8 w-40 min-w-0" data-testid="select-storage-location">
+                    <span>{getLocationLabel(pkg.processedLocation)}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="locker">NextFab</SelectItem>
+                    <SelectItem value="on_site">On-Site</SelectItem>
+                    <SelectItem value="van">Van</SelectItem>
+                    <SelectItem value="Ben's House">Ben's House</SelectItem>
+                    <SelectItem value="__custom">Custom...</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {pkg.processedBy && (
+              <div className="flex min-h-10 items-center justify-between gap-2">
+                <h3 className="shrink-0 text-muted-foreground">Processed by</h3>
+                <p className="text-right" data-testid="text-processed-by">
+                  {processorUser
+                    ? (processorUser.firstName && processorUser.lastName
+                        ? `${processorUser.firstName} ${processorUser.lastName}`
+                        : processorUser.email)
+                    : "Loading…"}
+                </p>
+              </div>
+            )}
+            <div className="flex min-h-11 items-center justify-between gap-3 py-1">
+              <h3 className="text-muted-foreground">Labels</h3>
+              <div className="min-w-0 [&>div>div:first-child]:justify-end">
+                <PackageLabelSelector
+                  packageId={pkg.id}
+                  packageLabels={packageLabels}
+                  packageCarrier={pkg.carrier}
+                  packageName={savedName ?? pkg.name ?? undefined}
+                  nameManuallyEdited={hasManuallyRenamed}
+                  onLabelsChange={() => refetchLabels()}
+                  onPackageNameChange={setSavedName}
+                />
+              </div>
+            </div>
+            {isEditingNotes ? (
+              <div className="space-y-2 py-2">
+                <h3 className="text-muted-foreground">Notes</h3>
+                <div className="space-y-2">
+                  <Textarea
+                    value={editedNotes}
+                    onChange={(e) => setEditedNotes(e.target.value)}
+                    aria-label="Notes" placeholder="Add notes…"
+                    className="min-h-[80px] text-sm"
+                    autoFocus
+                    data-testid="input-notes"
+                  />
+                  <div className="flex gap-2 justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCancelNotesEdit}
+                      data-testid="button-cancel-notes"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleSaveNotes}
+                      disabled={updateNotesMutation.isPending}
+                      data-testid="button-save-notes"
+                    >
+                      {updateNotesMutation.isPending ? "Saving..." : "Save"}
+                    </Button>
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
-        ) : newestEvents.length > 0 ? (
-          <>
-            <div className="space-y-0">
-              {visibleEvents.map((event, index) => (
-                <TimelineEvent key={event.id} event={event} isLast={index === visibleEvents.length - 1} />
-              ))}
-            </div>
-            {newestEvents.length > 2 && (
-              <Button
+            ) : (
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                onClick={() => setShowAllEvents((current) => !current)}
-                aria-expanded={showAllEvents}
-                data-testid="button-toggle-tracking-history"
+                className="flex min-h-11 w-full items-center justify-between gap-3 py-1.5 text-left"
+                onClick={() => {
+                  setEditedNotes(notes);
+                  setIsEditingNotes(true);
+                }}
+                aria-label={notes ? `Edit notes, ${notes}` : "Edit notes"}
+                data-testid="button-edit-notes"
               >
-                {showAllEvents ? "Show less" : "Show more"}
+                <span className="text-muted-foreground">Notes</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="line-clamp-2 whitespace-pre-line" data-testid="text-notes">{notes || "Add notes"}</span>
+                  <EditIcon className="text-muted-foreground" />
+                </span>
+              </button>
+            )}
+            <div>
+              <div className="flex min-h-11 items-center justify-between gap-2">
+                <h3 className="text-muted-foreground">Photos{pkg.photos?.length ? ` (${pkg.photos.length})` : ""}</h3>
+                <CameraCapture
+                  packageId={pkg.id}
+                  packageStatus={pkg.status}
+                  onProcess={() => {
+                    setSelectedLocation("locker");
+                    setCustomLocation("");
+                    setShowLocationDialog(true);
+                  }}
+                />
+              </div>
+              {!!pkg.photos?.length && (
+                <div className="overflow-x-auto pb-2 [&>div]:flex-nowrap [&>div>div]:shrink-0">
+                  <PhotoGallery packageId={pkg.id} photos={pkg.photos} />
+                </div>
+              )}
+            </div>
+            <div className="pt-1">
+              <div className="flex min-h-9 items-center justify-between gap-2">
+                <h3 className="text-muted-foreground">Tracking history</h3>
+                {eventsLoading ? (
+                  <span className="text-xs text-muted-foreground">Loading…</span>
+                ) : !newestEvents.length ? (
+                  <span className="text-xs text-muted-foreground">No events yet</span>
+                ) : newestEvents.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="px-1 text-primary"
+                    onClick={() => setShowAllEvents(current => !current)}
+                    aria-expanded={showAllEvents}
+                    data-testid="button-toggle-tracking-history"
+                  >
+                    {showAllEvents ? "Show less" : `Show all (${newestEvents.length})`}
+                  </Button>
+                )}
+              </div>
+              {!!visibleEvents.length && (
+                <ol className="space-y-2 pb-1">
+                  {visibleEvents.map(event => <TimelineEvent key={event.id} event={event} />)}
+                </ol>
+              )}
+            </div>
+          </div>
+          <Button type="button" variant="ghost" size="sm" disabled={returnMutation.isPending}
+            onClick={() => returnMutation.mutate(!pkg.isReturn)} data-testid="button-toggle-return"
+            className="mt-1 gap-1.5 px-1 text-muted-foreground">
+            <Undo2 /> {pkg.isReturn ? "Move back to Packages" : "This is a return"}
+          </Button>
+        </section>
+
+      </div>
+      {!isPhotoDialogOpen && (
+        <div className="protrack-portal flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3" data-testid="detail-footer">
+          <div className="glass-panel flex items-center gap-1 rounded-full p-1">
+            {mobile && (
+              <Button type="button" variant="secondary" size="icon" onClick={onClose} aria-label="Back to packages"
+                data-testid="button-detail-cancel" className="size-9 rounded-full">
+                <ArrowLeft />
               </Button>
             )}
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">No tracking events available yet.</p>
-        )}
-      </div>
-
-      {/* Cancel order button - visible on both mobile and desktop, hidden if already canceled or processed */}
-      {pkg.status !== 'canceled' && pkg.status !== 'processed' && (
-        <div className="border-t border-border pt-4">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (confirm('Cancel this package? It will be hidden from the main view and excluded from email syncs. You can find it later in the Canceled tab.')) {
-                updateStatusMutation.mutate({ status: 'canceled' });
-                onClose();
-              }
-            }}
-            disabled={updateStatusMutation.isPending}
-            data-testid="button-cancel-package"
-            className="w-full gap-1.5 text-muted-foreground hover:text-destructive"
-          >
-            <Ban className="h-4 w-4" />
-            Cancel Order
+            {canceled || processed ? (
+              <Button type="button" variant="secondary" className="h-9 rounded-full px-4" disabled={busy}
+                onClick={() => updateStatusMutation.mutate({ status: canceled ? "pending" : "delivered" })}
+                data-testid={canceled ? "button-uncancel-package" : mobile ? "button-detail-mark-active" : "button-desktop-unarchive"}>
+                <RotateCcw /> {canceled ? "Restore" : "Active"}
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" className="h-9 rounded-full border-transparent bg-ok-soft px-4 text-ok hover:text-ok"
+                disabled={busy} data-testid={mobile ? "button-detail-process" : "button-desktop-process"}
+                onClick={() => {
+                  setSelectedLocation("locker");
+                  setCustomLocation("");
+                  setShowLocationDialog(true);
+                }}>
+                <CheckCheck /> Process
+              </Button>
+            )}
+          </div>
+          <Button type="button" variant="ghost" size="icon" aria-label="Package actions" title="Archive, order canceled or delete"
+            data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
+            onClick={() => setActionsOpen(true)}
+            className="glass-panel size-11 shrink-0 rounded-full text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
+            <Trash2 className="size-[18px]" />
           </Button>
         </div>
       )}
-      {pkg.status === 'canceled' && (
-        <div className="border-t border-border pt-4">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              updateStatusMutation.mutate({ status: 'pending' });
-            }}
-            disabled={updateStatusMutation.isPending}
-            data-testid="button-uncancel-package"
-            className="w-full gap-1.5"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Restore Package
-          </Button>
-        </div>
-      )}
-
-      {/* ProTech OS (Ben, Dec 13): a package going back to a vendor belongs on the Returns tab, not in receiving. */}
-      <div className="border-t border-border pt-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            returnMutation.mutate(!pkg.isReturn);
-          }}
-          disabled={returnMutation.isPending}
-          data-testid="button-toggle-return"
-          className="w-full gap-1.5"
-        >
-          <Undo2 className="h-4 w-4" />
-          {pkg.isReturn ? 'Not a return: back to Packages' : 'This is a return'}
-        </Button>
-      </div>
+      {actionsOpen && <PackageActionsDialog packages={[pkg]} onDismiss={() => setActionsOpen(false)}
+        onComplete={() => { setActionsOpen(false); onClose(); }} />}
 
       {/* Location Selection Dialog */}
       <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>
@@ -1224,7 +888,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
           <AlertDialogHeader>
             <AlertDialogTitle>Select Storage Location</AlertDialogTitle>
             <AlertDialogDescription>
-              Where will this package be stored? This is required to complete processing.
+              Where will this package be stored?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-4 space-y-3">
@@ -1232,11 +896,11 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
               setSelectedLocation(val);
               if (val !== '__custom') setCustomLocation('');
             }}>
-              <SelectTrigger data-testid="select-location-mobile">
+              <SelectTrigger data-testid={mobile ? "select-process-location" : "select-location"}>
                 <SelectValue placeholder="Select a location..." />
               </SelectTrigger>
               <SelectContent className="z-[300]">
-                <SelectItem value="locker" data-testid="option-locker-mobile">Locker</SelectItem>
+                <SelectItem value="locker" data-testid="option-locker-mobile">NextFab</SelectItem>
                 <SelectItem value="on_site" data-testid="option-on-site-mobile">On-Site</SelectItem>
                 <SelectItem value="van" data-testid="option-van-mobile">Van</SelectItem>
                 <SelectItem value="Ben's House" data-testid="option-bens-house-mobile">Ben's House</SelectItem>
@@ -1270,7 +934,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                 updateStatusMutation.mutate({ status: 'processed', processedLocation: finalLocation });
               }}
               disabled={!selectedLocation || (selectedLocation === '__custom' && !customLocation.trim())}
-              data-testid="button-confirm-process-mobile"
+              data-testid={mobile ? "button-process-location-confirm" : "button-confirm-process"}
             >
               Confirm
             </AlertDialogAction>
@@ -1278,273 +942,51 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Mobile bottom padding for floating bar */}
-      <div className="pb-20 sm:pb-0" />
-    </div>
-  );
-}
-
-// Location labels for display
-const LOCATION_LABELS: Record<string, string> = {
-  locker: 'Locker',
-  on_site: 'On-Site',
-  van: 'Van',
-};
-
-function getLocationLabel(value: string): string {
-  return LOCATION_LABELS[value] || value;
-}
-
-// Desktop modal component with location dialog
-function DesktopPackageModal({ 
-  pkg, 
-  open, 
-  onOpenChange, 
-  onMutationStateChange 
-}: { 
-  pkg: PackageWithLabels; 
-  open: boolean; 
-  onOpenChange: (open: boolean) => void; 
-  onMutationStateChange?: (isMutating: boolean) => void;
-}) {
-  const { toast } = useToast();
-  const [showLocationDialog, setShowLocationDialog] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState('locker');
-  const [customLocation, setCustomLocation] = useState('');
-
-  if (!open) return null;
-
-  const handleBackdropClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      onOpenChange(false);
-    }
-  };
-
-  const handleProcessClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    setSelectedLocation('locker');
-    setCustomLocation('');
-    setShowLocationDialog(true);
-  };
-
-  const handleConfirmProcess = () => {
-    const finalLocation = selectedLocation === '__custom' ? customLocation.trim() : selectedLocation;
-    if (!finalLocation) {
-      toast({
-        title: "Location Required",
-        description: "Please select or enter where the package will be stored.",
-        variant: "destructive",
-      });
-      return;
-    }
-    setShowLocationDialog(false);
-    onMutationStateChange?.(true);
-    apiRequest('PATCH', `/api/packages/${pkg.id}/status`, { 
-      status: 'processed',
-      processedLocation: finalLocation 
-    })
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['/api/packages'] });
-        queryClient.invalidateQueries({ queryKey: ['/api/packages', pkg.id] });
-        onOpenChange(false);
-      })
-      .finally(() => onMutationStateChange?.(false));
-  };
-
-  const handleUnarchiveClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    onMutationStateChange?.(true);
-    apiRequest('PATCH', `/api/packages/${pkg.id}/status`, { status: 'delivered' })
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['/api/packages'] });
-        queryClient.invalidateQueries({ queryKey: ['/api/packages', pkg.id] });
-        onOpenChange(false);
-      })
-      .finally(() => onMutationStateChange?.(false));
-  };
-
-  const handleDeleteClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (confirm('Delete this package? This cannot be undone.')) {
-      onMutationStateChange?.(true);
-      apiRequest('DELETE', `/api/packages/${pkg.id}`)
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: ['/api/packages'] });
-          onOpenChange(false);
-        })
-        .finally(() => onMutationStateChange?.(false));
-    }
-  };
-
-  const modalContent = (
-    <>
-      <div 
-        data-covers-bar=""
-        data-state="open"
-        style={motionStyle("centered")}
-        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 pt-motion-pair"
-        onClick={handleBackdropClick}
-      >
-        <div 
-          data-state="open"
-          className="bg-background w-full max-w-2xl max-h-[85dvh] rounded-lg shadow-lg relative mx-4 pt-motion-pair pt-motion-center"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button 
-            onClick={(e) => { e.stopPropagation(); onOpenChange(false); }}
-            className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 focus:outline-none z-10"
-          >
-            <X className="h-4 w-4" />
-            <span className="sr-only">Close</span>
-          </button>
-
-          <div className="overflow-y-auto max-h-[85dvh] p-6">
-            <div className="hidden sm:flex gap-3 justify-end pr-8 mb-4">
-              {pkg.status === 'processed' ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={handleUnarchiveClick}
-                  data-testid="button-desktop-unarchive"
-                  className="gap-1.5"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Mark Active
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleProcessClick}
-                  data-testid="button-desktop-process"
-                  className="gap-1.5"
-                >
-                  <CheckCheck className="h-4 w-4" />
-                  Process
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="destructive"
-                size="icon"
-                onClick={handleDeleteClick}
-                data-testid="button-desktop-delete"
-                title="Delete package"
-                aria-label="Delete package"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-            <PackageDetailContent pkg={pkg} onClose={() => onOpenChange(false)} onMutationStateChange={onMutationStateChange} hideDesktopButtons={true} />
-          </div>
-        </div>
-      </div>
-
-      {/* Location Selection Dialog */}
-      <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>
-        <AlertDialogContent className="z-[200]" overlayClassName="z-[200]" onClick={(e) => e.stopPropagation()}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Select Storage Location</AlertDialogTitle>
-            <AlertDialogDescription>
-              Where will this package be stored? This is required to complete processing.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="py-4 space-y-3">
-            <Select value={selectedLocation} onValueChange={(val) => {
-              setSelectedLocation(val);
-              if (val !== '__custom') setCustomLocation('');
-            }}>
-              <SelectTrigger data-testid="select-location">
-                <SelectValue placeholder="Select a location..." />
-              </SelectTrigger>
-              <SelectContent className="z-[300]">
-                <SelectItem value="locker" data-testid="option-locker">Locker</SelectItem>
-                <SelectItem value="on_site" data-testid="option-on-site">On-Site</SelectItem>
-                <SelectItem value="van" data-testid="option-van">Van</SelectItem>
-                <SelectItem value="Ben's House" data-testid="option-bens-house">Ben's House</SelectItem>
-                <SelectItem value="__custom" data-testid="option-custom">Custom...</SelectItem>
-              </SelectContent>
-            </Select>
-            {selectedLocation === '__custom' && (
-              <Input
-                placeholder="Enter location..."
-                value={customLocation}
-                onChange={(e) => setCustomLocation(e.target.value)}
-                data-testid="input-custom-location"
-                autoFocus
-              />
-            )}
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-cancel-location">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={handleConfirmProcess}
-              disabled={!selectedLocation || (selectedLocation === '__custom' && !customLocation.trim())}
-              data-testid="button-confirm-process"
-            >
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
-
-  return createPortal(<div className="protrack-portal contents">{modalContent}</div>, document.body);
 }
 
-export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange, mobileActions }: PackageDetailProps) {
-  const isMobile = useIsMobile();
-  const lastPkgRef = useRef<PackageWithLabels | null>(null);
-  
-  if (pkg) {
-    lastPkgRef.current = pkg;
-  }
-  
-  const displayPkg = pkg || lastPkgRef.current;
+function getLocationLabel(value: string): string {
+  if (value === "on_site") return "On site";
+  if (value === "van") return "Van";
+  return packageLocationText(value);
+}
 
-  if (!displayPkg) return null;
+export function PackageDetail({ pkg, open, onOpenChange }: PackageDetailProps) {
+  const mobile = useIsMobile();
+  const lastPkg = useRef<PackageWithLabels | null>(null);
+  if (pkg) lastPkg.current = pkg;
+  const item = pkg ?? lastPkg.current;
+  if (!item) return null;
+  const content = <PackageDetailContent key={item.id} pkg={item} mobile={mobile} onClose={() => onOpenChange(false)} />;
 
-  if (isMobile) {
+  if (!mobile) {
     return (
-      <>
-        <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
-          <SheetContent side="bottom" className="h-[90dvh] flex flex-col" showOverlay={false}>
-            {/* Keep the non-modal backdrop in the sheet's presence lifecycle
-                but outside its transform, so it covers the entire viewport. */}
-            {createPortal(
-              <div
-                aria-hidden
-                data-covers-bar=""
-                data-state={open ? "open" : "closed"}
-                style={motionStyle("panel")}
-                className="fixed inset-0 z-[49] backdrop-blur-sm bg-black/20 pt-motion-pair"
-                onClick={() => onOpenChange(false)}
-              />,
-              document.body,
-            )}
-            <SheetHeader className="sr-only">
-              <SheetTitle>Package Details</SheetTitle>
-            </SheetHeader>
-            <div className="flex-1 overflow-y-auto pt-2">
-              <PackageDetailContent pkg={displayPkg} onClose={() => onOpenChange(false)} onMutationStateChange={onMutationStateChange} />
-            </div>
-            {mobileActions}
-          </SheetContent>
-        </Sheet>
-      </>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="flex max-h-[92dvh] max-w-lg flex-col gap-2 overflow-hidden p-5" data-glass-off
+          onOpenAutoFocus={event => event.preventDefault()} aria-describedby={undefined}>
+          <DialogHeader className="sr-only"><DialogTitle>Package details</DialogTitle></DialogHeader>
+          {content}
+        </DialogContent>
+      </Dialog>
     );
   }
-
   return (
-    <DesktopPackageModal 
-      pkg={displayPkg} 
-      open={open} 
-      onOpenChange={onOpenChange} 
-      onMutationStateChange={onMutationStateChange} 
-    />
+    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
+      {/* The filter menu can return focus to its trigger after the sheet opens. */}
+      <SheetContent side="bottom" showOverlay={false} aria-describedby={undefined}
+        onFocusOutside={event => event.preventDefault()}
+        onOpenAutoFocus={event => event.preventDefault()}
+        className="flex max-h-[94dvh] flex-col gap-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        {createPortal(
+          <div aria-hidden data-covers-bar="" data-state={open ? "open" : "closed"} style={motionStyle("panel")}
+            className="fixed inset-0 z-[49] bg-black/20 backdrop-blur-sm pt-motion-pair"
+            onClick={() => onOpenChange(false)} />,
+          document.body,
+        )}
+        <SheetHeader className="sr-only"><SheetTitle>Package details</SheetTitle></SheetHeader>
+        {content}
+      </SheetContent>
+    </Sheet>
   );
 }

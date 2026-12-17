@@ -1,3 +1,5 @@
+import { PackageActionsDialog } from "../components/package-actions-dialog";
+import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cn } from "@/lib/utils";
 import { LoadError } from '@/components/load-error';
 import { useState, useMemo, useEffect } from "react";
@@ -108,9 +110,8 @@ export default function Home() {
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [selectedPackages, setSelectedPackages] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showSingleDeleteConfirm, setShowSingleDeleteConfirm] = useState(false);
-  const [packageToDelete, setPackageToDelete] = useState<string | null>(null);
+  const [actionPackages, setActionPackages] = useState<PackageWithLabels[]>([]);
+  const { hidden, refresh } = useTemporaryArchive();
   const [processedPage, setProcessedPage] = useState(1);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [isExporting, setIsExporting] = useState(false);
@@ -169,7 +170,7 @@ export default function Home() {
 
   const { data: packages = [], isLoading: isActiveLoading, error: activeError, refetch: retryActive } = useQuery<PackageWithLabels[]>({
     queryKey: ["/api/packages", "active"],
-    select: rows => rows.filter(pkg => !pkg.isReturn),
+    select: rows => rows.filter(pkg => !pkg.isReturn && !hidden.has(pkg.id)),
     refetchInterval: 30000, // Refresh every 30 seconds
     refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
@@ -252,7 +253,7 @@ export default function Home() {
   const isLoading = statusFilter === "processed" ? isProcessedLoading : isActiveLoading;
   const listError = statusFilter === "processed" ? processedError : activeError;
   const retryList = statusFilter === "processed" ? retryProcessed : retryActive;
-  const processedPackages = processedData?.packages?.filter(pkg => !pkg.isReturn) ?? [];
+  const processedPackages = processedData?.packages?.filter(pkg => !pkg.isReturn && !hidden.has(pkg.id)) ?? [];
 
   // Derive selectedPackage from the currently loaded active and processed packages
   const selectedPackage = useMemo(() => {
@@ -268,23 +269,16 @@ export default function Home() {
     setDetailOpen(true);
   };
 
-  // Handle closing detail - close first (for animation), then clear ID after delay
-  // Prevent closing while a mutation is in progress to avoid race conditions
   const handleCloseDetail = (open: boolean) => {
-    if (!open) {
-      // Don't close if a mutation is pending - prevents accidental closes during processing
-      if (isProcessing) {
-        return;
-      }
-      setDetailOpen(false);
-      // Clear the package ID after animation completes (300ms matches sheet animation)
-      setTimeout(() => setSelectedPackageId(null), 350);
-    }
+    if (open) return;
+    setDetailOpen(false);
+    setSelectedPackageId(null);
   };
 
   // Sync mutation - scans emails for new packages THEN refreshes existing ones (sequential to avoid duplicate notifications)
   const syncMutation = useMutation({
     mutationFn: async () => {
+      refresh();
       // The mailbox is optional and a scheduled scan may already have the lock.
       // Always try the carrier refresh even if the mailbox scan fails.
       const scanFailed = await apiRequest("POST", "/api/email/scan")
@@ -307,34 +301,6 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
       queryClient.invalidateQueries({ queryKey: [REVIEW_URL] });
-    },
-  });
-
-  // Bulk delete mutation
-  const bulkDeleteMutation = useMutation({
-    mutationFn: async (packageIds: string[]) => {
-      const res = await apiRequest('POST', '/api/packages/bulk-delete', { packageIds });
-      return res.json();
-    },
-    onMutate: () => {
-      setIsProcessing(true);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      setSelectedPackages(new Set());
-      setSelectionMode(false);
-      setDetailOpen(false); // Close detail after successful delete
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to delete packages",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      setIsProcessing(false);
     },
   });
 
@@ -503,12 +469,7 @@ export default function Home() {
 
   const handleBulkDelete = () => {
     if (selectedPackages.size === 0) return;
-    setShowDeleteConfirm(true);
-  };
-
-  const confirmBulkDelete = () => {
-    bulkDeleteMutation.mutate(Array.from(selectedPackages));
-    setShowDeleteConfirm(false);
+    setActionPackages(filteredPackages.filter(pkg => selectedPackages.has(pkg.id)));
   };
 
   const handleBulkProcess = () => {
@@ -526,11 +487,6 @@ export default function Home() {
     setShowProcessLocationDialog(true);
   };
 
-  const handleSingleDelete = (pkgId: string) => {
-    setPackageToDelete(pkgId);
-    setShowSingleDeleteConfirm(true);
-  };
-  
   const handleConfirmBulkProcess = () => {
     const finalLocation = processSelectedLocation === '__custom' ? processCustomLocation.trim() : processSelectedLocation;
     if (!finalLocation) {
@@ -1013,11 +969,12 @@ export default function Home() {
                         <CheckCheck className="h-4 w-4 mr-1" /> Process
                       </Button>
                     ) : null}
-                    <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={isProcessing} data-testid="button-desktop-delete">
-                      <Trash2 className="h-4 w-4 mr-1" /> Delete
-                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => { setSelectedPackages(new Set()); setSelectionMode(false); }}>
                       Clear
+                    </Button>
+                    <Button size="icon" variant="ghost" className="rounded-full border text-destructive" onClick={handleBulkDelete}
+                      disabled={isProcessing} data-testid="button-desktop-delete" aria-label="Package actions">
+                      <Trash2 />
                     </Button>
                   </div>
                 </>
@@ -1081,7 +1038,7 @@ export default function Home() {
                     isEditMode={selectionMode}
                     onSelect={() => handleSelectPackage(pkg.id)}
                     onProcess={() => handleSingleProcess(pkg.id)}
-                    onDelete={() => handleSingleDelete(pkg.id)}
+                    onDelete={() => setActionPackages([pkg])}
                     onUnarchive={() => bulkUnarchiveMutation.mutate([pkg.id])}
                     actionsDisabled={isProcessing}
                   />
@@ -1136,122 +1093,19 @@ export default function Home() {
         onOpenChange={setShowAddPackage} 
       />
 
-      <PackageDetail
-        mobileActions={selectedPackage && !isPhotoDialogOpen && (
-          <div className="protrack-portal shrink-0 self-end">
-            <div className="glass-panel rounded-full flex items-center p-1 gap-1.5">
-              <Button
-                variant="secondary"
-                size="icon"
-                onClick={() => handleCloseDetail(false)}
-                aria-label="Back to packages"
-                data-testid="button-detail-cancel"
-                className="rounded-full h-9 w-9"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              {selectedPackage.status === 'processed' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    bulkUnarchiveMutation.mutate([selectedPackage.id]);
-                  }}
-                  disabled={bulkUnarchiveMutation.isPending}
-                  data-testid="button-detail-mark-active"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Active
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setPackageToProcess(selectedPackage.id);
-                    setProcessSelectedLocation('');
-                    setProcessCustomLocation('');
-                    setShowProcessLocationDialog(true);
-                  }}
-                  disabled={bulkProcessMutation.isPending}
-                  data-testid="button-detail-process"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
-                >
-                  <CheckCheck className="h-4 w-4" />
-                  Process
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  if (selectedPackage && confirm('Delete this package? This cannot be undone.')) {
-                    bulkDeleteMutation.mutate([selectedPackage.id]);
-                    handleCloseDetail(false);
-                  }
-                }}
-                disabled={bulkDeleteMutation.isPending}
-                aria-label="Delete package"
-                data-testid="button-detail-delete"
-                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        )}
-        pkg={selectedPackage}
-        open={detailOpen}
-        onOpenChange={handleCloseDetail}
-        onMutationStateChange={setIsProcessing}
-      />
+      <PackageDetail pkg={selectedPackage} open={detailOpen} onOpenChange={handleCloseDetail} />
 
-      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] z-[300]" overlayClassName="z-[300]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete packages?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete {selectedPackages.size} package{selectedPackages.size !== 1 ? 's' : ''}. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-delete-cancel">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={confirmBulkDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-delete-confirm"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={showSingleDeleteConfirm} onOpenChange={setShowSingleDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] z-[300]" overlayClassName="z-[300]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete package?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete this package. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-single-delete-cancel">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={() => {
-                if (packageToDelete) {
-                  bulkDeleteMutation.mutate([packageToDelete]);
-                }
-                setPackageToDelete(null);
-                setShowSingleDeleteConfirm(false);
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-single-delete-confirm"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {actionPackages.length > 0 && (
+        <PackageActionsDialog
+          packages={actionPackages}
+          onDismiss={() => setActionPackages([])}
+          onComplete={() => {
+            setActionPackages([]);
+            setSelectedPackages(new Set());
+            setSelectionMode(false);
+          }}
+        />
+      )}
 
       {/* Location selection dialog for processing */}
       <AlertDialog open={showProcessLocationDialog} onOpenChange={setShowProcessLocationDialog}>
@@ -1271,7 +1125,7 @@ export default function Home() {
                 <SelectValue placeholder="Select location..." />
               </SelectTrigger>
               <SelectContent className="z-[300]">
-                <SelectItem value="locker" data-testid="option-locker">Locker</SelectItem>
+                <SelectItem value="locker" data-testid="option-locker">NextFab</SelectItem>
                 <SelectItem value="on_site" data-testid="option-on-site">On-Site</SelectItem>
                 <SelectItem value="van" data-testid="option-van">Van</SelectItem>
                 <SelectItem value="Ben's House" data-testid="option-bens-house">Ben's House</SelectItem>
@@ -1312,10 +1166,10 @@ export default function Home() {
       </AlertDialog>
 
       {/* The detail sheet owns its actions so the screen overlay can hide this bar. */}
-      {!detailOpen && !isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
+      {!detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length && createPortal(
         <div data-floating-bar className={`protrack-portal fixed bottom-[var(--tab-bar-gap)] z-[200] pointer-events-auto sm:hidden ${
           selectionMode
-            ? 'right-4'
+            ? 'inset-x-4 flex items-center justify-between'
             : 'left-1/2 -translate-x-1/2'
         }`}>
           <div className={`glass-panel rounded-full flex items-center ${
@@ -1360,16 +1214,7 @@ export default function Home() {
                   Process
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleBulkDelete}
-                disabled={selectedPackages.size === 0 || bulkDeleteMutation.isPending}
-                data-testid="button-bottom-delete"
-                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+
             </>
           ) : (
             <>
@@ -1469,6 +1314,19 @@ export default function Home() {
             </>
           )}
           </div>
+          {selectionMode && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleBulkDelete}
+                disabled={selectedPackages.size === 0 || isProcessing}
+                aria-label="Package actions"
+                data-testid="button-bottom-delete"
+                className="glass-panel size-11 rounded-full text-destructive shadow-md hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+          )}
         </div>,
         document.body
       )}

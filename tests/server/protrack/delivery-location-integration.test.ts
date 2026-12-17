@@ -4,6 +4,7 @@ import { customers, properties, purchaseOrderLines, purchaseOrders, purchaseShip
 import { projects } from '@shared/schema/projects';
 import { packages, users } from '@shared/schema/protrack';
 import { loadDeliveryLocator } from '../../../server/protrack/delivery-location';
+import { storage } from '../../../server/protrack/storage';
 import { ensurePackage } from '../../../server/purchasing/tracking';
 import { db, resetDb } from '../helpers';
 
@@ -44,4 +45,22 @@ it('fills missing details on an exact parcel match and preserves explicit change
       name: 'Wall mount ×2', poNumber: 'Workshop', deliveryLocation: 'On site', status: 'in_transit',
     } : pkg);
   }
+});
+
+it('prevents Purchasing from restoring a permanently deleted shipment but preserves the purchase and other parcels', async () => {
+  await db.insert(users).values({ email: 'receiver@example.test', role: 'admin' });
+  const [order] = await db.insert(purchaseOrders).values({
+    vendor: 'Parts', poName: 'Office', shipToKind: 'site', shipToLabel: 'Site',
+  }).returning();
+  const [first, second] = await db.insert(purchaseShipments).values([
+    { orderId: order.id, trackingNumber: '1Z999AA10123456781' },
+    { orderId: order.id, trackingNumber: '1Z999AA10123456782' },
+  ]).returning();
+  const id = await ensurePackage(db, order, first);
+  expect(id).toBeTruthy();
+  await storage.deletePackage(id!);
+  expect(await ensurePackage(db, order, first)).toBeNull();
+  expect(await ensurePackage(db, order, second)).toBeTruthy();
+  expect(await db.select().from(packages)).toMatchObject([{ trackingNumber: second.trackingNumber }]);
+  expect(await db.select().from(purchaseShipments)).toHaveLength(2);
 });

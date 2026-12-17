@@ -3,6 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import type { Package } from "@shared/schema/protrack";
 import { apiRequest, queryClient } from "../lib/queryClient";
+import { packageLocationText } from "../lib/package-location";
 
 export const DESTINATIONS = ["NextFab", "On site", "Ben's house"];
 
@@ -11,7 +12,7 @@ export function destination(value: string | null) {
   if (!label || /^next\s*fab$/i.test(label)) return "NextFab";
   if (/^ben['’]s house$/i.test(label)) return "Ben's house";
   if (/^(?:(?:on|job)[\s-]?site|.+['’]s house)$/i.test(label)) return "On site";
-  return label;
+  return packageLocationText(label);
 }
 
 export function DeliveryLocation({ pkg, view }: {
@@ -30,7 +31,7 @@ export function DeliveryLocation({ pkg, view }: {
   return (
     <div className={detail ? "min-w-0" : "shrink-0"} onClick={event => event.stopPropagation()}>
       {/* Leave the implicit default unselected so choosing NextFab explicitly still saves it. */}
-      <Select value={pkg.deliveryLocation || ""} onValueChange={value => update.mutate(value)} disabled={update.isPending}>
+      <Select value={pkg.deliveryLocation ? label : ""} onValueChange={value => update.mutate(value)} disabled={update.isPending}>
         <SelectTrigger
           className={detail ? "md:h-8" : "-my-1 h-8 min-h-0 w-auto max-w-[130px] rounded-md border-0 bg-transparent gap-0.5 p-0 text-xs font-medium shadow-none data-[placeholder]:text-foreground md:text-xs [&>svg]:size-3 [&>svg]:opacity-60 [&>span]:!inline-flex"}
           aria-label={`Delivery location, ${label}`}

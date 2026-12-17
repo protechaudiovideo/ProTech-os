@@ -204,7 +204,7 @@ export class DatabaseStorage {
     return pkg;
   }
 
-  async createPackage(pkg: InsertPackage): Promise<Package> {
+  async createPackage(pkg: InsertPackage): Promise<Package | undefined> {
     // One package per tracking number (unique index): if another scan or person created it first, return that one.
     const [created] = await db
       .insert(packages)
@@ -213,9 +213,8 @@ export class DatabaseStorage {
       .returning();
 
     if (!created) {
-      const existing = await this.getPackageByTrackingNumber(pkg.trackingNumber);
-      if (existing) return existing;
-      throw new Error('Failed to create or find package');
+      // Permanently removed shipments intentionally have no existing row.
+      return this.getPackageByTrackingNumber(pkg.trackingNumber);
     }
     return created;
   }
@@ -264,7 +263,17 @@ export class DatabaseStorage {
   }
 
   async deletePackage(id: string): Promise<void> {
-    await db.delete(packages).where(eq(packages.id, id));
+    await db.transaction(async tx => {
+      // Only an explicit user/bot deletion suppresses future imports. Rehearsal
+      // resets and maintenance deletes should not create permanent exclusions.
+      await tx.execute(sql`select set_config('protrack.remember_delete','on',true)`);
+      // The intake FK is SET NULL on delete. Keep a hashed match for manually
+      // linked portal receipts, which often contain only a store order number.
+      await tx.execute(sql`
+        update protrack.mail_intake m set tracking_key=protrack.tracking_key(p.tracking_number)
+        from protrack.packages p where p.id=${id} and m.package_id=p.id and m.state='linked'`);
+      await tx.delete(packages).where(eq(packages.id, id));
+    });
   }
 
   async getPackageByTrackingNumber(trackingNumber: string): Promise<Package | undefined> {

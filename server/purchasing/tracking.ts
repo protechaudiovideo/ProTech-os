@@ -239,7 +239,7 @@ export async function applyTrackingUpdate(db: Db, u: TrackingUpdate): Promise<{ 
     if (pkg && !pkg.isArchived && !PACKAGE_DONE.has(pkg.status) && (PACKAGE_RANK[target] ?? 0) > (PACKAGE_RANK[pkg.status] ?? 0)) {
       await db.update(packages).set({
         status: target, lastUpdated: now, ...(u.estimatedDelivery ? { estimatedDelivery: u.estimatedDelivery } : {}), ...(target === 'delivered' ? { actualDelivery: now } : {}),
-      }).where(eq(packages.id, pkg.id));
+      }).where(and(eq(packages.id, pkg.id), eq(packages.status, pkg.status), sql`${packages.isArchived} is not true`));
     }
   }
   if (!changed || !shipment.orderId) return { matched: true };
