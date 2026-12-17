@@ -27,24 +27,36 @@ export function parseOrders(mail: PartnerMail): OrderEvidence[] {
 
 export function matchOrders(evidence: OrderEvidence[], entries: PartnerEntry[]): PartnerOrder[] {
   const orders = new Map<string, PartnerOrder>();
+  const totals = new Map<string, Set<number>>();
+  const billed = new Map<string, Set<number>>();
   for (const row of evidence) {
-    const prior = orders.get(row.orderNumber);
+    const key = row.orderNumber;
+    const prior = orders.get(key);
     if (!prior) {
-      orders.set(row.orderNumber, { ...row, needsReview: false, invoiceNumbers: [] });
-      continue;
-    }
-    if (prior.date > row.date) prior.date = row.date;
-    if (row.totalCents === null || prior.needsReview) continue;
-    if (prior.totalCents !== null && row.totalCents !== prior.totalCents) {
-      prior.needsReview = true;
-      prior.totalCents = null;
-    } else prior.totalCents = row.totalCents;
+      orders.set(key, { ...row, needsReview: false, invoiceNumbers: [] });
+      totals.set(key, new Set());
+      billed.set(key, new Set());
+    } else if (prior.date > row.date) prior.date = row.date;
+    if (row.totalCents !== null) totals.get(key)!.add(row.totalCents);
   }
   for (const doc of entries) {
     if (doc.kind !== 'invoice' || !doc.invoice.reference) continue;
     const order = orders.get(doc.invoice.reference);
-    if (order && !order.invoiceNumbers.includes(doc.key)) order.invoiceNumbers.push(doc.key);
+    if (!order) continue;
+    if (!order.invoiceNumbers.includes(doc.key)) order.invoiceNumbers.push(doc.key);
+    if (doc.invoice.amountCents !== null) billed.get(order.orderNumber)!.add(doc.invoice.amountCents);
   }
-  return [...orders.values()].map(row => ({ ...row, needsReview: row.totalCents === null || row.needsReview }))
+  // A branch may send an amended confirmation. Only resolve competing totals when
+  // exactly one invoice corroborates one of them. Never substitute the unpaid balance.
+  for (const order of orders.values()) {
+    const amounts = totals.get(order.orderNumber)!;
+    const invoices = billed.get(order.orderNumber)!;
+    const [amount] = amounts;
+    const [final] = invoices;
+    order.totalCents = amounts.size === 1 ? amount! :
+      order.invoiceNumbers.length === 1 && invoices.size === 1 && amounts.has(final!) ? final! : null;
+    order.needsReview = order.totalCents === null;
+  }
+  return [...orders.values()]
     .sort((a, b) => b.date.localeCompare(a.date) || b.orderNumber.localeCompare(a.orderNumber));
 }

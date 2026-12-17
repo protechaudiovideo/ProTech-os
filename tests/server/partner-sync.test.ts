@@ -90,3 +90,36 @@ it('only opts in the dedicated production feed and respects a subsequent pause',
   await admin.post('/api/admin/health/jobs/balances-snapone').send({ enabled: false }).expect(200);
   expect((await runJob(db, 'balances-snapone')).status).toBe('skipped');
 });
+
+it('uses a single matching invoice to distinguish amended confirmations, leaving other conflicts unresolved', async () => {
+  const earlier = { ...order, id: 'earlier', body: order.body.replace('19.99', '16.00') };
+  const unmatched = [earlier, order].map(o => ({ ...o, id: 'other-' + o.id, body: o.body.replace('1234567', '9999999') }));
+  vi.spyOn(mail, 'readPartnerMail').mockResolvedValueOnce([earlier, ...batch, ...unmatched]);
+  await runSite(db, 'snapone', { trigger: 'manual', syncMail: true });
+  const { orders } = await partnerSnapshot(db);
+  expect(orders).toContainEqual(expect.objectContaining({ orderNumber: 'SO-1234567', totalCents: 1999, needsReview: false }));
+  expect(orders).toContainEqual(expect.objectContaining({ orderNumber: 'SO-9999999', totalCents: null, needsReview: true }));
+});
+
+it('retries a transient scan on later cron ticks and stops after two retries', async () => {
+  const scan = vi.spyOn(mail, 'readPartnerMail').mockRejectedValue(new Error('interrupted'));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    // Use a future date so the test lease is valid against the database clock.
+    const nextDay = new Date(Date.now() + 86_400_000);
+    nextDay.setUTCHours(12, 7, 0, 0);
+    vi.setSystemTime(nextDay);
+    await ensureSites(db);
+    for (let i = 0; i < 3; i++) {
+      expect(await dueTrigger(db, 'snapone')).toBe('schedule');
+      expect((await runSite(db, 'snapone', { trigger: 'schedule' })).status).toBe('error');
+      await runSite(db, 'snapone', { trigger: 'refresh' });
+      expect(await dueTrigger(db, 'snapone')).toBeNull();
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+    }
+    expect(await dueTrigger(db, 'snapone')).toBeNull();
+    expect(scan).toHaveBeenCalledTimes(3);
+    vi.setSystemTime(nextDay.getTime() + 86_400_000);
+    expect(await dueTrigger(db, 'snapone')).toBe('schedule');
+  } finally { vi.useRealTimers(); }
+});

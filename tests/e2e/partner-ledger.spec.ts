@@ -23,7 +23,7 @@ test('Partner Store distinguishes daily email evidence from manual ledger refres
     site.data = {
       balanceDueCents: syncs ? 9000 : 10000, creditLimitCents: 50000, availableCreditCents: 40000,
       invoices: [{ invoiceNumber: 'INV-1234', issueDate: '2026-12-15', dueDate: null, amountCents: 10000, balanceCents: 10000, reference: null }],
-      paymentMethods: [], creditMemos: [],
+      paymentMethods: [], creditMemos: syncs ? [{ memoNumber: 'SCN-1', originalCents: 1000, remainingCents: null }] : [],
     };
     await route.fulfill({ json: view });
   });
@@ -62,7 +62,7 @@ test('Partner Store distinguishes daily email evidence from manual ledger refres
   await expect(row.getByTestId('link-invoices-snapone')).toContainText('1 invoice · 2 orders');
   await row.getByTestId('link-invoices-snapone').click();
   await expect(page.getByTestId('text-total-open')).toHaveText('$90.00');
-  await expect(page.getByText(/The itemized invoices do not add up/)).toBeVisible();
+  await expect(page.getByText(/in invoices less \$10.00 in credits/)).toBeVisible();
   await expect(page.getByTestId('open-pay-dialog')).toHaveCount(0);
   const orders = page.getByTestId('order-confirmations');
   await orders.getByText('Order confirmations (2)').click();
