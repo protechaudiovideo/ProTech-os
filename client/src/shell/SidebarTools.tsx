@@ -134,7 +134,7 @@ function SearchField() {
   }, [activeId]);
   let index = -1;
   return (
-    <div ref={box} className="relative min-w-0 flex-1">
+    <div ref={box} className="min-w-0 flex-1 md:relative">
       <div
         ref={pill.ref}
         data-glass-host={pill.on ? '' : undefined}
@@ -150,8 +150,8 @@ function SearchField() {
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        placeholder="Search ProTech OS"
-        className={cn('peer h-11 rounded-full! pl-8 pr-8 text-base [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', pill.on && 'border-transparent bg-transparent shadow-none')}
+        placeholder={isMobile ? 'Search' : 'Search ProTech OS'}
+        className={cn('peer h-11 rounded-full! pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14', pill.on && 'border-transparent bg-transparent shadow-none')}
         aria-label="Search ProTech OS"
         aria-keyshortcuts="/"
         role="combobox"
@@ -160,8 +160,8 @@ function SearchField() {
         aria-activedescendant={activeId}
         data-testid="input-search"
       />
-      {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-lg"
-        onClick={() => { setQ(''); setActive(0); focusSearch(); }}>×</button>}
+      {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex h-11 w-14 -translate-y-1/2 items-center justify-center rounded-full text-sm md:size-10 md:text-lg"
+        onClick={() => { setQ(''); setActive(0); focusSearch(); }}>{isMobile ? 'Clear' : '×'}</button>}
       {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
       </div>
       <span role="status" className="sr-only">{showResults && !isFetching && debounced === q.trim() ? flat.length + ' search results' : ''}</span>
@@ -170,8 +170,8 @@ function SearchField() {
           ref={results.ref}
           id="global-search-results"
           role="listbox"
-          className={cn('absolute left-0 right-0 z-30 overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md',
-            isMobile ? 'bottom-[calc(100%+0.375rem)]' : 'top-[calc(100%+0.375rem)] max-h-[70dvh]',
+          className={cn('absolute z-30 overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md',
+            isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]',
             results.on && 'flex flex-col overflow-visible')}
           data-testid="search-results"
           {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'calc((var(--vv-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.7)' } : undefined)}

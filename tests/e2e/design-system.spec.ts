@@ -634,7 +634,7 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
   await expect(page.getByTestId('more-invoices')).toHaveText('Invoices');
   await expect(page.getByTestId('more-home')).toContainText('Today');
 
-  // The side panel (header's menu button): the same rows, Today first, with the account row at the bottom. From inside
+  // The side panel (header's menu button): the same rows, Today first, with search at the bottom. From inside
   // an app it is the way to the others (D-51).
   await page.goto('/purchasing');
   await page.getByTestId('button-sidebar-toggle').click();
@@ -644,10 +644,11 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^nav-/, '')));
   expect(panelRows[0]).toBe('home');
   await expect(panel.getByTestId('nav-invoices')).toContainText('Client invoices and balances');
-  // Account, Settings and Sign out are in the panel footer.
+  // Settings and Sign out sit beside search. My account is under Settings.
   expect(panelRows).toEqual(pageRows.filter((r) => !['account', 'settings-hub', 'sign-out'].includes(r)));
   await expect(panel.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(1);
-  await expect(panel.getByTestId('panel-account')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'My Profile' })).toHaveCount(0);
+  await expect(panel.getByTestId('input-search')).toBeVisible();
   await expect(panel.getByTestId('panel-sign-out')).toBeVisible();
   // A row opens its app and the panel closes.
   await panel.getByTestId('nav-module-protrack').click();
@@ -689,9 +690,8 @@ test('the side panel swipes in from the left edge, covers the whole screen and t
   await expect.poll(async () => { const b = (await panel.boundingBox())!; return [Math.round(b.x), Math.round(b.y), Math.round(b.height)]; }).toEqual([0, 0, vh]);
   expect(await barOnTop(page)).toBe(false);
   await expect(panel.getByTestId('nav-home')).toBeVisible();
-  // The account row sits at the bottom of the screen.
-  const account = (await panel.getByTestId('panel-account').boundingBox())!;
-  expect(account.y + account.height).toBeGreaterThan(vh - 80);
+  const search = (await panel.getByTestId('input-search').boundingBox())!;
+  expect(search.y + search.height).toBeGreaterThan(vh - 80);
 
   // A swipe to the left closes it; the bar is back.
   await (await swipe(page, { x: 250, y }, { x: 20, y })).detach();
@@ -710,7 +710,7 @@ test('the side panel swipes in from the left edge, covers the whole screen and t
   await page.getByTestId('button-sidebar-toggle').click();
   await expect(panel).toHaveAttribute('data-state', 'open');
   await expect.poll(async () => Math.round((await panel.boundingBox())!.x)).toBe(0);
-  await page.getByTestId('apps-panel-close').click();
+  await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 });
 

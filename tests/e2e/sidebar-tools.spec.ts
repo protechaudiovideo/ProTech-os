@@ -59,15 +59,23 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   await expect(field).not.toBeFocused();
   await expect(settings).toHaveCount(1);
   await expect(settings).toBeInViewport();
-  const profile = drawer.getByTestId('panel-account');
-  await expect(profile).toHaveText(user.name + user.role);
-  const account = (await profile.boundingBox())!;
+  const footer = drawer.locator('[data-sidebar-search-area]');
+  await expect(footer.getByRole('button')).toHaveCount(1);
+  await expect(drawer.getByText(user.name)).toHaveCount(0);
+  await expect(drawer.getByText(user.role, { exact: true })).toHaveCount(0);
+  const signOut = footer.getByRole('button', { name: 'Sign out' });
+  await expect(signOut).toBeInViewport();
   const search = (await field.boundingBox())!;
-  expect(search.y).toBeGreaterThanOrEqual(account.y + account.height);
-  expect(search.y + search.height).toBeGreaterThan(660 - 24);
   const gear = (await settings.boundingBox())!;
-  expect(Math.abs(account.y + account.height / 2 - gear.y - gear.height / 2)).toBeLessThan(2);
+  const logout = (await signOut.boundingBox())!;
+  expect(search.y + search.height).toBeGreaterThan(660 - 24);
+  expect(search.x + search.width).toBeLessThanOrEqual(gear.x);
+  expect(gear.x + gear.width).toBeLessThanOrEqual(logout.x);
+  for (const icon of [gear, logout]) {
+    expect(Math.abs(search.y + search.height / 2 - icon.y - icon.height / 2)).toBeLessThan(2);
+  }
   await field.fill('Example');
+  await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
   // Simulate the visible area above a phone keyboard.
   await page.evaluate(() => document.documentElement.style.setProperty('--vv-height', '320px'));
   await expect(page.getByTestId('search-result-job-first')).toBeVisible();

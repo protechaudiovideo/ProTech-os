@@ -93,7 +93,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
     <div className={className} data-testid={`${prefix}-app-directory`}>
       {groups.map((g) => (
         <ListGroup key={g.key} title={g.items.length > 1 ? g.label ?? undefined : undefined} className={!g.label || (panel && g.items.length === 1) ? 'mt-2' : undefined} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
-          {/* The panel has Settings beside the account. The bookmarked Apps page keeps its row. */}
+          {/* The panel has Settings beside search. The bookmarked Apps page keeps its row. */}
           {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href && (!panel || item.key !== SETTINGS_ITEM.key)).map((item) => (
             <ListRow
               key={item.key}
@@ -112,7 +112,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
       ))}
       <ListGroup title="You" testId={`${prefix}-group-you`}>
         <ListRow href="/notifications" lead={lead(Bell, 'neutral')} {...row} title="Notifications" meta={panel ? 'Alerts and preferences' : 'What ProTech OS told you, and how it reaches you'} selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
-        {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
+        {/* In the panel, My account is available through Settings. */}
         {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} {...row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
         <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} {...row} title={DESIGN_SYSTEM_ITEM.label} meta={panel ? 'Styles and components' : DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
         {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} {...row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
