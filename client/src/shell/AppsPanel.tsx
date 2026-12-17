@@ -21,6 +21,7 @@ import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
+import { drawerFade } from './BarMotion';
 import { SidebarSearch, SidebarSettings } from './SidebarTools';
 
 /** How close to the left edge a swipe has to start, in px. */
@@ -57,6 +58,14 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const progress = useRef<number | null>(null);
   const releaseVelocity = useRef(0);
   const frame = useRef(0);
+  const fade = useRef<ReturnType<typeof drawerFade> | null>(null);
+
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    fade.current = drawerFade();
+    fade.current.draw(0);
+    return () => { fade.current?.clear(); fade.current = null; };
+  }, [mounted]);
 
   // While the panel is in the shell, the left edge is its swipe: other edge gestures (Inventory's swipe back) stand aside.
   useEffect(() => {
@@ -72,6 +81,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, []);
 
   const draw = useCallback((amount: number) => {
+    fade.current?.draw(amount);
     if (panelRef.current) panelRef.current.style.transform = `translateX(${(amount - 1) * 100}%)`;
     if (scrimRef.current) scrimRef.current.style.opacity = String(amount);
   }, []);
@@ -100,6 +110,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const scrim = scrimRef.current;
     if (!mounted || !panel || !scrim) return;
     if (dragging) {
+      fade.current?.settle(0, 'linear');
       panel.style.transition = scrim.style.transition = 'none';
       if (progress.current !== null) draw(progress.current);
       return () => {
@@ -127,6 +138,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       const x = Math.min(.22, .85 / slope);
       ease = `cubic-bezier(${x}, ${x * slope}, .3, 1)`;
     }
+    fade.current?.settle(duration, ease);
     panel.style.transition = `transform ${duration}ms ${ease}`;
     scrim.style.transition = `opacity ${duration}ms ${ease}`;
     draw(target);

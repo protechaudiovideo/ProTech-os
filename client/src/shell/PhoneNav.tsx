@@ -7,7 +7,7 @@
 //    bar's slot, shell/app-bar.tsx) in the same pill (no grid button in front any more, D-51: Ben
 //    "remove the app button on each app and make the bottom bar have room for an extra button"), and the app's
 //    rarely used pages behind a trailing More (always "More" with the ellipsis). The pill keeps the same gutters
-//    as apps change. Their tabs fade out and in unless motion is reduced. Other apps are in the side panel,
+//    as apps change. The pill slides down and back up when changing apps. Other apps are in the side panel,
 //    opened by a left-edge swipe or the header menu button (AppsPanel.tsx).
 //  - Anything that covers the screen (a dialog, a sheet, the photo viewer, the side panel: marked data-covers-bar)
 //    hides the bar, an app's accessory and the + button until it closes (index.css).
@@ -34,6 +34,7 @@ import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { GlassLayer, SURFACE_STYLE, useGlassHost } from '@/components/ui/glass';
 import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
 import { isNavActive, type PhoneTab } from './nav-model';
+import { stillCopy } from './BarMotion';
 import { useAppBarTaken, type AppBarStore } from './app-bar';
 
 /** The pill's glass: clear, lightly frosted, a 72% tint in the surface colour (see the header comment). */
@@ -212,108 +213,30 @@ export function TabBarView({ fixed = true, className, tabs, current, counts }: T
   );
 }
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** A still, non-interactive copy of the bar's places: no ids, roles, links or test ids, no lens canvas. */
-function stillCopy(el: HTMLElement, prune?: (copy: HTMLElement) => void) {
-  const copy = el.cloneNode(true) as HTMLElement;
-  prune?.(copy);
-  for (const node of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
-    for (const a of ['data-testid', 'id', 'role', 'aria-selected', 'aria-current', 'aria-label', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'href', 'data-glass-host', 'data-app-bar', 'data-app-bar-slot', 'data-bar-row', 'data-bar-in', 'tabindex']) node.removeAttribute(a);
-    // A Suspense boundary may have hidden the places already: the copy shows them as they were.
-    if (node.style?.display === 'none') node.style.removeProperty('display');
-  }
-  copy.querySelectorAll('canvas, [data-glass-lens], style').forEach((c) => c.remove());
-  copy.setAttribute('aria-hidden', 'true');
-  copy.setAttribute('inert', '');
-  return copy;
-}
-
-/**
- * The bar changes only when it changes hands (store.handovers: the OS tabs and an app, or two apps), never between
- * one app's sections (Ben, Dec 14: "it should change when switching between apps"). While the store holds the bar
- * for an app whose tabs are gone for a moment (its next page or section is loading), a still copy of its places
- * stays in the pill at the same width; it goes as soon as the app draws its tabs again (nothing moves), or turns into
- * the fading copy of the morph when the bar does change hands. Crossfade both rows together so the pill never goes
- * blank. A new handover interrupts the last one. Reduced motion skips the fades.
- */
-function useBarMorph(store: AppBarStore) {
+// Keep a still row across lazy remounts within an app. BarSwitch handles the
+// actual change of app, including routes that replace this entire portal.
+function useHeldBar(store: AppBarStore) {
   const pill = useRef<HTMLDivElement | null>(null);
-  const row = useRef<HTMLDivElement | null>(null);
   const slot = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    let seen = store.handovers;
-    let pending = false;
+  useLayoutEffect(() => {
     let still: HTMLElement | null = null;
-    let before: HTMLElement | null = null;
-    let disposed = false;
-    let endFade: (() => void) | undefined;
     const unsubscribe = store.subscribe(() => {
-      // Held: keep a still copy of the app's places where they were (taken now, while they are still drawn).
-      if (store.holding() && !still && pill.current && slot.current?.firstElementChild) {
-        still = stillCopy(slot.current.firstElementChild as HTMLElement);
-        const box = document.createElement('div');
-        box.className = 'shell-pill-row';
-        box.setAttribute('data-bar-frozen', '');
-        box.setAttribute('aria-hidden', 'true');
-        box.setAttribute('inert', '');
-        box.appendChild(still);
-        still = box;
-        pill.current.appendChild(box);
+      if (!store.holding()) {
+        still?.remove();
+        still = null;
+      } else if (!still && pill.current && slot.current?.firstElementChild) {
+        still = document.createElement('div');
+        still.className = 'shell-pill-row';
+        still.setAttribute('data-bar-frozen', '');
+        still.setAttribute('aria-hidden', 'true');
+        still.setAttribute('inert', '');
+        still.appendChild(stillCopy(slot.current.firstElementChild as HTMLElement));
+        pill.current.appendChild(still);
       }
-      if (pending) return;
-      pending = true;
-      // What the bar shows before this change, for the fade out: the still copy, or the OS tabs (an app's new places
-      // are already in the slot when it claims, so the slot is left out).
-      if (!still && row.current) {
-        before = stillCopy(row.current, (c) => c.querySelectorAll('[data-app-bar-slot] > *').forEach((n) => n.remove()));
-      }
-      // Decided once the commit is over: a page of the same app that releases and claims in one commit is no change.
-      queueMicrotask(() => {
-        if (disposed) return;
-        pending = false;
-        const changed = store.handovers !== seen;
-        seen = store.handovers;
-        let ghost: HTMLElement | null = before;
-        before = null;
-        if (still && !store.holding()) {
-          if (changed) ghost = still;
-          else still.remove();
-          still = null;
-        }
-        const r = row.current;
-        if (changed && endFade) {
-          endFade();
-          // Restart the incoming row only when a second handover interrupted it.
-          if (r) void r.offsetWidth;
-        }
-        if (!changed || reducedMotion() || !pill.current || !r || !ghost?.childElementCount || !ghost.textContent) {
-          ghost?.remove();
-          return;
-        }
-        const outgoing = ghost;
-        outgoing.removeAttribute('data-bar-frozen');
-        outgoing.setAttribute('data-bar-ghost', '');
-        if (!outgoing.isConnected) pill.current.appendChild(outgoing);
-        r.setAttribute('data-bar-in', '');
-        // Scope cleanup to this handover, including when a quick navigation
-        // cancels it before the browser dispatches animationend.
-        const complete = (event?: AnimationEvent) => {
-          if (event && (event.target !== outgoing || event.animationName !== 'bar-out')) return;
-          clearTimeout(timer);
-          outgoing.removeEventListener('animationend', complete);
-          outgoing.remove();
-          r.removeAttribute('data-bar-in');
-          endFade = undefined;
-        };
-        const timer = window.setTimeout(complete, iosMotion.results.enter + 80);
-        endFade = complete;
-        outgoing.addEventListener('animationend', complete);
-      });
     });
-    return () => { disposed = true; unsubscribe(); endFade?.(); still?.remove(); };
+    return () => { unsubscribe(); still?.remove(); };
   }, [store]);
-  return { pill, row, slot };
+  return { pill, slot };
 }
 
 /**
@@ -331,13 +254,13 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
   const taken = useAppBarTaken(store);
   const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser && tabs.some(t => t.key === 'inbox') });
   const counts = { inbox: inboxUser ? data?.open ?? 0 : 0 };
-  const morph = useBarMorph(store);
+  const held = useHeldBar(store);
   return (
     <BarFrame>
-      <BarGlass glassRef={morph.pill} className="shell-pill">
-        <div ref={morph.row} data-bar-row="" className="shell-pill-row">
+      <BarGlass glassRef={held.pill} className="shell-pill">
+        <div data-bar-row="" className="shell-pill-row">
           {!taken && <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />}
-          <div ref={(el) => { morph.slot.current = el; slotRef(el); }} data-app-bar-slot="" className="contents" />
+          <div ref={(el) => { held.slot.current = el; slotRef(el); }} data-app-bar-slot="" className="contents" />
         </div>
       </BarGlass>
     </BarFrame>
