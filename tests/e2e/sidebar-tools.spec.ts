@@ -76,6 +76,8 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   }
   await field.fill('Example');
   await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
+  await expect(field).toHaveCSS('outline-style', 'none');
+  await expect(field).toHaveCSS('box-shadow', /inset/);
   // iOS pans the visible viewport and can reveal the page through its keyboard toolbar.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--vv-height', '320px');
