@@ -649,6 +649,18 @@ html { background: hsl(var(--background)); }
 @media (pointer: coarse) {
   [data-glass-button]:not([data-tap="inline"]) { min-height: 36px; }
 }
+/* The phone search pill already has a glass rim. Show focus inside it
+   without stacking the global outline and field ring over the glass. */
+[data-apps-panel-root] #global-search-input:focus {
+  outline: none;
+  border-color: hsl(var(--ink) / .28);
+  background-color: hsl(var(--ink) / .05);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .18);
+  caret-color: hsl(var(--brand));
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  [data-apps-panel-root] #global-search-input:focus { outline: 2px solid CanvasText; }
+}
 /* Inputs stay solid on a glass surface (a field in a dialog or a sheet): the glass is around them, not in them. */
 [data-glass-surface] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, [role="combobox"]:is(button)) {
   background-color: hsl(var(--surface));
