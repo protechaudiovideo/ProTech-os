@@ -227,3 +227,43 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   await expect(page.getByTestId('stat-total-packages')).toHaveText('0');
   expect(writes.filter(w => w.startsWith('DELETE'))).toEqual(['DELETE /api/protrack/packages/backpack']);
 });
+
+test('list rows keep edit and copy in one column across package names, photos and statuses', async ({ page }) => {
+  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' } };
+  const packages = [
+    { id: 'short', name: 'Amp', carrier: 'fedex', trackingNumber: '550751812227', status: 'delivered', deliveryLocation: 'NextFab' },
+    { id: 'long', name: 'Recessed media enclosure with power supply and mounting accessories', carrier: 'ups',
+      trackingNumber: '1Z999AA10123456784', status: 'out_for_delivery', deliveryLocation: "Ben's house", photos: ['sample.jpg'] },
+    { id: 'order', name: 'Laptop backpack', carrier: 'amazon', trackingNumber: '123-1234567-1234567', status: 'pending', deliveryLocation: 'On site' },
+    { id: 'other', name: 'Router', carrier: 'usps', trackingNumber: '9400111899223856928499', status: 'in_transit', deliveryLocation: 'Warehouse receiving' },
+  ];
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/protrack/auth/user': { ...user, role: 'admin' },
+    '/api/protrack/packages/active': packages,
+    '/api/protrack/packages/counts': { deployed: packages.length, processed: 0, canceled: 0 },
+    '/api/protrack/email/settings': { lastEmailScan: null },
+  };
+  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'list'));
+  await page.goto('/protrack');
+  const rows = page.locator('[data-testid^="list-row-package-"]');
+  await expect(rows).toHaveCount(packages.length);
+  await expect(page.getByTestId('button-copy-tracking-order')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [393, 320, 640, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 880 });
+    await expect.poll(async () => rows.locator('[aria-label="Rename"], [aria-label="Copy tracking number"]').evaluateAll(buttons => {
+      const centers = buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.x + rect.width / 2;
+      });
+      return centers.length === 7 ? Math.max(...centers) - Math.min(...centers) : Infinity;
+    }), { message: 'Action column at ' + width + 'px' }).toBeLessThan(1);
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.getByTestId('button-edit-name-short').click();
+  await expect(page.getByTestId('input-edit-name-short')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('button-edit-name-short')).toBeVisible();
+});

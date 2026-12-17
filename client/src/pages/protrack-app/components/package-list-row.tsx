@@ -213,14 +213,14 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-1">
+          <div className="flex min-h-8 min-w-0 items-start gap-1">
             {isEditingName ? (
-              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex min-w-0 flex-1 items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <Input
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
                   placeholder="Package name"
-                  className="h-6 text-xs w-40"
+                  className="h-6 min-w-0 flex-1 text-xs"
                   data-testid={`input-edit-name-${pkg.id}`}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSaveName();
@@ -234,7 +234,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   }}
                   autoFocus
                 />
-                <Button size="sm" variant="ghost" onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
+                <Button size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label="Save name" onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -242,15 +242,16 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <button type="button" className="min-w-0 text-left text-[15px] font-semibold leading-5 tracking-[-0.01em] hover:underline sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]"
+                    <button type="button" className="flex min-w-0 items-start text-left text-[15px] font-semibold leading-5 tracking-[-0.01em] hover:underline sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]"
                       onClick={e => e.stopPropagation()} aria-label={'Show full package name: ' + displayName} title={displayName}>
                       <span className="line-clamp-2 [overflow-wrap:anywhere]" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] text-sm [overflow-wrap:anywhere]">{displayName}</PopoverContent>
                 </Popover>
+                {hasPhotos && <Camera className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
                 <button
-                  className="-my-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                  className="-my-1.5 ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -258,9 +259,6 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   <EditIcon />
                 </button>
               </>
-            )}
-            {hasPhotos && (
-              <Camera className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
             )}
           </div>
           {/* UI-021: on phones the tracking number stays on one line (ellipsis, full number on hover/long-press and the copy button). */}
@@ -278,7 +276,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                     e.stopPropagation();
                     if (!orderOnly) navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
-                  className="-my-1.5 inline-flex h-8 min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
+                  className="-my-1.5 inline-flex h-8 min-w-0 items-center gap-1 font-mono text-primary hover:underline"
                   title={orderOnly ? "View Amazon order" : pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >
@@ -292,7 +290,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             {!orderOnly && <Button
               variant="ghost"
               size="icon"
-              className="-my-1.5 h-8 w-8 flex-shrink-0 text-muted-foreground"
+              className="-my-1.5 ml-auto h-8 w-8 flex-shrink-0 text-muted-foreground"
               aria-label="Copy tracking number"
               onClick={(e) => {
                 e.stopPropagation();
@@ -307,7 +305,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           </div>
         </div>
 
-        <div className="hidden sm:flex items-center justify-start shrink-0 w-[132px]">
+        <div className="hidden @min-[36rem]:flex items-center justify-start shrink-0 w-[132px]">
           {isEditingPO ? (
             <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
               <Input
@@ -335,13 +333,13 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : pkg.poNumber ? (
             <button
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-              className="min-w-0 cursor-pointer"
+              className="w-full min-w-0 cursor-pointer"
               data-testid={`badge-po-${pkg.id}`}
             >
-              <Badge variant="outline" className="h-5 max-w-full gap-1 whitespace-nowrap">
+              <Badge variant="outline" className="h-5 w-full justify-start gap-1 whitespace-nowrap">
                 <FileText className="h-3 w-3" />
                 <span className="truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
-                <EditIcon className="ml-0.5" />
+                <EditIcon className="ml-auto shrink-0" />
               </Badge>
             </button>
           ) : (
@@ -358,7 +356,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           )}
         </div>
 
-        <div className="hidden sm:flex items-center justify-center flex-shrink-0 w-[140px]">
+        <div className="hidden @min-[46rem]:flex items-center justify-center flex-shrink-0 w-[140px]">
           {packageLabels.length > 0 ? (
             <div className="flex items-center justify-center gap-1 w-full">
               {packageLabels.slice(0, 1).map((label) => (
@@ -407,7 +405,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           )}
         </div>
 
-        <div className="hidden md:flex items-center justify-center flex-shrink-0 w-[100px]">
+        <div className="hidden @min-[53rem]:flex items-center justify-center flex-shrink-0 w-[100px]">
           {pkg.estimatedDelivery ? (
             <span className="text-xs text-muted-foreground text-center">
               {formatEstimatedDelivery(pkg.estimatedDelivery)}
@@ -419,9 +417,12 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : null}
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2 sm:w-[140px]">
+        {/* A consistent width keeps the adjacent edit and copy buttons aligned across rows. */}
+        <div className="flex w-24 shrink-0 flex-col items-end gap-2 @min-[28rem]:w-[140px] [&>div]:max-w-full [&_[role=combobox]]:max-w-full">
           <DeliveryLocation pkg={pkg} view="list" />
           <StatusSelector
+            className="max-w-full"
+            badgeClassName="!h-auto min-h-5 !shrink !whitespace-normal py-0.5 !leading-3"
             currentStatus={pkg.status}
             onStatusChange={handleStatusChange}
             disabled={updateStatusMutation.isPending}
