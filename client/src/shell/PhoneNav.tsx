@@ -1,7 +1,7 @@
 // The phone's floating bar (D-45, D-46, D-50; docs/design-system/component-BottomTabBar.md; UI-041..UI-043): one
 // liquid-glass pill at the bottom of the screen below md that changes with where you are.
 //
-//  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock,
+//  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Track or Inbox, Clock,
 //    chosen by the person's permissions (nav-model.ts phoneTabs). A red count only for things that need action.
 //  - Inside an app, the app's own section tabs take the pill's place (the shared ModuleTabs draws them into the
 //    bar's slot, shell/app-bar.tsx) in the same pill (no grid button in front any more, D-51: Ben

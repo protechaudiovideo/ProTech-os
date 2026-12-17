@@ -100,7 +100,7 @@ export interface PhoneTab {
 }
 
 /**
- * The OS bar holds Today, Projects, Inbox or Packages, and Clock according to access.
+ * The OS bar holds Today, Projects, Track or Inbox, and Clock according to access.
  * The full directory is in the side panel, with /more retained for bookmarked links.
  */
 export function phoneTabs(user: Me): PhoneTab[] {
@@ -109,9 +109,8 @@ export function phoneTabs(user: Me): PhoneTab[] {
   if (can(user, 'projects')) tabs.push({ key: 'jobs', label: 'Projects', href: '/jobs', icon: FolderKanban, paths: ['/jobs', '/projects', '/my-day'] });
   else if (can(user, 'crm')) tabs.push({ key: 'jobs', label: 'Projects', href: '/projects', icon: FolderKanban, paths: ['/projects'] });
   const inbox: PhoneTab = { key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, paths: ['/inbox'], count: 'inbox' };
-  const packages: PhoneTab = { key: 'packages', label: 'Packages', href: '/protrack', icon: Package, paths: ['/protrack'] };
-  if (user.isAdmin && can(user, 'missioncontrol')) tabs.push(inbox);
-  else if (can(user, 'protrack')) tabs.push(packages);
+  const packages: PhoneTab = { key: 'packages', label: 'Track', href: '/protrack', icon: Package, paths: ['/protrack'] };
+  if (can(user, 'protrack')) tabs.push(packages);
   else if (can(user, 'missioncontrol')) tabs.push(inbox);
   if (can(user, 'timeclock')) tabs.push({ key: 'clock', label: 'Clock', href: '/timeclock', icon: Clock, paths: ['/timeclock'] });
   return tabs;

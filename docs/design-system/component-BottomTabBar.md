@@ -2,7 +2,7 @@
 
 The main phone bar shows up to four tabs, depending on access.
 
-- Today, Projects, Inbox or Packages, and Clock. Admins with Inbox access see Inbox in the third position. Field roles with ProTrack access see Packages.
+- Today, Projects, Track and Clock. The package icon labeled Track opens Package Track. Inbox stays in the side panel and appears in the bar only for people with Inbox access who cannot open Package Track.
 - Swipe in from the left edge or use the header menu to open the full app directory. Existing links to `/more` still work. Pages without a matching tab leave the bar unselected.
 - Icon 20px over an 11px label (D-50; it was 22px over 12px). The current tab is `brand-ink` on a `brand-soft` capsule, the others `ink` (on glass, `ink-muted` would fall under 4.5:1 over some content). A red count dot only for things that need action.
 - The floating + button (56px, `brand`, tinted glass that holds still, so buttons passing under it never melt into it) sits above the bar on list pages and does the page's main "new" action (Add package, New job, Take photo).
