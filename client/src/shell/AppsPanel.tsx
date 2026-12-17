@@ -8,18 +8,16 @@
 //    menu button (top left, the panel's side) opens it too. Only a mostly sideways move from the edge strip counts, so
 //    sideways scrollers and vertical scrolling keep working. The Home Screen app has no system back swipe there; in a
 //    Safari tab, Safari's own back swipe may take the edge first (the menu button always works).
-//  - Closes with a swipe to the left on it, a tap on the dimmed page, Escape, the close button, or by opening a page.
+//  - Closes with a swipe to the left on it, a tap on the dimmed page, Escape, the accessible close action, or by opening a page.
 //  - Full screen height above everything else on a phone (the floating bar, an app's accessory, the + button), with
 //    the safe areas padded; the list scrolls; account controls and search stay pinned.
 //  - No slide with reduced motion (the panel still follows the finger while it is dragged).
 // Desktop keeps the left sidebar (AppShell.tsx); this is only mounted below md.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'wouter';
-import { LogOut, X } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
-import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
 import { drawerFade } from './BarMotion';
 import { SidebarSearch, SidebarSettings } from './SidebarTools';
@@ -343,38 +341,27 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         data-state={open ? 'open' : 'closed'}
         data-testid="apps-panel"
       >
+        <button type="button" onClick={() => onOpenChange(false)} className="sr-only focus-visible:not-sr-only focus-visible:p-3">
+          Close menu
+        </button>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
           <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
         </div>
-        {/* Keep account controls and search within thumb reach while the directory scrolls. */}
-        <div className="flex shrink-0 items-center gap-1 border-t border-line bg-surface px-2 pt-1">
-          <Link href="/account" onClick={() => onOpenChange(false)} className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl px-2 hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand" data-testid="panel-account">
-            <span className="grid min-w-0 flex-1 leading-tight">
-              <span className="truncate text-[15px] font-semibold" data-testid="panel-user-name">{user.name}</span>
-              <span className="truncate text-small text-ink-muted">{user.role}</span>
-            </span>
-          </Link>
+        <div
+          data-sidebar-search-area
+          className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
+          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+        >
+          <SidebarSearch />
           <SidebarSettings />
           <button
             type="button"
             onClick={signOut}
             aria-label="Sign out"
-            className={cn('ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand')}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
             data-testid="panel-sign-out"
           >
             <LogOut className="size-5" aria-hidden />
-          </button>
-        </div>
-        <div data-sidebar-search-area className="flex shrink-0 items-center gap-1 bg-surface pl-3 pr-2 pt-1" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          <SidebarSearch />
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            aria-label="Close"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
-            data-testid="apps-panel-close"
-          >
-            <X className="size-5" aria-hidden />
           </button>
         </div>
       </div>
