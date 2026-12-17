@@ -4,15 +4,7 @@
 // a check recorded by hand); and who never sees money. Stripe is the fake inside the e2e server (PAYMENTS_FAKE_STRIPE):
 // no network, no money. Each run makes its own invoices, so the desktop and phone runs share the database.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });

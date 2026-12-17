@@ -1,18 +1,10 @@
 // Admin → Data move in the browser: the per-app cards (configured or not, never the address), a
 // finished run's steps, checks and unmatched lists with the CSV download, and admin-only access.
 // The e2e server has no source addresses, so a finished KGEAR run is written straight into its database.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 test.beforeAll(async () => {
   const c = new pg.Client({ connectionString: E2E_DB });

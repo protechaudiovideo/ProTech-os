@@ -1,16 +1,8 @@
 // Admin → Data move → Files in the browser: each app's card, creating an import code (the one-line command is
 // shown once), the checks, and revoking the code. No export runs here (tests/server/datamove/files-export.test.ts
 // runs the script end to end).
-import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
+import { login } from './login';
 
 test('admins create an import code, see the command once, and revoke it', async ({ page, isMobile }) => {
   // Desktop and phone run side by side: each uses its own app (a new code revokes the app's older one).

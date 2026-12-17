@@ -2,15 +2,7 @@ import { revealCrmControl } from './crm-sections';
 // The job spine in the browser (docs/features/platform-spine.md): the CRM job hub with its tabs and the
 // "Job: <name> · <customer>" link on a module's project page, and Admin → Business rules.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function theaterJobId(page: Page) {
   const res = await page.request.get('/api/crm/projects?q=Theater&status=all');

@@ -5,21 +5,13 @@
 // no carrier or Google keys.
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 test.use({ timezoneId: 'America/New_York' });
 test.describe.configure({ mode: 'default' });
 
 // A 1×1 PNG: the smallest real photo the server accepts (it checks the file's first bytes).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 /** ProTrack opens in the compact list on desktop (D-41) and on the cards on phones; tests that work on the cards
  *  pick the card grid first. */

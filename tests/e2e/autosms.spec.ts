@@ -3,18 +3,10 @@
 // Nothing reaches ClickSend or Google: the e2e server has no ClickSend keys, OUTBOUND_ENABLED is off and Google
 // Calendar is not connected. The browser runs in Los Angeles time to show the pages stay on Eastern (SMS-060).
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
+import { login } from './login';
 import { openSection } from './nav';
 
 test.use({ timezoneId: 'America/Los_Angeles' });
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).first()).toBeVisible();
 

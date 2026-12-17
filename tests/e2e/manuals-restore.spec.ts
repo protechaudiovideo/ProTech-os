@@ -1,19 +1,11 @@
 // Product Manuals: "Restore files from a zip" (D-51 follow-up). Manual rows copied from the old Projects app point at
 // PDFs that were never moved; an admin picks the old app's "Download all manuals" zip and the browser sends each PDF
 // back to the key its row points to.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import pg from 'pg';
 import { zipSync, strToU8 } from 'fflate';
-import { PASSWORD } from './users';
+import { login } from './login';
 import { E2E_DB } from '../../playwright.config';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 const pdf = (label: string) => strToU8(`%PDF-1.4\n% ${label}\n${'x'.repeat(2000)}\n%%EOF\n`);
 

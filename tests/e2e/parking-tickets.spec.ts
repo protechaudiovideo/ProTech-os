@@ -5,15 +5,7 @@
 // one after the other; each run's photo has its own colour, so its own ticket number).
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });

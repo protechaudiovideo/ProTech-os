@@ -4,15 +4,7 @@ import { revealCrmControl } from './crm-sections';
 // logins, Job settings and the phone "My day" view. Runs on desktop and phone (same database, one after the
 // other), so every step is written to work on the second run too.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });

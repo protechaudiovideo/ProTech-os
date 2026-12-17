@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, get, post, put } from '@/lib/api';
+import { newPasswordProps, passwordHint } from '@/lib/password';
 import { Switch } from '@/components/ui/switch';
 import type { NotificationPreferenceView } from '@shared/notifications';
 import { disablePush, enablePush, pushStatus, type PushStatus } from '@/lib/push';
@@ -317,8 +318,9 @@ export function AccountPage() {
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             {(['current', 'next', 'confirm'] as const).map((k) => (
               <div key={k} className="space-y-1.5">
-                <Label htmlFor={`pw-${k}`}>{k === 'current' ? 'Current password' : k === 'next' ? 'New password (10 characters or more)' : 'Confirm password'}</Label>
-                <Input id={`pw-${k}`} type="password" required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete={k === 'current' ? 'current-password' : 'new-password'} />
+                <Label htmlFor={`pw-${k}`}>{k === 'current' ? 'Current password' : k === 'next' ? 'New password' : 'Confirm password'}</Label>
+                <Input id={`pw-${k}`} type="password" required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete={k === 'current' ? 'current-password' : 'new-password'} {...(k === 'next' && newPasswordProps)} />
+                {k === 'next' && <p id="password-hint" className="text-sm text-ink-muted">{passwordHint}</p>}
               </div>
             ))}
             <Button type="submit">Change password</Button>

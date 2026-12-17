@@ -7,10 +7,10 @@ import { setTokenExchange } from '../../server/auth/google';
 import { resetEnvCache } from '../../server/env';
 import { sha256 } from '../../server/lib/crypto';
 import { setEmailSender, type EmailMessage } from '../../server/platform/email';
-import { agent, createUser, db, loggedIn, resetDb, roleId } from './helpers';
+import { agent, completeMfa, createUser, db, loggedIn, resetDb, roleId } from './helpers';
 
 const email = 'invitee@example.com';
-const password = 'test password for invitation';
+const password = 'Test password for invitation 1!';
 const clientId = 'invite-tests.apps.googleusercontent.com';
 let admin: ReturnType<typeof agent>;
 const send = vi.fn(async (_message: EmailMessage, _key: string) => ({ ok: true, status: 200 }));
@@ -78,7 +78,7 @@ async function startGoogle(token?: string) {
   return { browser, finish };
 }
 
-it('emails the invited address, requires acceptance, and applies the assigned role only after Google verification', async () => {
+it('emails the invited address and requires Google verification and MFA before granting access', async () => {
   vi.stubEnv('INVITE_EMAIL_ENABLED', 'true');
   resetEnvCache();
   const result = await invite('google', true);
@@ -104,6 +104,8 @@ it('emails the invited address, requires acceptance, and applies the assigned ro
 
   const flow = await startGoogle(token);
   expect(await flow.finish('Invitee@Example.com')).toBe('/');
+  expect((await flow.browser.get('/api/auth/me')).status).toBe(401);
+  await completeMfa(flow.browser);
   expect((await flow.browser.get('/api/auth/me')).body).toMatchObject({
     id: result.id, role: 'Project Manager', authMethod: 'google', isAdmin: false,
     access: { projects: 'manage', proposals: 'edit', balances: 'none' },
@@ -115,7 +117,11 @@ it('emails the invited address, requires acceptance, and applies the assigned ro
   expect((await admin.post(`/api/admin/users/${result.id}/link`).send({})).status).toBe(400);
   expect((await admin.post(`/api/admin/users/${result.id}/google-unlink`).send({})).status).toBe(400);
   expect(await (await startGoogle()).finish('different@example.com')).toBe('/login?error=google_no_account');
-  expect(await (await startGoogle()).finish()).toBe('/');
+  const returning = await startGoogle();
+  expect(await returning.finish()).toBe('/');
+  expect((await returning.browser.get('/api/auth/state')).body.challenge.mode).toBe('verify');
+  await completeMfa(returning.browser);
+  expect((await returning.browser.get('/api/auth/me')).body.id).toBe(result.id);
 });
 
 it('allows password acceptance only once, applies role changes and preserves password-only access through a reset', async () => {
@@ -137,8 +143,15 @@ it('allows password acceptance only once, applies role changes and preserves pas
   expect(reset.body.purpose).toBe('reset');
   const resetToken = tokenOf(reset.body.link);
   expect((await agent().post('/api/auth/google/invite').send({ token: resetToken })).status).toBe(404);
-  expect((await agent().post('/api/auth/link/' + resetToken).send({ password: 'new test password' })).status).toBe(200);
+  const browser = agent();
+  const resetPath = '/api/auth/link/' + resetToken;
+  await browser.post(resetPath).send({ password }).expect(400);
+  await browser.post(resetPath).send({ password: 'New test password 2!' }).expect(200);
   expect((await user.get('/api/auth/me')).status).toBe(401);
+  expect((await browser.get('/api/auth/me')).status).toBe(401);
+  expect((await browser.get('/api/auth/state')).body.challenge.mode).toBe('verify');
+  await completeMfa(browser);
+  expect((await browser.get('/api/auth/me')).body).toMatchObject({ id, authMethod: 'password' });
   expect(await (await startGoogle()).finish()).toBe('/login?error=google_no_account');
 });
 

@@ -21,11 +21,10 @@ import { createHelpRequest, helpDetail, issueEquipment, listHelp } from '../../s
 import { sendNotices } from '../../server/onboarding/common';
 import { createUser, db, loggedIn, resetDb } from './helpers';
 
-const PW = 'correct horse battery';
 let n = 0;
 async function person(role: 'admin' | 'project_manager' | 'technician' | 'virtual_assistant', level?: 'view' | 'edit' | 'manage') {
   n++;
-  const u = await createUser({ email: `${role}${n}@onb.test`, name: `${role.replace('_', ' ')} ${n}`, role, password: PW });
+  const u = await createUser({ email: `${role}${n}@onb.test`, name: `${role.replace('_', ' ')} ${n}`, role });
   if (level) await db.insert(userPermissionOverrides).values({ userId: u.id, module: 'onboarding', level });
   const eff = role === 'admin' ? 'manage' : (level ?? ({ project_manager: 'manage', technician: 'view', virtual_assistant: 'none' } as const)[role]);
   const actor: Actor = { userId: u.id, name: u.name, level: eff, isAdmin: role === 'admin' };
@@ -452,18 +451,18 @@ describe('who sees what (ONB-075)', () => {
     await expect(saveProgress(db, mentee.actor, own!.id, { checked: [] })).rejects.toThrow(/not found/i);
 
     // Over HTTP: the module level is checked on every route.
-    const techAgent = await loggedIn(mentee.email, PW);
+    const techAgent = await loggedIn(mentee.email);
     expect((await techAgent.get('/api/onboarding/me')).status).toBe(200);
     expect((await techAgent.get('/api/onboarding/people')).status).toBe(403);
     expect((await techAgent.get('/api/onboarding/audit')).status).toBe(403);
     expect((await techAgent.post(`/api/onboarding/people/${mentee.id}/readiness`).send({ level: 'independent_tasks', scope: 'everything everywhere' })).status).toBe(403);
-    const mentorAgent = await loggedIn(mentor.email, PW);
+    const mentorAgent = await loggedIn(mentor.email);
     expect((await mentorAgent.get('/api/onboarding/people')).status).toBe(200);
     expect((await mentorAgent.post('/api/onboarding/people/assign').send({})).status).toBe(403);
     const va = await person('virtual_assistant');
-    const vaAgent = await loggedIn(va.email, PW);
+    const vaAgent = await loggedIn(va.email);
     expect((await vaAgent.get('/api/onboarding/me')).status).toBe(403);
-    const pmAgent = await loggedIn(pm.email, PW);
+    const pmAgent = await loggedIn(pm.email);
     const me = await pmAgent.get('/api/onboarding/me');
     expect(me.status).toBe(200);
     expect(me.body.queue).not.toBeNull();

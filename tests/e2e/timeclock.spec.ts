@@ -2,20 +2,12 @@
 // GPS, breaks and clock-out, the timesheet, a time-change request approved by an admin, Reports on the
 // QuickBooks period, the reminder page, and role access. Runs on desktop and phone.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
+import { login } from './login';
 import { getAnchoredPayrollPeriod } from '../../shared/timeclock/payroll-period';
 
 // ProTech is in Pennsylvania: the browser runs on Eastern time like the team's phones.
 test.use({ timezoneId: 'America/New_York', geolocation: { latitude: 40.0206, longitude: -75.3157 }, permissions: ['geolocation'] });
 test.describe.configure({ mode: 'serial' });
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 /** The GPS → street lookup goes through ProTech OS to OpenStreetMap; tests answer it here (no outside calls). */
 async function fakeStreetLookup(page: Page) {

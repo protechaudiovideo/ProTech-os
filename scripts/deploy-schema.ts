@@ -33,6 +33,10 @@ try {
     }
     await migrate(getDb(), config);
   }
+  if (scope === 'preview' && process.env.VERCEL_GIT_COMMIT_MESSAGE?.startsWith('[staff-auth]')) {
+    const { verifyPreviewAuth } = await import('./verify-preview-auth');
+    await verifyPreviewAuth(getDb());
+  }
   console.log('Deployment schema ready.');
   if (scope === 'production') {
     const pool = getPool();

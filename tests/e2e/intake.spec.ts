@@ -1,14 +1,6 @@
 // Intake module in the browser: the Replit app's workflows (INT-001..022), now saved on the server.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function openMenuIfPhone(page: Page, isMobile: boolean) {
   if (isMobile) await page.locator('.intake .menu-toggle').click();

@@ -14,6 +14,6 @@ const db = getDb();
 await ensureBuiltInRoles(db);
 if ((await userCount(db)) > 0) throw new Error('Users already exist; invite people from Admin → Users instead.');
 const [admin] = await db.select().from(roles).where(eq(roles.key, 'admin'));
-await db.insert(users).values({ email: OWNER_EMAIL.toLowerCase(), name: OWNER_NAME, passwordHash: await hashPassword(OWNER_PASSWORD), roleId: admin!.id });
+await db.insert(users).values({ email: OWNER_EMAIL.toLowerCase(), name: OWNER_NAME, passwordHash: await hashPassword(OWNER_PASSWORD), passwordChangedAt: new Date(), roleId: admin!.id });
 await closeDb();
 console.log(`Admin ${OWNER_EMAIL} created.`);

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { parseCookie, stringifySetCookie } from 'cookie';
-import { sessions } from '@shared/schema';
+import { sessions, mfaChallenges } from '@shared/schema';
 import type { Db } from '../db';
 import { isProduction } from '../env';
 import { randomToken, sha256 } from '../lib/crypto';
@@ -11,12 +11,13 @@ export const SESSION_COOKIE = 'pt_session';
 const SESSION_DAYS = 30;
 const RENEW_AFTER_MS = 60 * 60 * 1000;
 
-export async function createSession(db: Db, req: Request, res: Response, userId: string) {
+export async function createVerifiedSession(db: Db, req: Request, res: Response, userId: string, passwordExpiresAt: Date | null) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
   await db.insert(sessions).values({
     id: sha256(token),
     userId,
+    mfaVerifiedAt: new Date(), passwordExpiresAt,
     expiresAt,
     ip: clientIp(req),
     userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
@@ -29,7 +30,7 @@ export async function readSession(db: Db, req: Request, res: Response): Promise<
   if (!token) return null;
   const id = sha256(token);
   const [s] = await db.select().from(sessions).where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())));
-  if (!s) {
+  if (!s?.mfaVerifiedAt || (s.passwordExpiresAt && s.passwordExpiresAt.getTime() <= Date.now())) {
     clearCookie(res);
     return null;
   }
@@ -49,10 +50,12 @@ export async function destroySession(db: Db, res: Response, sessionId: string | 
 
 /** Signs a user out everywhere (password change, deactivation). */
 export async function destroyUserSessions(db: Db, userId: string) {
+  await db.delete(mfaChallenges).where(eq(mfaChallenges.userId, userId));
   await db.delete(sessions).where(eq(sessions.userId, userId));
 }
 
 export async function purgeExpiredSessions(db: Db) {
+  await db.delete(mfaChallenges).where(lt(mfaChallenges.expiresAt, new Date()));
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
 }
 

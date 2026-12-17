@@ -5,7 +5,8 @@ import { accountLinks, users } from '@shared/schema';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
-import { notFound } from '../lib/http';
+import { verifyPassword } from './password';
+import { badRequest, notFound } from '../lib/http';
 import { destroyUserSessions } from './sessions';
 
 type Account = Pick<typeof users.$inferSelect, 'isActive' | 'authMethod' | 'inviteAcceptedAt'>;
@@ -37,7 +38,7 @@ export async function findLink(db: Db, token: string, method?: Method) {
   return row;
 }
 
-type Proof = { method: 'password'; passwordHash: string } | { method: 'google'; email: string; sub: string };
+type Proof = { method: 'password'; passwordHash: string; password: string } | { method: 'google'; email: string; sub: string };
 
 /** Recheck under lock after hashing or the Google round trip. Lock user before link
  *  to serialize with admin resend/revoke. A failed check leaves the original grant untouched. */
@@ -56,11 +57,14 @@ export async function acceptLink(db: Db, linkId: string, userId: string, proof: 
       .returning({ purpose: accountLinks.purpose });
     if (!link || !canUseLink(user, link.purpose, proof.method)) throw invalidLink();
 
+    if (proof.method === 'password' && await verifyPassword(user.passwordHash, proof.password)) {
+      throw badRequest('Choose a different password.', 'password_reuse');
+    }
     const now = new Date();
     await tx.update(users).set({
-      ...(proof.method === 'google' ? { googleSub: proof.sub } : { passwordHash: proof.passwordHash }),
+      ...(proof.method === 'google' ? { googleSub: proof.sub } : { passwordHash: proof.passwordHash, passwordChangedAt: now }),
       ...(link.purpose === 'invite' ? { inviteAcceptedAt: now } : {}),
-      updatedAt: now, lastLoginAt: now,
+      updatedAt: now,
     }).where(eq(users.id, userId));
     await destroyUserSessions(tx, userId);
     await audit(tx, null, { module: 'core', action: `account.${link.purpose}_completed`, entity: 'user', entityId: userId, after: { method: proof.method } });

@@ -1,15 +1,7 @@
 // Proposals (Fieldline) in the browser: Fieldline's own end-to-end walkthrough (scripts/e2e.mjs, steps 1–9),
 // run inside ProTech OS as a project manager, plus the role checks ProTech OS adds.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 /** Fieldline's API from inside the page (same origin, signed-in session). */
 function api(page: Page, path: string, opts: { method?: string; body?: unknown } = {}) {

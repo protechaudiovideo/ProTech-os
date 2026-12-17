@@ -3,15 +3,7 @@
 // deposit (invoicing is not built in this branch, so the page falls back to the deposit instructions), the job's
 // portal page, and a change order accepted and signed, or declined with a reason. Nothing is emailed or paid.
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function call(page: Page, method: string, path: string, body?: unknown) {
   return page.evaluate(async ([m, p, b]) => {
