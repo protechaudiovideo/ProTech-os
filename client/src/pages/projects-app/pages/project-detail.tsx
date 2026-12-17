@@ -46,7 +46,6 @@ import {
   Plus,
   Check,
   ChevronsUpDown,
-  Pencil,
   X,
   XCircle,
   ClipboardList,
@@ -1660,7 +1659,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               aria-label="Edit items"
               data-testid="button-toggle-edit-mode"
             >
-              <Pencil className="h-5 w-5" />
+              <EditIcon />
             </button>
           )}
         </div>,

@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { EditIcon } from "@/components/ds/edit-icon";
+import { useState, useMemo, type ComponentType } from "react";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,6 @@ import { PageHeader } from "@/components/page-chrome";
 import {
   ArrowLeft,
   Plus,
-  Pencil,
   Trash2,
   Archive,
   ArchiveRestore,
@@ -64,9 +64,9 @@ interface AdminUser {
   email?: string | null;
 }
 
-const actionIcons: Record<string, typeof Plus> = {
+const actionIcons: Record<string, ComponentType<{ className?: string }>> = {
   create: Plus,
-  update: Pencil,
+  update: EditIcon,
   rename: Type,
   edit_tracking: Hash,
   edit_location: MapPin,
@@ -457,7 +457,7 @@ export default function AuditLogsPage() {
                   <CardContent className="pt-6">
                     <div className="divide-y divide-border">
                       {group.logs.map((log) => {
-                        const Icon = actionIcons[log.action] || Pencil;
+                        const Icon = actionIcons[log.action] || EditIcon;
                         const colorClass = actionColors[log.action] || actionColors.update;
                         const label = actionLabels[log.action] || log.action;
 
