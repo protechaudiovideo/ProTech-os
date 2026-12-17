@@ -2,7 +2,7 @@ import { catalogBrand } from '../proposals/catalogIdentity';
 
 // The original filename stays stable when the Projects library title is edited.
 // A multi-model guide gets one entry, e.g. "Brand - A123, B456 - Installation.pdf".
-type Manual = { id: string; name: string; fileName: string; fileStatus?: 'missing' | 'link' | 'stored' };
+type Manual = { id: string; name: string; matchName?: string | null; fileName: string; fileStatus?: 'missing' | 'link' | 'stored' };
 type Identity = { manufacturer: string; model: string; sku: string };
 
 const words = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -27,7 +27,7 @@ export function manualCoverage(fileName: string) {
 }
 
 export function scopedGuide(manual: Manual) {
-  return manualCoverage(manual.fileName === '__link__' ? manual.name + '.pdf' : manual.fileName);
+  return manualCoverage(manual.fileName === '__link__' ? (manual.matchName ?? manual.name) + '.pdf' : manual.fileName);
 }
 
 export function matchesManual(product: Identity, manual: Manual): boolean {
@@ -37,7 +37,7 @@ export function matchesManual(product: Identity, manual: Manual): boolean {
   const coverage = scopedGuide(manual);
   if (coverage) return maker === coverage.manufacturer && ids.some((s) => coverage.codes.includes(part(s)));
   // Earlier uploads can match on a complete manufacturer and code, never on a substring or generic title.
-  const names = [manual.name, manual.fileName].map((s) =>
+  const names = [manual.matchName ?? manual.name, manual.fileName].map((s) =>
     words(s.replace(/\.pdf$/i, '').replace(/_/g, ' ')).replace(/(?:\s+-)?\s+(?:(?:user|installation|owner'?s|quick start)\s+)?(?:manual|guide)$/i, ''));
   return ids.some((id) => /\d/.test(id) && names.some((s) =>
     s.endsWith(' ' + words(id)) && brand(s.slice(0, -words(id).length)) === maker));

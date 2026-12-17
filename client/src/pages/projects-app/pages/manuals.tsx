@@ -340,7 +340,8 @@ export default function Manuals() {
   const searchedManuals = useMemo(() => manuals
     .filter((m) =>
       m.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      m.fileName.toLowerCase().includes(searchTerm.toLowerCase())
+      m.fileName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      m.matchName?.toLowerCase().includes(searchTerm.toLowerCase())
     )
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })),
   [manuals, searchTerm]);

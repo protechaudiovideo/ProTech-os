@@ -515,6 +515,11 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   await c.connect();
   let missingId: string;
   try {
+    await c.query(
+      `insert into projects.product_manuals (name, match_name, file_name, file_url, category)
+       values ($1, $2, '__link__', 'https://example.invalid/guide', 'networking')`,
+      ['UniFi U7 Pro Wall — Installation Guide', 'UniFi - U7-Pro-Wall-' + info.project.name + ' - Installation'],
+    );
     missingId = (await c.query(
       `insert into projects.product_manuals (name, file_name, file_url, file_size) values ($1, 'x.pdf', $2, 2048) returning id`,
       [`${tag} Luma 510 bullet camera`, `/os-manuals/manuals/e2e-not-moved-${info.project.name}.pdf`],
@@ -526,6 +531,8 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   const filter = page.getByTestId('filter-manual-category');
   await expect(filter.getByTestId('filter-manual-category-all')).toHaveAttribute('aria-pressed', 'true');
   await expect(filter.getByTestId('filter-manual-category-cameras')).toBeVisible();
+  await page.getByTestId('input-search-manuals').fill('U7-Pro-Wall-' + info.project.name);
+  await expect(page.locator('[data-testid^="text-manual-name-"]')).toHaveText('UniFi U7 Pro Wall — Installation Guide');
   await page.getByTestId('input-search-manuals').fill(tag);
   await expect(filter.getByTestId('filter-manual-category-all')).toContainText('3');
   await expect(page.getByTestId('group-manuals-audio')).toContainText(`${tag} Sonos Amp user guide`);

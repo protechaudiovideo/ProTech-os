@@ -376,6 +376,8 @@ export type ItemComment = typeof itemComments.$inferSelect;
 
 // ============= PRODUCT MANUALS =============
 export const productManuals = pgTable("product_manuals", {
+  /** Original model-bearing title for matching and lookup after the library cleanup. */
+  matchName: varchar("match_name", { length: 500 }),
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name", { length: 500 }).notNull(),
   fileName: varchar("file_name", { length: 500 }).notNull(),
@@ -389,6 +391,7 @@ export const productManuals = pgTable("product_manuals", {
 });
 
 export const insertProductManualSchema = createInsertSchema(productManuals).omit({
+  matchName: true,
   id: true,
   createdAt: true,
 });
