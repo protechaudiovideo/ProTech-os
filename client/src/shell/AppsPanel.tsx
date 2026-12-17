@@ -352,7 +352,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         <div
           data-sidebar-search-area
           className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
-          style={{ paddingBottom: `max(env(safe-area-inset-bottom), 0.5rem + ${keyboardInset})` }}
+          style={{ paddingBottom: `max(var(--drawer-bottom-safe, env(safe-area-inset-bottom)), 0.5rem + ${keyboardInset})` }}
         >
           <SidebarSearch />
           <SidebarSettings />

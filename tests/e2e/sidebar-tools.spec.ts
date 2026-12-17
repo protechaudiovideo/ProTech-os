@@ -36,6 +36,36 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   expect(clients.y).toBeGreaterThan(top.y + top.height);
 });
 
+test('drawer search hides the underlying page even when the keyboard resizes both viewports', async ({ page }) => {
+  const user = { id: 'review', name: 'Reviewer', role: 'tech', access: {} };
+  await page.route('**/api/**', route => route.fulfill({
+    json: new URL(route.request().url()).pathname === '/api/auth/state' ? { user } : [],
+  }));
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/more');
+  const app = page.locator('#root');
+  const field = page.getByTestId('input-search');
+  await page.getByTestId('button-sidebar-toggle').click();
+  // Reproduce an iPhone retaining the home indicator inset after the keyboard opens.
+  await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-bottom-safe', '34px'));
+  await expect(app).toHaveCSS('opacity', '1');
+  await field.focus();
+  await page.setViewportSize({ width: 393, height: 467 });
+  await expect(app).toHaveCSS('opacity', '0');
+  await expect(field).toBeInViewport();
+  await expect.poll(async () => {
+    const box = (await field.boundingBox())!;
+    return 467 - box.y - box.height;
+  }).toBeLessThanOrEqual(10);
+  await field.press('Escape');
+  await page.setViewportSize({ width: 393, height: 852 });
+  await expect(app).toHaveCSS('opacity', '1');
+  await expect.poll(async () => {
+    const box = (await field.boundingBox())!;
+    return 852 - box.y - box.height;
+  }).toBeGreaterThanOrEqual(34);
+});
+
 test('sidebar search and account settings work in the drawer and the collapsed rail', async ({ page }) => {
   const user = { id: 'review', name: 'Example Reviewer With A Long Name', role: 'tech', access: {} };
   const fixtures: Record<string, unknown> = {
@@ -77,7 +107,8 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   await field.fill('Example');
   await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
   await expect(field).toHaveCSS('outline-style', 'none');
-  await expect(field).toHaveCSS('box-shadow', /inset/);
+  const glass = await field.evaluate(el => !!el.closest('[data-glass-host]'));
+  await expect(field).toHaveCSS('box-shadow', glass ? 'none' : /inset/);
   // iOS pans the visible viewport and can reveal the page through its keyboard toolbar.
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--vv-height', '320px');
