@@ -12,6 +12,7 @@ import { notifications, users as coreUsers } from '@shared/schema';
 import * as PT from '@shared/schema/protrack';
 import * as PJ from '@shared/schema/projects';
 import { resetProtrackApp, internalBase, projectsTracker } from '../../server/protrack';
+import { storage } from '../../server/protrack/storage';
 import { setGoogleFetch, sealToken, storedGmailTokens, GMAIL_SCOPES, googleCall } from '../../server/protrack/gmail';
 import { amazonReportPackages } from '../../server/protrack/amazon-reconciliation';
 import { reconcileScanResults, acquireScanLock, releaseScanLock, runDueScans, requestScan, isScanOverdue } from '../../server/protrack/scan';
@@ -185,9 +186,17 @@ describe('Sign-in, roles and the app’s replaced pieces (D-07, TRK-001…008)',
   it('links a row copied from the Replit app by email; the current user carries no tokens (TRK-006, A-TRK-14)', async () => {
     await db.insert(PT.users).values({ email: 'Tech@Example.com', firstName: 'Terry', lastName: 'T', gmailAccessToken: 'x', gmailRefreshToken: 'y' });
     const { tech } = await people();
-    const me = await tech.get(T('/auth/user'));
-    expect(me.body).toMatchObject({ email: 'Tech@Example.com', firstName: 'Terry' });
-    for (const k of ['gmailAccessToken', 'gmailRefreshToken', 'gmailTokenExpiry', 'passwordHash', 'coreUserId']) expect(me.body[k]).toBeUndefined();
+    const reload = vi.spyOn(storage, 'getUser');
+    try {
+      const me = await tech.get(T('/auth/user'));
+      expect(me.body).toMatchObject({ email: 'Tech@Example.com', firstName: 'Terry' });
+      for (const k of ['gmailAccessToken', 'gmailRefreshToken', 'gmailTokenExpiry', 'passwordHash', 'coreUserId']) expect(me.body[k]).toBeUndefined();
+      const settings = await tech.get(T('/email/settings'));
+      expect(settings.body).toEqual({ emailScanEnabled: false, emailScanInterval: 'manual', lastEmailScan: null });
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      reload.mockRestore();
+    }
     expect((await db.select().from(PT.users)).filter((u) => u.email?.toLowerCase() === 'tech@example.com')).toHaveLength(1);
   });
 
@@ -965,7 +974,7 @@ describe('One scan service, one lock, the email-check job (A-TRK-06/07, TRK-092�
 
 // =================================================================================================================
 describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)', () => {
-  it('TRK-090: on start, Origin and B&H labels are added by name/subject and UniFi is taken off B&H packages', async () => {
+  it('TRK-090: scheduled maintenance repairs historical labels once daily, never on a cold page load', async () => {
     const { tech } = await people();
     await tech.get(T('/auth/user'));
     const me = await ptUser('tech@example.com');
@@ -974,10 +983,24 @@ describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)'
     const [unifi] = await db.insert(PT.labels).values({ userId: me.id, name: 'UniFi', color: '#000000' }).returning();
     await db.insert(PT.packageLabels).values({ packageId: bh!.id, labelId: unifi!.id });
     resetProtrackApp();
-    await tech.get(T('/packages'));
     const names = async (id: string) => (await tech.get(T(`/packages/${id}/labels`))).body.map((l: PT.Label) => l.name).sort();
-    expect(await names(origin!.id)).toEqual(['Origin Acoustics']);
-    expect(await names(bh!.id)).toEqual(['B&H Photo']);
+    const history = vi.spyOn(storage, 'getPackages');
+    try {
+      expect((await tech.get(T('/auth/user'))).status).toBe(200);
+      expect((await tech.get(T('/packages/active'))).status).toBe(200);
+      expect(history).not.toHaveBeenCalled();
+      expect(await names(origin!.id)).toEqual([]);
+      expect(await names(bh!.id)).toEqual(['UniFi']);
+
+      expect((await runJob(db, 'protrack-email-checks')).status).toBe('ok');
+      expect(await names(origin!.id)).toEqual(['Origin Acoustics']);
+      expect(await names(bh!.id)).toEqual(['B&H Photo']);
+      resetProtrackApp();
+      expect((await runJob(db, 'protrack-email-checks')).status).toBe('ok');
+      expect(history).toHaveBeenCalledTimes(1);
+    } finally {
+      history.mockRestore();
+    }
   });
 
   it('TRK-085: several emails for one order in a scan make one package with the most advanced status and the better name', async () => {

@@ -621,11 +621,10 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Where:** `server/routes.ts:1702-1807`, `server/scheduler.ts:136-188`, `server/vendor-labels.ts:1-24`.
 - **Proof:** scan test: label names and colors.
 
-#### TRK-090 Vendor label backfill at startup
-- **What:** On every server start, Origin Acoustics and B&H labels are added to any package whose name/subject shows the vendor, and UniFi labels are removed from B&H packages. Counts are logged.
-- **Why:** Code comment "Remove labels previously inferred from product names".
-- **Where:** `server/vendor-labels.ts:26-86`, `server/index.ts:59-65`.
-- **Proof:** existing test "vendor labels retain other vendors but no longer auto-label UniFi".
+#### TRK-090 Scheduled vendor label review
+- The existing email-check worker reviews older packages once daily after scans. It adds Origin Acoustics and B&H Photo labels based on the email subject or package name and removes UniFi labels from B&H shipments. If the worker reaches its time limit, the next run retries the unfinished review. New packages still receive labels during the mail scan.
+- Opening Package Track skips this maintenance. After the shell verifies access, the client requests the profile and active packages in parallel. Returning to the same account shows cached results while the list refreshes. Signing out or changing account or Package Track permission clears that cache.
+- See `server/protrack/jobs.ts`, `server/protrack/vendor-labels.ts`, `client/src/pages/protrack-app/PackageStartup.tsx` and the TRK-090 regression in `tests/server/protrack-module.test.ts`.
 
 #### TRK-091 Canceled order handling in scans
 - **What:** The scan result has a "cancelled orders" list; such packages are set to canceled and not re-created. The list is never filled by the current parser, so in practice only manual cancel exists.

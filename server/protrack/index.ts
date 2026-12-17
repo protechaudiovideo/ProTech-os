@@ -16,7 +16,6 @@ import { atLeast } from "@shared/modules";
 import { forbidden, unauthorized } from "../lib/http";
 import { hasScope } from "../access/middleware";
 import { registerRoutes } from "./routes";
-import { backfillVendorLabels } from "./vendor-labels";
 import { internalProjectsKey, isInternalProjectsKey } from "./projects-key";
 import "./jobs";
 import "./tools";
@@ -35,8 +34,6 @@ function subApp(): Promise<express.Express> {
     app.use(express.json({ limit: "1mb" }));
     app.use(express.urlencoded({ extended: false }));
     await registerRoutes(http.createServer(), app);
-    // TRK-090: the vendor-label backfill the app ran on every start.
-    await backfillVendorLabels().catch(() => console.error("[protrack] vendor label backfill failed"));
     // ProTech OS: log errors and answer; never re-throw after responding.
     app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       const status = err.status || err.statusCode || 500;
@@ -51,7 +48,7 @@ function subApp(): Promise<express.Express> {
   return ready;
 }
 
-/** Test hook: rebuild the sub-app (and rerun its start-up backfill) after the database is reset. */
+/** Test hook: rebuild the sub-app after the database is reset. */
 export function resetProtrackApp() {
   ready = undefined;
 }

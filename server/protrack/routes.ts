@@ -20,7 +20,7 @@ import { type Server } from "http";
 import { eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { formatEastern } from "@shared/protrack/eastern";
-import { carrierEnum, gmailOauthStates, type AuditAction, type Package } from "@shared/schema/protrack";
+import { carrierEnum, gmailOauthStates, type AuditAction, type Package, type User } from "@shared/schema/protrack";
 import { env } from "../env";
 import { sha256, randomToken } from "../lib/crypto";
 import { storage } from "./storage";
@@ -151,20 +151,12 @@ export async function registerRoutes(
 
 
   // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.id;
-      const user = await storage.getUser(userId);
-      if (!user) return res.status(404).json({ message: "User not found" });
-      // Credentials and encrypted vendor sessions must never reach the browser.
-      const {
-        gmailAccessToken, gmailRefreshToken, gmailTokenExpiry, coreUserId, ...publicUser
-      } = user;
-      res.json({ ...publicUser, role: req.user.role });
-    } catch (error) {
-      console.error("Error fetching user");
-      res.status(500).json({ message: "Failed to fetch user" });
-    }
+  app.get('/api/auth/user', isAuthenticated, (req: any, res) => {
+    // setupAuth loaded this row and resolved the current OS role on this request.
+    // Keep the response explicit so future credential fields cannot leak.
+    const user: User = req.user;
+    const { id, email, firstName, lastName, role, emailScanEnabled, emailScanInterval, lastEmailScan, gmailEmail, createdAt, updatedAt } = user;
+    res.json({ id, email, firstName, lastName, role, emailScanEnabled, emailScanInterval, lastEmailScan, gmailEmail, createdAt, updatedAt });
   });
 
   // Get user info by ID (for displaying processor name, etc.)
@@ -1574,17 +1566,15 @@ export async function registerRoutes(
   // Email settings routes
   app.get('/api/email/settings', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.id;
-      const user = await storage.getUser(userId);
-      if (!user) {
-        return res.status(404).json({ message: "User not found" });
-      }
+      const user: User = req.user;
 
       // Check if scan is overdue and ask for it (TRK-097). The app started it in the background; on ProTech OS
       // the next run of the email-check job (every minute) starts it.
-      const [state] = await db.select().from(scanState).where(eq(scanState.userId, userId));
-      if (isScanOverdue(user, state?.lastStartedAt) && !state?.requestedAt) {
-        await requestScan(userId);
+      if (isScanOverdue(user)) {
+        const [state] = await db.select().from(scanState).where(eq(scanState.userId, user.id));
+        if (isScanOverdue(user, state?.lastStartedAt) && !state?.requestedAt) {
+          await requestScan(user.id);
+        }
       }
 
       res.json({

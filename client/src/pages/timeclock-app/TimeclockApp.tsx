@@ -1,3 +1,4 @@
+import { AppOpening } from '@/shell/AppOpening';
 // Timeclock module (the Replit "Timeclock Pro" app, shown there as "TimeTrack Pro") inside ProTech OS: the app's own
 // App.tsx under the /timeclock base path and inside the ProTech OS shell. Kept: its pages and role guards; its header,
 // module menu and bottom bar became the shared module tabs (plan 5.11). ProTech OS sign-in replaces its login and sign-up pages (D-07). The shell owns identity, theme and
@@ -35,17 +36,6 @@ const AdminPaychecks = lazySection(() => import("@/pages/timeclock-app/pages/adm
 const SECTIONS = [Timesheet, Calendar, Settings, MyRequests, AdminProjects, AdminReports, AdminUsers, AdminRequests, AdminPaychecks];
 const NotFound = lazy(() => import("@/pages/timeclock-app/pages/not-found"));
 
-function PageLoader() {
-  return (
-    <div className="flex items-center justify-center min-h-[60dvh]">
-      <div className="space-y-4 text-center">
-        <Skeleton className="h-10 w-10 rounded-full mx-auto" />
-        <Skeleton className="h-3 w-24 mx-auto" />
-      </div>
-    </div>
-  );
-}
-
 // Claim the existing bar even before the worker profile arrives. No links or
 // role-specific destinations are available during the access check.
 const LoadingSlot: TabLinkComponent = ({ className }) => (
@@ -71,12 +61,9 @@ function AppContent() {
         linkComponent={LoadingSlot}
         tabs={[0, 1, 2, 3].map(i => ({ href: `#loading-${i}`, label: 'Loading', active: false }))}
       />
-      <div role="status" className="flex min-h-[60dvh] w-full items-center justify-center">
-        <div className="space-y-4 text-center">
-          <Skeleton className="h-12 w-12 rounded-full mx-auto" />
-          <span className="block text-sm text-muted-foreground">{fetchStatus === 'paused' ? 'You’re offline. Timeclock will open when you reconnect.' : 'Opening Timeclock…'}</span>
-        </div>
-      </div>
+      {fetchStatus === 'paused'
+        ? <p role="status" className="p-4 text-sm text-muted-foreground">You’re offline. Timeclock will open when you reconnect.</p>
+        : <AppOpening />}
       </>
     );
   }
@@ -104,7 +91,7 @@ function AppContent() {
     <div className="flex flex-col min-h-[calc(100svh-3.5rem)] w-full">
       <TimeclockTabs user={currentUser} />
       <main className="flex-1 bg-background pb-8">
-        <Suspense fallback={<PageLoader />}>
+        <Suspense fallback={<AppOpening />}>
           <Switch>
             <Route path="/">
               <Dashboard user={currentUser} />

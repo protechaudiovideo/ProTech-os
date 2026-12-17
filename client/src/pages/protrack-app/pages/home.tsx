@@ -163,6 +163,7 @@ export default function Home() {
 
   const { data: packages = [], isLoading: isActiveLoading, error: activeError, refetch: retryActive } = useQuery<PackageWithLabels[]>({
     queryKey: ["/api/packages", "active"],
+    retryOnMount: false, // Startup may already have received a failure. Keep the explicit Retry.
     select: rows => rows.filter(pkg => !pkg.isReturn && !hidden.has(pkg.id)),
     refetchInterval: 30000, // Refresh every 30 seconds
     refetchOnWindowFocus: true, // Refresh when user returns to tab

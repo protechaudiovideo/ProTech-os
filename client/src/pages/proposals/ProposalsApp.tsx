@@ -14,7 +14,7 @@ import { useEffect, useMemo } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { useLocation } from 'wouter';
-import { routes } from './App';
+import { routes, Overview } from './App';
 import { legacyHashPath } from './components/AppShell';
 import { ApiError, setUnauthenticatedHandler } from './lib/api';
 import { ToastProvider } from './components/ui/Toast';
@@ -40,6 +40,9 @@ function client() {
 export default function ProposalsApp({ standalone = false }: { standalone?: boolean }) {
   const [location] = useLocation();
   const qc = client();
+  useEffect(() => {
+    if (!standalone && /^\/proposals(?:\/overview)?\/?$/.test(location)) void Overview.preload().catch(() => {});
+  }, [location, standalone]);
   const router = useMemo(() => {
     // FLD-077: an old Fieldline hash link becomes its real address before the router starts, so the "/" →
     // "/overview" redirect and the ProTech OS URL sync can't race it.

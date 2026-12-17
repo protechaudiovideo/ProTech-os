@@ -3,6 +3,8 @@ import { TemporaryArchiveProvider } from "./contexts/temporary-archive";
 // /protrack base path and inside the ProTech OS shell. Kept: its pages (dashboard, received photos, settings,
 // activity log), header, floating phone bar, dialogs and sheet. ProTech OS sign-in replaces its landing (login)
 // and register pages (D-07); the theme switch uses the ProTech OS theme.
+import { AppOpening as PageLoader } from '@/shell/AppOpening';
+import { Home } from './PackageStartup';
 import { LoadError } from '@/components/load-error';
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Suspense, lazy } from "react";
@@ -18,44 +20,22 @@ import { useIsPhone } from "@/components/ds/use-phone";
 import { ModuleTabs } from "@/components/page-chrome";
 import "./protrack-app.css";
 
-const Home = lazySection(() => import("@/pages/protrack-app/pages/home"));
 const Settings = lazySection(() => import("@/pages/protrack-app/pages/settings"));
 const UnassignedPhotos = lazySection(() => import("@/pages/protrack-app/pages/unassigned-photos"));
 const AuditLogsPage = lazySection(() => import("@/pages/protrack-app/pages/audit-logs"));
 const ReturnDetail = lazy(() => import("./components/return-requests").then(m => ({ default: m.ReturnDetail })));
 const ReturnsPage = lazySection(() => import("@/pages/protrack-app/pages/returns"));
 /** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
-const SECTIONS = [Home, Settings, UnassignedPhotos, AuditLogsPage, ReturnsPage];
+const SECTIONS = [Settings, UnassignedPhotos, AuditLogsPage, ReturnsPage];
 const NotFound = lazy(() => import("@/pages/protrack-app/pages/not-found"));
 
-function PageLoader() {
-  return (
-    <div className="min-h-[60dvh] bg-background flex items-center justify-center">
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-12 w-12 rounded-md flex items-center justify-center animate-pulse" style={{ backgroundColor: '#63C9FF' }}>
-          <svg
-            className="h-6 w-6"
-            fill="none"
-            stroke="white"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            viewBox="0 0 24 24"
-          >
-            <path d="m7.5 4.27 9 5.15"/>
-            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
-            <path d="m3.3 7 8.7 5 8.7-5"/>
-            <path d="M12 22V12"/>
-          </svg>
-        </div>
-        <p className="text-muted-foreground text-sm">Loading...</p>
-      </div>
-    </div>
-  );
+// Commit the requested page first. Only then give idle time to other sections.
+function WarmSections() {
+  usePreloadSections(SECTIONS);
+  return null;
 }
 
 function Router() {
-  usePreloadSections(SECTIONS);
   const phone = useIsPhone();
   const { isAuthenticated, isLoading, user, error, refetch } = useAuth();
 
@@ -63,7 +43,7 @@ function Router() {
     return <PageLoader />;
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || error) {
     // ProTech OS: people sign in to ProTech OS (D-07); the shell only shows ProTrack to people with access.
     return (
       <div className="min-h-[60dvh] flex items-center justify-center p-4">
@@ -99,6 +79,7 @@ function Router() {
           <Route path="/returns/:id">{p => <ReturnDetail id={p.id} />}</Route>
           <Route component={NotFound} />
         </Switch>
+      <WarmSections />
     </Suspense>
   );
 }

@@ -1,3 +1,4 @@
+import { AppOpening } from '@/shell/AppOpening';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AudioLines, BookOpen, Calculator, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
@@ -8,7 +9,7 @@ import { ApiError, apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 import { CommandPalette } from './CommandPalette';
 import { useCanConsult } from '../pages/consultations/api';
-import { Button, Loading, Menu, TestBadge } from './ui';
+import { Button, Menu, TestBadge } from './ui';
 
 export interface AuthState {
   authenticated: boolean;
@@ -83,6 +84,7 @@ function Opening({ session = false, error, page = false }: { session?: boolean; 
     await client.cancelQueries(filter);
     await client.refetchQueries(filter);
   };
+  if (!error && !slow && !offline) return <div data-testid="proposals-opening"><AppOpening /></div>;
   return (
     <div className="stack" data-testid="proposals-opening">
       <div role={error ? 'alert' : 'status'}>
@@ -90,15 +92,13 @@ function Opening({ session = false, error, page = false }: { session?: boolean; 
           : status === 401 ? 'Your session expired. Sign in to open Proposals.'
           : status === 403 ? 'This account does not have access to the Proposals workspace.'
           : error ? 'Couldn’t connect to Proposals. Check your connection and try again.'
-          : slow ? 'Opening Proposals is taking longer than usual.' : 'Opening Proposals…'}
+          : 'Opening Proposals is taking longer than usual.'}
       </div>
-      {error || slow || offline ? (
-        <div className="row">
-          {status === 401 ? <a className="btn btn-primary" href="/login">Sign in</a>
-            : <Button onClick={retry} disabled={offline}>{page ? "Reload page" : "Try again"}</Button>}
-          <a className="btn" href="/">Back home</a>
-        </div>
-      ) : <Loading rows={3} />}
+      <div className="row">
+        {status === 401 ? <a className="btn btn-primary" href="/login">Sign in</a>
+          : <Button onClick={retry} disabled={offline}>{page ? "Reload page" : "Try again"}</Button>}
+        <a className="btn" href="/">Back home</a>
+      </div>
     </div>
   );
 }
@@ -106,7 +106,7 @@ function Opening({ session = false, error, page = false }: { session?: boolean; 
 export function RequireAuth() {
   const auth = useAuthState();
   if (auth.isPending || auth.isError || !auth.data?.authenticated) {
-    return <div className="main" data-app-opening=""><Opening session error={auth.error ?? (auth.isPending ? undefined : new ApiError(401, 'expired', 'Sign in'))} /></div>;
+    return <div className="main"><Opening session error={auth.error ?? (auth.isPending ? undefined : new ApiError(401, 'expired', 'Sign in'))} /></div>;
   }
   return <Suspense fallback={<Opening page />}><Outlet /></Suspense>;
 }

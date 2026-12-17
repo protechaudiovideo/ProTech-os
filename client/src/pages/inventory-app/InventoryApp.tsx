@@ -1,3 +1,4 @@
+import { AppOpening, loadApp } from '@/shell/AppOpening';
 // Inventory module (the Replit "ProTech Inventory" app) inside ProTech OS: the app's own App.tsx, with its
 // providers and animated pages, under the /inventory base path and inside the ProTech OS shell. ProTech OS
 // sign-in and theme replace the app's login pages and theme switch (D-07).
@@ -17,27 +18,18 @@ import { ReservationsPage } from "./components/reservations";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
 import NotFound from "@/pages/inventory-app/pages/not-found";
 import "./inventory-app.css";
-import { Loader2 } from "lucide-react";
 import React, { Suspense } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 
 const HomePage = lazySection(() => import("@/pages/inventory-app/pages/home"));
 const LocationPage = lazySection(() => import("@/pages/inventory-app/pages/location"));
-const SearchPage = lazySection(() => import("@/pages/inventory-app/pages/search"));
+const SearchPage = loadApp(() => import("@/pages/inventory-app/pages/search"));
 const LogsPage = lazySection(() => import("@/pages/inventory-app/pages/logs"));
 const SettingsPage = lazySection(() => import("@/pages/inventory-app/pages/settings"));
 const LowStockPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock"));
 const LowStockLocationPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock-location"));
 /** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
 const SECTIONS = [HomePage, LocationPage, SearchPage, LogsPage, SettingsPage, LowStockPage, LowStockLocationPage];
-
-function LoadingScreen() {
-  return (
-    <div className="min-h-dvh bg-background flex items-center justify-center">
-      <Loader2 className="w-8 h-8 animate-spin text-primary" />
-    </div>
-  );
-}
 
 function AnimatedPageWrapper({ children }: { children: React.ReactNode }) {
   const { direction } = useNavigationDirection();
@@ -46,14 +38,6 @@ function AnimatedPageWrapper({ children }: { children: React.ReactNode }) {
   return (
     <div className={`flex-1 flex flex-col${direction === "none" ? "" : " pt-results-enter"}`}>
       {children}
-    </div>
-  );
-}
-
-function LazyFallback() {
-  return (
-    <div className="flex-1 flex items-center justify-center p-8">
-      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
     </div>
   );
 }
@@ -83,7 +67,7 @@ function ProtectedRoutes() {
     <MainLayout>
       {/* A retained exit would render the live Switch at the new URL twice. */}
       <AnimatedPageWrapper key={pageKey}>
-        <Suspense fallback={<LazyFallback />}>
+        <Suspense fallback={<AppOpening />}>
           <Switch>
             <Route path="/">
               <SearchPage />
@@ -126,10 +110,14 @@ function ProtectedRoutes() {
 function Router() {
   // The shell owns sign-in. A failed Inventory profile lookup must not navigate away.
   const { user, isLoading, profileError, refreshUser } = useAuth();
-  if (isLoading) return <LoadingScreen />;
+  const [location] = useLocation();
+  React.useEffect(() => {
+    if (location === "/" || location === "/search") void SearchPage.preload().catch(() => {});
+  }, [location]);
+  if (isLoading) return <AppOpening />;
   if (!user) return <LoadError label="your Inventory profile" error={profileError} retry={() => void refreshUser()} />;
   return (
-    <Suspense fallback={<LoadingScreen />}>
+    <Suspense fallback={<AppOpening />}>
       <ProtectedRoutes />
     </Suspense>
   );

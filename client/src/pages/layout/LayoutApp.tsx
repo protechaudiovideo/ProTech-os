@@ -1,3 +1,4 @@
+import { AppOpening } from '@/shell/AppOpening';
 // Layout (D-49; docs/features/layout.md): plans by job (/layout), a job's plans (/layout/jobs/:coreProjectId), the
 // icon key (/layout/icons) and the editor (/layout/plans/:id).
 import { lazy, Suspense } from 'react';
@@ -17,7 +18,7 @@ export default function LayoutApp() {
         <Route path="/icons" component={IconsPage} />
         <Route path="/jobs/:coreProjectId">{(p) => <JobPage key={p.coreProjectId} coreProjectId={p.coreProjectId} />}</Route>
         <Route path="/plans/:planId">
-          {(p) => <Suspense fallback={<p className="p-6 text-small text-ink-muted">Loading…</p>}><EditorPage key={p.planId} planId={p.planId} /></Suspense>}
+          {(p) => <Suspense fallback={<AppOpening />}><EditorPage key={p.planId} planId={p.planId} /></Suspense>}
         </Route>
         <Route><Redirect to="/" replace /></Route>
       </Switch>

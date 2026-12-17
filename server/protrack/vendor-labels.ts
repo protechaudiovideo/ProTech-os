@@ -28,7 +28,8 @@ export function getVendorLabelNames(candidate: VendorPackageCandidate): string[]
   return labels;
 }
 
-export async function backfillVendorLabels(): Promise<{ added: number; removed: number }> {
+/** A timed-out pass returns null. Already-applied changes are safe to revisit. */
+export async function backfillVendorLabels(deadline = Infinity): Promise<{ added: number; removed: number } | null> {
   const users = await storage.getAllUsers();
   const labelOwner = users.find(user => user.role === 'admin') || users[0];
   if (!labelOwner) {
@@ -60,6 +61,7 @@ export async function backfillVendorLabels(): Promise<{ added: number; removed: 
   let removed = 0;
 
   for (const pkg of await storage.getPackages()) {
+    if (Date.now() >= deadline) return null;
     const assignedIds = new Set(mappings[pkg.id] || []);
     const vendorLabelNames = getVendorLabelNames(pkg);
 

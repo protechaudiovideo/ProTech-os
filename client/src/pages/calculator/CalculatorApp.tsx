@@ -1,9 +1,10 @@
+import { AppOpening, loadApp } from '@/shell/AppOpening';
 // One "Speaker & amp calculator" (plan 5.11, DES-001..006): a single page with an Origin | KGEAR switch that runs
 // either existing engine unchanged. Origin lives at /calculator/origin/... (its Dashboard, Project builder, Database
 // and Analytics), KGEAR at /calculator/kgear. Each engine keeps its own permission (module keys origin and kgear):
 // the switch offers only the engines this person can open, and an engine they cannot open is "not found".
 // /calculator opens the engine used last (remembered per browser), else the first one they can open.
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { Link, Redirect, useLocation } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
 import { PageHeader } from '@/components/page-chrome';
@@ -12,7 +13,7 @@ import { CALCULATOR_ENGINES, ENGINE_LABELS, type CalculatorEngine } from '@/lib/
 import { NotFoundPage } from '../main';
 import KgearCalculator from '../kgear/calculator';
 
-const OriginApp = lazy(() => import('../origin/OriginApp'));
+const OriginApp = loadApp(() => import('../origin/OriginApp'));
 
 const LAST_ENGINE = 'calculator.engine';
 const DESCRIPTIONS: Record<CalculatorEngine, string> = {
@@ -97,7 +98,7 @@ export default function CalculatorApp() {
   return (
     <div data-testid={`calculator-${engine}`}>
       {engine === 'origin' ? (
-        <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+        <Suspense fallback={<AppOpening />}>
           <OriginApp header={header} />
         </Suspense>
       ) : (
