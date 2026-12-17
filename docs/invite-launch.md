@@ -11,3 +11,12 @@
 ## Initial snapshot only
 
 Set COPY_LIVE_FILES=true in Production for the initial build. It checks the target compute, retires copied credentials once, copies only referenced private files and records successful verification. A failed copy can resume with the same flag. Review counts and investigate missing source files. Disable the flag and remove Production access to the demo file store before launch. Confirm the live Google callback, then set LIVE_ACCESS_ENABLED=true and redeploy to open access. Keep COPY_LIVE_FILES disabled thereafter.
+
+## Automatic releases
+
+Ben approved ongoing demo-first production releases on December 17, 2026, including SQL migrations. Keep `ALLOW_PRODUCTION_MIGRATIONS=true` scoped to Production. This permission does not authorize data transfers. Keep `COPY_LIVE_FILES` and `ALLOW_PRODUCTION_DATAMOVE` off. Never run the historical import script during release.
+
+1. Run relevant tests and push a scoped change to `claude/phase-5`. Prefix a hold with `[demo-only]`. Do not include a held change in the same push as a release.
+2. The GitHub release workflow tests the release script, builds the candidate against current main, checks TypeScript and server startup, and requires a successful ProTech Vercel status for the demo commit. The separate, longer CI suite continues to run independently. Inspect the affected feature on demo and report any failing checks.
+3. The workflow recomputes the candidate and verifies both branch heads. It pushes a single child of main titled `Release verified demo <full demo SHA>`. Vercel builds that revision with Production settings. Confirm the matching deployment on the live hostname, check `/api/health` and verify the feature. Monitor build logs for migration results.
+4. If builds fail, changes overlap, or another release advances main, inspect the failure and reconcile only the intended changes. Repeat checks before retrying. Never force-push or merge old branch differences. A push limited to the release workflow or its own helper scripts requires the releasing agent to publish the verified delta directly. GitHub's default workflow token cannot publish workflow changes.

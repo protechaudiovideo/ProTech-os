@@ -56,7 +56,7 @@ npm test                          # server tests
 npx playwright test --trace off   # browser tests
 ```
 
-Schema changes: edit `shared/schema/*.ts`, run `npm run db:generate`, and commit the new file in `migrations/`. Preview deployments apply migrations during the build. Production migrations run only when `ALLOW_PRODUCTION_MIGRATIONS=true` is set.
+Schema changes: edit `shared/schema/*.ts`, run `npm run db:generate`, and commit the new file in `migrations/`. Preview deployments apply migrations during the build. Production builds apply reviewed SQL automatically under the standing release rule in [the release guide](invite-launch.md#automatic-releases).
 
 ## Settings (Vercel)
 
@@ -69,6 +69,6 @@ Schema changes: edit `shared/schema/*.ts`, run `npm run db:generate`, and commit
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Phase 1 | Phone push |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Ben (Google Cloud) | Sign in with Google (D-21). Redirect URI: `<app address>/api/auth/google/callback` |
 | `APP_URL` | Later | The production address, once a domain is chosen |
-| `ALLOW_PRODUCTION_MIGRATIONS` | Ben | Allows production schema changes during the build |
+| `ALLOW_PRODUCTION_MIGRATIONS` | Ben | Standing approval for SQL migrations during production builds |
 | `SRC_<APP>_DATABASE_URL` | Ben (Preview first) | Each Replit app's production database, read-only, for the Data move (plan §8, docs/datamove.md) |
 | `ALLOW_PRODUCTION_DATAMOVE` | Ben, after the rehearsal sign-off | Lets the Data move run in production (refused otherwise) |

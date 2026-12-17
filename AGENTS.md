@@ -1,0 +1,20 @@
+# ProTech OS
+
+## Coordinating work
+
+- When a request contains multiple independent tasks, use subagents to work on them in parallel whenever possible. The lead agent coordinates the work and continues the primary task.
+- Group related changes together. Give each subagent a clear scope and assign one owner to any shared files that need edits. Handle dependent changes in sequence.
+- Keep a checklist of remaining, in-progress, and completed tasks.
+- Review each subagent's changes, integrate them, and run relevant tests on the combined result before marking the work complete. Report any checks you could not run.
+
+## Standing release rule for ProTech OS
+
+- Ben has authorized automatic production releases of completed changes, including their reviewed SQL migrations. Do not ask for another release or migration approval. Respect explicit instructions to hold a change, keep it demo-only, or work read-only.
+- Test the requested work before pushing. Keep unrelated edits out. Push only that work to `claude/phase-5` for https://protech-os-demo.vercel.app. Use a `[demo-only]` commit prefix for a held release and never use `[ui-only]` for a change with migrations.
+- Verify the demo deployment, the affected feature, and the new changes against the current production branch. Release the tested changes to `main` automatically. Never merge the whole demo branch, force-push, copy demo data into production, or enable historical imports.
+- Verify that https://os.protechaudiovideo.com serves the new production revision, check health and the affected feature, and report the result. Fix failed checks or conflicts before continuing. Never treat a push alone as proof of a successful release.
+
+### Release verification
+
+- Let the GitHub workflow `Demo to production` handle ordinary demo pushes. Wait for the Vercel demo check, the production candidate checks, the matching `Release verified demo <full demo SHA>` commit, and the live Vercel deployment. Avoid a second production push.
+- For changes to the release tooling itself, follow the same demo and verification sequence. When the workflow cannot publish its own files, release only the verified delta using `bash scripts/release-tree.sh <previous-demo-sha> <tested-demo-sha> <current-main-sha>`, compare the tree, then advance main without force with the same commit subject. Resolve overlapping files individually and retest. See docs/invite-launch.md.
