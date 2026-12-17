@@ -569,13 +569,35 @@ html { background: hsl(var(--background)); }
   [data-project-sections] [aria-label="Projects sections"] > a svg { display: none; }
   /* Inventory search and floating actions can otherwise sit above commands in More. */
   :root:has(.phone-more[data-state="open"]) :is([data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; pointer-events: none; }
-  /* D-51: whatever covers the screen (dialogs, sheets, drawers, the photo viewer, the side panel: data-covers-bar)
-     covers the bar, an app's accessory and the + button too. They sit at z-30 to z-[9999] (modules' own floating
-     bars), so rather than out-stack every one of them, they step aside until it closes. */
-  :root:has([data-covers-bar]) :is([data-shell-bar], [data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; opacity: 0; pointer-events: none; }
+  /* The apps drawer follows the finger, including reversed and cancelled pulls.
+     Keep even the high-z-index project toolbar beneath its scrim. */
+  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar]:not(.contents), [data-phone-tools], [data-floating-bar].contents [data-floating-action], [data-testid="fab-outlet"]) {
+    z-index: 290;
+    opacity: var(--drawer-bar-opacity, 1);
+    transition: opacity var(--drawer-bar-timing, 0s), visibility var(--drawer-bar-timing, 0s);
+  }
+  :root:has([data-apps-panel-scrim]) [data-bar-hidden] { visibility: hidden; }
+  /* A route may finish loading while the drawer is already open. */
+  :root:has([data-apps-panel-root]:not([inert])) {
+    --drawer-bar-opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-floating-action], [data-testid="fab-outlet"]) {
+      transition-property: none !important;
+    }
+  }
+  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]),
+  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]) *,
+  [data-bar-ghost], [data-bar-ghost] * { pointer-events: none !important; }
+  /* Hide the live buttons while the old ones leave. Modals still cover everything immediately. */
+  :root[data-bar-switch] :is([data-shell-bar], [data-floating-bar], [data-phone-tools]),
+  :root:has([data-covers-bar]:not([data-apps-panel-scrim])) :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"], [data-bar-ghost]),
+  :root:has([data-apps-panel-scrim]) [data-bar-ghost] {
+    visibility: hidden; opacity: 0; pointer-events: none; transition: none;
+  }
 }
 /* A standalone action should never sit in front of an open modal, even on desktop. */
-:root:has([data-covers-bar]) [data-floating-action] { display: none; }
+:root:has([data-covers-bar]:not([data-apps-panel-scrim])) [data-floating-action] { display: none; }
 
 /* Where a module's floating accessory sits: 8px above the phone bar; without a bar, 36px above the bottom edge. */
 :root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }
@@ -618,16 +640,8 @@ html { background: hsl(var(--background)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sliding-highlight { transition: transform var(--pt-centered-enter) var(--pt-ease-out); }
-  [data-bar-in] { animation: bar-in var(--pt-results-enter) var(--pt-ease-out); }
-  [data-bar-ghost] { animation: bar-out var(--pt-results-enter) var(--pt-ease-out) forwards; }
 }
-:is([data-bar-ghost], [data-bar-frozen]) { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
-[data-bar-ghost] :is([data-glass-highlight], .sliding-highlight) { display: none; }
-@keyframes bar-in { from { opacity: 0; } }
-@keyframes bar-out { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  [data-bar-ghost] { display: none; }
-}
+[data-bar-frozen] { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
 
 /* Liquid Glass (D-46, docs/design-system/README.md "Glass", components/ui/glass.tsx).
    A glass button is at least 36px tall on touch screens (D-47: Ben wants smaller buttons): the glass is the target, and the rule above

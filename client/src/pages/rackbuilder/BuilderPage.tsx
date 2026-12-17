@@ -351,7 +351,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       </div>
 
       {/* Phone/tablet bottom bar */}
-      <div className="fixed inset-x-0 bottom-[var(--shell-bottom-bar)] z-30 border-t bg-background/95 px-3 pb-[calc(0.5rem+var(--shell-bottom-safe))] pt-2 backdrop-blur lg:hidden">
+      <div data-phone-tools="" className="fixed inset-x-0 bottom-[var(--shell-bottom-bar)] z-30 border-t bg-background/95 px-3 pb-[calc(0.5rem+var(--shell-bottom-safe))] pt-2 backdrop-blur lg:hidden">
         {selectedPlacement ? (
           <SelectedActions name={selectedSpec ? nameOf(selectedSpec) : selectedPlacement.name} spec={selectedSpec} uBottom={selectedPlacement.uBottom}
             half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}

@@ -2,6 +2,14 @@
 
 The main phone bar shows up to four tabs, depending on access.
 
+### Motion
+
+The Apps drawer fades floating controls in proportion to the swipe. Reversing or canceling the gesture restores them. On a direct app change, the current bar slides down before the next bar rises. Choosing an app from the open drawer skips the exit because the old bar has already faded out. Changing sections within an app keeps the bar stationary. Reduce Motion skips the slides.
+
+Use `BarFrame` for navigation and put `data-floating-bar` on the visible container of a standalone search or action bar. Use `data-phone-tools` for a mobile editor toolbar that already reserves its own space. Mark one element per bar so nested controls move together. The shared shell handles the transitions.
+
+### Layout
+
 - Today, Projects, Track and Clock. The package icon labeled Track opens Package Track. Inbox stays in the side panel and appears in the bar only for people with Inbox access who cannot open Package Track.
 - Swipe in from the left edge or use the header menu to open the full app directory. Existing links to `/more` still work. Pages without a matching tab leave the bar unselected.
 - Icon 20px over an 11px label (D-50; it was 22px over 12px). The current tab is `brand-ink` on a `brand-soft` capsule, the others `ink` (on glass, `ink-muted` would fall under 4.5:1 over some content). A red count dot only for things that need action.

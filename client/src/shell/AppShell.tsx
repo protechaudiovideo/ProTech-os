@@ -26,6 +26,7 @@ import { ModuleIcon } from './ModuleIcon';
 import { buildNav, currentModule, isNavActive, isOsPage, phoneTabs, SETTINGS_ITEM, type NavItem } from './nav-model';
 import { BottomTabBar } from './PhoneNav';
 import { iosMotion } from '@/components/ds/motion';
+import { BarSwitch } from './BarMotion';
 import { AppsPanel } from './AppsPanel';
 import { AppBarProvider, AppBarStore } from './app-bar';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -92,6 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <FabProvider>
       <SidebarProvider>
         <SearchShortcut />
+        {phone && <BarSwitch location={location} app={osPage ? "os" : section} store={store} />}
         <PhonePanel />
         {!phone && <Sidebar collapsible="icon" data-testid="sidebar">
           <SidebarHeader data-sidebar-search-area>

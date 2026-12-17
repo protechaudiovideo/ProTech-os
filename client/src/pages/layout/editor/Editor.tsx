@@ -287,7 +287,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
   const placing = tool.kind === 'place' ? DEVICE_MAP[tool.type] : null;
   const btn = 'inline-flex h-11 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-medium leading-3 text-ink active:bg-surface-sunk disabled:opacity-35';
   return (
-    <div className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
+    <div data-phone-tools="" className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
       {placing && (
         <div className="flex max-w-full items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
           <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap a blank spot</span>

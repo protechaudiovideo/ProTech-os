@@ -16,8 +16,9 @@ const require = createRequire(import.meta.url);
 function expectedModules(roleKey: string): string[] {
   const role = DEFAULT_ROLES.find((r) => r.key === roleKey)!;
   const keys = role.isAdmin ? MODULES.map((m) => m.key) : MODULES.filter((m) => (role.permissions[m.key as keyof typeof role.permissions] ?? 'none') !== 'none').map((m) => m.key);
-  const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear');
-  if (keys.length !== merged.length) merged.push('calculator');
+  // Mission Control supplies the Inbox shortcut, never a second module row.
+  const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear' && k !== 'missioncontrol');
+  if (keys.includes('origin') || keys.includes('kgear')) merged.push('calculator');
   return merged.sort();
 }
 
@@ -157,6 +158,7 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
     await expect(page.getByTestId('page-more')).toBeVisible();
     const rows = await page.locator('[data-testid^="more-module-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('more-module-', '')));
     expect(rows.sort()).toEqual(expectedModules(role));
+    await expect(page.getByTestId('more-inbox')).toHaveCount(role === 'admin' ? 1 : 0);
     await expect(page.getByTestId('more-design')).toBeVisible();
     await expect(page.getByTestId('more-sign-out')).toBeVisible();
     await expect(page.getByTestId('more-settings-hub')).toBeVisible();
@@ -491,7 +493,7 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
   }
 });
 
-/** Samples the bar every 30ms for `ms`: the pill's width, whether the OS tabs showed, and new fades or fading copies. */
+/** Samples the bar every 30ms for `ms`: the pill's width, whether the OS tabs showed, and outgoing bars. */
 async function sampleBar(page: Page, ms = 1000) {
   return page.evaluate((ms) => new Promise<{ widths: number[]; os: boolean; fades: number }>((resolve) => {
     const widths = new Set<number>();
@@ -504,7 +506,7 @@ async function sampleBar(page: Page, ms = 1000) {
       const nav = document.querySelector('[data-testid="bottom-tab-bar"]')!;
       widths.add(Math.round(nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect().width));
       os ||= !!nav.querySelector('[data-testid^="tabbar-"]');
-      const now = !!nav.querySelector('[data-bar-ghost]');
+      const now = !!document.querySelector('[data-bar-ghost]');
       if (now && !fading) fades++;
       fading = now;
       if (performance.now() - t0 < ms) setTimeout(tick, 30);
@@ -544,7 +546,7 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
   await page.waitForTimeout(800);
   await go('/customers');
   const toApp = await sampleBar(page);
-  expect(toApp.fades, 'app to app morphs').toBe(1);
+  expect(toApp.fades, 'app to app slides once').toBe(1);
   expect(toApp.os, 'straight from one app to the other').toBe(false);
   await expect(bar.getByTestId('tab-crm-customers')).toHaveAttribute('aria-current', 'page');
   await expect.poll(async () => (await evenness()).sides).toEqual([4, 4, 4, 4]);
@@ -622,15 +624,14 @@ async function cutBarLabels(page: Page) {
 test('the bookmarked Apps page and side panel show the same directory', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
-  // The Apps page: every app with a line on what it is for.
+  // The bookmarked Apps page uses short labels. The drawer adds subtitles.
   await page.goto('/more');
   await expect(page).toHaveURL(/\/more$/);
   await expect(page.getByTestId('more-module-crm')).toBeVisible();
   const pageRows = await page.getByTestId('more-app-directory').locator('[data-testid^="more-"]:not([data-testid^="more-group-"]):not([data-testid="more-inbox-count"])')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^more-/, '')));
   expect(pageRows).toEqual(expect.arrayContaining(['home', 'inbox', 'invoices', 'payments', 'accounting', 'settings-hub', 'notifications', 'design']));
-  // Each row has its one line.
-  await expect(page.getByTestId('more-invoices')).toContainText('Customer invoices');
+  await expect(page.getByTestId('more-invoices')).toHaveText('Invoices');
   await expect(page.getByTestId('more-home')).toContainText('Today');
 
   // The side panel (header's menu button): the same rows, Today first, with the account row at the bottom. From inside
@@ -642,6 +643,7 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
   const panelRows = await panel.getByTestId('panel-app-directory').locator('a[data-testid], button[data-testid]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^nav-/, '')));
   expect(panelRows[0]).toBe('home');
+  await expect(panel.getByTestId('nav-invoices')).toContainText('Client invoices and balances');
   // Account, Settings and Sign out are in the panel footer.
   expect(panelRows).toEqual(pageRows.filter((r) => !['account', 'settings-hub', 'sign-out'].includes(r)));
   await expect(panel.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(1);
