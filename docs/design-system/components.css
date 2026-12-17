@@ -22,7 +22,7 @@ body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--font-s
 .pt-btn[disabled]{opacity:.4;cursor:not-allowed}
 .pt-btn-more{width:var(--tap);padding:0}
 
-/* Icon button: 18px icon, 32px hit area, used inside rows */
+/* Icon button: 12px edit icon or 18px standard icon, 32px hit area, used inside rows */
 .pt-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:var(--tap-inline);height:var(--tap-inline);border-radius:var(--radius-sm);border:0;background:transparent;color:var(--ink-muted);cursor:pointer}
 .pt-icon-btn:hover{background:var(--surface-sunk);color:var(--ink)}
 

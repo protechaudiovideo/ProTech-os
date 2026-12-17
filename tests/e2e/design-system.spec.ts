@@ -743,8 +743,18 @@ test('the /design page shows every design-system component', async ({ page, isMo
   await login(page, 'tech@e2e.test');
   await page.goto('/design');
   await expect(page.getByTestId('text-page-title')).toHaveText('Design System');
-  for (const id of ['colour', 'type', 'buttons', 'badges', 'page-header', 'segmented', 'list', 'job', 'timeline', 'empty', 'sheet', 'navigation', 'writing']) {
+  for (const id of ['colour', 'type', 'buttons', 'edit', 'badges', 'page-header', 'segmented', 'list', 'job', 'timeline', 'empty', 'sheet', 'navigation', 'writing']) {
     await expect(page.getByTestId(`design-section-${id}`)).toBeAttached();
+  }
+  const edit = page.getByTestId('design-section-edit');
+  for (const name of ['Edit package', 'Rename Sonos Amp']) {
+    const button = edit.getByRole('button', { name });
+    const icon = button.locator('svg');
+    await expect(icon).toHaveCSS('width', '12px');
+    await expect(icon).toHaveCSS('height', '12px');
+    await expect(icon).toHaveAttribute('aria-hidden', 'true');
+    const target = await button.boundingBox();
+    expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(32);
   }
   for (const tone of ['ok', 'warn', 'danger', 'info', 'neutral']) await expect(page.getByTestId(`design-badge-${tone}`)).toHaveAttribute('data-tone', tone);
   await expect(page.getByTestId('job-header')).toContainText('Smith residence theater');

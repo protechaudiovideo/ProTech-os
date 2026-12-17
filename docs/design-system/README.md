@@ -50,9 +50,10 @@ Never all caps, never letter-spaced labels, never text under 12px.
 
 | Control | The look |
 |---|---|
-| Icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. One stroke everywhere: **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
-| Buttons | Unchanged from D-47: 14px semibold, 12px corners; `sm` 32px (13px), default 36px, `lg` 40px, `icon` 36px square. Icons inside are 16px. |
-| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow (frosted glass where the device draws it), 4px inside. Rows 14px text, 10px corners, 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
+| Edit and rename | Use the shared `EditIcon` with a filled pencil and an open rounded square. The artwork is **12px** in every control and follows the text colour. Keep the full tap target. |
+| Other icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. One stroke everywhere: **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
+| Buttons | Unchanged from D-47: 14px semibold, 12px corners; `sm` 32px (13px), default 36px, `lg` 40px, `icon` 36px square. Standard icons inside are 16px. |
+| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow (frosted glass where the device draws it), 4px inside. Rows 14px text, 10px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
 | Fields | `Input`, `Textarea` and the `Select` trigger are one field: 36px, 12px corners, the 3:1 `control-border` edge, see-through ground, 16px text on phones (no zoom) and 14px on desktop, a blue edge with a soft 3px halo on focus. Native `<select>`s get the same chevron and corners. |
 | Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: the iOS switch (glass knob where drawn). Radios: grey ring, blue when chosen. Native ones are tinted blue. |
 | Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |

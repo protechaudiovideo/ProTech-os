@@ -332,7 +332,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       }}
     />
   );
-  // Small chips on the label / P.O. / location line share one look: a 24px pill inside a 32px tap target (UI-030),
+  // Label, P.O. and location chips share one look: a 24px pill inside a 32px tap target (UI-030),
   // with negative margins so the line stays 24px tall.
   const chipHit = "inline-flex h-8 min-h-0 -my-1 items-center rounded-md border-0 bg-transparent p-0 text-xs font-medium shadow-none hover:bg-transparent";
   const chipPill = "inline-flex h-6 items-center gap-1 rounded-md bg-surface-sunk px-1.5";
@@ -426,43 +426,6 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </button>
               </div>
             )}
-            <div className="flex h-5 min-w-0 items-center gap-0.5">
-              {(() => {
-                const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
-                return trackingUrl ? (
-                  <a
-                    href={trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!orderOnly) navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
-                    }}
-                    className="-my-1.5 flex h-8 min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
-                    data-testid={`link-tracking-${pkg.id}`}
-                  >
-                    <span className={orderOnly ? "truncate font-sans" : "truncate"}>{orderOnly ? "View Amazon order" : pkg.trackingNumber}</span>
-                    <ExternalLink className="h-3 w-3 flex-shrink-0" />
-                  </a>
-                ) : (
-                  <p className="truncate font-mono text-[13px] leading-5 text-muted-foreground" data-testid={`text-tracking-${pkg.id}`}>
-                    {pkg.trackingNumber}
-                  </p>
-                );
-              })()}
-              {!orderOnly && showCopyButton && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="-my-1.5 h-8 w-8 flex-shrink-0 text-muted-foreground"
-                  aria-label="Copy tracking number"
-                  onClick={handleCopyTracking}
-                  data-testid={`button-copy-tracking-${pkg.id}`}
-                >
-                  <Copy className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
           </div>
           {(onProcess || onDelete || onUnarchive) && (
             <div className="hidden sm:flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -484,64 +447,46 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           )}
         </div>
 
-        {/* Keep P.O. and destination aligned while extra labels scroll independently. */}
-        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap py-1">
-          {isEditingPO ? (
-            <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-              <Input
-                value={editedPO}
-                onChange={(e) => setEditedPO(e.target.value)}
-                placeholder="P.O. #"
-                className="h-6 text-xs w-24"
-                data-testid={`input-edit-po-${pkg.id}`}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSavePO();
-                  if (e.key === 'Escape') {
-                    setIsEditingPO(false);
-                    setEditedPO(pkg.poNumber || "");
-                  }
-                }}
-                onBlur={() => {
-                  setTimeout(() => {
-                    handleSavePO();
-                  }, 150);
-                }}
-                autoFocus
-              />
-              <Button size="icon" variant="ghost" className="-my-1 h-8 w-8" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
-                <Check className="h-3 w-3" />
+        {/* The vendor sits above the destination. Keep the add button reachable even with many labels. */}
+        <div className="flex h-8 min-w-0 items-center gap-1 pl-6 sm:pl-12">
+          <div className="flex min-w-0 flex-1 items-center gap-0.5">
+            {(() => {
+              const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
+              return trackingUrl ? (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!orderOnly) navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
+                  }}
+                  className="flex h-8 min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
+                  data-testid={`link-tracking-${pkg.id}`}
+                >
+                  <span className={orderOnly ? "truncate font-sans" : "truncate"}>{orderOnly ? "View Amazon order" : pkg.trackingNumber}</span>
+                  <ExternalLink className="h-3 w-3 flex-shrink-0" />
+                </a>
+              ) : (
+                <p className="truncate font-mono text-[13px] leading-5 text-muted-foreground" data-testid={`text-tracking-${pkg.id}`}>
+                  {pkg.trackingNumber}
+                </p>
+              );
+            })()}
+            {!orderOnly && showCopyButton && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 flex-shrink-0 text-muted-foreground"
+                aria-label="Copy tracking number"
+                onClick={handleCopyTracking}
+                data-testid={`button-copy-tracking-${pkg.id}`}
+              >
+                <Copy className="h-3 w-3" />
               </Button>
-            </div>
-          ) : pkg.poNumber ? (
-            <button
-              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-              className={`${chipHit} cursor-pointer flex-shrink-0 text-foreground`}
-              data-testid={`badge-po-${pkg.id}`}
-            >
-              <span className={chipPill}>
-                <FileText className="h-3 w-3 text-muted-foreground" />
-                <span className="max-w-[20vw] sm:max-w-24 truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
-                <EditIcon className="text-muted-foreground" />
-              </span>
-            </button>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className={`${chipHit} flex-shrink-0 text-muted-foreground`}
-              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-              data-testid={`button-add-po-${pkg.id}`}
-            >
-              <span className={chipPill}>
-                <FileText className="h-3 w-3" />
-                Add P.O.
-              </span>
-            </Button>
-          )}
-          <div className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [&>*]:shrink-0">
-            {packageLabels.map((label) => (
-              <LabelBadge key={label.id} label={label} size="sm" />
-            ))}
+            )}
+          </div>
+          <div className="flex max-w-[48%] shrink-0 items-center gap-1">
             <Popover open={labelPopoverOpen} onOpenChange={(open) => {
               setLabelPopoverOpen(open);
               if (!open) {
@@ -573,7 +518,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   </Button>
                 )}
               </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
+                    <PopoverContent className="w-48 p-2" align="end" onClick={(e) => e.stopPropagation()}>
                         {showNewLabelForm ? (
                           <div className="space-y-2">
                             <Input
@@ -661,7 +606,69 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                         )}
                       </PopoverContent>
             </Popover>
+            {packageLabels.length > 0 && (
+              <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
+                {packageLabels.map((label) => (
+                  <LabelBadge key={label.id} label={label} size="sm" />
+                ))}
+              </div>
+            )}
           </div>
+        </div>
+
+        <div className="flex min-w-0 items-center justify-between gap-1 whitespace-nowrap py-1">
+          {isEditingPO ? (
+            <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+              <Input
+                value={editedPO}
+                onChange={(e) => setEditedPO(e.target.value)}
+                placeholder="P.O. #"
+                className="h-6 text-xs w-24"
+                data-testid={`input-edit-po-${pkg.id}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSavePO();
+                  if (e.key === 'Escape') {
+                    setIsEditingPO(false);
+                    setEditedPO(pkg.poNumber || "");
+                  }
+                }}
+                onBlur={() => {
+                  setTimeout(() => {
+                    handleSavePO();
+                  }, 150);
+                }}
+                autoFocus
+              />
+              <Button size="icon" variant="ghost" className="-my-1 h-8 w-8" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
+                <Check className="h-3 w-3" />
+              </Button>
+            </div>
+          ) : pkg.poNumber ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
+              className={`${chipHit} cursor-pointer min-w-0 text-foreground`}
+              data-testid={`badge-po-${pkg.id}`}
+            >
+              <span className={`${chipPill} min-w-0`}>
+                <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                <span className="truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
+                <EditIcon className="text-muted-foreground" />
+              </span>
+            </button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`${chipHit} flex-shrink-0 text-muted-foreground`}
+              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
+              data-testid={`button-add-po-${pkg.id}`}
+            >
+              <span className={chipPill}>
+                <FileText className="h-3 w-3" />
+                Add P.O.
+              </span>
+            </Button>
+          )}
           <DeliveryLocation pkg={pkg} view="card" />
         </div>
 

@@ -72,7 +72,8 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   const user = { id: 'manager', name: 'Manager', email: 'manager@example.test', access: { protrack: 'manage' } };
   const box = { name: 'Ceiling speaker · Order #123-1234567-1234567', id: 'speaker', trackingNumber: '123456789110',
     carrier: 'ups', status: 'in_transit', deliveryLocation: null, photos: [], isArchived: false, labels: [] };
-  const site = { ...box, id: 'wire', name: 'Speaker wire', deliveryLocation: 'Job site', carrier: 'amazon', trackingNumber: '123-1234567-1234567' };
+  const site = { ...box, id: 'wire', name: 'Speaker wire', deliveryLocation: 'Job site', carrier: 'amazon', trackingNumber: '123-1234567-1234567',
+    poNumber: 'Business Expenses', labels: [{ id: 'amazon', name: 'Amazon', color: '#d97706' }] };
   const returned = { ...box, id: 'remote', name: 'Remote', trackingNumber: '123456789112', isReturn: true,
     status: 'delivered', purchaseReturn: null, daysSinceDropOff: 7 };
   const mail = { reason: 'missing', source: 'Amazon', messageId: 'aaa', receivedAt: '2026-12-10T18:00:00Z' };
@@ -105,6 +106,23 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   await expect(page.getByTestId('card-package-remote')).toHaveCount(0);
   await expect(page.getByTestId('link-tracking-wire')).toHaveText('View Amazon order');
   await expect(page.getByTestId('link-tracking-wire')).toHaveAttribute('href', '/api/protrack/amazon-orders/123-1234567-1234567/open');
+  const amazon = page.getByTestId('card-package-wire');
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 768, 1280, 393]) {
+    await page.setViewportSize({ width, height: 852 });
+    const [badge, location, link, po] = await Promise.all([
+      'badge-label-amazon', 'select-delivery-location-card-wire', 'link-tracking-wire', 'badge-po-wire',
+    ].map(id => amazon.getByTestId(id).boundingBox()));
+    expect(badge!.y + badge!.height).toBeLessThanOrEqual(location!.y);
+    expect(badge!.x + badge!.width).toBeCloseTo(location!.x + location!.width, 0);
+    expect(badge!.y + badge!.height / 2).toBeCloseTo(link!.y + link!.height / 2, 0);
+    expect(link!.x + link!.width).toBeLessThan(badge!.x);
+    expect(po!.x + po!.width).toBeLessThan(location!.x);
+  }
+  await expect(amazon.getByTestId('button-edit-name-wire').locator('svg')).toHaveCSS('width', '12px');
+  await amazon.getByTestId('button-add-label-wire').click();
+  await expect(page.getByTestId('button-add-new-label')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Tracking review.*2/i }).click();
   await expect(page.getByText('USB hub', { exact: true })).toBeVisible();
   await expect(page.getByText('Wireless keypad')).toHaveCount(0);

@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/projects-app/lib/queryClient";
-import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download, MoreHorizontal, ExternalLink, FileArchive } from "lucide-react";
+import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Check, Link2, Download, MoreHorizontal, ExternalLink, FileArchive } from "lucide-react";
 import type { ProductManual } from "@shared/schema/projects";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
@@ -795,7 +795,7 @@ export default function Manuals() {
             data-floating-action=""
             data-testid="button-toggle-edit-mode"
           >
-            {isEditMode ? <><Check className="size-4 md:size-5" /><span className="md:hidden">Done</span></> : <Pencil className="h-5 w-5" />}
+            {isEditMode ? <><Check className="size-4 md:size-5" /><span className="md:hidden">Done</span></> : <EditIcon />}
           </button>
         </div>,
         document.body

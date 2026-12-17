@@ -1,5 +1,5 @@
 // IconButton (docs/design-system/component-IconButton.md): a small icon-only action inside a row or a header (copy,
-// rename, more). 18px icon in ink-muted, 32px hit area, surface-sunk on hover and press. The aria-label is required
+// rename, more). 12px edit or 18px standard icon in ink-muted, 32px hit area, surface-sunk on hover and press. The aria-label is required
 // and says the action ("Copy tracking number"). Never the only way to do something important, never a primary action.
 import { forwardRef, type ButtonHTMLAttributes, type ComponentType } from 'react';
 import { cn } from '@/lib/utils';

@@ -168,6 +168,16 @@ export function DesignPage() {
           </div>
         </Section>
 
+        <Section id="edit" title="Edit and rename" note="Use the same 12px edit icon in buttons, menus and rows. Keep the full button tappable and give icon-only buttons a descriptive label.">
+          <div className="flex flex-wrap items-center gap-4">
+            <Button variant="outline" size="sm" onClick={say('Edit package')}><EditIcon /> Edit package</Button>
+            <div className="inline-flex items-center gap-1 text-body-strong">
+              Sonos Amp
+              <IconButton icon={EditIcon} aria-label="Rename Sonos Amp" onClick={say('Rename Sonos Amp')} />
+            </div>
+          </div>
+        </Section>
+
         <Section id="badges" title="Status badges" note="One to three words. Each colour has one meaning across the app; labels people make up are neutral.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(Object.keys(STATUS_TONE_MEANING) as StatusTone[]).map((tone) => (
@@ -179,7 +189,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="kit" title="Menus, fields and dialogs" note="The shared controls every app uses (components/ui), so a menu, a field or a confirm looks the same in Jobs, Inventory, Time Clock and Proposals. Menus, select lists and popovers share one floating surface; dialogs, alerts and sheets share one pane, one 17px title and one button row (stacked on phones, the confirming button last). Icons are 16px with a 1.75 stroke.">
+        <Section id="kit" title="Menus, fields and dialogs" note="Menus, select lists and popovers share one floating surface. Dialogs, alerts and sheets use one pane, a 17px title and a button row that stacks on phones. Standard icons are 16px with a 1.75 stroke. Edit and rename use the 12px filled pencil.">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Specimen label="Menu, select list and popover">
               <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +364,7 @@ export function DesignPage() {
                 <ListRow
                   icon={FileText}
                   title="5507 5123 4567"
-                  meta="Icon buttons: 18px icon, 32px target, always labelled"
+                  meta="Each icon button has a label and a 32px tap target"
                   chevron={false}
                   end={(
                     <span className="flex items-center">

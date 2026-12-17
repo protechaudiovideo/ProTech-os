@@ -17,6 +17,7 @@ import type { Markup, PhotoView } from '@shared/photos';
 import { useToast } from '@/hooks/use-toast';
 import { del, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { iosMotion } from '@/components/ds/motion';
 import { MarkupEditor } from './markup';
 import { errText, invalidatePhotos, useFacets, usePhotoAccess, when } from './data';
@@ -147,7 +148,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
               </button>
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
-                {current.canEdit && <button className={tool()} onClick={() => setMarking(true)} data-testid="button-markup"><PenLine /><span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
+                {current.canEdit && <button className={tool()} onClick={() => setMarking(true)} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
                 <button className={tool()} onClick={() => setSheet('tag')} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
                 <button className={tool(sheet === 'info')} onClick={() => setSheet((s) => (s === 'info' ? null : 'info'))} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
                 {current.urls.annotated && (
