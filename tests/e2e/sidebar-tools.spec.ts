@@ -59,11 +59,25 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   await expect(field).not.toBeFocused();
   await expect(settings).toHaveCount(1);
   await expect(settings).toBeInViewport();
-  const account = (await drawer.getByTestId('panel-account').boundingBox())!;
+  const profile = drawer.getByTestId('panel-account');
+  await expect(profile).toHaveText(user.name + user.role);
+  const account = (await profile.boundingBox())!;
+  const search = (await field.boundingBox())!;
+  expect(search.y).toBeGreaterThanOrEqual(account.y + account.height);
+  expect(search.y + search.height).toBeGreaterThan(660 - 24);
   const gear = (await settings.boundingBox())!;
   expect(Math.abs(account.y + account.height / 2 - gear.y - gear.height / 2)).toBeLessThan(2);
   await field.fill('Example');
+  // Simulate the visible area above a phone keyboard.
+  await page.evaluate(() => document.documentElement.style.setProperty('--vv-height', '320px'));
+  await expect(page.getByTestId('search-result-job-first')).toBeVisible();
+  const results = (await page.getByTestId('search-results').boundingBox())!;
+  const raised = (await field.boundingBox())!;
+  expect(raised.y + raised.height).toBeLessThanOrEqual(320);
+  expect(results.y).toBeGreaterThanOrEqual(0);
+  expect(results.y + results.height).toBeLessThanOrEqual(raised.y);
   await page.getByTestId('search-result-job-first').click();
+  await page.evaluate(() => document.documentElement.style.removeProperty('--vv-height'));
   await expect(drawer).toHaveCount(0);
   await page.keyboard.press('/');
   await expect(field).toBeFocused();

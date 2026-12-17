@@ -72,7 +72,7 @@ export function SidebarSearch() {
   );
 }
 
-/** The search pill samples its own sidebar header. */
+/** The search pill samples the surrounding search row. */
 const SEARCH_OPTICS: GlassOptics = { borderColor: '#000000', borderAlpha: 0.1, borderWidth: 0.5, dark: { tint: 0.6, borderColor: '#ffffff', borderAlpha: 0.18 } };
 
 interface SearchGroup { type: string; label: string; items: Array<{ id: string; title: string; subtitle: string | null; url: string }> }
@@ -102,23 +102,6 @@ function SearchField() {
     return () => document.removeEventListener('pointerdown', close);
   }, []);
   const showResults = open && q.trim().length >= 2;
-  const [availableHeight, setAvailableHeight] = useState<number>();
-  // On iOS the keyboard can cover part of the layout viewport.
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!isMobile || !viewport || !showResults) return;
-    const fit = () => {
-      const bottom = box.current?.getBoundingClientRect().bottom ?? 0;
-      setAvailableHeight(Math.max(0, viewport.offsetTop + viewport.height - bottom - 16));
-    };
-    fit();
-    viewport.addEventListener('resize', fit);
-    viewport.addEventListener('scroll', fit);
-    return () => {
-      viewport.removeEventListener('resize', fit);
-      viewport.removeEventListener('scroll', fit);
-    };
-  }, [isMobile, showResults]);
   const groups = showResults && debounced === q.trim() ? data?.groups ?? [] : [];
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, type: g.type })));
   // A new result list starts on its first result; a pointer resting where the list opens does not pick one.
@@ -187,9 +170,11 @@ function SearchField() {
           ref={results.ref}
           id="global-search-results"
           role="listbox"
-          className={cn('absolute left-0 right-0 top-[calc(100%+0.375rem)] z-30 max-h-[70dvh] overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md', results.on && 'flex flex-col overflow-visible')}
+          className={cn('absolute left-0 right-0 z-30 overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md',
+            isMobile ? 'bottom-[calc(100%+0.375rem)]' : 'top-[calc(100%+0.375rem)] max-h-[70dvh]',
+            results.on && 'flex flex-col overflow-visible')}
           data-testid="search-results"
-          {...surfaceHostProps(results.on, availableHeight === undefined ? undefined : { maxHeight: `min(70dvh, ${availableHeight}px)` })}
+          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'calc((var(--vv-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.7)' } : undefined)}
         >
           {results.on && <GlassSurfaceLayer />}
           <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>
