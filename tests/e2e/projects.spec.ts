@@ -24,8 +24,9 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   }, name);
   expect(created.status).toBe(201);
   await page.reload();
-  await expect(page.getByText(name).first()).toBeVisible();
-  await page.getByText(name).first().click();
+  const card = page.getByTestId(`card-project-${created.body.id}`);
+  await expect(card).toContainText('E2E Client');
+  await card.click();
   await expect(page).toHaveURL(/\/jobs\/projects\//);
   await expect(page.getByText(name).first()).toBeVisible();
 

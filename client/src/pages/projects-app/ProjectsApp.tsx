@@ -71,7 +71,9 @@ function Sections({ children }: { children: ReactNode }) {
           { href: "/admin/audit", label: "Audit log", icon: History, testId: "nav-audit-log", hidden: !isAdmin },
         ]}
       />
-      <div className="overflow-x-hidden">
+      {/* On phones, hidden makes the other axis scrollable. A switch's glass
+          canvas can then trap a vertical swipe in a few pixels of overflow. */}
+      <div className="overflow-x-clip md:overflow-x-hidden">
         <Suspense fallback={<PageLoader />}>{children}</Suspense>
       </div>
     </div>
