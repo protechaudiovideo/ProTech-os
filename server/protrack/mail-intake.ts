@@ -8,6 +8,8 @@ export interface MailResult {
   id: string;
   receivedAt: Date;
   source: string;
+  title?: string;
+  isReturn?: boolean;
   order?: string;
   shipment?: string;
   state: Reason|'done';
@@ -39,9 +41,10 @@ export async function saveIntake(user:User, results:MailResult[]) {
   if (!results.length) return;
   await db.execute(sql`
     update protrack.mail_intake m set state=r.state,received_at=r."receivedAt",source=r.source,
+      item_title=left(r.title,250), is_return=coalesce(r."isReturn",false),
       order_ref=r."order", shipment_hash=r.shipment, attempts=m.attempts+1
     from jsonb_to_recordset(${JSON.stringify(results)}::jsonb)
-      as r(id text,state text,"receivedAt" timestamptz,source text,"order" text,shipment text)
+      as r(id text,state text,"receivedAt" timestamptz,source text,title text,"isReturn" boolean,"order" text,shipment text)
     where m.user_id=${user.id} and m.mailbox=${mailbox(user)} and m.message_id=r.id
       and m.state in ('queued','error')`);
 }
@@ -51,23 +54,26 @@ export async function reviewMail(user:User) {
   // Group repeated notices from the same store order. A new shipment notice
   // after a manual resolution can still create a fresh review.
   const result=await db.execute(sql`
-    select id,source,order_ref as "order",state as reason,received_at as "receivedAt",message_id as "messageId"
+    select id,source,item_title as title,is_return as "isReturn",order_ref as "order",state as reason,received_at as "receivedAt",message_id as "messageId"
     from (
-      select distinct on (source,coalesce(order_ref,message_id),shipment_hash) *
+      select distinct on (source,is_return,coalesce(order_ref,message_id),shipment_hash) *
       from protrack.mail_intake m where ${scope(user)} and ${open}
         and not (state='portal' and order_ref is not null and exists (
           select 1 from protrack.mail_intake x where x.user_id=m.user_id and x.mailbox=m.mailbox
-          and x.source=m.source and x.order_ref=m.order_ref and x.state='done' and x.received_at>=m.received_at))
-      order by source,coalesce(order_ref,message_id),shipment_hash,received_at desc,id
+          and x.is_return=m.is_return and x.source=m.source and x.order_ref=m.order_ref and x.state='done' and x.received_at>=m.received_at))
+      order by source,is_return,coalesce(order_ref,message_id),shipment_hash,received_at desc,id
     ) a order by received_at desc`);
   return result.rows;
 }
 
 export async function resolveMail(user:User,id:string,packageId:string|null) {
   const result=await db.execute(sql`
-    with target as (select * from protrack.mail_intake where ${scope(user)} and ${open} and id=${id}::uuid)
+    with target as (select * from protrack.mail_intake where ${scope(user)} and ${open} and id=${id}::uuid
+      and (${packageId}::text is null or exists (
+        select 1 from protrack.packages p where p.id=${packageId} and p.is_return=mail_intake.is_return
+        and p.status <> 'canceled')))
     update protrack.mail_intake m set state=${packageId?'linked':'dismissed'}, package_id=${packageId}
-    from target t where m.mailbox=t.mailbox and m.user_id=t.user_id
+    from target t where m.mailbox=t.mailbox and m.user_id=t.user_id and m.is_return=t.is_return
       and m.state in ('portal','missing','validation','split','error')
       and (m.id=t.id or (m.source=t.source and m.order_ref=t.order_ref
         and m.shipment_hash is not distinct from t.shipment_hash and m.received_at<=t.received_at)) returning m.id`);

@@ -31,7 +31,7 @@ import { EmptyState } from "@/pages/protrack-app/components/empty-state";
 import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form";
 import { TrackingReview, REVIEW_URL } from "@/pages/protrack-app/components/tracking-review";
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
-import { PackageFilters } from "@/pages/protrack-app/components/package-filters";
+import { DESTINATIONS, destination } from "../components/delivery-location";
 import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
@@ -104,6 +104,7 @@ export default function Home() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState<PackageStatus | "all">("all");
   const [carrierFilter, setCarrierFilter] = useState<Carrier | "all">("all");
+  const [locationFilter, setLocationFilter] = useState("");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const [selectedPackages, setSelectedPackages] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
@@ -164,10 +165,11 @@ export default function Home() {
     setProcessedPage(1);
     setSelectedPackages(new Set());
     setSelectionMode(false);
-  }, [search, statusFilter, carrierFilter, labelFilter]);
+  }, [search, statusFilter, carrierFilter, labelFilter, locationFilter]);
 
   const { data: packages = [], isLoading: isActiveLoading, error: activeError, refetch: retryActive } = useQuery<PackageWithLabels[]>({
     queryKey: ["/api/packages", "active"],
+    select: rows => rows.filter(pkg => !pkg.isReturn),
     refetchInterval: 30000, // Refresh every 30 seconds
     refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
@@ -250,7 +252,7 @@ export default function Home() {
   const isLoading = statusFilter === "processed" ? isProcessedLoading : isActiveLoading;
   const listError = statusFilter === "processed" ? processedError : activeError;
   const retryList = statusFilter === "processed" ? retryProcessed : retryActive;
-  const processedPackages = processedData?.packages ?? [];
+  const processedPackages = processedData?.packages?.filter(pkg => !pkg.isReturn) ?? [];
 
   // Derive selectedPackage from the currently loaded active and processed packages
   const selectedPackage = useMemo(() => {
@@ -418,15 +420,33 @@ export default function Home() {
     queryKey: ["/api/labels"],
   });
 
-  const packageLabelsMap = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    for (const pkg of packages) {
-      if (pkg.labels && pkg.labels.length > 0) {
-        map[pkg.id] = pkg.labels.map(l => l.id);
-      }
-    }
-    return map;
-  }, [packages]);
+  // The processed list is paginated and filtered on the server.
+  const activeDestination = statusFilter === "processed" ? "" : locationFilter;
+  const destinationFilter = statusFilter !== "processed" && (
+    <>
+      <DropdownMenuSeparator />
+      {["", ...DESTINATIONS].map(location => (
+        <DropdownMenuItem key={location} className="flex items-center justify-between gap-2"
+          onSelect={() => setLocationFilter(location)}>
+          {location || "All destinations"}
+          {activeDestination === location && <Check className="size-4" />}
+        </DropdownMenuItem>
+      ))}
+    </>
+  );
+
+  // The status chips and the results use the same search, carrier, label and destination.
+  const matchingPackages = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return packages.filter(pkg => {
+      if (carrierFilter !== "all" && pkg.carrier !== carrierFilter) return false;
+      if (labelFilter && !pkg.labels?.some(label => label.id === labelFilter)) return false;
+      const location = destination(pkg.deliveryLocation);
+      if (activeDestination && location !== activeDestination) return false;
+      return !query || [pkg.trackingNumber, pkg.name, pkg.carrier, pkg.poNumber, pkg.amazonOrderRef, location]
+        .some(value => value?.toLowerCase().includes(query));
+    });
+  }, [packages, search, carrierFilter, labelFilter, activeDestination]);
 
   const filteredPackages = useMemo(() => {
     if (statusFilter === "processed") {
@@ -441,41 +461,15 @@ export default function Home() {
       pending: 1,
     };
     
-    return packages
-      .filter((pkg) => {
-        // Canceled tab: only show canceled packages
-        if (statusFilter === "canceled") {
-          if (pkg.status !== "canceled") return false;
-        } else {
-          // Deployed tab: hide processed and canceled packages
-          if (pkg.status === "processed" || pkg.status === "canceled") return false;
-        }
-        
-        if (search) {
-          const searchLower = search.toLowerCase();
-          const matchesSearch =
-            pkg.trackingNumber.toLowerCase().includes(searchLower) ||
-            pkg.name?.toLowerCase().includes(searchLower) ||
-            pkg.carrier.toLowerCase().includes(searchLower) ||
-            pkg.poNumber?.toLowerCase().includes(searchLower);
-          if (!matchesSearch) return false;
-        }
-        
-        if (statusFilter !== "all" && statusFilter !== "canceled" && pkg.status !== statusFilter) return false;
-        if (carrierFilter !== "all" && pkg.carrier !== carrierFilter) return false;
-        
-        if (labelFilter) {
-          const pkgLabels = packageLabelsMap[pkg.id] || [];
-          if (!pkgLabels.includes(labelFilter)) return false;
-        }
-        
-        return true;
-      })
+    return matchingPackages
+      .filter(pkg => statusFilter === "all"
+        ? pkg.status !== "processed" && pkg.status !== "canceled"
+        : pkg.status === statusFilter)
       .sort((a, b) => {
         // Deployed packages: sort by status priority
         return (statusOrder[b.status] || 0) - (statusOrder[a.status] || 0);
       });
-  }, [packages, processedPackages, search, statusFilter, carrierFilter, labelFilter, packageLabelsMap]);
+  }, [matchingPackages, processedPackages, statusFilter]);
 
   // Use the same active snapshot as the cards. Counts can refresh independently.
   const deployedCount = packages.filter(pkg => pkg.status !== "processed" && pkg.status !== "canceled").length;
@@ -621,7 +615,7 @@ export default function Home() {
 
   const stats = useMemo(() => {
     // Dashboard stats only represent packages currently in the deployed workflow.
-    const activePackages = packages.filter(
+    const activePackages = matchingPackages.filter(
       (p) => p.status !== "processed" && p.status !== "canceled",
     );
     return {
@@ -633,7 +627,7 @@ export default function Home() {
         (p) => p.status === "delivered"
       ).length,
     };
-  }, [packages]);
+  }, [matchingPackages]);
 
   const allDelivered = useMemo(() => {
     const activePackages = packages.filter((p) => !p.isArchived);
@@ -756,7 +750,7 @@ export default function Home() {
                 <h2 className="flex items-baseline gap-1.5 text-[17px] font-semibold tracking-[-0.01em]">
                   {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : statusFilter === "exception" ? "Exception" : "Active"}
                   <span className="text-[15px] font-normal tabular-nums text-muted-foreground" data-testid="badge-section-count">
-                    {isLoading || listError ? "—" : statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : statusFilter === "exception" ? filteredPackages.length : deployedCount}
+                    {isLoading || listError ? "—" : statusFilter === "processed" ? processedData?.total ?? 0 : filteredPackages.length}
                   </span>
                 </h2>
                 <div className="flex items-center gap-1 sm:hidden [&_button]:h-10 [&_button]:w-10 [&_svg]:size-4">
@@ -776,15 +770,15 @@ export default function Home() {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button 
-                        variant={carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled" ? "default" : "outline"}
+                        variant={activeDestination || carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled" ? "default" : "outline"}
                         size="icon"
-                        aria-label="Filter packages by status, carrier or label"
+                        aria-label="Filter packages by status, carrier, destination or label"
                         data-testid="button-carrier-filter"
                       >
                         <Filter className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-h-[60dvh] overflow-y-auto overscroll-contain [&_[role=menuitem]]:min-h-11">
+                  <DropdownMenuContent align="end" className="overscroll-contain [&_[role=menuitem]]:min-h-11">
                     {/* Phones don't have the desktop status tabs. Keep the two missing states reachable. */}
                     {(["exception", "canceled"] as const).map(status => (
                       <DropdownMenuItem key={status} className="flex min-h-10 justify-between gap-2"
@@ -812,6 +806,7 @@ export default function Home() {
                         {carrierFilter === option.value && <Check className="h-4 w-4" />}
                       </DropdownMenuItem>
                     ))}
+                    {destinationFilter}
                     {labels.length > 0 && <>
                       <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -849,13 +844,13 @@ export default function Home() {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button 
-                        variant={carrierFilter !== "all" ? "default" : "outline"} 
+                        variant={activeDestination || carrierFilter !== "all" ? "default" : "outline"}
                         size="sm"
                         data-testid="button-carrier-filter-desktop"
                         className="hidden sm:inline-flex"
                       >
                         <Filter className="h-4 w-4 mr-1" />
-                        {carrierFilter !== "all" ? carrierFilter.toUpperCase() : "Filter"}
+                        {[carrierFilter !== "all" && carrierFilter.toUpperCase(), activeDestination].filter(Boolean).join(" · ") || "Filter"}
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -876,6 +871,7 @@ export default function Home() {
                           {carrierFilter === option.value && <Check className="h-4 w-4" />}
                         </DropdownMenuItem>
                       ))}
+                      {destinationFilter}
                     </DropdownMenuContent>
                   </DropdownMenu>
                   {labels.length > 0 && (
@@ -1056,7 +1052,7 @@ export default function Home() {
                 {filteredPackages.length === 0 ? (
                   totalPackageCount === 0 ? (
                     <EmptyState type="no-packages" onAddPackage={() => setShowAddPackage(true)} />
-                  ) : allDelivered && statusFilter !== "processed" ? (
+                  ) : allDelivered && !search && !activeDestination && !labelFilter && carrierFilter === "all" && statusFilter !== "processed" ? (
                     <EmptyState type="all-delivered" onAddPackage={() => setShowAddPackage(true)} />
                   ) : (
                     <EmptyState type="no-results" />

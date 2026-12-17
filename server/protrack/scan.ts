@@ -21,6 +21,8 @@ import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { scanState, type Carrier, type PackageStatus, type User } from "@shared/schema/protrack";
 import { db } from "./db";
 import { BUSINESS_MAILBOX, ledgerFeedStatus, mailEvidence, recordMailEvidence } from "../purchasing/ledger-mail";
+import { loadDeliveryLocator } from './delivery-location';
+import { cleanItemTitle } from '@shared/protrack-titles';
 import { saveIntake } from './mail-intake';
 import { storage } from "./storage";
 import { scanEmailsForPackages, amazonNameRank, isDirtyPoNumber, SCAN_DEADLINE_MS, type ExtractedPackage } from "./gmail";
@@ -275,6 +277,8 @@ export async function reconcileScanResults(
     if (match === 'skip') continue;
     const existing = match ? match.existing : await storage.getPackageByTrackingNumber(extracted.trackingNumber);
     
+    const fillLocation = extracted.deliveryLocation && !existing?.deliveryLocation && !existing?.isReturn
+      ? { deliveryLocation: extracted.deliveryLocation } : {};
     if (!existing) {
       // For UPS packages - trust 1Z format, create package even if API has no data yet
       // Pre-shipment packages won't be in UPS system yet but we still want to track them
@@ -287,6 +291,7 @@ export async function reconcileScanResults(
         const isAlreadyDelivered = initialStatus === 'delivered';
         
         const pkg = await storage.createPackage({
+          ...fillLocation,
           userId,
           trackingNumber: extracted.trackingNumber,
           carrier: 'ups',
@@ -349,7 +354,7 @@ export async function reconcileScanResults(
         
         console.log(`[email] Created UPS package ${pkg.trackingNumber} with status: ${trackingData?.status || 'pending (pre-shipment)'}${isAlreadyDelivered ? ' (archived)' : ''}`);
         if (fresh) await sendPackageStatusNotification(userId, pkg);
-        if (fresh) await sendNewPackageNotification({
+        if (fresh && !pkg.isReturn) await sendNewPackageNotification({
           packageName: pkg.name || 'Unnamed Package',
           trackingNumber: pkg.trackingNumber,
           carrier: pkg.carrier,
@@ -377,6 +382,7 @@ export async function reconcileScanResults(
           // Valid FedEx tracking - create package with real data
           // Include name and PO number from retailer emails (e.g., Home Depot)
           const pkg = await storage.createPackage({
+            ...fillLocation,
             userId,
             trackingNumber: extracted.trackingNumber,
             carrier: 'fedex',
@@ -437,7 +443,7 @@ export async function reconcileScanResults(
           
           console.log(`[email] Created valid FedEx package ${pkg.trackingNumber} with status: ${trackingData.status}${isFedExDelivered ? ' (archived)' : ''}`);
           if (fresh) await sendPackageStatusNotification(userId, pkg);
-          if (fresh) await sendNewPackageNotification({
+          if (fresh && !pkg.isReturn) await sendNewPackageNotification({
             packageName: pkg.name || 'Unnamed Package',
             trackingNumber: pkg.trackingNumber,
             carrier: pkg.carrier,
@@ -464,6 +470,7 @@ export async function reconcileScanResults(
       }
       
       const pkg = await storage.createPackage({
+        ...fillLocation,
         userId,
         trackingNumber: extracted.trackingNumber,
         carrier: extracted.carrier as Carrier,
@@ -532,7 +539,7 @@ export async function reconcileScanResults(
       }
       
       if (fresh) await sendPackageStatusNotification(userId, pkg);
-      if (fresh) await sendNewPackageNotification({
+      if (fresh && !pkg.isReturn) await sendNewPackageNotification({
         packageName: pkg.name || 'Unnamed Package',
         trackingNumber: pkg.trackingNumber,
         carrier: pkg.carrier,
@@ -565,6 +572,7 @@ export async function reconcileScanResults(
       // Check if this email carries a better-quality name than what we have
       const hasNewItemName = extracted.itemName && !existing.nameManuallyEdited && (
         amazonNameRank(extracted.itemName) > amazonNameRank(existing.name) ||
+        (!cleanItemTitle(existing.name, existing) && !!cleanItemTitle(extracted.itemName, extracted)) ||
         (extracted.isHomeDepot && shouldUpgradeHomeDepotName(existing.name, extracted.itemName))
       );
       
@@ -574,7 +582,7 @@ export async function reconcileScanResults(
         (extracted.isHomeDepot && isDirtyHomeDepotPO(existing.poNumber)));
       
       // Update if new status is "later" in the lifecycle OR if we have a better item name OR if we have a PO number
-      if (statusPriority[newStatus] > statusPriority[existing.status] || hasNewItemName || hasNewPoNumber) {
+      if (statusPriority[newStatus] > statusPriority[existing.status] || hasNewItemName || hasNewPoNumber || fillLocation.deliveryLocation) {
         // Update name if shipping email has a real item name and current name is generic
         const newName = (hasNewItemName && extracted.itemName)
           ? extracted.itemName 
@@ -584,6 +592,7 @@ export async function reconcileScanResults(
         const shouldUpdateStatus = statusPriority[newStatus] > statusPriority[existing.status];
         
         const changed = await storage.updatePackage(existing.id, {
+          ...fillLocation,
           status: shouldUpdateStatus ? newStatus : existing.status,
           name: newName,
           estimatedDelivery: extracted.estimatedDelivery || existing.estimatedDelivery,
@@ -632,8 +641,8 @@ export async function reconcileScanResults(
         continue;
       }
       
-      const updates: Record<string, any> = {};
-      let hasUpdates = false;
+      const updates: Record<string, any> = { ...fillLocation };
+      let hasUpdates = !!fillLocation.deliveryLocation;
 
       // From the background scan (TRK-087/088, A-TRK-06): an email status moves the package forward only.
       const mappedStatus = mapExtractedStatus(extracted.status);
@@ -656,6 +665,7 @@ export async function reconcileScanResults(
       // Update name if the email carries a better-quality name
       if (extracted.itemName && !existing.nameManuallyEdited && (
         amazonNameRank(extracted.itemName) > amazonNameRank(existing.name) ||
+        (!cleanItemTitle(existing.name, existing) && !!cleanItemTitle(extracted.itemName, extracted)) ||
         (extracted.isHomeDepot && shouldUpgradeHomeDepotName(existing.name, extracted.itemName))
       )) {
         updates.name = extracted.itemName;
@@ -703,7 +713,7 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
       opts.deadlineMs ?? SCAN_DEADLINE_MS, collect ? message => {
         try { observations.push(...mailEvidence(message)); }
         catch { console.warn('[ledger] Could not parse vendor message.'); }
-      } : undefined);
+      } : undefined, await loadDeliveryLocator(db));
     if (result.newTokens) {
       const { sealToken } = await import("./gmail");
       await storage.updateUserGmailTokens(user.id, {

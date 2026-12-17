@@ -76,6 +76,7 @@ const sensitive = /(?:https?:|www\.|@|\$|\bUSD\b|\b(?:ship(?:ped)? to|deliver(?:
 
 export function itemLabel(raw: string, sku: string | null) {
   const label = raw.split(/[;|\r\n]|\s+[—–]\s+/)[0].trim();
+  if (/^Constant Contact subscription$/i.test(label)) return label;
   return !label || sensitive.test(label) || label.length > 180 ? sku ?? 'Order item' : label;
 }
 

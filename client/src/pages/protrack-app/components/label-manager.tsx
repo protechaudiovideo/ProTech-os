@@ -267,7 +267,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
   // Only rename if the name has NOT been manually edited by the user
   const canAutoRenameName = () => {
     // If user has manually edited the name, never auto-rename
-    if (nameManuallyEdited) return false;
+    if (nameManuallyEdited || packageName?.trim()) return false;
     // For Amazon packages, never auto-rename (they have item names from emails)
     if (packageCarrier === 'amazon') return false;
     return true;

@@ -14,7 +14,7 @@ import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useQuery } from "@tanstack/react-query";
-import { photoSrc } from "@/pages/protrack-app/lib/utils";
+import { PackagePhoto } from "@/pages/protrack-app/components/package-photo";
 
 interface CameraCaptureProps {
   packageId: string;
@@ -329,8 +329,8 @@ export function CameraCapture({ packageId, onPhotoAdded, variant = "default", ph
                     className="relative aspect-square h-auto p-0 rounded-md overflow-hidden"
                     data-testid={`button-assign-photo-${photo.id}`}
                   >
-                    <img
-                      src={photoSrc(photo.photoUrl)}
+                    <PackagePhoto
+                      path={photo.photoUrl}
                       alt={photo.notes || "Received package photo"}
                       className="w-full h-full object-cover"
                     />
@@ -407,8 +407,8 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
             onClick={() => setSelectedPhoto(photoUrl)}
             data-testid={`photo-thumbnail-${index}`}
           >
-            <img
-              src={photoSrc(photoUrl)}
+            <PackagePhoto
+              path={photoUrl}
               alt={`Package photo ${index + 1}`}
               className="w-full h-full object-cover"
             />
@@ -431,8 +431,9 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
       <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
         <DialogContent className="sm:max-w-2xl p-0 overflow-hidden z-[200] [&~*]:z-[200]" overlayClassName="z-[200]">
           {selectedPhoto && (
-            <img
-              src={photoSrc(selectedPhoto)}
+            <PackagePhoto
+              enlarged
+              path={selectedPhoto}
               alt="Package photo"
               className="w-full h-auto max-h-[80dvh] object-contain"
             />

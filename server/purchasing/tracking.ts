@@ -8,7 +8,8 @@
 //    ProTrack package (forward only) and the order; "order shipped" and "package problem" go to Slack through
 //    notifySlack (which is off unless switched on).
 import { createHmac } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { cleanItemTitle } from '@shared/protrack-titles';
 import { packages, type Carrier, type PackageStatus } from '@shared/schema/protrack';
 import { packageItemLinks } from '@shared/schema/projects';
 import { purchaseOrders, purchaseShipments, users, type PurchaseOrder, type PurchaseShipment } from '@shared/schema';
@@ -20,6 +21,7 @@ import { loadPrincipal } from '../access/permissions';
 import { notify } from '../platform/notifications';
 import { notifySlack } from '../integrations/slack';
 import { protrackUserFor } from '../protrack/protech-auth';
+import { purchaseDeliveryLocation } from '../protrack/delivery-location';
 import { addEvent, applyToProjectLines, orderLines, orderTitle, purchasingRecipients, type Actor } from './orders';
 
 export type ShipmentStatus = 'pre_transit' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception' | 'unknown';
@@ -137,18 +139,39 @@ export async function protrackOwnerFor(db: Db, userId: string | null | undefined
 /** Links (or adds) the ProTrack package for a shipment. Searches by tracking number first; never processes it. */
 export async function ensurePackage(db: Db, order: PurchaseOrder, shipment: PurchaseShipment): Promise<string | null> {
   const lines = await orderLines(db, order.id);
+  const deliveryLocation = purchaseDeliveryLocation(order);
+  const name = packageName(lines);
   let [pkg] = await db.select().from(packages).where(eq(packages.trackingNumber, shipment.trackingNumber)).limit(1);
   if (!pkg) {
     const owner = await protrackOwner(db, order);
     if (!owner) return null;
     [pkg] = await db.insert(packages).values({
       userId: owner, trackingNumber: shipment.trackingNumber, carrier: (['ups', 'fedex', 'usps', 'amazon'].includes(shipment.carrier) ? shipment.carrier : 'other') as Carrier,
-      name: packageName(lines), description: `${order.vendor} order${order.vendorOrderNumber ? ` ${order.vendorOrderNumber}` : ''}`,
-      status: PACKAGE_STATUS[(shipment.status as ShipmentStatus) ?? 'pre_transit'] ?? 'pending', poNumber: order.poName, deliveryLocation: order.shipToLabel, fromEmail: false,
+      name, description: `${order.vendor} order${order.vendorOrderNumber ? ` ${order.vendorOrderNumber}` : ''}`,
+      status: PACKAGE_STATUS[(shipment.status as ShipmentStatus) ?? 'pre_transit'] ?? 'pending', poNumber: order.poName, deliveryLocation, fromEmail: false,
     }).onConflictDoNothing().returning();
     if (!pkg) [pkg] = await db.select().from(packages).where(eq(packages.trackingNumber, shipment.trackingNumber)).limit(1);
   }
-  if (!pkg) return null;
+  if (!pkg || pkg.isReturn) return null;
+  // A carrier email may have created the package before Purchasing got the same tracking
+  // number. Fill only missing details, leaving manual and bot corrections in place.
+  if (!pkg.isArchived && !PACKAGE_DONE.has(pkg.status)) {
+    const changes = {
+      ...(!pkg.deliveryLocation?.trim() && { deliveryLocation }),
+      ...(!pkg.poNumber?.trim() && { poNumber: order.poName }),
+      ...(!!name && !pkg.nameManuallyEdited && !cleanItemTitle(pkg.name, pkg) && { name }),
+    };
+    if (Object.keys(changes).length) {
+      await db.update(packages).set({ ...changes, lastUpdated: new Date() }).where(and(
+        eq(packages.id, pkg.id), eq(packages.isReturn, false), eq(packages.status, pkg.status),
+        sql`${packages.isArchived} is not true`,
+        sql`${packages.deliveryLocation} is not distinct from ${pkg.deliveryLocation}`,
+        sql`${packages.poNumber} is not distinct from ${pkg.poNumber}`,
+        sql`${packages.name} is not distinct from ${pkg.name}`,
+        changes.name ? sql`${packages.nameManuallyEdited} is not true` : undefined,
+      ));
+    }
+  }
   const itemIds = lines.map((l) => l.projectItemId).filter((x): x is string => !!x);
   if (itemIds.length) await db.insert(packageItemLinks).values(itemIds.map((projectItemId) => ({ packageId: pkg!.id, projectItemId, setBy: 'purchasing' }))).onConflictDoNothing();
   await db.update(purchaseShipments).set({ packageId: pkg.id, updatedAt: new Date() }).where(eq(purchaseShipments.id, shipment.id));

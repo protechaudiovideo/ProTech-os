@@ -335,7 +335,7 @@ export function OrderDetailPage({ id }: { id: string }) {
               {o.returns.length === 0 ? <p className="text-muted-foreground">None.</p> : (
                 <ul className="space-y-1">{o.returns.map((r) => (
                   <li key={r.id} data-testid={`order-return-${r.id}`}>
-                    <Link href={`/purchasing/returns/${r.id}`} className="text-primary hover:underline">{r.quantity} × {r.itemName}</Link>
+                    <Link href={`/protrack/returns/${r.id}`} className="text-primary hover:underline">{r.quantity} × {r.itemName}</Link>
                     {' · '}{r.statusLabel ?? r.status.replace(/_/g, ' ')}{r.rmaNumber ? ` · RMA ${r.rmaNumber}` : ''}{r.windowEndsOn ? ` · window ends ${day(r.windowEndsOn)}` : ''}
                     {r.labelFileId && <> · <a href={`/api/files/${r.labelFileId}`} target="_blank" rel="noreferrer" className="text-primary hover:underline" data-testid={`link-order-return-label-${r.id}`}>Open the label</a></>}
                   </li>

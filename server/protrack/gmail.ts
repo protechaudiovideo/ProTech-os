@@ -9,6 +9,9 @@
 //  - Tests never reach Google: `setGoogleFetch` swaps the transport for a fake.
 //  - Logs carry no senders, subjects or body text (audit A-TRK-13); the Best Buy / Autonomic / Origin debug
 //    blocks are gone.
+import { cleanItemTitle } from '@shared/protrack-titles';
+import { isReturnMail, isFreightQuote, uniFiItems } from './review-evidence';
+import type { DeliveryLocation } from './delivery-location';
 import type { User } from '@shared/schema/protrack';
 import { env, outboundEnabled } from '../env';
 import { seal, unseal } from '../lib/seal';
@@ -224,6 +227,7 @@ export const SCAN_DEADLINE_MS = 270_000;
 
 // Carrier tracking number patterns
 interface ExtractedPackage {
+  deliveryLocation?: DeliveryLocation;
   amazonOrderRef?: string;
   amazonShipmentHash?: string;
   amazonPackageRef?: string;
@@ -988,7 +992,7 @@ function extractAmazonItemNameFromBody(rawHtml: string): string | null {
 // Get the best available item name: subject first (short, as Amazon formats it),
 // body extraction only as a fallback when the subject has no item name at all
 function bestAmazonItemName(subject: string, rawHtml: string): string | null {
-  return extractAmazonItemName(subject) || extractAmazonItemNameFromBody(rawHtml);
+  return cleanItemTitle(extractAmazonItemName(subject)) ?? cleanItemTitle(extractAmazonItemNameFromBody(rawHtml)) ?? null;
 }
 
 // Rank a package name by quality so a better name always replaces a worse one:
@@ -1936,7 +1940,7 @@ async function mergeBhPhotoCandidateMessages(
   console.log(`[email] Found ${foundCount} B&H Photo emails`);
 }
 
-export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS, onOrder?: (mail: OrderMessage) => void): Promise<{ packages: ExtractedPackage[], receipts: MailResult[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
+export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS, onOrder?: (mail: OrderMessage) => void, locate?: (text: string) => DeliveryLocation | undefined): Promise<{ packages: ExtractedPackage[], receipts: MailResult[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
   const stopFetchingAt = Date.now() + Math.max(0, deadlineMs - 60_000);
   const receipts: MailResult[] = [];
   const scanSignal = AbortSignal.timeout(deadlineMs);
@@ -1956,6 +1960,9 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
     from:auto-confirm@amazon.com OR 
     from:shipment-tracking@amazon.com OR 
     from:order-update@amazon.com OR
+    subject:"return label" OR
+    subject:"your return" OR
+    subject:RMA OR
     subject:shipped OR 
     subject:delivered OR
     subject:"your package" OR
@@ -2062,6 +2069,11 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         const bodyText = extractTextFromPart(message.data.payload);
         const fullText = `${subject}\n${bodyText}`;
 
+        if (isFreightQuote(subject)) continue;
+        const amazonMail = isAmazonOrderEmail(fromHeader);
+        const returning = isReturnMail(subject);
+        receipt.isReturn = returning;
+        if (amazonMail) receipt.title = bestAmazonItemName(subject, bodyText) ?? undefined;
         const auth = headers.find((h:any)=>h.name?.toLowerCase()==='authentication-results')?.value || '';
         if (isAmazonOrderEmail(fromHeader) && (!authenticated(auth, 'amazon.com') ||
             headers.filter((h:any) => h.name?.toLowerCase() === 'from').length !== 1)) {
@@ -2079,7 +2091,20 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         const domain = /@([a-z0-9.-]+\.[a-z]{2,})>?$/i.exec(fromHeader.trim())?.[1];
         receipt.source = evidence.unifi ? 'UniFi' : domain?.toLowerCase().slice(0,90) || 'Shipping email';
         receipt.order = evidence.order;
+        // Never run the broad inbound number parser on a return. A return label
+        // can contain the original order's tracking number and a different RMA.
+        if (returning) {
+          if (/\b(?:label|tracking|shipped|shipment|on its way|drop[- ]?off|rma|return (?:for|of))\b/i.test(subject)) {
+            receipt.source = amazonMail ? 'Amazon' : receipt.source;
+            const product = subject.match(/\breturn (?:label )?(?:for|of)\s+(.+)$/i)?.[1];
+            receipt.title = cleanItemTitle(product) ?? receipt.title ?? cleanItemTitle(extractGenericShipmentItemNames(bodyText));
+            receipt.state = 'missing';
+          }
+          continue;
+        }
         if (evidence.unifi && !evidence.actionable) continue;
+        const deliveryLocation = locate?.(bodyText);
+        if (evidence.unifi) receipt.title = uniFiItems(bodyText);
         if (evidence.actionable) receipt.state = evidence.unifi ? 'portal' : 'missing';
 
         // ===== Origin Acoustics Fulfillment and Invoice Processing =====
@@ -2097,6 +2122,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
                 carrier: 'fedex',
                 emailSubject: subject,
                 emailDate,
+                deliveryLocation,
                 itemName: 'Origin Acoustics Package',
                 poNumber,
                 isOriginAcoustics: true,
@@ -2169,6 +2195,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
                     carrier: 'fedex',
                     emailSubject: subject,
                     emailDate: emailDate,
+                    deliveryLocation,
                     itemName: 'Origin Acoustics Package',
                     poNumber: parseResult.poNumber,
                     isOriginAcoustics: true,
@@ -2193,9 +2220,11 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         
         if (isAmazonOrderEmail(fromHeader)) {
           const amazon = extracted[0];
+          if (amazon) amazon.deliveryLocation = deliveryLocation;
           receipt.source = 'Amazon';
           receipt.order = amazon?.amazonOrderRef ?? fullText.match(/\b\d{3}-\d{7}-\d{7}\b/)?.[0];
           receipt.shipment = amazon?.amazonShipmentHash;
+          receipt.title = cleanItemTitle(amazon?.itemName, receipt) ?? receipt.title;
           if (!amazon || (amazon.status !== 'ordered' && !amazon.amazonShipmentHash &&
               amazon.trackingNumber === amazon.amazonOrderRef)) {
             receipt.state = receipt.order ? 'split' : 'missing';
@@ -2219,11 +2248,15 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             if (evidence.status) pkg.status=evidence.status;
             if (evidence.unifi) {
               pkg.isUniFi=true;
-              pkg.itemName='UniFi Store' + (evidence.order ? ' ' + evidence.order : '');
+              pkg.itemName = receipt.title;
             }
           }
         }
 
+        if (receipt.state !== 'done' && !receipt.title) {
+          receipt.title = cleanItemTitle(extracted[0]?.itemName, receipt) ??
+            cleanItemTitle(extractGenericShipmentItemNames(bodyText), receipt);
+        }
         // Status priority for Amazon orders - higher number = more progressed
         const statusPriority: Record<string, number> = {
           'ordered': 0,
@@ -2233,6 +2266,8 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         };
         
         for (const pkg of extracted) {
+          pkg.deliveryLocation = deliveryLocation;
+          pkg.itemName ??= receipt.title;
           // Check if this candidate needs API validation
           const pkgWithFlag = pkg as ExtractedPackage & { needsValidation?: boolean };
           
@@ -2265,6 +2300,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             // For Amazon orders, we may get multiple emails - keep the most progressed status
             const existing = packages.find(p => p.trackingNumber === pkg.trackingNumber);
             if (existing) {
+              existing.deliveryLocation ??= deliveryLocation;
               if (pkg.isHomeDepot) existing.isHomeDepot = true;
               if (pkg.isUniFi) existing.isUniFi = true;
               // Merge item name whenever the new email has a better-quality name

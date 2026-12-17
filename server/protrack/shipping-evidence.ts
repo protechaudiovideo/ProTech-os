@@ -1,3 +1,4 @@
+import { isFreightQuote } from './review-evidence';
 // Pure extraction only. Mail is never a request to open a link or log into a store.
 type Carrier = 'ups' | 'fedex' | 'usps';
 type Candidate = { trackingNumber: string; carrier: Carrier };
@@ -77,6 +78,7 @@ export function shippingEvidence(input: { from: string; subject: string; body: s
   const result: Evidence = { unifi, actionable: false, candidates: [] };
   if (/\b(?:returns?|returning|returned|refund\w*|rma|prepaid label|free shipping|free delivery|shipping sale|save now|promo\w*|coupon|deal[s]?|special offer|newsletter|sale ends|unsubscribe)\b|\d+\s*%\s*off/i.test(subject)) return result;
 
+  if (isFreightQuote(subject)) return result;
   const ids = new Map<string, Candidate>();
   const add = (carrier: Carrier, raw: string) => {
     const trackingNumber = raw.toUpperCase();
@@ -99,7 +101,7 @@ export function shippingEvidence(input: { from: string; subject: string; body: s
   }
   result.candidates = [...ids.values()];
   result.actionable = ids.size > 0 ||
-    /\b(?:shipped|shipping|shipment|tracking|delivered|delivery|in transit|on (?:its|the) way|track (?:your|my|this) (?:order|package|shipment))\b/i.test(subject) ||
+    /\b(?:shipped|shipping confirmation|shipment (?:confirmation|notice|update)|tracking (?:details|update|information|number)|delivered|out for delivery|delivery (?:confirmation|update)|in transit|on (?:its|the) way|track (?:your|my|this) (?:order|package|shipment))\b/i.test(subject) ||
     /\b(?:has shipped|out for delivery|track (?:your|this) (?:order|package|shipment)|tracking (?:number|information|id)|your (?:package|shipment) (?:is|was|has))\b/i.test(text.slice(0, 6000)) ||
     !!(result.order && /\b(?:confirmed|confirmation)\b/i.test(text));
   if (sender && ids.size === 1 && result.candidates[0].carrier === sender &&

@@ -160,7 +160,7 @@ test('returns, the vendor inbox and the payment run proposal', async ({ page }, 
   const tag = info.project.name;
   await login(page, 'admin@e2e.test');
   await page.goto('/purchasing/returns');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Returns');
+  await expect(page.getByTestId('text-returns-title')).toHaveText('Returns');
   await page.getByTestId('button-new-return').click();
   await page.getByTestId('input-return-item').fill(`Extra router ${tag}`);
   await page.getByTestId('input-return-reason').fill('A replacement arrived and the old one works');
@@ -172,6 +172,8 @@ test('returns, the vendor inbox and the payment run proposal', async ({ page }, 
   await expect(ret.locator('[data-testid^="return-status-"]')).toHaveText('Sent back');
   await noSideScroll(page);
 
+  await page.goto('/purchasing');
+  await expect(page.getByTestId('tab-purchasing-returns')).toHaveCount(0);
   await openSection(page, 'tab-purchasing-inbox');
   await expect(page.getByTestId('text-page-title')).toHaveText('Vendor inbox');
   await expect(page.getByTestId('text-inbox-off')).toBeVisible();

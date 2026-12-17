@@ -1,6 +1,8 @@
+import { packageTitle } from "../lib/package-title";
+import { DeliveryLocation } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
+import { amazonOrderNumber, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
@@ -15,7 +17,7 @@ import {
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { MapPin, ChevronDown, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
+import { MapPin, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
@@ -48,7 +50,6 @@ const LABEL_COLORS = [
   "#3b82f6", "#8b5cf6", "#ec4899", "#6b7280"
 ];
 
-const DELIVERY_LOCATION_PRESETS = ["Staples", "On Site", "Ben's House"];
 
 function getAmazonLocationFromStatus(status: PackageStatus): string {
   switch (status) {
@@ -110,8 +111,6 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   const [editedPO, setEditedPO] = useState(pkg.poNumber || "");
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingPO, setIsEditingPO] = useState(false);
-  const [isEditingCustomDeliveryLocation, setIsEditingCustomDeliveryLocation] = useState(false);
-  const [customDeliveryLocation, setCustomDeliveryLocation] = useState("");
 
   // Status change state
   const [showLocationDialog, setShowLocationDialog] = useState(false);
@@ -173,6 +172,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   const [newLabelName, setNewLabelName] = useState("");
   const [newLabelColor, setNewLabelColor] = useState(LABEL_COLORS[0]);
   
+  const displayName = packageTitle(pkg);
+  const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
   const packageLabels = pkg.labels || [];
 
   const { data: allLabels = [] } = useQuery<Label[]>({
@@ -183,7 +184,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
     mutationFn: async ({ labelId, labelName }: { labelId: string; labelName: string }) => {
       await apiRequest("POST", `/api/packages/${pkg.id}/labels/${labelId}`);
       // Preserve user-entered package names when labels change.
-      if (pkg.carrier !== 'amazon' && !hasManuallyRenamed) {
+      if (!pkg.name?.trim() && pkg.carrier !== 'amazon' && !hasManuallyRenamed) {
         await apiRequest("PATCH", `/api/packages/${pkg.id}`, { name: `${labelName} Package` });
       }
     },
@@ -207,7 +208,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       queryClient.invalidateQueries({ queryKey: ["/api/labels"] });
       await apiRequest("POST", `/api/packages/${pkg.id}/labels/${newLabel.id}`);
       // Preserve user-entered package names when labels change.
-      if (pkg.carrier !== 'amazon' && !hasManuallyRenamed) {
+      if (!pkg.name?.trim() && pkg.carrier !== 'amazon' && !hasManuallyRenamed) {
         await apiRequest("PATCH", `/api/packages/${pkg.id}`, { name: `${newLabel.name} Package` });
       }
       queryClient.invalidateQueries({ queryKey: ["/api/packages", pkg.id, "labels"] });
@@ -255,47 +256,6 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       setEditedPO(pkg.poNumber || "");
     },
   });
-
-  const updateDeliveryLocationMutation = useMutation({
-    mutationFn: async (deliveryLocation: string | null) => {
-      await apiRequest("PATCH", `/api/packages/${pkg.id}`, { deliveryLocation });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      setIsEditingCustomDeliveryLocation(false);
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update delivery location.", variant: "destructive" });
-    },
-  });
-
-  const handleDeliveryLocationChange = (value: string) => {
-    if (value === "__other__") {
-      setCustomDeliveryLocation(
-        pkg.deliveryLocation && !DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-          ? pkg.deliveryLocation
-          : ""
-      );
-      setIsEditingCustomDeliveryLocation(true);
-      return;
-    }
-
-    if (value === "__none__") {
-      updateDeliveryLocationMutation.mutate(null);
-      return;
-    }
-
-    updateDeliveryLocationMutation.mutate(value);
-  };
-
-  const handleSaveCustomDeliveryLocation = () => {
-    const trimmed = customDeliveryLocation.trim();
-    if (trimmed && !trimmed.startsWith("__")) {
-      updateDeliveryLocationMutation.mutate(trimmed);
-    } else {
-      setIsEditingCustomDeliveryLocation(false);
-    }
-  };
 
   const updateStatusMutation = useMutation({
     mutationFn: async ({ status, processedLocation }: { status: PackageStatus; processedLocation?: ProcessedLocation }) => {
@@ -402,7 +362,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
-              aria-label={`Select ${pkg.name || pkg.trackingNumber}`}
+              aria-label={`Select ${displayName}`}
               disabled={actionsDisabled}
               className="hidden sm:block h-4 w-4 mt-[3px] shrink-0 accent-primary cursor-pointer"
               data-testid={`checkbox-package-${pkg.id}`}
@@ -453,8 +413,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </div>
             ) : (
               <div className="flex min-w-0 items-start gap-1">
-                <h3 title={pkg.name || undefined} className="h-11 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
-                  {pkg.name || `${getCarrierLabel(pkg.carrier)} Package`}
+                <h3 title={displayName} className="h-11 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
+                  {displayName}
                 </h3>
                 <button
                   className="-my-[5px] flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
@@ -476,12 +436,12 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     rel="noopener noreferrer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
+                      if (!orderOnly) navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                     }}
                     className="-my-1.5 flex h-8 min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
                     data-testid={`link-tracking-${pkg.id}`}
                   >
-                    <span className="truncate">{pkg.trackingNumber}</span>
+                    <span className={orderOnly ? "truncate font-sans" : "truncate"}>{orderOnly ? "View Amazon order" : pkg.trackingNumber}</span>
                     <ExternalLink className="h-3 w-3 flex-shrink-0" />
                   </a>
                 ) : (
@@ -490,7 +450,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   </p>
                 );
               })()}
-              {showCopyButton && (
+              {!orderOnly && showCopyButton && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -516,7 +476,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </Button>
               )}
               {onDelete && (
-                <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${pkg.name || pkg.trackingNumber}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
+                <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${displayName}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
@@ -524,130 +484,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           )}
         </div>
 
-        {/* Labels, P.O. and delivery location on one tight line. */}
-        <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap py-1 [&>*]:shrink-0">
-          {packageLabels.map((label) => (
-            <LabelBadge key={label.id} label={label} size="sm" />
-          ))}
-          <Popover open={labelPopoverOpen} onOpenChange={(open) => {
-            setLabelPopoverOpen(open);
-            if (!open) {
-              setShowNewLabelForm(false);
-              setNewLabelName("");
-            }
-          }}>
-            <PopoverTrigger asChild>
-              {packageLabels.length === 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={`${chipHit} text-muted-foreground`}
-                  onClick={(e) => e.stopPropagation()}
-                  data-testid={`button-add-label-${pkg.id}`}
-                >
-                  <span className={chipPill}>Add Label <Plus className="h-3 w-3" /></span>
-                </Button>
-              ) : (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="-my-1 h-8 w-8 flex-shrink-0 text-muted-foreground"
-                  aria-label="Add label"
-                  onClick={(e) => e.stopPropagation()}
-                  data-testid={`button-add-label-${pkg.id}`}
-                >
-                  <Plus className="h-3 w-3" />
-                </Button>
-              )}
-            </PopoverTrigger>
-                  <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
-                      {showNewLabelForm ? (
-                        <div className="space-y-2">
-                          <Input
-                            placeholder="Label name"
-                            value={newLabelName}
-                            onChange={(e) => setNewLabelName(e.target.value)}
-                            className="h-8 text-sm"
-                            data-testid="input-new-label-name"
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                          <div className="flex flex-wrap gap-1">
-                            {LABEL_COLORS.map((color) => (
-                              <button
-                                key={color}
-                                type="button"
-                                className={`h-5 w-5 rounded-full flex-shrink-0 ${newLabelColor === color ? 'ring-2 ring-offset-1 ring-foreground' : ''}`}
-                                style={{ backgroundColor: color }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setNewLabelColor(color);
-                                }}
-                                data-testid={`button-color-${color.replace('#', '')}`}
-                              />
-                            ))}
-                          </div>
-                          <div className="flex gap-1">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="flex-1"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowNewLabelForm(false);
-                                setNewLabelName("");
-                              }}
-                              data-testid="button-cancel-new-label"
-                            >
-                              Cancel
-                            </Button>
-                            <Button
-                              size="sm"
-                              className="flex-1"
-                              disabled={!newLabelName.trim() || createLabelMutation.isPending}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                createLabelMutation.mutate();
-                              }}
-                              data-testid="button-create-label"
-                            >
-                              Create
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          {availableLabels.map((label) => (
-                            <button
-                              key={label.id}
-                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
-                              }}
-                              data-testid={`button-select-label-${label.id}`}
-                            >
-                              <div 
-                                className="h-3 w-3 rounded-full flex-shrink-0" 
-                                style={{ backgroundColor: label.color }} 
-                              />
-                              <span className="text-sm truncate">{label.name}</span>
-                            </button>
-                          ))}
-                          <button
-                            className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left border-t border-border mt-1 pt-2"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowNewLabelForm(true);
-                            }}
-                            data-testid="button-add-new-label"
-                          >
-                            <Plus className="h-3 w-3 text-muted-foreground" />
-                            <span className="text-sm text-muted-foreground">Add new label</span>
-                          </button>
-                        </div>
-                      )}
-                    </PopoverContent>
-          </Popover>
+        {/* Keep P.O. and destination aligned while extra labels scroll independently. */}
+        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap py-1">
           {isEditingPO ? (
             <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
               <Input
@@ -682,7 +520,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             >
               <span className={chipPill}>
                 <FileText className="h-3 w-3 text-muted-foreground" />
-                <span className="max-w-32 truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
+                <span className="max-w-[20vw] sm:max-w-24 truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
                 <EditIcon className="text-muted-foreground" />
               </span>
             </button>
@@ -700,67 +538,131 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </span>
             </Button>
           )}
-          <div className="flex flex-shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            {isEditingCustomDeliveryLocation ? (
-              <>
-              <Input
-                value={customDeliveryLocation}
-                onChange={(e) => setCustomDeliveryLocation(e.target.value)}
-                placeholder="Custom location"
-                className="h-6 w-28 text-xs"
-                data-testid={`input-custom-delivery-location-${pkg.id}`}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSaveCustomDeliveryLocation();
-                  if (e.key === "Escape") setIsEditingCustomDeliveryLocation(false);
-                }}
-                onBlur={() => setTimeout(handleSaveCustomDeliveryLocation, 150)}
-                autoFocus
-              />
-              <Button
-                size="icon"
-                variant="ghost"
-                className="-my-1 h-8 w-8"
-                onClick={handleSaveCustomDeliveryLocation}
-                disabled={updateDeliveryLocationMutation.isPending}
-              >
-                <Check className="h-3 w-3" />
-              </Button>
-              </>
-            ) : (
-              <Select
-                value={
-                  pkg.deliveryLocation
-                    ? DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-                      ? pkg.deliveryLocation
-                      : "__other__"
-                    : ""
-                }
-                onValueChange={handleDeliveryLocationChange}
-                disabled={updateDeliveryLocationMutation.isPending}
-              >
-                <SelectTrigger
-                  className={`${chipHit} w-auto max-w-[145px] focus:ring-0 focus-visible:ring-2 [&>svg:last-child]:hidden [&>span]:!inline-flex ${pkg.deliveryLocation ? 'text-foreground' : 'text-muted-foreground'}`}
-                  data-testid={`select-delivery-location-card-${pkg.id}`}
-                >
-                  <span className={`${chipPill} min-w-0 gap-0.5`}>
-                    <span className="truncate">
-                      <SelectValue placeholder="Add location">
-                        {pkg.deliveryLocation || undefined}
-                      </SelectValue>
-                    </span>
-                    <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  {DELIVERY_LOCATION_PRESETS.map((location) => (
-                    <SelectItem key={location} value={location}>{location}</SelectItem>
-                  ))}
-                  <SelectItem value="__other__">Other…</SelectItem>
-                  {pkg.deliveryLocation && <SelectItem value="__none__">Clear</SelectItem>}
-                </SelectContent>
-              </Select>
-            )}
+          <div className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [&>*]:shrink-0">
+            {packageLabels.map((label) => (
+              <LabelBadge key={label.id} label={label} size="sm" />
+            ))}
+            <Popover open={labelPopoverOpen} onOpenChange={(open) => {
+              setLabelPopoverOpen(open);
+              if (!open) {
+                setShowNewLabelForm(false);
+                setNewLabelName("");
+              }
+            }}>
+              <PopoverTrigger asChild>
+                {packageLabels.length === 0 ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={`${chipHit} text-muted-foreground`}
+                    onClick={(e) => e.stopPropagation()}
+                    data-testid={`button-add-label-${pkg.id}`}
+                  >
+                    <span className={chipPill}>Add Label <Plus className="h-3 w-3" /></span>
+                  </Button>
+                ) : (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="-my-1 h-8 w-8 flex-shrink-0 text-muted-foreground"
+                    aria-label="Add label"
+                    onClick={(e) => e.stopPropagation()}
+                    data-testid={`button-add-label-${pkg.id}`}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                )}
+              </PopoverTrigger>
+                    <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
+                        {showNewLabelForm ? (
+                          <div className="space-y-2">
+                            <Input
+                              placeholder="Label name"
+                              value={newLabelName}
+                              onChange={(e) => setNewLabelName(e.target.value)}
+                              className="h-8 text-sm"
+                              data-testid="input-new-label-name"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                            <div className="flex flex-wrap gap-1">
+                              {LABEL_COLORS.map((color) => (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  className={`h-5 w-5 rounded-full flex-shrink-0 ${newLabelColor === color ? 'ring-2 ring-offset-1 ring-foreground' : ''}`}
+                                  style={{ backgroundColor: color }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setNewLabelColor(color);
+                                  }}
+                                  data-testid={`button-color-${color.replace('#', '')}`}
+                                />
+                              ))}
+                            </div>
+                            <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="flex-1"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowNewLabelForm(false);
+                                  setNewLabelName("");
+                                }}
+                                data-testid="button-cancel-new-label"
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                className="flex-1"
+                                disabled={!newLabelName.trim() || createLabelMutation.isPending}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  createLabelMutation.mutate();
+                                }}
+                                data-testid="button-create-label"
+                              >
+                                Create
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            {availableLabels.map((label) => (
+                              <button
+                                key={label.id}
+                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
+                                }}
+                                data-testid={`button-select-label-${label.id}`}
+                              >
+                                <div
+                                  className="h-3 w-3 rounded-full flex-shrink-0"
+                                  style={{ backgroundColor: label.color }}
+                                />
+                                <span className="text-sm truncate">{label.name}</span>
+                              </button>
+                            ))}
+                            <button
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left border-t border-border mt-1 pt-2"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowNewLabelForm(true);
+                              }}
+                              data-testid="button-add-new-label"
+                            >
+                              <Plus className="h-3 w-3 text-muted-foreground" />
+                              <span className="text-sm text-muted-foreground">Add new label</span>
+                            </button>
+                          </div>
+                        )}
+                      </PopoverContent>
+            </Popover>
           </div>
+          <DeliveryLocation pkg={pkg} view="card" />
         </div>
 
         {/* Progress and status. */}

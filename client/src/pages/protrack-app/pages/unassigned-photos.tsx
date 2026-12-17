@@ -44,12 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Link, useSearch } from "wouter";
 import type { Package as PackageType, UnassignedPhoto } from "@shared/schema/protrack";
 import { formatDistanceToNow } from "date-fns";
-import { photoSrc } from "@/pages/protrack-app/lib/utils";
-
-// ProTech OS: photos are served by ProTrack behind login (photoSrc).
-function getPhotoUrl(photoUrl: string): string {
-  return photoSrc(photoUrl);
-}
+import { PackagePhoto } from "@/pages/protrack-app/components/package-photo";
 
 interface GalleryPhoto {
   key: string;
@@ -332,8 +327,8 @@ export default function UnassignedPhotos() {
               data-testid={`card-photo-${photo.key}`}
             >
               <div className="relative aspect-square">
-                <img
-                  src={getPhotoUrl(photo.photoUrl)}
+                <PackagePhoto
+                  path={photo.photoUrl}
                   alt={linkedPackage ? `Photo linked to ${linkedPackage.name || linkedPackage.trackingNumber}` : "Unlinked package photo"}
                   className="w-full h-full object-cover"
                   onClick={() => {
@@ -564,8 +559,8 @@ export default function UnassignedPhotos() {
           </DialogHeader>
           {selectedPhoto && (
             <div className="relative aspect-video rounded-md overflow-hidden mb-4">
-              <img
-                src={getPhotoUrl(selectedPhoto.photoUrl)}
+              <PackagePhoto
+                path={selectedPhoto.photoUrl}
                 alt="Photo to assign"
                 className="w-full h-full object-cover"
               />
@@ -614,8 +609,8 @@ export default function UnassignedPhotos() {
           </DialogHeader>
           {selectedPhoto && (
             <div className="relative aspect-video rounded-md overflow-hidden mb-4">
-              <img
-                src={getPhotoUrl(selectedPhoto.photoUrl)}
+              <PackagePhoto
+                path={selectedPhoto.photoUrl}
                 alt="Photo to delete"
                 className="w-full h-full object-cover"
               />
@@ -678,8 +673,9 @@ export default function UnassignedPhotos() {
           {enlargedPhoto && (
             <div className="relative w-full h-full flex items-center justify-center">
               <DialogTitle className="sr-only">Package photo</DialogTitle>
-              <img
-                src={getPhotoUrl(enlargedPhoto.photoUrl)}
+              <PackagePhoto
+                enlarged
+                path={enlargedPhoto.photoUrl}
                 alt="Enlarged photo"
                 className="max-w-full max-h-[85dvh] object-contain"
                 data-testid="img-enlarged-photo"

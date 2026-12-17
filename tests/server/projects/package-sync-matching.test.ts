@@ -2,12 +2,20 @@ import { test, describe, it, beforeAll as before, afterAll as after, beforeEach,
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "@shared/schema/projects";
-import { matchPackage, packageCollisionReason, type TrackerPackage } from "../../../server/projects/package-sync-matching";
+import { matchPackage, packageCollisionReason, targetStatus, type TrackerPackage } from "../../../server/projects/package-sync-matching";
 
 const line = (id: string, extra: Partial<Item> = {}) => ({
   id, itemName: "Widget", invoicePoNumber: null, modelPartSku: null, comments: null, ...extra,
 } as Item);
 const pkg: TrackerPackage = { id: "package", poNumber: "Project", name: "Widget", trackingNumber: "TRACK12345" };
+test("NextFab deliveries retain the Projects storage status mapping", () => {
+  for (const deliveryLocation of [" NextFab ", "next fab", "Staples"]) {
+    assert.equal(targetStatus({ ...pkg, status: "delivered", deliveryLocation }), "Staples");
+  }
+  for (const deliveryLocation of ["On site", "Ben's house", undefined]) {
+    assert.equal(targetStatus({ ...pkg, status: "delivered", deliveryLocation }), undefined);
+  }
+});
 const unmatched = "no line matched by link, PO+order number, or tracking number";
 export const reasonCases = [
   { name: "explicit link match", items: [line("a")], links: ["a"], decision: "matched", item: "a", reason: "matched by explicit link" },

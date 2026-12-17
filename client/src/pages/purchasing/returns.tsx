@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
-import { Chip, day, errorText, nativeSelect, PurchasingTabs, useAct, useMeta, when } from './common';
+import { Chip, day, errorText, nativeSelect, useAct, useMeta, when } from './common';
 import { ReturnCard, type Ret } from './more';
 import { Pad, Section } from '../clean-kit';
 
@@ -175,7 +175,7 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
             photoFileIds: photos.map((p) => p.id),
           }), 'Return requested: GrokBot gets the label') as { id: string } | undefined;
           setBusy(false);
-          if (out) navigate(`/purchasing/returns/${out.id}`);
+          if (out) navigate(`/returns/${out.id}`);
         }}>Request the return</Button>
       </div>
     </div>
@@ -265,11 +265,10 @@ export function ReturnDetailPage({ id }: { id: string }) {
   const finished = ['refunded', 'closed'].includes(r.status);
   return (
     <div className="mx-auto max-w-4xl">
-      <PurchasingTabs />
       <PageHeader
         title={`${r.quantity} × ${r.itemName}`}
         description={[r.vendor, r.orderNumber ? `order ${r.orderNumber}` : null, r.jobName].filter(Boolean).join(' · ') || undefined}
-        actions={<Link href="/purchasing/returns" className="text-sm text-primary hover:underline">All returns</Link>}
+        actions={<Link href="/returns" className="text-sm text-primary hover:underline">All returns</Link>}
         className="mb-3"
       />
       <div className="mb-5 flex flex-wrap items-center gap-1.5">
@@ -343,7 +342,7 @@ export function ReturnDetailPage({ id }: { id: string }) {
             <div><dt className="text-xs text-muted-foreground">How Ben wants it back</dt><dd>{r.preferredMethodLabel ?? '—'}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Requested</dt><dd>{r.createdByName ?? '—'} · {when(r.requestedAt ?? r.createdAt)}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Order</dt><dd>
-              {r.order ? <Link href={`/purchasing/orders/${r.order.id}`} className="text-primary hover:underline" data-testid="link-return-order">Order {r.order.number}{r.order.vendorOrderNumber ? ` (${r.order.vendorOrderNumber})` : ''}</Link> : r.orderNumber ?? '—'}
+              {r.order ? <Link href={`~/purchasing/orders/${r.order.id}`} className="text-primary hover:underline" data-testid="link-return-order">Order {r.order.number}{r.order.vendorOrderNumber ? ` (${r.order.vendorOrderNumber})` : ''}</Link> : r.orderNumber ?? '—'}
               {r.orderDate ? ` · ${day(r.orderDate)}` : ''}
             </dd></div>
             {r.shipFrom && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Ships from</dt><dd>{[r.shipFrom.name, r.shipFrom.line1, r.shipFrom.line2, `${r.shipFrom.city}, ${r.shipFrom.state} ${r.shipFrom.postalCode}`].filter(Boolean).join(', ')}</dd></div>}
