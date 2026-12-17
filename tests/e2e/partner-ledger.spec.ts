@@ -109,3 +109,38 @@ test('Partner Store shows first sync and does not ask for a portal login', async
   await expect(page.getByTestId('edit-credentials-snapav')).toBeVisible();
   await expect(page.getByTestId('edit-credentials-origin')).toBeVisible();
 });
+
+test('admin must match the net portal balance before recording a reconciliation', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.clock.setFixedTime(new Date('2026-12-17T17:00:00Z'));
+  let recorded = false;
+  await page.route('**/api/balances', async route => {
+    const view = await (await route.fetch()).json() as BalancesView;
+    const site = view.sites.find(s => s.id === 'snapone')!;
+    site.status = 'ok';
+    site.partnerLedger = {
+      statementDate: '2026-12-01', latestDocumentDate: '2026-12-15', lastSyncAt: '2026-12-17T16:00:00Z',
+      lastPaymentDate: null, invoiceCount: recorded ? 0 : 1, paymentCount: 0, warnings: [], syncError: null,
+      portalCheck: recorded ? { date: '2026-12-17', count: 1, settledCents: 10000 } : undefined,
+    };
+    site.data = { balanceDueCents: recorded ? 0 : 10000, creditLimitCents: 50000, availableCreditCents: 40000,
+      invoices: recorded ? [] : [{ invoiceNumber: 'INV-1234', issueDate: '2026-11-16', dueDate: '2026-12-16', amountCents: 10000, balanceCents: 10000, reference: null }],
+      paymentMethods: [], creditMemos: [] };
+    await route.fulfill({ json: view });
+  });
+  await page.route('**/api/balances/partner-store/reconcile', async route => {
+    expect(route.request().postDataJSON()).toEqual({ statementDate: '2026-12-01', cycle: '2026-12-16', invoiceNumbers: ['INV-1234'], settledCents: 10000, netCents: 0 });
+    recorded = true;
+    await route.fulfill({ json: { status: 'ok' } });
+  });
+  await page.goto('/balances/invoices/snapone');
+  await page.getByText('Reconcile with Partner Store').click();
+  const field = page.getByLabel('Portal balance after unused credits');
+  const save = page.getByRole('button', { name: 'Record settled invoices' });
+  await field.fill('0.01');
+  await expect(save).toBeDisabled();
+  await field.fill('0.00');
+  await save.click();
+  await expect(page.getByText(/Reconciled with the portal on Dec 17/)).toBeVisible();
+  await expect(page.getByTestId('text-total-open')).toHaveText('$0.00');
+});

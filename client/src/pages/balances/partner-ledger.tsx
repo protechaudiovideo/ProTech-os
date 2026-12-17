@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { Mail, RefreshCcw } from 'lucide-react';
 import type { SiteView } from '@shared/balances/types';
-import { formatCentsOrDash } from '@shared/balances/money';
+import { useAuth } from '@/hooks/use-auth';
+import { formatCentsOrDash, parseMoneyToCents } from '@shared/balances/money';
 import { Button } from '@/components/ui/button';
 import { ApiError, post } from '@/lib/api';
 import { BALANCES_KEY, runSite } from './api';
@@ -32,7 +33,8 @@ export function LedgerDetails({ ledger }: { ledger: Ledger }) {
         {ledger.statementDate && <p>Statement dated {date(ledger.statementDate)}</p>}
         {ledger.latestDocumentDate && <p>Latest document dated {date(ledger.latestDocumentDate)}</p>}
       </div>}
-      {ledger.lastSyncAt && <p>
+      {ledger.portalCheck && <p>Reconciled with the portal on {date(ledger.portalCheck.date)}. {ledger.portalCheck.count} invoices totaling {formatCentsOrDash(ledger.portalCheck.settledCents)} were settled.</p>}
+      {ledger.lastSyncAt && (!ledger.portalCheck || ledger.lastPaymentDate) && <p>
         {ledger.lastPaymentDate ? `Last confirmed payment on ${date(ledger.lastPaymentDate)}.` : 'No payment confirmation found.'}
         {' '}Scheduled payments count only when confirmed.
       </p>}
@@ -123,5 +125,54 @@ export function LedgerActions({ canSync, canRefresh, busy }: { canSync: boolean;
       {(canSync || canRefresh) && <p className="w-full text-xs text-ink-muted">Refresh reads the saved ledger.{canSync && ' Sync Gmail checks for new emails.'}</p>}
       {result && <p className={`w-full break-words text-xs ${result.status === 'ok' ? 'text-ok' : 'text-danger'}`} role={result.status === 'ok' ? 'status' : 'alert'}>{result.detail}</p>}
     </>
+  );
+}
+
+/** Only record an independently verified zero balance on every invoice due through the 16th. */
+export function PortalReconciliation({ site }: { site: SiteView }) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const [net, setNet] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const ledger = site.partnerLedger;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const cycle = today.slice(0, 7) + '-16';
+  const statementDate = ledger?.statementDate;
+  if (!user?.isAdmin || !statementDate || !ledger.lastSyncAt || ledger.syncError || ledger.portalCheck ||
+      today < cycle || statementDate >= cycle || site.data?.balanceDueCents == null) return null;
+  const rows = site.data.invoices.filter(i => i.dueDate && i.dueDate <= cycle);
+  if (!rows.length) return null;
+  const settledCents = rows.reduce((n, row) => n + (row.balanceCents ?? 0), 0);
+  const netCents = site.data.balanceDueCents - settledCents;
+  const matches = /^-?\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(net.trim()) && parseMoneyToCents(net) === netCents;
+  async function save() {
+    if (!matches || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      await post('/api/balances/partner-store/reconcile', {
+        statementDate, cycle, invoiceNumbers: rows.map(i => i.invoiceNumber), settledCents, netCents,
+      });
+      await qc.invalidateQueries({ queryKey: BALANCES_KEY });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Refresh the ledger to verify whether the comparison was saved.');
+    } finally { setSaving(false); }
+  }
+  return (
+    <details className="rounded-xl border border-line bg-surface p-3.5 text-sm">
+      <summary className="cursor-pointer font-medium">Reconcile with Partner Store</summary>
+      <div className="mt-3 space-y-3">
+        <p>Confirm that all {rows.length} invoices due through {date(cycle)} show zero outstanding in the portal. This closes {formatCentsOrDash(settledCents)} in the ledger only. No payment will be sent.</p>
+        <p className="break-words text-xs text-ink-muted">{rows.map(i => i.invoiceNumber).join(' · ')}</p>
+        <label className="block">Portal balance after unused credits
+          <input inputMode="decimal" className="mt-1 block w-full max-w-xs rounded-lg border border-line bg-surface p-2" placeholder="0.00" value={net} disabled={saving} onChange={e => setNet(e.target.value)} />
+        </label>
+        {net && !matches && <p className="text-warn">The balance does not match the remaining invoices and credits.</p>}
+        {matches && <p>Reconciled balance {formatCentsOrDash(netCents)}</p>}
+        <Button size="sm" disabled={!matches || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Record settled invoices'}</Button>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+      </div>
+    </details>
   );
 }

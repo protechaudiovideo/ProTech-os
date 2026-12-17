@@ -140,7 +140,16 @@ export interface PartnerOrder {
   needsReview: boolean;
 }
 
+export interface PortalCheck {
+  statementDate: string;
+  cycle: string;
+  invoiceNumbers: string[];
+  settledCents: number;
+  netCents: number;
+}
+
 export interface PartnerLedgerView {
+  portalCheck?: { date: string; count: number; settledCents: number };
   lastSyncAt: string | null;
   statementDate: string | null;
   latestDocumentDate: string | null;
