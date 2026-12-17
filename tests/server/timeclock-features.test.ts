@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { notifications } from '@shared/schema';
-import { paychecks, timeEntries, users as workers } from '@shared/schema/timeclock';
+import { clockInRequests, paychecks, projects, timeEntries, users as workers } from '@shared/schema/timeclock';
 import { resetTimeclockApp } from '../../server/timeclock';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -77,6 +77,31 @@ describe('Timeclock features', () => {
     const list = (await admin.get('/api/timeclock/time-adjustment/users')).body as Array<Record<string, unknown>>;
     expect(Object.keys(list[0]!).sort()).toEqual(['displayName', 'driveTimeAllowance', 'employmentType', 'id', 'isActive', 'role', 'username']);
     expect((await admin.delete(`/api/timeclock/time-entries/${e!.id}`)).status).toBe(200);
+  });
+
+  it('keeps historical jobs on corrections but rejects new time against unlinked or invented projects', async () => {
+    const { admin, tech, techWorker } = await setup();
+    const [old, unlinked] = await db.insert(projects).values([
+      { name: 'Past job', status: 'archived' }, { name: 'Unverified job', status: 'active' },
+    ]).returning();
+    const [past] = await db.insert(timeEntries).values(entry(
+      techWorker.id, '2026-12-01T14:00:00Z', '2026-12-01T22:00:00Z', { locationType: 'on-site', projectId: old!.id },
+    )).returning();
+    const edit = (body: object) => admin.put(`/api/timeclock/admin/time-entries/${past!.id}`).send(body);
+    for (const projectId of [unlinked!.id, 'invented-project']) {
+      expect((await tech.post('/api/timeclock/clock-in-requests').send({
+        requestedClockInTime: '2026-12-02T14:00:00Z', locationType: 'consultation', projectId,
+      })).status).toBe(400);
+      expect((await admin.post('/api/timeclock/time-entries/manual').send({
+        date: '2026-12-02', startTime: '09:00', endTime: '10:00', locationType: 'service-call', projectId, userId: techWorker.id,
+      })).status).toBe(400);
+      expect((await edit({ projectId })).status).toBe(400);
+    }
+    expect(await db.select().from(clockInRequests)).toHaveLength(0);
+    expect(await db.select().from(timeEntries)).toEqual([past]);
+    const correction = await edit({ notes: 'Adjusted notes' });
+    expect(correction.status).toBe(200);
+    expect(correction.body).toMatchObject({ projectId: old!.id, notes: 'Adjusted notes' });
   });
 
   it('TCK-074/083 (A-TCK-12): archived workers keep their names in project hours and cannot get new time', async () => {

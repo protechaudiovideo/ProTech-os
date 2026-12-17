@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { createWorker, updateWorker } from "./worker-management";
 import { signingSecret } from "./signing";
 import { db } from "./db";
+import { projectDirectory, saveManualProject, selectableProject } from "./project-directory";
 import { storage } from "./storage";
 import { managerClockInRequestError } from "./manager-clock-in";
 import {
@@ -162,7 +163,7 @@ export async function createUserForAdmin(data: unknown) {
 export async function updateUserForAdmin(id: string, data: unknown) {
   return safeUser(await updateWorker(id, data));
 }
-export async function listProjects() { return storage.getAllProjects(); }
+export async function listProjects() { return projectDirectory(true); }
 export async function getProjectForAdmin(id: string) {
   const project = await storage.getProject(id);
   if (!project) throw new Error("Project not found");
@@ -182,10 +183,10 @@ export async function setUserActive(id: string, active: boolean) {
   return { success: true };
 }
 export async function createProject(data: { name: string; clientName?: string | null; address?: string | null }) {
-  return storage.createProject({ ...data, status: "active" });
+  return saveManualProject({ ...data, status: "active" });
 }
 export async function updateProject(id: string, data: { name?: string; clientName?: string | null; address?: string | null; status?: "active" | "archived" }) {
-  const project = await storage.updateProject(id, data);
+  const project = await saveManualProject(data, id);
   if (!project) throw new Error("Project not found");
   return project;
 }
@@ -277,7 +278,7 @@ async function ensureOutsideFinalizedPayroll(userId: string, clockInTime: Date) 
 export async function createTimeEntry(data: InsertTimeEntry, source = "mcp") {
   const user = await storage.getUser(data.userId); if (!user) throw new Error("User not found");
   if (!user.isActive) throw new Error("Worker is archived. Reactivate before adding time.");
-  const project = data.projectId ? await storage.getProject(data.projectId) : undefined;
+  const project = data.projectId ? await selectableProject(data.projectId) : undefined;
   if (data.projectId && !project) throw new Error("Project not found");
   validateEntryData(data);
   await ensureOutsideFinalizedPayroll(data.userId, new Date(data.clockInTime));
@@ -299,7 +300,7 @@ export async function updateTimeEntry(id: string, data: Partial<InsertTimeEntry>
   validateEntryData(merged);
   await ensureOutsideFinalizedPayroll(current.userId, new Date(current.clockInTime));
   await ensureOutsideFinalizedPayroll(current.userId, new Date(merged.clockInTime));
-  if (patch.projectId && !await storage.getProject(patch.projectId)) throw new Error("Project not found");
+  if (merged.projectId && (merged.projectId !== current.projectId || merged.locationType !== current.locationType) && !await selectableProject(merged.projectId)) throw new Error("Project not found");
   const existing = await db.select().from(timeEntries).where(eq(timeEntries.userId, current.userId));
   validateNoOverlap(existing, {
     userId: current.userId,

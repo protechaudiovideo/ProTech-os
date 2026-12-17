@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, MapPin, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, MapPin, Search } from "lucide-react";
 import type { Project } from "@shared/schema/timeclock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
+// The API can retain historical or unresolved jobs for reporting without
+// offering them on new shifts. The server checks eligibility again on save.
+export type TimeclockJob = Project & { selectable?: boolean; selectionIssue?: string | null };
+
+export function canSelect(project: TimeclockJob) {
+  return project.status === "active" && project.selectable !== false;
+}
+
+export function selectedJob(projects: Project[], id?: string | null) {
+  return projects.find(project => project.id === id && canSelect(project));
+}
+
 interface ProjectSelectorProps {
   projects: Project[];
   value?: string;
   onValueChange: (projectId: string, project?: Project) => void;
   selectedProject?: Project;
-  onAddProject?: (search: string) => void;
   allowClear?: boolean;
   clearLabel?: string;
   compact?: boolean;
@@ -23,7 +34,6 @@ interface ProjectSelectorProps {
   emptyMessage?: string;
   testIdPrefix?: string;
   searchTestId?: string;
-  addTestId?: string;
   triggerTestId?: string;
   className?: string;
 }
@@ -48,7 +58,6 @@ export function ProjectSelector({
   value,
   onValueChange,
   selectedProject,
-  onAddProject,
   allowClear = false,
   clearLabel = "No project",
   compact = false,
@@ -57,16 +66,15 @@ export function ProjectSelector({
   resetKey,
   placeholder = "Select a project...",
   searchPlaceholder = "Search projects...",
-  emptyMessage = "No active projects found",
+  emptyMessage = includeInactive ? "No matching projects" : "No matching jobs. Check the client or address, or ask a manager.",
   testIdPrefix = "project",
   searchTestId,
-  addTestId,
   triggerTestId,
   className,
 }: ProjectSelectorProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const selected = selectedProject || projects.find((project) => project.id === value);
+  const selected = selectedProject ?? (includeInactive ? projects.find(project => project.id === value) : selectedJob(projects, value));
   const normalizedSearch = search.trim().toLocaleLowerCase();
 
   useEffect(() => {
@@ -80,24 +88,20 @@ export function ProjectSelector({
   }, [value]);
 
   const choices = useMemo(() => projects
-    .filter((project) => includeInactive || project.status === "active" || project.id === value)
+    .filter((project) => includeInactive || canSelect(project))
     .filter((project) => {
       if (!normalizedSearch) return true;
       return [project.clientName, project.name, project.address]
         .some((text) => text?.toLocaleLowerCase().includes(normalizedSearch));
     })
     .sort((a, b) => (a.clientName || a.name).localeCompare(b.clientName || b.name)),
-  [projects, value, normalizedSearch, includeInactive]);
+  [projects, normalizedSearch, includeInactive]);
 
   const selectProject = (project: Project) => {
     onValueChange(project.id, project);
     setSearch("");
     setOpen(false);
   };
-
-  const exactMatch = projects.some((project) =>
-    (project.clientName || project.name).trim().toLocaleLowerCase() === normalizedSearch
-  );
 
   const options = (
     <>
@@ -137,18 +141,7 @@ export function ProjectSelector({
           </button>
         );
       })}
-      {onAddProject && normalizedSearch && !exactMatch && (
-        <button
-          type="button"
-          onClick={() => onAddProject(search.trim())}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-brand transition-colors hover:bg-surface-sunk"
-          data-testid={addTestId || `${testIdPrefix}-add`}
-        >
-          <Plus className="h-4 w-4" />
-          Add new project &quot;{search.trim()}&quot;
-        </button>
-      )}
-      {choices.length === 0 && !(onAddProject && normalizedSearch) && (
+      {choices.length === 0 && (
         <div className="p-3 text-center text-[13px] text-ink-muted">{emptyMessage}</div>
       )}
     </>
@@ -161,6 +154,7 @@ export function ProjectSelector({
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           placeholder={searchPlaceholder}
           className="pl-9"
           data-testid={searchTestId || `${testIdPrefix}-search`}

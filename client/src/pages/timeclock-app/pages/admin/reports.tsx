@@ -674,6 +674,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           </div>
           <div className="flex gap-2 shrink-0">
             {currentUser.role === "admin" && <ManualEntryDialog
+              userRole={currentUser.role}
               projects={projects}
               users={users.filter(worker => worker.isActive !== false)}
               onSubmit={(data) => manualEntryMutation.mutate(data)}

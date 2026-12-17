@@ -16,6 +16,7 @@ export interface LinkableRecord {
   id: string;
   name: string;
   client: string | null;
+  address?: string | null;
   number: string | null;
   dtoolsId: string | null;
   customerId: string | null;
@@ -41,7 +42,7 @@ const TABLES: Record<JobLinkModule, { table: SQL; rows: SQL }> = {
   timeclock: {
     table: sql`timeclock.projects`,
     rows: sql`select id::text as id, name, client_name as client, null::text as number, null::text as dtools_id,
-      null::uuid as customer_id, core_project_id from timeclock.projects`,
+      null::uuid as customer_id, core_project_id, address from timeclock.projects`,
   },
   proposals: {
     table: sql`proposals.projects`,
@@ -64,7 +65,7 @@ type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const toRecord = (r: Row): LinkableRecord => ({
   id: String(r.id), name: String(r.name ?? ''), client: str(r.client), number: str(r.number), dtoolsId: str(r.dtools_id),
-  customerId: str(r.customer_id), coreProjectId: str(r.core_project_id),
+  address: str(r.address), customerId: str(r.customer_id), coreProjectId: str(r.core_project_id),
 });
 
 export const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
@@ -207,14 +208,17 @@ export async function autoLinkJobs(db: Db, modules: readonly JobLinkModule[] = J
         continue;
       }
       const { rule, ids } = jobCandidates(rec, jobs);
-      if (ids.length === 1) {
+      // A Timeclock site must be verified by the directory sync. The old
+      // matcher can only recognize a distinct named job without a site.
+      const verifySite = module === 'timeclock' && (!!rec.address || !rec.client || norm(rec.name) === norm(rec.client));
+      if (ids.length === 1 && !verifySite) {
         const updated = await db.execute(sql`update ${TABLES[module].table} set core_project_id = ${ids[0]} where id::text = ${rec.id} and core_project_id is null`);
         if ((updated.rowCount ?? 0) > 0) counts.linked++;
         if (review) await db.update(matchReviews).set({ status: 'resolved', outcome: `auto:${rule}`, resolvedAt: new Date() }).where(eq(matchReviews.id, review.id));
         continue;
       }
       const details = { module, recordId: rec.id, name: rec.name, client: rec.client, candidateIds: ids, rule };
-      const reason = ids.length > 1 ? 'several_matches' : 'no_match';
+      const reason = ids.length > 1 ? 'several_matches' : ids.length ? 'verify_site' : 'no_match';
       if (review) await db.update(matchReviews).set({ label: reviewLabel(module, rec), reason, details }).where(and(eq(matchReviews.id, review.id), eq(matchReviews.status, 'pending')));
       else await db.insert(matchReviews).values({ source, sourceRef: rec.id, label: reviewLabel(module, rec), reason, details }).onConflictDoNothing();
       counts.toReview++;

@@ -76,7 +76,7 @@ export function ClockOutRequestDialog({
         timeEntryId,
         requestedClockOutTime: requestedClockOutTime.toISOString(),
         originalClockOutTime: originalClockOutTime ? new Date(originalClockOutTime).toISOString() : null,
-        address: data.address || null,
+        address: userRole === "admin" ? data.address || null : null,
         notes: data.notes || null,
       });
       if (!res.ok) {
@@ -177,26 +177,28 @@ export function ClockOutRequestDialog({
               </div>
             )}
 
-            <FormField
-              control={form.control}
-              name="address"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5" />
-                    Address (optional)
-                  </FormLabel>
-                  <FormControl>
-                    <AddressAutocomplete
-                      value={field.value || ""}
-                      onChange={field.onChange}
-                      placeholder="Enter updated address"
-                      data-testid="input-clock-out-request-address"
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
+            {userRole === "admin" && (
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5" />
+                      Address (optional)
+                    </FormLabel>
+                    <FormControl>
+                      <AddressAutocomplete
+                        value={field.value || ""}
+                        onChange={field.onChange}
+                        placeholder="Enter updated address"
+                        data-testid="input-clock-out-request-address"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            )}
 
             <FormField
               control={form.control}

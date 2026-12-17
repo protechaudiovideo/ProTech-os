@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
-import { notifications } from '@shared/schema';
+import { customers, notifications, projects as jobs, properties } from '@shared/schema';
 import { appSettings, clockInRequests, paychecks, projects, timeEntries, users as workers, wiseRecipients } from '@shared/schema/timeclock';
 import { resetTimeclockApp } from '../../server/timeclock';
 import { autoGeneratePaychecks, checkWeeklyOvertime, runCalendarDigest, runReminderTick, SYSTEM_ACTOR_ID } from '../../server/timeclock/jobs';
@@ -24,6 +24,21 @@ async function worker(email: string) {
   const [w] = await db.select().from(workers).where(eq(workers.email, email));
   return w!;
 }
+
+async function acceptedProject() {
+  const [client] = await db.insert(customers).values({ displayName: 'Smith', isActive: true }).returning();
+  const [site] = await db.insert(properties).values({
+    customerId: client!.id, address1: '12 Oak St', city: 'Bryn Mawr', state: 'PA', postalCode: '19010', isBilling: false,
+  }).returning();
+  const [job] = await db.insert(jobs).values({
+    customerId: client!.id, propertyId: site!.id, name: 'Smith', status: 'active', dtoolsStage: 'Deposit Paid',
+  }).returning();
+  const [project] = await db.insert(projects).values({
+    coreProjectId: job!.id, name: 'Smith', clientName: client!.displayName, address: '12 Oak St, Bryn Mawr, PA 19010',
+  }).returning();
+  return project!;
+}
+
 async function notesFor(email: string) {
   const [u] = await db.execute<{ id: string }>(`select id from core.users where email = '${email}'` as never).then((r) => (r as unknown as { rows: Array<{ id: string }> }).rows);
   return db.select().from(notifications).where(eq(notifications.userId, u!.id));
@@ -91,14 +106,13 @@ describe('Timeclock module', () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     await createUser({ email: 'tech@example.com', role: 'technician', name: 'Terry Tech' });
     const tech = await loggedIn('tech@example.com');
-    const project = (await tech.post('/api/timeclock/projects').send({ name: 'Smith', clientName: 'Smith', address: '12 Oak St' })).body;
-    expect(project.id).toBeTruthy();
+    const project = await acceptedProject();
 
     expect((await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'on-site' })).body.message).toBe('Project is required for this location type');
     expect((await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'remote', latitude: 40 })).status).toBe(400);
     const clockIn = await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'on-site', projectId: project.id, latitude: 40.02, longitude: -75.3, address: '12 Oak St, Bryn Mawr, PA 19010' });
     expect(clockIn.status).toBe(201);
-    expect(clockIn.body).toMatchObject({ latitude: 40.02, longitude: -75.3, address: '12 Oak St, Bryn Mawr, PA 19010' });
+    expect(clockIn.body).toMatchObject({ projectId: project.id, latitude: 40.02, longitude: -75.3, address: '12 Oak St, Bryn Mawr, PA 19010' });
     expect((await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'remote' })).body.message).toBe('Already clocked in');
     expect((await tech.post('/api/timeclock/time-entries/start-break')).status).toBe(200);
     expect((await tech.post('/api/timeclock/time-entries/start-break')).body.message).toBe('Already on break');
@@ -167,18 +181,88 @@ describe('Timeclock module', () => {
     expect((await admin.delete(`/api/timeclock/time-entries/${entry!.id}`)).status).toBe(200);
   });
 
-  it('projects need sign-in, renames need an admin, and in-use projects cannot be deleted (A-TCK-01, TCK-073)', async () => {
+  it('only admins can create or edit projects and projects with historical hours cannot be deleted (A-TCK-01, TCK-073)', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    await createUser({ email: 'pm@example.com', role: 'project_manager' });
+    const tech = await loggedIn('tech@example.com');
+    const admin = await loggedIn('admin@example.com');
+    const pm = await loggedIn('pm@example.com');
+    expect((await request(app).get('/api/timeclock/projects')).status).toBe(401);
+    const details = { name: 'Jones', clientName: 'Jones', address: '19 Jones Ave' };
+    for (const user of [tech, pm]) {
+      expect((await user.post('/api/timeclock/projects').send(details)).status).toBe(403);
+      expect((await user.get('/api/timeclock/projects/review.csv')).status).toBe(403);
+      expect((await user.post('/api/timeclock/projects/sync').send({})).status).toBe(403);
+    }
+    expect(await db.select().from(projects)).toHaveLength(0);
+    const created = await admin.post('/api/timeclock/projects').send(details);
+    expect(created.status).toBe(201);
+    const p = created.body;
+    expect((await admin.post('/api/timeclock/projects').send({ ...details, name: ' JONES ' })).status).toBe(409);
+    const linked = await acceptedProject();
+    expect((await admin.post('/api/timeclock/projects/sync').send({})).status).toBe(200);
+    expect((await admin.get('/api/timeclock/projects/review.csv')).text).toContain('Jones');
+    expect((await tech.get('/api/timeclock/projects')).body.map((r: {id:string}) => r.id)).toEqual([linked.id]);
+    expect((await admin.post('/api/timeclock/projects').send({ name: 'Override', coreProjectId: linked.coreProjectId })).status).toBe(400);
+    await db.insert(timeEntries).values({
+      userId: (await worker('tech@example.com')).id, locationType: 'service-call', projectId: p.id,
+      clockInTime: new Date('2026-11-02T13:00:00Z'), clockOutTime: new Date('2026-11-02T14:00:00Z'),
+    });
+    expect((await tech.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived' })).status).toBe(403);
+    expect((await admin.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived', extra: 1 })).status).toBe(400);
+    expect((await admin.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived' })).body.status).toBe('archived');
+    expect((await admin.delete(`/api/timeclock/projects/${p.id}`)).status).toBe(409);
+  });
+
+  it('uses the accepted job address without GPS and ignores technician address overrides', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const tech = await loggedIn('tech@example.com');
+    const project = await acceptedProject();
+    const start = await tech.post('/api/timeclock/time-entries/clock-in').send({
+      locationType: 'on-site', projectId: project.id, address: '123 Invented Road',
+    });
+    expect(start.status).toBe(201);
+    expect(start.body.address).toContain('12 Oak St');
+    const end = await tech.post('/api/timeclock/time-entries/clock-out').send({ address: '999 Invented Street' });
+    expect(end.status).toBe(200);
+    expect(end.body.address).toBe(start.body.address);
+  });
+
+  it('rejects unlinked and invented project IDs without opening or replacing a shift', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const tech = await loggedIn('tech@example.com');
+    const [legacy] = await db.insert(projects).values({ name: 'Unlinked', status: 'active' }).returning();
+    const ids = [legacy!.id, 'invented-project'];
+    for (const projectId of ids) {
+      expect((await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'on-site', projectId })).status).toBe(400);
+    }
+    expect(await db.select().from(timeEntries)).toHaveLength(0);
+    const start = await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'drive' });
+    expect(start.status).toBe(201);
+    for (const projectId of ids) {
+      expect((await tech.post('/api/timeclock/time-entries/switch').send({
+        currentEntryId: start.body.id, locationType: 'service-call', projectId,
+      })).status).toBe(400);
+    }
+    expect(await db.select().from(timeEntries)).toMatchObject([{ id: start.body.id, locationType: 'drive', clockOutTime: null }]);
+  });
+
+  it('rechecks job eligibility before approving a pending request for new time', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     await createUser({ email: 'tech@example.com', role: 'technician' });
     const tech = await loggedIn('tech@example.com');
     const admin = await loggedIn('admin@example.com');
-    expect((await request(app).get('/api/timeclock/projects')).status).toBe(401);
-    const p = (await tech.post('/api/timeclock/projects').send({ name: 'Jones', clientName: 'Jones' })).body;
-    expect((await tech.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived' })).status).toBe(403);
-    expect((await admin.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived', extra: 1 })).status).toBe(400);
-    expect((await admin.patch(`/api/timeclock/projects/${p.id}`).send({ status: 'archived' })).body.status).toBe('archived');
-    await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'service-call', projectId: p.id });
-    expect((await admin.delete(`/api/timeclock/projects/${p.id}`)).status).toBe(409);
+    const project = await acceptedProject();
+    const request = await tech.post('/api/timeclock/clock-in-requests').send({
+      requestedClockInTime: '2026-12-02T14:00:00Z', requestedClockOutTime: '2026-12-02T15:00:00Z',
+      locationType: 'on-site', projectId: project.id,
+    });
+    expect(request.body.status).toBe('pending');
+    await db.update(jobs).set({ status: 'completed', completedAt: new Date() }).where(eq(jobs.id, project.coreProjectId!));
+    expect((await admin.post(`/api/timeclock/admin/clock-in-requests/${request.body.id}/approve`)).status).toBe(400);
+    expect(await db.select().from(clockInRequests)).toMatchObject([{ id: request.body.id, status: 'pending' }]);
+    expect(await db.select().from(timeEntries)).toHaveLength(0);
   });
 
   it('workers: employees come from ProTech OS, subcontractors are added here; manual entry in Eastern time', async () => {
@@ -384,6 +468,5 @@ describe('Timeclock module', () => {
     const techToken = await mint(techBot.id, ['timeclock:read']);
     const refused = await request(app).post('/api/agent/tools/timeclock_list_users').set('Authorization', `Bearer ${techToken}`).send({});
     expect(refused.status).toBe(403);
-    void clockInRequests; void projects;
   });
 });

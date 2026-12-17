@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
+import { ProjectSelector, selectedJob } from "@/pages/timeclock-app/components/project-selector";
 import { getLocationLabel } from "@/pages/timeclock-app/lib/utils";
 import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
 import type { ClockInInput, LocationType, Project, TimeEntryWithProject } from "@shared/schema/timeclock";
@@ -56,7 +56,7 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
     }
   };
   const requiresProject = !remoteOnly && target && ["on-site", "service-call", "consultation"].includes(target);
-  const selectedProject = projects.find(project => project.id === projectId);
+  const selectedProject = selectedJob(projects, projectId);
   const sameActivity = target === activeShift.locationType && projectId === activeShift.projectId;
 
   return (

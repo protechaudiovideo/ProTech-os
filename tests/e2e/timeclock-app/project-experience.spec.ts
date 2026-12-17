@@ -3,7 +3,7 @@
 // paths gain that prefix and the test signs in to ProTech OS first. Desktop project only (the tests set their
 // own phone or desktop sizes).
 import { signInForAppTest } from "./sign-in";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 test.beforeEach(signInForAppTest);
 
@@ -55,7 +55,84 @@ test("home selection collapses and allows changing or cancelling", async ({ page
   await expect(page.getByTestId("input-project-search")).toHaveCount(0);
 });
 
-test("new project address suggestions populate the field", async ({ page }) => {
+async function mockTechnician(page: Page) {
+  await page.setViewportSize({ width: 393, height: 844 });
+  await page.route("**/api/timeclock/auth/me", route => route.fulfill({
+    json: { id: "test-tech", role: "technician", username: "test-tech", firstName: "Test", lastName: "Tech" },
+  }));
+  await page.route("**/api/timeclock/settings/require-project", route => route.fulfill({ json: { requireProject: true } }));
+  await page.route("**/api/timeclock/projects", route => route.fulfill({ json: [
+    ...projects,
+    { ...projects[0], id: "duplicate", selectable: false, selectionIssue: "Duplicate" },
+    { ...projects[1], id: "archived", status: "archived" },
+  ] }));
+}
+
+test("technician must choose an eligible client and site instead of creating a job", async ({ page }) => {
+  await mockTechnician(page);
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().includes("/api/timeclock/")) writes.push(request.url());
+  });
+  await page.goto("/timeclock/");
+  await page.getByTestId("button-location-on-site").click();
+  const search = page.getByTestId("input-project-search");
+  const job = page.getByTestId("button-project-test-job-a");
+  await expect(job).toBeVisible();
+  await expect(page.getByTestId("button-project-duplicate")).toHaveCount(0);
+  await expect(page.getByTestId("button-project-archived")).toHaveCount(0);
+  await search.fill("unknown client");
+  await search.press("Enter");
+  await expect(page.getByText(/No matching jobs/)).toBeVisible();
+  await expect(page.getByTestId("button-add-new-project")).toHaveCount(0);
+  await expect(page.getByTestId("button-clock-in")).toBeDisabled();
+  expect(writes).toEqual([]);
+
+  await search.fill("acme");
+  await expect(job).toContainText("123 Main Street");
+  await expect(page.getByTestId("button-project-test-job-b")).toHaveCount(0);
+  await search.fill("456 oak");
+  await expect(job).toHaveCount(0);
+  await page.getByTestId("button-project-test-job-b").click();
+  const clockIn = page.waitForRequest("**/api/timeclock/time-entries/clock-in");
+  await page.getByTestId("button-clock-in").click();
+  expect((await clockIn).postDataJSON()).toMatchObject({ projectId: "test-job-b", locationType: "on-site" });
+});
+
+test("technician time changes cannot create a project or override the site address", async ({ page }) => {
+  await mockTechnician(page);
+  await page.goto("/timeclock/");
+  for (const [menu, prefix] of [["late-clock-in", "request"], ["record-day", "manual"]]) {
+    await page.getByTestId("button-time-change-menu").click();
+    await page.getByTestId(`menu-item-${menu}`).click();
+    await page.getByTestId(`button-${prefix}-location-on-site`).click();
+    await expect(page.getByTestId(`button-${prefix}-project-test-job-a`)).toBeVisible();
+    await expect(page.getByTestId(`button-${prefix}-project-duplicate`)).toHaveCount(0);
+    await expect(page.getByTestId(`input-${prefix}-address`)).toHaveCount(0);
+    await page.getByTestId(`input-${prefix}-project-search`).fill("unknown client");
+    await expect(page.getByText(/No matching jobs/)).toBeVisible();
+    await expect(page.getByTestId(/add-new-project/)).toHaveCount(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  }
+});
+
+test("technician switches only to eligible jobs and cannot override a clock-out address", async ({ page }) => {
+  await mockTechnician(page);
+  await page.route("**/api/timeclock/time-entries/active", route => route.fulfill({ json: {
+    id: "active-test-entry", userId: "test-tech", locationType: "warehouse",
+    clockInTime: new Date(Date.now() - 3600000).toISOString(), clockOutTime: null, breakMinutes: 0,
+  } }));
+  await page.goto("/timeclock/");
+  await page.getByTestId("button-switch-on-site").click();
+  await expect(page.getByTestId("switch-project-test-job-a")).toBeVisible();
+  await expect(page.getByTestId("switch-project-duplicate")).toHaveCount(0);
+  await page.getByTestId("button-time-change-menu").click();
+  await page.getByTestId("menu-item-adjust-clock-out").click();
+  await expect(page.getByTestId("button-submit-clock-out-request")).toBeVisible();
+  await expect(page.getByTestId("input-clock-out-request-address")).toHaveCount(0);
+});
+
+test("admin new project address suggestions populate the field", async ({ page }) => {
   await page.goto(`/timeclock/admin/projects`);
   await page.getByTestId("button-add-project").click();
   await page.getByTestId("input-project-address").fill("123 Main");
@@ -205,7 +282,7 @@ test("leaving a time-change dialog releases page interaction", async ({ page }) 
   }
 });
 
-test("adjustment dialogs fit mobile and show selectable address suggestions", async ({ page }) => {
+test("admin adjustment dialogs fit mobile and show selectable address suggestions", async ({ page }) => {
   test.setTimeout(60000);
   await page.route("**/api/timeclock/time-entries/active", route => route.fulfill({ json: {
     id: "active-test-entry", userId: "test-admin", locationType: "warehouse",
@@ -236,7 +313,18 @@ test("adjustment dialogs fit mobile and show selectable address suggestions", as
       await dialog.getByRole("heading").click();
       await address.focus();
       await expect(suggestion).toBeVisible();
-      expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      // WebKit includes the decorative glass shadow in scrollWidth even
+      // when overflow is visible. Check the form and actual scroll range.
+      expect(await dialog.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        el.scrollLeft = 1000;
+        const clipped = Array.from(el.querySelectorAll("form, input, button, select, textarea, [role=option]"))
+          .filter(control => {
+            const box = control.getBoundingClientRect();
+            return box.width && (box.left < bounds.left - 1 || box.right > bounds.right + 1);
+          });
+        return [el.scrollLeft, clipped.length];
+      })).toEqual([0, 0]);
       const bounds = await dialog.boundingBox();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);

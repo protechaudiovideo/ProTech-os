@@ -68,6 +68,7 @@ export default function Timesheet({ user }: TimesheetProps) {
         description="View and manage your time entries"
         actions={user.role === "admin" ? (
           <ManualEntryDialog
+            userRole={user.role}
             projects={projects}
             onSubmit={(data) => manualEntryMutation.mutate(data)}
             isLoading={manualEntryMutation.isPending}

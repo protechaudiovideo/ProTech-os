@@ -4,6 +4,7 @@ import type { Express, Request, Response, NextFunction } from "express4";
 import type { Server } from "http";
 import { and, eq } from "drizzle-orm";
 import { storage, SwitchTimeEntryConflictError } from "./storage";
+import { saveManualProject, DirectoryConflict, projectDirectory, reviewCsv, selectableProject, syncProjectDirectory } from "./project-directory";
 import { createDeleteProjectHandler } from "./project-deletion";
 import { managerClockInError, managerClockInRequestError } from "./manager-clock-in";
 import { getPayrollDateKey, payrollDateRange, easternDateTime, endOfEasternDay } from "@shared/timeclock/payroll-period";
@@ -17,7 +18,7 @@ import {
   previewPaycheck, recalculatePaycheck, createPayrollPaycheck,
   editPayrollPaycheck, deletePayrollPaycheck,
 } from "./payroll";
-import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, insertProjectSchema, submitClockInRequestSchema, submitClockOutRequestSchema, JOB_LOCATION_TYPES, LOCATION_TYPES, clockInRequests, clockOutRequests, type User, type TimeEntry } from "@shared/schema/timeclock";
+import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, submitClockInRequestSchema, submitClockOutRequestSchema, JOB_LOCATION_TYPES, LOCATION_TYPES, clockInRequests, clockOutRequests, type User, type TimeEntry } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 import {
   auditedCreateTimeEntry,
@@ -52,6 +53,31 @@ import { outboundEnabled } from "../env";
 
 /** ProTech OS: the place in ProTech OS to open from a notification (the app's own paths, under /timeclock). */
 const APP_URL_BASE = "/timeclock";
+
+// The picker is advisory. Recheck its selection at submission and approval, even
+// when company policy allows job time without a project.
+async function entrySelection(data: {
+  locationType: string;
+  projectId?: string | null;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}, admin = false) {
+  const job = (JOB_LOCATION_TYPES as readonly string[]).includes(data.locationType);
+  if (job && !data.projectId && (await getCompanySettings()).requireProjectForJobs) {
+    return { error: "Project is required for this location type" };
+  }
+  const project = data.projectId && job ? await selectableProject(data.projectId) : undefined;
+  if (data.projectId && !project) return { error: "An active project is required for this location type" };
+
+  // A device's GPS observation belongs to the shift, never the job directory.
+  // Without a fix, workers can only record the address from their selected job.
+  const { latitude, longitude } = data;
+  const gps = latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  if (!gps && (latitude != null || longitude != null)) return { error: "Invalid GPS coordinates" };
+  const address = project?.address || (admin || gps ? data.address?.trim() : null) || null;
+  return { project, address };
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -113,20 +139,57 @@ export async function registerRoutes(
   // ProTech OS: no sign-up, login or logout here: ProTech OS login replaces them (D-07, A-TCK-25).
 
   // Projects routes
-  // ProTech OS: projects need a signed-in user; renaming or archiving needs an admin (audit A-TCK-01).
-  app.get("/api/projects", async (req, res) => {
-    if (!await getCurrentUser(req)) return res.status(401).json({ message: "Not authenticated" });
-    const projects = await storage.getAllProjects();
-    res.json(projects);
+  // Only admins manage the directory. Workers can select eligible projects.
+  app.get("/api/projects", async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      res.json(await projectDirectory(user.role === "admin"));
+    } catch (error) {
+      next(error);
+    }
   });
 
-  app.post("/api/projects", async (req, res) => {
-    if (!await getCurrentUser(req)) return res.status(401).json({ message: "Not authenticated" });
+  app.get("/api/projects/review.csv", async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
     try {
-      const data = insertProjectSchema.parse(req.body);
-      const project = await storage.createProject(data);
+      const user = await getCurrentUser(req);
+      if (user?.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+      const csv = await reviewCsv();
+      res.type("text/csv").attachment("Timeclock-project-review.csv").send(csv);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/projects/sync", async (req, res, next) => {
+    try {
+      const user = await getCurrentUser(req);
+      if (user?.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+      res.json(await syncProjectDirectory());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  const projectFields = z.object({
+    name: z.string().trim().min(1).max(200),
+    clientName: z.string().trim().max(200).nullable().optional(),
+    address: z.string().trim().max(2000).nullable().optional(),
+    status: z.enum(["active", "archived"]).optional(),
+  }).strict();
+
+  app.post("/api/projects", async (req, res) => {
+    const user = await getCurrentUser(req);
+    if (!user) return res.status(401).json({ message: "Not authenticated" });
+    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
+    try {
+      const data = projectFields.parse(req.body);
+      const project = await saveManualProject(data);
       res.status(201).json(project);
     } catch (error) {
+      if (error instanceof DirectoryConflict) return res.status(409).json({ message: error.message });
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
@@ -151,12 +214,7 @@ export async function registerRoutes(
     }
   });
 
-  const projectPatchSchema = z.object({
-    name: z.string().min(1).max(200).optional(),
-    clientName: z.string().max(200).nullable().optional(),
-    address: z.string().max(2000).nullable().optional(),
-    status: z.enum(["active", "archived"]).optional(),
-  }).strict();
+  const projectPatchSchema = projectFields.partial();
 
   app.patch("/api/projects/:id", async (req, res) => {
     const user = await getCurrentUser(req);
@@ -165,12 +223,13 @@ export async function registerRoutes(
     const parsed = projectPatchSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message ?? "Invalid project" });
     try {
-      const project = await storage.updateProject(req.params.id, parsed.data);
+      const project = await saveManualProject(parsed.data, req.params.id);
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
       }
       res.json(project);
     } catch (error) {
+      if (error instanceof DirectoryConflict) return res.status(409).json({ message: error.message });
       res.status(500).json({ message: "Failed to update project" });
     }
   });
@@ -222,40 +281,32 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Already clocked in" });
       }
 
-      // Validate project requirement for on-site, service-call, and consultation (a company setting, default on: MNY-054)
-      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId
-        && (await getCompanySettings()).requireProjectForJobs) {
-        return res.status(400).json({ message: "Project is required for this location type" });
-      }
+      const selection = await entrySelection(data, user.role === "admin");
+      if (selection.error) return res.status(400).json({ message: selection.error });
 
       const entry = await storage.createTimeEntry({
         userId: user.id,
         clockInTime: new Date(),
         clockOutTime: null,
         locationType: data.locationType,
-        projectId: data.projectId || null,
+        projectId: selection.project?.id ?? null,
         notes: data.notes || null,
         breakMinutes: 0,
         isManual: false,
-        latitude: data.latitude || null,
-        longitude: data.longitude || null,
-        address: data.address || null,
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        address: selection.address,
       });
 
       // Send Slack notification (don't await - fire and forget)
       if ((await getCompanySettings()).notifyClockEvents && user.notifyClockEvents !== false) {
-        let projectName: string | undefined;
-        if (data.projectId) {
-          const project = await storage.getProject(data.projectId);
-          projectName = project?.name;
-        }
         await sendSlackNotification(
           formatClockInNotification(
             user.displayName || user.username,
             data.locationType,
             new Date(entry.clockInTime),
-            projectName,
-            data.address
+            selection.project?.name,
+            selection.address ?? undefined
           )
         );
       }
@@ -279,29 +330,16 @@ export async function registerRoutes(
       const data = switchTimeEntrySchema.parse(req.body);
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
-      const jobType = (JOB_LOCATION_TYPES as readonly string[]).includes(data.locationType);
-      // With "require a project" off (MNY-054), a job type may switch without one; a project given is still checked.
-      const requiresProject = jobType && (!!data.projectId || (await getCompanySettings()).requireProjectForJobs);
-      let projectName: string | undefined;
-
-      if (requiresProject) {
-        if (!data.projectId) {
-          return res.status(400).json({ message: "Project is required for this location type" });
-        }
-        const project = await storage.getProject(data.projectId);
-        if (!project || project.status !== "active") {
-          return res.status(400).json({ message: "An active project is required for this location type" });
-        }
-        projectName = project.name;
-      }
+      const selection = await entrySelection(data, user.role === "admin");
+      if (selection.error) return res.status(400).json({ message: selection.error });
 
       const target = {
         locationType: data.locationType,
-        projectId: requiresProject ? data.projectId : undefined,
+        projectId: selection.project?.id,
         notes: data.notes,
         latitude: data.latitude,
         longitude: data.longitude,
-        address: data.address,
+        address: selection.address ?? undefined,
       };
       const result = await storage.switchTimeEntry(
         user.id,
@@ -334,7 +372,7 @@ export async function registerRoutes(
               user.displayName || user.username,
               result.entry.locationType,
               result.entry.clockInTime,
-              projectName,
+              selection.project?.name,
               result.entry.address ?? undefined,
             ),
           )).catch(error => console.error("Failed to send switch clock-in notification:", error));
@@ -490,9 +528,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "End time must be after start time" });
       }
 
-      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId) {
-        return res.status(400).json({ message: "Project is required for on-site, service call, and consultation entries" });
-      }
+      const selection = await entrySelection(data, true);
+      if (selection.error) return res.status(400).json({ message: selection.error });
 
       const targetUserId = data.userId || user.id;
       if (data.userId && data.userId !== user.id) {
@@ -508,11 +545,11 @@ export async function registerRoutes(
         clockInTime,
         clockOutTime,
         locationType: data.locationType,
-        projectId: data.projectId || null,
+        projectId: selection.project?.id ?? null,
         notes: data.notes || null,
         breakMinutes: data.breakMinutes,
         isManual: true,
-        address: data.address || null,
+        address: selection.address,
       });
 
       res.status(201).json(entry);
@@ -697,13 +734,10 @@ export async function registerRoutes(
       if (end && (merged.breakMinutes || 0) > (end.getTime() - start.getTime()) / 60000) {
         return res.status(400).json({ message: "Break time cannot exceed the entry duration" });
       }
-      const requiresProject = (JOB_LOCATION_TYPES as readonly string[]).includes(merged.locationType);
-      if (requiresProject && !merged.projectId) {
-        return res.status(400).json({ message: "Project is required for this location type" });
-      }
-      if (merged.projectId) {
-        const project = await storage.getProject(merged.projectId);
-        if (!project) return res.status(400).json({ message: "Project not found" });
+      // A time-only correction must still work after the original project is archived.
+      if (merged.projectId !== current.projectId || merged.locationType !== current.locationType) {
+        const selection = await entrySelection({ locationType: merged.locationType, projectId: merged.projectId });
+        if (selection.error) return res.status(400).json({ message: selection.error });
       }
 
       const entry = await auditedUpdateTimeEntry(user, req.params.id, updateData, "admin_time_entry_edit");
@@ -744,6 +778,7 @@ export async function registerRoutes(
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
 
+      let projectName: string | undefined;
       if (data.timeEntryId) {
         const timeEntry = await storage.getTimeEntry(data.timeEntryId);
         if (!timeEntry) {
@@ -764,14 +799,23 @@ export async function registerRoutes(
         if (duplicateForEntry) {
           return res.status(400).json({ message: "You already have a pending clock-in change request for this entry" });
         }
-      }
-
-      // Validate project requirement for on-site, service-call, and consultation (a company setting, default on: MNY-054)
-      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId
-        && (await getCompanySettings()).requireProjectForJobs) {
-        return res.status(400).json({ message: "Project is required for this location type" });
-      }
-      if (!data.timeEntryId) {
+        // This request changes only the time. Show the approver the real assignment
+        // and GPS evidence, including on an archived job.
+        if (data.projectId && data.projectId !== timeEntry.projectId) {
+          return res.status(400).json({ message: "A time correction cannot change projects." });
+        }
+        data.locationType = z.enum(LOCATION_TYPES).parse(timeEntry.locationType);
+        data.projectId = timeEntry.projectId;
+        data.latitude = timeEntry.latitude;
+        data.longitude = timeEntry.longitude;
+        data.address = timeEntry.address;
+        if (timeEntry.projectId) projectName = (await storage.getProject(timeEntry.projectId))?.name;
+      } else {
+        const selection = await entrySelection(data, user.role === "admin");
+        if (selection.error) return res.status(400).json({ message: selection.error });
+        data.projectId = selection.project?.id ?? null;
+        data.address = selection.address;
+        projectName = selection.project?.name;
         const changeError = timeChangeError(new Date(data.requestedClockInTime),
           data.requestedClockOutTime ? new Date(data.requestedClockOutTime) : null, data.breakMinutes);
         if (changeError) return res.status(400).json({ message: changeError });
@@ -785,8 +829,8 @@ export async function registerRoutes(
         locationType: data.locationType,
         projectId: data.projectId || null,
         notes: data.notes || null,
-        latitude: data.latitude || null,
-        longitude: data.longitude || null,
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
         address: data.address || null,
         timeEntryId: data.timeEntryId || null,
       });
@@ -811,8 +855,8 @@ export async function registerRoutes(
             notes: data.notes || null,
             breakMinutes: data.breakMinutes || 0,
             isManual: !!data.requestedClockOutTime,
-            latitude: data.latitude || null,
-            longitude: data.longitude || null,
+            latitude: data.latitude ?? null,
+            longitude: data.longitude ?? null,
             address: data.address || null,
           }, "autoapproved_clock_in_request");
         }
@@ -828,11 +872,6 @@ export async function registerRoutes(
         });
 
         if (user.role !== "admin") {
-          let projectName: string | undefined;
-          if (data.projectId) {
-            const project = await storage.getProject(data.projectId);
-            projectName = project?.name;
-          }
           const appUrl = APP_URL_BASE;
           await sendSlackNotification(
             formatClockInRequestNotification(
@@ -848,12 +887,6 @@ export async function registerRoutes(
         }
 
         return res.status(201).json({ ...request, status: "approved", entry });
-      }
-
-      let projectName: string | undefined;
-      if (data.projectId) {
-        const project = await storage.getProject(data.projectId);
-        projectName = project?.name;
       }
 
       if ((await getCompanySettings()).notifyApprovals && user.notifyApprovals !== false) {
@@ -935,6 +968,9 @@ export async function registerRoutes(
       );
       if (managerError) return res.status(403).json({ message: managerError });
       const target = request.timeEntryId ? await storage.getTimeEntry(request.timeEntryId) : undefined;
+      if (request.timeEntryId && !target) return res.status(404).json({ message: "Time entry not found" });
+      const selection = target ? null : await entrySelection(request);
+      if (selection?.error) return res.status(400).json({ message: selection.error });
       const changeError = target
         ? timeChangeError(request.requestedClockInTime, target.clockOutTime, target.breakMinutes)
         : timeChangeError(request.requestedClockInTime, request.requestedClockOutTime, request.breakMinutes);
@@ -955,13 +991,13 @@ export async function registerRoutes(
             clockInTime: request.requestedClockInTime,
             clockOutTime: request.requestedClockOutTime || null,
             locationType: request.locationType,
-            projectId: request.projectId || null,
+            projectId: selection?.project?.id ?? null,
             notes: request.notes || null,
             breakMinutes: request.breakMinutes || 0,
             isManual: true,
-            latitude: request.latitude || null,
-            longitude: request.longitude || null,
-            address: request.address || null,
+            latitude: request.latitude ?? null,
+            longitude: request.longitude ?? null,
+            address: selection?.address ?? null,
           }, "approved_clock_in_request");
         }
       } catch (error) {
@@ -978,19 +1014,15 @@ export async function registerRoutes(
       // Get requester info for Slack notification
       const requester = await storage.getUser(request.userId);
       if (requester) {
-        let projectName: string | undefined;
-        if (request.projectId) {
-          const project = await storage.getProject(request.projectId);
-          projectName = project?.name;
-        }
+        const projectName = target?.projectId ? (await storage.getProject(target.projectId))?.name : selection?.project?.name;
         if ((await getCompanySettings()).notifyClockEvents && requester.notifyClockEvents !== false) {
           await sendSlackNotification(
             formatClockInNotification(
               requester.displayName || requester.username,
-              request.locationType,
+              target?.locationType ?? request.locationType,
               new Date(request.requestedClockInTime),
               projectName,
-              request.address || undefined
+              entry?.address ?? undefined
             )
           );
         }
@@ -1046,6 +1078,8 @@ export async function registerRoutes(
 
     try {
       const data = submitClockOutRequestSchema.parse(req.body);
+      // A worker may request a different end time, never overwrite the check-in location.
+      if (user.role !== "admin") data.address = null;
 
       // Verify the time entry belongs to this user
       const timeEntry = await storage.getTimeEntry(data.timeEntryId);
@@ -1180,9 +1214,8 @@ export async function registerRoutes(
       const updateData: any = {
         clockOutTime: request.requestedClockOutTime,
       };
-      if (request.address) {
-        updateData.address = request.address;
-      }
+      // Admin-submitted addresses are applied immediately. A queued worker request
+      // (including one submitted before this change) can only change the end time.
       if (!await claimRequest(clockOutRequests, req.params.id, "processing")) {
         return res.status(400).json({ message: "Request already processed" });
       }
