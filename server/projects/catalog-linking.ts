@@ -15,7 +15,8 @@ export async function findHandoffManuals(db: Db, tenantId: string, productIds: s
   `);
   if (!products.rows.length) return new Map<string, { id: string }[]>();
   const library = await db.select({
-    id: productManuals.id, name: productManuals.name, fileName: productManuals.fileName, fileUrl: productManuals.fileUrl,
+    id: productManuals.id, name: productManuals.name, matchName: productManuals.matchName,
+    fileName: productManuals.fileName, fileUrl: productManuals.fileUrl,
   }).from(productManuals);
   const index = catalogManualIndex(products.rows.map(p => ({
     id: String(p.id), manufacturer: String(p.manufacturer ?? ''), model: String(p.model ?? ''), sku: String(p.sku ?? ''),

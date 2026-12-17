@@ -45,3 +45,18 @@ it('matches online guides by their complete model and rejects unrelated finishes
   expect(matchesManual({manufacturer:'Ubiquiti Networks',model:'UVC-G6-INS-W',sku:''},doc)).toBe(true);
   expect(matchesManual({manufacturer:'UniFi',model:'UVC-G6-INS-B',sku:''},doc)).toBe(false);
 });
+
+it('retains exact model coverage after giving online and legacy manuals readable titles', () => {
+  const online = {
+    id: 'link', name: 'UniFi U7 Pro Wall — Installation Guide', fileName: '__link__',
+    matchName: 'UniFi - U7-Pro-Wall-US, U7-Pro-Wall-EU - Installation',
+  };
+  const base = { manufacturer: 'UniFi', model: '', sku: 'U7-Pro-Wall-US' };
+  expect(matchesManual(base, online)).toBe(true);
+  expect(matchesManual({ ...base, sku: 'U7-Pro-Wall-EU' }, online)).toBe(true);
+  expect(matchesManual({ ...base, sku: 'U7-Pro-Wall' }, online)).toBe(false);
+  expect(matchesManual(base, { ...online, fileStatus: 'missing' })).toBe(false);
+  const legacy = { ...online, fileName: 'old.pdf', matchName: 'UniFi U7-Pro-Wall-US' };
+  expect(matchesManual(base, legacy)).toBe(true);
+  expect(matchesManual({ ...base, sku: 'U7-Pro-Wall-EU' }, legacy)).toBe(false);
+});

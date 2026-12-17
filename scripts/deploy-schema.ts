@@ -32,6 +32,15 @@ try {
       throw new Error('Live schema needs an approved migration.');
     }
     await migrate(getDb(), config);
+    if (index < 58) {
+      // Report counts only. A row edited since review should be left alone.
+      const { rows: [titles] } = await getPool().query(`
+        SELECT count(*)::int AS total, count(match_name)::int AS renamed,
+          count(DISTINCT name) FILTER (WHERE match_name IS NOT NULL)::int AS distinct_titles,
+          count(*) FILTER (WHERE match_name IS NOT NULL AND file_name = '__link__')::int AS online
+        FROM projects.product_manuals`);
+      console.log('Projects manual titles', JSON.stringify(titles));
+    }
   }
   if (scope === 'preview' && process.env.VERCEL_GIT_COMMIT_MESSAGE?.startsWith('[staff-auth]')) {
     const { verifyPreviewAuth } = await import('./verify-preview-auth');
