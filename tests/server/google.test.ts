@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { oauthStates, users } from '@shared/schema';
+import { mfaChallenges, mfaFactors, oauthStates, sessions, users } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { setTokenExchange } from '../../server/auth/google';
 import { sha256 } from '../../server/lib/crypto';
-import { agent, completeMfa, createUser, db, loggedIn, resetDb } from './helpers';
+import { agent, createUser, db, loggedIn, resetDb, TEST_PASSWORD } from './helpers';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 
@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 let currentNonce = '';
 
-/** Runs /start, the Google callback and, on successful return, the app's MFA challenge. */
+/** Check the browser's auth state immediately after the callback. */
 async function signInWithGoogle(claims: (nonce: string) => Record<string, unknown>) {
   const a = agent();
   const start = await a.get('/api/auth/google/start');
@@ -48,10 +48,10 @@ async function signInWithGoogle(claims: (nonce: string) => Record<string, unknow
   currentNonce = url.searchParams.get('nonce')!;
   nextClaims = claims;
   const cb = await a.get(`/api/auth/google/callback?code=abc&state=${url.searchParams.get('state')}`);
-  if (cb.headers.location === '/') {
-    expect((await a.get('/api/auth/me')).status).toBe(401);
-    await completeMfa(a);
-  }
+  const state = await a.get('/api/auth/state').expect(200);
+  expect(state.body.challenge).toBeNull();
+  if (cb.headers.location === '/') expect(state.body.user).toBeTruthy();
+  else expect(state.body.user).toBeNull();
   return { a, cb, url };
 }
 
@@ -71,15 +71,33 @@ describe('Sign in with Google', () => {
     expect(exchanged?.get('client_secret')).toBe('test-secret');
   });
 
-  it('signs in an invited user by verified email and links the Google account', async () => {
+  it('links a pre-policy account by verified email and issues a Google session without ProTech MFA', async () => {
     const u = await createUser({ email: 'Tech@Example.com', role: 'technician' });
     await db.update(users).set({ passwordHash: null }).where(eq(users.id, u.id));
     const { a, cb } = await signInWithGoogle(good('tech@example.com'));
     expect(cb.status).toBe(302);
     expect(cb.headers.location).toBe('/');
-    expect((await a.get('/api/auth/me')).body.email.toLowerCase()).toBe('tech@example.com');
+    expect((await a.get('/api/auth/me').expect(200)).body.id).toBe(u.id);
+    expect(await db.select().from(sessions)).toMatchObject([{
+      userId: u.id, googleVerifiedAt: expect.any(Date), mfaVerifiedAt: null, passwordExpiresAt: null,
+    }]);
+    expect(await db.select().from(mfaChallenges)).toHaveLength(0);
+    expect(await db.select().from(mfaFactors)).toHaveLength(0);
     const [row] = await db.select().from(users).where(eq(users.id, u.id));
     expect(row!.googleSub).toBe('google-sub-1');
+  });
+
+  it('keeps MFA on password sign-in when the same user signs in directly with Google', async () => {
+    const u = await createUser({ email: 'tech@example.com', role: 'technician' });
+    await loggedIn(u.email);
+    const { a, cb } = await signInWithGoogle(good(u.email));
+    expect(cb.headers.location).toBe('/');
+    expect((await a.get('/api/auth/me').expect(200)).body.id).toBe(u.id);
+
+    const password = agent();
+    await password.post('/api/auth/login').send({ email: u.email, password: TEST_PASSWORD }).expect(200, { mfaRequired: true });
+    await password.get('/api/auth/me').expect(401);
+    expect((await password.get('/api/auth/state')).body.challenge.mode).toBe('verify');
   });
 
   it('after linking, matches by Google account even if the Google email changes', async () => {
@@ -121,6 +139,29 @@ describe('Sign in with Google', () => {
     }
     const [row] = await db.select().from(users);
     expect(row!.googleSub).toBeNull();
+  });
+
+  it('requires the browser that began sign-in before creating a Google session', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const start = await agent().get('/api/auth/google/start');
+    const url = new URL(start.headers.location!);
+    currentNonce = url.searchParams.get('nonce')!;
+    nextClaims = good('tech@example.com');
+    const other = agent();
+    const cb = await other.get('/api/auth/google/callback?code=abc&state=' + url.searchParams.get('state'));
+    expect(cb.headers.location).toBe('/login?error=google_expired');
+    expect(exchanged).toBeUndefined();
+    await other.get('/api/auth/me').expect(401);
+  });
+
+  it('preserves Google verification on a mixed account when the password changes', async () => {
+    const user = await createUser({ email: 'tech@example.com', role: 'technician' });
+    const { a } = await signInWithGoogle(good(user.email));
+    await a.post('/api/auth/password').send({ current: TEST_PASSWORD, next: 'Different Password!2' }).expect(200);
+    await a.get('/api/auth/me').expect(200);
+    expect(await db.select().from(sessions)).toMatchObject([{
+      userId: user.id, googleVerifiedAt: expect.any(Date), mfaVerifiedAt: null, passwordExpiresAt: null,
+    }]);
   });
 
   it('a state works once', async () => {

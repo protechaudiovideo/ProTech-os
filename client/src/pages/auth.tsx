@@ -336,7 +336,7 @@ function MfaForm({ challenge, onEnrolled, onExpired }: {
       <form onSubmit={verify.onSubmit} className="space-y-4">
         {enroll && (
           <>
-            <p className="text-sm">You’ll need a code from an authenticator app each time you sign in.</p>
+            <p className="text-sm">You’ll need a code from your authenticator app each time you sign in with your ProTech OS password.</p>
             {secret ? <SetupKey secret={secret} issuer={issuer} email={email} /> : keyFailed ? (
               <p role="alert" className="text-sm text-destructive">Couldn’t load your key. <button className="underline" type="button" onClick={resumeSignIn}>Try again</button></p>
             ) : <p role="status" className="text-sm">Loading setup key…</p>}

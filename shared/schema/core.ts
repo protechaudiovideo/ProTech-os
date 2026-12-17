@@ -88,6 +88,7 @@ export const sessions = core.table(
     id: text('id').primaryKey(), // SHA-256 of the cookie token; the token itself is never stored
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    googleVerifiedAt: timestamp('google_verified_at', { withTimezone: true }),
     mfaVerifiedAt: timestamp('mfa_verified_at', { withTimezone: true }),
     passwordExpiresAt: timestamp('password_expires_at', { withTimezone: true }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),

@@ -37,20 +37,18 @@ export async function cancelChallenge(db: Db, req: Request, res: Response) {
   }
 }
 
-type Proof = { method: 'password'; hash: string } | { method: 'google'; sub: string };
-export async function beginChallenge(db: Db, req: Request, res: Response, userId: string, proof: Proof) {
+export async function beginChallenge(db: Db, req: Request, res: Response, userId: string, passwordHash: string) {
   if (req.sessionId) await destroySession(db, res, req.sessionId);
   await cancelChallenge(db, req, res);
   const token = randomToken();
   await db.transaction(async tx => {
     // Serialize with reset/deactivation. A previously checked password must still be current.
     const [u] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
-    if (!u || !canSignIn(u, proof.method) ||
-        (proof.method === 'password' ? u.passwordHash !== proof.hash : u.googleSub !== proof.sub)) throw expired();
+    if (!u || !canSignIn(u, 'password') || !passwordHash || u.passwordHash !== passwordHash) throw expired();
     const [factor] = await tx.select({ id: mfaFactors.userId }).from(mfaFactors).where(eq(mfaFactors.userId, userId));
     await tx.delete(mfaChallenges).where(lt(mfaChallenges.expiresAt, new Date()));
     await tx.insert(mfaChallenges).values({
-      id: sha256(token), userId, method: proof.method, expiresAt: new Date(Date.now() + TTL * 1000),
+      id: sha256(token), userId, method: 'password', expiresAt: new Date(Date.now() + TTL * 1000),
       pendingSecret: factor ? null : seal(newSecret(), userId),
     });
   });
@@ -69,12 +67,12 @@ export async function challengeState(db: Db, req: Request) {
   const [row] = await db.select({ c: mfaChallenges, u: users }).from(mfaChallenges)
     .innerJoin(users, eq(users.id, mfaChallenges.userId))
     .where(and(eq(mfaChallenges.id, id), gt(mfaChallenges.expiresAt, new Date())));
-  if (!row || !canSignIn(row.u, row.c.method)) return null;
+  if (!row || row.c.method !== 'password' || !canSignIn(row.u, 'password')) return null;
   const { c, u } = row;
   return {
     mode: c.pendingSecret ? 'enroll' : 'verify', email: u.email,
     issuer: process.env.VERCEL_ENV === 'preview' ? 'ProTech OS Demo' : 'ProTech OS',
-    passwordChangeRequired: c.method === 'password' && passwordExpiry(u.passwordChangedAt) <= new Date(),
+    passwordChangeRequired: passwordExpiry(u.passwordChangedAt) <= new Date(),
     ...(req.query.enroll === '1' && c.pendingSecret ? { secret: decrypt(c.pendingSecret, u.id) } : {}),
   };
 }
@@ -95,7 +93,7 @@ export async function finishChallenge(db: Db, req: Request, res: Response) {
     const [u] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
     const [c] = await tx.select().from(mfaChallenges)
       .where(and(eq(mfaChallenges.id, id), gt(mfaChallenges.expiresAt, sql`clock_timestamp()`))).for('update');
-    if (!u || !c || !canSignIn(u, c.method)) throw expired();
+    if (!u || !c || c.method !== 'password' || !canSignIn(u, 'password')) throw expired();
     const throttle = 'mfa:' + userId;
     if (await isLocked(tx, [throttle])) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.', 'locked');
     const [factor] = await tx.select().from(mfaFactors).where(eq(mfaFactors.userId, userId));
@@ -111,7 +109,7 @@ export async function finishChallenge(db: Db, req: Request, res: Response) {
     }
     if (input.replaceAuthenticator && !recovery) throw badRequest('Enter a recovery code to replace your authenticator.');
 
-    const rotate = c.method === 'password' && passwordExpiry(u.passwordChangedAt) <= new Date();
+    const rotate = passwordExpiry(u.passwordChangedAt) <= new Date();
     const now = new Date();
     if (rotate) {
       const password = input.newPassword ?? '';
@@ -148,7 +146,7 @@ export async function finishChallenge(db: Db, req: Request, res: Response) {
       await tx.update(mfaFactors).set({ lastStep: step! }).where(eq(mfaFactors.userId, userId));
     }
     await tx.update(users).set({ lastLoginAt: now }).where(eq(users.id, userId));
-    await createVerifiedSession(tx, req, res, userId, c.method === 'password' ? passwordExpiry(rotate ? now : u.passwordChangedAt) : null);
+    await createVerifiedSession(tx, req, res, userId, { mfaVerifiedAt: now, passwordExpiresAt: passwordExpiry(rotate ? now : u.passwordChangedAt) });
     cookie(res, '');
     return { ok: true, recoveryCodes };
   });

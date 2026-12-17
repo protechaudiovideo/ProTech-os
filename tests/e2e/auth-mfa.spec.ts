@@ -100,7 +100,7 @@ test('password sign-in and recovery can require a password change and a replacem
   await expect(page.getByText('Signed in')).toBeVisible();
 });
 
-test('a pending Google challenge takes priority at root and on a link, and cancellation signs out', async ({ page }) => {
+test('a pending password MFA challenge takes priority at root and on a link, and cancellation signs out', async ({ page }) => {
   const { posts, reads } = await mockAuth(page, 'verify');
   await page.goto('/');
   await expect(page.getByTestId('input-mfa-code')).toBeVisible();
@@ -120,6 +120,7 @@ test('first admin setup requests a key and handles invalid and expired codes', a
   await page.getByTestId('input-email').fill(email);
   await page.getByTestId('input-password').fill(password);
   await page.getByTestId('button-setup').click();
+  await expect(page.getByText(/sign in with your ProTech OS password/)).toBeVisible();
   await expect(page.getByTestId('mfa-secret')).toHaveText(secret);
   await page.getByTestId('input-mfa-code').fill('111111');
   await page.getByTestId('button-verify-mfa').click();

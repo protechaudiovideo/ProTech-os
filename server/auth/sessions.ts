@@ -11,13 +11,17 @@ export const SESSION_COOKIE = 'pt_session';
 const SESSION_DAYS = 30;
 const RENEW_AFTER_MS = 60 * 60 * 1000;
 
-export async function createVerifiedSession(db: Db, req: Request, res: Response, userId: string, passwordExpiresAt: Date | null) {
+type Verification =
+  | { googleVerifiedAt: Date }
+  | { mfaVerifiedAt: Date; passwordExpiresAt: Date };
+
+export async function createVerifiedSession(db: Db, req: Request, res: Response, userId: string, proof: Verification) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
   await db.insert(sessions).values({
     id: sha256(token),
     userId,
-    mfaVerifiedAt: new Date(), passwordExpiresAt,
+    ...proof,
     expiresAt,
     ip: clientIp(req),
     userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
@@ -30,7 +34,7 @@ export async function readSession(db: Db, req: Request, res: Response): Promise<
   if (!token) return null;
   const id = sha256(token);
   const [s] = await db.select().from(sessions).where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())));
-  if (!s?.mfaVerifiedAt || (s.passwordExpiresAt && s.passwordExpiresAt.getTime() <= Date.now())) {
+  if (!s || (!s.mfaVerifiedAt && !s.googleVerifiedAt) || (s.passwordExpiresAt && s.passwordExpiresAt.getTime() <= Date.now())) {
     clearCookie(res);
     return null;
   }
