@@ -303,6 +303,9 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open, onOpenChange]);
 
   if ((!open && !mounted && !dragging) || !user) return null;
+  // iOS can show the page behind its translucent keyboard toolbar. Keep both
+  // backgrounds full height and lift only the controls above the keyboard.
+  const keyboardInset = 'max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px))';
   return createPortal(
     <div ref={rootRef} className="md:hidden" data-apps-panel-root="" inert={!open}>
       {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
@@ -316,7 +319,9 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         data-covers-bar=""
         data-apps-panel-scrim=""
         data-testid="apps-panel-scrim"
-      />
+      >
+        <div className="absolute inset-x-0 bottom-0 bg-surface" style={{ height: keyboardInset }} />
+      </div>
       <div
         ref={panelRef}
         role="dialog"
@@ -324,18 +329,15 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         aria-label="Apps"
         tabIndex={-1}
         data-full-height=""
-        className="fixed left-0 z-[301] flex max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
+        className="fixed left-0 top-0 z-[301] flex h-dvh max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
         style={{
           width: 'min(360px, 88vw)',
-          // Keep the footer above the phone keyboard as the visual viewport moves.
-          top: 'var(--vv-top, 0px)',
-          height: 'var(--vv-height, 100dvh)',
           transform: 'translateX(-100%)',
           // The list scrolls up and down; sideways is the swipe that closes the panel.
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
-          paddingTop: 'env(safe-area-inset-top)',
+          paddingTop: 'calc(env(safe-area-inset-top) + var(--vv-top, 0px))',
           paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}
@@ -350,7 +352,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         <div
           data-sidebar-search-area
           className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
-          style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+          style={{ paddingBottom: `max(env(safe-area-inset-bottom), 0.5rem + ${keyboardInset})` }}
         >
           <SidebarSearch />
           <SidebarSettings />
