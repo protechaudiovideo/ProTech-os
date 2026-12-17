@@ -1,5 +1,5 @@
-// The phone's side panel (D-51): every app (the same list as the Apps page, shell/AppDirectory.tsx) with the account
-// row at the bottom, as a quick switcher from anywhere. Ben first asked for it from the right edge ("more accessible
+// The phone's side panel (D-51): every app (the same list as the Apps page, shell/AppDirectory.tsx) with account
+// controls and search at the bottom, as a quick switcher from anywhere. Ben first asked for it from the right edge ("more accessible
 // for our thumbs"), then, once the grid button left the apps' bars: "make the sliding tray moved over to the left side
 // instead of the right" (D-51). It is the way from inside an app to the other apps, with the header's menu button.
 //
@@ -10,7 +10,7 @@
 //    Safari tab, Safari's own back swipe may take the edge first (the menu button always works).
 //  - Closes with a swipe to the left on it, a tap on the dimmed page, Escape, the close button, or by opening a page.
 //  - Full screen height above everything else on a phone (the floating bar, an app's accessory, the + button), with
-//    the safe areas padded; the list scrolls; the account row sits at the bottom.
+//    the safe areas padded; the list scrolls; account controls and search stay pinned.
 //  - No slide with reduced motion (the panel still follows the finger while it is dragged).
 // Desktop keeps the left sidebar (AppShell.tsx); this is only mounted below md.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -305,7 +305,6 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open, onOpenChange]);
 
   if ((!open && !mounted && !dragging) || !user) return null;
-  const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return createPortal(
     <div ref={rootRef} className="md:hidden" data-apps-panel-root="" inert={!open}>
       {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
@@ -327,9 +326,12 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         aria-label="Apps"
         tabIndex={-1}
         data-full-height=""
-        className="fixed inset-y-0 left-0 z-[301] flex h-dvh max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
+        className="fixed left-0 z-[301] flex max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
         style={{
           width: 'min(360px, 88vw)',
+          // Keep the footer above the phone keyboard as the visual viewport moves.
+          top: 'var(--vv-top, 0px)',
+          height: 'var(--vv-height, 100dvh)',
           transform: 'translateX(-100%)',
           // The list scrolls up and down; sideways is the swipe that closes the panel.
           touchAction: 'pan-y',
@@ -341,25 +343,12 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         data-state={open ? 'open' : 'closed'}
         data-testid="apps-panel"
       >
-        <div data-sidebar-search-area className="flex shrink-0 items-center gap-1 py-2 pl-3 pr-1.5">
-          <SidebarSearch />
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            aria-label="Close"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
-            data-testid="apps-panel-close"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
           <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
         </div>
-        {/* The account row, always at the bottom within thumb reach. */}
-        <div className="flex shrink-0 items-center gap-1 border-t border-line bg-surface px-2 pt-2" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          <Link href="/account" onClick={() => onOpenChange(false)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand" data-testid="panel-account">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand" aria-hidden>{initials}</span>
+        {/* Keep account controls and search within thumb reach while the directory scrolls. */}
+        <div className="flex shrink-0 items-center gap-1 border-t border-line bg-surface px-2 pt-1">
+          <Link href="/account" onClick={() => onOpenChange(false)} className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl px-2 hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand" data-testid="panel-account">
             <span className="grid min-w-0 flex-1 leading-tight">
               <span className="truncate text-[15px] font-semibold" data-testid="panel-user-name">{user.name}</span>
               <span className="truncate text-small text-ink-muted">{user.role}</span>
@@ -374,6 +363,18 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
             data-testid="panel-sign-out"
           >
             <LogOut className="size-5" aria-hidden />
+          </button>
+        </div>
+        <div data-sidebar-search-area className="flex shrink-0 items-center gap-1 bg-surface pl-3 pr-2 pt-1" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+          <SidebarSearch />
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            aria-label="Close"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
+            data-testid="apps-panel-close"
+          >
+            <X className="size-5" aria-hidden />
           </button>
         </div>
       </div>
