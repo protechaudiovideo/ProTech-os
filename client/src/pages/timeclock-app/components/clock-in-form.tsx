@@ -144,12 +144,12 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
     }
   };
 
-  // D-47 clean-up: one flat surface (no card-in-card), small section labels, the segmented location choices, the
+  // D-47 clean-up: one flat surface (no card-in-card), small section labels, the location buttons, the
   // job list, a notes row, one Clock In button, the GPS note in small muted text, then PTO / Sick and Time Change.
   return (
     <div className="rounded-xl border border-line bg-surface p-4 shadow-card" data-testid="card-clock-in">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-3">
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-3 [@media(max-height:680px)]:space-y-2">
             <FormField
               control={form.control}
               name="locationType"

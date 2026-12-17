@@ -1,12 +1,19 @@
-// The Clock-in home's location-type choices (D-47 clean-up): a tight two-column segmented control, small 16px icons,
-// the selected type raised in the brand colour. Used by the clock-in form and by "Switch activity" while clocked in.
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
 export function LocationChoices({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  // On short phones, leave room for the selected job above the bottom bar.
   return (
-    <div role="group" aria-label={label} className={cn("grid grid-cols-2 gap-1 rounded-xl bg-surface-sunk p-1", className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "grid grid-cols-2 auto-rows-[minmax(44px,auto)] gap-2",
+        "[@media(max-height:680px)]:auto-rows-[minmax(40px,auto)] [@media(max-height:680px)]:gap-1.5",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -24,17 +31,18 @@ export function LocationChoice({ icon: Icon, label, selected, className, ...prop
       type="button"
       aria-pressed={selected}
       className={cn(
-        "flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium transition-colors",
+        "flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-1 text-sm font-medium transition-colors",
+        "only:col-span-2 max-[360px]:text-[13px]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected
-          ? "bg-surface text-brand-ink shadow-[0_1px_2px_rgba(0,0,0,0.10),0_0_0_0.5px_rgba(0,0,0,0.05)] dark:bg-line dark:shadow-none"
-          : "text-ink hover:bg-surface/70 disabled:opacity-50 dark:hover:bg-line/60",
+          ? "border-brand bg-brand-soft text-brand-ink"
+          : "border-control-border/50 bg-surface-sunk/60 text-ink enabled:hover:border-control-border enabled:active:bg-brand-soft disabled:opacity-50",
         className,
       )}
       {...props}
     >
-      <Icon className={cn("h-4 w-4 shrink-0", selected ? "text-brand" : "text-ink-muted")} />
-      <span className="truncate">{label}</span>
+      <Icon className={cn("size-[18px] shrink-0", selected ? "text-brand-ink" : "text-ink-muted")} />
+      <span>{label}</span>
     </button>
   );
 }
