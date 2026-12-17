@@ -28,6 +28,7 @@ import { matchAmazonParcel } from "./amazon-reconciliation";
 import { shouldUpgradeHomeDepotName, isDirtyHomeDepotPO } from "./home-depot-email";
 import { nextMinutes, recordCheck } from './monitoring';
 import { amazonReportPackages } from './amazon-reconciliation';
+import { amazonCredentials } from './amazon-connection';
 import { AmazonReportError, fetchAmazonShipments } from './amazon-reports';
 import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carrierUpdate } from "./tracking";
 import { sendPackageStatusNotification, sendNewPackageNotification } from "./notify";
@@ -714,18 +715,19 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
     // Only the company mailbox may ingest the organization's order report.
     // Its API can lag email. A reporting outage must not hold the Gmail queue.
     if (user.gmailEmail?.toLowerCase() === BUSINESS_MAILBOX && Date.now() - started < 230_000) {
-      const { AMAZON_BUSINESS_CLIENT_ID:clientId, AMAZON_BUSINESS_CLIENT_SECRET:clientSecret,
-        AMAZON_BUSINESS_REFRESH_TOKEN:refreshToken } = process.env;
-      if (clientId && clientSecret && refreshToken) {
-        try {
-          const rows = await fetchAmazonShipments({clientId,clientSecret,refreshToken}, {
+      try {
+        const credentials = await amazonCredentials(db);
+        if (credentials) {
+          const rows = await fetchAmazonShipments(credentials, {
             start:new Date(started - 14 * 86_400_000), end:new Date(started), signal:AbortSignal.timeout(20_000),
           });
           result.packages.unshift(...amazonReportPackages(rows));
           await recordCheck(db,'reports:amazon','amazon-business',null,15);
-        } catch (error) {
-          await recordCheck(db,'reports:amazon','amazon-business',error instanceof AmazonReportError ? error.code : 'unavailable',15);
         }
+      } catch (error) {
+        // A revocation, unreadable grant or unavailable health table cannot stall Gmail.
+        await recordCheck(db,'reports:amazon','amazon-business',error instanceof AmazonReportError ? error.code : 'unavailable',15)
+          .catch(() => console.warn('[amazon] Report health unavailable.'));
       }
     }
     const packagesFound = await reconcileScanResults(user.id, result);

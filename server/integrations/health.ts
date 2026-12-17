@@ -1,3 +1,4 @@
+import { amazonCredentials, canAuthorizeAmazon } from '../protrack/amazon-connection';
 import { trackingHealth } from '../protrack/monitoring';
 import { registeredHere } from '../platform/push-registration';
 // Read-only admin diagnostics. Inspect local configuration and stored evidence, never
@@ -27,6 +28,7 @@ export interface ConnectionHealth {
   lastSuccess: string | null;
   issue: string | null;
   href: string | null;
+  canAuthorize?: boolean;
 }
 
 const settings = '/admin/integrations';
@@ -99,6 +101,7 @@ async function evidence(db: Db) {
 }
 
 interface Setup {
+  canAuthorize?: boolean;
   ready: boolean;
   need: string;
   detail: string;
@@ -115,7 +118,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
   function add(id: string, name: string, app: string, s: Setup) {
     const status = !s.ready ? 'missing' : s.error ? 'error' : s.enabled === false ? 'paused' : s.last ? 'connected' : 'configured';
     rows.push({
-      id, name, app, status, href: s.link ?? null,
+      id, name, app, status, ...(s.canAuthorize !== undefined ? {canAuthorize:s.canAuthorize} : {}), href: s.link ?? null,
       detail: !s.ready ? s.need : s.detail, lastSuccess: s.last?.toISOString() ?? null,
       issue: s.ready ? s.error ?? null : null,
     });
@@ -210,11 +213,16 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
   });
   const checks = await trackingHealth(db);
   const report = checks.get('amazon-business');
+  const canAuthorize = canAuthorizeAmazon();
+  const amazon = await amazonCredentials(db).then(keys => keys ? 'ready' : 'missing').catch(() => 'invalid');
   add('amazon-business','Amazon Business reports','Package Track',{
-    ready:has(process.env.AMAZON_BUSINESS_CLIENT_ID,process.env.AMAZON_BUSINESS_CLIENT_SECRET,process.env.AMAZON_BUSINESS_REFRESH_TOKEN),
-    need:'Connect Amazon Business Analytics for shipment reports. Email tracking works independently.',
-    detail:'Shipment reports supplement the company mailbox.', last:report?.last,
-    error:report?.problem ? 'Last report failed. Check reporting access and retry.' : null,
+    ready: amazon !== 'missing', canAuthorize,
+    need: canAuthorize ? 'Connect your company account to verify both shipment reports.'
+      : 'Waiting for Amazon Business Analytics access and app credentials. Email tracking continues.',
+    detail: report?.last ? 'Shipment reports supplement the company mailbox.' : 'Verify access to both shipment reports.',
+    last: amazon === 'ready' ? report?.last : null,
+    error: amazon === 'invalid' ? 'Check the saved Amazon connection and reconnect.'
+      : report?.problem ? 'Last report failed. Check reporting access and retry.' : null,
   });
   for (const name of ['UPS', 'FedEx', 'USPS']) {
     const check = checks.get(name.toLowerCase());
@@ -279,6 +287,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
 export async function checkConnection(db: Db, id: string): Promise<{ ok: boolean; detail: string }> {
   const row = (await getConnectionHealth(db)).find(r => r.id === id);
   if (!row) throw notFound('Unknown connection.');
+  if (id === 'amazon-business' && row.status === 'configured') return {ok:false,detail:row.detail};
   const ok = row.status === 'connected' || row.status === 'configured';
   return { ok, detail: row.issue ?? (ok ? 'Local check passed. ' : row.status === 'paused' ? 'Paused. ' : '') + row.detail };
 }
