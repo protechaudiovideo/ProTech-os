@@ -48,16 +48,24 @@ async function newWorkerRole(p: Pick<Principal, "access" | "roleId">): Promise<T
   return role?.key === "project_manager" && role.builtIn ? "project_manager" : "technician";
 }
 
-/** The worker row for a ProTech OS person: linked, then matched by email, then created. */
-export async function workerForPrincipal(p: Pick<Principal, "userId" | "name" | "email" | "access" | "roleId">): Promise<User> {
+/** Read-only so even MCP report calls can check an existing worker without creating or linking one. */
+export async function existingWorkerForPrincipal(p: Pick<Principal, "userId" | "email">): Promise<User | undefined> {
   const [linked] = await db.select().from(users).where(eq(users.coreUserId, p.userId));
   if (linked) return linked;
   const email = p.email.toLowerCase();
   const [byEmail] = await db.select().from(users).where(and(
     sql`lower(${users.email}) = ${email}`, eq(users.employmentType, "employee"), isNull(users.coreUserId),
   ));
-  if (byEmail) {
-    const [updated] = await db.update(users).set({ coreUserId: p.userId, email }).where(and(eq(users.id, byEmail.id), isNull(users.coreUserId))).returning();
+  return byEmail;
+}
+
+/** The worker row for a ProTech OS person: linked, then matched by email, then created. */
+export async function workerForPrincipal(p: Pick<Principal, "userId" | "name" | "email" | "access" | "roleId">): Promise<User> {
+  const existing = await existingWorkerForPrincipal(p);
+  if (existing?.coreUserId) return existing;
+  const email = p.email.toLowerCase();
+  if (existing) {
+    const [updated] = await db.update(users).set({ coreUserId: p.userId, email }).where(and(eq(users.id, existing.id), isNull(users.coreUserId))).returning();
     if (updated) return updated;
   }
   const { firstName, lastName } = splitName(p.name);

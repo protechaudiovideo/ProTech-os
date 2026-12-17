@@ -73,6 +73,11 @@ export const queryClient = new QueryClient({
   },
 });
 
+// Worker status can also change in ProTech OS. Recheck the roster when returning to a picker.
+for (const path of ["/api/admin/users", "/api/time-adjustment/users"]) {
+  queryClient.setQueryDefaults([path], { staleTime: 0, refetchOnWindowFocus: true });
+}
+
 // Accepted jobs and client changes originate outside Timeclock. Refresh the
 // picker on return and while it is open, without polling historical entries.
 queryClient.setQueryDefaults(["/api/projects"], {

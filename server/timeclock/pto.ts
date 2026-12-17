@@ -41,8 +41,15 @@ export const reviewPtoSchema = z.object({
 });
 
 // Shared with payroll creation, recalculation, edits and transfer claims.
-async function lockEmployee(tx: Transaction, userId: string) {
+async function lockActiveEmployee(tx: Transaction, userId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`payroll:${userId}`}, 0))`);
+  // The worker can be archived between authentication and this write. Hold the
+  // row through commit so an archive cannot slip past the eligibility check.
+  const [person] = await tx.select({ isActive: users.isActive, employmentType: users.employmentType })
+    .from(users).where(eq(users.id, userId)).for("share");
+  if (!person) throw new PayrollError("Employee not found", 404);
+  if (!isEmployee(person)) throw new PayrollError("Subcontractors are not eligible for PTO", 400);
+  if (!person.isActive) throw new PayrollError("Worker is archived. Reactivate before changing leave or allowances.");
 }
 
 export async function approvedPtoMinutes(reader: Reader, userId: string, start: Date, end: Date) {
@@ -94,10 +101,7 @@ export async function getPto(actor: Pick<User, "id" | "role">, year: number) {
 export async function setPtoAllowance(data: z.infer<typeof allowanceSchema>) {
   const leaveType = data.leaveType ?? "pto";
   return db.transaction(async tx => {
-    await lockEmployee(tx, data.userId);
-    const [person] = await tx.select().from(users).where(eq(users.id, data.userId));
-    if (!person) throw new PayrollError("Employee not found", 404);
-    if (!isEmployee(person)) throw new PayrollError("Subcontractors are not eligible for PTO", 400);
+    await lockActiveEmployee(tx, data.userId);
     const years = [data.year];
     if (data.alsoSetNextYear) years.push(ptoYearSchema.parse(data.year + 1));
     const minutes = data.hours * 60;
@@ -129,7 +133,7 @@ async function reservePto(actor: User, dates: string[], notes?: string) {
   const firstDay = earliestPtoDate(getPayrollDateKey(new Date()));
   if (dates.some(date => date < firstDay)) throw new PayrollError(`PTO requires at least 14 days' notice. Choose ${firstDay} or later.`, 400);
   return db.transaction(async tx => {
-    await lockEmployee(tx, actor.id);
+    await lockActiveEmployee(tx, actor.id);
     const existing = await tx.select().from(ptoRequests).where(and(eq(ptoRequests.userId, actor.id), inArray(ptoRequests.date, dates)));
     if (existing.some(row => row.status === "pending" || row.status === "approved")) {
       throw new PayrollError("One or more dates already have pending or approved leave.");
@@ -184,9 +188,7 @@ export async function reviewPto(actor: Pick<User, "id" | "role">, id: string, da
   return db.transaction(async tx => {
     const [initial] = await tx.select().from(ptoRequests).where(eq(ptoRequests.id, id));
     if (!initial) throw new PayrollError("PTO request not found", 404);
-    await lockEmployee(tx, initial.userId);
-    const [person] = await tx.select().from(users).where(eq(users.id, initial.userId));
-    if (!person || !isEmployee(person)) throw new PayrollError("Subcontractors are not eligible for PTO", 400);
+    await lockActiveEmployee(tx, initial.userId);
     const [current] = await tx.select().from(ptoRequests).where(eq(ptoRequests.id, id)).for("update");
     const reversing = current.status === "approved" && data.status === "cancelled";
     if (current.status !== "pending" && !reversing) throw new PayrollError("Only pending leave or approved leave being cancelled can be changed");
@@ -218,9 +220,7 @@ export async function reviewPto(actor: Pick<User, "id" | "role">, id: string, da
 // Only a human admin review supplies a reviewer ID.
 export async function recordLeave(data: z.infer<typeof recordLeaveSchema>, reviewedBy: string | null) {
   return db.transaction(async tx => {
-    await lockEmployee(tx, data.userId);
-    const [person] = await tx.select().from(users).where(eq(users.id, data.userId));
-    if (!person || !isEmployee(person) || !person.isActive) throw new PayrollError("An active employee is required");
+    await lockActiveEmployee(tx, data.userId);
     const minutes = LEAVE_DAY_MINUTES;
     const existing = await tx.select().from(ptoRequests).where(and(eq(ptoRequests.userId, data.userId), eq(ptoRequests.date, data.date)));
     const sourced = data.sourceEventId && existing.find(row => row.sourceEventId === data.sourceEventId);

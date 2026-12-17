@@ -103,3 +103,37 @@ for (const authMethod of ['google', 'password'] as const) {
     }
   });
 }
+
+test('deactivated users offer reactivation only until restored', async ({ page }) => {
+  let active = false;
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PATCH' && path === '/api/admin/users/former') {
+      expect(request.postDataJSON()).toEqual({ isActive: true });
+      active = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    const fixtures: Record<string, unknown> = {
+      '/api/auth/state': { user: admin, needsSetup: false },
+      '/api/admin/roles': [role],
+      '/api/admin/users': [{ ...recipient, id: 'former', roleId: role.id, isActive: active, overrides: {}, googleLinked: true }],
+      '/api/notifications': { items: [], unread: 0 },
+    };
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
+  await page.goto('/admin/users');
+  const row = page.getByTestId(`row-user-${recipient.email}`);
+  const toggle = page.getByRole('button', { name: 'Show 1 deactivated' });
+  await expect(toggle).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await toggle.click();
+  await expect(row.getByRole('combobox')).toBeDisabled();
+  await row.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitem')).toHaveCount(1);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('menuitem', { name: 'Reactivate' }).click();
+  await expect(row.getByRole('combobox')).toBeEnabled();
+  await row.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Custom access' })).toBeVisible();
+});

@@ -107,6 +107,7 @@ export default function AdminUsers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       toast({ title: "Worker archived. Their time history is preserved." });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-adjustment/users"] });
       setDeactivateUser(null);
     },
     onError: (error: Error) => {
@@ -119,6 +120,7 @@ export default function AdminUsers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       toast({ title: "User reactivated successfully!" });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-adjustment/users"] });
     },
     onError: (error: Error) => {
       toast({ title: "Failed to reactivate user", description: error.message, variant: "destructive" });
@@ -301,7 +303,7 @@ export default function AdminUsers() {
         </TableCell>
         <TableCell>
           <div className="flex justify-end gap-1">
-            {!isSubcontractor(user) && <Button variant="ghost" size="sm" onClick={() => setLeaveUser(user)} aria-label={`Manage leave for ${workerName(user)}`} data-testid={`button-user-leave-${user.id}`}>Leave</Button>}
+            {!inactive && !isSubcontractor(user) && <Button variant="ghost" size="sm" onClick={() => setLeaveUser(user)} aria-label={`Manage leave for ${workerName(user)}`} data-testid={`button-user-leave-${user.id}`}>Leave</Button>}
             {inactive ? (
               <Button
                 variant="ghost"
@@ -410,7 +412,7 @@ export default function AdminUsers() {
           </>
         )}
         <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-line pt-2 [&_button]:min-h-10 [&_svg]:size-3.5">
-          {!isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
+          {!inactive && !isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
           {inactive ? (
             <Button
               variant="outline"

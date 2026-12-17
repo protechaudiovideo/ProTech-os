@@ -427,7 +427,9 @@ export class DatabaseStorage implements IStorage {
       .from(clockInRequests)
       .where(eq(clockInRequests.status, "pending"))
       .orderBy(desc(clockInRequests.createdAt));
-    return this.enrichClockInRequests(requests);
+    // Keep corrections to existing entries available even after the worker is archived.
+    const pending = await this.enrichClockInRequests(requests);
+    return pending.filter(request => request.timeEntryId || request.user?.isActive);
   }
 
   async getClockInRequestsForUser(userId: string): Promise<ClockInRequestWithUser[]> {

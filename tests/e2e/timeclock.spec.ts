@@ -139,14 +139,46 @@ test('a reminder opens the Timeclock reminder page; Snooze needs the button (D-1
   await expect(page.getByTestId('text-reminder-result')).toContainText('Invalid or expired link');
 });
 
-test('settings: notifications replace Slack; Google Calendar uses Admin → Integrations; bots use ProTech OS tokens', async ({ page }) => {
+test('settings offer calendar digest filters and load admin MCP activity on demand', async ({ page }) => {
   await login(page, 'admin@e2e.test');
+  let auditReads = 0;
+  await page.route('**/api/timeclock/admin/mcp/audits?limit=50', route => {
+    auditReads++;
+    return route.fulfill({ json: [{ id: 'first', action: 'timeclock_get_schedule', createdAt: new Date().toISOString() }] });
+  });
   await page.goto('/timeclock/settings');
   await expect(page.getByTestId('toggle-row-notifyClockEvents')).toBeVisible();
   await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
   await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations?section=google_calendar');
   await expect(page.getByTestId('button-connect-calendar')).toHaveCount(0);
-  await expect(page.getByTestId('text-mcp-protech-tokens')).toContainText('Admin → Bot tokens');
+  await expect(page.getByTestId('input-excluded-email')).toHaveCount(0);
+  await expect(page.getByText(/Grokbot MCP Access|Bearer token|Admin → Bot tokens/)).toHaveCount(0);
+  const activity = page.getByRole('button', { name: 'Recent MCP activity' });
+  await expect(activity).toHaveAttribute('aria-expanded', 'false');
+  expect(auditReads).toBe(0);
+  await activity.click();
+  await expect(page.getByTestId('mcp-audit-first')).toContainText('timeclock_get_schedule');
+  expect(auditReads).toBe(1);
+  await activity.click();
+  await expect(page.getByTestId('mcp-activity')).toBeHidden();
+
+  await page.route('**/api/timeclock/calendar/status', route => route.fulfill({ json: { connected: true } }));
+  await page.reload();
+  await expect(page.getByText(/stay on the calendar but skip the 7 AM weekday digest/)).toBeVisible();
+  await page.getByTestId('input-excluded-email').fill('Guest@example.com');
+  await page.getByTestId('button-add-excluded-email').click();
+  const remove = page.getByRole('button', { name: 'Remove guest@example.com' });
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await login(page, 'tech@e2e.test');
+  await page.goto('/timeclock/settings');
+  await expect(page.getByTestId('section-calendar-connected')).toBeVisible();
+  await expect(activity).toHaveCount(0);
+  await expect(page.getByTestId('input-excluded-email')).toHaveCount(0);
+  expect(auditReads).toBe(1);
 });
 
 test('paychecks: the payroll cost calculator uses the PA rates; there is no automatic Wise send (TCK-111, Q4)', async ({ page }) => {

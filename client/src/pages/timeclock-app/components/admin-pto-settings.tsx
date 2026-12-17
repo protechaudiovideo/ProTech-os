@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Pencil } from "lucide-react";
+import { CalendarDays, ChevronDown } from "lucide-react";
 import { LEAVE_DAY_HOURS, LEAVE_DAY_MINUTES } from "@shared/timeclock/leave";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EditIcon } from "@/components/ds/edit-icon";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -160,7 +162,7 @@ function RecordLeave({ employee, current, next, close }: {
 }
 
 /** Shared by Settings and the scoped employee Leave action in Users. */
-export function AdminPtoSettings({ userId }: { userId?: string }) {
+export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: string; defaultOpen?: boolean }) {
   const { toast } = useToast();
   const today = easternToday();
   const year = Number(today.slice(0, 4));
@@ -173,7 +175,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
   const upcoming = usePto(year + 1);
   const employeesQuery = useQuery<Employee[]>({ queryKey: ["/api/admin/users"] });
   const update = useReviewPto();
-  const employees = (employeesQuery.data ?? []).filter(u => !isSubcontractor(u) && (!userId || u.id === userId));
+  const employees = (employeesQuery.data ?? []).filter(u => u.isActive !== false && !isSubcontractor(u) && (!userId || u.id === userId));
   const employeeIds = new Set(employees.map(u => u.id));
   const requests = [...(query.data?.requests ?? []), ...(upcoming.data?.requests ?? []).filter(r => r.date.startsWith(String(year + 1)))]
     .filter(r => employeeIds.has(r.userId)).sort((a, b) =>
@@ -183,88 +185,113 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
 
   return (
     <Card data-testid="card-admin-pto">
-      <CardHeader className="p-4 sm:p-5">
-        <CardTitle className="flex items-center gap-2"><CalendarDays className="h-4 w-4" />Paid leave</CardTitle>
-        <CardDescription>Each full day pays {LEAVE_DAY_HOURS} hours at the regular rate. Pending requests reserve days until you review them.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5 px-4 sm:px-5">
-        {query.isLoading || employeesQuery.isLoading ? <div className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div> : !query.data || query.isError || employeesQuery.isError ? (
-          <div role="alert" className="space-y-2"><p className="text-sm text-destructive">{query.error?.message || employeesQuery.error?.message}</p><Button variant="outline" onClick={() => { query.refetch(); employeesQuery.refetch(); }}>Retry paid leave</Button></div>
-        ) : (
-          <>
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-x-2">
-                <h3 className="text-sm font-semibold">{showHistory ? "Leave history" : `Awaiting review (${pending.length})`}</h3>
-                <Button size="sm" variant="ghost" className="px-0 text-brand" onClick={() => setShowHistory(!showHistory)}>{showHistory ? "Show pending only" : "History & corrections"}</Button>
-              </div>
-              {upcoming.isError && <div role="alert" className="text-sm text-muted-foreground">
-                Couldn’t load leave for {year + 1}. <Button size="sm" variant="outline" onClick={() => upcoming.refetch()}>Retry</Button>
-              </div>}
-              {(showHistory ? requests : pending).length === 0 && <p className="text-sm text-muted-foreground">
-                {upcoming.isLoading ? "Checking requests…" : showHistory ? "No leave recorded." : "No requests to review."}
-              </p>}
-              {(showHistory ? requests : pending).map(request => {
-                const issue = approvalIssue(request, today);
-                return (
-                  <div key={request.id} className="rounded-lg border border-line p-3 space-y-2" data-testid={`admin-pto-request-${request.id}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 break-words text-sm"><p className="font-medium">{workerName(employees.find(e => e.id === request.userId))}</p><p className="text-muted-foreground">{leaveLabel(request.leaveType)} · {ptoDate(request.date)} · {days(request.minutes)}</p></div>
-                      <Badge variant={request.status === "approved" ? "default" : "secondary"} className="capitalize">{request.status}</Badge>
-                    </div>
-                    {request.sourceEventId && <p className="text-xs text-muted-foreground">Recorded from an approved calendar event</p>}
-                    {request.notes && <p className="text-sm break-words">{request.notes}</p>}
-                    {request.reviewNote && <p className="text-xs text-muted-foreground break-words">Review · {request.reviewNote}</p>}
-                    {issue && <p className="text-xs text-muted-foreground">{issue}</p>}
-                    {(request.status === "pending" || request.status === "approved") && <div className="flex flex-wrap gap-2">
-                      {(request.status === "pending" ? ["approved", "rejected", "cancelled"] as const : ["cancelled"] as const).map(status => (
-                        <Button key={status} size="sm" variant={status === "approved" ? "default" : "outline"} disabled={status === "approved" && !!issue}
-                          data-testid={`button-${status === "approved" ? "approve" : status === "rejected" ? "reject" : "cancel"}-pto-${request.id}`}
-                          onClick={() => { update.reset(); setReviewNote(""); setReview({ request, status }); }}>{status === "approved" ? "Approve" : status === "rejected" ? "Reject" : "Cancel record"}</Button>
-                      ))}
-                    </div>}
+      <Collapsible defaultOpen={!!userId || defaultOpen}>
+        <CollapsibleTrigger
+          className="group flex w-full items-center gap-2 rounded-xl px-5 py-4 text-left font-semibold tracking-tight hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+          data-testid="toggle-paid-leave"
+        >
+          <CalendarDays className="size-4 shrink-0" />
+          Paid leave
+          <span className="ml-auto text-xs font-medium tracking-normal text-muted-foreground">
+            {query.isError || upcoming.isError || employeesQuery.isError ? "Check requests"
+              : pending.length ? <Badge>{pending.length} pending</Badge> : `PTO & sick · ${year}`}
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent asChild>
+          <CardContent className="space-y-3 px-4 sm:px-5">
+            {query.isLoading || employeesQuery.isLoading ? <div className="space-y-3"><Skeleton className="h-12 w-full" /></div> : !query.data || query.isError || employeesQuery.isError ? (
+              <div role="alert" className="space-y-2"><p className="text-sm text-destructive">{query.error?.message || employeesQuery.error?.message}</p><Button variant="outline" onClick={() => { query.refetch(); employeesQuery.refetch(); }}>Retry paid leave</Button></div>
+            ) : (
+              <>
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
+                    <h3 className="text-sm font-semibold">{showHistory ? "Leave history" : pending.length ? "Requests" : "No pending requests"}</h3>
+                    <Button size="sm" variant="ghost" className="px-0 text-brand" onClick={() => setShowHistory(!showHistory)}>{showHistory ? "Show pending only" : "History & corrections"}</Button>
                   </div>
-                );
-              })}
-            </section>
-            <section className="border-t border-line pt-4">
-              <h3 className="text-sm font-semibold">Annual allowances · {year}</h3>
-              <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">Select a balance to set days. Unused days expire December 31.</p>
-              {employees.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No eligible employees available.</p>}
-              <div className="divide-y divide-line">
-                {employees.map(employee => (
-                  <section key={employee.id} className="space-y-2 py-4 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="min-w-0 break-words text-[15px] font-semibold leading-5">{workerName(employee)}{employee.isActive === false ? " · Archived" : ""}</h4>
-                      <Button variant="outline" size="sm" disabled={employee.isActive === false} title={employee.isActive === false ? "Reactivate this employee before recording leave." : undefined}
-                        data-testid={`button-record-leave-${employee.id}`} onClick={() => setRecordFor(employee)}>Record leave</Button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(["pto", "sick"] as const).map(type => {
-                        const balance = balanceFor(query.data, employee, type);
-                        return (
-                          <button key={type} type="button" className="min-w-0 rounded-lg bg-muted/70 p-3 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                            aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}, ${days(balance.remainingMinutes)} left of ${days(balance.allowedMinutes)}`}
-                            data-testid={`button-${type}-allowance-${employee.id}`} onClick={() => setEditing({ employee, leaveType: type })}>
-                            <span className="flex items-center justify-between gap-1 text-[13px] font-semibold text-brand">{leaveLabel(type)}<Pencil aria-hidden className="size-3.5 shrink-0" /></span>
-                            <span className="mt-1 block break-words text-[15px] font-semibold tabular-nums">{days(balance.remainingMinutes)} left</span>
-                            <span className="block text-xs text-muted-foreground">of {days(balance.allowedMinutes)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
-      </CardContent>
-      {editing && query.data && <AllowanceEditor year={year} leaveType={editing.leaveType} close={() => setEditing(null)}
+                  {upcoming.isError && <div role="alert" className="text-sm text-muted-foreground">
+                    Couldn’t load leave for {year + 1}. <Button size="sm" variant="outline" onClick={() => upcoming.refetch()}>Retry</Button>
+                  </div>}
+                  {!upcoming.isError && (upcoming.isLoading || (showHistory && !requests.length)) && <p className="text-sm text-muted-foreground">
+                    {upcoming.isLoading ? "Checking requests…" : "No leave recorded."}
+                  </p>}
+                  {(showHistory ? requests : pending).map(request => {
+                    const issue = approvalIssue(request, today);
+                    return (
+                      <div key={request.id} className="rounded-lg border border-line p-3 space-y-2" data-testid={`admin-pto-request-${request.id}`}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 break-words text-sm"><p className="font-medium">{workerName(employees.find(e => e.id === request.userId))}</p><p className="text-muted-foreground">{leaveLabel(request.leaveType)} · {ptoDate(request.date)} · {days(request.minutes)}</p></div>
+                          {showHistory && <Badge variant={request.status === "approved" ? "default" : "secondary"} className="capitalize">{request.status}</Badge>}
+                        </div>
+                        {request.sourceEventId && <p className="text-xs text-muted-foreground">Recorded from an approved calendar event</p>}
+                        {request.notes && <p className="text-sm break-words">{request.notes}</p>}
+                        {request.reviewNote && <p className="text-xs text-muted-foreground break-words">Review · {request.reviewNote}</p>}
+                        {issue && <p className="text-xs text-muted-foreground">{issue}</p>}
+                        {(request.status === "pending" || request.status === "approved") && <div className="flex flex-wrap gap-2">
+                          {(request.status === "pending" ? ["approved", "rejected", "cancelled"] as const : ["cancelled"] as const).map(status => (
+                            <Button key={status} size="sm" variant={status === "approved" ? "default" : "outline"} disabled={status === "approved" && !!issue}
+                              data-testid={`button-${status === "approved" ? "approve" : status === "rejected" ? "reject" : "cancel"}-pto-${request.id}`}
+                              onClick={() => { update.reset(); setReviewNote(""); setReview({ request, status }); }}>{status === "approved" ? "Approve" : status === "rejected" ? "Reject" : "Cancel record"}</Button>
+                          ))}
+                        </div>}
+                      </div>
+                    );
+                  })}
+                </section>
+                <section className="border-t border-line pt-3">
+                  <h3 className="text-sm font-semibold">Days left · {year}</h3>
+                  <p className="mt-1 text-xs leading-4 text-muted-foreground">Select a balance to set annual days. Pending days are reserved.</p>
+                  {employees.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No eligible employees available.</p> : (
+                    <table className="mt-2 w-full table-fixed text-sm">
+                      <thead className="text-xs text-muted-foreground">
+                        <tr>
+                          <th scope="col" className="py-1.5 text-left font-medium">Employee</th>
+                          <th scope="col" className="w-[28%] font-medium">PTO</th>
+                          <th scope="col" className="w-[28%] font-medium">Sick</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employees.map(employee => (
+                          <tr key={employee.id} className="border-t border-line">
+                            <th scope="row" className="py-1.5 pr-1 text-left font-medium">
+                              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                                <span className="min-w-0 [overflow-wrap:anywhere]">{workerName(employee)}</span>
+                                <Button variant="ghost" size="sm" className="px-0 text-xs text-brand sm:px-2"
+                                  aria-label={`Record leave for ${workerName(employee)}`}
+                                  data-testid={`button-record-leave-${employee.id}`} onClick={() => setRecordFor(employee)}>Record leave</Button>
+                              </div>
+                            </th>
+                            {(["pto", "sick"] as const).map(type => {
+                              const balance = balanceFor(query.data, employee, type);
+                              return (
+                                <td key={type} className="py-1.5 pl-1">
+                                  <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1 rounded-md bg-muted/60 px-1 font-semibold tabular-nums text-brand hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                    aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}, ${days(balance.remainingMinutes)} left of ${days(balance.allowedMinutes)}`}
+                                    data-testid={`button-${type}-allowance-${employee.id}`} onClick={() => setEditing({ employee, leaveType: type })}>
+                                    <span className="min-w-0 [overflow-wrap:anywhere]">{ptoDays(balance.remainingMinutes, 5)}<span className="text-xs font-normal text-muted-foreground">/{ptoDays(balance.allowedMinutes, 5)}</span></span>
+                                    <EditIcon />
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">Each day pays {LEAVE_DAY_HOURS} hours. Unused days expire December 31.</p>
+                </section>
+              </>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+      {editing && employeeIds.has(editing.employee.id) && query.data && <AllowanceEditor year={year} leaveType={editing.leaveType} close={() => setEditing(null)}
         balance={balanceFor(query.data, editing.employee, editing.leaveType)}
         next={upcoming.data && balanceFor(upcoming.data, editing.employee, editing.leaveType)} />}
-      {recordFor && query.data && <RecordLeave employee={recordFor} current={query.data} next={upcoming.data}
+      {recordFor && employeeIds.has(recordFor.id) && query.data && <RecordLeave employee={recordFor} current={query.data} next={upcoming.data}
         close={saved => { setRecordFor(null); if (saved) setShowHistory(true); }} />}
-      <Dialog open={!!review} onOpenChange={open => { if (!open && !update.isPending) setReview(null); }}>
+      <Dialog open={!!review && employeeIds.has(review.request.userId)} onOpenChange={open => { if (!open && !update.isPending) setReview(null); }}>
         <DialogContent className={dialogClass}>
           <DialogHeader><DialogTitle>{reviewTitle}</DialogTitle><DialogDescription>{review && `${leaveLabel(review.request.leaveType)} · ${ptoDate(review.request.date)} · ${days(review.request.minutes)}. ${review.status === "approved" ? "This adds straight-time pay." : review.status === "cancelled" ? "This restores the balance and removes the leave from unpaid payroll. Already-paid leave cannot be cancelled." : "This releases the reserved leave."}`}</DialogDescription></DialogHeader>
           <form className="space-y-4" onSubmit={e => {

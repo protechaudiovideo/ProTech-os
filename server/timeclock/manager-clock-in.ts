@@ -16,6 +16,9 @@ export async function managerClockInRequestError(
   getTimeEntry: (id: string) => Promise<TimeEntry | undefined>,
 ): Promise<string | null> {
   const requester = await getUser(request.userId);
+  // A pending Record a Day request can outlive an archive. Only new entries
+  // require an active worker. Corrections to an existing timesheet still work.
+  if (!request.timeEntryId && !requester?.isActive) return "Reactivate the archived worker before adding time.";
   if (!requester || requester.role !== "manager") return null;
 
   const error = managerClockInError(requester.role, request.locationType);

@@ -66,7 +66,7 @@ test("rejected manager switch never closes the active shift or creates the targe
 });
 
 test("approval guard rejects legacy non-remote manager requests before any entry mutation", async () => {
-  const requester = { id: "manager-1", role: "manager" } as User;
+  const requester = { id: "manager-1", role: "manager", isActive: true } as User;
   const getUser = async (_id: string) => requester;
   let entryLookups = 0;
   const getTimeEntry = async (_id: string) => {

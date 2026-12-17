@@ -66,7 +66,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
   const showProjectField = !remoteOnly && !!selectedType;
 
   const handleSubmit = (data: ManualEntryInput) => {
-    if (users && !data.userId) {
+    if (users && !users.some(worker => worker.id === data.userId)) {
       form.setError("userId", { message: "Please select a worker" });
       return;
     }
