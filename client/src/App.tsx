@@ -16,6 +16,7 @@ import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
 import { CompanyCamMovePage } from '@/pages/admin/companycam-move';
 import { IntegrationsPage } from '@/pages/admin/integrations';
+import { VendorCredentialsPage } from '@/pages/admin/vendor-credentials';
 import { MyDayPage } from '@/pages/my-day';
 import { MorePage } from '@/pages/more';
 import { JobSettingsPage } from '@/pages/job-settings';
@@ -244,6 +245,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         {user.isAdmin && <Route path="/admin/health" component={IntegrationHealthPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}
+        {user.isAdmin && <Route path="/admin/vendor-credentials" component={VendorCredentialsPage} />}
         {/* Automations: admins switch rules; project managers (Projects manage) can read them. */}
         {(user.isAdmin || user.access.projects === 'manage') && <Route path="/admin/automations" component={AutomationsPage} />}
         {crm && (user.isAdmin || ['edit', 'manage'].includes(user.access.projects ?? 'none')) && <Route path="/my-day" component={MyDayPage} />}

@@ -2,6 +2,17 @@
 
 export const SITE_IDS = ['snapav', 'snapone', 'origin'] as const;
 export type SiteId = (typeof SITE_IDS)[number];
+export interface VendorCredentialStatus {
+  id: SiteId;
+  configured: boolean;
+  source: 'saved' | 'environment' | 'missing' | 'unreadable';
+  hasEnvironment: boolean;
+  updatedAt: string | null;
+}
+export interface VendorCredentialsView {
+  encryptionReady: boolean;
+  sites: VendorCredentialStatus[];
+}
 export const PAYABLE_SITES: readonly SiteId[] = ['snapav', 'origin'];
 
 export const SITE_NAMES: Record<SiteId, string> = {
@@ -49,8 +60,8 @@ export const REASON_LABELS: Record<SiteReason, string> = {
 /** What Ben should do about each reason (shown under the label). */
 export const REASON_HELP: Record<SiteReason, string> = {
   ok: '',
-  not_configured: 'Add the username and password settings for this site in Vercel.',
-  login_refused: 'The site refused the username or password. Check the settings in Vercel; automatic runs are paused until the login changes or someone presses Run now.',
+  not_configured: 'Ask an admin to set the login in Settings → Finance → Vendor Credentials.',
+  login_refused: 'The site refused the username or password. Check Vendor Credentials in Finance settings. Automatic runs pause until the login changes or someone presses Run now.',
   verification_needed: 'The site asked for a verification code or showed an "are you human" / bot check. Automatic runs are paused so the account isn\'t flagged. Log in to the site yourself once, then press Run now to try again.',
   page_changed: 'The site\'s page no longer looks the way the reader expects. It will retry; if this keeps happening the reader needs an update.',
   site_unavailable: 'The site did not answer in time. It will retry automatically.',

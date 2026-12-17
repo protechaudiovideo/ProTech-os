@@ -14,7 +14,8 @@ import { PAYABLE_SITES, SITE_HOSTS, SITE_NAMES, type PayRequest, type PayResult,
 import type { Db } from '../db';
 import { HttpError } from '../lib/http';
 import { launchBrowser, Portal } from './browser';
-import { credentialsFor, paymentsLive } from './config';
+import { credentialsFor } from './credentials';
+import { paymentsLive } from './config';
 import { redact } from './errors';
 import { payOrigin } from './pay/origin';
 import { paySnapAv } from './pay/snapav';
@@ -43,32 +44,31 @@ export async function payInvoices(db: Db, site: SiteId, req: PayRequest, userId:
   const live = !req.dryRun;
   if (live && !paymentsLive()) throw new HttpError(403, PAYMENTS_OFF_MESSAGE, 'payments_off');
 
-  const s = await getSite(db, site);
-  const data = s.data as SiteData | null;
-  const numbers = [...new Set(req.invoiceNumbers.map((n) => n.trim()))];
-  const open = new Map((data?.invoices ?? []).map((i) => [i.invoiceNumber, i]));
-  const missing = numbers.filter((n) => !open.has(n));
-  if (missing.length) throw new HttpError(409, `Invoice ${missing.join(', ')} is not on the latest open-invoice list. Refresh first.`, 'not_open');
-  const totalCents = numbers.reduce((sum, n) => sum + (open.get(n)!.balanceCents ?? 0), 0);
-  if (needsBenConfirmation(totalCents) && !req.confirmOverLimit) {
-    throw new HttpError(409, `The selected total is ${formatCents(totalCents)}, over $25,000. Ben must confirm this payment run.`, 'needs_confirmation');
-  }
-  if (live) {
-    const blocked = await blockedInvoices(db, site);
-    const hit = numbers.filter((n) => blocked.has(n));
-    if (hit.length) {
-      throw new HttpError(409, `A payment for invoice ${hit.join(', ')} was already submitted and its result is not confirmed yet. Check ${SITE_HOSTS[site]}, then Refresh before paying again.`, 'blocked');
-    }
-  }
-  const creds = credentialsFor(site);
-  if (!creds) throw new HttpError(400, `${SITE_NAMES[site]} is not configured (login settings missing).`, 'not_configured');
-
   const owner = randomBytes(8).toString('hex');
   if (!(await acquireLease(db, site, 'payment', owner))) {
     throw new HttpError(409, `${SITE_NAMES[site]} is being refreshed or paid right now. Try again in a minute.`, 'busy');
   }
   let paymentId = '';
   try {
+    const s = await getSite(db, site);
+    const data = s.data as SiteData | null;
+    const numbers = [...new Set(req.invoiceNumbers.map((n) => n.trim()))];
+    const open = new Map((data?.invoices ?? []).map((i) => [i.invoiceNumber, i]));
+    const missing = numbers.filter((n) => !open.has(n));
+    if (missing.length) throw new HttpError(409, `Invoice ${missing.join(', ')} is not on the latest open-invoice list. Refresh first.`, 'not_open');
+    const totalCents = numbers.reduce((sum, n) => sum + (open.get(n)!.balanceCents ?? 0), 0);
+    if (needsBenConfirmation(totalCents) && !req.confirmOverLimit) {
+      throw new HttpError(409, `The selected total is ${formatCents(totalCents)}, over $25,000. Ben must confirm this payment run.`, 'needs_confirmation');
+    }
+    if (live) {
+      const blocked = await blockedInvoices(db, site);
+      const hit = numbers.filter((n) => blocked.has(n));
+      if (hit.length) {
+        throw new HttpError(409, `A payment for invoice ${hit.join(', ')} was already submitted and its result is not confirmed yet. Check ${SITE_HOSTS[site]}, then Refresh before paying again.`, 'blocked');
+      }
+    }
+    const creds = await credentialsFor(db, site);
+    if (!creds) throw new HttpError(400, `${SITE_NAMES[site]} is not configured (login settings missing).`, 'not_configured');
     const key = idempotencyKey(site, numbers);
     let inserted;
     try {
@@ -127,7 +127,7 @@ export async function payInvoices(db: Db, site: SiteId, req: PayRequest, userId:
 
     const ambiguous = live && result.submitted && result.status === 'error' && !result.notCharged;
     const status = result.status === 'ok' ? 'ok' : result.status === 'already_paid' ? (live ? 'already_paid' : 'failed') : ambiguous ? 'ambiguous' : 'failed';
-    const error = result.error ? redact(redactCvv(result.error, req.cvv)).slice(0, 400) : null;
+    const error = result.error ? redact(redactCvv(result.error.replaceAll(creds.password, '[hidden]').replaceAll(creds.username, '[hidden]'), req.cvv)).slice(0, 400) : null;
     const out: PayResult = {
       status: result.status,
       dryRun: !live,

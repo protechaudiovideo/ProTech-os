@@ -11,13 +11,14 @@ import { z } from 'zod';
 import { balanceRuns } from '@shared/schema';
 import { SITE_IDS, type PayRequest, type SiteId } from '@shared/balances/types';
 import type { Db } from '../db';
-import { currentPrincipal, requireModule } from '../access/middleware';
+import { currentPrincipal, requireAdmin, requireModule } from '../access/middleware';
 import { atLeast } from '@shared/modules';
 import { badRequest, forbidden, HttpError, notFound, parseBody, uuidParam } from '../lib/http';
 import { getStorage } from '../platform/files';
 import { audit } from '../core/audit';
 import { buildView, getSite, parseSiteParam, queueSites, runView } from './store';
 import { runSite } from './runner';
+import { changeCredentials, credentialBody, credentialStatus } from './credentials';
 import { payInvoices } from './payments';
 
 /** BAL-005: never HTTP-cached (a stale cached body showed "pending" after a restart). */
@@ -53,6 +54,32 @@ const payBody = z
 export function balancesRoutes(db: Db) {
   const r = Router();
   r.use(noStore);
+
+  r.use('/credentials', requireAdmin);
+  r.get('/credentials', async (_req, res) => {
+    res.json(await credentialStatus(db));
+  });
+  r.put('/credentials/:site', async (req, res) => {
+    const site = siteParam(req.params.site);
+    const login = (() => {
+      try { return parseBody(credentialBody, req); }
+      finally { req.body = undefined; }
+    })();
+    await changeCredentials(db, req, site, login);
+    res.json(await credentialStatus(db));
+  });
+  r.delete('/credentials/:site', async (req, res) => {
+    await changeCredentials(db, req, siteParam(req.params.site), null);
+    res.json(await credentialStatus(db));
+  });
+  r.post('/credentials/:site/test', async (req, res) => {
+    const site = siteParam(req.params.site);
+    const result = await runSite(db, site, { trigger: 'manual', userId: currentPrincipal(req).userId, testLogin: true });
+    await audit(db, req, { module: 'balances', action: 'credentials.tested', entity: 'site', entityId: site, after: { outcome: result.status } });
+    if (result.status === 'busy') throw new HttpError(409, result.detail, 'busy');
+    if (result.run?.reason === 'not_configured') throw badRequest('Save a valid login before testing.', 'not_configured');
+    res.json({ status: result.status, detail: result.detail });
+  });
 
   r.get('/', requireModule('balances', 'view'), async (req, res) => {
     const p = currentPrincipal(req);

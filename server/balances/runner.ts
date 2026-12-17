@@ -16,14 +16,15 @@ import { SITE_NAMES, type RunView, type SiteData, type SiteId } from '@shared/ba
 import type { Db } from '../db';
 import { getStorage } from '../platform/files';
 import { launchBrowser, Portal, type SavedSession } from './browser';
-import { JITTER_MS, MAX_RETRIES_PER_SLOT, RETRY_AFTER_MS, RUN_BUDGET_MS, SITE_LEASE_SECONDS, SLOT_MS, credentialsFingerprint, credentialsFor, nextLocalMidnight } from './config';
+import { JITTER_MS, MAX_RETRIES_PER_SLOT, RETRY_AFTER_MS, RUN_BUDGET_MS, SITE_LEASE_SECONDS, SLOT_MS, credentialsFingerprint, type Credentials, nextLocalMidnight } from './config';
+import { credentialsFor } from './credentials';
 import { ReaderError, SessionExpired, classify, redact } from './errors';
 import { notifyBalanceChange, notifyNeedsAttention } from './notify';
 import { readOrigin } from './readers/origin';
 import { readSnapAv } from './readers/snapav';
 import { readSnapOne } from './readers/snapone';
 import type { Reader, ReaderContext } from './readers/types';
-import { acquireLease, clearSession, confirmLogin, countLoginAttempt, ensureSites, getSite, loadSession, releaseLease, runView, saveSession } from './store';
+import { acquireLease, clearSession, confirmLogin, countLoginAttempt, getSite, loadSession, releaseLease, runView, saveSession } from './store';
 
 export const READERS: Record<SiteId, Reader> = { snapav: readSnapAv, snapone: readSnapOne, origin: readOrigin };
 
@@ -51,7 +52,7 @@ export async function dueTrigger(db: Db, site: SiteId, now = new Date()): Promis
 }
 
 /** Why automatic runs are paused, if they are. Run now (manual) passes everything but the daily login limit. */
-async function holdReason(db: Db, site: SiteId, trigger: Trigger, now: Date): Promise<string | null> {
+async function holdReason(db: Db, site: SiteId, trigger: Trigger, now: Date, creds: Credentials): Promise<string | null> {
   const s = await getSite(db, site);
   if (s.hold === 'login_limit') {
     if (s.holdUntil && s.holdUntil > now) return 'Paused until tomorrow: daily login limit reached.';
@@ -59,8 +60,7 @@ async function holdReason(db: Db, site: SiteId, trigger: Trigger, now: Date): Pr
     return null;
   }
   if (s.hold === 'login_refused') {
-    const creds = credentialsFor(site);
-    if (creds && s.holdCredentials && credentialsFingerprint(creds) !== s.holdCredentials) {
+    if (s.holdCredentials && credentialsFingerprint(creds) !== s.holdCredentials) {
       // New credentials: try again.
       await db.update(balanceSites).set({ hold: null, holdCredentials: null }).where(eq(balanceSites.id, site));
       return null;
@@ -103,16 +103,27 @@ async function clearPaymentBlocks(db: Db, site: SiteId, runStartedAt: Date, data
 export interface RunOptions {
   trigger: Trigger;
   userId?: string | null;
+  testLogin?: boolean;
 }
 
 export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<RunOutcome> {
-  await ensureSites(db);
+  const owner = randomBytes(8).toString('hex');
+  if (!(await acquireLease(db, site, 'run', owner))) return { status: 'busy', detail: `${SITE_NAMES[site]} is already being read or paid; try again in a minute.`, run: null };
+
+  try {
+    return await runUnderLease(db, site, opts);
+  } finally {
+    await releaseLease(db, site, owner);
+  }
+}
+
+async function runUnderLease(db: Db, site: SiteId, opts: RunOptions): Promise<RunOutcome> {
   const now = new Date();
   const automatic = opts.trigger === 'schedule' || opts.trigger === 'retry';
-  const creds = credentialsFor(site);
+  const creds = await credentialsFor(db, site);
 
   if (!creds) {
-    const message = `Missing login settings. Set ${site.toUpperCase()}_USERNAME and ${site.toUpperCase()}_PASSWORD in Vercel.`;
+    const message = `Set the login in Settings → Finance → Vendor Credentials or check ${site.toUpperCase()}_USERNAME and ${site.toUpperCase()}_PASSWORD in Vercel.`;
     const [run] = await db
       .insert(balanceRuns)
       .values({ siteId: site, trigger: opts.trigger, outcome: 'error', reason: 'not_configured', message, finishedAt: now, durationMs: 0, startedBy: opts.userId ?? null })
@@ -124,7 +135,7 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
     return { status: 'error', detail: message, run: runView(run!) };
   }
 
-  const held = await holdReason(db, site, opts.trigger, now);
+  const held = await holdReason(db, site, opts.trigger, now, creds);
   if (held) {
     // Refresh All still clears its queue mark, so the page stops waiting.
     await db.update(balanceSites).set({ queuedAt: null, ...(opts.trigger === 'schedule' ? { lastScheduledAt: now, nextDueAt: new Date(now.getTime() + SLOT_MS) } : {}) }).where(eq(balanceSites.id, site));
@@ -135,9 +146,6 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
       .returning();
     return { status: 'skipped', detail: held, run: runView(run!) };
   }
-
-  const owner = randomBytes(8).toString('hex');
-  if (!(await acquireLease(db, site, 'run', owner))) return { status: 'busy', detail: `${SITE_NAMES[site]} is already being read or paid; try again in a minute.`, run: null };
 
   const [run] = await db.insert(balanceRuns).values({ siteId: site, trigger: opts.trigger, startedBy: opts.userId ?? null }).returning();
   const runId = run!.id;
@@ -156,7 +164,7 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
     .where(eq(balanceSites.id, site));
   log(`started (${opts.trigger})`);
 
-  const saved = await loadSession(db, site);
+  const saved = opts.testLogin ? null : await loadSession(db, site);
   let usedSavedSession = Boolean(saved);
   let loggedIn = false;
   let portal: Portal | null = null;
@@ -205,7 +213,7 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
     failure = budgetHit ? { reason: 'site_unavailable', message: 'The run took too long and was stopped.', selector: null } : classify(err);
     step = (portal as Portal | null)?.currentStep ?? null;
     urlPath = (portal as Portal | null)?.urlPath() ?? null;
-    if (failure.reason === 'page_changed' || failure.reason === 'verification_needed') {
+    if (!opts.testLogin && (failure.reason === 'page_changed' || failure.reason === 'verification_needed')) {
       screenshotKey = await saveScreenshot(site, runId, (await (portal as Portal | null)?.screenshot()) ?? null);
     }
   }
@@ -226,13 +234,13 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
         .where(eq(balanceRuns.id, runId))
         .returning();
       log(`finished ok in ${durationMs} ms (${usedSavedSession && !loggedIn ? 'saved login' : 'logged in'})`);
-      await clearPaymentBlocks(db, site, now, data);
+      if (!opts.testLogin) await clearPaymentBlocks(db, site, now, data);
       await notifyBalanceChange(db, site, data, automatic ? 'scheduled' : 'manual');
       return { status: 'ok', detail: `${SITE_NAMES[site]} read in ${Math.round(durationMs / 1000)} s.`, run: runView(done!) };
     }
 
     const f = failure!;
-    const message = redact(f.message).slice(0, 300);
+    const message = redact(f.message.replaceAll(creds.password, '[hidden]').replaceAll(creds.username, '[hidden]')).slice(0, 300);
     const diagnostic = { step, urlPath, selector: f.selector, detail: message, screenshotKey };
     const holdSet =
       f.reason === 'login_refused'
@@ -247,7 +255,10 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
       .set({ lastStatus: 'error', lastReason: f.reason, lastMessage: message, lastRunId: runId, ...holdSet, updatedAt: finished })
       .where(eq(balanceSites.id, site));
     // A refused or challenged login means the saved session is no good; anything else keeps it (A-BAL-05).
-    if (saved && (f.reason === 'login_refused' || f.reason === 'verification_needed')) await clearSession(db, site, saved.version);
+    if (f.reason === 'login_refused' || f.reason === 'verification_needed') {
+      if (saved) await clearSession(db, site, saved.version);
+      else if (opts.testLogin && s0.sessionSealed) await clearSession(db, site, s0.sessionVersion);
+    }
     const [done] = await db
       .update(balanceRuns)
       .set({ outcome: 'error', reason: f.reason, message, step, diagnostic, finishedAt: finished, durationMs, usedSavedSession, loggedIn })
@@ -260,7 +271,6 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
     clearTimeout(budget);
     await (portal as Portal | null)?.close();
     await (browser as Awaited<ReturnType<typeof launchBrowser>> | null)?.close().catch(() => undefined);
-    await releaseLease(db, site, owner);
   }
 }
 

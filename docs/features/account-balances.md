@@ -441,9 +441,16 @@ human-like pauses and a fresh login; with a saved login it is shorter.
 **Access.** Admin only by default (`shared/modules.ts`; every other built-in role is `none`). If an admin gives a role
 more: view = dashboard and invoices; edit = Refresh All; manage = Run now, run history and diagnostics, Pay/Validate.
 
-**Settings** (Ben adds them in Vercel; never in code): `SNAPAV_USERNAME`/`SNAPAV_PASSWORD`,
-`SNAPONE_USERNAME`/`SNAPONE_PASSWORD`, `ORIGIN_USERNAME`/`ORIGIN_PASSWORD`; `DATA_ENCRYPTION_KEY` (already used by
-Intake) to keep saved logins; `OUTBOUND_ENABLED=true` **and** `BALANCES_PAYMENTS_ENABLED=true` to allow real payments.
+**Vendor logins.** Signed-in administrators can open **Settings → Finance → Vendor Credentials**.
+Enter both fields for a vendor and select **Save credentials**, then **Test connection**. The test signs in
+fresh and refreshes the balance. It counts toward daily login limits and never submits a payment.
+The API returns configuration status only. ProTech OS encrypts both fields with `DATA_ENCRYPTION_KEY`
+in `balances.state`. Changing or removing a login clears cached invoices, cards and browser sessions.
+If a saved login is unreadable, restore the key or replace the login. Removing a saved login restores any
+Vercel fallback pair (`SNAPAV_USERNAME`/`SNAPAV_PASSWORD`, `SNAPONE_USERNAME`/`SNAPONE_PASSWORD` or
+`ORIGIN_USERNAME`/`ORIGIN_PASSWORD`). Each deployment environment has its own database.
+
+**Payments.** Real payments require both `OUTBOUND_ENABLED=true` and `BALANCES_PAYMENTS_ENABLED=true`.
 Tests point the readers at the fake sites with `BALANCES_TEST_PORTALS_URL`, which only works when `NODE_ENV=test`.
 
 ### Changed to make it work (D-33) and to fit ProTech OS
@@ -455,7 +462,7 @@ Tests point the readers at the fake sites with `BALANCES_TEST_PORTALS_URL`, whic
 | Heading (D-41) | "Account Balances" (renamed from "ProTech Account Dashboard", D-41). |
 | Sites never checked (D-41) | A site that has never been read shows "Not checked yet" with a hint (Run now for manage, Refresh All for edit) instead of loading bars that never finish; the bars show only while a site is queued or running. |
 | BAL-002 cards (A-BAL-09) | A failed site keeps its last good numbers on the card, dimmed, under a reason box and "Showing the last good numbers, from …". Per-site progress ("Reading…", "Waiting…", "Paying…"). People with manage get **Run now** and the last run's diagnostic: who started it, saved login or logged in, the step reached, the page path, the missing element, and a private screenshot for "page changed" and "verification needed". |
-| Reasons (new, D-33) | Every failure is one of: Not configured (login settings missing), Login refused, Verification code needed, Page changed, Site unavailable or timed out, plus "Paused: daily login limit reached" (the lock-out protection). Each has a one-line "what to do". BAL-014's "Set Replit Secrets…" now names the Vercel settings. |
+| Reasons (new, D-33) | Every failure is one of: Not configured (login settings missing), Login refused, Verification code needed, Page changed, Site unavailable or timed out, plus "Paused: daily login limit reached" (the lock-out protection). Each has a one-line "what to do". BAL-014 directs admins to Vendor Credentials. |
 | BAL-004 Refresh All, BAL-007 | Refresh All queues the three sites and the page starts each site's run separately and polls; the numbers stay on screen. A queued site no open page picks up is run by its job. Duplicate starts are refused by the lease ("already being read"). |
 | BAL-005, BAL-006 | `GET /api/balances` is `no-store`; the snapshot is the database, so a restart never blanks it. |
 | BAL-008, BAL-009 | Every 3 hours ± 10 minutes, then up to 2 retries in the slot, at least 10 minutes apart (cron granularity instead of 90/180 s), only for "page changed" and "site unavailable". No retry after a refused login or a verification page. |

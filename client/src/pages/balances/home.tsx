@@ -6,6 +6,7 @@
 //  - Refresh All starts each site separately and the cards show per-site progress;
 //  - people with manage get Run now and the last run's diagnostic (step, page, missing element, screenshot).
 // The "Bank & credit accounts" section (Plaid) and the Rocket Money badge are not built (D-33).
+import { useAuth } from '@/hooks/use-auth';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
@@ -73,7 +74,7 @@ function ReasonBox({ site, compact }: { site: SiteView; compact: boolean }) {
       <p className={cn('text-sm font-medium', tone === 'red' ? 'text-destructive' : 'text-amber-700 dark:text-amber-300')} data-testid={`reason-label-${site.id}`}>
         {site.reasonLabel ?? 'Failed to load data'}
       </p>
-      {site.message && <p className="break-words text-xs text-foreground/80" data-testid={`reason-message-${site.id}`}>{site.message}</p>}
+      {site.reason !== 'not_configured' && site.message && <p className="break-words text-xs text-foreground/80" data-testid={`reason-message-${site.id}`}>{site.message}</p>}
       {site.reasonHelp && <p className="text-xs text-muted-foreground">{site.reasonHelp}</p>}
       {paused && site.hold !== site.reason && (
         <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><PauseCircle className="h-3 w-3" /> Automatic refreshes are paused.</p>
@@ -142,7 +143,7 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
 
 /** D-41: a site that has never been read says so, instead of loading bars that never finish. */
 function NotChecked({ site, canManage, canRefresh }: { site: SiteView; canManage: boolean; canRefresh: boolean }) {
-  const hint = canManage ? 'Press Run now to check this account.' : canRefresh ? 'Press Refresh All to check this account.' : 'It will be checked on the next scheduled refresh.';
+  const hint = !site.configured ? 'An admin needs to add the vendor login.' : canManage ? 'Press Run now to check this account.' : canRefresh ? 'Press Refresh All to check this account.' : 'It will be checked on the next scheduled refresh.';
   return (
     <div className="flex flex-col items-center justify-center gap-1 py-4 text-center" data-testid={`not-checked-${site.id}`}>
       <CircleDashed className="h-4 w-4 text-muted-foreground" />
@@ -153,6 +154,7 @@ function NotChecked({ site, canManage, canRefresh }: { site: SiteView; canManage
 }
 
 function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: { site: SiteView; refreshing: boolean; canManage: boolean; canRefresh: boolean; onRunNow: () => void; flash: boolean }) {
+  const { user } = useAuth();
   const busy = site.running || site.queued || refreshing;
   const failed = site.status === 'error';
   const invoices = site.data?.invoices.length ?? 0;
@@ -191,6 +193,11 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
+          {user?.isAdmin && (!site.configured || site.reason === 'login_refused') && (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={`~/admin/vendor-credentials?section=${site.id}`} data-testid={`link-credentials-${site.id}`}>Vendor Credentials</Link>
+            </Button>
+          )}
           <Link href={`/invoices/${site.id}`}>
             <Button variant="secondary" size="sm" data-testid={`link-invoices-${site.id}`}>
               <FileText />
