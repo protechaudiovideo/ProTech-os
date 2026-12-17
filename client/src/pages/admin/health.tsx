@@ -1,12 +1,12 @@
 import { InventoryReview, SourceReview } from './source-review';
 import { ParcelComparison } from './parcel-comparison';
 import { ReleaseHandoff } from "./release-handoff";
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft, CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { get, post } from '@/lib/api';
+import { ApiError, get, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { ConnectionHealth } from '@server/integrations/health';
 import type { FoundationCheck } from '@server/platform/foundation-health';
@@ -94,6 +94,42 @@ function PackageCheck({carrier}:{carrier:string}) {
   </>;
 }
 
+const amazonMessages = {
+  connected: 'Amazon Business authorization saved. Both shipment reports verified.',
+  denied: 'Amazon Business authorization was declined. You can try again.',
+  expired: 'The Amazon Business authorization request expired. Start a new connection.',
+  failed: 'Amazon Business authorization failed. Check the app settings and try again.',
+};
+function AmazonReports({connection, onStart, onCheck}:{connection:ConnectionHealth; onStart:()=>void; onCheck:()=>void}) {
+  const connect = useMutation({mutationFn:async()=>{
+    const {url} = await post<{url:string}>(base+'/amazon/start',{});
+    const consent = new URL(url);
+    if (consent.origin !== 'https://www.amazon.com' || consent.pathname !== '/b2b/abws/oauth' ||
+        consent.username || consent.password || consent.hash) throw new Error('Unexpected consent URL');
+    window.location.assign(consent.href);
+  }});
+  const verify = useMutation({mutationFn:()=>post<{ok:boolean;detail:string}>(base+'/parcel-check/amazon-business',{}), onSuccess:onCheck});
+  const busy = connect.isPending || verify.isPending;
+  return <>
+    <p className="basis-full">Amazon reports are read-only. Email tracking and GrokBot continue independently.</p>
+    {connection.canAuthorize === true && <button type="button" className={action} disabled={busy}
+      onClick={()=>{onStart(); verify.reset(); connect.mutate();}}>
+      {connect.isPending?'Opening Amazon…':'Connect Amazon Business'}
+    </button>}
+    {connection.status!=='missing' && connection.status!=='paused' && <button type="button" className={action} disabled={busy}
+      onClick={()=>{onStart(); connect.reset(); verify.mutate();}}>
+      {verify.isPending?'Checking reports…':'Verify reports'}
+    </button>}
+    {connect.isError && <p className="basis-full text-destructive" role="alert">
+      {connect.error instanceof ApiError ? connect.error.message : 'Could not open Amazon Business authorization. Try again.'}
+    </p>}
+    {verify.isError && <p className="basis-full text-destructive" role="alert">Could not verify report access. Try again.</p>}
+    {verify.data && <p className={cn('basis-full',!verify.data.ok && 'text-destructive')} role={verify.data.ok?'status':'alert'}>
+      {verify.data.detail}
+    </p>}
+  </>;
+}
+
 function Check({url,label}:{url:string,label:string}) {
   const check = useMutation({mutationFn:()=>get<{ok?:boolean,detail?:string,reason?:string}>(url)});
   return <>
@@ -120,7 +156,17 @@ function StorageReview({scan}:{scan:ReturnType<typeof useStorageReview>}) {
 
 export function IntegrationHealthPage() {
   const [tab,setTab] = useState<Tab>('connections');
-  const [search,setSearch] = useState('');
+  const [amazon,setAmazon] = useState(() => {
+    const value = new URLSearchParams(window.location.search).get('amazon');
+    return value && Object.hasOwn(amazonMessages,value) ? value as keyof typeof amazonMessages : null;
+  });
+  const [search,setSearch] = useState(amazon?'Amazon Business':'');
+  useEffect(()=>{
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('amazon')) return;
+    url.searchParams.delete('amazon');
+    window.history.replaceState(window.history.state,'',url);
+  },[]);
   const [change,setChange] = useState<Change|null>(null);
   const [attention,setAttention] = useState(false);
   const query = useQuery<Health>({queryKey:[base], staleTime:0, gcTime:0, refetchInterval:60_000, retry:1});
@@ -129,6 +175,8 @@ export function IntegrationHealthPage() {
     onSuccess:async()=>{await query.refetch();},
   });
   const data=query.data;
+  const report = data?.connections?.find(c=>c.id==='amazon-business');
+  const authorized = report?.status==='connected';
   const scan=useStorageReview();
   const fileAlert=!!scan.data?.missing || scan.isError;
   const results:ReactNode[]=[];
@@ -150,7 +198,9 @@ export function IntegrationHealthPage() {
       <p>Last success · {stamp(c.lastSuccess)}</p>
       <div className="flex flex-wrap items-center gap-2">
         {c.href && <Link href={c.href} className="inline-flex min-h-10 items-center px-2 text-brand-ink">Open settings</Link>}
-        <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>
+        {c.id==='amazon-business'
+          ? <AmazonReports connection={c} onStart={()=>setAmazon(null)} onCheck={()=>void query.refetch()}/>
+          : <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>}
         {(['ups','usps','fedex'].includes(c.id) && c.status!=='missing' || (c.id==='gmail' && data?.environment==='Demo')) && <PackageCheck carrier={c.id}/>}
       </div>
       {c.id==='gmail' && <ParcelComparison demo={data?.environment==='Demo'}/>}
@@ -223,6 +273,10 @@ export function IntegrationHealthPage() {
         </button>
       </div>
       {query.isError && <p role="alert" className="text-sm text-destructive">Refresh failed. Check your access and try again.</p>}
+      {amazon && !query.isLoading && <p role={amazon==='connected' && authorized?'status':'alert'}
+        className={cn('text-sm',amazon==='connected' && authorized?'text-brand-ink':'text-destructive')}>
+        {amazon==='connected' && !authorized ? 'Could not confirm Amazon Business access. Check the report settings.' : amazonMessages[amazon]}
+      </p>}
       {data && <>
         <div className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-3 text-center text-xs text-ink-muted">
           {[['Services',data.connections?.length],['Schedules on',data.jobs?.filter(j=>j.active).length],['To review',data.foundation?data.foundation.filter(f=>f.attention).length+Number(fileAlert):undefined]].map(([name,value])=>

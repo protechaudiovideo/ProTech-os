@@ -92,6 +92,7 @@ function getAmazonLocationFromStatus(status: PackageStatus): string {
 
 
 interface PackageDetailProps {
+  mobileActions?: React.ReactNode;
   pkg: PackageWithLabels | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1586,7 +1587,7 @@ function DesktopPackageModal({
   return createPortal(<div className="protrack-portal contents">{modalContent}</div>, document.body);
 }
 
-export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange }: PackageDetailProps) {
+export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange, mobileActions }: PackageDetailProps) {
   const isMobile = useIsMobile();
   const lastPkgRef = useRef<PackageWithLabels | null>(null);
   
@@ -1622,6 +1623,7 @@ export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange }
             <div className="flex-1 overflow-y-auto pt-2">
               <PackageDetailContent pkg={displayPkg} onClose={() => onOpenChange(false)} onMutationStateChange={onMutationStateChange} />
             </div>
+            {mobileActions}
           </SheetContent>
         </Sheet>
       </>

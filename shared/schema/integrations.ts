@@ -143,3 +143,11 @@ export type GoogleCalendarConnection = typeof googleCalendarConnection.$inferSel
 export type IntegrationEvent = typeof integrationEvents.$inferSelect;
 export type MeetingNote = typeof meetingNotes.$inferSelect;
 export type CalendarBooking = typeof calendarBookings.$inferSelect;
+
+/** Single company reporting grant. The Login with Amazon client secret stays in the deployment. */
+export const amazonBusinessConnection = core.table('amazon_business_connection', {
+  id: text('id').primaryKey(),
+  tokenSealed: text('token_sealed').notNull(),
+  connectedById: uuid('connected_by_id').references(() => users.id, { onDelete: 'set null' }),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+});

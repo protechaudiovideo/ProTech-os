@@ -1141,6 +1141,68 @@ export default function Home() {
       />
 
       <PackageDetail
+        mobileActions={selectedPackage && !isPhotoDialogOpen && (
+          <div className="protrack-portal shrink-0 self-end">
+            <div className="glass-panel rounded-full flex items-center p-1 gap-1.5">
+              <Button
+                variant="secondary"
+                size="icon"
+                onClick={() => handleCloseDetail(false)}
+                aria-label="Back to packages"
+                data-testid="button-detail-cancel"
+                className="rounded-full h-9 w-9"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              {selectedPackage.status === 'processed' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    bulkUnarchiveMutation.mutate([selectedPackage.id]);
+                  }}
+                  disabled={bulkUnarchiveMutation.isPending}
+                  data-testid="button-detail-mark-active"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Active
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setPackageToProcess(selectedPackage.id);
+                    setProcessSelectedLocation('');
+                    setProcessCustomLocation('');
+                    setShowProcessLocationDialog(true);
+                  }}
+                  disabled={bulkProcessMutation.isPending}
+                  data-testid="button-detail-process"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
+                >
+                  <CheckCheck className="h-4 w-4" />
+                  Process
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  if (selectedPackage && confirm('Delete this package? This cannot be undone.')) {
+                    bulkDeleteMutation.mutate([selectedPackage.id]);
+                    handleCloseDetail(false);
+                  }
+                }}
+                disabled={bulkDeleteMutation.isPending}
+                aria-label="Delete package"
+                data-testid="button-detail-delete"
+                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
         pkg={selectedPackage}
         open={detailOpen}
         onOpenChange={handleCloseDetail}
@@ -1253,76 +1315,19 @@ export default function Home() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Sticky floating bottom navigation bar - rendered in portal to be above sheet */}
-      {!isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
+      {/* The detail sheet owns its actions so the screen overlay can hide this bar. */}
+      {!detailOpen && !isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
         <div data-floating-bar className={`protrack-portal fixed bottom-[var(--tab-bar-gap)] z-[200] pointer-events-auto sm:hidden ${
-          (detailOpen && selectedPackage) || selectionMode
+          selectionMode
             ? 'right-4'
             : 'left-1/2 -translate-x-1/2'
         }`}>
           <div className={`glass-panel rounded-full flex items-center ${
-            (detailOpen && selectedPackage) || selectionMode
+            selectionMode
               ? 'p-1 gap-1.5'
               : 'p-1 gap-1 justify-between w-[min(calc(100vw-2rem),28rem)]'
           }`}>
-            {detailOpen && selectedPackage ? (
-            <>
-              <Button
-                variant="secondary"
-                size="icon"
-                onClick={() => handleCloseDetail(false)}
-                data-testid="button-detail-cancel"
-                className="rounded-full h-9 w-9"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              {selectedPackage.status === 'processed' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    bulkUnarchiveMutation.mutate([selectedPackage.id]);
-                  }}
-                  disabled={bulkUnarchiveMutation.isPending}
-                  data-testid="button-detail-mark-active"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Active
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setPackageToProcess(selectedPackage.id);
-                    setProcessSelectedLocation('');
-                    setProcessCustomLocation('');
-                    setShowProcessLocationDialog(true);
-                  }}
-                  disabled={bulkProcessMutation.isPending}
-                  data-testid="button-detail-process"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
-                >
-                  <CheckCheck className="h-4 w-4" />
-                  Process
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  if (selectedPackage && confirm('Delete this package? This cannot be undone.')) {
-                    bulkDeleteMutation.mutate([selectedPackage.id]);
-                    handleCloseDetail(false);
-                  }
-                }}
-                disabled={bulkDeleteMutation.isPending}
-                data-testid="button-detail-delete"
-                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </>
-          ) : selectionMode ? (
+            {selectionMode ? (
             <>
               <Button
                 variant="ghost"

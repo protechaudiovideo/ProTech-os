@@ -379,6 +379,13 @@
       "when": 1797447700053,
       "tag": "0053_staff_mfa",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797447700054,
+      "tag": "0054_amazon_reporting",
+      "breakpoints": true
     }
   ]
 }

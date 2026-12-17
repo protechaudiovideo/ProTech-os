@@ -1,3 +1,4 @@
+import { amazonRoutes, verifyAmazon } from '../protrack/amazon-connection';
 import { sql } from 'drizzle-orm';
 import { packageParity, parcelSnapshot } from '../datamove/package-parity';
 import { verifyCarrierAccess, lookupCarrier, detectCarrierFromTrackingNumber } from '../protrack/tracking';
@@ -19,6 +20,7 @@ export function healthRoutes(db: Db) {
     res.setHeader('Cache-Control', 'private, no-store');
     next();
   });
+  routes.use('/amazon', amazonRoutes(db));
   routes.use('/jobs', jobControlRoutes(db));
   routes.use('/delivery', deliveryRoutes(db));
   routes.post('/package-parity', async (_req,res) => {
@@ -47,6 +49,7 @@ export function healthRoutes(db: Db) {
   // parcel. Never return the number, delivery details or provider response.
   routes.post('/parcel-check/:carrier', async (req,res) => {
     const {carrier} = req.params;
+    if (carrier === 'amazon-business') return res.json(await verifyAmazon(db));
     if (carrier !== 'ups' && carrier !== 'usps' && carrier !== 'fedex') return res.sendStatus(404);
     const candidates = await db.execute<{number:string}>(sql`
       select tracking_number as number from protrack.packages
