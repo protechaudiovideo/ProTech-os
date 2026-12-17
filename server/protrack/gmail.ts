@@ -989,10 +989,28 @@ function extractAmazonItemNameFromBody(rawHtml: string): string | null {
   return null;
 }
 
-// Get the best available item name: subject first (short, as Amazon formats it),
-// body extraction only as a fallback when the subject has no item name at all
-function bestAmazonItemName(subject: string, rawHtml: string): string | null {
-  return cleanItemTitle(extractAmazonItemName(subject)) ?? cleanItemTitle(extractAmazonItemNameFromBody(rawHtml)) ?? null;
+// Amazon can cut the subject off before the product noun. Its plain-text
+// alternative lists the purchased items as "* title ... Quantity: N".
+function bestAmazonItemName(subject: string, body: string): string | null {
+  const short = cleanItemTitle(extractAmazonItemName(subject));
+  if (short && !/(?:\.{3}|…)/.test(subject)) return short;
+  const names = new Set<string>();
+  for (const match of body.slice(0, 128_000).matchAll(/(?:^|\s)\*\s+([^*<>]{3,512}?)\s+Quantity:\s*\d+\b/gi)) {
+    const title = cleanItemTitle(match[1]);
+    if (!title) continue;
+    const first = title.split(/,\s*|\s+\|\s+|:\s+/)[0];
+    // Keep reading if the first comma follows the truncated phrase closely.
+    const name = first.length >= Math.max(12, (short?.length ?? 0) + 8) ? first : title.split(/\s+with\s+|\s+\|\s+/i)[0];
+    const concise = name.length > 95 ? name.slice(0, 96).replace(/\s+\S*$/, '') : name;
+    names.add(concise);
+    if (names.size > 4) return short ?? null;
+  }
+  const items = [...names];
+  if (items.length && (!short || items.some(item => item.toLowerCase().startsWith(short.toLowerCase())))) {
+    const combined = items.join(', ');
+    if (combined.length <= 180) return combined;
+  }
+  return short ?? cleanItemTitle(extractAmazonItemNameFromBody(body)) ?? null;
 }
 
 // Rank a package name by quality so a better name always replaces a worse one:
