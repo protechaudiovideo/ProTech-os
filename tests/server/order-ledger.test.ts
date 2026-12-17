@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { purchaseOrderLines, purchaseOrders } from '@shared/schema';
 import { users } from '@shared/schema/protrack';
@@ -50,6 +51,44 @@ describe('Order ledger', () => {
     await pm.post(base+'/preview').send({csv}).expect(403);
     await pm.post(base+'/gmail').send({enabled:true}).expect(403);
     await (await loggedIn('tech@example.com')).get(base).expect(403);
+  });
+  it('previews verified names and only corrects identical, unedited imports', async () => {
+    const a = await loggedIn('admin@example.com');
+    const legacy = [header,row.replace('Speaker, white','Order item').replace('D85','')].join('\n');
+    await a.post(base+'/import').send({csv:legacy,digest:parseOrderLedger(legacy).digest}).expect(200);
+    const {rows:[record]} = await db.execute(sql`select identity,encode(sha256(convert_to(payload::text,'UTF8')),'hex') as digest from purchasing.ledger_entries`);
+    const csv = 'identity,payload_hash,item\r\n'+record.identity+','+record.digest+',Ceiling speaker\r\n';
+    const preview = (await a.post(base+'/preview').send({csv}).expect(200)).body;
+    expect(preview).toMatchObject({names:true,insert:1,duplicates:0});
+    await a.post(base+'/import').send({csv:csv.replace('Ceiling','Wall'),digest:preview.digest}).expect(409);
+    await a.post(base+'/import').send({csv,digest:preview.digest}).expect(200);
+    expect((await a.post(base+'/preview').send({csv}).expect(200)).body.insert).toBe(0);
+    expect(await searchLedger(db,'Ceiling speaker')).toMatchObject([{item:'Ceiling speaker',needsReview:true}]);
+  });
+  it('explains legacy placeholders, filters every review flag and preserves corrected names on replay', async () => {
+    const a = await loggedIn('admin@example.com');
+    const legacy = [header, row, row.replace('Speaker, white','Order item (line 37)').replace('D85',''),
+      row.replace('Speaker, white','Order item').replace('D85','').replace('delivered','refund')].join('\n');
+    const payload = { csv:legacy, digest:parseOrderLedger(legacy).digest };
+    const preview = (await a.post(base+'/preview').send(payload).expect(200)).body;
+    expect(preview.review).toBe(2);
+    expect(JSON.stringify(preview)).not.toContain('Order item');
+    await a.post(base+'/import').send(payload).expect(200);
+    const review = (await a.get(base+'?kind=review').expect(200)).body;
+    expect(review.total).toBe(2);
+    expect(review.items).toContainEqual(expect.objectContaining({kind:'refund',missingItemName:true,needsReview:true}));
+    const line = review.items.find((i:{kind:string}) => i.kind==='purchase');
+    expect(line).toMatchObject({item:'Origin Acoustics purchase',sourceLine:'37',missingItemName:true,needsReview:true});
+    const fix = {id:line.id,name:'Ceiling Speaker'};
+    await createUser({role:'project_manager',email:'pm@example.com'});
+    await (await loggedIn('pm@example.com')).post(base+'/item-name').send(fix).expect(403);
+    await a.post(base+'/item-name').send({...fix,name:'Speaker | client details'}).expect(400);
+    await a.post(base+'/item-name').send({...fix,name:'Order item (line 4)'}).expect(400);
+    await a.post(base+'/item-name').send(fix).expect(200);
+    await a.post(base+'/item-name').send(fix).expect(409);
+    expect(await searchLedger(db,'ceiling speaker')).toMatchObject([{item:fix.name,needsReview:true,total:null}]);
+    expect((await a.post(base+'/import').send(payload).expect(200)).body.imported).toBe(0);
+    expect((await a.get(base).expect(200)).body.total).toBe(3);
   });
   it('keeps credits, postage, cancellations and unknown entries separate from purchases', () => {
     const ledger = parseOrderLedger([header,row.replace('delivered','refunded'),row.replace('Origin','Pirate Ship'),row.replace('delivered','cancelled'),row.replace('delivered','unknown'),row.replace('delivered','returned'),row.replace('2026-06-20','2026-02-31')].join('\n'));

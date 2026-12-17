@@ -294,7 +294,7 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       await refresh(actor, pkg.id, true);
       const final = await requirePackage(pkg.id);
       await sendPackageStatusNotification(actor, final).catch(notifyFailure);
-      await sendNewPackageNotification({ packageName: final.name || "Unnamed Package", trackingNumber: final.trackingNumber, carrier: final.carrier, poNumber: final.poNumber || undefined, addedTime: new Date().toLocaleString("en-US", { timeZone: "America/New_York" }), source: "manual", packageId: final.id }).catch(notifyFailure);
+      if (!final.isReturn) await sendNewPackageNotification({ packageName: final.name || "Unnamed Package", trackingNumber: final.trackingNumber, carrier: final.carrier, poNumber: final.poNumber || undefined, addedTime: new Date().toLocaleString("en-US", { timeZone: "America/New_York" }), source: "manual", packageId: final.id }).catch(notifyFailure);
       return packageView(final);
     }
     case "update_package": {

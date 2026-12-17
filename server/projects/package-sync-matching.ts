@@ -1,4 +1,5 @@
 import type { Item } from "@shared/schema/projects";
+import { normalizeEquipmentStatus } from "@shared/projects/equipment-status";
 
 export type TrackerPackage = {
   id: string; name?: string; poNumber?: string; po?: string; purchaseOrder?: string;
@@ -53,7 +54,8 @@ export function targetStatus(pkg: TrackerPackage): string | undefined {
     case "out_for_delivery": return "In Transit";
     case "delivered":
     case "processed":
-      return [pkg.deliveryLocation, pkg.processedLocation].some(location => folded(location) === "staples") ? "Staples" : undefined;
+      return [pkg.deliveryLocation, pkg.processedLocation].some(location =>
+        folded(normalizeEquipmentStatus(location)) === "staples") ? "Staples" : undefined;
     default: return undefined;
   }
 }

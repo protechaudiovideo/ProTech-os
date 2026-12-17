@@ -543,7 +543,7 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     const mail: Mail[] = [
       amazonConfirm('111-2222222-3333333'),
       { id: 'bh-1', from: 'B&H Photo <ord-status@bhphotovideo.com>', subject: 'B&H Photo Order #1131735510 Shipped', body: 'Boxes: 1\nTracking #1: 539922665327\nShipping Method: Fdx Home Delivery\nItem Qty Item Description\nUBU7PROXGSUS 1 U7 Pro XGS Wi-Fi 7 Access Point (White)\nUpon receipt of your order, please check all contents.' },
-      { id: 'ui-1', from: 'Ubiquiti <store@ui.com>', subject: 'Your order has shipped', body: 'Tracking 1Z999AA10123456784' },
+      { id: 'ui-1', from: 'Ubiquiti <store@ui.com>', subject: 'Your order has shipped', body: 'Tracking 1Z999AA10123456784 Order Details 1 item SuperLink Gateway 1 $142.00' },
     ];
     const calls = fakeGoogle(mail);
     const res = await admin.post(T('/email/scan')).send({});
@@ -553,7 +553,7 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect(amazon).toMatchObject({ trackingNumber: '111-2222222-3333333', status: 'pending', name: 'Sonos Era 100 Speaker', fromEmail: true });
     const bh = pkgs.find((p) => p.trackingNumber === '539922665327')!;
     expect(bh).toMatchObject({ carrier: 'fedex', status: 'in_transit', name: 'U7 Pro XGS Wi-Fi 7 Access Point (White)' });
-    expect(pkgs.find((p) => p.trackingNumber === '1Z999AA10123456784')).toMatchObject({name:'UniFi Store', carrier:'ups'});
+    expect(pkgs.find((p) => p.trackingNumber === '1Z999AA10123456784')).toMatchObject({name:'SuperLink Gateway', carrier:'ups'});
     const labelNames = (await admin.get(T(`/packages/${amazon.id}/labels`))).body.map((l: PT.Label) => l.name);
     expect(labelNames).toEqual(['Amazon']);
     expect((await admin.get(T(`/packages/${bh.id}/labels`))).body.map((l: PT.Label) => l.name)).toEqual(['B&H Photo']);
@@ -610,6 +610,36 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect(deliveries[0]).toMatchObject({title: '✅ Delivered - Sonos Era 100 Speaker',url:'/protrack'});
     expect(deliveries[0]!.body).toContain('Tracking #: ' + number);
     expect(outbound).toEqual([]);
+  });
+
+  it('separates named return mail, ignores estimates, and fills destinations without overriding corrections', async () => {
+    const { admin } = await people();
+    await connectGmail(admin);
+    const incoming = await newPackage(admin, { deliveryLocation: "Ben's house" });
+    const outbound = await newPackage(admin, { name: 'RETURN - Wall rack' });
+    expect(outbound.isReturn).toBe(true);
+    const vendor = 'orders@example.com';
+    const ups = '1Z999AA10123456784';
+    fakeGoogle([
+      { id:'q01', from:vendor, subject:'Re: Shipping Estimate', body:'Item: Router\\nTracking: 1Z999AA10123456786' },
+      { id:'r01', from:vendor, subject:'Return label for Wall rack', body:'Tracking: 1Z999AA10123456787' },
+      { id:'u01', from:'store@ui.com', subject:'Order US1234567 shipped', body:'Order Details 3 items Camera G6 Pro Turret (Black) 3 $1,683.00' },
+      { id:'s01', from:vendor, subject:'Shipped', body:'Tracking: '+ups+' Ship to: 1800 North American Avenue' },
+      { id:'s02', from:vendor, subject:'Shipped', body:'Tracking: '+incoming.trackingNumber+' Ship to: 1800 N American St' },
+    ]);
+    expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(1);
+    const { items } = (await admin.get(T('/email/review'))).body;
+    expect(items).toHaveLength(2);
+    expect(items).toContainEqual(expect.objectContaining({title:'Camera G6 Pro Turret (Black)',isReturn:false}));
+    const review = items.find((i:{isReturn:boolean}) => i.isReturn);
+    expect(review).toMatchObject({title:'Wall rack'});
+    const resolve = (trackingNumber:string) => admin.post(T('/email/review/'+review.id)).send({trackingNumber});
+    expect((await resolve(incoming.trackingNumber)).status).toBe(409);
+    expect((await resolve(outbound.trackingNumber)).status).toBe(200);
+    const active = (await admin.get(T('/packages/active'))).body;
+    expect(active).toHaveLength(2);
+    expect(active).toContainEqual(expect.objectContaining({trackingNumber:ups,deliveryLocation:'NextFab'}));
+    expect(active).toContainEqual(expect.objectContaining({id:incoming.id,deliveryLocation:"Ben's house"}));
   });
 
   it('reads every page, keeps store orders private, and resolves without opening links or creating phantom packages',async()=>{

@@ -44,7 +44,7 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   const { orderId } = await placedOrder(item, tag);
   await login(page, 'admin@e2e.test');
   await page.goto('/purchasing/returns');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Returns');
+  await expect(page.getByTestId('text-returns-title')).toHaveText('Returns');
   const box = page.getByTestId('card-request-return');
   await expect(box).toBeVisible();
   await page.getByTestId('input-return-search').fill(item);
@@ -62,7 +62,7 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   await page.getByTestId('button-request-return').click();
 
   // The return page: waiting for GrokBot, held because the switch is off by default.
-  await expect(page).toHaveURL(/\/purchasing\/returns\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/protrack\/returns\/[0-9a-f-]{36}$/);
   const returnId = page.url().split('/').pop()!;
   await expect(page.getByTestId('text-page-title')).toHaveText(`1 × ${item}`);
   await expect(page.getByTestId('text-return-status')).toHaveText('Sent to GrokBot, waiting for the label');
@@ -142,7 +142,7 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   // Tapping the return on ProTrack opens the purchase return.
   await page.goto('/protrack/returns');
   await page.getByTestId(`link-return-package-${pkg!.id}`).click();
-  await expect(page).toHaveURL(new RegExp(`/purchasing/returns/${returnId}$`));
+  await expect(page).toHaveURL(new RegExp(`/protrack/returns/${returnId}$`));
 });
 
 test('an item that is not in the list is requested by name and vendor', async ({ page }, info) => {
@@ -158,7 +158,7 @@ test('an item that is not in the list is requested by name and vendor', async ({
   await page.getByTestId('select-return-reason').selectOption('not_needed');
   await page.getByTestId('select-return-method').selectOption('drop_off');
   await page.getByTestId('button-request-return').click();
-  await expect(page).toHaveURL(/\/purchasing\/returns\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/protrack\/returns\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('text-return-held')).toBeVisible();
   await noSideScroll(page);
 });

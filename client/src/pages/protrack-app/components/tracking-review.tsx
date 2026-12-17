@@ -1,3 +1,4 @@
+import { cleanItemTitle } from "@shared/protrack-titles";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ExternalLink, Mail, PackageSearch } from "lucide-react";
@@ -22,15 +23,17 @@ const reasons = {
 type ReviewItem = {
   id: string;
   source: string;
+  title: string | null;
+  isReturn: boolean;
   order: string | null;
   reason: keyof typeof reasons;
   receivedAt: string;
   messageId: string;
 };
 
-type TrackingAlert = { id: string; name: string; reason: string; trackingNumber: string };
+type TrackingAlert = { id: string; name: string; isReturn: boolean; reason: string; trackingNumber: string };
 
-function ReviewRow({ item }: { item: ReviewItem }) {
+function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
   const { toast } = useToast();
   const [tracking, setTracking] = useState("");
   const [confirmDismiss, setConfirmDismiss] = useState(false);
@@ -42,7 +45,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
       await queryClient.invalidateQueries({ queryKey: [REVIEW_URL] });
     },
   });
-  const label = [item.source, item.order].filter(Boolean).join(" · ");
+  const label = item.title;
   return (
     <li className="space-y-2 px-3 py-2">
       <div className="flex items-center gap-2">
@@ -53,6 +56,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
               {formatDateEST(item.receivedAt, "MMM d")}
             </time>
           </div>
+          <p className="text-xs text-muted-foreground">{item.source}</p>
           {item.reason === "portal" && item.source === "UniFi" ? (
             <p className="text-xs text-muted-foreground">
               Check this order in the{" "}
@@ -98,6 +102,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
       {resolve.isError && <p role="alert" className="text-xs text-destructive">
         {resolve.variables && "dismiss" in resolve.variables
           ? "Couldn’t dismiss this email. Try again."
+          : item.isReturn ? "Check the number and make sure the return is saved."
           : "Couldn’t link this package. Check the number and make sure the package is saved."}
       </p>}
     </li>
@@ -107,10 +112,7 @@ function ReviewRow({ item }: { item: ReviewItem }) {
 function AlertRow({ alert, onOpen }: { alert: TrackingAlert; onOpen?: (id: string) => void }) {
   const summary = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
-      <span className="text-sm font-medium">{alert.name || alert.trackingNumber}</span>
-      {alert.name && alert.name !== alert.trackingNumber && (
-        <span className="text-xs tabular-nums text-muted-foreground">{alert.trackingNumber}</span>
-      )}
+      <span className="text-sm font-medium">{alert.name}</span>
       <span className="text-xs text-muted-foreground">{alert.reason}</span>
     </span>
   );
@@ -127,7 +129,8 @@ function AlertRow({ alert, onOpen }: { alert: TrackingAlert; onOpen?: (id: strin
   );
 }
 
-export function TrackingReview({ userId, onOpenPackage }: { userId: string; onOpenPackage?: (id: string) => void }) {
+export function TrackingReview({ userId, returns = false, onOpenPackage }: { userId: string; returns?: boolean; onOpenPackage?: (id: string) => void }) {
+  const [search, setSearch] = useState("");
   const review = useQuery<{ items: ReviewItem[]; alerts?: TrackingAlert[] }>({
     queryKey: [REVIEW_URL, userId],
     queryFn: async () => (await apiRequest("GET", REVIEW_URL)).json(),
@@ -138,19 +141,41 @@ export function TrackingReview({ userId, onOpenPackage }: { userId: string; onOp
   if (review.isError) {
     return <LoadError label="tracking review" error={review.error} retry={() => void review.refetch()} />;
   }
-  const { items = [], alerts = [] } = review.data ?? {};
-  if (!items.length && !alerts.length) return null;
+  const mail = (review.data?.items ?? []).flatMap(item => {
+    if (Boolean(item.isReturn) !== returns) return [];
+    const title = cleanItemTitle(item.title, item);
+    return title ? [{ ...item, title }] : [];
+  });
+  const packages = (review.data?.alerts ?? []).flatMap(alert => {
+    if (Boolean(alert.isReturn) !== returns) return [];
+    const name = cleanItemTitle(alert.name, alert);
+    return name ? [{ ...alert, name }] : [];
+  });
+  const count = mail.length + packages.length;
+  if (!count) return null;
+  const query = search.trim().toLowerCase();
+  const items = mail.filter(item =>
+    [item.title, item.source, item.order, reasons[item.reason]].some(value => value?.toLowerCase().includes(query)));
+  const alerts = packages.filter(alert =>
+    [alert.name, alert.trackingNumber, alert.reason].some(value => value.toLowerCase().includes(query)));
   return (
     <Collapsible className="overflow-hidden rounded-2xl border border-line bg-card">
       <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 px-3 text-sm font-semibold">
-        {alerts.length > 0 ? <PackageSearch aria-hidden="true" className="size-4 text-brand" />
+        {packages.length > 0 ? <PackageSearch aria-hidden="true" className="size-4 text-brand" />
           : <Mail aria-hidden="true" className="size-4 text-brand" />}
-        {alerts.length ? "Tracking review" : "Needs tracking"}
-        <span className="text-xs tabular-nums text-muted-foreground">{items.length + alerts.length}</span>
+        {returns ? "Return tracking review" : packages.length ? "Tracking review" : "Needs tracking"}
+        <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
         <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
+        {(count > 1 || search) && (
+          <div className="px-3 pb-2">
+            <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
+              aria-label="Filter tracking review" placeholder="Filter by item, vendor or issue" />
+          </div>
+        )}
         <div className="max-h-[48dvh] overflow-y-auto">
+          {!items.length && !alerts.length && <p className="px-3 pb-2 text-sm text-muted-foreground">No matching reviews.</p>}
           {alerts.length > 0 && (
             <>
               <h3 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">Package alerts</h3>
@@ -163,7 +188,8 @@ export function TrackingReview({ userId, onOpenPackage }: { userId: string; onOp
             <>
               {alerts.length > 0 && <h3 className="border-t border-line px-3 py-2 text-xs font-semibold text-muted-foreground">Needs tracking</h3>}
               <p className="px-3 pb-2 text-xs text-muted-foreground">
-                Open the email to check tracking. For a new shipment, use Add package first, then link it here.
+                {returns ? "Open the email to check tracking. Link the number to a saved return."
+                  : "Open the email to check tracking. For a new shipment, use Add package first, then link it here."}
               </p>
               <ul className="divide-y divide-line border-t border-line">
                 {items.map(item => <ReviewRow key={item.id} item={item} />)}

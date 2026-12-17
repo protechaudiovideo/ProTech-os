@@ -52,6 +52,12 @@ export function getCarrierColor(carrier: Carrier): string {
   return carrierColors[carrier] || carrierColors.other;
 }
 
+// Some older Amazon records store the order (plus an internal split-box suffix)
+// in the tracking field. It can open the order but is not a carrier number.
+export function amazonOrderNumber(value: string) {
+  return /^(\d{3}-\d{7}-\d{7})(?: · [a-f0-9]{12})?$/i.exec(value)?.[1];
+}
+
 export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, amazonTrackingUrl?: string | null): string | null {
   switch (carrier as Carrier | "dhl") {
     case "fedex":
@@ -95,9 +101,9 @@ export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, 
       // same-origin handoff first. A direct Amazon URL can be claimed by the
       // Amazon Shopping app's universal link instead of staying in a browser.
       // Extra boxes can carry an internal shipment suffix. Keep it local.
-      const order = /^(\d{3}-\d{7}-\d{7})(?: · [a-f0-9]{12})?$/i.exec(trackingNumber);
+      const order = amazonOrderNumber(trackingNumber);
       if (order) {
-        return `/api/protrack/amazon-orders/${order[1]}/open`;
+        return `/api/protrack/amazon-orders/${order}/open`;
       }
       
       return null;

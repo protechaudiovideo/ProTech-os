@@ -30,6 +30,7 @@ import {
   type AuditLogFilters,
   type AppSettings,
 } from "@shared/schema/protrack";
+import { isReturnName } from './review-evidence';
 import { db } from "./db";
 import { eq, ne, desc, asc, and, inArray, gte, lte, ilike, or, sql, type SQL } from "drizzle-orm";
 
@@ -207,7 +208,7 @@ export class DatabaseStorage {
     // One package per tracking number (unique index): if another scan or person created it first, return that one.
     const [created] = await db
       .insert(packages)
-      .values(pkg)
+      .values({ ...pkg, isReturn: pkg.isReturn ?? isReturnName(pkg.name) })
       .onConflictDoNothing()
       .returning();
 
@@ -222,7 +223,7 @@ export class DatabaseStorage {
   async updatePackage(id: string, updates: Partial<Package>, expected?: Pick<Package, 'status'|'isArchived'|'trackingNumber'|'carrier'>): Promise<Package | undefined> {
     const [updated] = await db
       .update(packages)
-      .set({ ...updates, lastUpdated: new Date() })
+      .set({ ...(isReturnName(updates.name) ? { isReturn: true } : {}), ...updates, lastUpdated: new Date() })
       .where(and(eq(packages.id, id), expected ? and(
         eq(packages.status, expected.status),
         eq(packages.trackingNumber, expected.trackingNumber),

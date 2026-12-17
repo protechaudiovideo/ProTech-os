@@ -9,29 +9,11 @@
 import { randomUUID } from "node:crypto";
 import express, { type Express } from "express4";
 import { getStorage, MAX_UPLOAD_BYTES } from "../platform/files";
+import { imageType, isPhotoPath, readPackagePhoto, storageKeyFor } from "./photo-files";
+export { isPhotoPath, storageKeyFor };
 
-const PHOTO_PATH = /^\/objects\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif"]);
-
-/** A photo path this module stored (/objects/uploads/<uuid>); anything else is refused (TRK-043, A-TRK-05). */
-export function isPhotoPath(value: unknown): value is string {
-  return typeof value === "string" && PHOTO_PATH.test(value);
-}
-
-export function storageKeyFor(photoPath: string): string {
-  return `protrack${photoPath}`;
-}
-
-/** The image type from the file's first bytes (the stored object has no metadata). */
-function sniff(data: Buffer): string {
-  if (data[0] === 0xff && data[1] === 0xd8) return "image/jpeg";
-  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
-  if (data.subarray(0, 3).toString("latin1") === "GIF") return "image/gif";
-  if (data.subarray(4, 8).toString("latin1") === "ftyp") return "image/heic";
-  return "application/octet-stream";
-}
 
 export function registerObjectStorageRoutes(app: Express): void {
   app.post("/api/uploads/request-url", (req, res) => {
@@ -52,7 +34,7 @@ export function registerObjectStorageRoutes(app: Express): void {
     if (!UPLOAD_ID.test(req.params.id)) return res.status(400).json({ error: "Invalid upload" });
     const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     if (!data.length) return res.status(400).json({ error: "The file is empty" });
-    const type = sniff(data);
+    const type = imageType(data);
     if (!IMAGE_TYPES.has(type)) return res.status(400).json({ error: "Only photos can be uploaded" });
     try {
       await getStorage().put(storageKeyFor(`/objects/uploads/${req.params.id.toLowerCase()}`), data, type);
@@ -65,10 +47,21 @@ export function registerObjectStorageRoutes(app: Express): void {
 
   app.get("/objects/uploads/:id", async (req, res) => {
     const path = `/objects/uploads/${req.params.id}`;
-    if (!isPhotoPath(path)) return res.status(404).json({ error: "Object not found" });
-    const data = await getStorage().get(storageKeyFor(path.toLowerCase()));
+    res.setHeader("Cache-Control", "private, no-store");
+    let data: Buffer | null;
+    try {
+      const storage = getStorage();
+      data = await readPackagePhoto(storage, path);
+      // Some original photos exceed the function response limit.
+      if (data && data.length > MAX_UPLOAD_BYTES && storage.signedReadUrl) {
+        return res.redirect(302, await storage.signedReadUrl(storageKeyFor(path), 5 * 60_000));
+      }
+    } catch {
+      // A missing reference is separate from a temporary storage or source failure.
+      return res.status(503).json({ error: "Photo temporarily unavailable" });
+    }
     if (!data) return res.status(404).json({ error: "Object not found" });
-    res.setHeader("Content-Type", sniff(data));
+    res.setHeader("Content-Type", imageType(data));
     res.setHeader("Content-Length", String(data.length));
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.setHeader("X-Content-Type-Options", "nosniff");

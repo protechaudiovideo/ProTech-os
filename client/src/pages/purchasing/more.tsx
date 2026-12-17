@@ -15,7 +15,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Chip, day, money, nativeSelect, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
-import { NativeReturns } from './native-returns';
 import { RequestReturnBox } from './returns';
 import { rows, Section } from '../clean-kit';
 
@@ -43,28 +42,23 @@ function daysLeft(ymd: string | null): number | null {
   return Math.round((new Date(`${ymd}T12:00:00`).getTime() - Date.now()) / 86_400_000);
 }
 
-export function ReturnsPage() {
+export function VendorReturns({ linkedIds }: { linkedIds: ReadonlySet<string> }) {
   const [all, setAll] = useState(false);
   const { data, isLoading, error, refetch } = useQuery<{ items: Ret[] }>({ queryKey: [`/api/purchasing/returns${all ? '?all=1' : ''}`] });
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
+  const standalone = data?.items.filter(r => !linkedIds.has(r.id)) ?? [];
   return (
-    <div className="mx-auto max-w-6xl">
-      <PurchasingTabs />
-      <PageHeader
-        title="Returns"
-        description="Prepare labels and track refunds, replacements and service work."
-        actions={<div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-[13px] text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
-        </div>}
-        className="mb-4"
-      />
-      {meta?.canEdit && <NativeReturns showFinished={all} />}
+    <div className="mb-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Vendor returns and refunds</h2>
+        <label className="flex items-center gap-2 text-[13px] text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
+      </div>
       {meta?.canEdit && <RequestReturnBox onManual={() => setAdding(true)} />}
-      {error ? <LoadError label="returns" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
+      {error ? <LoadError label="returns" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : standalone.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No vendor return records to show.</p></Section>
       ) : (
-        <div className="space-y-3">{data.items.map((r) => <ReturnCard key={r.id} r={r} canEdit={!!meta?.canEdit} admin={!!meta?.seesAllCosts} />)}</div>
+        <div className="space-y-3">{standalone.map((r) => <ReturnCard key={r.id} r={r} canEdit={!!meta?.canEdit} admin={!!meta?.seesAllCosts} />)}</div>
       )}
       {adding && <NewReturnDialog onClose={() => setAdding(false)} />}
     </div>
@@ -87,8 +81,8 @@ export function ReturnCard({ r, canEdit, admin, detail = false }: { r: Ret; canE
               </>
             )}
             <div className="flex flex-wrap gap-x-3 [&>a]:inline-flex [&>a]:items-center max-sm:[&>a]:min-h-10">
-              {!detail && <Link href={`/purchasing/returns/${r.id}`} className="text-xs text-primary hover:underline" data-testid={`link-return-${r.id}`}>Open the return</Link>}
-              {r.orderId && <Link href={`/purchasing/orders/${r.orderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
+              {!detail && <Link href={`/returns/${r.id}`} className="text-xs text-primary hover:underline" data-testid={`link-return-${r.id}`}>Open the return</Link>}
+              {r.orderId && <Link href={`~/purchasing/orders/${r.orderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
               {!detail && r.label && <a href={r.label.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline" data-testid={`link-return-label-${r.id}`}>Open the label</a>}
             </div>
           </div>

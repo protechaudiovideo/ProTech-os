@@ -186,6 +186,26 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
   await expect(page.getByTestId(`card-package-${id}`)).toBeVisible();
 });
 
+test('a missing imported photo can be opened and retried after the file arrives', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  const photoUrl = '/objects/uploads/00000000-0000-4000-8000-000000000001';
+  await page.route('**/api/protrack/unassigned-photos', route => route.fulfill({
+    json: [{ id: 'imported', photoUrl, createdAt: new Date().toISOString() }],
+  }));
+  let imported = false;
+  await page.route(`**/api/protrack${photoUrl}`, route => route.fulfill(imported
+    ? { contentType: 'image/png', body: PNG }
+    : { status: 404, json: { error: 'Object not found' } }));
+  await page.goto('/protrack/photos');
+  await page.getByTestId('tab-unlinked-photos').click();
+  await page.getByRole('button', { name: 'Unlinked package photo unavailable' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Package photo' });
+  await expect(dialog.getByText('Photo unavailable')).toBeVisible();
+  imported = true;
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog.getByTestId('img-enlarged-photo')).toHaveJSProperty('naturalWidth', 1);
+});
+
 test('the received-photos page: upload without a package, then link it to one (TRK-047)', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack');

@@ -392,7 +392,7 @@ export async function registerRoutes(
       // Send notification for new package
       await sendPackageStatusNotification(userId, finalPkg);
 
-      await sendNewPackageNotification({
+      if (!finalPkg.isReturn) await sendNewPackageNotification({
         packageName: finalPkg.name || 'Unnamed Package',
         trackingNumber: finalPkg.trackingNumber,
         carrier: finalPkg.carrier,
@@ -434,7 +434,7 @@ export async function registerRoutes(
         canEdit: !!principal && ['edit', 'manage'].includes(principal.access?.protrack ?? 'none'),
         packages: pkgs.map((pkg) => {
           const r = rows.find((x) => x.package_id === pkg.id);
-          const since = r?.shipped_at ?? pkg.createdAt;
+          const since = r?.shipped_at;
           return {
             ...pkg,
             purchaseReturn: r ? {
@@ -1513,11 +1513,11 @@ export async function registerRoutes(
       let packageId:string|null=null;
       if ('trackingNumber' in body.data) {
         const pkg=await storage.getPackageByTrackingNumber(body.data.trackingNumber.toUpperCase());
-        if (!pkg || pkg.isReturn || pkg.status==='canceled') return res.status(404).json({message:'Add the incoming package first.'});
+        if (!pkg || pkg.status==='canceled') return res.status(404).json({message:'Add the package first.'});
         packageId=pkg.id;
       }
       if (!await resolveMail(req.user, req.params.id, packageId)) return res.status(409).json({message:'Review no longer available.'});
-      await logAudit(req.user.id,'update','shipping_review',req.params.id,packageId ? 'Linked incoming package ' + packageId : 'Dismissed shipping review',getClientIp(req));
+      await logAudit(req.user.id,'update','shipping_review',req.params.id,packageId ? 'Linked package ' + packageId : 'Dismissed shipping review',getClientIp(req));
       res.json({success:true});
     } catch { res.status(500).json({message:'Could not resolve the shipping review.'}); }
   });

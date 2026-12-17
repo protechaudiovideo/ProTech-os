@@ -21,6 +21,7 @@ const Home = lazySection(() => import("@/pages/protrack-app/pages/home"));
 const Settings = lazySection(() => import("@/pages/protrack-app/pages/settings"));
 const UnassignedPhotos = lazySection(() => import("@/pages/protrack-app/pages/unassigned-photos"));
 const AuditLogsPage = lazySection(() => import("@/pages/protrack-app/pages/audit-logs"));
+const ReturnDetail = lazy(() => import("./components/return-requests").then(m => ({ default: m.ReturnDetail })));
 const ReturnsPage = lazySection(() => import("@/pages/protrack-app/pages/returns"));
 /** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
 const SECTIONS = [Home, Settings, UnassignedPhotos, AuditLogsPage, ReturnsPage];
@@ -94,6 +95,7 @@ function Router() {
           <Route path="/photos" component={UnassignedPhotos} />
           <Route path="/audit-logs" component={AuditLogsPage} />
           <Route path="/returns" component={ReturnsPage} />
+          <Route path="/returns/:id">{p => <ReturnDetail id={p.id} />}</Route>
           <Route component={NotFound} />
         </Switch>
     </Suspense>

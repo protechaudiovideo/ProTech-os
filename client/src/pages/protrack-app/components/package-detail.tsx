@@ -1,3 +1,6 @@
+import { REVIEW_URL } from "./tracking-review";
+import { packageTitle } from "../lib/package-title";
+import { DeliveryLocation } from "./delivery-location";
 import { motionStyle } from "@/components/ds/motion";
 import {
   Dialog,
@@ -28,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DELIVERY_LOCATION_PRESETS } from "@/pages/protrack-app/components/package-list-row";
 import type { ProcessedLocation, PackageWithLabels } from "@shared/schema/protrack";
 import { Button } from "@/components/ui/button";
 import { CarrierIcon, getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
@@ -127,6 +129,12 @@ function TimelineEvent({ event, isLast }: { event: TrackingEvent; isLast?: boole
   );
 }
 
+function refreshPackageLists() {
+  void queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+  void queryClient.invalidateQueries({ queryKey: ["/api/packages/returns"] });
+  void queryClient.invalidateQueries({ queryKey: [REVIEW_URL] });
+}
+
 function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktopButtons }: { pkg: PackageWithLabels; onClose: () => void; onMutationStateChange?: (isPending: boolean) => void; hideDesktopButtons?: boolean }) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
@@ -138,8 +146,6 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
   const [savedEstimatedDelivery, setSavedEstimatedDelivery] = useState<Date | null>(null);
   const [isEditingPO, setIsEditingPO] = useState(false);
   const [editedPO, setEditedPO] = useState(pkg.poNumber || '');
-  const [isEditingDeliveryLocation, setIsEditingDeliveryLocation] = useState(false);
-  const [deliveryCustomLocation, setDeliveryCustomLocation] = useState('');
   const [savedPO, setSavedPO] = useState<string | null>(null);
   const [isEditingTracking, setIsEditingTracking] = useState(false);
   const [editedTracking, setEditedTracking] = useState(pkg.trackingNumber);
@@ -165,7 +171,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       await apiRequest("PATCH", `/api/packages/${pkg.id}`, { name: newName || null });
     },
     onSuccess: (_, newName) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       setHasManuallyRenamed(true);
       setIsEditingName(false);
       setSavedName(newName || null);
@@ -212,8 +218,6 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
     setIsEditingTracking(false);
     setEditedTracking(pkg.trackingNumber);
     setSavedTracking(null);
-    setIsEditingDeliveryLocation(false);
-    setDeliveryCustomLocation('');
   }, [pkg.id, pkg.name, pkg.poNumber, pkg.trackingNumber]);
 
   const updateEstimatedDeliveryMutation = useMutation({
@@ -223,7 +227,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       });
     },
     onSuccess: (_, newDate) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       setIsEditingDelivery(false);
       setSavedEstimatedDelivery(newDate);
     },
@@ -252,7 +256,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       await apiRequest("PATCH", `/api/packages/${pkg.id}`, { poNumber: newPO || null });
     },
     onSuccess: (_, newPO) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       setIsEditingPO(false);
       setSavedPO(newPO || null);
     },
@@ -285,55 +289,12 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
     setEditedPO(pkg.poNumber || '');
   };
 
-  const updateDeliveryLocationMutation = useMutation({
-    mutationFn: async (deliveryLocation: string | null) => {
-      await apiRequest("PATCH", `/api/packages/${pkg.id}`, { deliveryLocation });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      setIsEditingDeliveryLocation(false);
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to update delivery location.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleDeliveryLocationChange = (value: string) => {
-    if (value === "__other__") {
-      setDeliveryCustomLocation(
-        pkg.deliveryLocation && !DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-          ? pkg.deliveryLocation
-          : ""
-      );
-      setIsEditingDeliveryLocation(true);
-    } else if (value === "__none__") {
-      setIsEditingDeliveryLocation(false);
-      updateDeliveryLocationMutation.mutate(null);
-    } else {
-      setIsEditingDeliveryLocation(false);
-      updateDeliveryLocationMutation.mutate(value);
-    }
-  };
-
-  const handleSaveDeliveryCustomLocation = () => {
-    const trimmed = deliveryCustomLocation.trim();
-    if (trimmed && !trimmed.startsWith("__")) {
-      updateDeliveryLocationMutation.mutate(trimmed);
-    } else {
-      setIsEditingDeliveryLocation(false);
-    }
-  };
-
   const updateTrackingMutation = useMutation({
     mutationFn: async (newTracking: string) => {
       await apiRequest("PATCH", `/api/packages/${pkg.id}`, { trackingNumber: newTracking });
     },
     onSuccess: (_, newTracking) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       setIsEditingTracking(false);
       setSavedTracking(newTracking);
     },
@@ -373,7 +334,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       await apiRequest("PATCH", `/api/packages/${pkg.id}`, { description: newNotes || null });
     },
     onSuccess: (_, newNotes) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       setIsEditingNotes(false);
       setSavedNotes(newNotes || null);
     },
@@ -432,7 +393,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       await apiRequest("PATCH", `/api/packages/${pkg.id}`, { isArchived: !pkg.isArchived });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       onClose();
     },
@@ -472,7 +433,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       await apiRequest("POST", `/api/packages/${pkg.id}/return`, { isReturn });
     },
     onSuccess: (_d, isReturn) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       toast({ title: isReturn ? "Moved to Returns" : "Back in Packages" });
       onClose();
     },
@@ -489,7 +450,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
       onMutationStateChange?.(true);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       onClose();
     },
@@ -530,7 +491,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
           description: `${pkg.name || pkg.trackingNumber} has been marked as processed.`,
         });
       }
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       queryClient.invalidateQueries({ queryKey: ["/api/packages", pkg.id, "events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       if (newStatus === 'processed') {
@@ -551,7 +512,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
         title: "Location updated",
         description: "Storage location has been updated.",
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      refreshPackageLists();
       queryClient.invalidateQueries({ queryKey: ["/api/packages", pkg.id, "events"] });
     },
     onError: () => {
@@ -729,7 +690,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="min-w-0 break-words font-heading font-semibold text-lg" data-testid="text-detail-name">
-                    {savedName !== null ? (savedName || `${getCarrierLabel(pkg.carrier)} Package`) : (pkg.name || `${getCarrierLabel(pkg.carrier)} Package`)}
+                    {packageTitle(pkg, savedName ?? pkg.name)}
                   </h2>
                   <Button 
                     variant="ghost" 
@@ -1130,60 +1091,8 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
           <MapPin className="h-4 w-4 text-muted-foreground" />
           <h3 className="font-medium text-sm">Delivery Location</h3>
         </div>
-        {isEditingDeliveryLocation ? (
-          <div className="flex items-center gap-2">
-            <Input
-              value={deliveryCustomLocation}
-              onChange={(e) => setDeliveryCustomLocation(e.target.value)}
-              placeholder="Enter custom location"
-              className="min-w-0 flex-1 md:h-8"
-              data-testid="input-delivery-location-custom"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveDeliveryCustomLocation();
-                if (e.key === 'Escape') setIsEditingDeliveryLocation(false);
-              }}
-              onBlur={() => {
-                setTimeout(() => handleSaveDeliveryCustomLocation(), 150);
-              }}
-              autoFocus
-            />
-            <Button
-              size="sm"
-              onClick={handleSaveDeliveryCustomLocation}
-              disabled={updateDeliveryLocationMutation.isPending}
-              data-testid="button-save-delivery-location"
-            >
-              <Check className="h-4 w-4" />
-            </Button>
-          </div>
-        ) : (
-          <Select
-            value={
-              pkg.deliveryLocation
-                ? DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-                  ? pkg.deliveryLocation
-                  : "__other__"
-                : ""
-            }
-            onValueChange={handleDeliveryLocationChange}
-            disabled={updateDeliveryLocationMutation.isPending}
-          >
-            <SelectTrigger className="md:h-8" data-testid="select-delivery-location-detail">
-              <SelectValue placeholder="Select delivery location...">
-                {pkg.deliveryLocation || undefined}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {DELIVERY_LOCATION_PRESETS.map((loc) => (
-                <SelectItem key={loc} value={loc}>{loc}</SelectItem>
-              ))}
-              <SelectItem value="__other__">Other…</SelectItem>
-              {pkg.deliveryLocation && (
-                <SelectItem value="__none__">Clear</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-        )}
+        {pkg.isReturn ? <p className="break-words text-sm">{pkg.deliveryLocation || "Not set"}</p>
+          : <DeliveryLocation pkg={pkg} view="detail" />}
       </div>
       </div>
 

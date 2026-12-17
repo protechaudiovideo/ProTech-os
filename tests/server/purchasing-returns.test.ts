@@ -294,7 +294,7 @@ describe('PUR-141..145 Remy: ready, claim, label, failed, update', () => {
     for (const u of [mike, ben]) {
       const n = await db.select().from(notifications).where(and(eq(notifications.userId, u.id), eq(notifications.kind, 'return_label_ready')));
       expect(n).toHaveLength(1);
-      expect(n[0]).toMatchObject({ title: 'Return label ready for Araknis 310 Switch', url: `/purchasing/returns/${r.id}` });
+      expect(n[0]).toMatchObject({ title: 'Return label ready for Araknis 310 Switch', url: `/protrack/returns/${r.id}` });
     }
     expect(await db.select().from(notifications).where(and(eq(notifications.userId, jules.id), eq(notifications.kind, 'return_label_ready')))).toHaveLength(0);
     // The tracking number is a ProTrack *return* package: on the Returns tab, not in the receiving feed.

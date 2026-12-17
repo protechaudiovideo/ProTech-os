@@ -17,6 +17,7 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
     '/api/protrack/packages/counts': { deployed: packages.length, processed: 0, canceled: 0 },
     '/api/protrack/packages/returns': { packages: [], canOpenReturn: false, canEdit: true },
     '/api/protrack/email/settings': { lastEmailScan: null },
+    '/api/purchasing/native-returns': { items: [] },
   };
   await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
@@ -37,14 +38,19 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       const title = card.querySelector('h3')!;
       const style = getComputedStyle(title);
       const tracking = card.querySelector('[data-testid^="button-copy-tracking-"]')!;
+      const destination = card.querySelector('[data-testid^="select-delivery-location-card-"]')!.getBoundingClientRect();
+      const status = card.querySelector('[data-testid="select-status"]')!.getBoundingClientRect();
+      const po = card.querySelector('[data-testid^="badge-po-"], [data-testid^="button-add-po-"]')!.getBoundingClientRect();
       return {
+        rightOffset: Math.round(destination.right - status.right),
+        poOffset: Math.round(po.left - card.getBoundingClientRect().left),
         height: Math.round(card.getBoundingClientRect().height),
         lines: title.offsetHeight / parseFloat(style.lineHeight),
         clamp: style.webkitLineClamp,
         trackingOffset: Math.round(tracking.getBoundingClientRect().top - card.getBoundingClientRect().top),
       };
     }));
-    expect(layout[0]).toMatchObject({ lines: 2, clamp: '2' });
+    expect(layout[0]).toMatchObject({ lines: 2, clamp: '2', rightOffset: 0 });
     for (const tile of layout) expect(tile).toEqual(layout[0]);
   }
   await page.setViewportSize({ width: 393, height: 852 });
@@ -60,4 +66,72 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await sections.getByTestId('tab-more').click();
   await expect(page.getByTestId('link-settings')).toBeVisible();
   await expect(page.getByTestId('link-audit-logs')).toBeVisible();
+});
+
+test('Package Track separates reviews, cleans item names and filters incoming destinations', async ({ page }) => {
+  const user = { id: 'manager', name: 'Manager', email: 'manager@example.test', access: { protrack: 'manage' } };
+  const box = { name: 'Ceiling speaker · Order #123-1234567-1234567', id: 'speaker', trackingNumber: '123456789110',
+    carrier: 'ups', status: 'in_transit', deliveryLocation: null, photos: [], isArchived: false, labels: [] };
+  const site = { ...box, id: 'wire', name: 'Speaker wire', deliveryLocation: 'Job site', carrier: 'amazon', trackingNumber: '123-1234567-1234567' };
+  const returned = { ...box, id: 'remote', name: 'Remote', trackingNumber: '123456789112', isReturn: true,
+    status: 'delivered', purchaseReturn: null, daysSinceDropOff: 7 };
+  const mail = { reason: 'missing', source: 'Amazon', messageId: 'aaa', receivedAt: '2026-12-10T18:00:00Z' };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/protrack/auth/user': { ...user, role: 'admin', gmailEmail: user.email },
+    '/api/protrack/packages/active': [box, site, returned],
+    '/api/protrack/packages/counts': { deployed: 2, processed: 0, canceled: 0 },
+    '/api/protrack/packages/returns': { packages: [returned], canOpenReturn: false, canEdit: true },
+    '/api/protrack/email/settings': { lastEmailScan: null },
+    '/api/purchasing/native-returns': { items: [] },
+    '/api/protrack/email/review': {
+      items: [
+        { ...mail, id: 'm1', title: 'USB hub', order: '123-1234567-1234567' },
+        { ...mail, id: 'm2', title: 'Amazon · 123-1234567-1234567' },
+        { ...mail, id: 'm3', title: 'Wireless keypad', isReturn: true },
+      ],
+      alerts: [
+        { ...site, reason: 'Past estimated delivery' },
+        { ...returned, reason: 'Carrier reported a problem' },
+      ],
+    },
+  };
+  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/protrack');
+  await expect(page.getByTestId('stat-total-packages')).toHaveText('2');
+  await expect(page.getByTestId('text-package-name-speaker')).toHaveText('Ceiling speaker');
+  await expect(page.getByTestId('card-package-remote')).toHaveCount(0);
+  await expect(page.getByTestId('link-tracking-wire')).toHaveText('View Amazon order');
+  await expect(page.getByTestId('link-tracking-wire')).toHaveAttribute('href', '/api/protrack/amazon-orders/123-1234567-1234567/open');
+  await page.getByRole('button', { name: /Tracking review.*2/i }).click();
+  await expect(page.getByText('USB hub', { exact: true })).toBeVisible();
+  await expect(page.getByText('Wireless keypad')).toHaveCount(0);
+  await expect(page.getByText(/123-1234567-1234567/)).toHaveCount(0);
+  await page.getByLabel('Filter tracking review').fill('hub');
+  await expect(page.getByText('Past estimated delivery')).toHaveCount(0);
+  const location = page.getByTestId('select-delivery-location-card-speaker');
+  await expect(location).toHaveText('NextFab');
+  await location.click();
+  await expect(page.getByRole('option')).toHaveText(['NextFab', 'On site', "Ben's house"]);
+  const manual = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/packages/speaker'));
+  await page.getByRole('option', { name: 'NextFab' }).click();
+  expect((await manual).postDataJSON()).toEqual({ deliveryLocation: 'NextFab' });
+  await page.getByTestId('button-carrier-filter').click();
+  const siteFilter = page.getByRole('menuitem', { name: 'On site' });
+  await siteFilter.scrollIntoViewIfNeeded();
+  await siteFilter.click();
+  await expect(page.getByTestId('stat-total-packages')).toHaveText('1');
+  await expect(page.getByTestId('card-package-speaker')).toHaveCount(0);
+  await page.getByTestId('button-view-list').click();
+  await expect(page.getByTestId('select-delivery-location-wire')).toHaveText('On site');
+  await expect(page.getByTestId('link-tracking-wire')).toHaveText('View order');
+  await page.getByTestId('tab-returns').click();
+  await page.getByRole('button', { name: /Return tracking review.*2/i }).click();
+  await expect(page.getByText('Wireless keypad', { exact: true })).toBeVisible();
+  await expect(page.getByText('Carrier reported a problem')).toBeVisible();
+  await expect(page.getByText('USB hub')).toHaveCount(0);
+  await expect(page.getByTestId('return-carrier-status-remote')).toHaveText('Delivered');
+  await expect(page.getByText(/since drop-off/)).toHaveCount(0);
 });

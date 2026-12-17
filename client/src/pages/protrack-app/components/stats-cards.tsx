@@ -41,7 +41,7 @@ export function StatsCards({
         return (
           <div
             key={stat.key}
-            className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center text-xs leading-tight [overflow-wrap:anywhere] transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-8 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:text-[13px] ${
+            className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center text-xs leading-tight [overflow-wrap:anywhere] max-[350px]:text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-8 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:text-[13px] ${
               isActive
                 ? "bg-brand-soft text-brand-ink"
                 : "bg-surface-sunk text-ink-muted"

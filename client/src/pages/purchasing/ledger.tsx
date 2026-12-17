@@ -15,7 +15,7 @@ import { NewDraft } from './native-returns';
 const base = '/api/purchasing/ledger';
 const kinds: Record<string, string> = {
   purchase: 'Purchase', pickup: 'Pickup', shipment: 'Shipment', postage: 'Postage',
-  refund: 'Refund', return: 'Return', cancelled: 'Cancelled', review: 'Review',
+  refund: 'Refund', return: 'Return', cancelled: 'Cancelled', review: 'Needs review',
 };
 const sources = { ledger: 'CSV', gmail: 'Package Track', purchasing: 'Purchasing' };
 
@@ -23,11 +23,13 @@ interface Line {
   id: string; date: string | null; vendor: string; orderNumber: string | null; item: string; sku: string | null;
   qty: number | null; tracking: string | null; returnBy: string | null; status: string; kind: string;
   source: keyof typeof sources; total: number | null; currency: string | null; needsReview: boolean;
+  missingItemName?: boolean; sourceLine?: string;
 }
 interface Results {
   items: Line[]; total: number; canImport: boolean; gmailAvailable: boolean; gmailEnabled: boolean;
 }
 interface Preview {
+  names?: boolean;
   count: number; insert: number; duplicates: number; review: number; invalid: number; digest: string;
   issues: { line: number; reason: string }[]; items: Line[];
 }
@@ -55,7 +57,7 @@ function LedgerImport({ done }: { done: () => void }) {
     setError('');
     try {
       const result = await post<{ imported: number }>(base + '/import', { csv: source.csv, digest: source.preview.digest });
-      toast({ title: 'Ledger updated', description: result.imported + ' historical records added.' });
+      toast({ title: 'Ledger updated', description: result.imported + (source.preview.names ? ' item names restored.' : ' historical records added.') });
       done();
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
@@ -69,10 +71,11 @@ function LedgerImport({ done }: { done: () => void }) {
         data-testid="ledger-file" onChange={e => void review(e.target.files?.[0])} />
       {preview && <div className="space-y-3 text-sm" data-testid="ledger-preview">
         <div className="flex flex-wrap gap-2">
-          <Chip tone="good">{preview.insert} new</Chip><Chip>{preview.duplicates} duplicates</Chip>
+          <Chip tone="good">{preview.insert} {preview.names ? 'matching names' : 'new'}</Chip><Chip>{preview.duplicates} {preview.names ? 'skipped' : 'duplicates'}</Chip>
           <Chip tone={preview.review ? 'warn' : 'muted'}>{preview.review} to review</Chip>
           {!!preview.invalid && <Chip tone="bad">{preview.invalid} invalid</Chip>}
         </div>
+        {preview.names && <p>Only missing names on exact matches will change. Original records and review flags stay intact.</p>}
         {!!preview.invalid && <p>Correct invalid rows in the CSV before importing.</p>}
         <ul className="max-h-24 overflow-auto text-xs text-destructive">
           {preview.issues.map((issue, i) => <li key={i}>Row {issue.line} · {issue.reason}</li>)}
@@ -80,16 +83,55 @@ function LedgerImport({ done }: { done: () => void }) {
         <p className="text-xs text-ink-muted">Showing {preview.items.length} of {preview.count} rows</p>
         <ul className="max-h-[30dvh] divide-y divide-line overflow-y-auto rounded-xl bg-surface-sunk px-3 text-[13px]">
           {preview.items.map((line, i) => <li key={i} className="py-2 [overflow-wrap:anywhere]">{line.item}
-            <span className="block text-xs text-ink-muted">{line.vendor} · {kinds[line.kind] ?? line.kind}</span>
+            <span className="block text-xs text-ink-muted">{line.missingItemName ? 'Missing item name in CSV' : line.vendor + ' · ' + (kinds[line.kind] ?? line.kind)}</span>
           </li>)}
         </ul>
       </div>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       <Button disabled={!preview || !!preview.invalid || !preview.insert || busy} onClick={() => void apply()} data-testid="ledger-apply">
-        {busy ? 'Working…' : preview ? 'Import ' + preview.insert + ' new rows' : 'Import history'}
+        {busy ? 'Working…' : preview?.names ? 'Restore ' + preview.insert + ' names' : preview ? 'Import ' + preview.insert + ' new rows' : 'Import history'}
       </Button>
     </DialogContent>
   </Dialog>;
+}
+
+function reviewReason(line: Line) {
+  if (line.missingItemName) return 'The CSV has no product name. Check the original order or receipt.';
+  if (line.source === 'gmail') return 'Check this email suggestion against the vendor confirmation.';
+  if (!line.date) return 'Check the order date.';
+  if (line.vendor === 'Other vendor') return 'Check the vendor name.';
+  if (!line.orderNumber && line.source === 'ledger') return 'Check the order number.';
+  if (line.kind === 'purchase' || line.kind === 'pickup') {
+    if (!line.qty || line.qty < 1 || !Number.isInteger(line.qty)) return 'Check the item quantity.';
+    if (!line.sku && line.source === 'ledger') return 'Check the missing SKU against the original order.';
+  }
+  return 'Compare these details with the original order before using this record.';
+}
+
+function AddItemName({ line }: { line: Line }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const client = useQueryClient();
+  const { toast } = useToast();
+  async function save() {
+    if (busy || name.trim().length < 2) return;
+    setBusy(true);
+    setError('');
+    try {
+      await post(base + '/item-name', { id: line.id, name });
+      await client.invalidateQueries({ queryKey: [base] });
+      toast({ title: 'Item name saved' });
+    } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  }
+  return <form onSubmit={e => { e.preventDefault(); void save(); }} className="space-y-1">
+    <div className="flex items-center gap-2">
+      <Input aria-label="Verified item name" className="min-w-0" placeholder="Verified item name" value={name} maxLength={180}
+        onChange={e => setName(e.target.value)} disabled={busy} />
+      <Button type="submit" variant="secondary" size="sm" disabled={busy || name.trim().length < 2}>Save name</Button>
+    </div>
+    {error && <p className="text-destructive" role="alert">{error}</p>}
+  </form>;
 }
 
 function MailSettings({ data }: { data: Results }) {
@@ -165,7 +207,7 @@ export function LedgerPage() {
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 hover:bg-surface-sunk/60">
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] group-open:line-clamp-none">{line.item}</p>
-                  <p className="truncate text-xs text-ink-muted">{[line.qty != null && '×' + line.qty, line.vendor, line.orderNumber && '#' + line.orderNumber].filter(Boolean).join(' · ')}</p>
+                  <p className="truncate text-xs text-ink-muted">{[line.missingItemName ? 'Missing item name' : line.vendor, line.qty != null && '×' + line.qty, line.orderNumber && '#' + line.orderNumber].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="shrink-0 text-right text-xs text-ink-muted">
                   <Chip tone={line.needsReview ? 'warn' : line.kind === 'refund' ? 'good' : 'muted'}>{line.needsReview ? 'Review' : kinds[line.kind] ?? line.kind}</Chip>
@@ -174,11 +216,13 @@ export function LedgerPage() {
                 <ChevronRight className="size-4 shrink-0 text-ink-muted group-open:rotate-90" />
               </summary>
               <div className="space-y-2 px-3 pb-3 text-[13px]">
+                {line.needsReview && <p className="text-ink-muted">{reviewReason(line)}</p>}
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-                  {Object.entries({ Source: sources[line.source], Date: line.date, Vendor: line.vendor, Order: line.orderNumber, SKU: line.sku, Status: line.status, Tracking: line.tracking,
+                  {Object.entries({ Source: sources[line.source], 'CSV row': line.sourceLine, Date: line.date, Vendor: line.vendor, Order: line.orderNumber, SKU: line.sku, Status: line.status, Tracking: line.tracking,
                     'Return by': line.returnBy, Total: line.total == null ? null : (line.currency ?? 'USD') + ' ' + Number(line.total).toFixed(2),
                   }).map(([k,v]) => v && <div key={k} className="contents"><dt className="text-ink-muted">{k}</dt><dd className="text-right [overflow-wrap:anywhere]">{v}</dd></div>)}
                 </dl>
+                {data.canImport && line.missingItemName && <AddItemName line={line} />}
                 {meta?.canEdit && !line.needsReview && (line.qty ?? 0) >= 1 && ['purchase', 'pickup'].includes(line.kind) && line.source !== 'gmail' &&
                   <Button size="sm" variant="secondary" onClick={() => setSelected(line)}>Start return</Button>}
               </div>

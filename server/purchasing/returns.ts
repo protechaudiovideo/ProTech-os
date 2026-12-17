@@ -419,7 +419,7 @@ export async function reportLabel(db: Db, id: string, claimant: Claimant, report
     userIds: await requesterAndBen(db, row!), module: 'purchasing', kind: 'return_label_ready',
     title: `Return label ready for ${row!.itemName}`,
     body: [row!.vendor, row!.rmaNumber ? `RMA ${row!.rmaNumber}` : null, row!.instructions].filter(Boolean).join(' · ') || 'Open it to print the label.',
-    url: `/purchasing/returns/${row!.id}`, dedupeKey: `purchasing:return-label:${row!.id}:${file.id}`,
+    url: `/protrack/returns/${row!.id}`, dedupeKey: `purchasing:return-label:${row!.id}:${file.id}`,
   });
   return (await getReturnRow(db, r.id));
 }
@@ -432,7 +432,7 @@ export async function reportReturnFailed(db: Db, id: string, claimant: Claimant,
   if (row!.orderId) await addEvent(db, row!.orderId, 'return', { name: claimant.name, kind: 'bot' }, `GrokBot could not get a return label for ${row!.itemName}: ${reason}`);
   await notify(db, {
     userIds: await requesterAndBen(db, row!), module: 'purchasing', kind: 'return_failed',
-    title: `GrokBot could not get a return label for ${row!.itemName}`, body: reason, url: `/purchasing/returns/${row!.id}`,
+    title: `GrokBot could not get a return label for ${row!.itemName}`, body: reason, url: `/protrack/returns/${row!.id}`,
     dedupeKey: `purchasing:return-failed:${row!.id}:${now.getTime()}`,
   });
   return row!;
@@ -535,7 +535,7 @@ export async function checkWaitingReturns(db: Db, now = new Date()): Promise<num
       userIds: admins, module: 'purchasing', kind: 'return_waiting',
       title: `No return label yet for ${r.itemName}`,
       body: `Requested ${Math.round((now.getTime() - (r.requestedAt?.getTime() ?? now.getTime())) / 60_000)} minutes ago.${handoff?.held ? ` Held: ${handoff.held}.` : ''}`,
-      url: `/purchasing/returns/${r.id}`, dedupeKey: `purchasing:return-waiting:${returnPushKey(r)}`,
+      url: `/protrack/returns/${r.id}`, dedupeKey: `purchasing:return-waiting:${returnPushKey(r)}`,
     });
   }
   return rows.length;

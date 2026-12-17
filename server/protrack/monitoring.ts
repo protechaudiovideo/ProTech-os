@@ -32,11 +32,11 @@ export async function trackingHealth(db: Db) {
 }
 
 // The mailbox review endpoint is restricted to signed-in admins. Only report
-// active inbound parcels. A carrier check alone doesn't mean the parcel moved.
+// active parcels, split by direction. A carrier check alone doesn't mean the parcel moved.
 export async function trackingAlerts(db: Db) {
   const { rows } = await db.execute(sql`
-    select id, name, "trackingNumber", reason from (
-      select p.id, coalesce(nullif(p.name,''), 'Package') as name, p.tracking_number as "trackingNumber", p.created_at,
+    select id, name, "trackingNumber", "isReturn", reason from (
+      select p.id, p.is_return as "isReturn", p.acknowledged_issue, p.acknowledged_at, coalesce(nullif(p.name,''), 'Package') as name, p.tracking_number as "trackingNumber", p.created_at,
       case
         when p.status='exception' then 'Carrier reported a problem'
         when p.estimated_delivery < ((now() at time zone 'America/New_York')::date) then 'Past estimated delivery'
@@ -47,7 +47,11 @@ export async function trackingAlerts(db: Db) {
           < now()-interval '4 days' then 'No recent tracking event'
       end as reason
       from protrack.packages p left join protrack.carrier_checks c on c.package_id=p.id
-      where not p.is_return and p.is_archived is not true and p.status not in ('processed','delivered','canceled','picked_up')
-    ) q where reason is not null order by created_at desc, id`);
+      where p.is_archived is not true and p.status not in ('processed','delivered','canceled','picked_up')
+    ) q where reason is not null and (
+      reason is distinct from acknowledged_issue or acknowledged_at is null or exists (
+        select 1 from protrack.tracking_events e where e.package_id=q.id and e.timestamp > q.acknowledged_at
+      )
+    ) order by created_at desc, id`);
   return rows;
 }

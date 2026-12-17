@@ -1,14 +1,16 @@
+import { packageTitle } from "../lib/package-title";
+import { DeliveryLocation } from "./delivery-location";
 import { useState, useEffect } from "react";
 import { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
-import { getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
+import { getCarrierLabel, amazonOrderNumber, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatRelativeEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
-import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Check, ExternalLink, Plus, Copy, MapPin } from "lucide-react";
+import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Check, ExternalLink, Plus, Copy } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -49,7 +51,6 @@ const statusIconConfig: Record<PackageStatus, { icon: typeof Timer; colorClass: 
   unknown: { icon: HelpCircle, colorClass: "text-muted-foreground" },
 };
 
-export const DELIVERY_LOCATION_PRESETS = ["Staples", "On Site", "Ben's House"];
 
 interface PackageListRowProps {
   pkg: PackageWithLabels;
@@ -68,12 +69,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(pkg.name || "");
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false);
-  const [isEditingCustomLocation, setIsEditingCustomLocation] = useState(false);
-  const [customLocation, setCustomLocation] = useState("");
 
   useEffect(() => {
-    setIsEditingCustomLocation(false);
-    setCustomLocation("");
     setIsEditingPO(false);
     setEditedPO(pkg.poNumber || "");
     setIsEditingName(false);
@@ -104,7 +101,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
   const config = statusIconConfig[pkg.status] || statusIconConfig.unknown;
   const StatusIcon = config.icon;
 
-  const displayName = pkg.name || "Unnamed Package";
+  const displayName = packageTitle(pkg);
+  const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
   const carrierName = getCarrierLabel(pkg.carrier);
   const hasPhotos = (pkg.photos?.length || 0) > 0;
 
@@ -151,45 +149,6 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
       setEditedName(pkg.name || "");
     },
   });
-
-  const updateDeliveryLocationMutation = useMutation({
-    mutationFn: async (deliveryLocation: string | null) => {
-      await apiRequest("PATCH", `/api/packages/${pkg.id}`, { deliveryLocation });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      setIsEditingCustomLocation(false);
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update delivery location", variant: "destructive" });
-    },
-  });
-
-  const handleDeliveryLocationChange = (value: string) => {
-    if (value === "__other__") {
-      setCustomLocation(
-        pkg.deliveryLocation && !DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-          ? pkg.deliveryLocation
-          : ""
-      );
-      setIsEditingCustomLocation(true);
-    } else if (value === "__none__") {
-      setIsEditingCustomLocation(false);
-      updateDeliveryLocationMutation.mutate(null);
-    } else {
-      setIsEditingCustomLocation(false);
-      updateDeliveryLocationMutation.mutate(value);
-    }
-  };
-
-  const handleSaveCustomLocation = () => {
-    const trimmed = customLocation.trim();
-    if (trimmed && !trimmed.startsWith("__")) {
-      updateDeliveryLocationMutation.mutate(trimmed);
-    } else {
-      setIsEditingCustomLocation(false);
-    }
-  };
 
   const handleSaveName = () => {
     const trimmedName = editedName.trim();
@@ -242,7 +201,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             <Checkbox
               checked={isSelected}
               onCheckedChange={() => onSelect()}
-              aria-label={`Select ${pkg.name || pkg.trackingNumber}`}
+              aria-label={`Select ${displayName}`}
               data-testid={`checkbox-package-${pkg.id}`}
             />
           </div>
@@ -317,20 +276,20 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   rel="noopener noreferrer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
+                    if (!orderOnly) navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
                   className="-my-1.5 inline-flex h-8 min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
-                  title={pkg.trackingNumber}
+                  title={orderOnly ? "View Amazon order" : pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >
-                  <span className="truncate">{pkg.trackingNumber}</span>
+                  <span className={orderOnly ? "truncate font-sans" : "truncate"}>{orderOnly ? "View order" : pkg.trackingNumber}</span>
                   <ExternalLink className="h-3 w-3 flex-shrink-0" />
                 </a>
               ) : (
                 <span className="min-w-0 truncate font-mono" title={pkg.trackingNumber}>{pkg.trackingNumber}</span>
               );
             })()}
-            <Button
+            {!orderOnly && <Button
               variant="ghost"
               size="icon"
               className="-my-1.5 h-8 w-8 flex-shrink-0 text-muted-foreground"
@@ -344,11 +303,11 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               data-testid={`button-copy-tracking-${pkg.id}`}
             >
               <Copy className="h-3 w-3" />
-            </Button>
+            </Button>}
           </div>
         </div>
 
-        <div className="hidden sm:flex items-center justify-center flex-shrink-0 min-w-[80px]">
+        <div className="hidden sm:flex items-center justify-start shrink-0 w-[132px]">
           {isEditingPO ? (
             <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
               <Input
@@ -376,12 +335,12 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : pkg.poNumber ? (
             <button
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-              className="cursor-pointer flex-shrink-0"
+              className="min-w-0 cursor-pointer"
               data-testid={`badge-po-${pkg.id}`}
             >
-              <Badge variant="outline" className="h-5 gap-1 whitespace-nowrap">
+              <Badge variant="outline" className="h-5 max-w-full gap-1 whitespace-nowrap">
                 <FileText className="h-3 w-3" />
-                {pkg.poNumber}
+                <span className="truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
                 <EditIcon className="ml-0.5" />
               </Badge>
             </button>
@@ -448,66 +407,6 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           )}
         </div>
 
-        <div className="hidden sm:flex items-center justify-center flex-shrink-0 w-[130px]" onClick={(e) => e.stopPropagation()}>
-          {isEditingCustomLocation ? (
-            <div className="flex items-center gap-1">
-              <Input
-                value={customLocation}
-                onChange={(e) => setCustomLocation(e.target.value)}
-                placeholder="Custom location"
-                className="h-6 text-xs w-24"
-                data-testid={`input-custom-location-${pkg.id}`}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveCustomLocation();
-                  if (e.key === 'Escape') setIsEditingCustomLocation(false);
-                }}
-                onBlur={() => {
-                  setTimeout(() => handleSaveCustomLocation(), 150);
-                }}
-                autoFocus
-              />
-              <Button size="icon" variant="ghost" className="h-5 w-5" onClick={handleSaveCustomLocation} disabled={updateDeliveryLocationMutation.isPending}>
-                <Check className="h-3 w-3" />
-              </Button>
-            </div>
-          ) : (
-            <Select
-              value={
-                pkg.deliveryLocation
-                  ? DELIVERY_LOCATION_PRESETS.includes(pkg.deliveryLocation)
-                    ? pkg.deliveryLocation
-                    : "__other__"
-                  : ""
-              }
-              onValueChange={handleDeliveryLocationChange}
-              disabled={updateDeliveryLocationMutation.isPending}
-            >
-              <SelectTrigger
-                className="h-6 text-xs w-[120px]"
-                data-testid={`select-delivery-location-${pkg.id}`}
-              >
-                <SelectValue placeholder="Location...">
-                  {pkg.deliveryLocation ? (
-                    <span className="flex items-center gap-1">
-                      <MapPin className="h-3 w-3 flex-shrink-0" />
-                      <span className="truncate">{pkg.deliveryLocation}</span>
-                    </span>
-                  ) : undefined}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {DELIVERY_LOCATION_PRESETS.map((loc) => (
-                  <SelectItem key={loc} value={loc}>{loc}</SelectItem>
-                ))}
-                <SelectItem value="__other__">Other…</SelectItem>
-                {pkg.deliveryLocation && (
-                  <SelectItem value="__none__">Clear</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          )}
-        </div>
-
         <div className="hidden md:flex items-center justify-center flex-shrink-0 w-[100px]">
           {pkg.estimatedDelivery ? (
             <span className="text-xs text-muted-foreground text-center">
@@ -520,12 +419,12 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : null}
         </div>
 
-        <div className="flex items-center justify-end flex-shrink-0 sm:w-[140px] sm:justify-center">
+        <div className="flex shrink-0 flex-col items-end gap-2 sm:w-[140px]">
+          <DeliveryLocation pkg={pkg} view="list" />
           <StatusSelector
             currentStatus={pkg.status}
             onStatusChange={handleStatusChange}
             disabled={updateStatusMutation.isPending}
-            badgeClassName="sm:w-full sm:justify-center"
           />
         </div>
 
