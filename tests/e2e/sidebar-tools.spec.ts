@@ -76,16 +76,28 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   }
   await field.fill('Example');
   await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
-  // Simulate the visible area above a phone keyboard.
-  await page.evaluate(() => document.documentElement.style.setProperty('--vv-height', '320px'));
+  // iOS pans the visible viewport and can reveal the page through its keyboard toolbar.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--vv-height', '320px');
+    document.documentElement.style.setProperty('--vv-top', '40px');
+  });
   await expect(page.getByTestId('search-result-job-first')).toBeVisible();
   const results = (await page.getByTestId('search-results').boundingBox())!;
   const raised = (await field.boundingBox())!;
-  expect(raised.y + raised.height).toBeLessThanOrEqual(320);
-  expect(results.y).toBeGreaterThanOrEqual(0);
+  const keyboardTop = 40 + 320;
+  const surface = (await footer.boundingBox())!;
+  expect(surface.y + surface.height).toBeCloseTo(660, 0);
+  // The glass border can add a pixel to the normal spacing.
+  expect(keyboardTop - raised.y - raised.height).toBeCloseTo(660 - search.y - search.height, 0);
+  const backing = page.getByTestId('apps-panel-scrim').locator('div');
+  expect((await backing.boundingBox())!.y).toBeCloseTo(keyboardTop, 0);
+  expect(results.y).toBeGreaterThanOrEqual(40);
   expect(results.y + results.height).toBeLessThanOrEqual(raised.y);
   await page.getByTestId('search-result-job-first').click();
-  await page.evaluate(() => document.documentElement.style.removeProperty('--vv-height'));
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty('--vv-height');
+    document.documentElement.style.removeProperty('--vv-top');
+  });
   await expect(drawer).toHaveCount(0);
   await page.keyboard.press('/');
   await expect(field).toBeFocused();
