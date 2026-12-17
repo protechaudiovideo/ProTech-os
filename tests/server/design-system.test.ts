@@ -95,11 +95,18 @@ const modulesFor = (u: Me): ModuleWithLevel[] => MODULES.filter((m) => u.access[
 
 describe('phone tabs by role (component-BottomTabBar.md)', () => {
   const keys = (role: string) => phoneTabs(me(role)).map((t) => t.key);
-  it('admins get Inbox as the third tab; the field roles get Packages', () => {
-    expect(keys('admin')).toEqual(['today', 'jobs', 'inbox', 'clock']);
+  it('Track is the third tab for everyone with Package Track access', () => {
+    expect(keys('admin')).toEqual(['today', 'jobs', 'packages', 'clock']);
+    expect(phoneTabs(me('admin'))[2]).toMatchObject({ label: 'Track', href: '/protrack' });
     expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock']);
     expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock']);
     expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock']);
+  });
+
+  it('keeps Inbox for people with Inbox access but no Package Track access', () => {
+    const user = me('admin');
+    user.access.protrack = 'none';
+    expect(phoneTabs(user)[2]).toMatchObject({ key: 'inbox', href: '/inbox', count: 'inbox' });
   });
 
   it('a module the person cannot open has no tab', () => {

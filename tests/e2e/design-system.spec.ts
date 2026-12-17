@@ -76,10 +76,18 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
   }
 });
 
-test('tabs follow the role: Inbox for admins, Packages for technicians', async ({ page, isMobile }) => {
+test('tabs follow the role and open Track for admins and technicians', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
-  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock']);
+  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock']);
+  const track = page.getByTestId('tabbar-packages');
+  await expect(track).toHaveAccessibleName('Track');
+  await expect(track.locator('svg.lucide-package')).toBeVisible();
+  await track.click();
+  await expect(page).toHaveURL(/\/protrack\/?$/);
+  await expect(page.getByRole('navigation', { name: 'Package Track sections' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
   // Packages is on the Apps page and in the side panel for admins (the panel is the way out of Projects, D-51).
@@ -92,7 +100,8 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   await page.context().clearCookies();
   await login(page, 'tech@e2e.test');
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock']);
-  await page.getByTestId('tabbar-packages').click();
+  await expect(track).toHaveText('Track');
+  await track.click();
   await expect(page).toHaveURL(/\/protrack/);
   // ProTrack keeps its sections above the packages and leaves the bottom for package actions.
   await expect(page.getByRole('navigation', { name: 'Package Track sections' }).getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
@@ -120,6 +129,17 @@ test('the inbox tab shows a red count only while something needs action', async 
   expect(res.status()).toBe(201);
   const open = (await (await page.request.get('/api/inbox/count')).json()).open as number;
   expect(open).toBeGreaterThan(0);
+  await page.reload();
+  await expect(page.getByTestId('tabbar-packages')).toHaveAccessibleName('Track');
+  await page.getByTestId('button-sidebar-toggle').click();
+  await expect(page.getByTestId('panel-inbox-count')).toHaveText(`${open} open`);
+  // Users without Package Track keep Inbox and its badge in the bar.
+  await page.route('**/api/auth/state', async route => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.user.access.protrack = 'none';
+    await route.fulfill({ response, json: state });
+  });
   await page.reload();
   await expect(page.getByTestId('tabbar-count-inbox')).toHaveText(open > 99 ? '99+' : String(open));
   await expect(page.getByTestId('tabbar-inbox')).toHaveAccessibleName(/need/);
@@ -182,7 +202,7 @@ test('app bars keep at most four tabs and open secondary sections under More', a
   await expect(visibleLabels).toHaveText(clientOrder);
   expect(await cutBarLabels(page)).toEqual([]);
   await page.goto('/purchasing');
-  const purchasingOrder = ['To order', 'Orders', 'Returns', 'More'];
+  const purchasingOrder = ['To order', 'Orders', 'Ledger', 'More'];
   await expect(visibleLabels).toHaveText(purchasingOrder);
   await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
@@ -198,7 +218,9 @@ test('app bars keep at most four tabs and open secondary sections under More', a
   // it is in the side panel.
   await page.getByTestId('button-sidebar-toggle').click();
   await page.getByTestId('apps-panel').getByTestId('nav-inbox').click();
-  await expect(page.getByTestId('tabbar-inbox')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByTestId('tabbar-packages')).toHaveAccessibleName('Track');
+  await expect(bar.locator('[aria-current="page"]')).toHaveCount(0);
   await expect(page.getByTestId('tab-inbox-answered')).toBeVisible();
   await expect(bar.getByTestId('tab-inbox-answered')).toHaveCount(0);
   // Proposals runs its own router: its sections in the bar still go where they should.
@@ -219,6 +241,7 @@ test('app bars keep at most four tabs and open secondary sections under More', a
     await bar.getByTestId('tab-more').click();
     await expect(page.getByTestId('tab-proposals')).toHaveCount(0);
     await page.getByTestId(`tab-${tab}`).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/proposals/${tab}`));
     await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
     await expect(labels).toHaveText(order);
@@ -474,7 +497,8 @@ async function sampleBar(page: Page, ms = 1000) {
     const widths = new Set<number>();
     let os = false;
     let fades = 0;
-    let fading = !!document.querySelector('[data-bar-ghost]');
+    // Navigation has already started. Count a fade visible on the very first sample too.
+    let fading = false;
     const t0 = performance.now();
     const tick = () => {
       const nav = document.querySelector('[data-testid="bottom-tab-bar"]')!;
@@ -553,7 +577,9 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
   // Back to an OS page: the OS tabs, with a morph.
   await page.getByTestId('button-sidebar-toggle').click();
   await page.getByTestId('apps-panel').getByTestId('nav-inbox').click();
-  await expect(page.getByTestId('tabbar-inbox')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByTestId('tabbar-packages')).toHaveAccessibleName('Track');
+  await expect(bar.locator('[aria-current="page"]')).toHaveCount(0);
 });
 
 /** A one-finger swipe on a touch screen, from one point to another in `steps` moves (Chrome's touch events). */
