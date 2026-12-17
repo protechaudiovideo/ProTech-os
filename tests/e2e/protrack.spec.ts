@@ -61,11 +61,11 @@ test('a technician adds a package by hand, finds it by P.O. and opens its detail
   await expect(page.getByTestId(`card-package-${pkg.id}`)).toBeVisible();
 
   // Search matches the P.O. (TRK-012); a different P.O. hides the card.
-  await app(page).getByTestId('input-search').first().fill(po);
+  await page.getByRole('searchbox', { name: 'Search packages', exact: true }).fill(po);
   await expect(page.getByTestId(`card-package-${pkg.id}`)).toBeVisible();
-  await app(page).getByTestId('input-search').first().fill('No such client anywhere');
+  await page.getByRole('searchbox', { name: 'Search packages', exact: true }).fill('No such client anywhere');
   await expect(page.getByTestId(`card-package-${pkg.id}`)).toBeHidden();
-  await app(page).getByTestId('input-search').first().fill('');
+  await page.getByRole('searchbox', { name: 'Search packages', exact: true }).fill('');
 
   // Detail sheet (TRK-024): without carrier keys the app adds its own first event (TRK-057).
   await page.getByTestId(`text-package-name-${pkg.id}`).click();
@@ -87,7 +87,7 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   const counts = (await api(page, 'GET', '/packages/counts')).body;
   await expect(page.getByTestId('stat-total-packages')).toHaveText(String(counts.deployed));
   // TRK-013: delivered sorts before pending.
-  await app(page).getByTestId('input-search').first().fill(po);
+  await page.getByRole('searchbox', { name: 'Search packages', exact: true }).fill(po);
   // TRK-015: desktop opens on the compact list (D-41), phones on the cards as in the standalone ProTrack; only a
   // view chosen on the toggle is remembered.
   {
@@ -181,7 +181,7 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
   expect(processed.processedLocation).toBe('locker');
 
   // The Processed tab lists it (TRK-010/011).
-  if (info.project.name === 'phone') await page.getByTestId('button-bottom-processed').click();
+  if (info.project.name === 'phone') await page.getByTestId('button-view-processed').click();
   else await page.getByTestId('tab-status-processed').click();
   await expect(page.getByTestId(`card-package-${id}`)).toBeVisible();
 });
@@ -197,6 +197,7 @@ test('a missing imported photo can be opened and retried after the file arrives'
     ? { contentType: 'image/png', body: PNG }
     : { status: 404, json: { error: 'Object not found' } }));
   await page.goto('/protrack/photos');
+  await expect(page.getByTestId('photo-match-dialog')).toHaveCount(0);
   await page.getByTestId('tab-unlinked-photos').click();
   await page.getByRole('button', { name: 'Unlinked package photo unavailable' }).click();
   const dialog = page.getByRole('dialog', { name: 'Package photo' });
@@ -216,6 +217,8 @@ test('the received-photos page: upload without a package, then link it to one (T
   await page.getByTestId('input-gallery-file').setInputFiles({ name: 'received.png', mimeType: 'image/png', buffer: PNG });
   await expect.poll(async () => (await api(page, 'GET', '/unassigned-photos')).body.length).toBe(before + 1);
   const newest = (await api(page, 'GET', '/unassigned-photos')).body[0];
+  await expect(page.getByTestId('photo-match-dialog')).toBeVisible();
+  await page.getByTestId('button-keep-unlinked').click();
   await page.getByTestId('tab-unlinked-photos').click();
   // TRK-049: a tap enlarges the photo.
   await page.getByTestId(`img-photo-unlinked-${newest.id}`).click();
@@ -225,8 +228,8 @@ test('the received-photos page: upload without a package, then link it to one (T
   await page.getByRole('dialog', { name: 'Package photo' }).getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByTestId(`button-photo-menu-${newest.id}`).click();
   await page.getByTestId(`menu-assign-${newest.id}`).click();
-  await page.getByTestId('select-package').click();
-  await page.getByRole('option', { name: new RegExp(`Sub ${info.project.name}`) }).click();
+  await page.getByTestId('input-photo-match-search').fill('Lee');
+  await page.getByTestId(`photo-match-package-${id}`).click();
   await page.getByTestId('button-confirm-assign').click();
   await expect.poll(async () => (await api(page, 'GET', `/packages/${id}`)).body.photos.length).toBe(1);
   expect((await api(page, 'GET', '/unassigned-photos')).body.some((p: { id: string }) => p.id === newest.id)).toBe(false);
@@ -313,14 +316,40 @@ test('a virtual assistant can look but not change anything (view level)', async 
   expect((await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups' })).status).toBe(403);
 });
 
-test('phone: the camera button slides out Take Photo and Photos (TRK-022)', async ({ page }, info) => {
+test('phone: take a photo, find a different package and link it without leaving the list (TRK-022)', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'The floating bottom bar is for phones.');
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack');
-  await page.getByTestId('button-bottom-camera-menu').click();
-  await expect(page.getByTestId('button-slide-take-photos')).toBeVisible();
-  await page.getByTestId('button-slide-picked-up').click();
-  await expect(page).toHaveURL(/\/protrack\/photos$/);
+  const number = tracking(info);
+  const made = await api(page, 'POST', '/packages', { trackingNumber: number, carrier: 'ups', name: 'Backpack', poNumber: 'Audio office' });
+  expect(made.status).toBe(201);
+  const id = made.body.id;
+  const dock = page.getByTestId('package-dock');
+  await dock.getByTestId('input-search').fill('Unrelated name');
+  const chooser = page.waitForEvent('filechooser');
+  await dock.getByTestId('button-package-camera').click();
+  const camera = await chooser;
+  expect(await camera.element().getAttribute('capture')).toBe('environment');
+  await camera.setFiles({ name: 'box.png', mimeType: 'image/png', buffer: PNG });
+  const dialog = page.getByTestId('photo-match-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dock).toBeHidden();
+  await expect(page).toHaveURL(/\/protrack$/);
+  await expect(page.getByTestId('button-confirm-assign')).toBeDisabled();
+  const search = page.getByTestId('input-photo-match-search');
+  await search.fill('Backpack office');
+  const choice = page.getByTestId(`photo-match-package-${id}`);
+  await expect(choice).toHaveCount(1);
+  await choice.click();
+  await search.fill('Does not exist');
+  await expect(dialog.getByText(/No matches/)).toBeVisible();
+  await expect(page.getByTestId('button-confirm-assign')).toBeDisabled();
+  await search.fill(number);
+  await choice.click();
+  await page.getByTestId('button-confirm-assign').click();
+  await expect(dialog).toBeHidden();
+  await expect(dock.getByTestId('input-search')).toHaveValue('Unrelated name');
+  await expect.poll(async () => (await api(page, 'GET', `/packages/${id}`)).body.photos.length).toBe(1);
 });
 
 test('phone: the floating bottom bar keeps its frosted glass look, though it is drawn outside the module (side-by-side check)', async ({ page }, info) => {

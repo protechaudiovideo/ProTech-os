@@ -197,10 +197,10 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** screenshot comparison.
 
 #### TRK-022 Phone bottom bar and card gestures
-- **What:** On phones a floating bottom bar shows **Deployed** and **Processed** tab buttons and a blue camera button that slides out **Take Photo** (opens `/photos?mode=camera`) and **Photos** (`/photos`). While the detail sheet or select mode is open the bar switches to **Deployed / Process / Delete** actions (plus Cancel in select mode). Long-pressing a card (750 ms) starts select mode. Desktop cards show **Process** (or **Deployed** on processed cards) and a delete icon. Amazon cards show a status phrase ("Order placed", "On the way", ...) instead of a carrier location; other cards show the carrier location or "Awaiting scan".
-- **Why:** design_guidelines.md "Mobile-First Considerations"; inferred: receiving happens on a phone.
-- **Where:** `client/src/pages/home.tsx:1380-1572`, `client/src/components/package-card.tsx` (`handleTouchStart`, `getAmazonLocationFromStatus`).
-- **Proof:** browser test at phone width: long-press selects, bottom-bar actions work.
+- On phones, the floating search field filters the current package list. The camera beside it opens the rear camera directly. Active and Processed sit above the results. The Photos tab opens the gallery.
+- After capture, choose a package in the match dialog or keep the photo unlinked. The original search and filters are preserved.
+- Long-press a card to switch to bulk actions. Open a package to see its own actions.
+- See `client/src/pages/protrack-app/pages/home.tsx` and the phone tests in `tests/e2e/protrack.spec.ts`.
 
 ### Adding and editing packages
 
@@ -353,11 +353,11 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Where:** `server/routes.ts:1243-1263`, `server/slack.ts:413-505`.
 - **Proof:** server test with Slack fake.
 
-#### TRK-047 Photos page (unassigned photos)
-- **What:** Page titled "Received Packages". Floating camera and gallery buttons take or upload photos without a package (`/photos?mode=camera` opens the camera at once). Tabs "All Photos" (unlinked + already on packages) and "Unlinked". Link an unlinked photo to an active (not archived) package, delete one, enlarge a photo, or select many / "Delete All" (linked ones are only removed from their package).
-- **Why:** Inferred: photograph boxes first, match them to packages later.
-- **Where:** `client/src/pages/unassigned-photos.tsx`, `server/routes.ts:1317-1419` (`GET/POST /api/unassigned-photos`, `PATCH/DELETE /api/unassigned-photos/:id`, `POST /api/unassigned-photos/:id/assign`).
-- **Proof:** browser test: upload, assign, photo moves to package and leaves the unlinked list.
+#### TRK-047 Photos and package matching
+- The phone camera button and gallery uploads save a private photo before opening Match photo. Scroll through incoming packages or search by item name, carrier, tracking number or PO. Delivered packages appear first. Returns, canceled packages and temporarily hidden packages stay out of the list.
+- Choose a package and press Link photo. Dismissing the dialog leaves the photo under Photos → Unlinked, where Link to Package reopens the same picker. A failed link can be retried.
+- Photos taken directly on an individual package already have a destination and stay attached to that package.
+- See `client/src/pages/protrack-app/components/photo-match.tsx`, `client/src/pages/protrack-app/pages/unassigned-photos.tsx` and the upload and assignment routes in `server/protrack/routes.ts`.
 
 #### TRK-048 Serve photos by path
 - **What:** `GET /objects/<path>` streams the image. No login check (Slack needs to load the images).
@@ -1007,7 +1007,7 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-019 Carrier links | rules: TRK-019 |
 | TRK-020 Amazon order link | module: TRK-020 |
 | TRK-021 Empty and loading states | not done: screenshot comparison (components unchanged) |
-| TRK-022 Phone bottom bar and gestures | browser (phone): dashboard… (long-press, bottom-bar Delete); photos are private… (bottom-bar Process); phone: the camera button slides out… |
+| TRK-022 Phone bottom bar and gestures | browser (phone): dashboard… (long-press, bottom-bar Delete); photos are private… (bottom-bar Process); phone: take a photo, find a different package… |
 | TRK-023 Add a package | module: TRK-023; browser: a technician adds a package… |
 | TRK-024 Detail sheet (changed: no map, cut list A4) | browser: a technician adds a package… (detail, first event; no delivery map) |
 | TRK-025 Rename and lock | module: TRK-025…030; TRK-063/086/089 (hand-edited name kept by a scan) |

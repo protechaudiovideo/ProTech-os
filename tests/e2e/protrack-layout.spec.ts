@@ -26,9 +26,14 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   const sections = page.getByRole('navigation', { name: 'Package Track sections' });
   await expect(sections.getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
-  for (const action of ['active', 'camera-menu', 'processed']) {
-    await expect(page.getByTestId('button-bottom-' + action)).toBeInViewport();
-  }
+  const dock = page.getByTestId('package-dock');
+  const search = dock.getByRole('searchbox', { name: 'Search packages' });
+  const camera = dock.getByRole('button', { name: 'Take package photo' });
+  await expect(search).toBeInViewport();
+  await expect(camera).toBeInViewport();
+  await expect(page.getByRole('searchbox', { name: 'Search packages' })).toHaveCount(1);
+  expect((await search.boundingBox())!.x + (await search.boundingBox())!.width).toBeLessThan((await camera.boundingBox())!.x);
+  await expect(dock.getByRole('button')).toHaveCount(1);
   const cards = page.locator('[data-package-card]');
   await expect(cards).toHaveCount(packages.length);
   await page.evaluate(() => document.fonts.ready);
@@ -56,8 +61,8 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByTestId('button-carrier-filter').filter({ visible: true }).click();
   await page.getByTestId('filter-status-canceled').click();
-  await expect(page.getByTestId('button-bottom-active')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByTestId('button-bottom-active').click();
+  await expect(page.getByTestId('button-view-active')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('button-view-active').click();
   await expect(cards).toHaveCount(packages.length);
   await sections.getByTestId('tab-returns').click();
   await expect(page.getByTestId('text-returns-title')).toBeVisible();
@@ -266,4 +271,43 @@ test('list rows keep edit and copy in one column across package names, photos an
   await expect(page.getByTestId('input-edit-name-short')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('button-edit-name-short')).toBeVisible();
+});
+
+test('a saved photo can be matched by scrolling on a small phone and retried if linking fails', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const user = { id: 'tech', name: 'Tech', email: 'tech@example.test', access: { protrack: 'edit' } };
+  const packages = Array.from({ length: 18 }, (_, i) => ({
+    id: 'box' + i, name: 'Speaker ' + i, trackingNumber: String(55000000345 + i), carrier: 'fedex',
+    status: i === 0 ? 'canceled' : 'delivered', isReturn: i === 1, photos: [],
+  }));
+  const photo = { id: 'saved', photoUrl: '/objects/uploads/example', createdAt: new Date().toISOString() };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user }, '/api/protrack/auth/user': { ...user, role: 'tech' },
+    '/api/protrack/packages': packages, '/api/protrack/unassigned-photos': [photo],
+  };
+  const attempts: string[] = [];
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/saved/assign')) {
+      attempts.push(route.request().postDataJSON().packageId);
+      return route.fulfill({ status: attempts.length === 1 ? 503 : 200, json: {} });
+    }
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
+  await page.goto('/protrack/photos');
+  await page.getByTestId('button-photo-menu-saved').click();
+  await page.getByTestId('menu-assign-saved').click();
+  const list = page.getByTestId('photo-match-list');
+  await expect(list.getByRole('button')).toHaveCount(16);
+  await expect(page.getByTestId('photo-match-package-box0')).toHaveCount(0);
+  await expect(page.getByTestId('photo-match-package-box1')).toHaveCount(0);
+  await page.getByTestId('photo-match-package-box17').click();
+  expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const confirm = page.getByTestId('button-confirm-assign');
+  await expect(confirm).toBeInViewport();
+  await confirm.click();
+  await expect(page.getByTestId('photo-match-dialog').getByRole('alert')).toBeVisible();
+  await confirm.click();
+  await expect(page.getByTestId('photo-match-dialog')).toBeHidden();
+  expect(attempts).toEqual(['box17', 'box17']);
 });

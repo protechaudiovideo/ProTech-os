@@ -2,7 +2,7 @@ import { PackageActionsDialog } from "../components/package-actions-dialog";
 import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cn } from "@/lib/utils";
 import { LoadError } from '@/components/load-error';
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
@@ -38,33 +38,26 @@ import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/ske
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
-  Package, 
   Plus, 
-  MoreHorizontal,
-  Settings,
   RefreshCw,
   Clock,
   Trash2,
-  CheckSquare,
-  Square,
   Download,
-  X,
+  Loader2,
   ArrowLeft,
   Camera,
   CheckCheck,
   RotateCcw,
-  ClipboardList,
   Search,
   Filter,
   Check,
-  Images,
   LayoutGrid,
   List,
   Tags
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Link, useLocation } from "wouter";
-import type { Package as PackageType, PackageWithLabels, Carrier, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
+import { PhotoMatchDialog, usePhotoMatchUpload } from "../components/photo-match";
+import type { PackageWithLabels, Carrier, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
   Select,
   SelectContent,
@@ -72,7 +65,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isToday } from "date-fns";
 import { formatDateEST } from "@/pages/protrack-app/lib/date-utils";
 
 const PROCESSED_PAGE_SIZE = 20;
@@ -99,7 +91,9 @@ export default function Home() {
   const { user } = useAuth();
   const { toast } = useToast();
   const { isPhotoDialogOpen } = usePhotoDialog();
-  const [, navigate] = useLocation();
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const { photo, setPhoto, uploadPhoto, isUploading } = usePhotoMatchUpload();
   const [showAddPackage, setShowAddPackage] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   // ProTech OS: Today and the shell's search link here with ?q=<tracking number or PO> (TOD-041).
@@ -117,7 +111,6 @@ export default function Home() {
   const [isExporting, setIsExporting] = useState(false);
 
   const [detailOpen, setDetailOpen] = useState(false);
-  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false); // Track if a mutation is in progress
   const [showProcessLocationDialog, setShowProcessLocationDialog] = useState(false);
   const [processSelectedLocation, setProcessSelectedLocation] = useState('');
@@ -624,19 +617,29 @@ export default function Home() {
 
         <div className="space-y-3">
             <div className="space-y-2">
-              {/* Toolbar: search, view, export (and Sync on desktop), all one height. */}
               <div className="flex items-center justify-between gap-2">
-                <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Search..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="h-8 pl-8 text-sm"
-                    data-testid="input-search"
-                  />
-                </div>
-                
+                {isMobile ? !selectionMode && (
+                  <div className="flex min-w-0 items-center rounded-lg bg-surface-sunk p-0.5" role="group" aria-label="Package view">
+                    {(["all", "processed"] as const).map(status => {
+                      const active = status === "all" ? statusFilter !== "processed" && statusFilter !== "canceled" : statusFilter === status;
+                      return (
+                        <button key={status} type="button" aria-pressed={active} onClick={() => setStatusFilter(status)}
+                          data-testid={status === "all" ? "button-view-active" : "button-view-processed"}
+                          className={cn("h-8 rounded-md px-3 text-[13px] font-medium max-[350px]:px-2",
+                            active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}>
+                          {status === "all" ? "Active" : "Processed"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="relative min-w-0 flex-1 max-w-xs">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                    <Input type="search" aria-label="Search packages" placeholder="Search packages" value={search}
+                      onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-sm" data-testid="input-search" />
+                  </div>
+                )}
+
                 <div className="flex items-center gap-1">
                   {selectionMode && (
                     <Button
@@ -991,9 +994,10 @@ export default function Home() {
               // Keep this surface mounted through filters and empty results. Only a view change replays the fade.
               <div
                 key={effectiveViewMode}
+                ref={results}
                 data-package-results={effectiveViewMode}
                 className={cn(
-                  "pt-results-enter",
+                  "pt-results-enter scroll-mt-16",
                   filteredPackages.length > 0 && (effectiveViewMode === "list"
                     ? "bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
                     : "grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3")
@@ -1165,20 +1169,12 @@ export default function Home() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* The detail sheet owns its actions so the screen overlay can hide this bar. */}
-      {!detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length && createPortal(
-        <div data-floating-bar className={`protrack-portal fixed bottom-[var(--tab-bar-gap)] z-[200] pointer-events-auto sm:hidden ${
-          selectionMode
-            ? 'inset-x-4 flex items-center justify-between'
-            : 'left-1/2 -translate-x-1/2'
-        }`}>
-          <div className={`glass-panel rounded-full flex items-center ${
-            selectionMode
-              ? 'p-1 gap-1.5'
-              : 'p-1 gap-1 justify-between w-[min(calc(100vw-2rem),28rem)]'
-          }`}>
-            {selectionMode ? (
-            <>
+      <PhotoMatchDialog photo={photo} onClose={() => setPhoto(null)} />
+      {isMobile && !photo && !detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length && createPortal(
+        <div data-floating-bar data-testid="package-dock"
+          className="protrack-portal fixed inset-x-4 bottom-[var(--tab-bar-gap)] z-[200] mx-auto flex max-w-md items-center justify-between gap-2 focus-within:bottom-[max(var(--tab-bar-gap),calc(100dvh-var(--vv-height,100dvh)-var(--vv-top,0px)+8px))]">
+          {selectionMode ? (
+            <div className="glass-panel flex items-center gap-1.5 rounded-full p-1">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1214,106 +1210,37 @@ export default function Home() {
                   Process
                 </Button>
               )}
-
-            </>
+            </div>
           ) : (
             <>
-              <div 
-                className={`flex-1 transition-all duration-300 ease-out ${
-                  cameraMenuOpen 
-                    ? 'opacity-0 pointer-events-none scale-95' 
-                    : 'opacity-100 scale-100'
-                }`}
-              >
-                <button
-                  onClick={() => setStatusFilter("all")}
-                  aria-pressed={statusFilter !== "processed" && statusFilter !== "canceled"}
-                  data-testid="button-bottom-active"
-                  className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
-                    statusFilter !== "processed" && statusFilter !== "canceled"
-                      ? "bg-brand-soft text-brand-ink" 
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <Package className="h-3.5 w-3.5 flex-shrink-0" />
-                  Active
-                </button>
-              </div>
-              <div className="relative flex items-center">
-                <div 
-                  className={`absolute right-full flex items-center transition-all duration-300 ease-out ${
-                    cameraMenuOpen 
-                      ? 'opacity-100 translate-x-0 mr-2' 
-                      : 'opacity-0 translate-x-4 pointer-events-none'
-                  }`}
-                >
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      navigate('/photos?mode=camera');
-                      setCameraMenuOpen(false);
-                    }}
-                    className="rounded-full px-1.5 h-11 gap-1.5 text-[13px] whitespace-nowrap"
-                    data-testid="button-slide-take-photos"
-                  >
-                    <Camera className="h-4 w-4" />
-                    Take Photo
-                  </Button>
-                </div>
-                <Button
-                  variant="ghost"
-                  onClick={() => setCameraMenuOpen(!cameraMenuOpen)}
-                  aria-label="Package photos" aria-expanded={cameraMenuOpen}
-                  className="rounded-full h-11 w-11 p-0 btn-primary"
-                  data-testid="button-bottom-camera-menu"
-                >
-                  <Camera className="h-4 w-4" />
-                </Button>
-                <div 
-                  className={`absolute left-full flex items-center transition-all duration-300 ease-out ${
-                    cameraMenuOpen 
-                      ? 'opacity-100 translate-x-0 ml-2' 
-                      : 'opacity-0 -translate-x-4 pointer-events-none'
-                  }`}
-                >
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      navigate('/photos');
-                      setCameraMenuOpen(false);
-                    }}
-                    className="rounded-full px-1.5 h-11 gap-1.5 text-[13px] whitespace-nowrap"
-                    data-testid="button-slide-picked-up"
-                  >
-                    <Images className="h-4 w-4" />
-                    Received
-                  </Button>
-                </div>
-              </div>
-              <div 
-                className={`flex-1 transition-all duration-300 ease-out ${
-                  cameraMenuOpen 
-                    ? 'opacity-0 pointer-events-none scale-95' 
-                    : 'opacity-100 scale-100'
-                }`}
-              >
-                <button
-                  onClick={() => setStatusFilter("processed")}
-                  aria-pressed={statusFilter === "processed"}
-                  data-testid="button-bottom-processed"
-                  className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
-                    statusFilter === "processed" 
-                      ? "bg-ok-soft text-ok" 
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <CheckCheck className="h-3.5 w-3.5 flex-shrink-0" />
-                  Processed
-                </button>
-              </div>
+              <label className="glass-panel !bg-surface/95 flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-4 focus-within:ring-2 focus-within:ring-primary">
+                <Search aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+                <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Search packages"
+                  placeholder="Search packages" data-testid="input-search" value={search}
+                  className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+                  onChange={event => {
+                    setSearch(event.target.value);
+                    // A search from deep in the list should show the first matches.
+                    if (results.current && results.current.getBoundingClientRect().top < 0) {
+                      results.current.scrollIntoView({ block: "start" });
+                    }
+                  }}
+                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                />
+              </label>
+              <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment"
+                data-testid="input-package-camera" onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void uploadPhoto(file);
+                }} />
+              <Button size="icon" className="size-12 shrink-0 rounded-full shadow-lg [&_svg]:size-5"
+                onClick={() => cameraInput.current?.click()} disabled={isUploading}
+                aria-label={isUploading ? "Saving photo" : "Take package photo"} data-testid="button-package-camera">
+                {isUploading ? <Loader2 className="animate-spin" /> : <Camera />}
+              </Button>
             </>
           )}
-          </div>
           {selectionMode && (
               <Button
                 variant="ghost"

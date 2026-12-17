@@ -1,7 +1,6 @@
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -12,15 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
+import { PhotoMatchDialog, usePhotoMatchUpload } from "@/pages/protrack-app/components/photo-match";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
   Check,
@@ -54,17 +46,15 @@ interface GalleryPhoto {
 }
 
 export default function UnassignedPhotos() {
-  const { user } = useAuth();
+  const { photo, setPhoto, uploadPhoto, isUploading } = usePhotoMatchUpload();
   const { toast } = useToast();
   const searchString = useSearch();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<UnassignedPhoto | null>(null);
   const [enlargedPhoto, setEnlargedPhoto] = useState<GalleryPhoto | null>(null);
-  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
-  const [selectedPackageId, setSelectedPackageId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"all" | "unlinked">("all");
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedPhotoKeys, setSelectedPhotoKeys] = useState<Set<string>>(new Set());
@@ -79,27 +69,6 @@ export default function UnassignedPhotos() {
     }
   }, [searchString]);
 
-  const { uploadFile, isUploading } = useUpload({
-    onSuccess: async (response) => {
-      await apiRequest("POST", "/api/unassigned-photos", {
-        photoUrl: response.objectPath,
-        notes: null,
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/unassigned-photos"] });
-      toast({
-        title: "Photo uploaded",
-        description: "Photo has been saved. You can assign it to a package later.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Upload failed",
-        description: "Failed to upload photo",
-        variant: "destructive",
-      });
-    },
-  });
-
   const { data: photos = [], isLoading: photosLoading, error: photosError, refetch: retryPhotos } = useQuery<UnassignedPhoto[]>({
     queryKey: ["/api/unassigned-photos"],
   });
@@ -108,7 +77,6 @@ export default function UnassignedPhotos() {
     queryKey: ["/api/packages"],
   });
 
-  const activePackages = packages.filter(p => !p.isArchived);
   const unlinkedGalleryPhotos = useMemo<GalleryPhoto[]>(
     () => photos.map((photo) => ({
       key: `unlinked-${photo.id}`,
@@ -133,37 +101,6 @@ export default function UnassignedPhotos() {
   );
   const currentTabPhotos = activeTab === "all" ? allGalleryPhotos : unlinkedGalleryPhotos;
   const selectedGalleryPhotos = currentTabPhotos.filter((photo) => selectedPhotoKeys.has(photo.key));
-
-  const assignPhotoMutation = useMutation({
-    mutationFn: async ({ photoId, packageId }: { photoId: string; packageId: string }) => {
-      const res = await apiRequest("POST", `/api/unassigned-photos/${photoId}/assign`, {
-        packageId,
-      });
-      return res.json();
-    },
-    onSuccess: (_data, { photoId }) => {
-      queryClient.setQueryData<UnassignedPhoto[]>(
-        ["/api/unassigned-photos"],
-        (current = []) => current.filter((photo) => photo.id !== photoId),
-      );
-      queryClient.invalidateQueries({ queryKey: ["/api/unassigned-photos"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      setAssignDialogOpen(false);
-      setSelectedPhoto(null);
-      setSelectedPackageId("");
-      toast({
-        title: "Photo assigned",
-        description: "Photo has been assigned to the package.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Assignment failed",
-        description: "Failed to assign photo to package",
-        variant: "destructive",
-      });
-    },
-  });
 
   const deletePhotoMutation = useMutation({
     mutationFn: async (photoId: string) => {
@@ -229,13 +166,8 @@ export default function UnassignedPhotos() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    await uploadFile(file);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-    if (galleryInputRef.current) {
-      galleryInputRef.current.value = "";
-    }
+    e.currentTarget.value = "";
+    await uploadPhoto(file);
   };
 
   const handleCaptureClick = () => {
@@ -246,23 +178,9 @@ export default function UnassignedPhotos() {
     galleryInputRef.current?.click();
   };
 
-  const handleAssign = (photo: UnassignedPhoto) => {
-    setSelectedPhoto(photo);
-    setAssignDialogOpen(true);
-  };
-
   const handleDelete = (photo: UnassignedPhoto) => {
     setSelectedPhoto(photo);
     setDeleteDialogOpen(true);
-  };
-
-  const confirmAssign = () => {
-    if (selectedPhoto && selectedPackageId) {
-      assignPhotoMutation.mutate({
-        photoId: selectedPhoto.id,
-        packageId: selectedPackageId,
-      });
-    }
   };
 
   const confirmDelete = () => {
@@ -372,7 +290,7 @@ export default function UnassignedPhotos() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
-                          onClick={() => handleAssign(unassignedPhoto)}
+                          onClick={() => setPhoto(unassignedPhoto)}
                           data-testid={`menu-assign-${unassignedPhoto.id}`}
                         >
                           <LinkIcon className="h-4 w-4 mr-2" />
@@ -414,8 +332,8 @@ export default function UnassignedPhotos() {
     );
   };
 
-  if (photosError) return <LoadError label="package photos" error={photosError} retry={() => void retryPhotos()} />;
-  if (packagesError) return <LoadError label="packages" error={packagesError} retry={() => void retryPackages()} />;
+  if (photosError && !photo) return <LoadError label="package photos" error={photosError} retry={() => void retryPhotos()} />;
+  if (packagesError && !photo) return <LoadError label="packages" error={packagesError} retry={() => void retryPackages()} />;
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -523,7 +441,7 @@ export default function UnassignedPhotos() {
       </main>
 
       {/* Floating action buttons */}
-      {!selectionMode && <div data-floating-action="" data-floating-bar="" className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] flex gap-3">
+      {!selectionMode && !photo && <div data-floating-action="" data-floating-bar="" className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] flex gap-3">
         {/* Gallery upload button */}
         <Button
           onClick={handleGalleryClick}
@@ -549,55 +467,7 @@ export default function UnassignedPhotos() {
         </Button>
       </div>}
 
-      <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
-        <DialogContent className="max-w-[380px]">
-          <DialogHeader>
-            <DialogTitle>Assign to Package</DialogTitle>
-            <DialogDescription>
-              Select a package to assign this photo to.
-            </DialogDescription>
-          </DialogHeader>
-          {selectedPhoto && (
-            <div className="relative aspect-video rounded-md overflow-hidden mb-4">
-              <PackagePhoto
-                path={selectedPhoto.photoUrl}
-                alt="Photo to assign"
-                className="w-full h-full object-cover"
-              />
-            </div>
-          )}
-          <Select value={selectedPackageId} onValueChange={setSelectedPackageId}>
-            <SelectTrigger data-testid="select-package">
-              <SelectValue placeholder="Select a package" />
-            </SelectTrigger>
-            <SelectContent>
-              {activePackages.map((pkg) => (
-                <SelectItem key={pkg.id} value={pkg.id}>
-                  <div className="flex flex-col">
-                    <span className="font-medium">{pkg.name || pkg.trackingNumber}</span>
-                    <span className="text-xs text-muted-foreground">{pkg.carrier.toUpperCase()}</span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAssignDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={confirmAssign}
-              disabled={!selectedPackageId || assignPhotoMutation.isPending}
-              data-testid="button-confirm-assign"
-            >
-              {assignPhotoMutation.isPending && (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              )}
-              Assign
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PhotoMatchDialog photo={photo} onClose={() => setPhoto(null)} />
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent className="max-w-[380px]">
@@ -687,7 +557,7 @@ export default function UnassignedPhotos() {
                     onClick={() => {
                       const photo = enlargedPhoto.unassignedPhoto;
                       setEnlargedPhoto(null);
-                      if (photo) handleAssign(photo);
+                      if (photo) setPhoto(photo);
                     }}
                     data-testid="button-enlarged-assign"
                   >
