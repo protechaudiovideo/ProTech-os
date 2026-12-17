@@ -14,10 +14,7 @@ import { registerPtoRoutes } from "./pto-routes";
 import { approvedPtoMinutes } from "./pto";
 import { db } from "./db";
 import { osmAddress } from "../lib/osm-address";
-import {
-  previewPaycheck, recalculatePaycheck, createPayrollPaycheck,
-  editPayrollPaycheck, deletePayrollPaycheck,
-} from "./payroll";
+import { registerPayRunRoutes } from "./pay-run-routes";
 import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, submitClockInRequestSchema, submitClockOutRequestSchema, JOB_LOCATION_TYPES, LOCATION_TYPES, clockInRequests, clockOutRequests, ptoRequests, users, type User, type TimeEntry } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 import {
@@ -125,6 +122,7 @@ export async function registerRoutes(
 
   // Auth routes
   registerPtoRoutes(app, getCurrentUser);
+  registerPayRunRoutes(app, getCurrentUser);
 
   app.get("/api/auth/me", async (req, res) => {
     const user = await getCurrentUser(req);
@@ -1644,7 +1642,7 @@ export async function registerRoutes(
 
   // Paycheck routes (admin only)
   // Session-only. Report viewers and API tokens cannot approve employee time.
-  const overtimeHandler = (approve: boolean) => async (req: Request, res: Response, next: NextFunction) => {
+  const overtimeHandler = async (req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cache-Control", "private, no-store");
     try {
       const principal = (req as unknown as { principal?: Principal }).principal;
@@ -1652,19 +1650,18 @@ export async function registerRoutes(
           (await getCurrentUser(req))?.role !== "admin") {
         return res.status(403).json({message:"Timeclock management access required."});
       }
-      const input = approve ? req.body : req.query;
-      if (typeof input?.start !== "string" || (approve && typeof input?.version !== "string"))
+      const input = req.query;
+      if (typeof input?.start !== "string")
         return res.status(400).json({message:"Review the pay period first."});
-      const { approveOvertime, overtimeView } = await import("./overtime-approval");
-      const result = approve ? await approveOvertime(input.start, input.version, principal.userId) : await overtimeView(input.start);
+      const { overtimeView } = await import("./overtime-approval");
+      const result = await overtimeView(input.start);
       return res.json(result);
     } catch (error) {
       if (error instanceof PayrollError) return res.status(error.status).json({message:error.message});
       return next(error);
     }
   };
-  app.get("/api/admin/overtime-review", overtimeHandler(false));
-  app.post("/api/admin/overtime-review/approve", overtimeHandler(true));
+  app.get("/api/admin/overtime-review", overtimeHandler);
 
   app.get("/api/admin/paychecks", async (req, res) => {
     const user = await getCurrentUser(req);
@@ -1735,108 +1732,6 @@ export async function registerRoutes(
       entryCount: completedEntries.length,
       entries: completedEntries,
     });
-  });
-
-  app.post("/api/admin/paychecks", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) return res.status(401).json({ message: "Not authenticated" });
-    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
-
-    const { userId, periodStart, periodEnd, hourlyRate, totalMinutes, totalPay, notes, overtimeMinutes } = req.body;
-
-    if (!userId || !periodStart || !periodEnd || hourlyRate == null || totalMinutes == null || totalPay == null) {
-      return res.status(400).json({ message: "Missing required fields" });
-    }
-
-    try {
-      if (typeof userId !== "string" || typeof periodStart !== "string" || typeof periodEnd !== "string") {
-        throw new PayrollError("Payroll dates and userId must be strings", 400);
-      }
-      let range;
-      try { range = payrollDateRange(periodStart, periodEnd); }
-      catch (error: any) { throw new PayrollError(error.message, 400); }
-      const rate = Number(hourlyRate);
-      if (overtimeMinutes !== undefined && (!Number.isSafeInteger(overtimeMinutes) || overtimeMinutes < 0 || overtimeMinutes > 527040)) {
-        throw new PayrollError("Invalid overtime minutes", 400);
-      }
-      if (!Number.isFinite(rate) || rate <= 0 || rate > 10000 ||
-          !Number.isSafeInteger(Number(totalMinutes)) || Number(totalMinutes) < 0 || Number(totalMinutes) > 527040 ||
-          !Number.isFinite(Number(totalPay)) || Number(totalPay) < 0 || Number(totalPay) > 87840000) {
-        throw new PayrollError("Invalid payroll amounts", 400);
-      }
-      const paycheck = await createPayrollPaycheck({
-        userId, periodStart: range.start, periodEnd: range.end, hourlyRate: rate,
-        totalMinutes: 0, totalPay: 0, notes: notes || null, createdBy: user.id,
-        ...(overtimeMinutes !== undefined ? { overtimeMinutes } : {}),
-      });
-      res.json(paycheck);
-    } catch (error: any) {
-      res.status(error instanceof PayrollError ? error.status : 500).json({ message: error.message });
-    }
-  });
-
-  app.get("/api/admin/paychecks/:id/recalculate-preview", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) return res.status(401).json({ message: "Not authenticated" });
-    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
-    try { res.json(await previewPaycheck(req.params.id)); }
-    catch (error: any) {
-      res.status(error instanceof PayrollError ? error.status : 500).json({ message: error.message });
-    }
-  });
-
-  app.post("/api/admin/paychecks/:id/recalculate", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) return res.status(401).json({ message: "Not authenticated" });
-    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
-    try { res.json(await recalculatePaycheck(req.params.id, req.body?.expectedSnapshot)); }
-    catch (error: any) {
-      res.status(error instanceof PayrollError ? error.status : 500).json({ message: error.message });
-    }
-  });
-
-  app.patch("/api/admin/paychecks/:id", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) return res.status(401).json({ message: "Not authenticated" });
-    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
-
-    const { totalMinutes, overtimeMinutes, hourlyRate, notes } = req.body;
-    const updateData: any = {};
-
-    if (totalMinutes !== undefined) {
-      const val = Number(totalMinutes);
-      if (!Number.isSafeInteger(val) || val < 0 || val > 527040) return res.status(400).json({ message: "Invalid total minutes" });
-      updateData.totalMinutes = val;
-    }
-    if (overtimeMinutes !== undefined) {
-      const val = Number(overtimeMinutes);
-      if (!Number.isSafeInteger(val) || val < 0 || val > 527040) return res.status(400).json({ message: "Invalid overtime minutes" });
-      updateData.overtimeMinutes = val;
-    }
-    if (hourlyRate !== undefined) {
-      const val = Number(hourlyRate);
-      if (!Number.isFinite(val) || val <= 0 || val > 10000) return res.status(400).json({ message: "Invalid hourly rate" });
-      updateData.hourlyRate = val;
-    }
-    if (notes !== undefined) updateData.notes = notes;
-
-    try { res.json(await editPayrollPaycheck(req.params.id, updateData)); }
-    catch (error: any) {
-      res.status(error instanceof PayrollError ? error.status : 500).json({ message: error.message });
-    }
-  });
-
-  app.delete("/api/admin/paychecks/:id", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) return res.status(401).json({ message: "Not authenticated" });
-    if (user.role !== "admin") return res.status(403).json({ message: "Admin access required" });
-
-    try {
-      await deletePayrollPaycheck(req.params.id);
-      res.json({ success: true });
-    } catch (error: any) {
-      res.status(error instanceof PayrollError ? error.status : 500).json({ message: error.message });
-    }
   });
 
   // ===== Wise Integration Routes =====
@@ -2050,11 +1945,8 @@ export async function registerRoutes(
     res.json({ success: true });
   });
 
-  // Send a paycheck via Wise.
-  // ProTech OS: this route must never send money (Q4; audit A-TCK-20/28: the screen never used it and its
-  // amount rule disagrees with the payroll SOP). It is kept so a caller gets a clear answer; "Pay via Wise"
-  // (quote, then open wise.com) is how paychecks are paid.
-  const WISE_SEND_OFF = "Sending money through Wise is not switched on in ProTech OS. Use Pay via Wise, which opens wise.com with the amount to send.";
+  // Only the external Grok routine handles transfers.
+  const WISE_SEND_OFF = "Sending money through Wise is not switched on in ProTech OS. Grok handles payments externally.";
   app.post("/api/admin/paychecks/:id/send-wise", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });

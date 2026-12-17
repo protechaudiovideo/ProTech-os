@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { runs } from "./pay-run-store";
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import { and, desc, eq, isNull, isNotNull, lte, gte } from "drizzle-orm";
 import { createWorker, updateWorker } from "./worker-management";
 import { signingSecret } from "./signing";
 import { db } from "./db";
@@ -272,7 +274,10 @@ async function ensureOutsideFinalizedPayroll(userId: string, clockInTime: Date) 
   const paychecks = await storage.getPaychecksForUser(userId);
   const finalized = paychecks.find((paycheck) =>
     clockInTime >= new Date(paycheck.periodStart) && clockInTime <= new Date(paycheck.periodEnd));
-  if (finalized) throw new Error("This time entry falls within a finalized payroll period and cannot be changed through MCP");
+  const date = getPayrollDateKey(clockInTime);
+  const [approved] = await db.select({id:runs.id}).from(runs).where(and(eq(runs.userId,userId),
+    isNotNull(runs.approvedAt), lte(runs.start,date), gte(runs.end,date))).limit(1);
+  if (approved || finalized) throw new Error("This time entry falls within a finalized payroll period and cannot be changed through MCP");
 }
 
 export async function createTimeEntry(data: InsertTimeEntry, source = "mcp") {

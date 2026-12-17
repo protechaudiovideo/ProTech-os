@@ -116,7 +116,12 @@ test('roles: the virtual assistant clocks their own time only; project managers 
   await page.goto('/timeclock');
   await expect(page.getByTestId('nav-reports')).toBeVisible();
   expect((await api(page, 'GET', '/admin/time-entries')).status).toBe(200);
-  expect((await api(page, 'GET', '/admin/paychecks')).status).toBe(403);
+  for (const path of ['/admin/paychecks', '/admin/pay-runs', '/admin/pay-settings']) {
+    expect((await api(page, 'GET', path)).status).toBe(403);
+  }
+  await page.goto('/timeclock/admin/reports');
+  await expect(page.getByTestId('reports-page')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Review payroll in Paychecks' })).toHaveCount(0);
   await page.goto('/timeclock/admin/paychecks');
   await expect(page).toHaveURL(/\/timeclock\/?$/);
 
@@ -181,17 +186,20 @@ test('settings offer calendar digest filters and load admin MCP activity on dema
   expect(auditReads).toBe(1);
 });
 
-test('paychecks: the payroll cost calculator uses the PA rates; there is no automatic Wise send (TCK-111, Q4)', async ({ page }) => {
+test('paychecks: admins review payroll from Reports and cannot use legacy writes or send money', async ({ page }) => {
   await login(page, 'admin@e2e.test');
-  await page.goto('/timeclock/admin/paychecks');
-  await page.getByTestId('card-payroll-calculator').getByText('Payroll Cost Calculator').click();
-  await expect(page.getByTestId('input-payroll-rate-emp-0')).toBeVisible();
-  await page.getByTestId('input-payroll-rate-emp-0').fill('25');
-  await page.getByTestId('input-payroll-hours-emp-0').fill('40');
-  // $1,000 gross: Social Security 6.2%, Medicare 1.45%, FUTA 0.6%, PA SUI 3.69% = $119.40.
-  await expect(page.getByTestId('text-calc-gross')).toHaveText('$1,000.00');
-  await expect(page.getByTestId('text-calc-taxes')).toHaveText('$119.40');
-  await expect(page.getByTestId('text-calc-total')).toHaveText('$1,119.40');
+  await page.goto('/timeclock/admin/reports');
+  await page.getByRole('link', { name: 'Review payroll in Paychecks' }).click();
+  await expect(page).toHaveURL(/\/timeclock\/admin\/paychecks$/);
+  await expect(page.getByTestId('filter-pay-worker')).toContainText('Terry Tech');
+  await page.getByTestId('tab-ledger').click();
+  await expect(page.getByTestId('link-pay-settings')).toHaveAttribute('href', '/timeclock/settings?section=payroll');
+  for (const [method, path] of [
+    ['POST', '/admin/paychecks'], ['PATCH', '/admin/paychecks/none'], ['DELETE', '/admin/paychecks/none'],
+    ['POST', '/admin/paychecks/none/recalculate'], ['POST', '/admin/overtime-review/approve'],
+  ]) {
+    expect((await api(page, method, path, {})).status, method + ' ' + path).toBe(409);
+  }
   const send = await api(page, 'POST', '/admin/paychecks/none/send-wise');
   expect(send.status).toBe(501);
 });
