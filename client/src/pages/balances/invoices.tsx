@@ -16,6 +16,7 @@ import { PAYABLE_SITES, type SiteInvoice } from '@shared/balances/types';
 import { TimeAgo, useBalances, useBalancesLevel } from './api';
 import { useRunReview, type ApprovedCheckout } from './payment-run';
 import PayInvoicesDialog from './PayInvoicesDialog';
+import { LedgerSource, LedgerDetails, OrderConfirmations } from './partner-ledger';
 
 type SortKey = 'dueDate' | 'issueDate' | 'balance' | 'invoiceNumber';
 type SortDir = 'asc' | 'desc';
@@ -108,6 +109,7 @@ export default function InvoicesPage() {
   const { data: view, isLoading, error, isFetching, refetch } = useBalances({ recheck: runId !== null });
   const { canManage } = useBalancesLevel();
   const site = view?.sites.find((s) => s.id === siteId);
+  const ledger = site?.partnerLedger;
   const invoices = site?.data?.invoices ?? [];
   const paymentMethods = site?.data?.paymentMethods ?? [];
   const supportsPay = Boolean(site && PAYABLE_SITES.includes(site.id) && canManage);
@@ -137,13 +139,13 @@ export default function InvoicesPage() {
           </Link>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-ink-muted">Open invoices</p>
+              <p className="text-xs text-ink-muted">{ledger ? 'Invoices in the email ledger' : 'Open invoices'}</p>
               <h1 className="text-title text-ink" data-testid="text-site-name">{site?.name ?? siteId}</h1>
             </div>
             <div className="flex flex-col items-end gap-2">
               {site?.data && !error && <div className="text-right">
-                <p className="text-xs text-ink-muted">Total open</p>
-                <p className="font-mono text-[22px] font-semibold leading-7 tabular-nums text-ink" data-testid="text-total-open">{formatCents(totalCents)}</p>
+                <p className="text-xs text-ink-muted">{ledger ? 'Estimated balance' : 'Total open'}</p>
+                <p className="font-mono text-[22px] font-semibold leading-7 tabular-nums text-ink" data-testid="text-total-open">{ledger ? formatCentsOrDash(site.data.balanceDueCents) : formatCents(totalCents)}</p>
                 <p className="text-xs text-ink-muted" data-testid="text-invoice-count">{invoices.length} invoice{invoices.length === 1 ? '' : 's'}</p>
               </div>}
               {supportsPay && !error && (
@@ -188,7 +190,19 @@ export default function InvoicesPage() {
           </Card>
         )}
 
-        {site && site.status === 'error' && (
+        {ledger && !error && (
+          <div className="space-y-1.5 rounded-xl border border-line bg-surface p-3.5">
+            <LedgerSource ledger={ledger} />
+            <LedgerDetails ledger={ledger} />
+            {site?.data && site.data.balanceDueCents !== totalCents && (
+              <p className="text-xs text-ink-muted">The itemized invoices do not add up to the ledger estimate. Check the vendor statement for payments, credits or missing invoices.</p>
+            )}
+          </div>
+        )}
+
+        {ledger && !error && <OrderConfirmations ledger={ledger} />}
+
+        {!ledger && site && site.status === 'error' && (
           <div className="flex items-start gap-2.5 rounded-xl bg-destructive/10 p-3" data-testid="invoices-error">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <div>
@@ -208,8 +222,8 @@ export default function InvoicesPage() {
         {site && site.data && invoices.length === 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">No open invoices found</CardTitle>
-              <CardDescription>There are no outstanding invoices on this account at the last refresh.</CardDescription>
+              <CardTitle className="text-lg">{ledger ? 'No itemized invoices' : 'No open invoices found'}</CardTitle>
+              <CardDescription>{ledger ? 'The email ledger has no invoice details to show.' : 'There are no outstanding invoices on this account at the last refresh.'}</CardDescription>
             </CardHeader>
           </Card>
         )}
@@ -220,7 +234,7 @@ export default function InvoicesPage() {
               <MobileSortBar sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
               <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="invoice-card-list">
                 {sorted.map((inv) => {
-                  const overdue = isPastDue(inv.dueDate);
+                  const overdue = !ledger && isPastDue(inv.dueDate);
                   return (
                     <li key={inv.invoiceNumber} className={cn('flex flex-col gap-1 px-3.5 py-2.5', overdue && 'bg-destructive/5')} data-testid={`invoice-card-${inv.invoiceNumber}`}>
                       <div className="flex items-start justify-between gap-3">
@@ -244,7 +258,7 @@ export default function InvoicesPage() {
                 })}
               </ul>
               <div className="flex items-center justify-between px-3.5">
-                <span className="text-small font-semibold text-ink-muted">Total</span>
+                <span className="text-small font-semibold text-ink-muted">{ledger ? 'Itemized total' : 'Total'}</span>
                 <span className="font-mono text-[15px] font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</span>
               </div>
             </div>
@@ -264,7 +278,7 @@ export default function InvoicesPage() {
                   </thead>
                   <tbody>
                     {sorted.map((inv) => {
-                      const overdue = isPastDue(inv.dueDate);
+                      const overdue = !ledger && isPastDue(inv.dueDate);
                       return (
                         <tr key={inv.invoiceNumber} className={cn('border-b border-border/30 transition-colors last:border-0 hover:bg-muted/20', overdue && 'bg-destructive/5')} data-testid={`invoice-row-${inv.invoiceNumber}`}>
                           <td className="px-3 py-3 font-mono text-xs text-muted-foreground">{inv.invoiceNumber}</td>
@@ -282,7 +296,7 @@ export default function InvoicesPage() {
                   </tbody>
                   <tfoot className="border-t border-border/50 bg-muted/30">
                     <tr>
-                      <td colSpan={5} className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Total</td>
+                      <td colSpan={5} className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">{ledger ? 'Itemized total' : 'Total'}</td>
                       <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</td>
                     </tr>
                   </tfoot>

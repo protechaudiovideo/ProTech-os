@@ -5,7 +5,7 @@ export type SiteId = (typeof SITE_IDS)[number];
 export interface VendorCredentialStatus {
   id: SiteId;
   configured: boolean;
-  source: 'saved' | 'environment' | 'missing' | 'unreadable';
+  source: 'saved' | 'environment' | 'missing' | 'unreadable' | 'gmail';
   hasEnvironment: boolean;
   updatedAt: string | null;
 }
@@ -132,7 +132,28 @@ export interface RunView {
   diagnostic: RunDiagnostic | null;
 }
 
+export interface PartnerOrder {
+  orderNumber: string;
+  date: string;
+  totalCents: number | null;
+  invoiceNumbers: string[];
+  needsReview: boolean;
+}
+
+export interface PartnerLedgerView {
+  lastSyncAt: string | null;
+  statementDate: string | null;
+  latestDocumentDate: string | null;
+  lastPaymentDate: string | null;
+  warnings: string[];
+  syncError: string | null;
+  invoiceCount: number;
+  paymentCount: number;
+  orders?: PartnerOrder[];
+}
+
 export interface SiteView {
+  partnerLedger?: PartnerLedgerView;
   id: SiteId;
   name: string;
   /** ok: the latest run worked; error: it failed (the last good numbers, if any, are still in `data`);

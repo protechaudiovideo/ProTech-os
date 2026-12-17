@@ -17,6 +17,8 @@ import type { Db } from '../db';
 import { getStorage } from '../platform/files';
 import { launchBrowser, Portal, type SavedSession } from './browser';
 import { JITTER_MS, MAX_RETRIES_PER_SLOT, RETRY_AFTER_MS, RUN_BUDGET_MS, SLOT_MS, credentialsFingerprint, type Credentials, nextLocalMidnight } from './config';
+import { partnerUsesGmail } from './config';
+import { partnerDue, runPartnerLedger } from './partner-sync';
 import { credentialsFor } from './credentials';
 import { ReaderError, SessionExpired, classify, redact } from './errors';
 import { notifyBalanceChange, notifyNeedsAttention } from './notify';
@@ -44,6 +46,10 @@ function logFor(site: SiteId, runId: string) {
 /** Should an automatic (scheduled or retry) run happen now? Refresh All and Run now don't ask. */
 export async function dueTrigger(db: Db, site: SiteId, now = new Date()): Promise<Trigger | null> {
   const s = await getSite(db, site);
+  if (site === 'snapone' && partnerUsesGmail()) {
+    if (await partnerDue(db, now)) return 'schedule';
+    return s.queuedAt ? 'refresh' : null;
+  }
   if (s.queuedAt) return 'refresh';
   if (!s.nextDueAt || s.nextDueAt <= now) return 'schedule';
   const retryable = s.lastStatus === 'error' && RETRYABLE.has(s.lastReason ?? '');
@@ -86,6 +92,7 @@ export interface RunOptions {
   trigger: Trigger;
   userId?: string | null;
   testLogin?: boolean;
+  syncMail?: boolean;
 }
 
 export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<RunOutcome> {
@@ -93,6 +100,7 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
   if (!(await acquireLease(db, site, 'run', owner))) return { status: 'busy', detail: `${SITE_NAMES[site]} is already being read or paid; try again in a minute.`, run: null };
 
   try {
+    if (site === 'snapone' && partnerUsesGmail()) return await runPartnerLedger(db, opts, owner);
     return await runUnderLease(db, site, opts);
   } finally {
     await releaseLease(db, site, owner);

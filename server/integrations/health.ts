@@ -273,6 +273,15 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
   });
   for (const credential of (await credentialStatus(db)).sites) {
     const site = balances.find(b => b.id === credential.id);
+    if (credential.source === 'gmail') {
+      add(credential.id, SITE_NAMES[credential.id], 'Account Balances', {
+        ready: credential.configured, link: '/balances', last: site?.last,
+        need: 'Connect the company Gmail account in Package Track.',
+        detail: 'Daily Partner Store ledger from order confirmations, invoices, credits, receipts and statements.',
+        error: site?.status === 'error' ? 'Review the Partner Store ledger in Account Balances.' : null,
+      });
+      continue;
+    }
     add(credential.id, SITE_NAMES[credential.id], 'Account Balances', {
       last: site?.last, error: site?.status === 'error' ? 'The latest balance check failed. Review portal access.' : null,
       ready: credential.configured, link: '/admin/vendor-credentials?section=' + credential.id,

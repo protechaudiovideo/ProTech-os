@@ -39,6 +39,7 @@ for (const site of Object.keys(SCHEDULES) as SiteId[]) {
       }
       if (!trigger) return 'Not due.';
       const out = await runSite(db, site, { trigger });
+      if (site === 'snapone' && out.status === 'error') throw new Error('Partner Store Gmail scan failed. Review Account Balances.');
       return `${trigger}: ${out.status} — ${out.detail}`;
     },
   });

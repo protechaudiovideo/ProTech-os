@@ -7,6 +7,8 @@ import { CONFIRM_OVER_CENTS } from '@shared/balances/sop';
 import type { Db } from '../db';
 import { sealingConfigured, seal, unseal } from '../lib/seal';
 import { MAX_FAILED_LOGINS_PER_DAY, MAX_LOGINS_PER_DAY, SITE_LEASE_SECONDS, localDay, nextLocalMidnight, paymentsLive } from './config';
+import { partnerUsesGmail } from './config';
+import { partnerSnapshot } from './partner-sync';
 import { credentialStatus } from './credentials';
 import type { SavedSession } from './browser';
 import { ReaderError } from './errors';
@@ -160,7 +162,7 @@ export async function buildView(db: Db, opts: { manage: boolean }): Promise<Bala
     let hold: SiteReason | null = null;
     if (s.hold === 'login_limit' && s.holdUntil && s.holdUntil > now) hold = 'login_limit';
     else if (s.hold === 'login_refused' || s.hold === 'verification_needed') hold = s.hold;
-    if (s.fetchedAt && (!lastUpdated || s.fetchedAt > lastUpdated)) lastUpdated = s.fetchedAt;
+
     const blocked = await blockedInvoices(db, id);
     const view: SiteView = {
       id,
@@ -184,6 +186,19 @@ export async function buildView(db: Db, opts: { manage: boolean }): Promise<Bala
       const [last] = await db.select().from(balanceRuns).where(eq(balanceRuns.siteId, id)).orderBy(desc(balanceRuns.startedAt)).limit(1);
       view.lastRun = last ? runView(last) : null;
     }
+    if (id === 'snapone' && partnerUsesGmail()) {
+      const { attemptedDay, ...ledger } = await partnerSnapshot(db);
+      view.partnerLedger = ledger;
+      view.hold = null;
+      if (!attemptedDay) {
+        Object.assign(view, { lastRun: null, data: null, fetchedAt: null, lastAttemptAt: null,
+          status: 'pending', message: null, reason: null, reasonLabel: null, reasonHelp: null });
+      } else if (view.status === 'error') {
+        view.reasonLabel = 'Gmail sync needs attention';
+        view.reasonHelp = ledger.syncError;
+      }
+    }
+    if (view.fetchedAt && s.fetchedAt && (!lastUpdated || s.fetchedAt > lastUpdated)) lastUpdated = s.fetchedAt;
     sites.push(view);
   }
   return {

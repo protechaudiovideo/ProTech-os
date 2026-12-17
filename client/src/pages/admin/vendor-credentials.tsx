@@ -17,6 +17,24 @@ const base = '/api/balances/credentials';
 type TestResult = { status: 'ok' | 'error' | 'skipped'; detail: string };
 
 function VendorRow({ site, encryptionReady }: { site: VendorCredentialStatus; encryptionReady: boolean }) {
+  if (site.source === 'gmail') {
+    return (
+      <section aria-labelledby="vendor-snapone" data-testid="credential-snapone" className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="vendor-snapone" className="font-semibold text-ink">{SITE_NAMES.snapone}</h2>
+          <StatusBadge tone={site.configured ? 'info' : 'warn'}>{site.configured ? 'Gmail' : 'Connect Gmail'}</StatusBadge>
+        </div>
+        <p className="text-sm text-ink-muted">A daily Gmail scan updates the Partner Store ledger from invoices, statements and confirmed payments. No portal login is needed.</p>
+        <Button asChild variant="outline" size="sm">
+          {site.configured ? <Link href="/balances">View email estimate</Link> : <Link href="/protrack/settings">Gmail settings</Link>}
+        </Button>
+      </section>
+    );
+  }
+  return <PortalRow site={site} encryptionReady={encryptionReady} />;
+}
+
+function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; encryptionReady: boolean }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<'save' | 'remove' | 'test' | null>(null);
@@ -25,6 +43,7 @@ function VendorRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
   const name = SITE_NAMES[site.id];
   const hasSaved = site.source === 'saved' || site.source === 'unreadable';
   const source = {
+    gmail: 'Gmail',
     environment: 'Configured in Vercel',
     saved: 'Saved in ProTech OS',
     missing: 'No login configured',
@@ -166,7 +185,7 @@ export function VendorCredentialsPage() {
             {!data.encryptionReady && <p role="alert" className="mb-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">
               Encryption is unavailable. Configure the server’s data encryption key before saving logins.
             </p>}
-            <p className="mb-3 text-sm text-ink-muted">Each test signs in again and refreshes the balance. It counts toward the daily login limit and never submits a payment.</p>
+            <p className="mb-3 text-sm text-ink-muted">Each portal test signs in again and refreshes the balance. It counts toward the daily login limit and never submits a payment.</p>
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
               {[...data.sites].sort((a, b) => order(a.id, b.id)).map(site => <VendorRow key={site.id} site={site} encryptionReady={data.encryptionReady} />)}
             </div>
