@@ -1,15 +1,7 @@
 // KGEAR Calculator in the browser: the Project Builder workflows (KGR-019..023) and role access.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function pickSpeaker(page: Page, zone: number, row: number, id: string) {
   await page.getByTestId(`card-zone-${zone}`).getByTestId('select-speaker').nth(row).click();

@@ -3,15 +3,7 @@
 // Refresh All, Run now and Validate run end to end in a real headless browser on the server; no real site is
 // reached and paying is switched off (D-33).
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function fake(page: Page, body: object) {
   const res = await page.request.post('/__fake-portals/__control', { data: body });

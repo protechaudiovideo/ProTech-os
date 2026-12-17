@@ -55,6 +55,7 @@ export const users = core.table(
     email: text('email').notNull(),
     name: text('name').notNull(),
     passwordHash: text('password_hash'),
+    passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
     // Existing accounts retain their sign-in options. A method without an acceptance date is pending.
     authMethod: text('auth_method').$type<'google' | 'password'>(),
     inviteAcceptedAt: timestamp('invite_accepted_at', { withTimezone: true }),
@@ -87,6 +88,8 @@ export const sessions = core.table(
     id: text('id').primaryKey(), // SHA-256 of the cookie token; the token itself is never stored
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    mfaVerifiedAt: timestamp('mfa_verified_at', { withTimezone: true }),
+    passwordExpiresAt: timestamp('password_expires_at', { withTimezone: true }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
     ip: text('ip'),
     userAgent: text('user_agent'),
@@ -94,6 +97,23 @@ export const sessions = core.table(
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
+
+// Separate from users so ordinary account queries never return MFA material.
+export const mfaFactors = core.table('mfa_factors', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(), // authenticated ciphertext
+  lastStep: integer('last_step').notNull(),
+  recoveryHashes: text('recovery_hashes').array().notNull(),
+});
+
+export const mfaChallenges = core.table('mfa_challenges', {
+  id: text('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  method: text('method').$type<'google' | 'password'>().notNull(),
+  pendingSecret: text('pending_secret'),
+  replacing: boolean('replacing').notNull().default(false),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, t => [index('mfa_challenges_user_idx').on(t.userId), index('mfa_challenges_expiry_idx').on(t.expiresAt)]);
 
 /** One-time links: account invites and admin-issued password resets. Only the hash is stored. */
 export const accountLinks = core.table(

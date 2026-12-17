@@ -1,14 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { totp } from '../../server/auth/totp';
 import { DEFAULT_ROLES, MODULES } from '../../shared/modules';
-import { E2E_USERS, PASSWORD } from './users';
-
-async function login(page: Page, email: string, password = PASSWORD) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(password);
-  await page.getByTestId('button-sign-in').click();
-  if (password === PASSWORD) await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { E2E_USERS } from './users';
+import { login } from './login';
 
 /** The module keys a role can open (Origin and KGEAR are separate permissions). */
 function roleModules(roleKey: string): string[] {
@@ -19,7 +13,8 @@ function roleModules(roleKey: string): string[] {
 
 /** What the home grid and the sidebar list: Origin and KGEAR are one "calculator" entry (plan 5.11). */
 function expectedModules(roleKey: string): string[] {
-  const keys = roleModules(roleKey);
+  // Mission Control's retired entry redirects home for non-members.
+  const keys = roleModules(roleKey).filter(key => key !== 'missioncontrol');
   const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear');
   if (keys.length !== merged.length) merged.push('calculator');
   return merged.sort();
@@ -37,7 +32,12 @@ for (const u of E2E_USERS) {
     const forbidden = MODULES.find((m) => !roleModules(u.role).includes(m.key));
     if (forbidden) {
       await page.goto(`/m/${forbidden.key}`);
-      await expect(page.getByTestId('text-not-found')).toBeVisible();
+      if (forbidden.key === 'missioncontrol') {
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByTestId('grid-modules')).toBeVisible();
+      } else {
+        await expect(page.getByTestId('text-not-found')).toBeVisible();
+      }
     }
     const adminApi = await page.request.get('/api/admin/users');
     expect(adminApi.status()).toBe(u.role === 'admin' ? 200 : 403);
@@ -69,7 +69,7 @@ test('a wrong password shows a plain message', async ({ page }) => {
   await expect(page.getByTestId('text-error')).toHaveText('Email or password is not right.');
 });
 
-test('an admin invites someone, who sets a password and lands on their modules', async ({ page, browser, isMobile }) => {
+test('an admin invites someone, who sets a password and enrolls their authenticator', async ({ page, browser, isMobile }) => {
   test.skip(isMobile, 'Covered on desktop.');
   await login(page, 'admin@e2e.test');
   await page.goto('/admin/users');
@@ -79,6 +79,7 @@ test('an admin invites someone, who sets a password and lands on their modules',
   await page.getByTestId('input-invite-email').fill(email);
   await page.getByTestId('select-invite-role').click();
   await page.getByRole('option', { name: 'Virtual Assistant' }).click();
+  await page.getByTestId('invite-password').click();
   await page.getByTestId('button-send-invite').click();
   const link = await page.getByTestId('input-invite-link').inputValue();
   expect(link).toMatch(/\/account\/[A-Za-z0-9_-]{20,}$/);
@@ -86,9 +87,14 @@ test('an admin invites someone, who sets a password and lands on their modules',
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await p2.goto(link);
-  await p2.getByTestId('input-new-password').fill('ivy long password');
-  await p2.getByTestId('input-confirm-password').fill('ivy long password');
+  await p2.getByTestId('input-new-password').fill('ivy long password!');
+  await p2.getByTestId('input-confirm-password').fill('ivy long password!');
   await p2.getByTestId('button-set-password').click();
+  const secret = (await p2.getByTestId('mfa-secret').innerText()).replace(/\s/g, '');
+  await p2.getByTestId('input-mfa-code').fill(totp(secret, Math.floor(Date.now() / 30_000)));
+  await p2.getByTestId('button-verify-mfa').click();
+  await expect(p2.getByTestId('mfa-recovery-codes')).toBeVisible();
+  await p2.getByTestId('button-continue-mfa').click();
   await expect(p2.getByTestId('grid-modules')).toBeVisible();
   await expect(p2.getByTestId('card-module-crm')).toBeVisible();
   await expect(p2.getByTestId('card-module-balances')).toHaveCount(0);

@@ -3,15 +3,7 @@
 // manager reads the page without switches. Runs on desktop and phone against the same database, so each step works
 // from whatever state the other run left (it reads the switch first and always puts it back on).
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });

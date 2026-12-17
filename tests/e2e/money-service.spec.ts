@@ -4,15 +4,7 @@ import { revealCrmControl } from './crm-sections';
 // a ticket opened and worked by a technician, and the closeout (service register, service plan) by a project
 // manager. Runs on desktop and phone against the same database, so each step also works on the second run.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function theaterJobId(page: Page) {
   const res = await page.request.get('/api/crm/projects?q=Theater&status=all');

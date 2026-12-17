@@ -7,7 +7,7 @@
 // /dev-preview/tv page, open question 7).
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import pg from 'pg';
-import { PASSWORD } from './users';
+import { login } from './login';
 import { E2E_DB } from '../../playwright.config';
 
 /** Other specs (automations, payments, the client portal) leave real open inbox items, which the TV shows too. */
@@ -18,14 +18,6 @@ async function expireOtherInboxItems() {
 }
 
 const ASK_MORE = 'I have a question, explain more';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 /** A GrokBot token (missioncontrol:write) made by the signed-in admin. */
 async function grokToken(page: Page): Promise<string> {

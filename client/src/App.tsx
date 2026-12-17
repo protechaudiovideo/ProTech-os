@@ -7,7 +7,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useAuth } from '@/hooks/use-auth';
 import { PageRecovery } from '@/components/page-recovery';
 import { AppShell } from '@/shell/AppShell';
-import { AccountLinkPage, LoginPage, SetupPage } from '@/pages/auth';
+import { AccountLinkPage, LoginPage, MfaPage, SetupPage } from '@/pages/auth';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
 import { UsersPage } from '@/pages/admin/users';
 import { InboxPage } from '@/pages/inbox';
@@ -126,6 +126,8 @@ function SignedInRoutes({ location }: { location: string }) {
     );
   }
   if (isLoading || !data) return <div className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+
+  if (data.challenge) return <MfaPage challenge={data.challenge} />;
 
   const linkMatch = /^\/account\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (linkMatch) return <AccountLinkPage token={linkMatch[1]!} />;

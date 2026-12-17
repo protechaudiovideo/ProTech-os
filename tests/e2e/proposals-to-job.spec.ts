@@ -2,15 +2,7 @@
 // ProTech pricing rules applied, "Design racks", shared on the customer's private page, the client accepts by
 // signing with ProTech Sign, and the job with its equipment list and payment milestones appears.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function call(page: Page, method: string, path: string, body?: unknown) {
   return page.evaluate(async ([m, p, b]) => {

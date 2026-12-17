@@ -3,15 +3,7 @@ import { revealCrmControl } from './crm-sections';
 // messages, service and the timeline; quick actions; each tab and action only with its module's access, and
 // prices or invoice amounts only for the people who may see them.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function smith(page: Page) {
   const res = await page.request.get('/api/crm/customers?q=Smith%20Residence');

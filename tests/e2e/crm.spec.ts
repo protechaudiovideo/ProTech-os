@@ -1,16 +1,8 @@
 import { revealCrmControl } from './crm-sections';
 // Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, review list.
-import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
+import { expect, test } from '@playwright/test';
+import { login } from './login';
 import { openSection } from './nav';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 const today = () => {
   const d = new Date();

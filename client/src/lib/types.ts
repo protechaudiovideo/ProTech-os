@@ -15,7 +15,15 @@ export interface Me {
   kind?: 'user' | 'device';
 }
 
+export interface MfaChallenge {
+  mode: 'enroll' | 'verify';
+  email: string;
+  issuer: string;
+  passwordChangeRequired: boolean;
+}
+
 export interface AuthState {
+  challenge?: MfaChallenge | null;
   needsSetup: boolean;
   setupEnabled: boolean;
   googleEnabled: boolean;

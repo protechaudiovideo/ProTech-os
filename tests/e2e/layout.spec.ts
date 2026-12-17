@@ -7,19 +7,11 @@ import pg from 'pg';
 import { PDFDocument, degrees } from 'pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_DB } from '../../playwright.config';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 const API = '/api/layout';
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 const phone = () => test.info().project.name === 'phone';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 /** A job as the D-Tools import leaves it, at the Smith residence's address. */
 async function job(t: string) {

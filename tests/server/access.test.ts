@@ -6,7 +6,7 @@ import { computeAccess } from '../../server/access/permissions';
 import { authenticate } from '../../server/auth/authenticate';
 import { requireModule } from '../../server/access/middleware';
 import { errorHandler } from '../../server/lib/http';
-import { agent, createUser, db, loggedIn, resetDb, roleId } from './helpers';
+import { agent, completeMfa, createUser, db, loggedIn, resetDb, roleId, TEST_PASSWORD } from './helpers';
 
 beforeEach(resetDb);
 
@@ -55,8 +55,9 @@ describe('server-side checks', () => {
   probe.use(errorHandler);
 
   async function cookieFor(email: string) {
-    const res = await agent().post('/api/auth/login').send({ email, password: 'correct horse battery' });
-    return res.headers['set-cookie']![0]!.split(';')[0]!;
+    const a = agent();
+    await a.post('/api/auth/login').send({ email, password: TEST_PASSWORD }).expect(200);
+    return (await completeMfa(a)).split(';')[0]!;
   }
 
   it('refuses a module the role cannot open, even when the URL is typed directly', async () => {

@@ -19,7 +19,7 @@ import { HttpError, notFound, parseBody } from '../lib/http';
 import { acceptLink, canSignIn, findLink } from './invite-acceptance';
 import { randomToken, sha256 } from '../lib/crypto';
 import { audit } from '../core/audit';
-import { createSession, destroySession } from './sessions';
+import { beginChallenge } from './mfa';
 import { finishCalendarConnect, takeCalendarState } from '../integrations/calendar/connection';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -189,11 +189,9 @@ export function googleRoutes(db: Db) {
         return fail('google_no_account');
       }
       userId = user.id;
-      await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
     }
 
-    if (req.sessionId) await destroySession(db, res, req.sessionId);
-    await createSession(db, req, res, userId);
+    await beginChallenge(db, req, res, userId, { method: 'google', sub: claims.sub });
     res.redirect(302, '/');
   });
 

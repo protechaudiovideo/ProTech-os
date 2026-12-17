@@ -1,14 +1,14 @@
 // Sign in, first-run setup, and the invite / password-reset link page.
-import { type FormEvent, type ReactNode, useState } from 'react';
-import { useLocation } from 'wouter';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ApiError, get, post } from '@/lib/api';
-import type { AuthMethod } from '@/lib/types';
+import type { AuthMethod, MfaChallenge } from '@/lib/types';
+import { newPasswordProps, passwordHint } from '@/lib/password';
 import { useAuth } from '@/hooks/use-auth';
 import { BrandLogo } from '@/components/brand-logo';
 
@@ -48,7 +48,7 @@ function OrDivider() {
 function AuthFrame({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <div className="flex min-h-svh items-center justify-center bg-background p-4">
-      <div className="w-full max-w-sm space-y-6">
+      <div className="w-full min-w-0 max-w-sm space-y-6">
         <BrandLogo className="mx-auto h-16" />
         <Card className="min-w-0 [overflow-wrap:anywhere]">
           <CardHeader>
@@ -89,17 +89,20 @@ function Field({ id, label, ...props }: { id: string; label: string } & React.Co
   );
 }
 
+// Start with a fresh auth state after each step, dropping used link tokens and
+// cached data from any other account. The server determines the next screen.
+function resumeSignIn() {
+  window.location.replace('/');
+}
+
 export function LoginPage() {
-  const qc = useQueryClient();
-  const [, navigate] = useLocation();
   const { data: state } = useAuth();
   const googleError = GOOGLE_ERRORS[new URLSearchParams(window.location.search).get('error') ?? ''];
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { error, busy, onSubmit } = useSubmit(async () => {
     await post('/api/auth/login', { email, password });
-    await qc.invalidateQueries();
-    navigate('/');
+    resumeSignIn();
   });
   return (
     <AuthFrame title="Sign in" description="Use the sign-in method in your ProTech OS invitation.">
@@ -121,15 +124,12 @@ export function LoginPage() {
 }
 
 export function SetupPage() {
-  const qc = useQueryClient();
-  const [, navigate] = useLocation();
   const [invalid, setInvalid] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ token: '', name: '', email: '', password: '' });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
   const { error, busy, onSubmit } = useSubmit(async () => {
     await post('/api/auth/setup', form);
-    await qc.invalidateQueries();
-    navigate('/');
+    resumeSignIn();
   });
   return (
     <AuthFrame title="Set up ProTech OS" description="Create the first admin account. You need the setup code from the server settings.">
@@ -150,14 +150,30 @@ export function SetupPage() {
           onInvalid={e => setInvalid(v => ({ ...v, email: (e.target as HTMLInputElement).validationMessage }))}
           onInput={() => setInvalid(v => ({ ...v, email: '' }))} />
         {invalid.email && <p id="email-error" role="alert" className="text-sm text-destructive">{invalid.email}</p>}
-        <Field id="password" label="Password (10 characters or more)" type="password" required minLength={10} value={form.password} onChange={set('password')} autoComplete="new-password"
-          aria-invalid={!!invalid.password} aria-describedby={invalid.password ? 'password-error' : undefined}
+        <Field id="password" label="Password" type="password" required value={form.password} onChange={set('password')} {...newPasswordProps}
+          aria-invalid={!!invalid.password} aria-describedby={invalid.password ? 'password-hint password-error' : 'password-hint'}
           onInvalid={e => setInvalid(v => ({ ...v, password: (e.target as HTMLInputElement).validationMessage }))}
           onInput={() => setInvalid(v => ({ ...v, password: '' }))} />
+        <p id="password-hint" className="text-sm text-muted-foreground">{passwordHint}</p>
         {invalid.password && <p id="password-error" role="alert" className="text-sm text-destructive">{invalid.password}</p>}
         <Button type="submit" className="w-full" disabled={busy} data-testid="button-setup">{busy ? 'Creating…' : 'Create admin account'}</Button>
       </form>
     </AuthFrame>
+  );
+}
+
+function NewPasswordFields({ password, setPassword, confirm, setConfirm }: {
+  password: string; setPassword: (value: string) => void; confirm: string; setConfirm: (value: string) => void;
+}) {
+  const mismatch = !!confirm && confirm !== password;
+  return (
+    <>
+      <Field id="new-password" label="New password" type="password" required {...newPasswordProps} value={password} onChange={(e) => setPassword(e.target.value)} />
+      <p id="password-hint" className="text-sm text-muted-foreground">{passwordHint}</p>
+      <Field id="confirm-password" label="Confirm password" aria-invalid={mismatch}
+        aria-describedby={mismatch ? 'confirm-error' : undefined} type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+      {mismatch && <p role="status" className="text-sm text-destructive" id="confirm-error">The two passwords do not match.</p>}
+    </>
   );
 }
 
@@ -179,8 +195,7 @@ export function AccountLinkPage({ token }: { token: string }) {
     }
     if (password !== confirm) throw new ApiError(400, 'The two passwords do not match.');
     await post(`/api/auth/link/${encodeURIComponent(token)}`, { password });
-    // Drop the used link and any cached data from a previously signed-in account.
-    window.location.replace('/');
+    resumeSignIn();
   });
   if (info.isLoading) return <AuthFrame title="One moment…"><p className="text-sm text-muted-foreground">Checking your link.</p></AuthFrame>;
   if (info.error || !info.data) {
@@ -205,10 +220,7 @@ export function AccountLinkPage({ token }: { token: string }) {
     <AuthFrame title={invite ? `Welcome, ${info.data.name}` : 'Choose a new password'} description={`${info.data.email} · Choose a password to ${invite ? 'finish setting up your account' : 'sign in again'}.`}>
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <Field id="new-password" label="Password (10 characters or more)" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        <Field id="confirm-password" label="Confirm password" aria-invalid={!!confirm && confirm !== password}
-          aria-describedby={confirm && confirm !== password ? 'confirm-error' : undefined} type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
-        {confirm && confirm !== password && <p role="status" className="text-sm text-destructive" id="confirm-error">The two passwords do not match.</p>}
+        <NewPasswordFields password={password} setPassword={setPassword} confirm={confirm} setConfirm={setConfirm} />
         <Button type="submit" className="w-full" disabled={busy} data-testid="button-set-password">{busy ? 'Saving…' : invite ? 'Accept invitation' : 'Save password'}</Button>
         {invite && !info.data.authMethod && state?.googleEnabled && (
           <>
@@ -216,6 +228,149 @@ export function AccountLinkPage({ token }: { token: string }) {
             <GoogleButton label="Use Google instead" />
           </>
         )}
+      </form>
+    </AuthFrame>
+  );
+}
+
+export function MfaPage({ challenge }: { challenge: MfaChallenge }) {
+  const [codes, setCodes] = useState<string[]>();
+  const [expired, setExpired] = useState(false);
+
+  if (expired) {
+    return (
+      <AuthFrame title="Sign-in expired" description="Sign in again to get a new verification request.">
+        <Button className="w-full" asChild><a href="/login">Sign in again</a></Button>
+      </AuthFrame>
+    );
+  }
+
+  if (codes) {
+    return (
+      <AuthFrame title="Save your recovery codes" description={`${challenge.issuer} · ${challenge.email}`}>
+        <div className="space-y-4">
+          <p className="text-sm">Write these codes down and store them somewhere safe offline. You’ll only see them once. Each code works once if you lose your authenticator.</p>
+          <ul className="space-y-2 rounded-lg bg-muted p-3 text-center font-mono text-sm" data-testid="mfa-recovery-codes">
+            {codes.map(code => <li key={code} className="select-all">{code}</li>)}
+          </ul>
+          <Button type="button" className="w-full" onClick={resumeSignIn} data-testid="button-continue-mfa">I’ve saved my codes</Button>
+        </div>
+      </AuthFrame>
+    );
+  }
+
+  return <MfaForm challenge={challenge} onEnrolled={setCodes} onExpired={setExpired} />;
+}
+
+function SetupKey({ secret, issuer, email }: { secret: string; issuer: string; email: string }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const appLink = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}`;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopyStatus('Key copied.');
+    } catch {
+      setCopyStatus('Select the key above and copy it by hand.');
+    }
+  }
+  return (
+    <div className="space-y-2 text-sm">
+      <p>Add a time-based account in your authenticator app using this setup key. Keep the key private.</p>
+      <code className="block select-all break-all rounded-lg bg-muted p-3 text-center" data-testid="mfa-secret">{secret}</code>
+      <Button type="button" className="w-full" variant="outline" onClick={copy}>Copy setup key</Button>
+      {copyStatus && <p role="status">{copyStatus}</p>}
+      <Button asChild className="w-full" variant="link"><a href={appLink} rel="noreferrer">Open in authenticator app</a></Button>
+    </div>
+  );
+}
+
+function MfaForm({ challenge, onEnrolled, onExpired }: {
+  challenge: MfaChallenge; onEnrolled: (codes: string[]) => void; onExpired: (expired: boolean) => void;
+}) {
+  const { mode, email, issuer, passwordChangeRequired } = challenge;
+  const enroll = mode === 'enroll';
+  const [secret, setSecret] = useState<string>();
+  const [keyFailed, setKeyFailed] = useState(false);
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const [replaceAuthenticator, setReplaceAuthenticator] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+
+  // Only this form requests the secret. Never put it or the recovery codes in the query cache.
+  useEffect(() => {
+    if (!enroll) return;
+    let active = true;
+    get<{ challenge?: (MfaChallenge & { secret?: string }) | null }>('/api/auth/state?enroll=1').then(({ challenge: current }) => {
+      if (!active) return;
+      if (current?.mode !== 'enroll' || current.email !== email || current.issuer !== issuer) onExpired(true);
+      else if (!current.secret) setKeyFailed(true);
+      else setSecret(current.secret);
+    }).catch(() => { if (active) setKeyFailed(true); });
+    return () => { active = false; };
+  }, [enroll, email, issuer, onExpired]);
+
+  const cancel = useSubmit(async () => {
+    await post('/api/auth/logout');
+    window.location.replace('/login');
+  });
+  const verify = useSubmit(async () => {
+    if (passwordChangeRequired && password !== confirm) throw new ApiError(400, 'The two passwords do not match.');
+    try {
+      const result = await post<{ recoveryCodes?: string[]; mfaRequired?: boolean }>('/api/auth/mfa', {
+        code: code.trim(),
+        ...(passwordChangeRequired && { newPassword: password }),
+        ...(recovery && replaceAuthenticator && { replaceAuthenticator: true }),
+      });
+      if (result.recoveryCodes?.length) onEnrolled(result.recoveryCodes);
+      else resumeSignIn();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'mfa_expired') onExpired(true);
+      else throw err;
+    }
+  });
+  const busy = cancel.busy || verify.busy;
+  const error = cancel.error || verify.error;
+  return (
+    <AuthFrame title={enroll ? 'Set up two-step verification' : 'Two-step verification'} description={`${issuer} · ${email}`}>
+      <form onSubmit={verify.onSubmit} className="space-y-4">
+        {enroll && (
+          <>
+            <p className="text-sm">You’ll need a code from an authenticator app each time you sign in.</p>
+            {secret ? <SetupKey secret={secret} issuer={issuer} email={email} /> : keyFailed ? (
+              <p role="alert" className="text-sm text-destructive">Couldn’t load your key. <button className="underline" type="button" onClick={resumeSignIn}>Try again</button></p>
+            ) : <p role="status" className="text-sm">Loading setup key…</p>}
+          </>
+        )}
+        {passwordChangeRequired && (
+          <>
+            <p className="text-sm font-medium">Update your password to finish signing in.</p>
+            <NewPasswordFields password={password} setPassword={setPassword} confirm={confirm} setConfirm={setConfirm} />
+          </>
+        )}
+        <Field id="mfa-code" label={recovery ? 'Single-use recovery code' : '6-digit authenticator code'} required
+          inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" spellCheck={false}
+          pattern={recovery ? undefined : '[0-9]{6}'} maxLength={recovery ? undefined : 6}
+          value={code} onChange={e => setCode(e.target.value)} />
+        {recovery && (
+          <div className="space-y-1">
+            <Label className="flex min-h-11 cursor-pointer items-center gap-2" htmlFor="replace-authenticator">
+              <input id="replace-authenticator" data-testid="checkbox-replace-authenticator" type="checkbox" checked={replaceAuthenticator}
+                onChange={e => setReplaceAuthenticator(e.target.checked)} />
+              Set up a replacement authenticator
+            </Label>
+            {replaceAuthenticator && <p className="text-sm text-muted-foreground">Your previous authenticator will work until you confirm the new one.</p>}
+          </div>
+        )}
+        {error && <Alert variant="destructive" role="alert"><AlertDescription data-testid="text-error">{error}</AlertDescription></Alert>}
+        <Button type="submit" className="w-full" disabled={busy || (enroll && !secret)} data-testid="button-verify-mfa">{verify.busy ? 'Verifying…' : 'Verify'}</Button>
+        {!enroll && (
+          <Button type="button" variant="outline" className="w-full" disabled={busy} data-testid="button-use-recovery"
+            onClick={() => { setRecovery(!recovery); setCode(''); setReplaceAuthenticator(false); }}>
+            {recovery ? 'Use my authenticator' : 'Use a recovery code'}
+          </Button>
+        )}
+        <Button type="button" className="w-full" variant="ghost" disabled={busy} onClick={cancel.onSubmit} data-testid="button-cancel-mfa">Cancel sign-in</Button>
       </form>
     </AuthFrame>
   );

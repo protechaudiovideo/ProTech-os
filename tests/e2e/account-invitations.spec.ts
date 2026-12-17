@@ -94,7 +94,7 @@ for (const authMethod of ['google', 'password'] as const) {
       await expect(page.getByTestId('button-accept-google')).toHaveCount(0);
     } else {
       await expect(page.getByTestId('button-accept-google')).toHaveCount(0);
-      const password = 'local fixture only';
+      const password = 'local fixture only!';
       await page.getByTestId('input-new-password').fill(password);
       await page.getByTestId('input-confirm-password').fill(password);
       await page.getByTestId('button-set-password').click();

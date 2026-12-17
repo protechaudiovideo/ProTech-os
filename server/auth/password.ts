@@ -1,10 +1,16 @@
 import { hash, verify } from '@node-rs/argon2';
 
-export const MIN_PASSWORD_LENGTH = 10;
+export const MIN_PASSWORD_LENGTH = 12;
+export const PASSWORD_LIFETIME = 365 * 864e5;
+
+export function passwordExpiry(changedAt: Date | null) {
+  return new Date(changedAt ? changedAt.getTime() + PASSWORD_LIFETIME : 0);
+}
 
 export function passwordProblem(pw: string): string | null {
-  if (pw.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  if ([...pw].length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
   if (pw.length > 200) return 'That password is too long.';
+  if (!/[\p{P}\p{S}]/u.test(pw)) return 'Include a special character, such as ! or #.';
   return null;
 }
 

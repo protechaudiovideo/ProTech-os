@@ -3,15 +3,7 @@ import { revealCrmControl } from './crm-sections';
 // one sidebar entry and home card, the Origin | KGEAR switch, old addresses redirecting, each engine's own permission,
 // and saved designs attached to a job (picked when saving, or opened from the job).
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 async function theaterJobId(page: Page) {
   const res = await page.request.get('/api/crm/projects?q=Theater&status=all');

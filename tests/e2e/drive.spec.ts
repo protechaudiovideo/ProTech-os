@@ -4,7 +4,7 @@ import { revealCrmControl } from './crm-sections';
 // restore, search, drag and drop (desktop), and what a technician may do.
 import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 // A 2×2 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAwMDAwMDAAAANAAH/9V3pxwAAAABJRU5ErkJggg==', 'base64');
@@ -14,14 +14,6 @@ async function pdf(text: string) {
   const page = doc.addPage([300, 200]);
   page.drawText(text, { x: 20, y: 100, size: 18, font: await doc.embedFont(StandardFonts.Helvetica) });
   return Buffer.from(await doc.save());
-}
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
 }
 
 async function ids(page: Page) {

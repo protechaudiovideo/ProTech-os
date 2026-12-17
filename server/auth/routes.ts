@@ -11,8 +11,9 @@ import { safeEqual, sha256 } from '../lib/crypto';
 import { currentPrincipal, requireUser } from '../access/middleware';
 import { audit } from '../core/audit';
 import { ensureBuiltInRoles, userCount } from '../core/seed';
-import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from './password';
-import { createSession, destroySession, destroyUserSessions } from './sessions';
+import { dummyVerify, hashPassword, passwordExpiry, passwordProblem, verifyPassword } from './password';
+import { beginChallenge, cancelChallenge, challengeState, finishChallenge } from './mfa';
+import { createVerifiedSession, destroySession, destroyUserSessions } from './sessions';
 import { acceptLink, canSignIn, findLink } from './invite-acceptance';
 import { googleConfigured } from './google';
 import { clearFailures, isLocked, recordFailure } from './throttle';
@@ -23,9 +24,15 @@ const email = z.string().trim().toLowerCase().email().max(254);
 export function authRoutes(db: Db) {
   const r = Router();
 
+  r.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
+  r.post('/mfa', async (req, res) => {
+    res.json(await finishChallenge(db, req, res));
+  });
+
   r.get('/state', async (req, res) => {
     const needsSetup = (await userCount(db)) === 0;
-    res.json({ needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), googleEnabled: googleConfigured(), user: req.principal ? meJson(req.principal) : null });
+    res.json({ challenge: await challengeState(db, req), needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), googleEnabled: googleConfigured(), user: req.principal ? meJson(req.principal) : null });
   });
 
   r.get('/me', requireUser, (req, res) => {
@@ -45,14 +52,12 @@ export function authRoutes(db: Db) {
       throw unauthorized('Email or password is not right.');
     }
     await clearFailures(db, keys[0]!);
-    // A new session id on every login (no session fixation, audit A-PRJ-05).
-    if (req.sessionId) await destroySession(db, res, req.sessionId);
-    await createSession(db, req, res, user.id);
-    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
-    res.json({ ok: true });
+    await beginChallenge(db, req, res, user.id, { method: 'password', hash: user.passwordHash! });
+    res.json({ mfaRequired: true });
   });
 
   r.post('/logout', async (req, res) => {
+    await cancelChallenge(db, req, res);
     if (req.principal?.via === 'device') await endDeviceSession(db, res, req.principal.deviceId);
     await destroySession(db, res, req.sessionId);
     res.json({ ok: true });
@@ -78,13 +83,13 @@ export function authRoutes(db: Db) {
       const [admin] = await tx.select().from(roles).where(eq(roles.key, 'admin'));
       const [created] = await tx
         .insert(users)
-        .values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), roleId: admin!.id })
+        .values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), passwordChangedAt: new Date(), roleId: admin!.id })
         .returning();
       return created!;
     });
-    await createSession(db, req, res, user.id);
+    await beginChallenge(db, req, res, user.id, { method: 'password', hash: user.passwordHash! });
     await audit(db, null, { module: 'core', action: 'setup.first_admin', entity: 'user', entityId: user.id, after: { email: user.email, name: user.name } });
-    res.status(201).json({ ok: true });
+    res.status(201).json({ mfaRequired: true });
   });
 
   // Invite and password-reset links issued by an admin.
@@ -98,10 +103,10 @@ export function authRoutes(db: Db) {
     const problem = passwordProblem(password);
     if (problem) throw badRequest(problem, 'weak_password');
     const link = await findLink(db, req.params.token, 'password');
-    await acceptLink(db, link.id, link.userId, { method: 'password', passwordHash: await hashPassword(password) });
-    if (req.sessionId) await destroySession(db, res, req.sessionId);
-    await createSession(db, req, res, link.userId);
-    res.json({ ok: true });
+    const hash = await hashPassword(password);
+    await acceptLink(db, link.id, link.userId, { method: 'password', passwordHash: hash, password });
+    await beginChallenge(db, req, res, link.userId, { method: 'password', hash });
+    res.json({ mfaRequired: true });
   });
 
   r.post('/password', requireUser, async (req, res) => {
@@ -113,9 +118,16 @@ export function authRoutes(db: Db) {
     if (!(await verifyPassword(user.passwordHash, body.current))) throw badRequest('Your current password is not right.', 'wrong_password');
     const problem = passwordProblem(body.next);
     if (problem) throw badRequest(problem, 'weak_password');
-    await db.update(users).set({ passwordHash: await hashPassword(body.next), updatedAt: new Date() }).where(eq(users.id, p.userId));
-    await destroyUserSessions(db, p.userId);
-    await createSession(db, req, res, p.userId);
+    if (body.current === body.next) throw badRequest('Choose a different password.', 'password_reuse');
+    const hash = await hashPassword(body.next);
+    await db.transaction(async tx => {
+      const now = new Date();
+      const [locked] = await tx.select().from(users).where(eq(users.id, p.userId)).for('update');
+      if (!locked || !canSignIn(locked, 'password') || locked.passwordHash !== user.passwordHash) throw forbidden();
+      await tx.update(users).set({ passwordHash: hash, passwordChangedAt: now, updatedAt: now }).where(eq(users.id, p.userId));
+      await destroyUserSessions(tx, p.userId);
+      await createVerifiedSession(tx, req, res, p.userId, passwordExpiry(now));
+    });
     await audit(db, req, { module: 'core', action: 'account.password_changed', entity: 'user', entityId: p.userId });
     res.json({ ok: true });
   });

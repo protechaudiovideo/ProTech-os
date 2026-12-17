@@ -4,21 +4,13 @@
 // 16 px or more) and must not have a button or link under 32 px. Phone project only; the data it makes carries
 // the run tag so reruns and the desktop project never collide.
 import { expect, test, type Page } from '@playwright/test';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 test.use({ viewport: { width: 375, height: 812 } });
 test.skip(({ isMobile }) => !isMobile, 'phone layouts only');
 
 // Controls that may stay under 32 px, each with its reason. Keep this list short.
 const SMALL_OK: Array<{ match: RegExp; why: string }> = [];
-
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill('admin@e2e.test');
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 interface PhoneReport { sideScroll: number; offRight: string[]; smallInputs: string[]; smallTaps: string[] }
 
@@ -79,7 +71,7 @@ const title = (page: Page, text?: string | RegExp) => async () => {
 test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edge, no zoom, big enough to tap', async ({ page }, info) => {
   test.setTimeout(240_000);
   const tag = `${info.project.name}${info.retry ? `-r${info.retry}` : ''}-${Date.now().toString(36)}`;
-  await login(page);
+  await login(page, 'admin@e2e.test');
   const origin = new URL(page.url()).origin;
   const h = { Origin: origin };
 
@@ -175,7 +167,7 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
 
 test('boards show one stage at a time on a phone, and the stage follows a card you move', async ({ page }, info) => {
   const tag = `${info.project.name}-${Date.now().toString(36)}`;
-  await login(page);
+  await login(page, 'admin@e2e.test');
   const origin = new URL(page.url()).origin;
   const lead = await page.request.post('/api/crm/leads', {
     headers: { Origin: origin },

@@ -4,7 +4,7 @@ import { oauthStates, users } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { setTokenExchange } from '../../server/auth/google';
 import { sha256 } from '../../server/lib/crypto';
-import { agent, createUser, db, loggedIn, resetDb } from './helpers';
+import { agent, completeMfa, createUser, db, loggedIn, resetDb } from './helpers';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 
@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 let currentNonce = '';
 
-/** Runs /start, then the callback with the state Google would send back. */
+/** Runs /start, the Google callback and, on successful return, the app's MFA challenge. */
 async function signInWithGoogle(claims: (nonce: string) => Record<string, unknown>) {
   const a = agent();
   const start = await a.get('/api/auth/google/start');
@@ -48,6 +48,10 @@ async function signInWithGoogle(claims: (nonce: string) => Record<string, unknow
   currentNonce = url.searchParams.get('nonce')!;
   nextClaims = claims;
   const cb = await a.get(`/api/auth/google/callback?code=abc&state=${url.searchParams.get('state')}`);
+  if (cb.headers.location === '/') {
+    expect((await a.get('/api/auth/me')).status).toBe(401);
+    await completeMfa(a);
+  }
   return { a, cb, url };
 }
 

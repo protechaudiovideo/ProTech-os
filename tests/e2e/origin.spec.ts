@@ -2,15 +2,7 @@
 // save, share and open the shared link without an account; the Database and Analytics pages; roles.
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { PASSWORD } from './users';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
+import { login } from './login';
 
 /** Picks a speaker in group (zone, group) with the search picker and sets the quantity. */
 async function pickSpeaker(page: Page, zone: number, group: number, name: string, qty: number) {

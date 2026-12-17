@@ -6,19 +6,11 @@ import pg from 'pg';
 import { PDFParse } from 'pdf-parse';
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_DB } from '../../playwright.config';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 const API = '/api/rackbuilder';
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 const phone = () => test.info().project.name === 'phone';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 async function device(page: Page, fields: Record<string, unknown>) {
   const res = await page.request.post(`${API}/devices`, { data: { category: 'source', ru: 1, depthIn: 12, watts: 20, weightLb: 5, ...fields } });

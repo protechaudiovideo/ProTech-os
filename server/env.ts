@@ -25,6 +25,7 @@ const schema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   // 32 random bytes, base64. Encrypts secret answers (alarm codes, passwords) at rest.
   DATA_ENCRYPTION_KEY: z.string().optional(),
+  MFA_ENCRYPTION_KEY: z.string().optional(), // defaults to DATA_ENCRYPTION_KEY
   // Transactional invitations have a dedicated opt-in. General mail still requires OUTBOUND_ENABLED.
   INVITE_EMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
   INVITE_FROM_EMAIL: z.string().email().optional(),

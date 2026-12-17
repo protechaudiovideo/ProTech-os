@@ -4,9 +4,11 @@ import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq } from 'drizzle-orm';
-import { contacts, customers, matchReviews, products, projects, properties, roles, users } from '../../shared/schema';
+import { contacts, customers, matchReviews, mfaFactors, products, projects, properties, roles, users } from '../../shared/schema';
 import { ensureBuiltInRoles } from '../../server/core/seed';
 import { hashPassword } from '../../server/auth/password';
+import { newSecret } from '../../server/auth/totp';
+import { seal } from '../../server/lib/seal';
 import { E2E_USERS, PASSWORD } from './users';
 
 async function prepare() {
@@ -26,7 +28,12 @@ async function prepare() {
   const hash = await hashPassword(PASSWORD);
   for (const u of E2E_USERS) {
     const [role] = await db.select().from(roles).where(eq(roles.key, u.role));
-    await db.insert(users).values({ email: u.email, name: u.name, roleId: role!.id, passwordHash: hash });
+    const [user] = await db.insert(users).values({
+      email: u.email, name: u.name, roleId: role!.id, passwordHash: hash, passwordChangedAt: new Date(),
+    }).returning({ id: users.id });
+    await db.insert(mfaFactors).values({
+      userId: user.id, secret: seal(newSecret(), user.id), lastStep: 0, recoveryHashes: [],
+    });
   }
   // One customer as the D-Tools import would leave it (the e2e server has no D-Tools keys).
   const [smith] = await db.insert(customers).values({

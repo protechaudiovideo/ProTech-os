@@ -8,17 +8,9 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { DEFAULT_ROLES, MODULES } from '../../shared/modules';
-import { PASSWORD } from './users';
+import { login } from './login';
 
 const require = createRequire(import.meta.url);
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 /** The module entries a role sees (Origin and KGEAR are one calculator entry), as in shell.spec.ts. */
 function expectedModules(roleKey: string): string[] {

@@ -1,16 +1,8 @@
 // Projects (the Replit materials checklist) in the browser, inside ProTech OS.
 import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
-import { PASSWORD } from './users';
+import { login } from './login';
 import { E2E_DB } from '../../playwright.config';
-
-async function login(page: Page, email: string) {
-  await page.goto('/login');
-  await page.getByTestId('input-email').fill(email);
-  await page.getByTestId('input-password').fill(PASSWORD);
-  await page.getByTestId('button-sign-in').click();
-  await expect(page.getByTestId('grid-modules')).toBeVisible();
-}
 
 test.describe.configure({ mode: 'serial' });
 
