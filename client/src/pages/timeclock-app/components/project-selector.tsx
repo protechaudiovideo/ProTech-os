@@ -192,7 +192,7 @@ export function ProjectSelector({
     <div className={cn("space-y-2", className)}>
       {selected && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2" data-testid={`${testIdPrefix}-selected`}>
-          <div className="min-w-0 flex-1 basis-48"><ProjectDetails project={selected} /></div>
+          <div className="min-w-0 flex-1 basis-32 sm:basis-48"><ProjectDetails project={selected} /></div>
           {collapseOnSelect ? (
             <Button
               type="button"
@@ -205,7 +205,7 @@ export function ProjectSelector({
               }}
               data-testid={`${testIdPrefix}-change`}
             >
-              {open ? "Cancel" : "Change project"}
+              {open ? "Cancel" : <span>Change<span className="max-[360px]:sr-only"> project</span></span>}
             </Button>
           ) : <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
         </div>

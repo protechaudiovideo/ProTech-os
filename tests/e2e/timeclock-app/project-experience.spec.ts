@@ -155,20 +155,42 @@ test("compact clock-in fits a phone viewport with optional notes", async ({ page
   const third = await locations.nth(2).boundingBox();
   expect(first!.y).toBe(second!.y);
   expect(third!.y).toBeGreaterThan(first!.y);
+  for (const location of await locations.all()) {
+    const button = await location.evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      border: parseFloat(getComputedStyle(el).borderTopWidth),
+      fits: el.scrollWidth <= el.clientWidth,
+    }));
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.border).toBeGreaterThan(0);
+    expect(button.fits).toBe(true);
+  }
   await expect(page.getByTestId("input-notes")).toHaveCount(0);
   const assertClockInVisible = async () => {
     const bounds = await page.getByTestId("button-clock-in").boundingBox();
     expect(bounds!.y).toBeGreaterThan(0);
-    // ProTech OS: measured below the shell's own 56 px header, which sits above the app's.
-    const shellHeader = (await page.locator("[data-shell-header]").boundingBox())!;
-    expect(bounds!.y + bounds!.height - (shellHeader.y + shellHeader.height)).toBeLessThanOrEqual(700);
+    const nav = (await page.getByTestId("bottom-tab-bar").boundingBox())!;
+    const card = (await page.getByTestId("card-clock-in").boundingBox())!;
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(nav.y);
+    expect(card.y + card.height).toBeLessThanOrEqual(nav.y);
+    expect(await page.locator("[data-shell-main]").evaluate(el => el.scrollTop)).toBe(0);
     expect(await page.getByTestId("page-timeclock").locator("main").evaluate(el => el.scrollTop)).toBe(0);
   };
   await assertClockInVisible();
   await page.getByTestId("button-location-on-site").click();
+  await expect(page.getByTestId("button-location-on-site")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("button-project-test-job-a").click();
   await expect(page.getByTestId("button-clock-in")).toBeEnabled();
   await assertClockInVisible();
+  // On a short phone the footer may scroll, but Clock In must still clear the floating bar.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.getByTestId("button-project-change")).toHaveAccessibleName("Change project");
+  await expect.poll(async () => {
+    const clockIn = (await page.getByTestId("button-clock-in").boundingBox())!;
+    const nav = (await page.getByTestId("bottom-tab-bar").boundingBox())!;
+    return nav.y - (clockIn.y + clockIn.height);
+  }).toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 393, height: 700 });
   await page.getByTestId("checkbox-add-notes").click();
   await page.getByTestId("input-notes").fill("Optional shift details");
   await page.getByTestId("checkbox-add-notes").click();
