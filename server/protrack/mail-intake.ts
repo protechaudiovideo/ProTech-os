@@ -12,6 +12,8 @@ export interface MailResult {
   isReturn?: boolean;
   order?: string;
   shipment?: string;
+  box?: string;
+  tracking?: string;
   state: Reason|'done';
 }
 
@@ -42,9 +44,10 @@ export async function saveIntake(user:User, results:MailResult[]) {
   await db.execute(sql`
     update protrack.mail_intake m set state=r.state,received_at=r."receivedAt",source=r.source,
       item_title=left(r.title,250), is_return=coalesce(r."isReturn",false),
-      order_ref=r."order", shipment_hash=r.shipment, attempts=m.attempts+1
+      order_ref=r."order", shipment_hash=r.shipment, attempts=m.attempts+1,
+      tracking_key=protrack.tracking_key(r.tracking), box_key=protrack.box_key(r.box)
     from jsonb_to_recordset(${JSON.stringify(results)}::jsonb)
-      as r(id text,state text,"receivedAt" timestamptz,source text,title text,"isReturn" boolean,"order" text,shipment text)
+      as r(id text,state text,"receivedAt" timestamptz,source text,title text,"isReturn" boolean,"order" text,shipment text,tracking text,box text)
     where m.user_id=${user.id} and m.mailbox=${mailbox(user)} and m.message_id=r.id
       and m.state in ('queued','error')`);
 }
@@ -58,6 +61,19 @@ export async function reviewMail(user:User) {
     from (
       select distinct on (source,is_return,coalesce(order_ref,message_id),shipment_hash) *
       from protrack.mail_intake m where ${scope(user)} and ${open}
+        and not protrack.was_deleted(m.tracking_key,case when m.source='Amazon' then protrack.tracking_key(m.order_ref) end,
+          m.shipment_hash,m.box_key,m.is_return)
+        and not (m.state='portal' and m.tracking_key is null and exists (
+          select 1 from protrack.mail_intake x join protrack.deleted_packages d on d.tracking_key=x.tracking_key
+          where x.user_id=m.user_id and x.mailbox=m.mailbox and x.is_return=m.is_return
+            and x.source=m.source and x.order_ref=m.order_ref and x.state in ('linked','done')
+            and x.shipment_hash is not distinct from m.shipment_hash))
+        and not exists (
+          select 1 from protrack.packages p where p.status='canceled' and p.is_return=m.is_return
+            and (m.tracking_key=protrack.tracking_key(p.tracking_number)
+              or (m.source='Amazon' and m.order_ref=coalesce(p.amazon_order_ref,p.tracking_number)
+                and (m.shipment_hash is null or p.amazon_shipment_hash is null or p.amazon_shipment_hash=m.shipment_hash)
+                and (m.box_key is null or p.amazon_package_ref is null or m.box_key=protrack.box_key(p.amazon_package_ref)))))
         and not (state='portal' and order_ref is not null and exists (
           select 1 from protrack.mail_intake x where x.user_id=m.user_id and x.mailbox=m.mailbox
           and x.is_return=m.is_return and x.source=m.source and x.order_ref=m.order_ref and x.state='done' and x.received_at>=m.received_at))

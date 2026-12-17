@@ -23,7 +23,7 @@ import { db } from "./db";
 import { storage } from "./storage";
 import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
-import { assertPackageTransition, TransitionError } from "./transitions";
+import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
 import { requestScan } from "./scan";
 import { storedGmailTokens } from "./gmail";
 import { sendPackageStatusNotification, sendNewPackageNotification, sendPickupNotification, sendProcessedNotification, sendPickedUpStatusNotification } from "./notify";
@@ -92,7 +92,7 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["process_package", "write", "Process a package at a real storage location, respecting configured photo requirements.", { id, processedLocation: location }],
   ["archive_package", "write", "Mark a package picked up/archived. Requires at least one existing photo.", { id }],
   ["restore_package", "write", "Restore an archived, processed, picked-up or canceled package to active. Canceled defaults to pending; other completed packages default to delivered.", { id, status: z.enum(["pending", "in_transit", "out_for_delivery", "delivered"]).optional() }],
-  ["delete_package", "write", "Permanently delete a shared package and dependent records. Confirmation must equal its ID.", { id, confirmId: id }],
+  ["delete_package", "write", "Permanently delete a shared package and dependent records and block its reimport. Confirmation must equal its ID.", { id, confirmId: id }],
   ["refresh_tracking", "write", "Refresh carrier tracking. Preserve delivered, processed, canceled, picked-up and archived packages.", { id }],
   ["scan_email", "write", "Request the existing email scan for the issuing user only. Requires connected Gmail and scanning enabled; returns accepted, not completion.", {}],
   ["list_labels", "read", "Paginated shared labels.", page],
@@ -168,12 +168,12 @@ async function transition(actor: string, pkgId: string, status: PackageStatus, l
   if (archive !== undefined) updates.isArchived = archive;
   if (status === "processed") { updates.processedLocation = loc || pkg.processedLocation; updates.processedBy = actor; }
   if (status === "delivered" && !pkg.actualDelivery) updates.actualDelivery = new Date();
-  if (pkg.status === "canceled" && status !== "canceled") updates.isArchived = false;
+  if (status === "canceled" || pkg.status === "canceled") updates.isArchived = false;
   if (pkg.status === status && archive === undefined && !loc) return packageView(pkg);
   const updated = await storage.updatePackage(pkgId, updates);
   if (!updated) throw new McpFailure("Package not found", 404);
   await storage.createTrackingEvent({
-    packageId: pkgId, status, description: status === "processed" ? `Processed - stored in ${updates.processedLocation}` : `Marked as ${status}`, timestamp: new Date(),
+    packageId: pkgId, status, description: status === "processed" ? `Processed - stored in ${storageLocationLabel(updates.processedLocation!)}` : `Marked as ${status}`, timestamp: new Date(),
   });
   const action = status === "processed" ? "process" : status === "canceled" ? "cancel" : archive === true ? "archive" : archive === false || pkg.status === "canceled" ? "restore" : "edit_status";
   await audit(actor, action, "package", pkgId);
@@ -290,6 +290,7 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
     case "create_package": {
       if (await storage.getPackageByTrackingNumber(args.trackingNumber)) throw new McpFailure("Tracking number already exists");
       const pkg = await storage.createPackage({ ...pick(args, ["name", "description", "poNumber", "deliveryLocation"]), trackingNumber: args.trackingNumber, carrier: args.carrier, userId: actor, status: "pending", fromEmail: false });
+      if (!pkg) throw new McpFailure("Tracking number permanently deleted", 409);
       await audit(actor, "create", "package", pkg.id);
       await refresh(actor, pkg.id, true);
       const final = await requirePackage(pkg.id);
@@ -306,8 +307,9 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       const changes = pick(args.changes, ["name", "description", "trackingNumber", "carrier", "poNumber", "deliveryLocation"]);
       if (changes.name !== undefined) changes.nameManuallyEdited = true;
       const updated = await storage.updatePackage(args.id, changes);
+      if (!updated) throw new McpFailure("Package unavailable or tracking number permanently deleted", 409);
       await audit(actor, "update", "package", args.id);
-      return packageView(updated!);
+      return packageView(updated);
     }
     case "set_package_status": return transition(actor, args.id, args.status, args.processedLocation);
     case "process_package": return transition(actor, args.id, "processed", args.processedLocation);

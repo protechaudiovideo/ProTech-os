@@ -39,7 +39,7 @@ import { sendPackageStatusNotification, sendPickupNotification, sendPhotoUploadN
 import { carrierUpdate, fetchTrackingData, type TrackingResult } from "./tracking";
 import { registerObjectStorageRoutes, isPhotoPath } from "./objects";
 import { isInternalProjectsKey } from "./projects-key";
-import { assertPackageTransition, TransitionError } from "./transitions";
+import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
 import { isScanOverdue, requestScan, runEmailScan } from "./scan";
 import { trackingAlerts } from './monitoring';
 import { resolveMail, reviewMail } from './mail-intake';
@@ -223,6 +223,9 @@ export async function registerRoutes(
         const user = userMap.get(log.userId);
         return {
           ...log,
+          details: log.action === 'bulk_process'
+            ? log.details?.replace(/\|locker(?=, |$)/gi, '|NextFab') ?? null
+            : log.details?.replace(/\|(Stored in |Storage location changed to )locker$/i, '|$1NextFab') ?? null,
           userName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : 'Unknown',
           userEmail: user?.email,
         };
@@ -343,6 +346,7 @@ export async function registerRoutes(
       }
 
       const pkg = await storage.createPackage(validatedData);
+      if (!pkg) return res.status(409).json({ message: "This tracking number was permanently deleted." });
       // A concurrent insert can return the existing row instead of a new pending one.
       if (pkg.isArchived || pkg.status !== 'pending') return res.status(409).json({ message: "Package with this tracking number already exists" });
 
@@ -540,6 +544,7 @@ export async function registerRoutes(
       const oldPoNumber = pkg.poNumber;
       const oldPhotoCount = pkg.photos ? pkg.photos.length : 0;
       const updated = await storage.updatePackage(req.params.id, updates);
+      if (!updated) return res.status(409).json({ message: "Package unavailable or tracking number permanently deleted." });
 
       if (updated && updated.status !== oldStatus) {
         await sendPackageStatusNotification(userId, updated, oldStatus);
@@ -547,11 +552,10 @@ export async function registerRoutes(
 
       // Create tracking event when storage location is changed
       if (updated && updates.processedLocation && updates.processedLocation !== oldProcessedLocation) {
-        const locationLabels: Record<string, string> = { locker: 'Locker', on_site: 'On-Site', van: 'Van' };
         await storage.createTrackingEvent({
           packageId: pkg.id,
           status: updated.status,
-          description: `Storage location changed to ${locationLabels[updates.processedLocation] || updates.processedLocation}`,
+          description: `Storage location changed to ${storageLocationLabel(updates.processedLocation)}`,
           timestamp: new Date(),
         });
       }
@@ -574,7 +578,6 @@ export async function registerRoutes(
       if (updated) {
         const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
         const statusLabels: Record<string, string> = { pending: 'Pending', in_transit: 'In Transit', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', picked_up: 'Picked Up', processed: 'Processed', exception: 'Exception', canceled: 'Canceled' };
-        const locationLabels: Record<string, string> = { locker: 'Locker', on_site: 'On-Site', van: 'Van' };
         const defaultName = `${carrierNames[updated.carrier] || 'Unknown'} Package`;
         const displayName = updated.name || defaultName;
         const ip = getClientIp(req);
@@ -586,7 +589,7 @@ export async function registerRoutes(
         } else if (wasArchived && !updated.isArchived) {
           await logAudit(userId, 'unarchive', 'package', req.params.id, pkgInfo('Restored from picked up'), ip);
         } else if (updated.status === 'processed' && oldStatus !== 'processed') {
-          const loc = updated.processedLocation ? (locationLabels[updated.processedLocation] || updated.processedLocation) : 'unspecified';
+          const loc = updated.processedLocation ? storageLocationLabel(updated.processedLocation) : 'unspecified';
           await logAudit(userId, 'process', 'package', req.params.id, pkgInfo(`Stored in ${loc}`), ip);
         } else if (updated.status === 'canceled' && oldStatus !== 'canceled') {
           await logAudit(userId, 'cancel', 'package', req.params.id, pkgInfo('Order canceled'), ip);
@@ -605,7 +608,7 @@ export async function registerRoutes(
             loggedSomething = true;
           }
           if (updates.processedLocation !== undefined && updated.processedLocation !== oldProcessedLocation) {
-            const newLoc = updated.processedLocation ? (locationLabels[updated.processedLocation] || updated.processedLocation) : 'cleared';
+            const newLoc = updated.processedLocation ? storageLocationLabel(updated.processedLocation) : 'cleared';
             await logAudit(userId, 'edit_location', 'package', req.params.id, pkgInfo(`Storage location changed to ${newLoc}`), ip);
             loggedSomething = true;
           }
@@ -678,6 +681,7 @@ export async function registerRoutes(
 
       // Update package status
       const updateData: any = { status };
+      if (status === 'canceled' || oldStatus === 'canceled') updateData.isArchived = false;
       if (status === 'delivered') {
         updateData.actualDelivery = new Date();
       }
@@ -687,6 +691,7 @@ export async function registerRoutes(
       }
 
       const updated = await storage.updatePackage(req.params.id, updateData);
+      if (!updated) return res.status(404).json({ message: "Package not found" });
 
       // Create tracking event for manual status change
       const statusDescriptions: Record<string, string> = {
@@ -697,13 +702,13 @@ export async function registerRoutes(
         picked_up: 'Marked as picked up',
         processed: 'Marked as processed',
         exception: 'Marked as exception',
+        canceled: 'Order canceled',
       };
 
       // Include location in description for processed status
-      const locationLabels: Record<string, string> = { locker: 'Locker', on_site: 'On-Site', van: 'Van' };
       let eventDescription = statusDescriptions[status] || `Status changed to ${status}`;
       if (status === 'processed' && processedLocation) {
-        eventDescription = `Processed - stored in ${locationLabels[processedLocation] || processedLocation}`;
+        eventDescription = `Processed - stored in ${storageLocationLabel(processedLocation)}`;
       }
 
       await storage.createTrackingEvent({
@@ -719,13 +724,12 @@ export async function registerRoutes(
         // Log status change with appropriate action type
         const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
         const statusLabels: Record<string, string> = { pending: 'Pending', in_transit: 'In Transit', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', picked_up: 'Picked Up', processed: 'Processed', exception: 'Exception', canceled: 'Canceled' };
-        const locationLabels: Record<string, string> = { locker: 'Locker', on_site: 'On-Site', van: 'Van' };
         const defaultName = `${carrierNames[updated.carrier] || 'Unknown'} Package`;
         const displayName = updated.name || defaultName;
         const ip = getClientIp(req);
         const pkgInfo = (summary: string) => `${displayName}|${updated.trackingNumber}|${summary}`;
         if (status === 'processed' && oldStatus !== 'processed') {
-          const loc = processedLocation ? (locationLabels[processedLocation] || processedLocation) : 'unspecified';
+          const loc = processedLocation ? storageLocationLabel(processedLocation) : 'unspecified';
           await logAudit(userId, 'process', 'package', req.params.id, pkgInfo(`Stored in ${loc}`), ip);
           // Send Slack notification for processed package
           const processedTime = formatEastern(new Date(), 'MMM d, h:mm a');
@@ -846,8 +850,6 @@ export async function registerRoutes(
       const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
       const processedPackages: { name: string; trackingNumber: string }[] = [];
 
-      const locationLabels: Record<string, string> = { locker: 'Locker', on_site: 'On-Site', van: 'Van' };
-
       const errors: string[] = [];
       // A-TRK-08: packages without a photo are skipped while the photo rule is on (the app always sent 0 here).
       const photoRequired = (await storage.getAppSettings()).photoRequiredForProcessing ?? true;
@@ -867,7 +869,7 @@ export async function registerRoutes(
             await storage.createTrackingEvent({
               packageId: pkg.id,
               status: 'processed',
-              description: `Processed - stored in ${locationLabels[processedLocation] || processedLocation}`,
+              description: `Processed - stored in ${storageLocationLabel(processedLocation)}`,
               timestamp: new Date(),
             });
 
@@ -890,7 +892,7 @@ export async function registerRoutes(
       }
 
       if (processedCount > 0) {
-        const locationLabel = locationLabels[processedLocation] || processedLocation;
+        const locationLabel = storageLocationLabel(processedLocation);
         const packageDetails = processedPackages.map(p => `${p.name}|${p.trackingNumber}|${locationLabel}`).join(', ');
         await logAudit(req.user.id, 'bulk_process', 'package', undefined, packageDetails, getClientIp(req));
       }
@@ -1048,7 +1050,10 @@ export async function registerRoutes(
       }
 
       const events = await storage.getTrackingEvents(req.params.id);
-      res.json(events);
+      // Translate only prior generated storage descriptions. Keep original history and carrier text intact.
+      res.json(events.map(event => ({ ...event, description: event.description?.replace(
+        /^(Processed - stored in |Storage location changed to )locker$/i, '$1NextFab',
+      ) ?? null })));
     } catch (error) {
       console.error("Error fetching tracking events:", error);
       res.status(500).json({ message: "Failed to fetch tracking events" });

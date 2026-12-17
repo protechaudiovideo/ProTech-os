@@ -262,7 +262,19 @@ export async function reconcileScanResults(
     console.log('[email] Created "ADI" label for auto-tagging');
   }
   
-  for (const extracted of extractedPackages) {
+  // Skip deleted parcels before carrier calls or Amazon sibling matching. The
+  // database also guards every insert if a deletion races this scan.
+  const identities = extractedPackages.map((p, i) => ({
+    i, tracking: p.trackingNumber === p.amazonOrderRef ? null : p.trackingNumber,
+    orderRef: p.amazonOrderRef, shipment: p.amazonShipmentHash, box: p.amazonPackageRef,
+  }));
+  const removed = new Set((await db.execute<{ i: number }>(sql`
+    select i from jsonb_to_recordset(${JSON.stringify(identities)}::jsonb)
+      as r(i integer,tracking text,"orderRef" text,shipment text,box text)
+    where protrack.was_deleted(protrack.tracking_key(tracking),protrack.tracking_key("orderRef"),
+      shipment,protrack.box_key(box),false)`)).rows.map(r => r.i));
+  for (const [i, extracted] of extractedPackages.entries()) {
+    if (removed.has(i)) continue;
     if (wasCancelledInScan(extracted.trackingNumber, cancelledOrders)) {
       console.log(`[email] Skipping cancelled order from extracted packages: ${extracted.trackingNumber}`);
       continue;
@@ -305,6 +317,7 @@ export async function reconcileScanResults(
           isArchived: isAlreadyDelivered, // Auto-archive if already delivered
           poNumber: extracted.poNumber || undefined,
         });
+        if (!pkg) continue;
         await applyVendorLabels(pkg.id, extracted);
         
         // Add tracking events from API if available
@@ -396,6 +409,7 @@ export async function reconcileScanResults(
             isArchived: isFedExDelivered, // Auto-archive if already delivered
             poNumber: extracted.poNumber || undefined,
           });
+          if (!pkg) continue;
           await applyVendorLabels(pkg.id, extracted);
           
           // Add tracking events from API
@@ -486,6 +500,7 @@ export async function reconcileScanResults(
         isArchived: arrivedByEmail, // Auto-archive if already delivered
         poNumber: extracted.poNumber, // P.O. number from Amazon Business emails
       });
+      if (!pkg) continue;
       await applyVendorLabels(pkg.id, extracted);
       
       // Record only the event we observed. Never invent an order or shipping date.

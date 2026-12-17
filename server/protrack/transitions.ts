@@ -19,3 +19,13 @@ export function assertPackageTransition(pkg: Pick<Package, "photos">, status: st
     throw new TransitionError("PHOTOS_REQUIRED", "At least 1 photo required before marking as picked up");
   }
 }
+
+// Keep legacy storage keys for the API, project matching and imported records.
+export function storageLocationLabel(value: string) {
+  switch (value.trim().toLowerCase()) {
+    case 'locker': return 'NextFab';
+    case 'on_site': return 'On-Site';
+    case 'van': return 'Van';
+    default: return value;
+  }
+}

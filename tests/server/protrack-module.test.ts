@@ -293,6 +293,10 @@ describe('Packages and the dashboard (TRK-009…032)', () => {
     expect((await tech.post(T('/packages/bulk-delete')).send({ packageIds: [b.id, c.id, 'missing'] })).body).toEqual({ deleted: 2 });
     expect((await tech.post(T('/packages/bulk-delete')).send({ packageIds: [] })).status).toBe(400);
     expect((await auditRows('bulk_delete'))[0]!.details).toContain('Sonos Amp|');
+    for (const pkg of [a, b, c]) {
+      const retry = await tech.post(T('/packages')).send({ trackingNumber: pkg.trackingNumber.toLowerCase(), carrier: 'ups' });
+      expect(retry.status).toBe(409);
+    }
     expect(await db.select().from(PT.packages)).toHaveLength(0);
   });
 });
@@ -314,8 +318,8 @@ describe('Lifecycle: status, process, pick up, cancel, restore (TRK-033…042, A
     const me = (await tech.get(T('/auth/user'))).body;
     expect(done.body.processedBy).toBe(me.id);
     const events = (await tech.get(T(`/packages/${pkg.id}/events`))).body.map((e: PT.TrackingEvent) => e.description);
-    expect(events).toContain('Processed - stored in Locker');
-    expect((await auditRows('process'))[0]!.details).toBe('Sonos Amp|' + pkg.trackingNumber + '|Stored in Locker');
+    expect(events).toContain('Processed - stored in NextFab');
+    expect((await auditRows('process'))[0]!.details).toBe('Sonos Amp|' + pkg.trackingNumber + '|Stored in NextFab');
     expect((await notesFor('tech@example.com')).map((n) => n.title)).toContain('Package Processed');
     // TRK-036: move it.
     await tech.patch(T(`/packages/${pkg.id}`)).send({ processedLocation: 'van' });
@@ -670,6 +674,10 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     await scan();
     expect((await review()).body.items).toEqual([]);
     expect(calls.filter(c=>c.url.includes('/messages/a'))).toHaveLength(4);
+    expect((await tech.delete(T('/packages/' + existing.id))).status).toBe(204);
+    fakeGoogle([{ ...store, id: 'repeat', subject: 'Order ' + items[0].order + ' shipped' }]);
+    expect((await scan()).status).toBe(200);
+    expect((await review()).body.items).toEqual([]);
   });
 
   it('tracks distinct Amazon shipment links under the same order without misdelivering the first parcel',async()=>{
@@ -748,6 +756,44 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     const rows = await db.select().from(PT.packages);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({id:first!.id,trackingNumber:'1Z999AA10123456784',carrier:'ups',amazonOrderRef:order,status:'delivered'});
+  });
+
+  it('permanent deletion suppresses repeat Gmail, report and review notices while retaining sibling boxes', async () => {
+    const { admin } = await people();
+    const user = await connectGmail(admin);
+    const order = '111-1234567-0000000';
+    const shipmentId = 'firstShipment';
+    const boxes = amazonReportPackages([{
+      orderId: order, shipmentId, shipmentStatus: 'SHIPPED', deliveryStatus: 'DELIVERED', shippedAt: new Date(),
+      expectedDelivery: null, packages: [
+        { packageId: '1', trackingId: 'TBA123456789012', carrierName: 'Amazon Logistics', titles: ['Speaker'] },
+        { packageId: '2', trackingId: 'TBA123456789013', carrierName: 'Amazon Logistics', titles: ['Cable'] },
+      ],
+    }]);
+    const reconcile = () => reconcileScanResults(user.id, { packages: boxes, cancelledOrders: new Set() });
+    expect(await reconcile()).toBe(2);
+    const [first] = await db.select().from(PT.packages).where(eq(PT.packages.amazonPackageRef, '1'));
+    expect((await admin.delete(T('/packages/' + first.id))).status).toBe(204);
+    expect(await reconcile()).toBe(0);
+    fakeGoogle([
+      { id: 'no-box', from: 'order-update@amazon.com', subject: 'Delivered: "Speaker"', body: 'Order #' + order + amazonLink(order, shipmentId) },
+      { id: 'missing', from: 'order-update@amazon.com', subject: 'Delivered: "Speaker"', body: 'Order #' + order },
+    ]);
+    expect((await admin.post(T('/email/scan')).send({})).status).toBe(200);
+    expect((await admin.get(T('/email/review'))).body.items).toEqual([]);
+    expect(await db.select().from(PT.packages)).toMatchObject([{ amazonPackageRef: '2', status: 'in_transit' }]);
+  });
+
+  it('a deleted order-only Amazon placeholder cannot return under a new carrier ID', async () => {
+    const { admin } = await people();
+    await connectGmail(admin);
+    const order = '111-1234567-0000000';
+    const pkg = await newPackage(admin, { trackingNumber: order, carrier: 'amazon' });
+    expect((await admin.delete(T('/packages/' + pkg.id))).status).toBe(204);
+    fakeGoogle([{ id: 'amazon-ups', from: 'shipment-tracking@amazon.com', subject: 'Shipped: "Speaker"',
+      body: 'Order #' + order + amazonLink(order) + '\nUPS 1Z999AA10123456784' }]);
+    expect((await admin.post(T('/email/scan')).send({})).status).toBe(200);
+    expect(await db.select().from(PT.packages)).toHaveLength(0);
   });
 
   it('links report boxes with shipment mail, never applying one delivery to ambiguous siblings', async()=>{
@@ -1038,6 +1084,18 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     const techBot = await botTokens('Remy', 'technician');
     const techToken = await techBot.mint(['protrack:read', 'protrack:write']);
     expect((await call(techToken, 'update_settings', { changes: { photoRequiredForProcessing: false } })).text).toContain('ProTrack manage');
+  });
+
+  it('GrokBot cannot recreate a permanently deleted number or assign it to another parcel', async () => {
+    const { mint } = await botTokens('GrokBot', 'admin');
+    const token = await mint(['protrack:read', 'protrack:write']);
+    const input = { trackingNumber: '1ZMCP0000000000001', carrier: 'ups', name: 'Amp' };
+    const { id } = (await call(token, 'create_package', input)).json;
+    expect((await call(token, 'delete_package', { id, confirmId: id })).json.deleted).toBe(true);
+    expect((await call(token, 'create_package', input)).isError).toBe(true);
+    const second = (await call(token, 'create_package', { ...input, trackingNumber: '1ZMCP0000000000002' })).json;
+    expect((await call(token, 'update_package', { id: second.id, changes: { trackingNumber: input.trackingNumber } })).isError).toBe(true);
+    expect(await db.select().from(PT.packages)).toMatchObject([{ trackingNumber: '1ZMCP0000000000002' }]);
   });
 
   it('business guards: location, photo rule, restore first, confirmation ids, last required photo, scan cooldown', async () => {

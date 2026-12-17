@@ -1,4 +1,5 @@
 import { EditIcon } from "@/components/ds/edit-icon";
+import { packageLocationText } from "../lib/package-location";
 import { useState, useMemo, type ComponentType } from "react";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
@@ -282,7 +283,7 @@ export default function AuditLogsPage() {
                 <p className="text-xs text-muted-foreground font-mono">{pkg.tracking}</p>
               )}
               {pkg.summary && (
-                <p className="text-sm text-foreground/80 mt-0.5">{pkg.summary}</p>
+                <p className="text-sm text-foreground/80 mt-0.5">{packageLocationText(pkg.summary)}</p>
               )}
             </div>
           ))}
@@ -292,7 +293,7 @@ export default function AuditLogsPage() {
 
     return (
       <p className="text-sm break-words" data-testid={`log-details-${log.id}`}>
-        {details || `${label} ${log.entityType}`}
+        {packageLocationText(details) || `${label} ${log.entityType}`}
       </p>
     );
   };

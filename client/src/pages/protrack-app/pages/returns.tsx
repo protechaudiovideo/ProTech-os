@@ -1,6 +1,8 @@
+import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { TrackingReview } from "../components/tracking-review";
 import { useAuth } from "../hooks/useAuth";
 import { packageTitle } from "../lib/package-title";
+import { packageLocationText } from "../lib/package-location";
 import { Input } from "@/components/ui/input";
 import { ReturnRequests } from '../components/return-requests';
 import { LoadError } from '@/components/load-error';
@@ -52,7 +54,8 @@ export default function ReturnsPage() {
   const { data, isLoading, error, refetch } = useQuery<{ packages: ReturnRow[]; canOpenReturn: boolean; canEdit: boolean }>({ queryKey: ["/api/packages/returns"], refetchOnMount: "always", refetchInterval: 30_000, refetchOnWindowFocus: true });
   const [openId, setOpenId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const packages = data?.packages ?? [];
+  const { hidden } = useTemporaryArchive();
+  const packages = (data?.packages ?? []).filter(pkg => !hidden.has(pkg.id));
   function openPackage(id: string) {
     const linked = packages.find(pkg => pkg.id === id)?.purchaseReturn;
     if (linked && data?.canOpenReturn) navigate(`/returns/${linked.id}`);
@@ -63,7 +66,7 @@ export default function ReturnsPage() {
   const query = search.trim().toLowerCase();
   const rows = packages.filter(pkg => {
     const r = pkg.purchaseReturn;
-    return [pkg.name, pkg.trackingNumber, pkg.carrier, pkg.poNumber, pkg.deliveryLocation,
+    return [pkg.name, pkg.trackingNumber, pkg.carrier, pkg.poNumber, packageLocationText(pkg.deliveryLocation),
       r?.itemName, r?.vendor, r?.rmaNumber, carrierStep(pkg).label, r && REFUND[r.status]]
       .some(value => value?.toLowerCase().includes(query));
   });
@@ -101,7 +104,7 @@ export default function ReturnsPage() {
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">Carrier <StatusBadge tone={step.tone} testId={`return-carrier-status-${p.id}`}>{step.label}</StatusBadge></div>
                   </div>
                   <div className="mt-0.5 break-words text-xs text-muted-foreground">
-                    {[r?.vendor ?? p.deliveryLocation, r?.rmaNumber ? `RMA ${r.rmaNumber}` : null, `${p.carrier.toUpperCase()} ${p.trackingNumber}`].filter(Boolean).join(" · ")}
+                    {[r?.vendor ?? packageLocationText(p.deliveryLocation), r?.rmaNumber ? `RMA ${r.rmaNumber}` : null, `${p.carrier.toUpperCase()} ${p.trackingNumber}`].filter(Boolean).join(" · ")}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                     {r?.shippedAt && p.daysSinceDropOff != null && <span>{p.daysSinceDropOff === 0 ? "Dropped off today" : `${p.daysSinceDropOff} ${p.daysSinceDropOff === 1 ? "day" : "days"} since drop-off`}</span>}

@@ -153,3 +153,77 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   await expect(page.getByTestId('return-carrier-status-remote')).toHaveText('Delivered');
   await expect(page.getByText(/since drop-off/)).toHaveCount(0);
 });
+
+test('package detail fits a phone, keeps trash separate and offers three distinct actions', async ({ page, isMobile }) => {
+  const user = { id: 'manager', name: 'Manager', email: 'manager@example.test', access: { protrack: 'manage' } };
+  const pkg = { id: 'backpack', name: 'Laptop Backpack', trackingNumber: '123-1234567-1234567',
+    carrier: 'amazon', status: 'delivered', deliveryLocation: null, poNumber: 'Business Expenses',
+    lastUpdated: '2026-12-17T14:00:00Z', labels: [{ id: 'a', name: 'Amazon', color: '#d97706' }], photos: [] };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/protrack/auth/user': { ...user, role: 'admin' },
+    '/api/protrack/packages/counts': { deployed: 1, processed: 0, canceled: 0 },
+    '/api/protrack/email/settings': { lastEmailScan: null },
+    '/api/protrack/packages/backpack/labels': pkg.labels,
+    '/api/protrack/packages/backpack/events': [1, 2, 3].map(id => ({
+      id, timestamp: '2026-12-16T14:00:00Z', description: 'Processed - stored in Locker',
+    })),
+  };
+  let deleted = false;
+  const writes: string[] = [];
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== 'GET') writes.push(request.method() + ' ' + path);
+    if (path === '/api/protrack/packages/active') return route.fulfill({ json: deleted ? [] : [pkg] });
+    if (path === '/api/protrack/packages/backpack/status') pkg.status = request.postDataJSON().status;
+    if (request.method() === 'DELETE' && path === '/api/protrack/packages/backpack') deleted = true;
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  if (isMobile) await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/protrack');
+  const card = page.getByTestId('text-package-name-backpack');
+  const trash = page.getByTestId(isMobile ? 'button-detail-delete' : 'button-desktop-delete');
+  const menu = page.getByTestId('package-actions');
+  await card.click();
+  const summary = page.getByTestId('package-detail-summary');
+  await expect(summary).toContainText('Processed - stored in NextFab');
+  await expect(summary).not.toContainText('Locker');
+  const scroll = page.getByTestId('detail-scroll');
+  expect(await scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  const process = page.getByTestId(isMobile ? 'button-detail-process' : 'button-desktop-process');
+  const [left, right] = await Promise.all([process.boundingBox(), trash.boundingBox()]);
+  expect(right!.x - left!.x - left!.width).toBeGreaterThan(36);
+  await page.getByTestId('button-toggle-tracking-history').click();
+  await expect(summary.getByText('Processed - stored in NextFab')).toHaveCount(3);
+  await trash.click();
+  for (const name of ['Archive', 'Delete', 'Order canceled']) {
+    await expect(menu.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await menu.getByRole('button', { name: 'Archive' }).click();
+  await expect(card).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await page.getByTestId(isMobile ? 'button-sync-mobile' : 'button-sync').click();
+  await expect(card).toBeVisible();
+  await card.click();
+  await trash.click();
+  await menu.getByRole('button', { name: 'Order canceled' }).click();
+  await expect(card).toHaveCount(0);
+  expect(pkg.status).toBe('canceled');
+  if (isMobile) {
+    await page.getByTestId('button-carrier-filter').filter({ visible: true }).click();
+    await page.getByTestId('filter-status-canceled').click();
+  } else await page.getByTestId('tab-status-canceled').click();
+  await card.click();
+  await page.getByTestId('button-uncancel-package').click();
+  await expect.poll(() => pkg.status).toBe('pending');
+  await page.reload();
+  await card.click();
+  await trash.click();
+  await menu.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('stat-total-packages')).toHaveText('0');
+  expect(writes.filter(w => w.startsWith('DELETE'))).toEqual(['DELETE /api/protrack/packages/backpack']);
+});

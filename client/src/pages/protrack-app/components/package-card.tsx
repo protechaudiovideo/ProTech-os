@@ -1,4 +1,5 @@
 import { packageTitle } from "../lib/package-title";
+import { packageLocationText } from "../lib/package-location";
 import { DeliveryLocation } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -311,7 +312,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   // For Amazon packages, show status-based location instead of actual location
   const displayLocation = pkg.carrier === 'amazon'
     ? getAmazonLocationFromStatus(pkg.status)
-    : (pkg.currentLocation || "Awaiting scan");
+    : packageLocationText(pkg.currentLocation || "Awaiting scan");
 
   const handleCopyTracking = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -427,7 +428,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </div>
             )}
           </div>
-          {(onProcess || onDelete || onUnarchive) && (
+          {(onProcess || onUnarchive) && (
             <div className="hidden sm:flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
               {pkg.status === 'processed' ? (
                 onUnarchive && <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
@@ -436,11 +437,6 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               ) : pkg.status !== 'canceled' && onProcess && (
                 <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
                   <CheckCheck className="h-3.5 w-3.5" /> Process
-                </Button>
-              )}
-              {onDelete && (
-                <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${displayName}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
-                  <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
             </div>
@@ -723,7 +719,16 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </p>
             )}
           </div>
-          {camera}
+          <div className="flex shrink-0 items-center gap-2">
+            {camera}
+            {onDelete && (
+              <Button size="icon" variant="ghost" className="hidden size-9 rounded-full border border-border text-destructive sm:inline-flex"
+                onClick={event => { event.stopPropagation(); onDelete(); }} disabled={actionsDisabled}
+                aria-label={`Package actions for ${displayName}`} title="Package actions" data-testid={`button-delete-package-${pkg.id}`}>
+                <Trash2 />
+              </Button>
+            )}
+          </div>
         </div>
       </CardContent>
 
@@ -744,7 +749,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <SelectValue placeholder="Select location..." />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="locker">Locker</SelectItem>
+                <SelectItem value="locker">NextFab</SelectItem>
                 <SelectItem value="on_site">On-Site</SelectItem>
                 <SelectItem value="van">Van</SelectItem>
                 <SelectItem value="Ben's House">Ben's House</SelectItem>

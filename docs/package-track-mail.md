@@ -32,4 +32,12 @@ The review panel separates mail and alerts by direction and counts only parcels 
 
 Incoming parcels display NextFab by default. The scanner recognizes 1800 N American Avenue or Street, matches shipping destinations to client properties or active project sites, and accepts explicit home wording or an optional private street line in PROTRACK_BEN_HOME_ADDRESS. The scanner and purchase order reconciliation fill blank destinations. They preserve explicit operator and GrokBot corrections.
 
+When processing a package stored at NextFab, choose **NextFab**. Package Track keeps the existing storage key `locker` for compatibility with imported records and automated updates.
+
 The original 118 ProTrack gallery records came across separately from their files. For a missing image, the authenticated photo route verifies the existing record and the original file against the December 17 snapshot before saving a private copy. The manifest contains hashes and sizes only. Keep the legacy host available until all files have been verified in private storage.
+
+## Package actions
+
+The separate trash button opens three choices. Archive hides a package and its tracking alerts for this visit. Reloading Package Track or choosing Sync brings it back. Background polling keeps it hidden. Order canceled records a cancellation in Package Track without contacting the vendor. Restore is available on the canceled package.
+
+Delete removes the shared tracking record permanently. Starting with this release, Package Track retains matching keys for deleted shipments to prevent re-imports. It uses normalized tracking numbers and, where available, Amazon shipment and box identifiers. When only an Amazon order number is available at deletion, the block applies to that order’s incoming packages. An unidentified message cannot always be matched. Purchase, refund and vendor records stay intact.

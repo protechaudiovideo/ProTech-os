@@ -133,7 +133,7 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   await expect.poll(async () => (await api(page, 'GET', '/packages/active')).body.filter((p: { poNumber: string }) => p.poNumber === po).length).toBe(0);
 });
 
-test('photos are private ProTech OS files: upload on a card, then process the package into the Locker (TRK-034/043/044)', async ({ page }, info) => {
+test('photos are private ProTech OS files: upload on a card, then process the package at NextFab (TRK-034/043/044)', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
   await pickCardGrid(page);
   await page.goto('/protrack');
@@ -168,12 +168,12 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
     // On a phone the open package's bottom bar has Process (TRK-022), with the dashboard's location dialog.
     await page.getByTestId('button-detail-process').click();
     await page.getByTestId('select-process-location').click();
-    await page.getByRole('option', { name: 'Locker' }).click();
+    await page.getByRole('option', { name: 'NextFab' }).click();
     await page.getByTestId('button-process-location-confirm').click();
   } else {
     await page.getByTestId('button-desktop-process').first().click();
     await page.getByTestId('select-location').last().click();
-    await page.getByRole('option', { name: 'Locker' }).click();
+    await page.getByRole('option', { name: 'NextFab' }).click();
     await page.getByTestId('button-confirm-process').click();
   }
   await expect.poll(async () => (await api(page, 'GET', `/packages/${id}`)).body.status).toBe('processed');
