@@ -4,9 +4,10 @@ import { and, eq, like, sql } from 'drizzle-orm';
 import { balanceRuns, balanceSites, balanceState } from '@shared/schema';
 import type { PartnerLedgerView } from '@shared/balances/types';
 import type { Db } from '../db';
+import { conflict } from '../lib/http';
 import { localDay } from './config';
 import { ReaderError } from './errors';
-import { parsePartnerMail, reconcilePartnerLedger, type PartnerEntry } from './partner-ledger';
+import { parsePartnerMail, reconcilePartnerLedger, type PartnerEntry, type PortalRecord } from './partner-ledger';
 import { readPartnerMail, type PartnerMail } from './partner-mail';
 import { matchOrders, parseOrders, type OrderEvidence } from './partner-orders';
 import type { RunOptions, RunOutcome } from './runner';
@@ -42,7 +43,7 @@ function document(mail: PartnerMail): Document {
 export function paymentWarning(today: string, view: PartnerLedgerView) {
   if (!view.statementDate) return;
   const cycle = today.slice(0, 7) + '-16';
-  if (today >= cycle && view.statementDate < cycle && (!view.lastPaymentDate || view.lastPaymentDate < cycle)) {
+  if (today >= cycle && (!view.portalCheck || view.portalCheck.date < cycle) && view.statementDate < cycle && (!view.lastPaymentDate || view.lastPaymentDate < cycle)) {
     view.warnings.push('No confirmed payment for the 16th. If autopay went through, this estimate may be too high.');
   }
 }
@@ -61,7 +62,7 @@ function retryDue(snapshot: Snapshot, now: Date) {
 export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string): Promise<RunOutcome> {
   const start = new Date();
   const sync = opts.trigger === 'schedule' || opts.syncMail === true;
-  const step = sync ? 'Partner Store Gmail scan' : 'Partner Store ledger refresh';
+  const step = opts.portalCheck ? 'Partner Store portal reconciliation' : sync ? 'Partner Store Gmail scan' : 'Partner Store ledger refresh';
   const prior = await partnerSnapshot(db);
   if (opts.trigger === 'schedule' && prior.attemptedDay === localDay(start) && !retryDue(prior, start)) {
     return { status: 'skipped', detail: 'Gmail already scanned today.', run: null };
@@ -85,7 +86,33 @@ export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string):
   const records = docs.concat(fresh);
   const entries = records.flatMap(d => d.entries);
   const orders = matchOrders(records.flatMap(d => d.orders), entries);
-  const { data, ...summary } = reconcilePartnerLedger(entries);
+  const anchor = entries.filter(e => e.kind === 'statement').sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const key = 'partner:portal:' + anchor?.date;
+  const [saved] = anchor ? await db.select().from(balanceState).where(eq(balanceState.key, key)) : [];
+  let check = saved?.value as PortalRecord | undefined;
+  if (opts.portalCheck) {
+    const request = opts.portalCheck;
+    const today = localDay(start);
+    const cycle = today.slice(0, 7) + '-16';
+    const before = reconcilePartnerLedger(entries);
+    const due = before.data.invoices.filter(i => i.dueDate && i.dueDate <= cycle);
+    const ids = new Set(request.invoiceNumbers);
+    const total = due.reduce((n, row) => n + (row.balanceCents ?? 0), 0);
+    if (check || !opts.userId || !anchor?.account || !prior.lastSyncAt || syncError ||
+        request.statementDate !== before.statementDate || request.cycle !== cycle || cycle > today ||
+        before.statementDate >= cycle || before.data.balanceDueCents === null ||
+        ids.size !== request.invoiceNumbers.length || due.length !== ids.size ||
+        due.some(i => !ids.has(i.invoiceNumber)) || total !== request.settledCents ||
+        before.data.balanceDueCents - total !== request.netCents) {
+      throw conflict('The ledger no longer matches this comparison. Refresh and verify the outstanding invoices.');
+    }
+    check = { ...request, account: anchor.account, date: today, userId: opts.userId,
+      priorPayments: entries.filter(e => e.kind === 'payment').map(e => e.key) };
+  }
+  const { data, ...summary } = reconcilePartnerLedger(entries, check);
+  if (opts.portalCheck && (!summary.portalCheck || data.balanceDueCents !== opts.portalCheck.netCents)) {
+    throw conflict('Could not reconcile this set of invoices.');
+  }
   const now = new Date();
   const lastSyncAt = sync && !syncError ? now.toISOString() : prior.lastSyncAt;
   const latestDocumentDate = entries.filter(e => e.kind !== 'review').map(e => e.date).sort().at(-1) ?? null;
@@ -107,6 +134,7 @@ export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string):
   }
   const status = reason === 'ok' ? 'ok' : 'error';
   const detail = status === 'error' ? syncError ?? 'No Gmail scan has completed yet.' :
+    opts.portalCheck ? 'Portal reconciliation saved. No payment was submitted.' :
     sync ? 'Gmail synced. ' + fresh.length + ' new emails, ' + orders.length + ' distinct orders.' : 'Balance refreshed from the saved ledger.';
   const done = await db.transaction(async tx => {
     const [owned] = await tx.update(balanceSites).set({
@@ -119,6 +147,7 @@ export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string):
     }).where(and(eq(balanceSites.id, 'snapone'), eq(balanceSites.lockedBy, owner), sql`${balanceSites.lockedUntil} > now()`))
       .returning({ id: balanceSites.id });
     if (!owned) throw new Error('Partner Store ledger lease expired.');
+    if (opts.portalCheck) await tx.insert(balanceState).values({ key, value: check });
     if (fresh.length) await tx.insert(balanceState).values(fresh.map(d => ({ key: PREFIX + d.id, value: d })));
     await tx.insert(balanceState).values({ key: META, value: snapshot })
       .onConflictDoUpdate({ target: balanceState.key, set: { value: snapshot, updatedAt: now } });

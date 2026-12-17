@@ -111,6 +111,7 @@ export interface RunOptions {
   userId?: string | null;
   testLogin?: boolean;
   syncMail?: boolean;
+  portalCheck?: import('@shared/balances/types').PortalCheck;
 }
 
 export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<RunOutcome> {

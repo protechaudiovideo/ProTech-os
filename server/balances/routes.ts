@@ -56,6 +56,23 @@ export function balancesRoutes(db: Db) {
   const r = Router();
   r.use(noStore);
 
+  r.post('/partner-store/reconcile', requireAdmin, async (req, res) => {
+    if (!partnerUsesGmail()) throw notFound();
+    const principal = currentPrincipal(req);
+    if (principal.via !== 'session') throw forbidden('Sign in to reconcile invoices.');
+    const portalCheck = parseBody(z.object({
+      cycle: z.string().regex(/^\d{4}-\d{2}-16$/),
+      statementDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      invoiceNumbers: z.array(z.string().regex(/^INV-\d{1,20}$/)).min(1).max(500),
+      settledCents: z.number().int().positive().max(2147483647),
+      netCents: z.number().int().min(-2147483647).max(2147483647),
+    }).strict(), req);
+    const result = await runSite(db, 'snapone', { trigger: 'manual', portalCheck, userId: principal.userId });
+    if (result.status !== 'ok') throw new HttpError(409, result.detail);
+    await audit(db, req, { module: 'balances', action: 'partner.reconciled', entity: 'site', entityId: 'snapone', after: portalCheck });
+    res.json({ status: result.status, detail: result.detail });
+  });
+
   r.post('/partner-store/sync', requireAdmin, async (req, res) => {
     if (!partnerUsesGmail()) throw notFound();
     const result = await runSite(db, 'snapone', { trigger: 'manual', syncMail: true, userId: currentPrincipal(req).userId });

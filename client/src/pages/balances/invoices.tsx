@@ -15,7 +15,7 @@ import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { PAYABLE_SITES, type SiteInvoice } from '@shared/balances/types';
 import { TimeAgo, useBalances, useBalancesLevel } from './api';
 import PayInvoicesDialog from './PayInvoicesDialog';
-import { LedgerSource, LedgerDetails, OrderConfirmations } from './partner-ledger';
+import { LedgerSource, LedgerDetails, OrderConfirmations, PortalReconciliation } from './partner-ledger';
 
 type SortKey = 'dueDate' | 'issueDate' | 'balance' | 'invoiceNumber';
 type SortDir = 'asc' | 'desc';
@@ -184,6 +184,7 @@ export default function InvoicesPage() {
           </div>
         )}
 
+        {ledger && site && !error && <PortalReconciliation site={site} />}
         {ledger && !error && <OrderConfirmations ledger={ledger} />}
 
         {!ledger && site && site.status === 'error' && (

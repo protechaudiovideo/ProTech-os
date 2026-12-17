@@ -123,3 +123,56 @@ it('retries a transient scan on later cron ticks and stops after two retries', a
     expect(await dueTrigger(db, 'snapone')).toBe('schedule');
   } finally { vi.useRealTimers(); }
 });
+
+it('reconciles exact closed invoices once, keeps credits, and resumes monitoring next month', async () => {
+  const path = '/api/balances/partner-store/reconcile';
+  const admin = await loggedIn('admin@company.test');
+  await createUser({ role: 'technician', email: 'tech@company.test' });
+  const tech = await loggedIn('tech@company.test');
+  await tech.post(path).send({}).expect(403);
+  const next = new Date(Date.now() + 40 * 86_400_000);
+  next.setUTCDate(17);
+  next.setUTCHours(16, 0, 0, 0);
+  const month = next.toISOString().slice(0, 7);
+  const short = (day: string) => month.slice(5) + '/' + day + '/' + month.slice(0, 4);
+  const later = new Date(next);
+  later.setUTCMonth(later.getUTCMonth() + 1);
+  const jan = later.toISOString().slice(0, 7);
+  const laterShort = (day: string) => jan.slice(5) + '/' + day + '/' + jan.slice(0, 4);
+  const item = (id: string, subject: string, pdf: string) => ({ ...order, id, subject: 'Snap One Partner Store ' + subject, body: '', pdfs: [pdf] });
+  const docs = [
+    item('start','Account Statement', 'Account statement Date ' + short('01') + ' Account number S111111 Total balance due 0.00 Total account balance 0.00'),
+    ...['16','17'].map((day, i) => item('inv'+i, 'Invoice', 'Invoice number INV-1000' + i + ' Invoice date ' + short('05') + ' Due date ' + short(day) + ' Account number S111111 Invoice total 30.00 Invoice balance 30.00')),
+    item('credit','Credit memo', 'Credit memo number SCN-12345 Credit memo date ' + short('15') + ' Account number S111111 Total -5.00'),
+  ];
+  const scan = vi.spyOn(mail, 'readPartnerMail').mockResolvedValueOnce(docs)
+    .mockResolvedValueOnce([item('late','Receipt', 'Receipt number AR-9876 Payment date ' + short('16') + ' Amount paid $30.00 INV-10000')])
+    .mockResolvedValueOnce([item('new','Receipt', 'Receipt number AR-9877 Payment date ' + laterShort('16') + ' Amount paid $30.00 INV-10001')])
+    .mockResolvedValueOnce([item('next', 'Account Statement', 'Account statement Date ' + laterShort('17') + ' Account number S111111 Total balance due 0.00 Total account balance 0.00')]);
+  // Preserve session expiry and the database lease clock while testing a future cycle.
+  const config = await import('../../server/balances/config');
+  const day = vi.spyOn(config, 'localDay').mockReturnValue(month + '-17');
+  await admin.post(url).send({}).expect(200);
+  const body = { statementDate: month + '-01', cycle: month + '-16', invoiceNumbers: ['INV-10000'], settledCents: 3000, netCents: 2500 };
+  await admin.post(path).send({ ...body, netCents: 2501 }).expect(409);
+  await admin.post(path).send({ ...body, invoiceNumbers: ['INV-10001'] }).expect(409);
+  await admin.post(path).send(body).expect(200);
+  await admin.post(path).send(body).expect(409);
+  await runSite(db, 'snapone', { trigger: 'refresh' });
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 2500, invoices: [{ invoiceNumber: 'INV-10001' }] });
+  const saved = await partnerSnapshot(db);
+  expect(saved).toMatchObject({ lastPaymentDate: null, paymentCount: 0, portalCheck: { count: 1, settledCents: 3000 } });
+  expect(saved.warnings.join(' ')).not.toContain('16th');
+  await admin.post(url).send({}).expect(200);
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 2500 });
+  day.mockReturnValue(jan + '-17');
+  await runSite(db, 'snapone', { trigger: 'refresh' });
+  expect((await partnerSnapshot(db)).warnings.join(' ')).toContain('16th');
+  await admin.post(url).send({}).expect(200);
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: -500, invoices: [] });
+  expect(await partnerSnapshot(db)).toMatchObject({ lastPaymentDate: jan + '-16', paymentCount: 1 });
+  await admin.post(url).send({}).expect(200);
+  expect((await partnerSnapshot(db)).portalCheck).toBeUndefined();
+  expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 0 });
+});

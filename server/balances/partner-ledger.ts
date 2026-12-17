@@ -2,7 +2,7 @@
 // never attachment content, mail bodies, customer names or payment credentials.
 import { createHash } from 'node:crypto';
 import { parseMoneyToCents } from '@shared/balances/money';
-import type { SiteData, SiteInvoice } from '@shared/balances/types';
+import type { SiteData, SiteInvoice, PortalCheck, PartnerLedgerView } from '@shared/balances/types';
 import { SNAPONE_CREDIT_LIMIT_CENTS, SNAPONE_NET_DAYS, localDay } from './config';
 import { addDaysIso, parseLooseDate } from './parse';
 import type { PartnerMail } from './partner-mail';
@@ -22,7 +22,15 @@ export type PartnerEntry = Document & (
   | { kind: 'review'; reason: string }
 );
 
+export type PortalRecord = PortalCheck & {
+  date: string;
+  userId: string;
+  account: string;
+  priorPayments: string[];
+};
+
 export interface PartnerLedger {
+  portalCheck?: PartnerLedgerView['portalCheck'];
   data: SiteData;
   statementDate: string | null;
   lastPaymentDate: string | null;
@@ -158,7 +166,7 @@ function sum(rows: SiteInvoice[]) {
 
 /** Rebuild in document-date order. A statement replaces all previously inferred activity.
  * Repeated deliveries and re-running the scan must not change the result. */
-export function reconcilePartnerLedger(entries: PartnerEntry[]): PartnerLedger {
+export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalRecord): PartnerLedger {
   const warnings = new Set<string>();
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.messageId.localeCompare(b.messageId));
   const anchor = sorted.findLast(e => e.kind === 'statement');
@@ -173,6 +181,10 @@ export function reconcilePartnerLedger(entries: PartnerEntry[]): PartnerLedger {
     return empty('Conflicting Partner Store statements need review before the balance can be calculated.');
   }
 
+  // A new statement supersedes the portal comparison. A portal check documents
+  // closed invoices only, and is never evidence of a specific card transaction.
+  const check = record && record.statementDate === anchor.date && record.account === anchor.account ? record : undefined;
+  const settled = new Set(check?.invoiceNumbers);
   // Exclude conflicting copies instead of choosing whichever Gmail returned first.
   const documents = new Map<string, PartnerEntry>();
   const conflicts = new Set<string>();
@@ -212,6 +224,12 @@ export function reconcilePartnerLedger(entries: PartnerEntry[]): PartnerLedger {
       balance -= entry.cents;
       data.creditMemos.push({ memoNumber: entry.key, originalCents: entry.cents, remainingCents: null });
     } else if (entry.kind === 'payment') {
+      if (check && !check.priorPayments.includes(entry.key) &&
+          (entry.date <= check.date || entry.invoiceNumbers.some(id => settled.has(id)) ||
+           (!entry.invoiceNumbers.length && entry.cents === check.settledCents && entry.date.slice(0, 7) === check.cycle.slice(0, 7)))) {
+        warnings.add('A receipt may overlap the portal reconciliation. No additional payment was deducted. Review it in Gmail.');
+        continue;
+      }
       // The invoice balance is already net of applied payments. A separate receipt
       // for that payment must not lower the account balance a second time.
       const alreadyApplied = entry.invoiceNumbers.reduce((value, id) => {
@@ -236,10 +254,20 @@ export function reconcilePartnerLedger(entries: PartnerEntry[]): PartnerLedger {
     }
     if (!Number.isSafeInteger(balance)) return empty('The Partner Store balance could not be calculated safely.');
   }
+  let portalCheck: PartnerLedger['portalCheck'];
+  if (check) {
+    const rows = [...settled].map(id => open.get(id)).filter((row): row is SiteInvoice => !!row);
+    if (rows.length !== check.invoiceNumbers.length || sum(rows) !== check.settledCents) {
+      return empty('The invoice amounts changed after the portal comparison. Verify the latest statement.');
+    }
+    for (const id of settled) open.delete(id);
+    balance -= check.settledCents;
+    portalCheck = { date: check.date, count: settled.size, settledCents: check.settledCents };
+  }
   if (data.creditMemos.length) warnings.add('Credit memos reduce the balance. Individual invoice amounts are shown before credits.');
   data.creditLimitCents = anchor.limitCents ?? SNAPONE_CREDIT_LIMIT_CENTS;
   data.balanceDueCents = balance;
   data.availableCreditCents = Math.max(0, data.creditLimitCents - balance);
   data.invoices = complete ? [...open.values()] : [];
-  return { data, statementDate: anchor.date, lastPaymentDate, warnings: [...warnings], invoiceCount: data.invoices.length, paymentCount };
+  return { data, portalCheck, statementDate: anchor.date, lastPaymentDate, warnings: [...warnings], invoiceCount: data.invoices.length, paymentCount };
 }
