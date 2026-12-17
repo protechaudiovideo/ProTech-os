@@ -15,7 +15,7 @@ import { runView } from './store';
 const PREFIX = 'partner:mail:';
 const META = 'partner:sync';
 type Document = { id: string; entries: PartnerEntry[]; orders: OrderEvidence[] };
-type Snapshot = PartnerLedgerView & { attemptedDay?: string };
+type Snapshot = PartnerLedgerView & { attemptedDay?: string; retryAt?: string; failures?: number };
 const blank: Snapshot = {
   lastSyncAt: null, latestDocumentDate: null, statementDate: null, lastPaymentDate: null,
   syncError: null, warnings: [], invoiceCount: 0, paymentCount: 0, orders: [],
@@ -49,7 +49,12 @@ export function paymentWarning(today: string, view: PartnerLedgerView) {
 
 export async function partnerDue(db: Db, now: Date) {
   const snapshot = await partnerSnapshot(db);
-  return snapshot.attemptedDay !== localDay(now) && (!snapshot.attemptedDay || now.getUTCHours() >= 12);
+  if (snapshot.attemptedDay === localDay(now)) return retryDue(snapshot, now);
+  return !snapshot.attemptedDay || now.getUTCHours() >= 12;
+}
+
+function retryDue(snapshot: Snapshot, now: Date) {
+  return !!snapshot.retryAt && Date.parse(snapshot.retryAt) <= now.getTime();
 }
 
 /** Called only under the same exclusive lease as Run now. A ledger refresh has no network path. */
@@ -58,7 +63,7 @@ export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string):
   const sync = opts.trigger === 'schedule' || opts.syncMail === true;
   const step = sync ? 'Partner Store Gmail scan' : 'Partner Store ledger refresh';
   const prior = await partnerSnapshot(db);
-  if (opts.trigger === 'schedule' && prior.attemptedDay === localDay(start)) {
+  if (opts.trigger === 'schedule' && prior.attemptedDay === localDay(start) && !retryDue(prior, start)) {
     return { status: 'skipped', detail: 'Gmail already scanned today.', run: null };
   }
   const rows = await db.select({ value: balanceState.value }).from(balanceState).where(like(balanceState.key, PREFIX + '%'));
@@ -84,7 +89,14 @@ export async function runPartnerLedger(db: Db, opts: RunOptions, owner: string):
   const now = new Date();
   const lastSyncAt = sync && !syncError ? now.toISOString() : prior.lastSyncAt;
   const latestDocumentDate = entries.filter(e => e.kind !== 'review').map(e => e.date).sort().at(-1) ?? null;
+  // Retry transient failures on at most two later cron ticks. Offline refreshes
+  // must neither cancel a pending retry nor schedule another Gmail read.
+  const failures = reason === 'site_unavailable' ?
+    (prior.attemptedDay === localDay(start) ? prior.failures ?? 0 : 0) + 1 : 0;
+  const retryAt = failures > 0 && failures <= 2 ? new Date(now.getTime() + 10 * 60_000).toISOString() : undefined;
   const snapshot: Snapshot = {
+    failures: sync ? failures : prior.failures,
+    retryAt: sync ? retryAt : prior.retryAt,
     ...summary, orders, latestDocumentDate, lastSyncAt, syncError,
     attemptedDay: sync ? localDay(start) : prior.attemptedDay,
   };

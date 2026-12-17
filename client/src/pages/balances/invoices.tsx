@@ -121,6 +121,7 @@ export default function InvoicesPage() {
 
   const sorted = useMemo(() => [...invoices].sort((a, b) => compareInvoices(a, b, sortKey, sortDir)), [invoices, sortKey, sortDir]);
   const totalCents = useMemo(() => invoices.reduce((s, i) => s + (i.balanceCents ?? 0), 0), [invoices]);
+  const creditCents = site?.data?.creditMemos?.reduce((sum, memo) => sum + (memo.originalCents ?? 0), 0) ?? 0;
   const onSort = (key: SortKey) => {
     if (key === sortKey) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
     else {
@@ -194,7 +195,9 @@ export default function InvoicesPage() {
           <div className="space-y-1.5 rounded-xl border border-line bg-surface p-3.5">
             <LedgerSource ledger={ledger} />
             <LedgerDetails ledger={ledger} />
-            {site?.data && site.data.balanceDueCents !== totalCents && (
+            {site?.data && site.data.balanceDueCents !== null && site.data.balanceDueCents !== totalCents && (
+              creditCents > 0 && totalCents - creditCents === site.data.balanceDueCents ?
+              <p className="text-xs text-ink-muted">{formatCents(totalCents)} in invoices less {formatCents(creditCents)} in credits gives an estimated balance of {formatCents(site.data.balanceDueCents)}.</p> :
               <p className="text-xs text-ink-muted">The itemized invoices do not add up to the ledger estimate. Check the vendor statement for payments, credits or missing invoices.</p>
             )}
           </div>
