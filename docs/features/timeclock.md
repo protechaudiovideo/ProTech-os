@@ -386,7 +386,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** server test `server/subcontractors.test.ts`.
 
 #### TCK-083 Archive and reactivate workers
-- **What:** "Archive" sets the worker inactive (history kept, sign-in off); "Reactivate" turns it back on (subcontractors stay tracking-only). Archived workers are hidden unless "Show N archived" is used and cannot get new manual entries or leave.
+- **What:** "Archive" sets the worker inactive (history kept, sign-in off); "Reactivate" turns it back on (subcontractors stay tracking-only). Archived workers remain in historical reports and timesheets. "Show N archived" offers reactivation only. New time entries, leave actions, allowance edits and payroll pickers require an active worker. Existing time corrections remain available.
 - **Where:** `server/routes.ts:703, 720`, `server/storage.ts:213-227`, `client/src/pages/admin/users.tsx`.
 - **Proof:** server test.
 
@@ -530,7 +530,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Where:** `client/src/pages/timeclock-app/components/pto-card.tsx`, `client/src/pages/timeclock-app/components/timesheet-table.tsx`, `GET /api/timeclock/pto?year=`.
 
 #### TCK-132 Admin allowances
-- **What:** Under **Timeclock → Settings → Paid leave**, admins set each employee’s annual PTO and sick totals in whole days. Each allowance must cover approved and pending leave. An optional checkbox applies the same total to next year. The server verifies both years before saving either.
+- **What:** Under **Timeclock → Settings → Paid leave**, admins expand a summary showing the pending count and select an active employee’s PTO or sick balance to set whole days. The shortcut from PTO / Sick opens this section directly. Each allowance must cover approved and pending leave. An optional checkbox applies the same total to next year. The server verifies both years before saving either.
 - **Where:** `client/src/pages/timeclock-app/components/admin-pto-settings.tsx`, `PUT /api/timeclock/pto/allowances`.
 
 #### TCK-133 Admin review
@@ -820,7 +820,7 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | TCK-080 employee users (D-07) | Employees are ProTech OS users. Add User explains this, and everyone with Timeclock access in ProTech OS appears on the Users page. The edit dialog keeps display name, role and the sign-in switch; passwords are managed in ProTech OS. |
 | TCK-123 automatic paychecks (A-TCK-10, A-TCK-29) | A daily job (`timeclock-paychecks`) creates every period that has ended in one run, as the fixed `system` actor. An overlap for one worker does not stop the others. |
 | TCK-140–143 Wise (Q4, A-TCK-19/20/28) | Status, saved recipients, linking and quotes work once `WISE_API_TOKEN` is set. **The send route never sends money:** it answers 501, "not switched on in ProTech OS". The status route reads only the saved status. Bank details are never stored or returned. The legacy form creates a Wise recipient only when outbound sends are switched on. |
-| TCK-170–173 MCP | One ProTech OS MCP endpoint, with a REST mirror. All 32 tools keep their names as `timeclock_<name>`; no user-admin tools were added, and create/update_user take no password or role (A-TCK-17). Bots use ProTech OS bot tokens with `timeclock:read` or `timeclock:write`, for a user with Timeclock manage. Dates come out as ISO strings (A-TCK-04). Reasons, idempotency keys and the MCP audit list are kept, and Settings shows the audit list and where to create tokens. |
+| TCK-170–173 MCP | One ProTech OS MCP endpoint, with a REST mirror. All 32 tools keep their names as `timeclock_<name>`; no user-admin tools were added, and create/update_user take no password or role (A-TCK-17). Bots use ProTech OS bot tokens with `timeclock:read` or `timeclock:write`, for a user with Timeclock manage. Dates come out as ISO strings (A-TCK-04). Reasons, idempotency keys and the MCP audit list are kept, and admins can expand Recent MCP activity in Settings to load the last 50 events. Token setup lives only in Admin → Bot tokens. |
 | TCK-179 QuickBooks | Nothing to call: the sync was removed before the port. The tables are kept as history. |
 | TCK-190 address search (A-TCK-02) | Needs sign-in, and allows 60 searches a minute per person. |
 | TCK-192 caching | ProTech OS's static server: hashed assets are immutable, HTML is no-cache. |
@@ -876,7 +876,7 @@ and `mcp_idempotency_records` tables.
 | TCK-040 Weekly timesheet (changed: Sunday weeks) | app browser: timesheet-order.spec.ts; browser: a technician clocks in… (the timesheet starts on Sunday and lists the entry) |
 | TCK-041 Weekly summary cards (changed: one overtime rule) | app server: drive-time.test.ts and payroll-read-reports.test.ts (the shared rule); browser: a technician clocks in… (timesheet) |
 | TCK-042 Admin manual entry on the timesheet | module: workers: … manual entry in Eastern time; app browser: manual-entry-fit.spec.ts |
-| TCK-043 Google Calendar view (D-44) | module: Google Calendar reports not connected…; calendar-connection.test.ts "Time Clock: the 7 AM digest and the Calendar page…" (week of events, admins); browser: settings: … Google Calendar uses Admin → Integrations |
+| TCK-043 Google Calendar view (D-44) | module: Google Calendar reports not connected…; calendar-connection.test.ts "Time Clock: the 7 AM digest and the Calendar page…" (week of events, admins); browser: settings offer calendar digest filters and load admin MCP activity on demand |
 | TCK-044 Calendar connect/disconnect (Admin → Integrations, D-44) | module: Google Calendar reports not connected… (connect answers 409 with the Admin → Integrations link); calendar-connection.test.ts (Connect / Disconnect) |
 | TCK-050 Report period (changed: QuickBooks period, D-06) | browser: a time-change request is approved…; Reports use the QuickBooks period; app server: payroll-period.test.ts |
 | TCK-051 Report filters | app browser: project-experience.spec.ts (reports fit mobile widths… selected filters); app browser: project-manager.spec.ts |

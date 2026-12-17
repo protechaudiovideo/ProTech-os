@@ -21,6 +21,7 @@ async function mockLeave(page: Page, role: string, options: { failGet?: boolean;
     { id: "archived", role: "technician", username: "riley", displayName: "Riley Webb", isActive: false, employmentType: "employee" },
   ];
   const requests: Array<Record<string, unknown>> = [
+    ...(role === "admin" ? [{ id: "archived-request", userId: "archived", leaveType: "pto", date: `${year}-10-02`, minutes: 480, status: "pending" }] : []),
     { id: "pending-request", userId: "employee", leaveType: "pto", date: `${year}-10-03`, minutes: 480, notes: "Family appointment", status: "pending", reviewNote: null, createdAt: `${year}-09-01T12:00:00Z` },
     { id: "sick-record", userId: "employee", leaveType: "sick", date: `${year}-09-02`, minutes: 120, notes: "Recorded sick leave", status: "approved", reviewNote: null, sourceEventId: "event-1", createdAt: `${year}-09-01T12:00:00Z` },
   ];
@@ -230,6 +231,29 @@ test("legacy fractional balances and history retain minute precision in days", a
   await expect(dialog).not.toContainText("hrs");
 });
 
+test("settings summarizes pending leave and offers actions for active employees only", async ({ page }) => {
+  const { writes } = await mockLeave(page, "admin");
+  await page.goto("/timeclock/settings");
+  const card = page.getByTestId("card-admin-pto");
+  const toggle = card.getByTestId("toggle-paid-leave");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toContainText("1 pending");
+  await expect(card.getByRole("table")).toHaveCount(0);
+  await toggle.click();
+  await expect(card.getByRole("rowheader")).toHaveCount(2);
+  await expect(card.getByTestId("button-pto-allowance-employee")).toHaveText("3/5");
+  await expect(card.getByTestId("button-sick-allowance-employee")).toHaveText("3.75/4");
+  await expect(card.getByTestId("button-pto-allowance-employee").locator("svg")).toHaveCSS("width", "12px");
+  await expect(card.getByTestId("button-approve-pto-archived-request")).toHaveCount(0);
+  await card.getByRole("button", { name: "History & corrections" }).click();
+  await expect(card).not.toContainText("Riley Webb");
+  await expect(card.getByTestId(/archived/)).toHaveCount(0);
+  expect(await card.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBeFalsy();
+  await toggle.click();
+  await expect(card.getByRole("table")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
 test("admin sets separate allowances and reviews legacy pending requests", async ({ page }) => {
   const { year, writes } = await mockLeave(page, "admin");
   await page.goto("/timeclock");
@@ -250,8 +274,7 @@ test("admin sets separate allowances and reviews legacy pending requests", async
   await expect(page.getByRole("dialog")).not.toBeVisible();
   expect(writes).toContainEqual({ method: "PUT", body: { userId: "employee", year, hours: 40, leaveType: "sick" } });
   await expect(page.getByTestId("card-admin-pto")).not.toContainText("Cedar Contracting");
-  await expect(page.getByTestId("button-record-leave-archived")).toBeDisabled();
-  await expect(page.getByTestId("button-pto-allowance-archived")).toBeEnabled();
+  await expect(page.getByTestId("card-admin-pto")).not.toContainText("Riley Webb");
   await page.getByTestId("button-reject-pto-pending-request").click();
   await page.getByTestId("input-pto-review-note").fill("Please choose another date");
   await page.getByTestId("button-confirm-pto-review").click();
@@ -268,8 +291,8 @@ test("scoped employee leave records one full sick day; failed save preserves inp
   await page.getByTestId("button-user-leave-mobile-employee").click();
   const management = page.getByTestId("card-admin-pto");
   await expect(management).toContainText("Morgan Field");
-  await expect(management).toContainText("3 days left");
-  await expect(management).toContainText("3.75 days left");
+  await expect(management.getByTestId("button-pto-allowance-employee")).toHaveAccessibleName(/3 days left of 5 days/);
+  await expect(management.getByTestId("button-sick-allowance-employee")).toHaveAccessibleName(/3.75 days left of 4 days/);
   await expect(management).not.toContainText("Avery Reed");
   await management.getByTestId("button-record-leave-employee").click();
   await expect(page.getByTestId("input-leave-hours")).toHaveCount(0);
@@ -288,7 +311,7 @@ test("scoped employee leave records one full sick day; failed save preserves inp
 
 test("admin cancels an approved sick record with confirmation and balance refresh", async ({ page }) => {
   const { writes } = await mockLeave(page, "admin");
-  await page.goto("/timeclock/settings");
+  await page.goto("/timeclock/settings?section=leave");
   await page.getByRole("button", { name: "History & corrections" }).click();
   await page.getByTestId("button-cancel-pto-sick-record").click();
   await expect(page.getByRole("dialog")).toContainText("Already-paid leave cannot be cancelled");
@@ -303,7 +326,7 @@ test("admin cancels an approved sick record with confirmation and balance refres
 test("paid cancellation errors stay visible and preserve the review note", async ({ page }) => {
   const mock = await mockLeave(page, "admin");
   mock.rejectCancellation();
-  await page.goto("/timeclock/settings");
+  await page.goto("/timeclock/settings?section=leave");
   await page.getByRole("button", { name: "History & corrections" }).click();
   await page.getByTestId("button-cancel-pto-sick-record").click();
   await page.getByTestId("input-pto-review-note").fill("Correction");
@@ -318,7 +341,7 @@ for (const action of [
 ]) {
   test(`admin can ${action.button} a legacy pending request`, async ({ page }) => {
     const { writes } = await mockLeave(page, "admin");
-    await page.goto("/timeclock/settings");
+    await page.goto("/timeclock/settings?section=leave");
     await page.getByTestId(`button-${action.button}-pto-pending-request`).click();
     await page.getByTestId("button-confirm-pto-review").click();
     await expect(page.getByRole("dialog")).not.toBeVisible();

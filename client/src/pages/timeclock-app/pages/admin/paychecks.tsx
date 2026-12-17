@@ -297,7 +297,7 @@ function AddRecipientDialog({ technicians: employees, onCreated }: { technicians
             className="w-full"
             onClick={() => createRecipientMutation.mutate()}
             disabled={
-              !recipientUserId || (accountType !== "saved" && !recipientName) || createRecipientMutation.isPending ||
+              !selectedTech || (accountType !== "saved" && !recipientName) || createRecipientMutation.isPending ||
               (accountType === "saved" && (!savedRecipientId || savedRecipients.isError || savedRecipients.isLoading)) ||
               (accountType === "email" && !wiseEmail) ||
               (accountType === "aba" && (!routingNumber || !accountNumber))
@@ -714,6 +714,7 @@ function formatCurrencyWithCode(amount: number, currency: string): string {
 }
 
 interface PayrollEmployee {
+  workerId?: string;
   id: string;
   name: string;
   payType: "hourly" | "salary";
@@ -745,25 +746,23 @@ function calcPayrollTaxes(grossPay: number, annualGrossSoFar: number = 0) {
 
 function PayrollCalculator({ employees: appEmployees }: { employees: User[] }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [rows, setRows] = useState<PayrollEmployee[]>([]);
-  const [hasInitialized, setHasInitialized] = useState(false);
-
-  const loadEmployees = () => {
-    if (!hasInitialized && appEmployees.length > 0) {
-      setRows(appEmployees.filter(u => !isSubcontractor(u) && (u.role === "technician" || u.role === "manager")).map((u, i) => ({
+  const [draft, setRows] = useState<PayrollEmployee[] | null>(null);
+  // The roster can arrive after the calculator opens. Keep edits, but drop
+  // workers from this estimate if they are archived while it is open.
+  const rows: PayrollEmployee[] = draft
+    ? draft.filter(row => !row.workerId || appEmployees.some(u => u.id === row.workerId))
+    : appEmployees.map((u, i) => ({
         id: `emp-${i}`,
+        workerId: u.id,
         name: u.displayName || `${u.firstName} ${u.lastName}`,
-        payType: "hourly" as const,
+        payType: "hourly",
         rate: u.hourlyRate || 0,
         hours: 0,
         otHours: 0,
-      })));
-      setHasInitialized(true);
-    }
-  };
+      }));
 
   const addRow = () => {
-    setRows(prev => [...prev, {
+    setRows([...rows, {
       id: `emp-${Date.now()}`,
       name: "",
       payType: "hourly",
@@ -774,11 +773,11 @@ function PayrollCalculator({ employees: appEmployees }: { employees: User[] }) {
   };
 
   const removeRow = (id: string) => {
-    setRows(prev => prev.filter(r => r.id !== id));
+    setRows(rows.filter(r => r.id !== id));
   };
 
   const updateRow = (id: string, field: keyof PayrollEmployee, value: string | number) => {
-    setRows(prev => prev.map(r => r.id === id ? { ...r, [field]: value } : r));
+    setRows(rows.map(r => r.id === id ? { ...r, [field]: value } : r));
   };
 
   const calculations = rows.map(emp => {
@@ -807,10 +806,7 @@ function PayrollCalculator({ employees: appEmployees }: { employees: User[] }) {
     <Card data-testid="card-payroll-calculator">
       <CardHeader
         className="cursor-pointer select-none"
-        onClick={() => {
-          setIsOpen(!isOpen);
-          if (!isOpen) loadEmployees();
-        }}
+        onClick={() => setIsOpen(!isOpen)}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1020,7 +1016,12 @@ interface RecalculatePreview {
 
 export default function AdminPaychecks() {
   const { toast } = useToast();
-  const [selectedUserId, setSelectedUserId] = useState<string>("");
+  const { data: users = [] } = useQuery<User[]>({
+    queryKey: ["/api/admin/users"],
+  });
+  const technicians = users.filter(u => u.isActive !== false && !isSubcontractor(u) && (u.role === "technician" || u.role === "manager"));
+  const [pickedUserId, setSelectedUserId] = useState<string>("");
+  const selectedUserId = technicians.find(u => u.id === pickedUserId)?.id ?? "";
   const [periodStart, setPeriodStart] = useState(getDefaultPeriodStart());
   const { data: route } = usePayrollRoute();
   const weekly = !!route?.firstWeek && route.wiseWorkerId === selectedUserId && periodStart >= route.firstWeek;
@@ -1076,10 +1077,6 @@ export default function AdminPaychecks() {
     }
   }
 
-  const { data: users = [] } = useQuery<User[]>({
-    queryKey: ["/api/admin/users"],
-  });
-
   const { data: paychecks = [], isLoading: paychecksLoading } = useQuery<PaycheckWithUser[]>({
     queryKey: ["/api/admin/paychecks"],
   });
@@ -1092,8 +1089,8 @@ export default function AdminPaychecks() {
     queryKey: ["/api/admin/wise/recipients"],
   });
 
-  const technicians = users.filter(u => !isSubcontractor(u) && (u.role === "technician" || u.role === "manager"));
-
+  // Keep the full recipient map for existing paychecks, including former employees.
+  const activeRecipients = wiseRecipients.filter(r => users.some(u => u.id === r.userId && u.isActive !== false));
   const recipientMap = new Map<string, WiseRecipient>();
   wiseRecipients.forEach(r => recipientMap.set(r.userId, r));
 
@@ -1245,7 +1242,7 @@ export default function AdminPaychecks() {
 
       <PayrollRouting />
 
-      {wiseRecipients.length > 0 && (
+      {activeRecipients.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -1256,7 +1253,7 @@ export default function AdminPaychecks() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
-              {wiseRecipients.map(r => {
+              {activeRecipients.map(r => {
                 const tech = users.find(u => u.id === r.userId);
                 return (
                   <Badge key={r.id} variant="secondary" className="gap-1" data-testid={`badge-recipient-${r.id}`}>
@@ -1460,7 +1457,7 @@ export default function AdminPaychecks() {
         </CardContent>
       </Card>
 
-      <PayrollCalculator employees={users} />
+      <PayrollCalculator employees={technicians} />
 
       <Card>
         <CardHeader>

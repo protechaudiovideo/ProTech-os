@@ -2,14 +2,16 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Bell, BellRing, Calendar, Car, CheckCircle, Clock, KeyRound, Loader2, Plus, ShieldCheck, UserX, X } from "lucide-react";
+import { Bell, BellRing, Calendar, Car, CheckCircle, ChevronDown, Clock, History, Loader2, Plus, ShieldCheck, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
 import { useState } from "react";
+import { useSearch } from "wouter";
 import type { User } from "@shared/schema/timeclock";
 
 interface NotificationPrefs {
@@ -147,16 +149,6 @@ function RequireProjectCard() {
   );
 }
 
-interface McpAccount {
-  id: string;
-  name: string;
-  scopes?: string[];
-  createdAt: string;
-  lastUsedAt?: string | null;
-  expiresAt?: string | null;
-  revokedAt?: string | null;
-}
-
 interface McpAuditEvent {
   id: string;
   action: string;
@@ -173,11 +165,12 @@ function formatMcpDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
 }
 
-// ProTech OS: bots use ProTech OS bot tokens on the one ProTech OS MCP endpoint (plan §5); the app's own
-// credentials are not issued here. The record of the bots' Timeclock tool calls stays (TCK-172).
-function GrokbotMcpAccessCard() {
-  const { data: audit = [], isLoading: auditLoading } = useQuery<McpAuditEvent[]>({
+function McpActivityCard() {
+  const [open, setOpen] = useState(false);
+  const { data: audit = [], isLoading, isError, refetch } = useQuery<McpAuditEvent[]>({
     queryKey: ["/api/admin/mcp/audits", "50"],
+    enabled: open,
+    staleTime: 0,
     queryFn: async () => {
       const response = await timeclockFetch("/api/admin/mcp/audits?limit=50", { credentials: "include" });
       if (!response.ok) throw new Error("Failed to load MCP audit history");
@@ -186,61 +179,49 @@ function GrokbotMcpAccessCard() {
   });
 
   return (
-    <Card data-testid="card-grokbot-mcp">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4" />
-          Grokbot MCP Access
-        </CardTitle>
-        <CardDescription>
-          Connect your private Grokbot to Timeclock with administrator-level business tools.
-          Credentials are separate from your browser login and can be revoked at any time.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
-          <div className="font-medium">Connection details</div>
-          <div className="text-muted-foreground">
-            MCP endpoint: <code className="text-foreground">/mcp</code> · Transport: Streamable HTTP · Authentication: Bearer token
-          </div>
-          <div className="text-xs text-muted-foreground" data-testid="text-mcp-protech-tokens">
-            Create the token in ProTech OS under <a className="underline" href="/admin/tokens">Admin → Bot tokens</a> with the
-            {" "}<code>timeclock:read</code> (and <code>timeclock:write</code>) scopes, for a user with Timeclock manage access.
-            The tools keep their names with a <code>timeclock_</code> prefix. Never put tokens in URLs or source code.
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="font-medium text-sm">Recent MCP activity</div>
-            <span className="text-xs text-muted-foreground">Last 50 events</span>
-          </div>
-          {auditLoading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground py-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading activity…</div>
-          ) : audit.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No MCP activity recorded yet.</p>
-          ) : (
-            <div className="max-h-64 overflow-y-auto divide-y rounded-md border">
-              {audit.map((event) => (
-                <div key={event.id} className="flex items-start justify-between gap-3 p-2.5 text-xs" data-testid={`mcp-audit-${event.id}`}>
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">{event.toolName || event.action}</div>
+    <Card>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger
+          className="group flex w-full items-center gap-2 rounded-xl px-5 py-4 text-left font-semibold tracking-tight hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+          data-testid="toggle-mcp-activity"
+        >
+          <History className="size-4 shrink-0" />
+          Recent MCP activity
+          <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent data-testid="mcp-activity">
+            {isLoading ? (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Loading activity…
+              </p>
+            ) : isError ? (
+              <p role="alert" className="text-sm text-muted-foreground">
+                Couldn’t load activity. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button>
+              </p>
+            ) : audit.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No MCP activity recorded yet.</p>
+            ) : (
+              <ul aria-label="Last 50 events" className="max-h-64 divide-y divide-line overflow-y-auto border-t border-line">
+                {audit.map((event) => (
+                  <li key={event.id} className="space-y-1 py-2.5 text-xs" data-testid={`mcp-audit-${event.id}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{event.toolName || event.action}</span>
+                      <Badge variant="secondary">{event.outcome || "completed"}</Badge>
+                    </div>
                     {(event.targetType || event.targetId) && (
-                      <div className="text-muted-foreground truncate">
-                        {[event.targetType, event.targetId].filter(Boolean).join(": ")}
-                      </div>
+                      <p className="text-muted-foreground [overflow-wrap:anywhere]">
+                        {[event.targetType, event.targetId].filter(Boolean).join(" · ")}
+                      </p>
                     )}
-                  </div>
-                  <div className="shrink-0 text-right text-muted-foreground">
-                    <div>{event.outcome || "completed"}</div>
-                    <div>{formatMcpDate(event.createdAt)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </CardContent>
+                    <time className="block text-muted-foreground" dateTime={event.createdAt}>{formatMcpDate(event.createdAt)}</time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
     </Card>
   );
 }
@@ -254,8 +235,9 @@ export default function Settings({ user }: SettingsProps) {
     staleTime: 0,
   });
 
-  const { data: excludedData } = useQuery<{ emails: string[] }>({
+  const { data: excludedData, isError: excludedError, refetch: reloadExclusions } = useQuery<{ emails: string[] }>({
     queryKey: ["/api/settings/excluded-emails"],
+    enabled: user.role === "admin" && !!status?.connected,
   });
 
   const { data: reminderTimes } = useQuery<{ clockInReminderTime: string; clockOutReminderTime: string }>({
@@ -336,8 +318,8 @@ export default function Settings({ user }: SettingsProps) {
       }
       return res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/settings/excluded-emails"] });
+    onSuccess: (data: { emails: string[] }) => {
+      queryClient.setQueryData(["/api/settings/excluded-emails"], data);
     },
     onError: (error: Error) => {
       toast({
@@ -367,15 +349,17 @@ export default function Settings({ user }: SettingsProps) {
       });
       return;
     }
-    updateExcludedMutation.mutate([...excludedEmails, email]);
-    setNewEmail("");
+    updateExcludedMutation.mutate([...excludedEmails, email], { onSuccess: () => setNewEmail("") });
   };
 
   const removeEmail = (emailToRemove: string) => {
     updateExcludedMutation.mutate(excludedEmails.filter(e => e !== emailToRemove));
   };
 
-  const leaveFirst = new URLSearchParams(window.location.search).get("section") === "leave";
+  const leaveFirst = new URLSearchParams(useSearch()).get("section") === "leave";
+  const leaveSettings = user.role === "admin" && (
+    <AdminPtoSettings key={leaveFirst ? "leave" : "settings"} defaultOpen={leaveFirst} />
+  );
   return (
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div>
@@ -385,7 +369,7 @@ export default function Settings({ user }: SettingsProps) {
         </p>
       </div>
 
-      {user.role === "admin" && leaveFirst && <AdminPtoSettings />}
+      {leaveFirst && leaveSettings}
 
       {user.role === "admin" && (
         <Card>
@@ -451,11 +435,7 @@ export default function Settings({ user }: SettingsProps) {
 
       {user.role === "admin" && <RequireProjectCard />}
 
-      {user.role === "admin" && !leaveFirst && <AdminPtoSettings />}
-
-      {user.role === "admin" && (
-        <GrokbotMcpAccessCard />
-      )}
+      {!leaveFirst && leaveSettings}
 
       {user.role === "admin" && (
         <Card>
@@ -475,7 +455,7 @@ export default function Settings({ user }: SettingsProps) {
                 { key: "notifyReminders" as const, label: "Reminders", description: "Daily clock-in/out reminders" },
                 { key: "notifyApprovals" as const, label: "Approval Requests", description: "Alerts for time change requests needing approval" },
                 { key: "notifyDriveAlerts" as const, label: "Drive Time Alerts", description: "Alert when drive time exceeds 3 hours in a day" },
-                { key: "notifyCalendarDigest" as const, label: "Calendar Digest", description: "Daily calendar schedule" },
+                { key: "notifyCalendarDigest" as const, label: "Calendar Digest", description: "Weekday schedule at 7 AM Eastern" },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between gap-4 py-2" data-testid={`toggle-row-${item.key}`}>
                   <div className="space-y-0.5">
@@ -579,73 +559,63 @@ export default function Settings({ user }: SettingsProps) {
               </div>
             </div>
           )}
+          {user.role === "admin" && status?.connected && (
+            <section className="mt-4 space-y-2 border-t border-line pt-4" aria-labelledby="digest-exclusions">
+              <h3 id="digest-exclusions" className="text-sm font-medium">Hide events from the calendar digest</h3>
+              <p className="text-[13px] leading-[18px] text-muted-foreground">
+                Events with these guests stay on the calendar but skip the 7 AM weekday digest.
+                The digest uses the list of the admin who connected Google Calendar, or a backup admin if needed.
+              </p>
+              {excludedError ? (
+                <p role="alert" className="text-sm text-muted-foreground">
+                  Couldn’t load your list. <button type="button" className="underline" onClick={() => void reloadExclusions()}>Try again</button>
+                </p>
+              ) : (
+                <form className="flex max-w-md items-center gap-2" onSubmit={(event) => { event.preventDefault(); addEmail(); }}>
+                  <Input
+                    type="email"
+                    aria-label="Guest email for your exclusion list"
+                    placeholder="Guest email"
+                    value={newEmail}
+                    disabled={!excludedData || updateExcludedMutation.isPending}
+                    onChange={(event) => setNewEmail(event.target.value)}
+                    data-testid="input-excluded-email"
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    disabled={!excludedData || updateExcludedMutation.isPending || !newEmail.trim()}
+                    data-testid="button-add-excluded-email"
+                  >
+                    <Plus className="size-4" /> Add
+                  </Button>
+                </form>
+              )}
+              {excludedEmails.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {excludedEmails.map((email) => (
+                    <Badge key={email} variant="secondary" className="max-w-full pr-0.5" data-testid={`badge-excluded-email-${email}`}>
+                      <span className="whitespace-normal [overflow-wrap:anywhere]">{email}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${email}`}
+                        onClick={() => removeEmail(email)}
+                        disabled={updateExcludedMutation.isPending}
+                        className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-muted"
+                        data-testid={`button-remove-email-${email}`}
+                      >
+                        <X />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </CardContent>
       </Card>
 
-      {user.role === "admin" && status?.connected && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserX className="h-4 w-4" />
-              Digest Guest Exclusions
-            </CardTitle>
-            <CardDescription>
-              These exclusions are saved for your account. The scheduled digest uses the calendar connection owner’s list
-              or a fallback administrator’s list, so changes here may not affect the team digest.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Input
-                type="email"
-                placeholder="Enter email to exclude..."
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addEmail();
-                  }
-                }}
-                data-testid="input-excluded-email"
-              />
-              <Button
-                size="sm"
-                onClick={addEmail}
-                disabled={updateExcludedMutation.isPending || !newEmail.trim()}
-                data-testid="button-add-excluded-email"
-              >
-                {updateExcludedMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-
-            {excludedEmails.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {excludedEmails.map((email) => (
-                  <Badge key={email} variant="secondary" className="gap-1 pr-1" data-testid={`badge-excluded-email-${email}`}>
-                    {email}
-                    <button
-                      onClick={() => removeEmail(email)}
-                      className="ml-1 rounded-full p-0.5 hover-elevate"
-                      data-testid={`button-remove-email-${email}`}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No emails excluded yet. Add email addresses above to filter events from the digest.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      {user.role === "admin" && <McpActivityCard />}
     </div>
   );
 }

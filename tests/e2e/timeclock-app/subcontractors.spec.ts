@@ -7,11 +7,12 @@ import { test, expect, type Page } from "@playwright/test";
 
 test.beforeEach(signInForAppTest);
 
-async function mockWorkers(page: Page) {
+async function mockWorkers(page: Page, includeArchived = false) {
   const admin = { id: "admin", role: "admin", username: "admin", displayName: "Office Admin", employmentType: "employee", isActive: true };
   const employee = { id: "employee", role: "technician", username: "morgan", displayName: "Morgan Field", email: "morgan@example.test", employmentType: "employee", isActive: true };
   const subcontractor = { id: "sub", role: null, username: null, password: null, email: null, displayName: "Riley Audio", vendorCompany: "Signal Install", employmentType: "subcontractor", loginEnabled: false, hourlyRate: 47.25, endDate: null, isActive: true };
   const workers = [admin, employee, subcontractor];
+  if (includeArchived) workers.push({ ...employee, id: "former", displayName: "Former Employee", isActive: false });
   const writes: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
   await page.route("**/api/timeclock/**", async route => {
     const request = route.request();
@@ -120,4 +121,35 @@ test("mobile cards safely render nullable usernames and emails", async ({ page }
   await page.getByTestId("button-edit-user-mobile-sub").click();
   await expect(page.getByRole("dialog")).toContainText("Tracking only");
   await expect(page.getByTestId("input-subcontractor-email")).toHaveValue("");
+});
+
+test("archived employees are recoverable without offering new work, leave or payroll actions", async ({ page }) => {
+  const writes = await mockWorkers(page, true);
+  await page.goto("/timeclock/admin/users");
+  await page.getByRole("button", { name: "Show 1 archived" }).click();
+  await expect(page.getByTestId("button-reactivate-user-former")).toBeVisible();
+  await expect(page.getByTestId("row-user-former").getByRole("button")).toHaveCount(1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByTestId("button-reactivate-user-mobile-former")).toBeVisible();
+  await expect(page.getByTestId("card-user-former").getByRole("button")).toHaveCount(1);
+  await page.goto("/timeclock/admin/reports");
+  await page.getByTestId("select-user-filter").click();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("button-admin-add-entry").click();
+  await page.getByTestId("select-manual-user").click();
+  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
+  await page.goto("/timeclock/admin/paychecks");
+  await page.getByTestId("select-paycheck-user").click();
+  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByText("Payroll Cost Calculator").click();
+  await expect(page.locator('[data-testid^="input-payroll-name-"]')).toHaveCount(1);
+  await page.getByTestId("button-add-recipient").click();
+  await page.getByTestId("select-recipient-user").click();
+  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
+  expect(writes).toHaveLength(0);
 });

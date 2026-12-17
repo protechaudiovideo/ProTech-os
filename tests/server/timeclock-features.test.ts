@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { notifications } from '@shared/schema';
-import { clockInRequests, paychecks, projects, timeEntries, users as workers } from '@shared/schema/timeclock';
+import { clockInRequests, paychecks, projects, ptoRequests, timeEntries, users as workers } from '@shared/schema/timeclock';
 import { resetTimeclockApp } from '../../server/timeclock';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -113,6 +113,42 @@ describe('Timeclock features', () => {
     expect(hours.body.entries[0].user.displayName).toBe('Terry Tech');
     expect((await admin.post('/api/timeclock/time-entries/manual').send({ date: '2026-12-02', startTime: '09:00', endTime: '10:00', locationType: 'warehouse', userId: techWorker.id })).body.message).toBe('Worker is archived. Reactivate before adding time.');
     expect((await admin.post(`/api/timeclock/admin/users/${techWorker.id}/reactivate`)).body.message).toBe('User reactivated');
+  });
+
+  it('keeps archived leave and time history readable while blocking new time and leave through the API and MCP', async () => {
+    const { admin, tech, techWorker } = await setup();
+    const userId = techWorker.id;
+    const bot = await createUser({ email: 'bot@example.com', role: 'admin' });
+    const token = (await admin.post('/api/admin/tokens').send({ name: 'Archive test', userId: bot.id, scopes: ['timeclock:write'] })).body.token;
+    const call = (name: string, body: object) => request(app).post(`/api/agent/tools/timeclock_${name}`).set('Authorization', `Bearer ${token}`).send(body);
+    const roster = (await admin.get('/api/timeclock/admin/users')).body;
+    const botWorker = roster.find((u: { coreUserId: string }) => u.coreUserId === bot.id);
+    const allowance = { userId, year: 2026, hours: 40, leaveType: 'pto' };
+    await admin.put('/api/timeclock/pto/allowances').send(allowance).expect(200);
+    const [pending, approved] = await db.insert(ptoRequests).values([
+      { userId, date: '2026-09-01', minutes: 480 }, { userId, date: '2026-09-02', minutes: 480, status: 'approved' },
+    ]).returning();
+    const [past] = await db.insert(timeEntries).values(entry(userId, '2026-09-03T14:00:00Z', '2026-09-03T22:00:00Z')).returning();
+    const queued = await tech.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-09-04T14:00:00Z', locationType: 'warehouse' }).expect(201);
+    await admin.delete(`/api/timeclock/admin/users/${userId}`).expect(200);
+    await tech.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'warehouse' }).expect(401);
+    expect((await admin.get('/api/timeclock/admin/clock-in-requests').expect(200)).body).toEqual([]);
+    await admin.post(`/api/timeclock/admin/clock-in-requests/${queued.body.id}/approve`).expect(403);
+    await admin.put('/api/timeclock/pto/allowances').send({ ...allowance, hours: 80, alsoSetNextYear: true }).expect(409);
+    await admin.post('/api/timeclock/leave').send({ userId, date: '2026-09-05', leaveType: 'pto', hours: 8 }).expect(409);
+    await admin.patch(`/api/timeclock/pto/${pending.id}`).send({ status: 'approved' }).expect(409);
+    await admin.patch(`/api/timeclock/pto/${approved.id}`).send({ status: 'cancelled' }).expect(409);
+    await call('set_leave_allowance', { ...allowance, hours: 80, reason: 'Change allowance', idempotencyKey: 'archive-01' }).expect(409);
+    const history = (await call('list_leave', { userId, year: 2026 }).expect(200)).body.result;
+    expect(history.balances[0]).toMatchObject({ userId, allowedMinutes: 2400, pendingMinutes: 480, approvedMinutes: 480 });
+    expect(history.requests).toHaveLength(2);
+    expect(await db.select().from(timeEntries)).toEqual([past]);
+    expect((await admin.get('/api/timeclock/admin/time-entries')).body[0].user.displayName).toBe('Terry Tech');
+    await admin.delete(`/api/timeclock/admin/users/${botWorker.id}`).expect(200);
+    await call('list_leave', { userId, year: 2026 }).expect(403);
+    await call('reactivate_user', { userId: botWorker.id, reason: 'Self reactivation', idempotencyKey: 'archive-02' }).expect(403);
+    await admin.post(`/api/timeclock/admin/users/${userId}/reactivate`).expect(200);
+    await admin.put('/api/timeclock/pto/allowances').send({ ...allowance, hours: 80 }).expect(200);
   });
 
   it('TCK-120/121/124/125/126/104: calculate, create, edit, delete; sent paychecks are frozen', async () => {

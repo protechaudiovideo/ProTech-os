@@ -85,6 +85,8 @@ export function UsersPage() {
   const { user: me, data: auth } = useAuth();
   const { data: users = [], error, refetch } = useQuery<AdminUser[]>({ queryKey: ['/api/admin/users'] });
   const { data: roles = [], error: rolesError, refetch: retryRoles } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
+  const [showInactive, setShowInactive] = useState(false);
+  const inactiveCount = users.filter(u => !u.isActive).length;
   const [inviting, setInviting] = useState(false);
   const [link, setLink] = useState<(LinkResult & { name: string }) | null>(null);
   const [overridesFor, setOverridesFor] = useState<AdminUser | null>(null);
@@ -144,7 +146,7 @@ export function UsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.map((u) => (
+              {users.filter(u => u.isActive || showInactive).map((u) => (
                 <TableRow key={u.id} data-testid={`row-user-${u.email}`}>
                   <TableCell>
                     <div className="hidden md:block"><div className="font-medium">{u.name}</div>
@@ -161,7 +163,7 @@ export function UsersPage() {
                     {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
                   <TableCell>
-                    <Select value={u.roleId} disabled={u.id === me?.id} onValueChange={(roleId) => update.mutate({ id: u.id, roleId })}>
+                    <Select value={u.roleId} disabled={!u.isActive || u.id === me?.id} onValueChange={(roleId) => update.mutate({ id: u.id, roleId })}>
                       <SelectTrigger aria-label={`Role for ${u.name}`} className="w-full min-w-0 max-md:h-auto max-md:min-h-10 max-md:whitespace-normal max-md:px-2 max-md:[&>span]:line-clamp-none md:w-44" data-testid={`select-role-${u.email}`}><SelectValue /></SelectTrigger>
                       <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
                     </Select>
@@ -195,9 +197,9 @@ export function UsersPage() {
                             <Link2 /> {u.hasPassword ? 'Password reset link' : 'New invite link'}
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>
-                        {((u.googleLinked && !u.authMethod) || u.id !== me?.id) && <div className="my-1 border-t" />}
-                        {u.googleLinked && !u.authMethod && (
+                        {u.isActive && <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>}
+                        {u.isActive && ((u.googleLinked && !u.authMethod) || u.id !== me?.id) && <div className="my-1 border-t" />}
+                        {u.isActive && u.googleLinked && !u.authMethod && (
                           <DropdownMenuItem onSelect={() => { if (confirm("Unlink Google sign-in for " + u.name + "?")) void post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail); }}>Unlink Google account</DropdownMenuItem>
                         )}
                         {u.id !== me?.id && (
@@ -213,6 +215,11 @@ export function UsersPage() {
         </div>
       </section>
 
+      {inactiveCount > 0 && (
+        <Button variant="ghost" size="sm" className="mt-2" aria-expanded={showInactive} onClick={() => setShowInactive(!showInactive)}>
+          {showInactive ? 'Hide' : 'Show'} {inactiveCount} deactivated
+        </Button>
+      )}
       {inviting && <InviteDialog onClose={() => setInviting(false)} roles={roles} googleEnabled={!!auth?.googleEnabled} onInvited={showResult} />}
       <LinkDialog link={link} onClose={() => setLink(null)} />
       {overridesFor && <OverridesDialog user={overridesFor} role={roles.find((r) => r.id === overridesFor.roleId)} onClose={() => { setOverridesFor(null); refresh(); }} />}

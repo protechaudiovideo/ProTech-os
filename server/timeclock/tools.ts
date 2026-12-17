@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
 import { HttpError, badRequest, forbidden } from "../lib/http";
+import { existingWorkerForPrincipal } from "./protech-auth";
 import { PayrollError } from "./payroll-calculation";
 import { LOCATION_TYPES } from "@shared/schema/timeclock";
 import { mcpWorkerCreateFields, mcpWorkerUpdateFields } from "./worker-management";
@@ -64,8 +65,10 @@ function accountId(ctx: ToolContext): string {
   return p.via === "token" ? `token:${p.tokenId ?? p.tokenName ?? p.userId}` : `user:${p.userId}`;
 }
 
-function requireManage(ctx: ToolContext) {
+async function requireManage(ctx: ToolContext) {
   if (ctx.principal.access.timeclock !== "manage") throw forbidden("Timeclock tools need Timeclock manage access.");
+  const worker = await existingWorkerForPrincipal(ctx.principal);
+  if (worker && !worker.isActive) throw forbidden("This Timeclock worker is archived.");
 }
 
 /** Like the app's result(): redacted, with the delete confirmation token passed through when asked. */
@@ -81,7 +84,7 @@ const inputHash = (value: unknown) => crypto.createHash("sha256").update(JSON.st
 async function run(ctx: ToolContext, toolName: string, input: unknown, operation: () => Promise<unknown>, target?: { type?: string; id?: string; reason?: string; beforeData?: unknown; allowConfirmationToken?: boolean }) {
   const serviceAccountId = accountId(ctx);
   try {
-    requireManage(ctx);
+    await requireManage(ctx);
     const value = await operation();
     await recordMcpAudit({ serviceAccountId, toolName, action: toolName, targetType: target?.type, targetId: target?.id, reason: target?.reason, input, beforeData: target?.beforeData, afterData: value, outcome: "success" });
     return result(value, target?.allowConfirmationToken);
@@ -98,7 +101,7 @@ async function mutate(ctx: ToolContext, toolName: string, input: any, operation:
   let operationCompleted = false;
   let claimedByThisCall = false;
   try {
-    requireManage(ctx);
+    await requireManage(ctx);
     const claim = await claimIdempotentOperation(serviceAccountId, input.idempotencyKey, hash);
     if (!claim.claimed) {
       await recordMcpAudit({ serviceAccountId, toolName, action: toolName, targetType: target?.type, targetId: target?.id, reason: input.reason, input, afterData: claim.result, outcome: "replayed" });
@@ -148,7 +151,7 @@ function tool<S extends ZodRawShape>(name: string, access: "read" | "write", des
 tool("get_paycheck_overtime", "read",
   "Read-only paycheck-generation minutes by Sunday–Saturday week and period, after commute/drive exclusions and driveTimeAllowance. QuickBooks biweekly schedule anchored 2026-10-25 through 2026-11-07. Uses the same calculator as new paycheck creation: first 2,400 worked minutes/week regular, remainder overtime. Loads complete boundary weeks and includes only in-period portions. Works without a paycheck; returns saved amounts and manual overrides separately, without changing data.",
   paycheckReadFields, async (input, ctx) => {
-    requireManage(ctx);
+    await requireManage(ctx);
     return redactForMcp(paycheckOvertime(input, await timeclockToolData.loadPaycheckReadData(input)));
   });
 
@@ -160,7 +163,7 @@ const reportDescriptions: Record<string, string> = {
 };
 for (const [name, report] of Object.entries(payrollReadTools)) {
   tool(name, "read", reportDescriptions[name]!, reportFields, async (input, ctx) => {
-    requireManage(ctx);
+    await requireManage(ctx);
     return redactForMcp((report as (i: typeof input, d: Awaited<ReturnType<typeof loadReportData>>) => unknown)(input, await timeclockToolData.loadReportData(input)));
   });
 }
