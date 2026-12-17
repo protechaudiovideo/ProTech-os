@@ -10,13 +10,13 @@
 //    verification code page pauses automatic runs and tells Ben;
 //  - each run is capped well inside Vercel's 300-second limit.
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
-import { balancePayments, balanceRuns, balanceSites } from '@shared/schema';
+import { eq } from 'drizzle-orm';
+import { balanceRuns, balanceSites } from '@shared/schema';
 import { SITE_NAMES, type RunView, type SiteData, type SiteId } from '@shared/balances/types';
 import type { Db } from '../db';
 import { getStorage } from '../platform/files';
 import { launchBrowser, Portal, type SavedSession } from './browser';
-import { JITTER_MS, MAX_RETRIES_PER_SLOT, RETRY_AFTER_MS, RUN_BUDGET_MS, SITE_LEASE_SECONDS, SLOT_MS, credentialsFingerprint, credentialsFor, nextLocalMidnight } from './config';
+import { JITTER_MS, MAX_RETRIES_PER_SLOT, RETRY_AFTER_MS, RUN_BUDGET_MS, SLOT_MS, credentialsFingerprint, credentialsFor, nextLocalMidnight } from './config';
 import { ReaderError, SessionExpired, classify, redact } from './errors';
 import { notifyBalanceChange, notifyNeedsAttention } from './notify';
 import { readOrigin } from './readers/origin';
@@ -79,24 +79,6 @@ async function saveScreenshot(site: SiteId, runId: string, png: Buffer | null): 
     return key;
   } catch {
     return null;
-  }
-}
-
-/** After a good refresh: a live payment's block on its invoices is lifted once a refresh that started after it
- *  finished shows them (still open or gone). A confirmed payment stays blocked while its invoices still show open. */
-async function clearPaymentBlocks(db: Db, site: SiteId, runStartedAt: Date, data: SiteData) {
-  const open = new Set(data.invoices.map((i) => i.invoiceNumber));
-  const pending = await db
-    .select()
-    .from(balancePayments)
-    .where(and(eq(balancePayments.siteId, site), eq(balancePayments.dryRun, false), isNull(balancePayments.clearedAt), inArray(balancePayments.status, ['ok', 'ambiguous', 'already_paid', 'running']), lt(balancePayments.createdAt, runStartedAt)));
-  for (const p of pending) {
-    const finished = p.finishedAt ?? (p.createdAt.getTime() + SITE_LEASE_SECONDS * 1000 < runStartedAt.getTime() ? p.createdAt : null);
-    if (!finished || finished > runStartedAt) continue;
-    const stillOpen = p.invoiceNumbers.some((n) => open.has(n));
-    const confirmedRecently = p.status === 'ok' && stillOpen && Date.now() - finished.getTime() < 7 * 864e5;
-    if (confirmedRecently) continue;
-    await db.update(balancePayments).set({ clearedAt: new Date(), status: p.status === 'running' ? 'ambiguous' : p.status }).where(eq(balancePayments.id, p.id));
   }
 }
 
@@ -226,7 +208,7 @@ export async function runSite(db: Db, site: SiteId, opts: RunOptions): Promise<R
         .where(eq(balanceRuns.id, runId))
         .returning();
       log(`finished ok in ${durationMs} ms (${usedSavedSession && !loggedIn ? 'saved login' : 'logged in'})`);
-      await clearPaymentBlocks(db, site, now, data);
+      // Portal lists can lag settlement or be incomplete. A refresh never authorizes another payment.
       await notifyBalanceChange(db, site, data, automatic ? 'scheduled' : 'manual');
       return { status: 'ok', detail: `${SITE_NAMES[site]} read in ${Math.round(durationMs / 1000)} s.`, run: runView(done!) };
     }

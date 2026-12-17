@@ -33,7 +33,9 @@ import { orderView, requestView, seesAllCosts } from './views';
 import { VENDORS, routeLine, vendorDef } from './vendors';
 import { addShipment, applyTrackingUpdate, easyPostSignatureOk, parseEasyPostEvent, trackingOffReason } from './tracking';
 import { attachEmail, dismissEmail, receiveInboundEmail } from './inbox';
-import { decidePaymentRun, latestRuns, proposePaymentRun } from './payments';
+import { getJobHealth } from '../platform/jobs';
+import { paymentsLive } from '../balances/config';
+import { currentRunDate, decidePaymentRun, latestRuns, proposePaymentRun } from './payments';
 import { settlePaymentRunItem, settlePurchaseItem } from '../inbox/purchasing';
 import { actorFrom } from '../inbox/store';
 import { checkInstallDateMoves, clearDateMoved, purchasingToday } from './watch';
@@ -492,13 +494,21 @@ export function purchasingRoutes(db: Db) {
 
   r.get('/payment-runs', view, async (req, res) => {
     requireAdminSession(currentPrincipal(req));
-    res.json({ items: await latestRuns(db) });
+    const [items, jobs] = await Promise.all([latestRuns(db), getJobHealth(db)]);
+    const required = ['balances-snapav', 'balances-origin', 'purchasing-payment-run'];
+    const paused = required.filter(name => !jobs.some(job => job.name === name && job.active));
+    res.set('Cache-Control', 'no-store').json({ items, paused, paymentsLive: paymentsLive() });
   });
   r.post('/payment-runs/propose', edit, async (req, res) => {
     const p = currentPrincipal(req);
     requireAdminSession(p);
-    const run = await proposePaymentRun(db, actorOf(p));
-    await audit(db, req, { module: 'purchasing', action: 'payment_run.proposed', entity: 'payment_run', entityId: run.id, after: { runDate: run.runDate, totalCents: run.totalCents } });
+    const { cycle, vendor } = parseBody(z.object({
+      cycle: z.enum(['current', 'next']).default('next'),
+      vendor: z.enum(['both', 'snapav', 'origin']).default('both'),
+    }).strict(), req);
+    const run = await proposePaymentRun(db, actorOf(p), undefined, cycle === 'current' ? currentRunDate() : undefined,
+      vendor === 'both' ? [] : [vendor === 'snapav' ? 'origin' : 'snapav']);
+    await audit(db, req, { module: 'purchasing', action: 'payment_run.proposed', entity: 'payment_run', entityId: run.id, after: { runDate: run.runDate, vendor, totalCents: run.totalCents } });
     res.status(201).json(run);
   });
   for (const kind of ['approve', 'decline'] as const) {

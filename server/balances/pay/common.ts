@@ -1,8 +1,14 @@
 // Shared pieces of the two payment drivers (A-BAL-12: the app had copies in each driver).
+import type { SiteCreditMemo } from '@shared/balances/types';
+import { parseMoneyToCents } from '@shared/balances/money';
 import type { Portal } from '../browser';
 
 export interface DriverInput {
   invoiceNumbers: string[];
+  balances: ReadonlyMap<string, number>;
+  creditMemos: SiteCreditMemo[];
+  totalCents: number;
+  expectedChargeCents?: number;
   walletRawValue: string;
   cardLabel: string;
   cvv: string;
@@ -24,8 +30,26 @@ export interface DriverResult {
   error: string | null;
   /** The final submit was clicked. */
   submitted: boolean;
-  /** The site said plainly that nothing was charged (Snap AV's anti-fraud banner). */
-  notCharged?: boolean;
+  /** Even a pre-submit warning may mean a prior payment is pending. */
+  possibleDuplicate?: boolean;
+}
+
+/** Compare invoice identities as well as totals. Duplicate rows can hide an omitted invoice. */
+export function sameInvoices(actual: string[], expected: string[]): boolean {
+  return actual.length === expected.length && new Set(actual).size === expected.length && expected.every((n) => actual.includes(n));
+}
+
+/** A static zero can appear alongside Snap AV's live amount on the selection page only.
+ *  Never guess between conflicting review totals or substitute an earlier page's value. */
+export function paymentTotal(text: string, label: RegExp, allowStaticZero = false): number | null {
+  const pattern = new RegExp(String.raw`\b(?:${label.source})\s*:?\s*(\$\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?![\d.,])`, 'gi');
+  const values = new Set<number>();
+  for (const match of text.matchAll(pattern)) {
+    const cents = parseMoneyToCents(match[1]);
+    if (cents === null || !Number.isSafeInteger(cents)) return null;
+    if (cents || !allowStaticZero) values.add(cents);
+  }
+  return values.size === 1 ? [...values][0]! : null;
 }
 
 export const SUCCESS_TEXT = /thank you|payment (was )?(received|complete|completed|successful|successfully|posted|processed)/i;

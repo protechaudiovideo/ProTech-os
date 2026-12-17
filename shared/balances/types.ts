@@ -143,7 +143,7 @@ export interface SiteView {
   /** Automatic runs are paused (login refused, verification needed, login limit). */
   hold: SiteReason | null;
   configured: boolean;
-  /** Invoices that can't be paid again until a refresh shows them still open (A-BAL-06). */
+  /** Invoices that can't be paid again while the prior payment is unresolved or confirmed. */
   payBlocked: string[];
   /** Manage only: the latest run with its diagnostic. */
   lastRun?: RunView | null;
@@ -172,11 +172,16 @@ export interface PayResult {
   /** Origin: whether a card was (or would be) charged. */
   cardCharged: boolean | null;
   error: string | null;
-  /** A live submit happened but the outcome is unknown: those invoices are blocked until a refresh. */
+  /** A live submit happened but the outcome is unknown: those invoices are blocked pending reconciliation. */
   ambiguous?: boolean;
 }
 
 export interface PayRequest {
+  /** Assisted checkout ties both the review and final submission to the approved proposal. */
+  paymentRunId?: string;
+  externalPaymentChecked?: boolean;
+  expectedTotalCents?: number;
+  expectedChargeCents?: number;
   invoiceNumbers: string[];
   walletRawValue: string;
   cardLabel: string;

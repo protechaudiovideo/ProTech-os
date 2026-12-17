@@ -8,7 +8,7 @@ import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import {
-  balanceSites, customers, notifications, projects as coreProjects, properties, purchaseOrders, purchaseRequests, purchaseShipments, vendorEmails,
+  balancePayments, balanceSites, customers, notifications, paymentRuns, projects as coreProjects, properties, purchaseOrders, purchaseRequests, purchaseShipments, vendorEmails,
 } from '@shared/schema';
 import * as P from '@shared/schema/projects';
 import { packages } from '@shared/schema/protrack';
@@ -21,7 +21,7 @@ import { routeLine, poNameFor, paymentNoteFor, shipToFor } from '../../server/pu
 import { timingFor } from '../../server/purchasing/shortage';
 import { compareReport } from '../../server/purchasing/orders';
 import { parseVendorEmail } from '../../server/purchasing/email-parse';
-import { buildRunLines, nextRunDate } from '../../server/purchasing/payments';
+import { buildRunLines, currentRunDate, nextRunDate, proposePaymentRun } from '../../server/purchasing/payments';
 import { checkInstallDateMoves } from '../../server/purchasing/watch';
 import { setTrackingProvider } from '../../server/purchasing/tracking';
 import { createPurchaseRequest, isDepositCleared } from '../../server/purchasing/requests';
@@ -523,8 +523,10 @@ describe('PUR-110..114 payment run proposal and returns', () => {
   it('proposes everything due through the 15th of next month, credits first, stopping above $25,000, and pays nothing', async () => {
     expect(nextRunDate('2026-12-12')).toBe('2026-12-16');
     expect(nextRunDate('2026-12-17')).toBe('2027-01-16');
+    expect(currentRunDate('2027-01-12')).toBe('2026-12-16');
+    expect(currentRunDate('2027-01-16')).toBe('2027-01-16');
     const built = buildRunLines([
-      { id: 'snapav', data: { balanceDueCents: 0, creditLimitCents: null, availableCreditCents: null, paymentMethods: [], creditMemos: [{ memoNumber: 'CM-1', originalCents: 50_000, remainingCents: 50_000 }], invoices: [
+      { id: 'snapav', status: 'ok', fetchedAt: new Date().toISOString(), data: { balanceDueCents: 3_500_000, creditLimitCents: null, availableCreditCents: null, paymentMethods: [], creditMemos: [{ memoNumber: 'CM-1', originalCents: 50_000, remainingCents: 50_000 }], invoices: [
         { invoiceNumber: 'A1', issueDate: null, dueDate: '2026-12-20', amountCents: 2_000_000, balanceCents: 2_000_000, reference: null },
         { invoiceNumber: 'A2', issueDate: null, dueDate: '2027-01-10', amountCents: 1_000_000, balanceCents: 1_000_000, reference: null },
         { invoiceNumber: 'A3', issueDate: null, dueDate: '2027-02-01', amountCents: 500_000, balanceCents: 500_000, reference: null },
@@ -533,20 +535,59 @@ describe('PUR-110..114 payment run proposal and returns', () => {
     expect(built.lines.map((l) => l.reference)).toEqual(['CM-1', 'A1', 'A2']);
     expect(built).toMatchObject({ creditsCents: 50_000, invoicesCents: 3_000_000, totalCents: 2_950_000, overStop: true });
     expect(built.lines.find((l) => l.reference === 'A2')!.held).toBe(true);
-    expect(built.lines.find((l) => l.reference === 'A1')!.held).toBe(false);
+    expect(built.lines.find((l) => l.reference === 'A1')!.held).toBe(true);
 
     const { asBen, asMike } = await people();
-    await db.insert(balanceSites).values({ id: 'origin', data: { balanceDueCents: 0, creditLimitCents: null, availableCreditCents: null, paymentMethods: [], creditMemos: [], invoices: [
+    await db.insert(balanceSites).values({ id: 'origin', lastStatus: 'ok', data: { balanceDueCents: 12_345, creditLimitCents: null, availableCreditCents: null, paymentMethods: [], creditMemos: [], invoices: [
       { invoiceNumber: 'O-1', issueDate: null, dueDate: todayLocal(), amountCents: 12_345, balanceCents: 12_345, reference: 'Smith' },
     ] }, fetchedAt: new Date() });
     expect((await asMike.get('/api/purchasing/payment-runs')).status).toBe(403);
     const run = await asBen.post('/api/purchasing/payment-runs/propose');
     expect(run.status).toBe(201);
     expect(run.body).toMatchObject({ totalCents: 12_345, status: 'proposed', overStop: false });
-    expect(run.body.warnings.join(' ')).toBe('');
+    expect(run.body.warnings).toEqual([expect.stringContaining('Snap AV:')]);
+    expect(run.body.lines[0].held).toBe(false);
     const approved = await asBen.post(`/api/purchasing/payment-runs/${run.body.id}/approve`);
     expect(approved.body).toMatchObject({ status: 'approved', decidedByName: 'Ben Admin' });
     expect((await asBen.post(`/api/purchasing/payment-runs/${run.body.id}/approve`)).status).toBe(409);
+  });
+
+  it('keeps a single scheduled proposal and approval even when two jobs overlap or a job retries', async () => {
+    const { asBen } = await people();
+    const schedule = () => proposePaymentRun(db, { kind: 'system', name: 'Payment run check' }, '2027-01-16');
+    const [a, b] = await Promise.all([schedule(), schedule()]);
+    expect(a.id).toBe(b.id);
+    expect(a.throughDate).toBe('2027-02-15');
+    await asBen.post(`/api/purchasing/payment-runs/${a.id}/approve`).expect(200);
+    expect(await schedule()).toMatchObject({ id: a.id, status: 'approved' });
+    expect(await db.select().from(paymentRuns)).toHaveLength(1);
+    expect(await db.select().from(balancePayments)).toHaveLength(0);
+  });
+
+  it('allows catch-up for last month without including a separate payment or advancing the due date cutoff', async () => {
+    await people();
+    const actor = { name: 'Ben', kind: 'person' as const };
+    const data = { balanceDueCents: 5_000, invoices: [
+      { invoiceNumber: '1', dueDate: '2027-01-15', balanceCents: 3_000 },
+      { invoiceNumber: '2', dueDate: '2027-01-16', balanceCents: 2_000 },
+    ], creditMemos: [], paymentMethods: [] };
+    await db.insert(balanceSites).values(['snapav', 'snapone', 'origin'].map((id) => ({ id, lastStatus: 'ok', data, fetchedAt: new Date() })));
+    const row = await proposePaymentRun(db, actor, '2027-01-04', '2026-12-16', ['origin']);
+    expect(row).toMatchObject({ runDate: '2026-12-16', throughDate: '2027-01-15', totalCents: 3_000, warnings: [expect.stringContaining('Origin Acoustics: Excluded')] });
+    expect(row.lines).toEqual([expect.objectContaining({ siteId: 'snapav', reference: '1', held: false })]);
+    await expect(proposePaymentRun(db, actor, '2027-01-04', '2026-11-16')).rejects.toThrow('16th');
+    await expect(proposePaymentRun(db, actor, '2027-01-04', undefined, ['snapav', 'origin'])).rejects.toThrow('Include');
+    expect(await db.select().from(balancePayments)).toHaveLength(0);
+  });
+
+  it('allows an admin to review just Snap AV for the current cycle and rejects Partner Store', async () => {
+    const { asBen } = await people();
+    const url = '/api/purchasing/payment-runs/propose';
+    await asBen.post(url).send({ cycle: 'current', vendor: 'snapone' }).expect(400);
+    const { body } = await asBen.post(url).send({ cycle: 'current', vendor: 'snapav' }).expect(201);
+    expect(body.runDate).toBe(currentRunDate());
+    expect(body.warnings).toContainEqual(expect.stringContaining('Origin Acoustics: Excluded'));
+    expect(await db.select().from(balancePayments)).toHaveLength(0);
   });
 
   it('tracks returns with their window, label and refund check; refund amounts are admin only', async () => {

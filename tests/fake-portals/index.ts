@@ -15,6 +15,7 @@ export type Scenario =
   | 'adi_header'
   /** Snap One (Dec 2026): a Cloudflare check on /profile/ that never clears for the automated browser. */
   | 'bot_wall'
+  | 'review_total' | 'review_invoice' | 'review_card'
   | 'pay_blocked' | 'pay_unclear' | 'card_ignored' | 'big';
 
 export const FAKE_LOGIN = { username: 'dealer@protech.test', password: 'fake-portal-pass-1' };
@@ -184,12 +185,12 @@ function snapav(): Router {
         ${blocked ? `<div class="alert">We've already processed a payment for the selected invoices. Please refresh the page.</div>` : ''}
         <h1>Review &amp; Select Payment</h1>
         <form method="post" action="${base(req)}/shop/PayInvoices">
-          <input type="hidden" name="docs" value="${docs.join(',')}">
+          <input type="hidden" name="docs" value="${state.scenario.snapav === 'review_invoice' ? '1111' : docs.join(',')}">
           <label><input type="radio" name="payType" value="creditCard" checked> Credit Card</label>
           <label><input type="radio" name="payType" value="ach"> ACH</label>
-          <select id="termsbalance-cc-dropdown" name="wallet">${cardOptions}</select>
+          <select id="termsbalance-cc-dropdown" name="wallet">${state.scenario.snapav === 'review_card' ? cardOptions.replace('VISA4242', 'VISA7777') : cardOptions}</select>
           <input id="card-cvv" name="cvv" type="password">
-          <p>Total Payment Due: ${money(total)}</p>
+          <p>Total Payment Due: ${state.scenario.snapav === 'review_total' ? 'unavailable' : money(total)}</p>
           <button id="submit-invoice-payment" type="submit">Submit Payment</button>
         </form></main>`));
     }
@@ -314,6 +315,7 @@ function originSpa(base: string) {
     invoices: originInvoices().map((i) => ({ ...i, date: mdyyyy(i.date), due: monthName(i.due) })),
     memos: OA_MEMOS,
     cards: OA_CARDS,
+    changeReviewTotal: state.scenario.origin === 'review_total',
     cardIgnored: state.scenario.origin === 'card_ignored',
     changed: state.scenario.origin === 'changed',
     payUrl: `${base}/oa-checkout/pay`,
@@ -366,7 +368,7 @@ function originSpa(base: string) {
       const cards = left > 0 ? '<article class="PaymentWizard.Module.PaymentMethod.Selector" id="pm"><a class="order-wizard-paymentmethod-selector-module-button" value="creditcard">Credit / Debit Card</a>' +
         D.cards.map((c) => '<a class="paymentinstrument-creditcard-selector" data-action="select" data-id="' + c.id + '"><input type="radio" name="cards-options" value="' + c.id + '"' + (c.isDefault ? ' checked' : '') + '> ' + c.brand + ' ending in ' + c.last4 + '</a>').join('') +
         '<input id="ccsecuritycode" type="password"></article>' : '';
-      app.innerHTML = '<h1>Review Payment</h1>' + credits + cards + '<div class="summary"><p>Payment Total ' + fmt(left) + '</p></div><button class="payment-wizard-step-button-continue" data-action="submit-step">Submit</button>';
+      app.innerHTML = '<h1>Review Payment</h1>' + credits + cards + '<div class="summary"><p>Payment Total ' + fmt(D.changeReviewTotal ? left + 1 : left) + '</p></div><button class="payment-wizard-step-button-continue" data-action="submit-step">Submit</button>';
       setTimeout(() => { document.getElementById('credits').className += ' module-rendered'; const pm = document.getElementById('pm'); if (pm) pm.className += ' module-rendered'; }, 250);
       app.querySelectorAll('a.paymentinstrument-creditcard-selector').forEach((a) => a.addEventListener('click', (e) => {
         e.preventDefault();

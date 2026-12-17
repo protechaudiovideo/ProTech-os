@@ -108,7 +108,7 @@ export const balancePayments = balances.table(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
-    /** Set when a later refresh shows the invoices still open (or gone), lifting the re-pay block. */
+    /** Release after reconciliation. Refreshing an account alone cannot resolve an uncertain charge. */
     clearedAt: timestamp('cleared_at', { withTimezone: true }),
   },
   (t) => [

@@ -6,7 +6,7 @@
 //  - over $25,000 selected, the dialog stops and Ben must confirm (a second, explicit confirmation);
 //  - while paying is switched off (OUTBOUND_ENABLED and BALANCES_PAYMENTS_ENABLED), only Validate is possible and
 //    the dialog says so; ?dryRun=true still forces Validate;
-//  - invoices with a payment whose result is not confirmed yet can't be picked until a refresh (A-BAL-06).
+//  - an approved Purchasing run locks the invoice selection and requires an explicit saved-card choice.
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
@@ -19,6 +19,7 @@ import { sopPreselect } from '@shared/balances/sop';
 import { SITE_HOSTS, type PayResult, type SiteView } from '@shared/balances/types';
 import { BALANCES_KEY, payInvoices } from './api';
 import { isPastDue } from './invoices';
+import type { ApprovedCheckout } from './payment-run';
 
 function urlForcesDryRun(): boolean {
   try {
@@ -29,14 +30,15 @@ function urlForcesDryRun(): boolean {
 }
 
 interface Props {
-  open: boolean;
   onClose: () => void;
   site: SiteView;
   paymentsLive: boolean;
   confirmOverCents: number;
+  run?: ApprovedCheckout;
+  blockedReason?: string | null;
 }
 
-export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, confirmOverCents }: Props) {
+export default function PayInvoicesDialog({ onClose, site, paymentsLive, confirmOverCents, run, blockedReason }: Props) {
   const qc = useQueryClient();
   const invoices = site.data?.invoices ?? [];
   const paymentMethods = site.data?.paymentMethods ?? [];
@@ -44,26 +46,17 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
   const blocked = useMemo(() => new Set(site.payBlocked), [site.payBlocked]);
   const forceDryRun = !paymentsLive || urlForcesDryRun();
 
-  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [checked, setChecked] = useState(() => new Set(run?.plan.invoiceNumbers ??
+    sopPreselect(invoices.filter((i) => !blocked.has(i.invoiceNumber))).map((i) => i.invoiceNumber)));
   const [walletRawValue, setWalletRawValue] = useState('');
   const [cvv, setCvv] = useState('');
   const [benConfirmed, setBenConfirmed] = useState(false);
+  const [externalPaymentChecked, setExternalPaymentChecked] = useState(false);
   const [result, setResult] = useState<PayResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    // SOP pre-selection (D-33), leaving out invoices whose last payment is still unconfirmed.
-    setChecked(new Set(sopPreselect(invoices.filter((i) => !blocked.has(i.invoiceNumber))).map((i) => i.invoiceNumber)));
-    setWalletRawValue(paymentMethods[0]?.rawValue ?? '');
-    setCvv('');
-    setBenConfirmed(false);
-    setResult(null);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Lock the page behind the modal (mobile Safari keeps scrolling the page otherwise).
   useEffect(() => {
-    if (!open) return;
     const body = document.body;
     const scrollY = window.scrollY;
     const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width };
@@ -72,9 +65,9 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
       Object.assign(body.style, prev);
       window.scrollTo(0, scrollY);
     };
-  }, [open]);
+  }, []);
 
-  const selectedCard = paymentMethods.find((c) => c.rawValue === walletRawValue);
+  const selectedCard = walletRawValue ? paymentMethods.find((c) => c.rawValue === walletRawValue) : undefined;
   const selectedNumbers = invoices.filter((i) => checked.has(i.invoiceNumber)).map((i) => i.invoiceNumber);
   const totalCents = invoices.filter((i) => checked.has(i.invoiceNumber)).reduce((s, i) => s + (i.balanceCents ?? 0), 0);
   // Origin applies its credit memos before charging the card (BAL-037, BAL-040).
@@ -84,22 +77,36 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
   const creditCoversAll = site.id === 'origin' && totalCents > 0 && cardChargeCents === 0 && availableCreditCents > 0;
   const overLimit = totalCents > confirmOverCents;
   const cvvValid = /^\d{3,4}$/.test(cvv);
-  const canSubmit = selectedNumbers.length > 0 && (creditCoversAll || (!!selectedCard && cvvValid)) && (!overLimit || benConfirmed);
+  const changed = selectedNumbers.length !== checked.size || selectedNumbers.some((n) => blocked.has(n)) ||
+    (run && (run.plan.invoicesCents !== totalCents || run.plan.totalCents !== cardChargeCents));
+  const hold = blockedReason || (changed && 'The selected invoices have changed or are on hold. Close this window and review the latest balances.');
+  const validCard = selectedCard && (!run || selectedCard.last4 === run.plan.suggestedCard);
+  const checkOtherPayments = !!run && !forceDryRun;
+  const canSubmit = !hold && selectedNumbers.length > 0 && (creditCoversAll || (validCard && cvvValid)) &&
+    (!overLimit || benConfirmed) && (!checkOtherPayments || externalPaymentChecked);
 
-  const toggle = (n: string) =>
+  const toggle = (n: string) => {
+    setCvv('');
+    setBenConfirmed(false);
     setChecked((prev) => {
       const next = new Set(prev);
       if (next.has(n)) next.delete(n);
       else next.add(n);
       return next;
     });
+  };
 
   const onSubmit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || submitting) return;
     setResult(null);
     setSubmitting(true);
+    setCvv('');
     try {
       const out = await payInvoices(site.id, {
+        paymentRunId: run?.id,
+        externalPaymentChecked: checkOtherPayments ? externalPaymentChecked : undefined,
+        expectedChargeCents: cardChargeCents,
+        expectedTotalCents: totalCents,
         invoiceNumbers: selectedNumbers,
         walletRawValue: creditCoversAll ? '' : selectedCard!.rawValue,
         cardLabel: creditCoversAll ? '' : selectedCard!.label,
@@ -108,19 +115,18 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
         confirmOverLimit: overLimit ? benConfirmed : undefined,
       });
       setResult(out);
-      // Only a confirmed live payment refreshes the numbers (already_paid proves nothing, BAL-041).
-      if (out.status === 'ok' && !out.dryRun) void qc.invalidateQueries({ queryKey: BALANCES_KEY });
+      // Also retrieve the invoice holds after an uncertain outcome.
+      if (!out.dryRun) void qc.invalidateQueries({ queryKey: BALANCES_KEY });
     } catch (err) {
       const body = err instanceof ApiError ? err.message : err instanceof Error ? err.message : String(err);
-      setResult({ status: 'error', dryRun: forceDryRun, totalChargedCents: null, confirmationNumber: null, creditAppliedCents: null, cardCharged: null, error: body });
+      const ambiguous = !forceDryRun && (!(err instanceof ApiError) || err.status >= 500);
+      setResult({ status: 'error', dryRun: forceDryRun, totalChargedCents: null, confirmationNumber: null, creditAppliedCents: null, cardCharged: null, error: body, ambiguous });
       void qc.invalidateQueries({ queryKey: BALANCES_KEY });
     } finally {
-      setCvv('');
       setSubmitting(false);
     }
   };
 
-  if (!open) return null;
   const success = result?.status === 'ok';
   const alreadyPaid = result?.status === 'already_paid';
   const failed = result?.status === 'error';
@@ -151,7 +157,12 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
 
           <section>
             <h3 className="mb-1 text-sm font-semibold text-muted-foreground">Invoices ({selectedNumbers.length} selected)</h3>
-            <p className="mb-3 text-xs text-muted-foreground">Pre-selected: every open invoice due through the 15th of next month.</p>
+            {run ? (
+              <div className="mb-3 text-sm" data-testid="run-charge-comparison">
+                <p>Approved charge <strong>{formatCents(run.plan.totalCents)}</strong> · Latest charge <strong>{formatCents(cardChargeCents)}</strong></p>
+                <p className="mt-1 text-xs text-muted-foreground">Only the approved invoices are included.</p>
+              </div>
+            ) : <p className="mb-3 text-xs text-muted-foreground">Includes open invoices due through the 15th of next month by default.</p>}
             <div className="overflow-hidden rounded-lg border border-border/50">
               <table className="w-full text-sm">
                 <thead className="border-b border-border/50 bg-muted/30">
@@ -173,14 +184,14 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                             type="checkbox"
                             checked={checked.has(inv.invoiceNumber)}
                             onChange={() => toggle(inv.invoiceNumber)}
-                            disabled={submitting || isBlocked}
+                            disabled={submitting || done || isBlocked || !!run}
                             data-testid={`invoice-checkbox-${inv.invoiceNumber}`}
                             aria-label={`Pay invoice ${inv.invoiceNumber}`}
                           />
                         </td>
                         <td className="px-3 py-2 font-mono text-foreground">
                           {inv.invoiceNumber}
-                          {isBlocked && <StatusBadge tone="warn" className="ml-2" testId={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</StatusBadge>}
+                          {isBlocked && <StatusBadge tone="warn" className="ml-2" testId={`blocked-${inv.invoiceNumber}`}>Check payment history</StatusBadge>}
                         </td>
                         <td className={cn('px-3 py-2 text-xs', overdue ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                           {inv.dueDate ?? '—'}
@@ -236,15 +247,16 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
           {!creditCoversAll && (
             <section>
               <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Pay with</h3>
+              {run && <p className="mb-3 text-sm">Verify the saved card ending in <strong>{run.plan.suggestedCard}</strong>. Select it only if it is the correct card for this payment.</p>}
               {site.id === 'origin' && creditAppliedCents > 0 && (
                 <p className="mb-3 text-xs text-muted-foreground" data-testid="credit-partial-note">
                   Account credit of <span className="font-mono tabular-nums text-foreground">{formatCents(creditAppliedCents)}</span> will be applied first; your card will be charged <span className="font-mono tabular-nums text-foreground">{formatCents(cardChargeCents)}</span> for the remaining balance.
                 </p>
               )}
               <div className="flex flex-col gap-2">
-                {paymentMethods.map((card) => (
+                {paymentMethods.filter((card) => !run || card.last4 === run.plan.suggestedCard).map((card) => (
                   <label key={card.rawValue} className={cn('flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors', walletRawValue === card.rawValue ? 'border-primary bg-primary/5' : 'border-border/50 hover:bg-muted/30')}>
-                    <input type="radio" name="card" value={card.rawValue} checked={walletRawValue === card.rawValue} onChange={() => setWalletRawValue(card.rawValue)} disabled={submitting} data-testid={`card-radio-${card.last4}`} />
+                    <input type="radio" name="card" value={card.rawValue} checked={walletRawValue === card.rawValue} onChange={() => { setWalletRawValue(card.rawValue); setCvv(''); }} disabled={submitting || done} data-testid={`card-radio-${card.last4}`} />
                     <span className="font-mono text-sm">{card.brand} •••• {card.last4}</span>
                   </label>
                 ))}
@@ -263,7 +275,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                 maxLength={4}
                 value={cvv}
                 onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                disabled={submitting}
+                disabled={submitting || done || !validCard}
                 className={cn('w-32 rounded-md border border-border/50 bg-background px-3 py-2 font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary', cvv && !cvvValid && 'border-destructive')}
                 placeholder="•••"
                 data-testid="cvv-input"
@@ -273,6 +285,14 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
             </section>
           )}
 
+          {checkOtherPayments && (
+            <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+              <input type="checkbox" className="mt-1" checked={externalPaymentChecked} disabled={submitting || done}
+                onChange={(event) => setExternalPaymentChecked(event.target.checked)} data-testid="external-payment-checked" />
+              I verified there’s no pending or completed payment elsewhere for these invoices.
+            </label>
+          )}
+          {hold && !submitting && !done && <p role="alert" className="text-sm text-destructive">{hold}</p>}
           {result && (
             <div
               className={cn('flex items-start gap-3 rounded-md border p-4', success ? 'border-emerald-500/30 bg-emerald-500/10' : alreadyPaid || result.ambiguous ? 'border-amber-500/30 bg-amber-500/10' : 'border-destructive/20 bg-destructive/10')}
@@ -305,7 +325,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                   <>
                     <p className={cn('font-medium', result.ambiguous ? 'text-amber-700 dark:text-amber-300' : 'text-destructive')}>{result.ambiguous ? 'Payment status unknown.' : 'Payment failed.'}</p>
                     <p className={cn('mt-1 text-xs', result.ambiguous ? 'text-foreground/80' : 'text-destructive/80')} data-testid="pay-error-text">{result.error ?? 'Unknown error'}</p>
-                    {result.ambiguous && <p className="mt-1 text-xs text-muted-foreground">These invoices can't be paid again here until a refresh shows them.</p>}
+                    {result.ambiguous && <p className="mt-1 text-xs text-muted-foreground">Check the vendor’s payment history and your card statement. Resolve the previous attempt before retrying.</p>}
                   </>
                 )}
               </div>

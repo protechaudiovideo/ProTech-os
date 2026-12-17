@@ -129,12 +129,12 @@ export function runView(r: BalanceRunRow): RunView {
   };
 }
 
-/** Invoice numbers that can't be paid again yet: a live payment touched them and no later refresh has cleared it. */
+/** A possibly submitted payment stays blocked until explicitly reconciled, even across refreshes. */
 export async function blockedInvoices(db: Db, id: SiteId): Promise<Map<string, { status: string; at: Date }>> {
   const rows = await db
     .select()
     .from(balancePayments)
-    .where(and(eq(balancePayments.siteId, id), eq(balancePayments.dryRun, false), isNull(balancePayments.clearedAt), inArray(balancePayments.status, ['running', 'ok', 'ambiguous', 'already_paid'])));
+    .where(and(eq(balancePayments.siteId, id), eq(balancePayments.dryRun, false), isNull(balancePayments.clearedAt), or(eq(balancePayments.submitted, true), inArray(balancePayments.status, ['running', 'ok', 'ambiguous', 'already_paid']))));
   const out = new Map<string, { status: string; at: Date }>();
   const now = Date.now();
   for (const p of rows) {

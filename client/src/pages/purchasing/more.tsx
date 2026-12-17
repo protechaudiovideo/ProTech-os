@@ -5,6 +5,9 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
+import { currentPaymentCycle } from '@shared/balances/approved';
+import { PAYMENT_MAX_AGE_MS, summarizePaymentRun } from '@shared/balances/plan';
+import { runSite } from '../balances/api';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { patch, post, put } from '@/lib/api';
+import { ApiError, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Chip, day, money, nativeSelect, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
 import { RequestReturnBox } from './returns';
@@ -272,42 +275,99 @@ interface Run {
 }
 
 export function PaymentRunPage() {
-  const { data, isLoading, error, refetch } = useQuery<{ items: Run[] }>({ queryKey: ['/api/purchasing/payment-runs'] });
+  const { data, isLoading, error, refetch } = useQuery<{ items: Run[]; paused: string[]; paymentsLive: boolean }>({
+    queryKey: ['/api/purchasing/payment-runs'], refetchOnMount: 'always', refetchInterval: 60_000,
+  });
   const act = useAct();
+  const [vendor, setVendor] = useState<'both' | 'snapav' | 'origin'>('both');
+  const [working, setWorking] = useState(false);
   const run = data?.items[0];
+  const current = currentPaymentCycle();
+  const expired = run && (run.runDate !== current || Date.now() - Date.parse(run.createdAt) > PAYMENT_MAX_AGE_MS);
+  const propose = async (refresh: boolean) => {
+    setWorking(true);
+    try {
+      await act(async () => {
+        if (refresh) {
+          const ids = vendor === 'both' ? ['origin', 'snapav'] as const : [vendor] as const;
+          const results = await Promise.allSettled(ids.map(id => runSite(id, 'manual')));
+          if (results.some(r => r.status === 'rejected' || r.value.status !== 'ok')) {
+            throw new ApiError(409, 'A balance could not be refreshed. Check Account Balances or select just the other vendor.');
+          }
+        }
+        return post('/api/purchasing/payment-runs/propose', { cycle: 'current', vendor });
+      }, 'Proposal ready for review');
+    } finally { setWorking(false); }
+  };
   return (
     <div className="mx-auto max-w-5xl">
       <PurchasingTabs />
       <PageHeader
         title="Payment run"
-        description="The vendor payment run for the 16th, proposed from Account Balances: everything due through the 15th of next month, credits first, stopping above $25,000."
-        actions={<Button size="sm" variant={run ? "ghost" : "outline"} onClick={() => act(() => post('/api/purchasing/payment-runs/propose'), 'Proposal ready')} data-testid="button-propose-run">Propose now</Button>}
+        description="Each cycle covers open invoices due through the following 15th. Credits stay with each vendor."
+        actions={<Button size="sm" variant="outline" asChild><Link href="/balances">Account balances</Link></Button>}
         className="mb-4"
       />
-      <p className="mb-5 rounded-xl bg-surface-sunk px-4 py-2.5 text-[13px] text-ink-muted" data-testid="text-nothing-paid">ProTech OS never pays anything here. Approving records your decision; you pay in Account Balances or on the vendor's site.</p>
+      <div className="mb-4 rounded-xl bg-surface-sunk px-4 py-3 text-[13px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">Cycle beginning {day(current)}</span>
+          {data && <span>{data.paused?.length ? <Link href="/admin/health" className="text-primary">Check paused schedules →</Link> : 'Monthly preparation on'} · {data.paymentsLive ? 'Live checkout' : 'Validation only'}</span>}
+        </div>
+        <p className="mt-1 text-ink-muted" data-testid="text-nothing-paid">Approval records your decision. Each vendor needs a separate checkout. Leave out any vendor already paid or still processing elsewhere.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select aria-label="Vendors to include" className={nativeSelect} disabled={working} value={vendor} onChange={e => setVendor(e.target.value as typeof vendor)} data-testid="run-vendor">
+            <option value="both">Snap AV and Origin</option>
+            <option value="snapav">Snap AV only</option>
+            <option value="origin">Origin Acoustics only</option>
+          </select>
+          <Button size="sm" disabled={working} onClick={() => void propose(true)} data-testid="refresh-propose-run">{working ? 'Preparing…' : 'Refresh and propose'}</Button>
+          <Button size="sm" disabled={working} variant="ghost" onClick={() => void propose(false)} data-testid="button-propose-run">Use latest balances</Button>
+        </div>
+      </div>
       {error ? <LoadError label="payment runs" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !run ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-run">No proposal yet. One is made on the 16th, or press Propose now.</p></Section>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-run">No proposal yet. Choose vendors above to prepare one for the current cycle.</p></Section>
       ) : (
         <Section testId={`card-run-${run.id}`} title={<>Run for {day(run.runDate)} · due through {day(run.throughDate)}</>}
           action={<Chip tone={run.status === 'approved' ? 'good' : run.status === 'declined' ? 'bad' : run.overStop ? 'warn' : 'muted'} testId="run-status">
               {run.status === 'proposed' ? (run.overStop ? 'Over the $25,000 stop' : 'Waiting for you') : run.status === 'approved' ? `Approved by ${run.decidedByName}` : `Declined by ${run.decidedByName}`}
             </Chip>}>
           <div className="text-sm">
+            <div className="flex flex-wrap gap-2 px-4 py-2 text-xs text-ink-muted">
+              <span>Prepared {when(run.createdAt)}</span>
+              {expired && <span>· Refresh and propose again before checkout.</span>}
+              {run.overStop && <span>· The entire run is on hold above $25,000.</span>}
+            </div>
+            <div className="grid gap-3 px-4 pb-3 sm:grid-cols-2">
+              {summarizePaymentRun(run.lines, run.warnings).map(plan => (
+                <div key={plan.siteId} className="rounded-xl border border-line p-3" data-testid={`vendor-plan-${plan.siteId}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{plan.vendor}</span>
+                    <span className="font-semibold tabular-nums">{plan.held && !plan.invoiceNumbers.length ? '—' : money(plan.totalCents)}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {plan.held || run.overStop ? 'On hold' : !plan.invoiceNumbers.length ? 'Nothing due' :
+                      `${plan.invoiceNumbers.length} ${plan.invoiceNumbers.length === 1 ? 'invoice' : 'invoices'} · ${plan.suggestedCard ? 'Verify card •••• ' + plan.suggestedCard : 'Covered by credits'}`}
+                  </p>
+                  {run.status === 'approved' && !working && !expired && !plan.held && !run.overStop && plan.invoiceNumbers.length > 0 &&
+                    <Button asChild size="sm" className="mt-3" variant="secondary"><Link href={`/balances/invoices/${plan.siteId}?run=${run.id}`}>Review {plan.vendor} →</Link></Button>}
+                </div>
+              ))}
+            </div>
             {run.warnings.length > 0 && <ul className="list-disc space-y-1 bg-warn-soft py-2 pl-8 pr-4 text-xs">{run.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
             <ul className="divide-y divide-line" data-testid="list-run-lines">
               {run.lines.map((l, i) => (
                 <li key={i} className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-2', l.held && 'text-muted-foreground')}>
-                  <span>{l.vendor} · {l.kind === 'credit' ? 'Credit' : 'Invoice'} {l.reference}{l.dueDate ? ` · due ${day(l.dueDate)}` : ''}{l.held ? ' · held for you (past the stop)' : ''}</span>
+                  <span>{l.vendor} · {l.kind === 'credit' ? 'Credit' : 'Invoice'} {l.reference}{l.dueDate ? ` · due ${day(l.dueDate)}` : ''}{l.held ? ' · held' : ''}</span>
                   <span className="tabular-nums">{l.kind === 'credit' ? `−${money(l.amountCents)}` : money(l.amountCents)}</span>
                 </li>
               ))}
-              {run.lines.length === 0 && <li className="px-4 py-6 text-center text-muted-foreground">Nothing due through {day(run.throughDate)}.</li>}
+              {run.lines.length === 0 && <li className="px-4 py-6 text-center text-muted-foreground">{run.warnings.length ? 'No verified invoices in this proposal.' : 'Nothing due through ' + day(run.throughDate) + '.'}</li>}
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
               <span data-testid="text-run-total">Invoices {money(run.invoicesCents)} − credits {money(run.creditsCents)} = <span className="font-semibold">{money(run.totalCents)}</span></span>
               {run.status === 'proposed' && (
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/approve`), 'Approved (nothing was paid)')} data-testid="button-approve-run">Approve</Button>
+                  <Button size="sm" disabled={working || expired || run.overStop} onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/approve`), 'Approved (nothing was paid)')} data-testid="button-approve-run">Approve</Button>
                   <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/decline`), 'Declined')} data-testid="button-decline-run">Decline</Button>
                 </div>
               )}

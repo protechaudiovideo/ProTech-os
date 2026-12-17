@@ -99,7 +99,7 @@ export async function tick(p: Portal, box: ElementHandle<Element>) {
 }
 
 /** From the ticked invoices: "Make a Payment" → step 1 → Continue → step 2 (review). Nothing is submitted. */
-export async function openWizardReview(p: Portal) {
+export async function openWizardReview(p: Portal, verifySelection?: () => Promise<void>) {
   p.step('wizard: Make a Payment');
   const payOpen = await p.need('a.invoice-open-list-button-payment[data-type="make-a-payment"]', 30_000, 'the "Make a Payment" button');
   await p.pause(500, 1_000);
@@ -108,6 +108,7 @@ export async function openWizardReview(p: Portal) {
   p.step('wizard: step 1 Continue');
   const cont = await p.need('button.payment-wizard-step-button-continue:not([disabled])', 30_000, 'the wizard Continue button');
   await p.pause(700, 1_400);
+  await verifySelection?.();
   await cont.click();
   await p.settle();
   p.step('wizard: step 2 review');
@@ -171,14 +172,14 @@ async function collectInvoices(ctx: ReaderContext): Promise<SiteInvoice[]> {
         }
         return '';
       };
-      return { tranid: (tr.querySelector('span.tranid')?.textContent ?? '').trim(), amount: cell('amount'), due: cell('due'), date: cell('date') };
+      return { tranid: (tr.querySelector('span.tranid')?.textContent ?? '').trim(), amount: cell('amount'), outstanding: cell('remaining') || cell('outstanding') || cell('balance'), due: cell('due'), date: cell('date') };
     }),
   );
   const out: SiteInvoice[] = [];
   for (const r of rows) {
     if (!r.tranid) continue;
     const amount = extractMoneyCents(r.amount);
-    out.push({ invoiceNumber: r.tranid, issueDate: parseLooseDate(r.date), dueDate: parseLooseDate(r.due), amountCents: amount, balanceCents: amount, reference: null });
+    out.push({ invoiceNumber: r.tranid, issueDate: parseLooseDate(r.date), dueDate: parseLooseDate(r.due), amountCents: amount, balanceCents: r.outstanding ? extractMoneyCents(r.outstanding) : amount, reference: null });
   }
   return out;
 }
@@ -202,7 +203,7 @@ async function collectCards(ctx: ReaderContext): Promise<SitePaymentMethod[]> {
   for (const c of cards) {
     if (!c.dataId || seen.has(c.dataId)) continue; // the page can show a card twice (BAL-026)
     seen.add(c.dataId);
-    const last4 = /(\d{4})/.exec(c.number)?.[1];
+    const last4 = /(\d{4})\s*$/.exec(c.number)?.[1];
     if (!last4) continue;
     const brand = (c.brand || 'CARD').toUpperCase();
     out.push({ brand, last4, rawValue: c.dataId, label: `${brand}${last4}`, isDefault: c.isDefault });

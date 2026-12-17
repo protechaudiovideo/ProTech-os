@@ -52,6 +52,7 @@ beforeEach(async () => {
 const CVV = '7319';
 const pay = (site: string, body: Record<string, unknown>, who: Agent = ben) => who.post(`/api/balances/sites/${site}/pay`).send(body);
 const savCard = { walletRawValue: 'w-111', cardLabel: 'VISA4242', cvv: CVV };
+const approve = (expectedTotalCents: number, expectedChargeCents = expectedTotalCents) => ({ expectedTotalCents, expectedChargeCents });
 const paymentsOn = () => balanceEnv(base, { OUTBOUND_ENABLED: 'true', BALANCES_PAYMENTS_ENABLED: 'true' });
 
 describe('dashboard data and refresh', () => {
@@ -153,7 +154,7 @@ describe('payments', () => {
   it('a real payment is impossible with either switch off (D-33)', async () => {
     for (const flags of [{}, { OUTBOUND_ENABLED: 'true' }, { BALANCES_PAYMENTS_ENABLED: 'true' }] as Array<Record<string, string>>) {
       balanceEnv(base, flags);
-      const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false });
+      const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false });
       expect(res.status, JSON.stringify(flags)).toBe(403);
       expect(res.body.code).toBe('payments_off');
       const origin = await pay('origin', { invoiceNumbers: ['5002'], walletRawValue: 'c-1', cardLabel: 'VISA4242', cvv: CVV, dryRun: false });
@@ -172,7 +173,7 @@ describe('payments', () => {
       balanceEnv(base, { OUTBOUND_ENABLED: 'false', BALANCES_PAYMENTS_ENABLED: 'true' });
       return paySnapAv(ctx, input, hooks);
     });
-    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false });
+    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false });
     expect(res.body.status).toBe('error');
     expect(res.body.error).toContain('switched off');
     expect(state.submissions).toHaveLength(0);
@@ -183,7 +184,7 @@ describe('payments', () => {
     const logs: string[] = [];
     const capture = (...args: unknown[]) => void logs.push(args.map(String).join(' '));
     const spies = [vi.spyOn(console, 'log').mockImplementation(capture), vi.spyOn(console, 'warn').mockImplementation(capture), vi.spyOn(console, 'error').mockImplementation(capture)];
-    const res = await pay('snapav', { invoiceNumbers: ['IN 1002'], ...savCard, dryRun: false });
+    const res = await pay('snapav', { invoiceNumbers: ['IN 1002'], ...savCard, ...approve(220000), dryRun: false });
     spies.forEach((s) => s.mockRestore());
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({ status: 'ok', dryRun: false, totalChargedCents: 220000, confirmationNumber: 'SAV-778899' });
@@ -194,40 +195,75 @@ describe('payments', () => {
     expect(everything).not.toContain(CVV);
     expect(logs.some((l) => l.includes('pay: ready to submit'))).toBe(true);
     // A confirmed payment blocks paying the same invoice again while it still shows open.
-    const again = await pay('snapav', { invoiceNumbers: ['IN 1002'], ...savCard, dryRun: false });
+    const again = await pay('snapav', { invoiceNumbers: ['IN 1002'], ...savCard, ...approve(220000), dryRun: false });
     expect(again.status).toBe(409);
     expect(again.body.code).toBe('blocked');
   });
 
-  it('an unclear result blocks re-paying those invoices until a refresh shows them (A-BAL-06)', async () => {
+  it('an unclear result blocks re-paying those invoices across refreshes (A-BAL-06)', async () => {
     paymentsOn();
     state.scenario.snapav = 'pay_unclear';
-    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false });
+    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false });
     expect(res.status).toBe(502);
     expect(res.body).toMatchObject({ status: 'error', ambiguous: true });
     expect(res.body.error).toContain('no clear confirmation');
     expect((await db.select().from(balancePayments))[0]!.status).toBe('ambiguous');
-    const blocked = await pay('snapav', { invoiceNumbers: ['IN 1001', 'IN 1002'], ...savCard, dryRun: false });
+    const blocked = await pay('snapav', { invoiceNumbers: ['IN 1001', 'IN 1002'], ...savCard, ...approve(340000), dryRun: false });
     expect(blocked.status).toBe(409);
     expect(blocked.body.code).toBe('blocked');
     expect((await ben.get('/api/balances')).body.sites[0].payBlocked).toEqual(['IN 1001']);
     // Other invoices can still be paid.
     state.scenario.snapav = 'ok';
-    expect((await pay('snapav', { invoiceNumbers: ['IN 1004'], ...savCard, dryRun: false })).status).toBe(200);
-    // A refresh that shows IN 1001 still open lifts the block.
+    expect((await pay('snapav', { invoiceNumbers: ['IN 1004'], ...savCard, ...approve(894567), dryRun: false })).status).toBe(200);
+    // A refresh cannot prove whether a charge settled. No second attempt until explicit reconciliation.
     await runSite(db, 'snapav', { trigger: 'manual' });
-    expect((await ben.get('/api/balances')).body.sites[0].payBlocked).not.toContain('IN 1001');
-    expect((await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false })).status).toBe(200);
+    expect((await ben.get('/api/balances')).body.sites[0].payBlocked).toContain('IN 1001');
+    expect((await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false })).status).toBe(409);
+    expect(state.submissions).toHaveLength(2);
   });
 
-  it('Snap AV\'s "already processed" banner: an error saying the card was NOT charged, and no block', async () => {
+  it('treats an already processed banner as a potential prior payment', async () => {
     paymentsOn();
     state.scenario.snapav = 'pay_blocked';
-    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false });
+    const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false });
     expect(res.body.status).toBe('error');
-    expect(res.body.error).toContain('your card was NOT charged');
-    expect(res.body.ambiguous).toBe(false);
-    expect((await db.select().from(balancePayments))[0]!.status).toBe('failed');
+    expect(res.body.error).toContain('already processed');
+    expect(res.body.ambiguous).toBe(true);
+    expect((await db.select().from(balancePayments))[0]!.status).toBe('ambiguous');
+    expect((await ben.get('/api/balances')).body.sites[0].payBlocked).toContain('IN 1001');
+  });
+
+  it('rejects missing or changed live approvals, card mismatch and stale balances before opening a browser', async () => {
+    paymentsOn();
+    const request = { invoiceNumbers: ['IN 1001'], ...savCard, dryRun: false };
+    expect((await pay('snapav', request)).body.code).toBe('amount_changed');
+    expect((await pay('snapav', { ...request, ...approve(120001) })).body.code).toBe('amount_changed');
+    expect((await pay('snapav', { ...request, ...approve(120000), cardLabel: 'MC5454' })).body.code).toBe('card_changed');
+    await db.update(balanceSites).set({ fetchedAt: new Date(Date.now() - 5 * 3600_000) }).where(eq(balanceSites.id, 'snapav'));
+    expect((await pay('snapav', { ...request, ...approve(120000) })).body.code).toBe('refresh_required');
+    expect(await db.select().from(balancePayments)).toHaveLength(0);
+  });
+
+  it('stops on changed Snap AV review details, even when invoice totals or wallet ids still match', async () => {
+    paymentsOn();
+    for (const scenario of ['review_total', 'review_invoice', 'review_card'] as const) {
+      state.scenario.snapav = scenario;
+      const res = await pay('snapav', { invoiceNumbers: ['IN 1001'], ...savCard, ...approve(120000), dryRun: false });
+      expect(res.status, scenario).toBe(502);
+      expect(res.body.ambiguous).toBe(false);
+    }
+    expect(state.submissions).toHaveLength(0);
+  });
+
+  it('stops when Origin applies different credits or shows a different payment total', async () => {
+    paymentsOn();
+    const request = { invoiceNumbers: ['5002'], walletRawValue: 'c-2', cardLabel: 'MC5454', cvv: CVV, dryRun: false };
+    const credit = await pay('origin', { ...request, ...approve(250000, 234999) });
+    expect(credit.body.error).toContain('approved charge');
+    state.scenario.origin = 'review_total';
+    const amount = await pay('origin', { ...request, ...approve(250000, 235000) });
+    expect(amount.body.error).toContain('review total');
+    expect(state.submissions).toHaveLength(0);
   });
 
   it('over $25,000 selected: stops until Ben confirms (SOP, D-33)', async () => {
@@ -267,7 +303,7 @@ describe('payments', () => {
     expect(dry.body).toMatchObject({ status: 'ok', creditAppliedCents: 15000, cardCharged: true, totalChargedCents: 235000 });
     expect(state.submissions).toHaveLength(0);
     paymentsOn();
-    const live = await pay('origin', { invoiceNumbers: ['5002'], walletRawValue: 'c-2', cardLabel: 'MC5454', cvv: CVV, dryRun: false });
+    const live = await pay('origin', { invoiceNumbers: ['5002'], walletRawValue: 'c-2', cardLabel: 'MC5454', cvv: CVV, ...approve(250000, 235000), dryRun: false });
     expect(live.body).toMatchObject({ status: 'ok', confirmationNumber: 'OA-424242', creditAppliedCents: 15000 });
     expect(state.submissions).toEqual([{ site: 'origin', invoices: ['5002'], card: 'c-2', cvvGiven: true, memos: ['70002'] }]);
   });
@@ -286,7 +322,7 @@ describe('payments', () => {
   it('Origin: stops before the CVV when the site ignores the chosen card (never the wrong card)', async () => {
     paymentsOn();
     state.scenario.origin = 'card_ignored';
-    const res = await pay('origin', { invoiceNumbers: ['5001'], walletRawValue: 'c-2', cardLabel: 'MC5454', cvv: CVV, dryRun: false });
+    const res = await pay('origin', { invoiceNumbers: ['5001'], walletRawValue: 'c-2', cardLabel: 'MC5454', cvv: CVV, ...approve(100000, 70000), dryRun: false });
     expect(res.body.status).toBe('error');
     expect(res.body.error).toContain('did not register the choice of card "MC5454"');
     expect(state.submissions).toHaveLength(0);

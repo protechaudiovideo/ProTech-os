@@ -6,6 +6,7 @@
 //  - Refresh All starts each site separately and the cards show per-site progress;
 //  - people with manage get Run now and the last run's diagnostic (step, page, missing element, screenshot).
 // The "Bank & credit accounts" section (Plaid) and the Rocket Money badge are not built (D-33).
+import { useAuth } from '@/hooks/use-auth';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
@@ -211,6 +212,7 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
 }
 
 export default function Home() {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshed, setRefreshed] = useState(false);
@@ -290,9 +292,12 @@ export default function Home() {
                 {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : nothingChecked ? 'No accounts checked yet' : '—'}
               </div>
             </div>
-            <p className="text-xs text-ink-muted md:text-right" data-testid="text-loaded-count">
-              {okSites.length} of {sites.length || 3} accounts loaded
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {canManage && user?.isAdmin && <Button size="sm" variant="secondary" asChild><Link href="~/purchasing/payment-run" data-testid="monthly-payment-run">Monthly payment run</Link></Button>}
+              <p className="text-xs text-ink-muted md:text-right" data-testid="text-loaded-count">
+                {okSites.length} of {sites.length || 3} accounts loaded
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

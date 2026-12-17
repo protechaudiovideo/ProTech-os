@@ -468,7 +468,7 @@ Tests point the readers at the fake sites with `BALANCES_TEST_PORTALS_URL`, whic
 | BAL-034, BAL-035 | Same page; when the latest refresh failed the last good list is shown under a note. "Pay invoices" shows for manage only. |
 | BAL-036 Pay dialog (SOP, D-33) | Pre-selects every open invoice due through the 15th of next month (the app pre-ticked past-due only). Over $25,000 selected, a red stop panel: "Ben must confirm this payment run" and a "Ben confirms paying $X" tick; the server refuses without it. Invoices with an unconfirmed payment can't be ticked. |
 | Paying off (D-33, plan §1) | Real submission only with `OUTBOUND_ENABLED=true` and `BALANCES_PAYMENTS_ENABLED=true`. Otherwise the dialog says "Paying is switched off" and only Validate runs; the server refuses a live request (403), and the driver re-checks both switches immediately before the submit click. `?dryRun=true` still forces Validate. |
-| A-BAL-06 payments | One browser job per site (the reader's lease); a database guard so the same invoice set can't have two live payments running; every attempt recorded in `balances.payments` (no CVV). After a submit with an unclear result, those invoices are blocked until a refresh that started after the payment shows them; a confirmed payment keeps them blocked while they still show open (up to 7 days). Snap AV's "already processed" banner (card not charged) doesn't block. |
+| A-BAL-06 payments | A per-site lease and a database guard protect each live attempt. Refreshing never lifts a payment hold. Treat a duplicate warning or unclear submission as unresolved until the vendor and card activity have been reconciled. |
 | BAL-042, A-BAL-17 | CVV is used once: removed from the request body after reading, never stored, logged, audited or put in a message. Post-submit logging is booleans only (no page text). Comments and test data carry no real card numbers or P.O. names. |
 | A-BAL-12, A-BAL-14, A-BAL-24 | Shared driver helpers (`pay/common.ts`); Origin's header comment fixed (credit memos stay ticked) with a test; ids from requests are escaped in selectors for both drivers. |
 | BAL-044 – BAL-046 (D-16) | Slack is replaced by ProTech OS notifications to people with Balances manage: the balance-change message (same wording, one per site run) and the 3-day summary (`balances-summary` job, daily check). The summary lists a failed site's last good number. Nothing else goes out. |
@@ -557,3 +557,14 @@ phone; the e2e server's readers read the same fake sites). Every feature has a p
 | D-33 login cap | readers: at most 3 logins a day that did not succeed…; successful logins count too, up to 8 a day |
 | D-33 payments off | server: a real payment is impossible with either switch off; the driver's last gate re-checks the switches |
 | D-33 test-only base URL | server: the readers only go to the fake portals in a test run |
+
+
+## Monthly checkout in ProTech OS
+
+Open **Account Balances → Monthly payment run**. The page reports the actual schedule controls for the two balance readers and the proposal, and whether checkout is in validation mode. A deployment alone does not enable them.
+
+- When enabled, the existing staggered balance jobs check Snap AV and Origin before the 16th proposal at 12:13 UTC. The proposal covers open invoices due through the following 15th. The cycle rolls over at midnight in New York on the 16th. Repeated scheduled calls reuse the proposal.
+- Choose **Snap AV only** or **Origin Acoustics only** to leave a separately handled vendor out of a replacement proposal. Partner Store is always excluded. **Refresh and propose** reads just the selected accounts. **Use latest balances** uses existing readings. Stale, incomplete or inconsistent readings place the affected vendor on hold.
+- The proposed card is based on each vendor’s net charge after credits. Verify the saved card ending 4640 below $5,000 or 0003 at $5,000 and above. A credit-only checkout needs no card. Check the portal for any credit the app cannot reconcile. A combined amount above $25,000 holds the entire proposal for manual review.
+- Approval alone never pays. Review each vendor separately within four hours. Confirm no other processor has submitted a payment for those invoices. Enter any required verification code only at checkout. Never put a security code in chat, configuration, logs or the database.
+- The server verifies the approved invoice set, selected saved card and expected amounts again before submission. If a submission is unclear, check the vendor payment number, invoice status and card activity. Do not retry based only on an open invoice. There is no automatic retry or automatic release of a payment hold.

@@ -34,6 +34,10 @@ function siteParam(v: unknown): SiteId {
 
 const payBody = z
   .object({
+    paymentRunId: uuidParam.optional(),
+    externalPaymentChecked: z.boolean().optional(),
+    expectedTotalCents: z.number().int().positive().max(2147483647).optional(),
+    expectedChargeCents: z.number().int().nonnegative().max(2147483647).optional(),
     invoiceNumbers: z.array(z.string().trim().min(1).max(60)).min(1, 'At least one invoice must be selected.').max(100),
     walletRawValue: z.string().max(200).default(''),
     cardLabel: z.string().max(60).default(''),
@@ -111,10 +115,11 @@ export function balancesRoutes(db: Db) {
       if (req.body && typeof req.body === 'object' && 'cvv' in req.body) (req.body as Record<string, unknown>).cvv = '[redacted]';
     }
     try {
+      if (body.paymentRunId && (!p.isAdmin || !atLeast(p.access.purchasing ?? 'none', 'view'))) throw forbidden('An admin must review the payment run.');
       const out = await payInvoices(db, site, body, p.userId);
       await audit(db, req, {
         module: 'balances', action: body.dryRun ? 'validate_payment' : 'pay', entity: 'payment', entityId: out.paymentId,
-        after: { site, invoices: body.invoiceNumbers, status: out.result.status, ambiguous: Boolean(out.result.ambiguous), totalChargedCents: out.result.totalChargedCents },
+        after: { site, paymentRunId: body.paymentRunId, externalPaymentChecked: body.externalPaymentChecked, invoices: body.invoiceNumbers, status: out.result.status, ambiguous: Boolean(out.result.ambiguous), totalChargedCents: out.result.totalChargedCents },
       }).catch(() => undefined);
       res.status(out.httpStatus).json(out.result);
     } catch (err) {

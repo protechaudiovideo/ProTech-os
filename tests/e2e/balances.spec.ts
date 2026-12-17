@@ -4,6 +4,7 @@
 // reached and paying is switched off (D-33).
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import { currentPaymentCycle } from '../../shared/balances/approved';
 
 async function fake(page: Page, body: object) {
   const res = await page.request.post('/__fake-portals/__control', { data: body });
@@ -180,6 +181,7 @@ test('pay dialog: over $25,000 stops until Ben confirms (SOP)', async ({ page })
   await page.getByTestId('open-pay-dialog').click();
   const dialog = page.getByTestId('pay-invoices-dialog');
   await expect(dialog.getByTestId('over-limit-stop')).toContainText('Over $25,000: Ben must confirm this payment run.');
+  await dialog.getByTestId('card-radio-5454').check();
   await dialog.getByTestId('cvv-input').fill('123');
   await expect(dialog.getByTestId('pay-submit')).toBeDisabled();
   await dialog.getByTestId('confirm-over-limit').check();
@@ -218,4 +220,109 @@ test('only Admin opens Account Balances (A-BAL-01)', async ({ page }) => {
   expect(res.status()).toBe(403);
   await page.goto('/balances');
   await expect(page.getByTestId('balances-app')).toHaveCount(0);
+});
+
+/** Mock the boundary to exercise the approved run without asking a vendor to validate a card. */
+async function mockRun(page: Page, paymentsLive = false) {
+  const runDate = currentPaymentCycle();
+  const end = new Date(runDate + 'T12:00:00Z');
+  end.setUTCMonth(end.getUTCMonth() + 1, 15);
+  const throughDate = end.toISOString().slice(0, 10);
+  const stamp = new Date(Date.now() - 5000).toISOString();
+  const run = {
+    id: '7ca59aa9-4b82-4d22-9580-37ac74638a41', status: 'approved', runDate, throughDate, createdAt: stamp, overStop: false, warnings: [],
+    lines: [
+      { siteId: 'origin', vendor: 'Origin Acoustics', kind: 'invoice', reference: 'A1', amountCents: 510000, dueDate: throughDate, held: false },
+      { siteId: 'origin', vendor: 'Origin Acoustics', kind: 'credit', reference: 'C1', amountCents: 20000, dueDate: null, held: false },
+    ],
+  };
+  const site = {
+    id: 'origin', name: 'Origin Acoustics', status: 'ok', fetchedAt: stamp, payBlocked: [] as string[], configured: true,
+    data: {
+      balanceDueCents: 520000,
+      invoices: [
+        { invoiceNumber: 'A1', amountCents: 510000, balanceCents: 510000, dueDate: throughDate },
+        { invoiceNumber: 'A2', amountCents: 10000, balanceCents: 10000, dueDate: '2099-12-31' },
+      ],
+      creditMemos: [{ memoNumber: 'C1', remainingCents: 20000, originalCents: 20000 }],
+      paymentMethods: ['0003', '4640'].map((last4) => ({ brand: 'Visa', last4, rawValue: 'saved-' + last4, label: 'Visa ' + last4 })),
+    },
+  };
+  await page.route('**/api/balances', (route) => route.fulfill({ json: { sites: [site], paymentsLive, confirmOverCents: 2500000 } }));
+  await page.route('**/api/purchasing/payment-runs', (route) => route.fulfill({ json: { items: [run] } }));
+  return { site, run, url: '/balances/invoices/origin?run=' + run.id };
+}
+
+test('approved run locks invoice selection, verifies the net charge and requires a saved card choice', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const { url, run } = await mockRun(page);
+  await page.route('**/api/balances/sites/origin/pay', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      paymentRunId: run.id, invoiceNumbers: ['A1'], expectedTotalCents: 510000, expectedChargeCents: 490000,
+      walletRawValue: 'saved-4640', dryRun: true,
+    });
+    await route.fulfill({ json: { status: 'ok', dryRun: true, totalChargedCents: 490000, creditAppliedCents: 20000 } });
+  });
+  await page.goto(url);
+  await expect(page.getByTestId('payment-run-review')).toContainText('•••• 4640');
+  await page.getByTestId('open-pay-dialog').click();
+  await expect(page.getByTestId('run-charge-comparison')).toContainText('$4,900.00');
+  await expect(page.getByTestId('invoice-checkbox-A1')).toBeChecked();
+  await expect(page.getByTestId('invoice-checkbox-A1')).toBeDisabled();
+  await expect(page.getByTestId('invoice-checkbox-A2')).not.toBeChecked();
+  await expect(page.getByTestId('invoice-checkbox-A2')).toBeDisabled();
+  await expect(page.getByTestId('card-radio-0003')).toHaveCount(0);
+  await expect(page.getByTestId('card-radio-4640')).not.toBeChecked();
+  await expect(page.getByTestId('cvv-input')).toBeDisabled();
+  await page.getByTestId('card-radio-4640').check();
+  await expect(page.getByTestId('pay-submit')).toBeDisabled();
+  await page.getByTestId('cvv-input').fill('123');
+  await page.getByTestId('pay-submit').click();
+  await expect(page.getByTestId('pay-success-text')).toContainText('$4,900.00');
+  await expect(page.getByTestId('cvv-input')).toHaveValue('');
+});
+
+test('assisted live checkout requires verification of external payments, including credit-only payments', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const { site, run, url } = await mockRun(page, true);
+  // Only render the live controls. Keep submission local to the browser mock.
+  site.data.creditMemos[0].remainingCents = site.data.creditMemos[0].originalCents = run.lines[1].amountCents = 510000;
+  site.data.paymentMethods = [];
+  await page.route('**/api/balances/sites/origin/pay', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      externalPaymentChecked: true, paymentRunId: run.id, expectedChargeCents: 0, walletRawValue: '', cvv: '', dryRun: false,
+    });
+    await route.fulfill({ json: { status: 'ok', dryRun: false, totalChargedCents: 0, creditAppliedCents: 510000, cardCharged: false } });
+  });
+  await page.goto(url);
+  await page.getByTestId('open-pay-dialog').click();
+  await expect(page.getByTestId('cvv-input')).toHaveCount(0);
+  await expect(page.getByTestId('pay-submit')).toBeDisabled();
+  await page.getByTestId('external-payment-checked').check();
+  await page.getByTestId('pay-submit').click();
+  await expect(page.getByTestId('pay-credit-applied')).toContainText('$5,100.00');
+});
+
+test('an invalid payment link never falls back to manual checkout', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const { site, run, url } = await mockRun(page);
+  const blocked = async (reason: RegExp, target = url) => {
+    await page.goto(target);
+    await expect(page.getByTestId('payment-run-review')).toContainText(reason);
+    await expect(page.getByTestId('open-pay-dialog')).toBeDisabled();
+  };
+  await blocked(/latest approved/, url + '-old');
+  run.status = 'proposed';
+  await blocked(/latest approved/);
+  run.status = 'approved';
+  run.lines[0].held = true;
+  await blocked(/on hold/);
+  run.lines[0].held = false;
+  site.data.creditMemos[0].remainingCents -= 1;
+  await blocked(/changed/);
+  site.data.creditMemos[0].remainingCents += 1;
+  site.data.paymentMethods.pop();
+  await blocked(/single saved card/);
+  site.fetchedAt = new Date(Date.now() - 5 * 3600000).toISOString();
+  await blocked(/refresh/i);
 });

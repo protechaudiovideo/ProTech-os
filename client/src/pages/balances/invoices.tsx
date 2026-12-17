@@ -4,7 +4,7 @@
 // is still shown, under a note saying why and from when (A-BAL-09); money is integer cents (A-BAL-10).
 import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'wouter';
+import { Link, useParams, useSearch } from 'wouter';
 import { AlertCircle, ArrowLeft, ArrowUpDown } from 'lucide-react';
 import { format, isBefore, isValid, parseISO, startOfDay } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { PAYABLE_SITES, type SiteInvoice } from '@shared/balances/types';
 import { TimeAgo, useBalances, useBalancesLevel } from './api';
+import { useRunReview, type ApprovedCheckout } from './payment-run';
 import PayInvoicesDialog from './PayInvoicesDialog';
 
 type SortKey = 'dueDate' | 'issueDate' | 'balance' | 'invoiceNumber';
@@ -103,14 +104,16 @@ const PastDueTag = ({ className }: { className?: string }) => (
 
 export default function InvoicesPage() {
   const { siteId } = useParams<{ siteId: string }>();
-  const { data: view, isLoading, error, refetch } = useBalances();
+  const runId = new URLSearchParams(useSearch()).get('run');
+  const { data: view, isLoading, error, isFetching, refetch } = useBalances({ recheck: runId !== null });
   const { canManage } = useBalancesLevel();
   const site = view?.sites.find((s) => s.id === siteId);
   const invoices = site?.data?.invoices ?? [];
   const paymentMethods = site?.data?.paymentMethods ?? [];
   const supportsPay = Boolean(site && PAYABLE_SITES.includes(site.id) && canManage);
-  const canPay = supportsPay && invoices.length > 0 && paymentMethods.length > 0;
-  const [payOpen, setPayOpen] = useState(false);
+  const review = useRunReview(runId, site, isFetching);
+  const canPay = supportsPay && (review ? !!review.checkout : invoices.length > 0 && paymentMethods.length > 0);
+  const [dialog, setDialog] = useState<{ siteId: string; run?: ApprovedCheckout } | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('dueDate');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
@@ -146,19 +149,35 @@ export default function InvoicesPage() {
               {supportsPay && !error && (
                 <Button
                   size="sm"
-                  onClick={() => setPayOpen(true)}
+                  onClick={() => setDialog({ siteId, run: review?.checkout })}
                   disabled={!canPay}
                   data-testid="open-pay-dialog"
-                  title={canPay ? `Pay one or more open invoices on ${site?.name}` : invoices.length === 0 ? 'No open invoices to pay' : `No saved cards on file at ${site?.name}`}
+                  title={review?.reason ?? (canPay ? `Review invoices on ${site?.name}` : invoices.length === 0 ? 'No open invoices to pay' : `No saved cards on file at ${site?.name}`)}
                 >
-                  Pay invoices
+                  {review ? 'Review payment' : 'Pay invoices'}
                 </Button>
               )}
-              {supportsPay && !error && !canPay && <p className="max-w-40 text-right text-xs text-ink-muted">{invoices.length ? 'No saved cards on file.' : 'No open invoices to pay.'}</p>}
+              {supportsPay && !review && !error && !canPay && <p className="max-w-40 text-right text-xs text-ink-muted">{invoices.length ? 'No saved cards on file.' : 'No open invoices to pay.'}</p>}
             </div>
           </div>
         </header>
 
+        {review && !error && (
+          <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-4 text-sm" data-testid="payment-run-review">
+            <div role="status">
+              {review.checkout ? (
+                <>
+                  <p className="font-semibold">Approved payment · {formatCents(review.checkout.plan.totalCents)}</p>
+                  <p className="text-ink-muted">
+                    {review.checkout.plan.invoiceNumbers.length} {review.checkout.plan.invoiceNumbers.length === 1 ? 'invoice matches' : 'invoices match'} the latest refresh.
+                    {review.checkout.plan.suggestedCard ? ` Verify card •••• ${review.checkout.plan.suggestedCard} before paying.` : ' Account credit covers the full amount.'}
+                  </p>
+                </>
+              ) : review.reason}
+            </div>
+            <Link href="~/purchasing/payment-run" className="font-medium text-brand">View payment run</Link>
+          </section>
+        )}
         {error && <LoadError label="account invoices" error={error} retry={() => void refetch()} />}
         {!error && !site && !isLoading && (
           <Card>
@@ -291,8 +310,9 @@ export default function InvoicesPage() {
         </div>
       </div>
 
-      {supportsPay && site && view && (
-        <PayInvoicesDialog open={payOpen} onClose={() => setPayOpen(false)} site={site} paymentsLive={view.paymentsLive} confirmOverCents={view.confirmOverCents} />
+      {supportsPay && site && view && dialog && dialog.siteId === siteId && (dialog.run?.id ?? null) === runId && (
+        <PayInvoicesDialog onClose={() => setDialog(null)} site={site} paymentsLive={view.paymentsLive} confirmOverCents={view.confirmOverCents}
+          run={dialog.run} blockedReason={error ? 'Could not verify account balances. Reload before paying.' : review?.reason} />
       )}
     </div>
   );

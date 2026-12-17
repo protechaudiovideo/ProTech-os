@@ -9,10 +9,11 @@ import type { BalancesView, PayRequest, PayResult, RunView, SiteId } from '@shar
 
 export const BALANCES_KEY = ['/api/balances'];
 
-export function useBalances(opts: { poll?: boolean } = {}) {
+export function useBalances(opts: { poll?: boolean; recheck?: boolean } = {}) {
   return useQuery<BalancesView>({
     queryKey: BALANCES_KEY,
     queryFn: () => get<BalancesView>('/api/balances'),
+    refetchOnMount: opts.recheck ? 'always' : true,
     // Per-site progress after Refresh All / Run now: poll while a site is queued, running or paying.
     refetchInterval: (q) => {
       const d = q.state.data;

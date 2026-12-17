@@ -1,14 +1,13 @@
-// The vendor payment run proposal for the 16th (plan 5.4 step 10, D-33 SOP; PUR-110..PUR-114). Built from Account
-// Balances' last good numbers: every open invoice due through the 15th of the following month, credits applied
-// first, and a stop above $25,000 (anything past the stop is held for Ben). The proposal waits for Ben's yes.
-// NOTHING IS PAID: approving only records the decision; paying stays in Account Balances (behind its own switches)
-// or on the vendor's site. Admins only (business finances, D-39).
-import { desc, eq, inArray } from 'drizzle-orm';
-import { balanceSites, paymentRuns, type PaymentRun, type PaymentRunLine } from '@shared/schema';
-import { SITE_NAMES, isSiteId, type SiteData } from '@shared/balances/types';
+// Purchasing prepares a proposal for the 16th. Only the separate Account Balances workflow can submit a payment.
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { paymentRuns, type PaymentRun } from '@shared/schema';
+import { PAYABLE_SITES, type SiteId } from '@shared/balances/types';
+import { currentPaymentCycle } from '@shared/balances/approved';
+import { buildRunLines } from '@shared/balances/plan';
 import { CONFIRM_OVER_CENTS, payThroughDate } from '@shared/balances/sop';
+import { buildView } from '../balances/store';
 import type { Db } from '../db';
-import { conflict, notFound } from '../lib/http';
+import { badRequest, conflict, notFound } from '../lib/http';
 import { notify } from '../platform/notifications';
 import { postPaymentRunItem } from '../inbox/purchasing';
 import { todayLocal } from './context';
@@ -22,65 +21,68 @@ export function nextRunDate(today = todayLocal()): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function buildRunLines(sites: Array<{ id: string; data: SiteData | null }>, throughDate: string, stopCents = CONFIRM_OVER_CENTS) {
-  const credits: PaymentRunLine[] = [];
-  const invoices: PaymentRunLine[] = [];
-  for (const s of sites) {
-    if (!s.data) continue;
-    const vendor = isSiteId(s.id) ? SITE_NAMES[s.id] : s.id;
-    for (const c of s.data.creditMemos ?? []) {
-      if ((c.remainingCents ?? 0) > 0) credits.push({ siteId: s.id, vendor, kind: 'credit', reference: c.memoNumber, dueDate: null, amountCents: c.remainingCents!, held: false });
-    }
-    for (const i of s.data.invoices ?? []) {
-      if (!i.dueDate || i.dueDate > throughDate || (i.balanceCents ?? 0) <= 0) continue;
-      invoices.push({ siteId: s.id, vendor, kind: 'invoice', reference: i.invoiceNumber, dueDate: i.dueDate, amountCents: i.balanceCents!, held: false });
-    }
-  }
-  invoices.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.vendor.localeCompare(b.vendor));
-  const creditsCents = credits.reduce((t, c) => t + c.amountCents, 0);
-  const invoicesCents = invoices.reduce((t, i) => t + i.amountCents, 0);
-  // Credits first, then invoices oldest due first; past the stop line the rest is held for Ben.
-  let running = -creditsCents;
-  for (const i of invoices) {
-    running += i.amountCents;
-    if (running > stopCents) i.held = true;
-  }
-  const totalCents = Math.max(0, invoicesCents - creditsCents);
-  return { lines: [...credits, ...invoices], creditsCents, invoicesCents, totalCents, overStop: totalCents > stopCents };
+export { buildRunLines };
+
+/** Allow an explicit catch-up for the most recent 16th without extending the invoice cutoff by a month. */
+export function currentRunDate(today = todayLocal()): string {
+  return currentPaymentCycle(Date.parse(today + 'T12:00:00Z'));
 }
 
-export async function proposePaymentRun(db: Db, actor: Actor, today = todayLocal()): Promise<PaymentRun> {
-  const runDate = nextRunDate(today);
-  const throughDate = payThroughDate(new Date(`${runDate}T12:00:00`));
-  const sites = await db.select().from(balanceSites);
-  const warnings: string[] = [];
-  for (const s of sites) {
-    const name = isSiteId(s.id) ? SITE_NAMES[s.id] : s.id;
-    if (!s.data) warnings.push(`${name}: no numbers yet (run Account Balances first).`);
-    else if (s.fetchedAt && Date.now() - s.fetchedAt.getTime() > 3 * 86_400_000) warnings.push(`${name}: numbers are from ${s.fetchedAt.toISOString().slice(0, 10)}; refresh Account Balances.`);
+export async function proposePaymentRun(
+  db: Db,
+  actor: Actor,
+  today = todayLocal(),
+  runDate = nextRunDate(today),
+  skipSites: readonly SiteId[] = [],
+): Promise<PaymentRun> {
+  if (runDate !== nextRunDate(today) && runDate !== currentRunDate(today)) {
+    throw badRequest('Choose the most recent or next 16th.');
   }
-  if (!sites.length) warnings.push('Account Balances has not read any vendor yet.');
-  const built = buildRunLines(sites.map((s) => ({ id: s.id, data: (s.data as SiteData | null) ?? null })), throughDate);
-  await db.update(paymentRuns).set({ status: 'superseded' }).where(eq(paymentRuns.status, 'proposed'));
-  const [row] = await db.insert(paymentRuns).values({ runDate, throughDate, ...built, warnings, createdByName: actor.name }).returning();
-  await notify(db, {
-    userIds: await purchasingRecipients(db), module: 'purchasing', kind: 'payment_run',
-    title: `Vendor payment run for ${runDate} is ready for your review`, body: built.overStop ? 'It is over the $25,000 stop: some invoices are held for you.' : 'Nothing is paid until you pay it.',
-    url: '/purchasing/payment-run', dedupeKey: `purchasing:payment-run:${row!.id}`,
+  if (skipSites.some((id) => !PAYABLE_SITES.includes(id)) || PAYABLE_SITES.every((id) => skipSites.includes(id))) {
+    throw badRequest('Include at least one of Snap AV and Origin Acoustics.');
+  }
+  const throughDate = payThroughDate(new Date(`${runDate}T12:00:00`));
+  const { row, created } = await db.transaction(async (tx) => {
+    // Serialize proposal replacement with the matching inbox item, including manual requests during a cron retry.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('purchasing:payment-run'))`);
+    if (actor.kind === 'system') {
+      const [existing] = await tx.select().from(paymentRuns).where(and(
+        eq(paymentRuns.runDate, runDate),
+        or(eq(paymentRuns.createdByName, actor.name), sql`${paymentRuns.createdAt} >= (${runDate}::date::timestamp at time zone 'America/New_York')`),
+      )).orderBy(desc(paymentRuns.createdAt)).limit(1);
+      if (existing) return { row: existing, created: false };
+    }
+    const { sites } = await buildView(tx, { manage: false });
+    const built = buildRunLines(sites, throughDate, CONFIRM_OVER_CENTS, skipSites);
+    await tx.update(paymentRuns).set({ status: 'superseded' }).where(eq(paymentRuns.status, 'proposed'));
+    const [proposal] = await tx.insert(paymentRuns).values({ runDate, throughDate, ...built, createdByName: actor.name }).returning();
+    await postPaymentRunItem(tx, proposal!);
+    return { row: proposal!, created: true };
   });
-  // The approvals inbox (plan 5.2, TOD-027): Ben approves the run there or on the Payment run screen.
-  await postPaymentRunItem(db, row!);
-  return row!;
+
+  if (created) {
+    const caution = row.overStop ? 'The full run exceeds $25,000 and is on hold. ' : row.warnings.length ? 'Check the vendor warnings first. ' : '';
+    await notify(db, {
+      userIds: await purchasingRecipients(db), module: 'purchasing', kind: 'payment_run',
+      title: `Review the vendor payment proposal for ${runDate}`,
+      body: caution + 'Approval records your decision. Complete each payment separately in Account Balances.',
+      url: '/purchasing/payment-run', dedupeKey: `purchasing:payment-run:${row.id}`,
+    });
+  }
+  return row;
 }
 
 export async function decidePaymentRun(db: Db, id: string, decision: 'approve' | 'decline', actor: Actor): Promise<PaymentRun> {
   const [run] = await db.select().from(paymentRuns).where(eq(paymentRuns.id, id));
   if (!run) throw notFound('That payment run does not exist.');
   if (run.status !== 'proposed') throw conflict('This payment run was already decided or replaced.');
-  const [row] = await db.update(paymentRuns).set({ status: decision === 'approve' ? 'approved' : 'declined', decidedByName: actor.name, decidedAt: new Date() }).where(eq(paymentRuns.id, id)).returning();
-  return row!;
+  if (decision === 'approve' && run.overStop) throw conflict('The entire run exceeds $25,000. Review it manually.');
+  const [row] = await db.update(paymentRuns).set({ status: decision === 'approve' ? 'approved' : 'declined', decidedByName: actor.name, decidedAt: new Date() })
+    .where(and(eq(paymentRuns.id, id), eq(paymentRuns.status, 'proposed'))).returning();
+  if (!row) throw conflict('This payment run was already decided or replaced.');
+  return row;
 }
 
 export async function latestRuns(db: Db) {
-  return db.select().from(paymentRuns).where(inArray(paymentRuns.status, ['proposed', 'approved', 'declined'])).orderBy(desc(paymentRuns.createdAt)).limit(12);
+  return db.select().from(paymentRuns).where(inArray(paymentRuns.status, ['proposed', 'approved', 'declined'])).orderBy(desc(paymentRuns.createdAt), desc(paymentRuns.id)).limit(12);
 }

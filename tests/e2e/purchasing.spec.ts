@@ -178,12 +178,27 @@ test('returns, the vendor inbox and the payment run proposal', async ({ page }, 
   await expect(page.getByTestId('text-page-title')).toHaveText('Vendor inbox');
   await expect(page.getByTestId('text-inbox-off')).toBeVisible();
 
+  // Isolate checkout from the separate over-limit case, which leaves a $29,900 balance in the test database.
+  const balance = {
+    invoices: [{ invoiceNumber: 'IN 719', amountCents: 500000, balanceCents: 500000, dueDate: '2025-01-02', issueDate: '2024-12-02' }],
+    paymentMethods: [{ label: 'VISA0003', last4: '0003', rawValue: 'test-card', brand: 'Visa' }],
+    balanceDueCents: 500000, creditMemos: [],
+  };
+  await sql(`insert into balances.sites (id, data, fetched_at, last_status) values ('snapav', $1, now(), 'ok')
+    on conflict (id) do update set data = excluded.data, fetched_at = now(), last_status = 'ok', queued_at = null, hold = null`, [balance]);
   await openSection(page, 'tab-purchasing-payment-run');
   await expect(page.getByTestId('text-nothing-paid')).toBeVisible();
+  await page.getByTestId('run-vendor').selectOption('snapav');
   await page.getByTestId('button-propose-run').click();
+  await expect(page.getByTestId('vendor-plan-snapav')).toContainText('0003');
+  await expect(page.getByTestId('list-run-lines')).not.toContainText('Origin Acoustics');
   await expect(page.locator('[data-testid^="card-run-"]')).toBeVisible();
   await page.getByTestId('button-approve-run').click();
   await expect(page.getByTestId('run-status')).toContainText('Approved by');
+  await noSideScroll(page);
+  await page.getByRole('link', { name: /Review Snap AV/ }).click();
+  await expect(page.getByTestId('payment-run-review')).toContainText('•••• 0003');
+  await expect(page.getByTestId('open-pay-dialog')).toBeEnabled();
   await noSideScroll(page);
 });
 

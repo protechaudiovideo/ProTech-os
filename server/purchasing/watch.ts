@@ -88,8 +88,10 @@ registerJob({
   schedule: '13 12 16 * *',
   leaseSeconds: 120,
   async run({ db }) {
-    const run = await proposePaymentRun(db, { name: 'Payment run check', kind: 'system' });
-    return `proposed the run for ${run.runDate}: ${run.lines.length} lines${run.overStop ? ' (over the stop)' : ''}`;
+    const today = todayLocal();
+    if (!today.endsWith('-16')) return 'The monthly payment proposal runs on the 16th in New York.';
+    const run = await proposePaymentRun(db, { name: 'Payment run check', kind: 'system' }, today);
+    return `Proposal for ${run.runDate}: ${run.status}, ${run.lines.length} lines, ${run.warnings.length} warnings${run.overStop ? ' (over the stop)' : ''}. No payment submitted.`;
   },
 });
 

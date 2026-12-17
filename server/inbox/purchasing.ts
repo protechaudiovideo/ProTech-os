@@ -60,7 +60,7 @@ export async function postPaymentRunItem(db: Db, run: PaymentRun) {
   return postInboxItem(db, {
     type: 'payment_run', dedupeKey: `purchasing:payment-run:${run.id}`, clientLabel: 'Vendor payments',
     title: `Vendor payment run for ${run.runDate}: ${money(run.totalCents)}`,
-    body: `${run.overStop ? 'Over the stop line: some invoices are held for you. ' : ''}Approving records your yes; nothing is paid by ProTech OS.`,
+    body: `${run.overStop ? 'The entire run exceeds $25,000 and is on hold. ' : ''}${run.warnings.length ? 'Review the vendor warnings. ' : ''}Approval records your decision. Each payment requires a separate checkout.`,
     options: ['Approve', 'Decline'], evidenceUrl: '/purchasing/payment-run', source: 'purchasing', createdBy: 'Purchasing',
     onAnswer: PAYMENT_RUN_HANDLER, data: { paymentRunId: run.id }, notify: false,
   });
