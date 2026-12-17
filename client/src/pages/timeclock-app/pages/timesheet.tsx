@@ -8,7 +8,8 @@ import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-chrome";
-import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
+import { usePto } from "@/pages/timeclock-app/hooks/use-pto";
+import { getWeekEnd, getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ManualEntryInput, User } from "@shared/schema/timeclock";
 import { useState } from "react";
 
@@ -27,6 +28,14 @@ export default function Timesheet({ user }: TimesheetProps) {
   const { data: entries = [], isLoading } = useQuery<TimeEntryWithProject[]>({
     queryKey: ["/api/time-entries", currentWeekStart.toISOString()],
   });
+
+  // Match the date labels on this timesheet. A Sunday–Saturday week can span two allowances.
+  const firstYear = currentWeekStart.getFullYear();
+  const lastYear = getWeekEnd(currentWeekStart).getFullYear();
+  const first = usePto(firstYear);
+  const last = usePto(lastYear, firstYear !== lastYear);
+  const leave = [...(first.data?.requests ?? []), ...(firstYear !== lastYear ? last.data?.requests ?? [] : [])]
+    .filter(row => row.userId === user.id && row.status === "approved");
 
   const manualEntryMutation = useMutation({
     mutationFn: (data: ManualEntryInput) => apiRequest("POST", "/api/time-entries/manual", data),
@@ -89,10 +98,17 @@ export default function Timesheet({ user }: TimesheetProps) {
         <SummaryCards entries={entries} driveTimeAllowance={user.driveTimeAllowance ?? 45} />
       )}
 
+      {(first.isError || (firstYear !== lastYear && last.isError)) && (
+        <p role="alert" className="text-sm text-warn">Paid leave couldn’t load. <button className="underline" onClick={() => {
+          if (first.isError) first.refetch();
+          if (lastYear !== firstYear && last.isError) last.refetch();
+        }}>Try again</button></p>
+      )}
+
       {isLoading ? (
         <Skeleton className="h-96" />
       ) : (
-        <TimesheetTable entries={entries} weekStart={currentWeekStart} />
+        <TimesheetTable leave={leave} entries={entries} weekStart={currentWeekStart} />
       )}
 
       <FloatingNav activeTab="timesheets" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />

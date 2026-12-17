@@ -1,83 +1,49 @@
 import { CalendarWeekView } from "@/pages/timeclock-app/components/calendar-week-view";
-import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
-import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
-import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import { PageHeader } from "@/components/page-chrome";
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Calendar as CalendarIcon, Loader2, Settings } from "lucide-react";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
 import type { User } from "@shared/schema/timeclock";
 
 interface CalendarStatus {
   connected: boolean;
-  email?: string;
-  available?: boolean;
-  message?: string;
-  // ProTech OS: the company calendar connected in Admin → Integrations (D-44), shown to Time Clock admins
   canView?: boolean;
+  canConfigure?: boolean;
+  managedIn?: string;
 }
 
-interface CalendarProps {
-  user: User;
-}
-
-export default function Calendar({ user }: CalendarProps) {
-  const [currentWeekStart, setCurrentWeekStart] = useState(getWeekStart(new Date()));
-
-  const { data: status, isLoading: statusLoading, isError: statusError, refetch } = useQuery<CalendarStatus>({
+export default function Calendar({ user }: { user: User }) {
+  const isAdmin = user.role === "admin";
+  const { data: status, isLoading, isError, refetch } = useQuery<CalendarStatus>({
     queryKey: ["/api/calendar/status"],
+    enabled: isAdmin,
     staleTime: 0,
   });
-
-
-  const handlePreviousWeek = () => {
-    const newDate = new Date(currentWeekStart);
-    newDate.setDate(newDate.getDate() - 7);
-    setCurrentWeekStart(newDate);
-  };
-
-  const handleNextWeek = () => {
-    const newDate = new Date(currentWeekStart);
-    newDate.setDate(newDate.getDate() + 7);
-    setCurrentWeekStart(newDate);
-  };
-
-  const handleToday = () => {
-    setCurrentWeekStart(getWeekStart(new Date()));
-  };
-
-  const handleDateSelect = (date: Date) => {
-    setCurrentWeekStart(getWeekStart(date));
-  };
 
   return (
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <PageHeader className="mb-0" title="Calendar" description="Shared company schedule" />
-      <WeekNavigation
-        currentDate={currentWeekStart}
-        onPreviousWeek={handlePreviousWeek}
-        onNextWeek={handleNextWeek}
-        onToday={handleToday}
-        onDateSelect={handleDateSelect}
-      />
-
-      {statusLoading ? (
-        <Card>
-          <CardContent className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </CardContent>
-        </Card>
-      ) : statusError ? (
-        <Card className="space-y-2 p-4 text-center">
-          <p role="alert">Couldn’t check calendar access.</p>
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button>
-        </Card>
-      ) : status?.connected && status.canView ? (
-        <CalendarWeekView weekStart={currentWeekStart} />
-      ) : status?.connected ? (
+      {isAdmin ? (
+        <>
+          <CalendarWeekView googleConnected={!!status?.connected && !!status.canView} />
+          {isError ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <p role="alert">Couldn’t check Google Calendar access.</p>
+              <Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button>
+            </div>
+          ) : !isLoading && !status?.connected && (
+            <p className="text-sm text-muted-foreground" data-testid="text-calendar-not-connected">
+              Google Calendar is disconnected. Team leave still appears here.{" "}
+              {status?.canConfigure && status.managedIn && (
+                <Link href={`~${status.managedIn}`} className="text-brand underline" data-testid="button-go-to-settings">
+                  Calendar settings
+                </Link>
+              )}
+            </p>
+          )}
+        </>
+      ) : (
         <Card className="border-dashed">
           <CardHeader className="text-center pb-4">
             <CardTitle>Company calendar</CardTitle>
@@ -86,32 +52,7 @@ export default function Calendar({ user }: CalendarProps) {
             </CardDescription>
           </CardHeader>
         </Card>
-      ) : (
-        <Card className="border-dashed">
-          <CardHeader className="text-center pb-4">
-            <div className="mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunk">
-              <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-            </div>
-            <CardTitle>Shared calendar unavailable</CardTitle>
-            <CardDescription>
-              An OS admin can select work calendars in Settings → Google Calendar.
-            </CardDescription>
-            {status?.message && <p className="text-sm text-muted-foreground" data-testid="text-calendar-not-connected">{status.message}</p>}
-          </CardHeader>
-          <CardContent className="flex justify-center pb-6">
-            <Link href="/settings">
-              <Button size="sm" data-testid="button-go-to-settings">
-                <Settings />
-                View calendar settings
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
       )}
-
-      <FloatingNav activeTab="calendar" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
-      
-      <div className="h-20" />
     </div>
   );
 }

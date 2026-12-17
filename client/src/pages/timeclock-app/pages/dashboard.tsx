@@ -194,7 +194,7 @@ export default function Dashboard({ user }: DashboardProps) {
             />
         )}
       </div>
-      {leaveOpen && <PtoDialog userId={user.id} canRequestLeave={canRequestLeave} open={leaveOpen} onOpenChange={setLeaveOpen} />}
+      {leaveOpen && <PtoDialog userId={user.id} isAdmin={user.role === "admin"} canRequestLeave={canRequestLeave} open={leaveOpen} onOpenChange={setLeaveOpen} />}
 
       <FloatingNav activeTab="clock-in" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
       

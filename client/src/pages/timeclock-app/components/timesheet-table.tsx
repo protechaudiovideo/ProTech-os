@@ -1,3 +1,5 @@
+import { format } from "date-fns";
+import { leaveLabel, ptoHours, type PtoRequest } from "@/pages/timeclock-app/hooks/use-pto";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -8,11 +10,21 @@ import { Clock, MapPin } from "lucide-react";
 
 interface TimesheetTableProps {
   entries: TimeEntryWithProject[];
+  leave: PtoRequest[];
   weekStart: Date;
 }
 
-export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
+export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProps) {
   const weekDates = getWeekDates(weekStart);
+
+  // Paid leave is never a shift. Preserve actual work entries and totals if someone comes in later.
+  const paidLeave = (date: Date) => {
+    const day = leave.find(row => row.date === format(date, "yyyy-MM-dd"));
+    if (!day) return null;
+    return <p className="text-[13px] font-medium text-brand-ink" data-testid={`paid-leave-${day.date}`}>
+      {leaveLabel(day.leaveType)} · {ptoHours(day.minutes)} paid hours
+    </p>;
+  };
 
   const getEntriesForDay = (date: Date) => {
     return entries
@@ -48,6 +60,7 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
               {weekDates.map((date, dayIndex) => {
                 const dayEntries = getEntriesForDay(date);
                 const dayTotal = getDayTotal(date);
+                const absence = paidLeave(date);
                 const isToday = isSameDay(date, new Date());
 
                 if (dayEntries.length === 0) {
@@ -63,7 +76,7 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
                         </div>
                       </TableCell>
                       <TableCell colSpan={5} className="text-muted-foreground text-sm">
-                        No entries
+                        {absence ?? "No entries"}
                       </TableCell>
                     </TableRow>
                   );
@@ -83,9 +96,10 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
                         <div className={isToday ? "text-primary font-semibold" : ""}>
                           {formatDate(date)}
                         </div>
+                        {absence}
                         {dayTotal > 0 && (
                           <div className="text-xs text-muted-foreground mt-1">
-                            Total: {formatDuration(dayTotal)}
+                            Worked: {formatDuration(dayTotal)}
                           </div>
                         )}
                       </TableCell>
@@ -154,6 +168,7 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
         {weekDates.map((date, dayIndex) => {
           const dayEntries = getEntriesForDay(date);
           const dayTotal = getDayTotal(date);
+          const absence = paidLeave(date);
           const isToday = isSameDay(date, new Date());
 
           return (
@@ -166,15 +181,16 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
                 <div className={`text-[13px] font-semibold leading-[18px] ${isToday ? "text-brand-ink" : "text-ink"}`}>
                   {formatDate(date)}
                 </div>
-                {dayEntries.length === 0 ? (
+                {dayEntries.length === 0 && !absence ? (
                   <div className="text-[12px] leading-4 text-ink-muted">No entries</div>
                 ) : dayTotal > 0 && (
                   <div className="text-[12px] font-medium leading-4 text-ink-muted tabular-nums">
-                    {formatDuration(dayTotal)} total
+                    {formatDuration(dayTotal)} worked
                   </div>
                 )}
               </div>
 
+              {absence && <div className="px-3 py-2">{absence}</div>}
               {dayEntries.map((entry) => (
                 <div
                   key={entry.id}
