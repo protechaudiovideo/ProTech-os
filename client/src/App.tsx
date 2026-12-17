@@ -6,6 +6,8 @@ import { Toaster } from '@/components/ui/toaster';
 import { queryClient } from '@/lib/queryClient';
 import { useAuth } from '@/hooks/use-auth';
 import { PageRecovery } from '@/components/page-recovery';
+import { PackageStartup } from '@/pages/protrack-app/PackageStartup';
+import { AppOpening, AppOpeningScope, loadApp } from '@/shell/AppOpening';
 import { AppShell } from '@/shell/AppShell';
 import { AccountLinkPage, LoginPage, MfaPage, SetupPage } from '@/pages/auth';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
@@ -46,40 +48,39 @@ import { BrandLogo } from '@/components/brand-logo';
 import { UploadDock } from '@/pages/photos/components';
 
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
-const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
-const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
-const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
-const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
-const ProtrackApp = lazy(() => import('@/pages/protrack-app/ProtrackApp'));
+const ProposalsApp = loadApp(() => import('@/pages/proposals/ProposalsApp'));
+const ProjectsApp = loadApp(() => import('@/pages/projects-app/ProjectsApp'));
+const InventoryApp = loadApp(() => import('@/pages/inventory-app/InventoryApp'));
+const TimeclockApp = loadApp(() => import('@/pages/timeclock-app/TimeclockApp'));
+const ProtrackApp = loadApp(() => import('@/pages/protrack-app/ProtrackApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
-const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
-const LayoutApp = lazy(() => import('@/pages/layout/LayoutApp'));
-const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
+const RackBuilderApp = loadApp(() => import('@/pages/rackbuilder/RackBuilderApp'));
+const LayoutApp = loadApp(() => import('@/pages/layout/LayoutApp'));
+const AutoSmsApp = loadApp(() => import('@/pages/autosms/AutoSmsApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
 const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/device-link'));
-const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
-const ServiceApp = lazy(() => import('@/pages/service/ServiceApp'));
-const InvoicesPage = lazy(() => import('@/pages/money/invoices').then((m) => ({ default: m.InvoicesPage })));
-const AccountingPage = lazy(() => import('@/pages/money/accounting').then((m) => ({ default: m.AccountingPage })));
-const PurchasingApp = lazy(() => import('@/pages/purchasing/PurchasingApp'));
-const PaymentsPage = lazy(() => import('@/pages/money/payments').then((m) => ({ default: m.PaymentsPage })));
-const InvoiceDetailPage = lazy(() => import('@/pages/money/invoice-detail').then((m) => ({ default: m.InvoiceDetailPage })));
+const BalancesApp = loadApp(() => import('@/pages/balances/BalancesApp'));
+const ServiceApp = loadApp(() => import('@/pages/service/ServiceApp'));
+const InvoicesPage = loadApp(async () => ({ default: (await import('@/pages/money/invoices')).InvoicesPage }));
+const AccountingPage = loadApp(async () => ({ default: (await import('@/pages/money/accounting')).AccountingPage }));
+const PurchasingApp = loadApp(() => import('@/pages/purchasing/PurchasingApp'));
+const PaymentsPage = loadApp(async () => ({ default: (await import('@/pages/money/payments')).PaymentsPage }));
+const InvoiceDetailPage = loadApp(async () => ({ default: (await import('@/pages/money/invoice-detail')).InvoiceDetailPage }));
 // The client's pay page (docs/features/payments.md): Stripe's fields load only here.
 const PayPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PayPage })));
 const ReceiptPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.ReceiptPage })));
 const PrintableInvoice = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PrintableInvoice })));
 const PortalApp = lazy(() => import('@/pages/portal/PortalApp'));
-const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({ default: m.PhotosPage })));
+const PhotosPage = loadApp(async () => ({ default: (await import('@/pages/photos/PhotosPage')).PhotosPage }));
 // Files (docs/features/files.md): company folders and a folder for every customer and job.
-const DriveApp = lazy(() => import('@/pages/drive/DriveApp'));
+const DriveApp = loadApp(() => import('@/pages/drive/DriveApp'));
 // Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
-const ParkingApp = lazy(() => import('@/pages/parking/ParkingApp'));
+const ParkingApp = loadApp(() => import('@/pages/parking/ParkingApp'));
 // Onboarding (Launchpad, D-49; docs/features/onboarding.md): training paths, practical sign-offs, readiness.
-const OnboardingApp = lazy(() => import('@/pages/onboarding/OnboardingApp'));
+const OnboardingApp = loadApp(() => import('@/pages/onboarding/OnboardingApp'));
 // The design-system showcase (D-45): every components/ds component in its states, for Ben and the module rebuilds.
-const DesignPage = lazy(() => import('@/pages/design').then((m) => ({ default: m.DesignPage })));
+const DesignPage = loadApp(async () => ({ default: (await import('@/pages/design')).DesignPage }));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
-const loadingProposals = <div role="status" data-app-opening="" className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
 function Routes() {
   const [location] = useLocation();
@@ -91,14 +92,14 @@ function Routes() {
   if (payLink) {
     const [, token, sub, receiptId] = payLink;
     return (
-      <Suspense fallback={loadingProposals}>
+      <Suspense fallback={<AppOpening />}>
         {receiptId ? <ReceiptPage token={token!} paymentId={receiptId} /> : sub === 'invoice' ? <PrintableInvoice token={token!} /> : <PayPage token={token!} />}
       </Suspense>
     );
   }
   // The client portal (one private link per job): proposals, change orders, invoices. No login.
   const portal = /^\/portal\/([A-Za-z0-9_-]{43})(\/|$)/.exec(location);
-  if (portal) return <Suspense fallback={loadingProposals}><PortalApp token={portal[1]!} /></Suspense>;
+  if (portal) return <Suspense fallback={<AppOpening />}><PortalApp token={portal[1]!} /></Suspense>;
   // A client's private intake link (D-15) also needs no login.
   const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;
@@ -106,9 +107,9 @@ function Routes() {
   if (/^\/sign\/[A-Za-z0-9_-]{43}$/.test(location)) return <Route path="/sign/:token" component={SignPage} />;
   // A shared Origin project (ORG-067): public and read-only, no login.
   const originShared = /^\/origin\/shared\/([A-Za-z0-9]{10,})$/.exec(location);
-  if (originShared) return <Suspense fallback={loadingProposals}><OriginSharedApp token={originShared[1]!} /></Suspense>;
+  if (originShared) return <Suspense fallback={<AppOpening />}><OriginSharedApp token={originShared[1]!} /></Suspense>;
   // A TV or wall screen opening its Mission Control device link (D-30b); the token is in the URL fragment.
-  if (location === '/mission-control/device') return <Suspense fallback={loadingProposals}><MissionControlDeviceLink /></Suspense>;
+  if (location === '/mission-control/device') return <Suspense fallback={<AppOpening />}><MissionControlDeviceLink /></Suspense>;
   return <SignedInRoutes location={location} />;
 }
 
@@ -126,7 +127,7 @@ function SignedInRoutes({ location }: { location: string }) {
       </div>
     );
   }
-  if (isLoading || !data) return <div className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+  if (isLoading || !data) return <AppOpening />;
 
   if (data.challenge) return <MfaPage challenge={data.challenge} />;
 
@@ -141,7 +142,7 @@ function SignedInRoutes({ location }: { location: string }) {
   // A Mission Control screen (D-30b) shows Mission Control alone, with no ProTech OS shell.
   if (user.kind === 'device') {
     if (location !== '/mission-control') return <Redirect to="/mission-control" />;
-    return <Suspense fallback={loadingProposals}><MissionControlScreen /></Suspense>;
+    return <Suspense fallback={<AppOpening />}><MissionControlScreen /></Suspense>;
   }
 
   const crm = (user.access.crm ?? 'none') !== 'none';
@@ -152,7 +153,7 @@ function SignedInRoutes({ location }: { location: string }) {
   const calculator = origin || kgear;
   const legacyDisplayHome = (user.access.missioncontrol ?? 'none') === 'none' ? '/' : '/inbox';
   // Fieldline's print-friendly proposal pages: no ProTech OS shell.
-  if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={loadingProposals}><ProposalsApp standalone /></Suspense>;
+  if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={<AppOpening />}><ProposalsApp standalone /></Suspense>;
   return (
     <AppShell>
       <PageRecovery inShell><Switch>
@@ -173,48 +174,54 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/m/proposals"><Redirect to="/proposals/overview" /></Route>
         <Route path="/m/projects"><Redirect to="/jobs" /></Route>
         <Route path="/m/inventory"><Redirect to="/inventory" /></Route>
-        {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={loadingProposals}><InventoryApp /></Suspense></Route>}
+        {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={<AppOpening />}><InventoryApp /></Suspense></Route>}
         <Route path="/m/timeclock"><Redirect to="/timeclock" /></Route>
-        {(user.access.timeclock ?? 'none') !== 'none' && <Route path="/timeclock/*?"><Suspense fallback={loadingProposals}><TimeclockApp /></Suspense></Route>}
+        {(user.access.timeclock ?? 'none') !== 'none' && <Route path="/timeclock/*?"><Suspense fallback={<AppOpening />}><TimeclockApp /></Suspense></Route>}
         <Route path="/m/protrack"><Redirect to="/protrack" /></Route>
-        {(user.access.protrack ?? 'none') !== 'none' && <Route path="/protrack/*?"><Suspense fallback={loadingProposals}><ProtrackApp /></Suspense></Route>}
+        {(user.access.protrack ?? 'none') !== 'none' && (
+          <Route path="/protrack/*?">
+            <PackageStartup user={user} home={/^\/protrack\/?$/.test(location)}>
+              <Suspense fallback={<AppOpening />}><ProtrackApp /></Suspense>
+            </PackageStartup>
+          </Route>
+        )}
         {/* One "Speaker & amp calculator" (plan 5.11): Origin and KGEAR behind one switch; old addresses redirect. */}
         {calculator && <Route path="/calculator/*?"><CalculatorApp /></Route>}
         {origin && <Route path="/m/origin"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         {origin && <Route path="/origin/*?"><Redirect to={calculatorRedirect(location)} replace /></Route>}
-        {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}
-        {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
+        {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={<AppOpening />}><ProjectsApp /></Suspense></Route>}
+        {proposals && <Route path="/proposals/*?"><Suspense fallback={<AppOpening />}><ProposalsApp /></Suspense></Route>}
         {kgear && <Route path="/m/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         {kgear && <Route path="/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
-        {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
+        {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={<AppOpening />}><RackBuilderApp /></Suspense></Route>}
         {/* Layout (D-49, docs/features/layout.md): floor-plan design plans tied to jobs. */}
         <Route path="/m/layout"><Redirect to="/layout" /></Route>
-        {(user.access.layout ?? 'none') !== 'none' && <Route path="/layout/*?"><Suspense fallback={loadingProposals}><LayoutApp /></Suspense></Route>}
+        {(user.access.layout ?? 'none') !== 'none' && <Route path="/layout/*?"><Suspense fallback={<AppOpening />}><LayoutApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
-        {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
+        {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={<AppOpening />}><AutoSmsApp /></Suspense></Route>}
         {/* Retired display app bookmarks. Dedicated device sessions are handled before the shell. */}
         <Route path="/m/missioncontrol"><Redirect to={legacyDisplayHome} replace /></Route>
         <Route path="/mission-control/*?"><Redirect to={legacyDisplayHome} replace /></Route>
         <Route path="/m/balances"><Redirect to="/balances" /></Route>
-        {(user.access.balances ?? 'none') !== 'none' && <Route path="/balances/*?"><Suspense fallback={loadingProposals}><BalancesApp /></Suspense></Route>}
+        {(user.access.balances ?? 'none') !== 'none' && <Route path="/balances/*?"><Suspense fallback={<AppOpening />}><BalancesApp /></Suspense></Route>}
         <Route path="/m/service"><Redirect to="/service" /></Route>
-        {(user.access.service ?? 'none') !== 'none' && <Route path="/service/*?"><Suspense fallback={loadingProposals}><ServiceApp /></Suspense></Route>}
-        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices"><Suspense fallback={loadingProposals}><InvoicesPage /></Suspense></Route>}
-        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices/:id">{(p) => <Suspense fallback={loadingProposals}><InvoiceDetailPage key={p.id} id={p.id} /></Suspense>}</Route>}
-        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/payments"><Suspense fallback={loadingProposals}><PaymentsPage /></Suspense></Route>}
-        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/accounting"><Suspense fallback={loadingProposals}><AccountingPage /></Suspense></Route>}
+        {(user.access.service ?? 'none') !== 'none' && <Route path="/service/*?"><Suspense fallback={<AppOpening />}><ServiceApp /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices"><Suspense fallback={<AppOpening />}><InvoicesPage /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices/:id">{(p) => <Suspense fallback={<AppOpening />}><InvoiceDetailPage key={p.id} id={p.id} /></Suspense>}</Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/payments"><Suspense fallback={<AppOpening />}><PaymentsPage /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/accounting"><Suspense fallback={<AppOpening />}><AccountingPage /></Suspense></Route>}
         {/* Photos (CompanyCam-lite, docs/features/photos.md): Photos and Customers "view". */}
         <Route path="/m/photos"><Redirect to="/photos" /></Route>
-        {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos/*?"><Suspense fallback={loadingProposals}><PhotosPage /></Suspense></Route>}
+        {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos/*?"><Suspense fallback={<AppOpening />}><PhotosPage /></Suspense></Route>}
         <Route path="/m/drive"><Redirect to="/files" /></Route>
-        {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={loadingProposals}><DriveApp /></Suspense></Route>}
+        {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={<AppOpening />}><DriveApp /></Suspense></Route>}
         <Route path="/m/parkingtickets"><Redirect to="/parking-tickets" /></Route>
-        {(user.access.parkingtickets ?? 'none') !== 'none' && <Route path="/parking-tickets/*?"><Suspense fallback={loadingProposals}><ParkingApp /></Suspense></Route>}
+        {(user.access.parkingtickets ?? 'none') !== 'none' && <Route path="/parking-tickets/*?"><Suspense fallback={<AppOpening />}><ParkingApp /></Suspense></Route>}
         <Route path="/m/onboarding"><Redirect to="/onboarding" /></Route>
-        {(user.access.onboarding ?? 'none') !== 'none' && <Route path="/onboarding/*?"><Suspense fallback={loadingProposals}><OnboardingApp /></Suspense></Route>}
+        {(user.access.onboarding ?? 'none') !== 'none' && <Route path="/onboarding/*?"><Suspense fallback={<AppOpening />}><OnboardingApp /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
-        {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
+        {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={<AppOpening />}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
@@ -234,7 +241,7 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/settings/:group?" component={SettingsHub} />
         {/* Phones: the tab bar's More (everything this person can open), and the design-system showcase. */}
         <Route path="/more" component={MorePage} />
-        <Route path="/design"><Suspense fallback={loadingProposals}><DesignPage /></Suspense></Route>
+        <Route path="/design"><Suspense fallback={<AppOpening />}><DesignPage /></Suspense></Route>
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
@@ -262,7 +269,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <PageRecovery><Routes /></PageRecovery>
+        <PageRecovery><AppOpeningScope><Routes /></AppOpeningScope></PageRecovery>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

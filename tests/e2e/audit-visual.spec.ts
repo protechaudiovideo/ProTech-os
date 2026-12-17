@@ -126,7 +126,7 @@ test('Timeclock loading never offers other apps or unauthorized destinations', a
   });
   await page.goto('/timeclock');
   try {
-    await expect(page.getByText('Opening Timeclock…')).toBeVisible();
+    await expect(page.getByRole('status', {name: 'Loading Timeclock'})).toBeVisible();
     if (page.viewportSize()!.width < 768) {
       const bar = page.getByTestId('bottom-tab-bar');
       await expect(bar).toBeVisible();

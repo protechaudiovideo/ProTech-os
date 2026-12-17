@@ -1,3 +1,4 @@
+import { AppOpening } from '@/shell/AppOpening';
 // Projects module (the Replit "ProTech Projects" materials checklist) inside ProTech OS. The pages and
 // components are the app's own. This wrapper gives them:
 //  - the /jobs base path (ProTech OS already uses /projects for the project list under Customers);
@@ -15,7 +16,6 @@ import { ModuleTabs } from "@/components/page-chrome";
 import { BarChart3, BookOpen, FolderKanban, History, Settings } from "lucide-react";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Skeleton } from "@/components/ui/skeleton";
 import { FeatureRoute } from "@/pages/projects-app/components/feature-gate";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
@@ -32,17 +32,6 @@ const Manuals = lazySection(() => import("@/pages/projects-app/pages/manuals"));
 const SECTIONS = [ProjectDetail, AdminSettings, AdminAudit, Reports, Manuals];
 
 export const PROJECTS_BASE = "/jobs";
-
-function PageLoader() {
-  return (
-    <div className="flex items-center justify-center p-12">
-      <div className="flex flex-col items-center gap-3">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-32" />
-      </div>
-    </div>
-  );
-}
 
 function Sections({ children }: { children: ReactNode }) {
   usePreloadSections(SECTIONS);
@@ -74,7 +63,7 @@ function Sections({ children }: { children: ReactNode }) {
       {/* On phones, hidden makes the other axis scrollable. A switch's glass
           canvas can then trap a vertical swipe in a few pixels of overflow. */}
       <div className="overflow-x-clip md:overflow-x-hidden">
-        <Suspense fallback={<PageLoader />}>{children}</Suspense>
+        <Suspense fallback={<AppOpening />}>{children}</Suspense>
       </div>
     </div>
   );

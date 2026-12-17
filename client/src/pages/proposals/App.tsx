@@ -1,9 +1,10 @@
+import { loadApp } from '@/shell/AppOpening';
 import { lazy } from 'react';
 import { Navigate, Link, type RouteObject } from 'react-router';
 import { AppShell, RequireAuth } from './components/AppShell';
 import { EmptyState } from './components/ui';
 
-const Overview = lazy(() => import('./pages/overview/Overview'));
+export const Overview = loadApp(() => import('./pages/overview/Overview'));
 const Studio = lazy(() => import('./pages/studio/Studio'));
 const TranscriptDetail = lazy(() => import('./pages/studio/TranscriptDetail'));
 const Opportunities = lazy(() => import('./pages/opportunities/Opportunities'));

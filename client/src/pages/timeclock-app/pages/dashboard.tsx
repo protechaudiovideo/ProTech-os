@@ -9,7 +9,7 @@ import { ClockOutRequestDialog } from "@/pages/timeclock-app/components/clock-ou
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { PtoDialog } from "@/pages/timeclock-app/components/pto-card";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AppOpening } from "@/shell/AppOpening";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -96,13 +96,7 @@ export default function Dashboard({ user }: DashboardProps) {
 
   const recordDayMutation = useRecordDay(user.role);
 
-  if (activeLoading || projectsLoading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[60dvh]">
-        <Skeleton className="h-[400px] w-full max-w-md" />
-      </div>
-    );
-  }
+  if (activeLoading || projectsLoading) return <AppOpening />;
 
   return (
     <div className="px-4 pt-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60dvh]">
