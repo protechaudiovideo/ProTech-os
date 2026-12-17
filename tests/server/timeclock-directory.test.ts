@@ -46,6 +46,19 @@ describe('Timeclock client and job directory', () => {
     expect((await picker()).map(row => row.id)).toEqual([old.id]);
   });
 
+  it('recognizes an optional US suffix but never assigns prior hours to a repeat client by site alone', async () => {
+    const { client, job } = await fixture();
+    const [old] = await db.insert(projects).values({ ...legacy, address: '12 Oak Street, Bryn Mawr, PA, USA' }).returning();
+    await syncProjectDirectory();
+    expect((await picker())[0].id).toBe(old.id);
+    await db.update(jobs).set({ status: 'completed' }).where(eq(jobs.id,job.id));
+    const [second] = await db.insert(jobs).values({ customerId: client.id, name: 'New phase', dtoolsStage: 'Prewire' }).returning();
+    const [unassigned] = await db.insert(projects).values(legacy).returning();
+    await syncProjectDirectory();
+    expect(await selectableProject(unassigned.id)).toBeUndefined();
+    expect(await picker()).toEqual([expect.objectContaining({ coreProjectId: second.id })]);
+  });
+
   it('keeps historical street and unit conflicts unlinked while publishing the actual job site', async () => {
     const { job } = await fixture();
     const old = await db.insert(projects).values([

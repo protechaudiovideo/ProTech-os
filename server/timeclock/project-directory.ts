@@ -16,7 +16,7 @@ type Job = { id: string; name: string; number: string | null; customerId: string
 type Candidate = Job & { client?: Client; label: string; address: string; issue?: string };
 type Row = Project & { selectable: boolean; selectionIssue?: string };
 const source = jobLinkReviewSource('timeclock');
-const addressKey = (s?: string | null) => (normAddress(s) || '').replace(/\bpennsylvania\b/g, 'pa')
+const addressKey = (s?: string | null) => (normAddress(s) || '').replace(/ (usa|united states( of america)?)$/, '').replace(/\bpennsylvania\b/g, 'pa')
   .replace(/\bnew jersey\b/g, 'nj').replace(/\bmeadow\b/g, 'mdw');
 function sameSite(a: string, b: string) {
   const x = addressKey(a), y = addressKey(b);
@@ -99,12 +99,16 @@ export async function syncProjectDirectory() {
     const identities = new Map(saved.map(p => [p.id, matches(p,directory)]));
     const reviews = await tx.select().from(matchReviews).where(eq(matchReviews.source,source));
     const counts = { created: 0, linked: 0 };
+    const repeatClients = new Set((await tx.execute<{ id: string }>(sql`
+      select customer_id as id from core.projects where customer_id is not null
+      group by customer_id having count(*) > 1`)).rows.map(c => c.id));
     for (const job of jobs) {
       if (job.issue || saved.some(p => p.coreProjectId === job.id || p.id === job.id)) continue;
-      const candidates = saved.filter(p => !p.coreProjectId && !!p.address && sameSite(p.address,job.address)
+      const candidates = saved.filter(p => !p.coreProjectId && !!p.address &&
+        (sameSite(p.address,job.address) || job.addresses.some(a => sameSite(a,p.address!)))
         && (!p.clientName || normName(p.clientName) === normName(p.name) || normName(p.name) === normName(job.name))
         && identities.get(p.id)?.length === 1 && identities.get(p.id)?.[0]?.id === job.customerId);
-      const existing = candidates.length === 1 && !jobs.some(j => j.id !== job.id && j.customerId === job.customerId)
+      const existing = candidates.length === 1 && job.customerId && !repeatClients.has(job.customerId)
         ? candidates[0] : undefined;
       const review = reviews.find(r => r.sourceRef === existing?.id);
       if (existing && (existing.status !== 'active' || (review && review.status !== 'pending'))) continue;
