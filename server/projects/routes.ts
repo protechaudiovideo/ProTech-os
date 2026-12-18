@@ -1,3 +1,4 @@
+import { registerDailyChecklists } from "./daily-checklist";
 import os from "node:os";
 import express, { type Express } from "express4";
 import { createServer, type Server } from "http";
@@ -523,6 +524,8 @@ export async function registerRoutes(
   app.post("/api/projects/:id/refresh-scope-from-dtools", isAuthenticated, requireRole(["Admin", "Manager"]), dtoolsRemoved);
 
   // ============= TECHNICIAN CHECKLIST =============
+  registerDailyChecklists(app);
+
   app.get("/api/projects/:id/technician-checklist", isAuthenticated, async (req, res) => {
     try {
       const project = await storage.getProject(req.params.id);

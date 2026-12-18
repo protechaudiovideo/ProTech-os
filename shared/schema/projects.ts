@@ -14,6 +14,7 @@ import {
   date,
   index,
   uniqueIndex,
+  primaryKey,
   jsonb,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -639,3 +640,13 @@ export const AUTH_USER_ROLES = ["admin", "manager", "user"] as const;
 export type AuthUserRole = typeof AUTH_USER_ROLES[number];
 export const USER_STATUSES = ["active", "disabled"] as const;
 export type UserStatus = typeof USER_STATUSES[number];
+
+export const dailyChecklists = pgTable("daily_checklists", {
+  projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  date: date("work_date").notNull(),
+  revision: integer("revision").notNull().default(1),
+  critical: text("critical").notNull(),
+  intent: text("intent").notNull(),
+  crew: jsonb("crew").$type<import("../projects/daily-checklist").Tech[]>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.projectId, table.date] })]);

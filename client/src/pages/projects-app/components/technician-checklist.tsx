@@ -1,431 +1,833 @@
-import { EditIcon } from "@/components/ds/edit-icon";
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ClipboardList, Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Copy,
+  Pencil,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import type {
-  TechnicianChecklist,
-  TechnicianChecklistSection,
-  TechnicianChecklistSections,
-} from "@shared/schema/projects";
-import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/pages/projects-app/hooks/use-auth";
-import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
-import { FeatureUnavailable } from "@/pages/projects-app/components/feature-gate";
+import { useAuth } from "../hooks/use-auth";
+import { useFeatureSettings } from "../hooks/use-feature-settings";
+import { apiRequest, queryClient } from "../lib/queryClient";
+import { DailyTasks } from "./daily-tasks";
+import { DailyNotes } from "./daily-notes";
+import type {
+  Day,
+  Tech,
+  Step,
+  Comment,
+} from "@shared/projects/daily-checklist";
+import type { TechnicianChecklistSections } from "@shared/schema/projects";
 
-interface ChecklistResponse {
-  checklist: TechnicianChecklist | null;
-  needsGeneration: boolean;
-  stale: boolean;
-  pendingExpired: boolean;
-  generationDiscarded?: boolean;
+type Plans = { days: Day[]; technicians: string[] };
+type Source = {
+  checklist?: { sections?: TechnicianChecklistSections; status: string };
+  stale?: boolean;
+  pendingExpired?: boolean;
+};
+const small =
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50 aria-pressed:bg-foreground aria-pressed:text-background";
+const accent = "text-emerald-700 dark:text-emerald-400";
+const dayDate = (date: string) => new Date(date + "T12:00:00");
+const formatDate = (date: string) =>
+  dayDate(date).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+function count(crew: Tech[]) {
+  const rows = crew.flatMap((t) =>
+    t.tasks.flatMap<Step>((task) => (task.steps.length ? task.steps : [task])),
+  );
+  const done = rows.filter((s) => s.done).length;
+  return {
+    done,
+    total: rows.length,
+    label: done + "/" + rows.length,
+    percent: rows.length ? Math.round((100 * done) / rows.length) : 0,
+  };
+}
+function summary(project: string, day: Day) {
+  const line = (s: Step) => (s.done ? "☑ " : "☐ ") + s.text;
+  return [
+    project +
+      " · " +
+      formatDate(day.date) +
+      " · " +
+      count(day.crew).label +
+      " checked",
+    day.critical,
+    ...day.crew.flatMap((t) => [
+      "\n*" + t.name + "* · " + count([t]).label,
+      t.summary,
+      ...t.tasks.flatMap((task) => [
+        line(task),
+        task.warning,
+        ...task.steps.map((s) => "   " + line(s)),
+      ]),
+    ]),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
-function cloneSections(sections: unknown): TechnicianChecklistSections {
-  return JSON.parse(JSON.stringify(sections || [])) as TechnicianChecklistSections;
-}
-
-export function TechnicianChecklist({ projectId, scopeOfWork }: {
+export function TechnicianChecklist({
+  projectId,
+  projectName,
+  scopeOfWork,
+}: {
   projectId: string;
+  projectName: string;
   scopeOfWork?: string | null;
 }) {
   const { toast } = useToast();
-  const { user, isLoading: authLoading } = useAuth();
-  const { features, isLoading: featureSettingsLoading, isError: featureSettingsError } = useFeatureSettings();
-  // Keep the section visible on project detail so existing scoped projects
-  // receive their one-time draft generation without requiring a hidden click.
+  const { user } = useAuth();
+  const { features } = useFeatureSettings();
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState("");
+  const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<TechnicianChecklistSections>([]);
-  const autoAttempted = useRef<string | null>(null);
-  const canEdit = !authLoading && Boolean(
-    user?.role && ["admin", "manager", "user", "technician"].includes(user.role.toLowerCase()),
-  );
-  const aiChecklistEnabled = Boolean(features?.ai_checklist);
-  const canGenerate = canEdit && !featureSettingsLoading && !featureSettingsError && aiChecklistEnabled;
-  const {
-    data,
-    isLoading,
-    isError,
-  } = useQuery<ChecklistResponse>({
-    queryKey: ["/api/projects", projectId, "technician-checklist"],
-    enabled: Boolean(projectId),
+  const [hideDone, setHide] = useState(false);
+  const [collapsed, setCollapsed] = useState(new Set<string>());
+  const [editor, setEditor] = useState<Tech | "details" | null>(null);
+  const [notes, setNotes] = useState<{ taskId: string; stepId?: string }>();
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const [error, setError] = useState("");
+  const key = ["/api/projects", projectId, "daily-checklist"];
+  const sourceKey = ["/api/projects", projectId, "technician-checklist"];
+  const plans = useQuery<Plans>({
+    queryKey: key,
+    staleTime: 15000,
+    refetchOnWindowFocus: !open,
+    refetchInterval:
+      open && !busy && !editor && !editing && !notes ? 30000 : false,
   });
-
-  const saveMutation = useMutation({
-    mutationFn: async (sections: TechnicianChecklistSections) => {
-      const response = await apiRequest("PATCH", `/api/projects/${projectId}/technician-checklist`, {
-        sections,
-        revision: data?.checklist?.revision,
-      });
-      return response.json() as Promise<ChecklistResponse>;
-    },
-    onSuccess: (next) => {
-      queryClient.setQueryData(["/api/projects", projectId, "technician-checklist"], next);
-      setDraft(cloneSections(next.checklist?.sections));
-      setEditing(false);
-      toast({ title: "Checklist saved", description: "Your technician checklist changes were saved." });
-    },
-    onError: (error: Error) => {
-      if (error.message.startsWith("409:")) {
-        setEditing(false);
-        queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "technician-checklist"] });
+  const source = useQuery<Source>({ queryKey: sourceKey });
+  const days = plans.data?.days ?? [];
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/New_York",
+  }).format(new Date());
+  const dates = days.map((d) => d.date).sort();
+  const date =
+    selected || (dates.includes(today) ? today : dates.at(-1)) || today;
+  const day: Day = days.find((d) => d.date === date) ?? {
+    date,
+    revision: 0,
+    crew: [],
+    critical: "",
+    intent: "",
+  };
+  const previous = dates.filter((d) => d < date).at(-1);
+  const next = dates.find((d) => d > date);
+  const { crew } = day;
+  const total = count(crew);
+  const all = crew.flatMap((t) => t.tasks);
+  const task = all.find((t) => t.id === notes?.taskId);
+  const thread = notes?.stepId
+    ? task?.steps.find((s) => s.id === notes.stepId)
+    : task;
+  const sections = source.data?.checklist?.sections ?? [];
+  const saved = sections.flatMap((s) => s.tasks);
+  const editable = user?.role === "admin" || user?.role === "manager";
+  const canEdit = editable && !busy;
+  const visible = crew.some((t) => t.id === filter)
+    ? crew.filter((t) => t.id === filter)
+    : crew;
+  function choose(value: string) {
+    if (!value || busy) return;
+    setSelected(value);
+    setFilter("");
+    setHide(false);
+    setEditing(false);
+    setCollapsed(new Set());
+    setNotes(undefined);
+    setError("");
+  }
+  async function save(change: Partial<Day>) {
+    if (!editable || lock.current) return false;
+    setError("");
+    lock.current = true;
+    setBusy(true);
+    try {
+      await queryClient.cancelQueries({ queryKey: key });
+      const updated: Day = await (
+        await apiRequest("PUT", key.join("/"), { ...day, ...change })
+      ).json();
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<Plans>(key, (old) => ({
+        technicians: old?.technicians ?? [],
+        days: [...(old?.days ?? []).filter((d) => d.date !== date), updated],
+      }));
+      setSelected(date);
+      return true;
+    } catch (e) {
+      const conflict = (e as { status?: number }).status === 409;
+      if (conflict) {
+        setEditor(null);
+        await plans.refetch();
       }
-      toast({ title: "Could not save checklist", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const generateMutation = useMutation({
-    mutationFn: async (force: boolean) => {
-      const response = await apiRequest(
-        "POST",
-        `/api/projects/${projectId}/technician-checklist/generate`,
-        { force },
-      );
-      return response.json() as Promise<ChecklistResponse>;
-    },
-    onSuccess: (next) => {
-      queryClient.setQueryData(["/api/projects", projectId, "technician-checklist"], next);
-      setDraft(cloneSections(next.checklist?.sections));
-      toast({
-        title: next.generationDiscarded ? "Checklist changed while generating" : "Checklist ready",
-        description: next.generationDiscarded
-          ? "The newer saved checklist was preserved."
-          : "Review the generated draft before installation.",
-      });
-    },
-    onError: (error: Error) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "technician-checklist"] });
-      toast({
-        title: "Could not generate checklist",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  useEffect(() => {
-    if (!editing && data?.checklist) setDraft(cloneSections(data.checklist.sections));
-  }, [data?.checklist?.id, data?.checklist?.updatedAt, editing]);
-
-  useEffect(() => {
-    // Lazy generation is intentionally one-shot per project/scope. The
-    // persisted failed row and explicit Retry action handle failures.
-    if (
-      open &&
-      data?.needsGeneration &&
-      scopeOfWork?.trim() &&
-      canGenerate &&
-      autoAttempted.current !== projectId &&
-      !generateMutation.isPending
-    ) {
-      autoAttempted.current = projectId;
-      generateMutation.mutate(false);
+      const message = conflict
+        ? "Another technician updated this day. Review the latest changes and try again."
+        : "Change not saved. Check your connection and the entry length, then try again.";
+      setError(message);
+      toast({ title: message, variant: "destructive" });
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
     }
-  }, [open, data?.needsGeneration, projectId, scopeOfWork, canGenerate, generateMutation.isPending]);
-
-  const updateSection = (sectionIndex: number, updates: Partial<TechnicianChecklistSection>) => {
-    setDraft((current) => current.map((section, index) => (
-      index === sectionIndex ? { ...section, ...updates } : section
-    )));
-  };
-
-  const updateTask = (sectionIndex: number, taskIndex: number, text: string) => {
-    setDraft((current) => current.map((section, index) => index === sectionIndex
-      ? {
-          ...section,
-          tasks: section.tasks.map((task, taskPosition) =>
-            taskPosition === taskIndex ? { ...task, text } : task
-          ),
-        }
-      : section));
-  };
-
-  const toggleTask = (sectionIndex: number, taskIndex: number, completed: boolean) => {
-    const next = draft.map((section, index) => index === sectionIndex
-      ? {
-          ...section,
-          tasks: section.tasks.map((task, taskPosition) =>
-            taskPosition === taskIndex ? { ...task, completed } : task
-          ),
-        }
-      : section);
-    setDraft(next);
-    if (!editing) saveMutation.mutate(next);
-  };
-
-  const addSection = () => {
-    setDraft((current) => [...current, {
-      id: `section-${Date.now()}`,
-      title: "New section",
-      why: "Inferred: add the reason for this section.",
-      whyInferred: true,
-      tasks: [],
-    }]);
-  };
-
-  const addTask = (sectionIndex: number) => {
-    setDraft((current) => current.map((section, index) => index === sectionIndex
-      ? {
-          ...section,
-          tasks: [...section.tasks, {
-            id: `task-${Date.now()}`,
-            text: "New installation task",
-            completed: false,
-          }],
-        }
-      : section));
-  };
-
-  const removeTask = (sectionIndex: number, taskIndex: number) => {
-    setDraft((current) => current.map((section, index) => index === sectionIndex
-      ? { ...section, tasks: section.tasks.filter((_task, position) => position !== taskIndex) }
-      : section));
-  };
-
-  const removeSection = (sectionIndex: number) => {
-    setDraft((current) => current.filter((_section, index) => index !== sectionIndex));
-  };
-
-  const regenerate = () => {
-    if (!confirm("Regenerate the checklist and overwrite its current sections? Local checklist edits will be replaced.")) return;
-    generateMutation.mutate(true);
-  };
-
-  const tasks = draft.flatMap(section => section.tasks);
-  const completed = tasks.filter(task => task.completed).length;
-
+  }
+  function post(comment: Comment) {
+    if (!thread || !task) return Promise.resolve(false);
+    const comments = [...thread.comments, comment];
+    return save({
+      crew: crew.map((t) => ({
+        ...t,
+        tasks: t.tasks.map((a) =>
+          a !== task
+            ? a
+            : thread === task
+              ? { ...a, comments }
+              : {
+                  ...a,
+                  steps: a.steps.map((s) =>
+                    s === thread ? { ...s, comments } : s,
+                  ),
+                },
+        ),
+      })),
+    });
+  }
+  async function generate() {
+    setBusy(true);
+    try {
+      const result: Source = await (
+        await apiRequest("POST", sourceKey.join("/") + "/generate", {
+          force: !!source.data?.checklist,
+        })
+      ).json();
+      queryClient.setQueryData(sourceKey, result);
+      if (!result.checklist?.sections?.length)
+        setError(
+          "No tasks generated. Add a technician to build a day manually.",
+        );
+    } catch {
+      setError("Could not generate tasks. You can still add them manually.");
+      await source.refetch();
+    } finally {
+      setBusy(false);
+    }
+  }
+  function usePrevious() {
+    const tech: Tech = {
+      id: crypto.randomUUID(),
+      name: "Unassigned",
+      summary: "",
+      tasks: sections.map((section) => ({
+        id: crypto.randomUUID(),
+        text: section.title,
+        warning: section.why,
+        comments: [],
+        done:
+          section.tasks.length > 0 && section.tasks.every((t) => t.completed),
+        steps: section.tasks.map((t) => ({
+          id: crypto.randomUUID(),
+          text: t.text,
+          done: t.completed,
+          comments: [],
+        })),
+      })),
+    };
+    void save({ crew: [tech] });
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(summary(projectName, day));
+      toast({ title: "Checklist copied for Slack" });
+    } catch {
+      toast({ title: "Clipboard access unavailable", variant: "destructive" });
+    }
+  }
   return (
-    <div>
-      {/* D-51: a row in the job's grouped summary; the checklist opens under it. */}
+    <>
       <button
         type="button"
-        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
+        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40"
+        onClick={() => {
+          setSelected(
+            plans.data
+              ? dates.includes(today)
+                ? today
+                : dates.at(-1) || today
+              : "",
+          );
+          setError("");
+          setFilter("");
+          setHide(false);
+          setCollapsed(new Set());
+          setEditing(false);
+          setOpen(true);
+          void plans.refetch();
+        }}
         data-testid="button-toggle-technician-checklist"
       >
-        <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Technician Checklist
-          <span aria-live="polite" className="ml-1.5 inline-block text-xs font-normal tabular-nums text-muted-foreground">
-            {tasks.length > 0 && <>{completed}/{tasks.length} done</>}
-          </span>
+        <ClipboardList className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px]">
+          Technician Checklist
         </span>
-        {data?.checklist?.status === "draft" && <Badge variant="outline" className="text-[10px]">Draft</Badge>}
-        {data?.stale && <Badge variant="secondary" className="text-[10px]">Scope changed</Badge>}
-        {open ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {day.revision
+            ? dayDate(date).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              }) +
+              " · " +
+              total.label
+            : saved.length
+              ? saved.filter((t) => t.completed).length +
+                "/" +
+                saved.length +
+                " done"
+              : ""}
+        </span>
+        <ChevronRight className="size-4 text-muted-foreground" />
       </button>
-      {open && (
-        <div className="space-y-3 px-3 pb-3 pt-1 md:space-y-4 md:px-4">
-            {isLoading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-20 w-full" />
-              </div>
-            ) : isError ? (
-              <Alert variant="destructive">
-                <AlertDescription>Could not load the technician checklist. Please refresh to try again.</AlertDescription>
-              </Alert>
-            ) : !scopeOfWork?.trim() ? (
-              <p className="text-sm text-muted-foreground">Add a scope of work to generate a technician checklist.</p>
-            ) : generateMutation.isPending || (canGenerate && data?.checklist?.status === "pending" && !data.pendingExpired) ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Creating a concise checklist draft from the scope…
-              </div>
-            ) : (data?.checklist?.status === "failed" || data?.pendingExpired) && draft.length === 0 ? (
-              <div className="space-y-3">
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    {data?.pendingExpired
-                      ? "Checklist generation did not finish. Retry to start a new generation."
-                      : data?.checklist?.generationError || "Checklist generation failed. Your scope was not changed."}
-                  </AlertDescription>
-                </Alert>
-                {canGenerate && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      if (draft.length > 0 && !confirm("Retry and overwrite the current checklist sections?")) return;
-                      generateMutation.mutate(true);
-                    }}
-                    disabled={generateMutation.isPending}
-                    data-testid="button-retry-technician-checklist"
-                  >
-                    <RefreshCw className="h-4 w-4 mr-2" /> Retry generation
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <>
-                {(data?.checklist?.status === "failed" || data?.pendingExpired) && (
-                  <Alert variant="destructive">
-                    <AlertDescription>
-                      {data?.pendingExpired
-                        ? "Checklist generation did not finish. Existing checklist content was preserved; retry to generate again."
-                        : data?.checklist?.generationError || "Regeneration failed. Existing checklist edits were preserved."}
-                    </AlertDescription>
-                  </Alert>
-                )}
-                {!aiChecklistEnabled && !featureSettingsLoading && (
-                  <FeatureUnavailable
-                    featureLabel="AI checklist generation"
-                    description="Existing checklist content remains readable and editable. New generation and regeneration are disabled."
+      <Dialog
+        open={open}
+        onOpenChange={(v) => {
+          if (!busy) {
+            setOpen(v);
+            setSelected("");
+            setEditor(null);
+            setNotes(undefined);
+          }
+        }}
+      >
+        <DialogContent
+          className="block w-[calc(100%-1rem)] max-w-3xl overflow-x-hidden bg-background p-3 sm:p-6 text-sm"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          <div className="pr-9">
+            <p
+              className={
+                "text-xs font-semibold uppercase tracking-widest break-words " +
+                accent
+              }
+            >
+              {projectName}
+            </p>
+            <DialogTitle className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+              Technician checklist
+            </DialogTitle>
+          </div>
+          <DialogDescription className="sr-only">
+            Daily installation tasks and technician assignments for{" "}
+            {projectName}
+          </DialogDescription>
+          {plans.isLoading ? (
+            <p className="py-5">Loading checklist…</p>
+          ) : !plans.data?.days ? (
+            <button className={small} onClick={() => plans.refetch()}>
+              Retry loading checklist
+            </button>
+          ) : (
+            <>
+              <div className="mt-3 flex flex-wrap items-center gap-1">
+                <button
+                  className={small}
+                  aria-label="Previous day"
+                  disabled={!previous || busy}
+                  onClick={() => choose(previous!)}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <label className={"relative " + small}>
+                  <CalendarDays size={15} />
+                  {formatDate(date)}
+                  <input
+                    aria-label="Checklist date"
+                    type="date"
+                    value={date}
+                    disabled={busy}
+                    onChange={(e) => choose(e.target.value)}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full"
                   />
+                </label>
+                <button
+                  className={small}
+                  aria-label="Next day"
+                  disabled={!next || busy}
+                  onClick={() => choose(next!)}
+                >
+                  <ChevronRight size={16} />
+                </button>
+                {date !== today && (
+                  <button
+                    className={small}
+                    disabled={busy}
+                    onClick={() => choose(today)}
+                  >
+                    Today
+                  </button>
                 )}
-                {data?.stale && (
-                  <Alert>
-                    <AlertDescription>
-                      The scope changed after this checklist was generated. Existing checklist edits are preserved; regenerate only if you want to replace them.
-                    </AlertDescription>
-                  </Alert>
-                )}
-                <div className="flex flex-col justify-between gap-2 md:gap-3 xl:flex-row xl:items-center">
-                  <p className="text-xs leading-4 text-muted-foreground md:text-sm">Draft checklist. Verify each task against the project.</p>
-                  <div className="flex gap-2 shrink-0 max-md:grid max-md:grid-cols-2 max-md:[&_button]:h-9 max-md:[&_button]:gap-1 max-md:[&_button]:px-1 max-md:[&_button]:text-xs max-md:[&_svg]:mr-0 max-md:[&_svg]:size-3.5">
-                    {editing && canEdit ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setDraft(cloneSections(data?.checklist?.sections));
-                            setEditing(false);
-                          }}
-                          disabled={saveMutation.isPending}
-                          data-testid="button-cancel-technician-checklist"
-                        >
-                          <X className="h-4 w-4 mr-1" /> Cancel
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => saveMutation.mutate(draft)}
-                          disabled={saveMutation.isPending}
-                          data-testid="button-save-technician-checklist"
-                        >
-                          {saveMutation.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />}
-                          Save
-                        </Button>
-                      </>
-                    ) : canEdit ? (
-                      <>
-                        <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="button-edit-technician-checklist">
-                          <EditIcon /> Edit
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={regenerate} disabled={generateMutation.isPending} data-testid="button-regenerate-technician-checklist">
-                          <RefreshCw className="h-4 w-4 mr-1" /> Regenerate
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-                {draft.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {data?.needsGeneration && !canGenerate
-                      ? "No checklist has been generated yet. An editor can generate one from this scope."
-                      : "No checklist tasks were supported by the scope."}
-                  </p>
-                ) : (
-                  <div className="space-y-4 md:space-y-5">
-                    {draft.map((section, sectionIndex) => (
-                      <div key={section.id} className="space-y-2">
-                        {editing ? (
-                          <div className="flex items-center gap-2">
-                            <Input
-                              value={section.title}
-                              onChange={(event) => updateSection(sectionIndex, { title: event.target.value })}
-                              className="font-semibold"
-                              aria-label={`Checklist section ${sectionIndex + 1} title`}
-                            />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="shrink-0 text-muted-foreground"
-                              onClick={() => removeSection(sectionIndex)}
-                              aria-label={`Remove section ${section.title}`}
-                              data-testid={`button-remove-checklist-section-${sectionIndex}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <h3 className="text-sm font-semibold">{section.title}</h3>
-                        )}
-                        {editing ? (
-                          <div className="space-y-1">
-                            <label className="text-xs font-medium text-muted-foreground">Why</label>
-                            <Textarea
-                              value={section.why}
-                              onChange={(event) => updateSection(sectionIndex, { why: event.target.value })}
-                              className="min-h-[56px] text-xs"
-                              aria-label={`Why ${section.title}`}
-                            />
-                          </div>
-                        ) : (
-                          section.why?.trim() && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground/70">Why:</span> {section.why}</p>
-                        )}
-                        <div className="divide-y divide-line pl-1 md:space-y-2 md:divide-y-0">
-                          {section.tasks.map((task, taskIndex) => (
-                            <div key={task.id} className="flex items-start gap-2 max-md:min-h-10 max-md:items-center max-md:gap-2.5">
-                              <Checkbox
-                                checked={task.completed}
-                                onCheckedChange={(checked) => toggleTask(sectionIndex, taskIndex, checked === true)}
-                                disabled={!canEdit || saveMutation.isPending}
-                                id={`task-${projectId}-${task.id}`}
-                                className="mt-0.5 max-md:after:absolute max-md:after:-inset-3"
-                                aria-label={`Complete task: ${task.text}`}
-                              />
-                              {editing ? (
-                                <>
-                                  <Input
-                                    value={task.text}
-                                    onChange={(event) => updateTask(sectionIndex, taskIndex, event.target.value)}
-                                    className="h-8 text-sm"
-                                    aria-label={`Checklist task ${taskIndex + 1}`}
-                                  />
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 max-md:size-11 shrink-0 text-muted-foreground"
-                                    onClick={() => removeTask(sectionIndex, taskIndex)}
-                                    aria-label={`Remove task ${task.text}`}
-                                    data-testid={`button-remove-checklist-task-${sectionIndex}-${taskIndex}`}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </>
-                              ) : (
-                                <label htmlFor={`task-${projectId}-${task.id}`} className={`min-w-0 flex-1 break-words text-[13px] leading-5 max-md:py-2.5 md:text-sm ${task.completed ? "line-through text-muted-foreground" : ""}`}>{task.text}</label>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                        {editing && (
-                          <Button variant="ghost" size="sm" className="text-xs" onClick={() => addTask(sectionIndex)}>
-                            <Plus className="h-3.5 w-3.5 mr-1" /> Add task
-                          </Button>
-                        )}
-                      </div>
+                {dates.length > 0 && (
+                  <select
+                    aria-label="Saved days"
+                    className="max-w-32 bg-transparent text-xs font-medium"
+                    value=""
+                    disabled={busy}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="" disabled>
+                      Saved days
+                    </option>
+                    {dates.map((d) => (
+                      <option key={d} value={d}>
+                        {formatDate(d)}
+                      </option>
                     ))}
+                  </select>
+                )}
+              </div>
+              <p
+                className="mt-2 text-xs text-muted-foreground"
+                aria-live="polite"
+              >
+                {total.done} of {total.total} checked{" "}
+                {busy
+                  ? " · Saving…"
+                  : day.updatedAt
+                    ? " · Updated " +
+                      new Date(day.updatedAt).toLocaleString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : ""}
+              </p>
+              {error && (
+                <p role="alert" className="mt-2 text-destructive">
+                  {error}
+                </p>
+              )}
+              {day.critical && (
+                <details
+                  open
+                  className="mt-3 rounded-xl bg-amber-500/10 p-3 text-amber-900 dark:text-amber-300"
+                >
+                  <summary className="cursor-pointer font-semibold">
+                    <TriangleAlert className="mr-1 inline size-4" />
+                    Critical details
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words">
+                    {day.critical}
+                  </p>
+                </details>
+              )}
+              {day.intent && (
+                <details className="mt-2 rounded-xl bg-muted p-3">
+                  <summary className="cursor-pointer font-medium">
+                    System intent
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words">
+                    {day.intent}
+                  </p>
+                </details>
+              )}
+              {crew.length > 0 && (
+                <div className="mt-4 flex items-center gap-3 text-xs font-medium">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      style={{ width: total.percent + "%" }}
+                      className="h-full rounded-full bg-emerald-500"
+                    />
                   </div>
+                  {total.percent}%
+                </div>
+              )}
+              <div
+                className="mt-3 flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Technicians"
+              >
+                {crew.length > 0 &&
+                  [
+                    { id: "", name: "Everyone", summary: "", tasks: [] },
+                    ...crew,
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      className={small + " rounded-full max-w-full"}
+                      aria-pressed={t.id === (visible === crew ? "" : filter)}
+                      onClick={() => setFilter(t.id)}
+                    >
+                      <span className="truncate">{t.name}</span>
+                      <span className="font-mono opacity-70">
+                        {t.id ? count([t]).label : total.label}
+                      </span>
+                    </button>
+                  ))}
+                {editable && (
+                  <button
+                    className={small + " rounded-full border-dashed " + accent}
+                    disabled={busy}
+                    onClick={() =>
+                      setEditor({ id: "", name: "", summary: "", tasks: [] })
+                    }
+                  >
+                    <Plus size={15} />
+                    Technician
+                  </button>
                 )}
-                {editing && (
-                  <Button variant="outline" size="sm" onClick={addSection}>
-                    <Plus className="h-4 w-4 mr-1" /> Add section
-                  </Button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {crew.length > 0 && (
+                  <>
+                    <button
+                      className={small}
+                      aria-pressed={hideDone}
+                      onClick={() => setHide(!hideDone)}
+                    >
+                      Hide completed
+                    </button>
+                    <button
+                      className={small}
+                      onClick={() =>
+                        setCollapsed(
+                          collapsed.size
+                            ? new Set()
+                            : new Set(all.map((t) => t.id)),
+                        )
+                      }
+                    >
+                      {collapsed.size ? "Expand all" : "Collapse all"}
+                    </button>
+                    <button className={small} onClick={copy}>
+                      <Copy size={14} />
+                      Copy for Slack
+                    </button>
+                    {editable && (
+                      <button
+                        className={small}
+                        aria-pressed={editing}
+                        onClick={() => setEditing(!editing)}
+                      >
+                        {editing ? "Done editing" : "Edit"}
+                      </button>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-        </div>
-      )}
-    </div>
+                {editable && (
+                  <button
+                    className={small}
+                    disabled={busy}
+                    onClick={() => setEditor("details")}
+                  >
+                    <Pencil size={13} />
+                    Day details
+                  </button>
+                )}
+              </div>
+              {!crew.length && (
+                <div className="my-4 rounded-xl border border-dashed p-5 text-center">
+                  <p className="font-semibold">No assignments for this day</p>
+                  {editable && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Choose a date and add a technician to start assigning
+                      tasks.
+                    </p>
+                  )}
+                  {editable &&
+                    !!features?.ai_checklist &&
+                    !!scopeOfWork?.trim() &&
+                    !sections.length &&
+                    source.data && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        disabled={busy}
+                        onClick={generate}
+                      >
+                        Draft from scope
+                      </Button>
+                    )}
+                </div>
+              )}
+              {visible.map((t) => (
+                <section key={date + t.id} className="mt-5 min-w-0">
+                  <div className="mb-1 flex items-center gap-2">
+                    <h3 className="min-w-0 break-words text-lg font-semibold">
+                      {t.name}
+                    </h3>
+                    {canEdit && editing && (
+                      <button
+                        className={small}
+                        aria-label={"Edit " + t.name}
+                        onClick={() => setEditor(t)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
+                    <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
+                      {count([t]).label}
+                    </span>
+                    <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full bg-emerald-500"
+                        style={{ width: count([t]).percent + "%" }}
+                      />
+                    </div>
+                  </div>
+                  {t.summary && (
+                    <p className="mb-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                      {t.summary}
+                    </p>
+                  )}
+                  <DailyTasks
+                    tech={t}
+                    crew={crew}
+                    canEdit={canEdit}
+                    onChange={(crew) => void save({ crew })}
+                    onNotes={(taskId, stepId) => setNotes({ taskId, stepId })}
+                    hideDone={hideDone}
+                    collapsed={collapsed}
+                    setCollapsed={setCollapsed}
+                    editing={editing}
+                  />
+                </section>
+              ))}
+              {sections.length > 0 && (
+                <details
+                  open={!days.length}
+                  className="mt-4 rounded-xl border p-3"
+                >
+                  <summary className="cursor-pointer font-semibold">
+                    Original project checklist ·{" "}
+                    {saved.filter((t) => t.completed).length}/{saved.length}
+                  </summary>
+                  {source.data?.stale && (
+                    <p>
+                      The project scope has changed since this checklist was
+                      created.
+                    </p>
+                  )}
+                  {canEdit && !crew.length && (
+                    <Button
+                      className="my-2"
+                      variant="outline"
+                      size="sm"
+                      onClick={usePrevious}
+                    >
+                      Copy to {formatDate(date)}
+                    </Button>
+                  )}
+                  {sections.map((s) => (
+                    <div key={s.id} className="mt-3 break-words">
+                      <strong>{s.title}</strong>
+                      <p className="text-muted-foreground">{s.why}</p>
+                      {s.tasks.map((t) => (
+                        <p key={t.id}>
+                          {t.completed ? "☑" : "☐"} {t.text}
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+                </details>
+              )}
+              {source.isError && (
+                <button className={small} onClick={() => source.refetch()}>
+                  Retry loading original checklist
+                </button>
+              )}
+              {editor && (
+                <DayEditor
+                  key={editor === "details" ? "details" : editor.id}
+                  day={day}
+                  editor={editor}
+                  names={plans.data.technicians ?? []}
+                  busy={busy}
+                  close={() => setEditor(null)}
+                  save={async (change) => {
+                    if (await save(change)) {
+                      setEditor(null);
+                      setFilter("");
+                    }
+                  }}
+                />
+              )}
+              {thread && (
+                <DailyNotes
+                  key={thread.id}
+                  projectId={projectId}
+                  text={thread.text}
+                  comments={thread.comments}
+                  canEdit={canEdit}
+                  onClose={() => setNotes(undefined)}
+                  onPost={post}
+                />
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function DayEditor({
+  day,
+  editor,
+  names,
+  busy,
+  save,
+  close,
+}: {
+  day: Day;
+  editor: Tech | "details";
+  names: string[];
+  busy: boolean;
+  save: (change: Partial<Day>) => void;
+  close: () => void;
+}) {
+  const details = editor === "details";
+  const [first, setFirst] = useState(details ? day.critical : editor.name);
+  const [second, setSecond] = useState(details ? day.intent : editor.summary);
+  const duplicate =
+    !details &&
+    day.crew.some(
+      (t) =>
+        t.id !== editor.id &&
+        t.name.toLowerCase() === first.trim().toLowerCase(),
+    );
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !busy) close();
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>
+          {details
+            ? "Day details"
+            : editor.id
+              ? "Edit technician"
+              : "Add technician"}
+        </DialogTitle>
+        <DialogDescription>{formatDate(day.date)}</DialogDescription>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (details)
+              return save({ critical: first.trim(), intent: second.trim() });
+            if (!first.trim() || duplicate) return;
+            const tech = {
+              ...editor,
+              id: editor.id || crypto.randomUUID(),
+              name: first.trim(),
+              summary: second.trim(),
+            };
+            save({
+              crew: editor.id
+                ? day.crew.map((t) =>
+                    t.id === editor.id
+                      ? { ...t, name: tech.name, summary: tech.summary }
+                      : t,
+                  )
+                : [...day.crew, tech],
+            });
+          }}
+        >
+          {details ? (
+            <label className="block text-sm">
+              Critical details
+              <Textarea
+                rows={5}
+                value={first}
+                maxLength={10000}
+                placeholder="Priorities, dependencies or work on hold"
+                onChange={(e) => setFirst(e.target.value)}
+              />
+            </label>
+          ) : (
+            <label className="block text-sm">
+              Technician name
+              <Input
+                list="crew-names"
+                required
+                maxLength={120}
+                value={first}
+                onChange={(e) => setFirst(e.target.value)}
+              />
+              <datalist id="crew-names">
+                {names.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              {duplicate && <span role="alert">Already on this day</span>}
+            </label>
+          )}
+          <label className="block text-sm">
+            {details ? "System intent" : "Responsibilities"}
+            <Textarea
+              value={second}
+              maxLength={details ? 10000 : 500}
+              onChange={(e) => setSecond(e.target.value)}
+              placeholder={
+                details
+                  ? "How should the finished system work?"
+                  : "Rooms, equipment or areas of focus"
+              }
+            />
+          </label>
+          <div className="flex items-center justify-end gap-2">
+            {!details &&
+              editor.id &&
+              !day.crew.find((t) => t.id === editor.id)?.tasks.length && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="mr-auto text-sm text-destructive"
+                  onClick={() =>
+                    save({ crew: day.crew.filter((t) => t.id !== editor.id) })
+                  }
+                >
+                  Remove technician
+                </button>
+              )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={close}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button disabled={busy || duplicate || (!details && !first.trim())}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
