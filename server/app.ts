@@ -58,6 +58,7 @@ import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purch
 import { inboxRoutes } from './inbox/routes';
 import { todayRoutes } from './today/routes';
 import { automationsRoutes } from './automations';
+import { dictationRoutes } from './photos/dictation';
 import { photosRoutes } from './photos';
 import { driveRoutes } from './drive';
 import { layoutRoutes } from './layout/routes';
@@ -200,6 +201,7 @@ export function createApp(db: Db) {
   // Automations (Ben, Dec 13): the rules' switches, timing and recent activity.
   api.use('/automations', requireUser, automationsRoutes(db));
   // Photos (CompanyCam-lite): job and customer photos, markup, captions, tags (docs/features/photos.md).
+  api.use('/photos/dictation', requireUser, dictationRoutes(db));
   api.use('/photos', requireUser, photosRoutes(db));
   // Files (docs/features/files.md): company folders and a folder for every customer and job.
   api.use('/drive', requireUser, driveRoutes(db));

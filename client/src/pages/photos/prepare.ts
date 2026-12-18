@@ -2,7 +2,7 @@
 // copy (1600 px) and a thumbnail (400 px), so the server never resizes and one upload stays under 4 MB. The EXIF time
 // and GPS are read first, because canvas copies carry no EXIF. iPhone HEIC photos: Safari decodes them (and usually
 // hands the page a JPEG already); a browser that cannot decode one uploads the file as it is when it is small enough.
-import { type Markup, PHOTO_QUALITY, PHOTO_SIZES, PHOTO_UPLOAD_BUDGET } from '@shared/photos';
+import { type Markup, PHOTO_QUALITY, PHOTO_SIZES, PHOTO_UPLOAD_BUDGET, VIDEO_MAX_BYTES } from '@shared/photos';
 import { drawShapes } from './markupShapes';
 import { readExif } from './exif';
 
@@ -74,6 +74,7 @@ export interface CaptureDetails {
 export async function preparePhoto(file: File, capture?: CaptureDetails): Promise<PreparedPhoto> {
   const capturedAt = capture ? new Date(file.lastModified).toISOString() : null;
   if (capture?.poster) {
+    if (file.size > VIDEO_MAX_BYTES) throw new Error('This recording exceeds the 64 MB limit.');
     const src = await decode(capture.poster);
     const { w, h } = dims(src);
     const thumbnail = await toJpeg(scaled(src, w, h, PHOTO_SIZES.thumb), 0.72);

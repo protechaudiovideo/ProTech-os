@@ -102,7 +102,7 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
           <span className="font-medium">Deepgram</span>
           <Tag tone={details.deepgram.source ? 'good' : 'warn'}>{details.deepgram.source ? 'Key configured' : 'Key missing'}</Tag>
         </div>
-        <p className="text-muted-foreground">Transcribes consultation recordings that arrive without a transcript.</p>
+        <p className="text-muted-foreground">Transcribes photo notes and consultation recordings. Use a Member key for live photo dictation.</p>
       </div>
       <p className="text-xs text-muted-foreground">This shows saved configuration. Studio checks its own provider separately.</p>
       <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage provider keys in Plaud →</Link>
@@ -380,7 +380,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
             {s.signatureReady ? 'Ready.' : 'Needs DATA_ENCRYPTION_KEY set up before the address is made.'}</p>
         </details>
       </div>
-      <KeyRow which="deepgram" label="Deepgram key (transcribes recordings that come without a transcript)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
+      <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
       <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking Tickets as well as consultations.</p>
       <KeyRow which="claude" label="Shared Claude key" envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
       <p className="text-muted-foreground">Drafts appear in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link> and in your inbox. Nothing is sent to a client.</p>

@@ -3,7 +3,8 @@
 // errors retry by themselves (sooner when the phone is back online); a refused photo stays with its reason until
 // it is retried or removed. Each photo has a clientId, so a retry never stores it twice on the server.
 import { useSyncExternalStore } from 'react';
-import { frameHeader, type PhotoView } from '@shared/photos';
+import { frameHeader, isVideoType, VIDEO_PART_BYTES, type PhotoView } from '@shared/photos';
+import { ApiError } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { preparePhoto, type PreparedPhoto, type CaptureDetails } from './prepare';
 
@@ -149,9 +150,14 @@ export function retryAll() {
 }
 
 export async function remove(id: string) {
+  const item = items.find(x => x.id === id);
   items = items.filter((x) => x.id !== id);
   emit();
   await forget(id);
+  if (item?.prepared && stagedVideo(item.prepared)) {
+    // Offline removals are covered by the daily staging cleanup.
+    void request('DELETE', `/api/photos/video/${id}`).catch(() => {});
+  }
 }
 
 export function onUploaded(fn: (p: PhotoView) => void) {
@@ -195,61 +201,96 @@ function pump() {
   void upload(next).finally(() => { running = false; pump(); });
 }
 
+function stagedVideo(p: PreparedPhoto) {
+  return isVideoType(p.original.type) && p.original.size > VIDEO_PART_BYTES;
+}
+
 function body(i: QueueItem): Blob {
   const p = i.prepared!;
+  const video = stagedVideo(p) ? { size: p.original.size, type: p.original.type } : undefined;
   const parts = [
-    { name: 'original' as const, blob: p.original },
+    ...(video ? [] : [{ name: 'original' as const, blob: p.original }]),
     ...(p.display ? [{ name: 'display' as const, blob: p.display }] : []),
     ...(p.annotated ? [{ name: 'annotated' as const, blob: p.annotated }] : []),
     ...(p.thumbnail ? [{ name: 'thumbnail' as const, blob: p.thumbnail }] : []),
   ];
   const meta = {
-    caption: i.capture?.caption || undefined, markup: i.capture?.markup, durationMs: i.capture?.durationMs,
+    video, caption: i.capture?.caption || undefined, markup: i.capture?.markup, durationMs: i.capture?.durationMs,
     clientId: i.id, jobId: i.jobId, customerId: i.customerId, takenAt: p.takenAt, lat: p.lat, lng: p.lng, filename: p.filename,
     parts: parts.map((x) => ({ name: x.name, type: x.blob.type || 'image/jpeg', size: x.blob.size })),
   };
   return new Blob([frameHeader(meta) as BlobPart, ...parts.map((x) => x.blob)], { type: 'application/octet-stream' });
 }
 
-function upload(i: QueueItem): Promise<void> {
-  i.status = 'uploading'; i.progress = 0; emit();
-  return new Promise((resolve) => {
+interface UploadResponse { error?: string; photo?: PhotoView; received?: number[] }
+
+function request(method: string, url: string, data?: Blob, progress?: (sent: number) => void): Promise<UploadResponse> {
+  return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/photos/upload');
+    xhr.open(method, url);
     xhr.withCredentials = true;
     xhr.timeout = 120_000;
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) { i.progress = e.loaded / e.total; emit(); } };
-    const later = (msg: string) => {
+    if (data) xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = e => progress?.(e.loaded);
+    xhr.onerror = () => reject(new ApiError(0, navigator.onLine === false ? 'Waiting for signal' : 'No connection. Trying again soon.'));
+    xhr.ontimeout = () => reject(new ApiError(408, 'The upload timed out. Trying again soon.'));
+    xhr.onload = () => {
+      let result: UploadResponse = {};
+      try { result = JSON.parse(xhr.responseText); } catch { /* 204 or a proxy error */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(result);
+      else reject(new ApiError(xhr.status, result.error ?? `Upload refused (${xhr.status}).`));
+    };
+    xhr.send(data);
+  });
+}
+
+async function send(i: QueueItem): Promise<PhotoView | undefined> {
+  const p = i.prepared!;
+  const frame = body(i);
+  const total = frame.size + (stagedVideo(p) ? p.original.size : 0);
+  let sent = 0;
+  const progress = (bytes: number) => { i.progress = (sent + bytes) / total; emit(); };
+  if (stagedVideo(p)) {
+    const url = `/api/photos/video/${i.id}`;
+    const { received, photo } = await request('GET', url);
+    if (photo) return photo;
+    const done = new Set(received);
+    for (let index = 0; sent < p.original.size; index++) {
+      if (!items.includes(i)) return;
+      const part = p.original.slice(sent, sent + VIDEO_PART_BYTES);
+      if (!done.has(index)) await request('PUT', `${url}/${index}`, part, progress);
+      sent += part.size;
+      progress(0);
+    }
+  }
+  if (!items.includes(i)) return;
+  return (await request('POST', '/api/photos/upload', frame, progress)).photo;
+}
+
+async function upload(i: QueueItem) {
+  i.status = 'uploading'; i.progress = 0; emit();
+  let photo: PhotoView | undefined;
+  try {
+    photo = await send(i);
+    if (!items.includes(i)) return;
+    if (!photo) throw new ApiError(503, 'The upload was not confirmed. Trying again soon.');
+  } catch (err) {
+    if (!items.includes(i)) return;
+    const status = err instanceof ApiError ? err.status : 0;
+    i.error = status === 401 ? 'Signed out. Sign in again, then retry.' :
+      err instanceof Error ? err.message : 'The upload failed.';
+    if (status >= 500 || status === 408 || status === 429 || status === 0) {
       i.attempts += 1;
       i.status = 'waiting';
-      i.error = msg;
       i.nextAt = Date.now() + Math.min(5 * 60_000, 5_000 * 2 ** Math.min(i.attempts - 1, 6));
-      emit();
-      void save(i);
-      resolve();
-    };
-    xhr.onerror = () => later(navigator.onLine === false ? 'Waiting for signal' : 'No connection. Trying again soon.');
-    xhr.ontimeout = () => later('The upload timed out. Trying again soon.');
-    xhr.onload = async () => {
-      let data: { error?: string; photo?: PhotoView } = {};
-      try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        items = items.filter((x) => x !== i);
-        emit();
-        await forget(i.id);
-        void queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/photos') });
-        if (data.photo) for (const l of uploadedListeners) l(data.photo);
-        resolve();
-        return;
-      }
-      if (xhr.status >= 500 || xhr.status === 408 || xhr.status === 429 || xhr.status === 0) return later(data.error ?? 'The server is busy. Trying again soon.');
-      i.status = 'failed';
-      i.error = xhr.status === 401 ? 'Signed out. Sign in again, then retry.' : (data.error ?? `Upload refused (${xhr.status}).`);
-      emit();
-      void save(i);
-      resolve();
-    };
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.send(body(i));
-  });
+    } else i.status = 'failed';
+    emit();
+    await save(i);
+    return;
+  }
+  items = items.filter(x => x !== i);
+  emit();
+  await forget(i.id);
+  void queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('/api/photos') });
+  for (const listener of uploadedListeners) listener(photo);
 }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CameraOff, LoaderCircle, Mic, MicOff, SwitchCamera, X } from 'lucide-react';
-import { PHOTO_SIZES, PHOTO_UPLOAD_BUDGET, VIDEO_SECONDS as SECONDS, VIDEO_TYPES } from '@shared/photos';
+import { PHOTO_SIZES, VIDEO_MAX_BYTES, VIDEO_SECONDS as SECONDS, VIDEO_TYPES } from '@shared/photos';
+import { acquireMicrophone, openCameraDevices } from './cameraDevices';
+import { CameraAccess } from './CameraAccess';
 import { cn } from '@/lib/utils';
 import { scaled, toJpeg } from './prepare';
 
@@ -18,8 +20,7 @@ interface CameraProps {
   onCapture: (shot: CameraShot) => void;
 }
 
-// Leave room in the framed upload for the poster, thumbnail and metadata.
-const CLIP_LIMIT = PHOTO_UPLOAD_BUDGET - 400_000;
+const clock = (seconds: number) => [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
 const release = (stream: MediaStream | null | undefined) => stream?.getTracks().forEach(track => track.stop());
 
 function cameraError(error: unknown) {
@@ -44,7 +45,7 @@ function recordingFormat() {
   return VIDEO_TYPES.find(type => MediaRecorder.isTypeSupported(type));
 }
 
-function recordClip(recorder: MediaRecorder, signal: AbortSignal, tick: (elapsed: number) => void) {
+function recordClip(recorder: MediaRecorder, signal: AbortSignal, tick: (elapsed: number, bytes: number) => void) {
   return new Promise<{ file: File; durationMs: number }>((resolve, reject) => {
     const chunks: Blob[] = [];
     const started = Date.now();
@@ -54,18 +55,18 @@ function recordClip(recorder: MediaRecorder, signal: AbortSignal, tick: (elapsed
     recorder.ondataavailable = ({ data }) => {
       bytes += data.size;
       if (data.size) chunks.push(data);
-      if (bytes >= CLIP_LIMIT - 250_000) stop();
+      if (bytes >= VIDEO_MAX_BYTES - 2 * 1024 * 1024) stop();
     };
     recorder.onerror = () => reject(new Error('Could not record video. Try a new clip.'));
     recorder.onstop = () => {
       if (!bytes) return reject(new Error('The recording was empty. Try again.'));
-      if (bytes > CLIP_LIMIT) return reject(new Error('This clip is too large to upload. Try a shorter recording.'));
+      if (bytes > VIDEO_MAX_BYTES) return reject(new Error('This clip is too large to upload. Try a shorter recording.'));
       const file = new File(chunks, `VID_${started}.${type === 'video/mp4' ? 'mp4' : 'webm'}`, { type, lastModified: started });
       resolve({ file, durationMs: Math.max(1, Math.min(SECONDS * 1000, Date.now() - started)) });
     };
     recorder.start(500);
-    tick(0);
-    const timer = window.setInterval(() => tick(Math.floor((Date.now() - started) / 1000)), 250);
+    tick(0, 0);
+    const timer = window.setInterval(() => tick(Math.min(SECONDS, Math.floor((Date.now() - started) / 1000)), bytes), 250);
     const limit = window.setTimeout(stop, SECONDS * 1000);
     signal.addEventListener('abort', stop, { once: true });
     const cleanup = () => {
@@ -79,6 +80,8 @@ function recordClip(recorder: MediaRecorder, signal: AbortSignal, tick: (elapsed
 }
 
 export function CameraCapture({ paused, label, onClose, onFallback, onCapture }: CameraProps) {
+  const session = useRef<ReturnType<typeof openCameraDevices> | null>(null);
+  const [almostFull, setAlmostFull] = useState(false);
   const preview = useRef<HTMLVideoElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const attempt = useRef<AbortController | null>(null);
@@ -97,6 +100,8 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
   const format = recordingFormat();
 
   useEffect(() => {
+    const owner = openCameraDevices();
+    session.current = owner;
     const visibility = () => {
       if (document.hidden) {
         // Finalize an active recording, but discard a pending mic permission request.
@@ -110,15 +115,18 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     };
     document.addEventListener('visibilitychange', visibility);
     return () => {
+      owner.close();
+      session.current = null;
       document.removeEventListener('visibilitychange', visibility);
       attempt.current?.abort();
     };
   }, []);
 
   useEffect(() => {
-    // Keep camera settings between shots, releasing all devices during review.
+    // Stop the active preview while reviewing a capture.
     if (paused) return;
     const video = preview.current!;
+    const controller = new AbortController();
     let stream: MediaStream | null = null;
     let disposed = false;
     const interrupted = () => {
@@ -136,13 +144,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     }
     const open = async () => {
       try {
-        const source = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: front ? { exact: 'user' } : { ideal: 'environment' },
-            width: { ideal: movie ? 1280 : 2560 }, height: { ideal: movie ? 720 : 1920 },
-          },
-          audio: false,
-        });
+        const source = await session.current!.devices.preview(front, movie, controller.signal);
         if (disposed || document.hidden) { release(source); return; }
         stream = source;
         source.getVideoTracks()[0]?.addEventListener('ended', interrupted);
@@ -157,6 +159,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     // Avoid opening two streams when React immediately remounts a development effect.
     queueMicrotask(() => { if (!disposed) void open(); });
     return () => {
+      controller.abort();
       disposed = true;
       release(stream);
       video.srcObject = null;
@@ -178,7 +181,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
       let shot: CameraShot;
       if (movie && format) {
         if (sound) {
-          try { microphone = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+          try { microphone = await acquireMicrophone(); }
           catch { if (!signal.aborted) setSound(false); }
         }
         if (signal.aborted) return;
@@ -188,7 +191,10 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
         const stream = new MediaStream([...source.getVideoTracks(), ...(microphone?.getAudioTracks() ?? [])]);
         const active = new MediaRecorder(stream, { mimeType: format, videoBitsPerSecond: 1_100_000, audioBitsPerSecond: 64_000 });
         recorder.current = active;
-        shot = { poster, ...await recordClip(active, signal, setElapsed) };
+        shot = { poster, ...await recordClip(active, signal, (seconds, bytes) => {
+          setElapsed(seconds);
+          setAlmostFull(bytes >= VIDEO_MAX_BYTES * 0.9);
+        }) };
       } else {
         const time = Date.now();
         const blob = await snapshot(video);
@@ -209,7 +215,9 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
   if (paused) return null;
   const icon = 'flex size-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 active:bg-white/30 disabled:opacity-40 [&_svg]:size-[22px]';
   const status = notice || (movie && !format ? 'Video recording isn’t supported here. Switch to Photo.' :
-    movie && !sound ? 'Video without sound' : movie && !recording ? `Up to ${SECONDS} seconds` : '');
+    movie && recording && almostFull ? 'Almost at the size limit' :
+    movie && !recording ? (sound ? '' : 'Sound off · ') + 'Up to 5 min or 64 MB' :
+    movie && !sound ? 'Video without sound' : '');
   return (
     <div className="flex size-full min-h-0 select-none flex-col bg-black text-white"
       style={{ padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
@@ -217,7 +225,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
         <button type="button" className={icon} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></button>
         {recording
           ? <div role="status" aria-label="Recording video" data-testid="camera-recording" className="mx-auto flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold tabular-nums">
-            <span className="size-2 rounded-full bg-white" />00:{String(elapsed).padStart(2, '0')} / 00:{SECONDS}
+            <span className="size-2 rounded-full bg-white" />{clock(elapsed)} / {clock(SECONDS)}
           </div>
           : <div className="truncate text-center text-[15px] font-semibold">{label}</div>}
         <button type="button" className={icon} disabled={busy} onClick={() => { setFront(!front); setNotice(''); }}
@@ -260,6 +268,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
             {busy && !recording ? <LoaderCircle className="size-7 animate-spin" />
               : <span className={cn('transition-all', movie ? 'bg-red-500' : 'bg-white', recording ? 'size-7 rounded-md' : 'size-[62px] rounded-full')} />}
           </button>
+          <CameraAccess disabled={busy} />
         </div>
       </footer>
     </div>

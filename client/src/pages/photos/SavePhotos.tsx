@@ -7,7 +7,7 @@ import { when } from './data';
 
 // Keep memory bounded even for a 500-photo selection. The second tap gives Safari a
 // fresh user gesture after fetching originals, which Web Share requires.
-const BATCH = 10;
+const PHOTO_BATCH = 10;
 
 export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: () => void }) {
   const [offset, setOffset] = useState(0);
@@ -16,7 +16,8 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
   const [sharing, setSharing] = useState(false);
   const [fallback, setFallback] = useState(false);
   const canShare = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
-  const current = photos.slice(offset, offset + BATCH);
+  const batchSize = photos.some(p => p.videoType) ? 1 : PHOTO_BATCH;
+  const current = photos.slice(offset, offset + batchSize);
   const next = offset + current.length;
   const sources = JSON.stringify(current.map(p => p.urls.original));
   useEffect(() => {
@@ -83,7 +84,7 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
           </div>
         ) : (
           <Button disabled={!ready || sharing} onClick={share} data-testid="share-originals">
-            <Share />{ready ? (photos.length > BATCH ? `Share ${offset + 1}–${next} of ${photos.length}` : 'Open share sheet') : 'Preparing photos…'}
+            <Share />{ready ? (photos.length > batchSize ? `Share ${offset + 1}–${next} of ${photos.length}` : 'Open share sheet') : 'Preparing photos…'}
           </Button>
         )}
         {individual && photos.length > 1 && (

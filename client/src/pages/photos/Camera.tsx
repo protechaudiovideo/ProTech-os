@@ -143,9 +143,10 @@ function Review({ shot, label, onRetake, onSave }: {
           <Dictation key={overlay ? 'text' : 'caption'} value={value} onChange={change} maxLength={maxLength}
             onListeningChange={active => { if (active) clip.current?.pause(); setListening(active); }} onStatus={setStatus} />
         </div>
-        <div role="status" className="flex justify-between gap-2 px-1 text-xs text-white/70">
+        <div role="status" className={cn('flex items-center gap-2 px-1', listening ? 'text-sm text-white' : 'text-xs text-white/70')}>
+          {listening && <span aria-hidden className="size-2 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />}
           <span>{status || (overlay ? 'Tap the photo to position text. Edit later in Markup.' : 'Saved below the ' + (movie ? 'video.' : 'photo.'))}</span>
-          <span className="tabular-nums">{value.length}/{maxLength}</span>
+          <span className="ml-auto text-xs tabular-nums text-white/70">{value.length}/{maxLength}</span>
         </div>
         <button type="button" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black disabled:opacity-40">

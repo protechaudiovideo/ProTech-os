@@ -8,7 +8,9 @@ import JSZip from 'jszip';
 import sharp from 'sharp';
 import { eq, sql } from 'drizzle-orm';
 import { customers, files, photos, projects, properties, userPermissionOverrides } from '@shared/schema';
-import { frameHeader } from '@shared/photos';
+import { frameHeader, VIDEO_MAX_BYTES, VIDEO_PART_BYTES } from '@shared/photos';
+import { purgeVideoParts } from '../../server/photos/video';
+import { getStorage, setStorage } from '../../server/platform/files';
 import { imageSize, photoExists, savePhoto } from '../../server/photos/api';
 import { parseExif } from '../../client/src/pages/photos/exif';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
@@ -189,6 +191,72 @@ describe('In-app camera uploads', () => {
     const frame = frameHeader({ markup, parts: [{ name: 'annotated', type: 'image/jpeg', size: display.length }] });
     expect((await s.jules.put(`/api/photos/${id}/markup`).set('Content-Type', 'application/octet-stream').send(Buffer.concat([frame, display]))).status).toBe(400);
     expect((await s.jules.delete(`/api/photos/${id}/markup`)).status).toBe(400);
+  });
+
+  it('resumes a five-minute video above 4 MB, verifies ownership and saves a single complete clip', async () => {
+    const s = await setup();
+    const clientId = randomUUID();
+    const url = `/api/photos/video/${clientId}`;
+    const data = Buffer.concat([clips[0]!.data, Buffer.alloc(5 * 1024 * 1024, 7)]);
+    const meta = { clientId, jobId: s.job.id, durationMs: 300_000, video: { type: 'video/mp4', size: data.length } };
+    const posters = [{ name: 'display', data: await jpeg(640, 480) }, { name: 'thumbnail', data: await jpeg(200, 150) }];
+    const send = (a: Agent, index: number, bytes: Buffer) => a.put(`${url}/${index}`).set('Content-Type', 'application/octet-stream').send(bytes);
+    expect((await send(s.val, 0, data.subarray(0, 30))).status).toBe(403);
+    expect((await send(s.jules, 0, data.subarray(0, VIDEO_PART_BYTES + 1))).status).toBe(413);
+    expect((await send(s.jules, 22, data.subarray(0, 30))).status).toBe(400);
+    expect((await send(s.jules, 0, data.subarray(0, VIDEO_PART_BYTES))).status).toBe(204);
+    expect((await send(s.jules, 0, data.subarray(0, VIDEO_PART_BYTES))).status).toBe(204);
+    expect((await send(s.jules, 0, Buffer.from('different'))).status).toBe(409);
+    expect((await upload(s.jules, meta, posters)).status).toBe(400);
+    expect((await s.alman.get(url)).body.received).toEqual([]);
+    await s.alman.delete(url).expect(204);
+    expect((await s.jules.get(url)).body.received).toEqual([0]);
+    expect((await send(s.jules, 1, data.subarray(VIDEO_PART_BYTES))).status).toBe(204);
+    expect((await upload(s.alman, meta, posters)).status).toBe(400);
+    expect((await upload(s.jules, { ...meta, durationMs: 300_001 }, posters)).status).toBe(400);
+    expect((await upload(s.jules, { ...meta, video: { ...meta.video, size: VIDEO_MAX_BYTES + 1 } }, posters)).status).toBe(400);
+    expect((await upload(s.jules, { ...meta, video: { ...meta.video, size: data.length - 1 } }, posters)).status).toBe(400);
+    expect(await db.select().from(files)).toHaveLength(2);
+    const saved = await upload(s.jules, meta, posters);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    const { id, urls } = saved.body.photo;
+    expect(saved.body.photo).toMatchObject({ videoType: 'video/mp4', durationMs: 300_000 });
+    expect((await s.jules.get(url)).body.photo.id).toBe(id);
+    expect((await upload(s.jules, meta, posters)).status).toBe(200);
+    expect(await db.select().from(files)).toHaveLength(3);
+    const probe = await s.jules.get(urls.original).set('Range', 'bytes=-20').buffer(true).parse(binary);
+    expect(probe.status).toBe(206);
+    expect(probe.body).toEqual(data.subarray(-20));
+    const file = await s.jules.get(urls.original).query({ download: 1 }).buffer(true).parse(binary);
+    expect(file.status).toBe(200);
+    expect(data.equals(file.body)).toBe(true);
+    const storage = getStorage();
+    try {
+      setStorage({ ...storage, signedReadUrl: async () => 'https://private.invalid/temporary-clip' });
+      await request(app).get(urls.original).expect(401);
+      const playback = await s.jules.get(urls.original).expect(302);
+      expect(playback.headers.location).toBe('https://private.invalid/temporary-clip');
+      expect(playback.headers['cache-control']).toContain('no-store');
+    } finally { setStorage(storage); }
+  });
+
+  it('removes cancelled and abandoned video parts without touching stored photos or active uploads', async () => {
+    const s = await setup();
+    await upload(s.jules, { jobId: s.job.id });
+    const send = async () => {
+      const url = `/api/photos/video/${randomUUID()}`;
+      await s.jules.put(url + '/0').set('Content-Type', 'application/octet-stream').send(clips[0]!.data).expect(204);
+      return url;
+    };
+    const stale = await send();
+    const [part] = await db.update(files).set({ createdAt: new Date(0) }).where(eq(files.module, 'photo-video-part')).returning();
+    const active = await send();
+    await purgeVideoParts(db, new Date(Date.now() - 864e5));
+    expect(await getStorage().get(part!.storageKey)).toBeNull();
+    expect((await s.jules.get(stale)).body.received).toEqual([]);
+    expect((await s.jules.get(active)).body.received).toEqual([0]);
+    await s.jules.delete(active).expect(204);
+    expect(await db.select().from(files)).toHaveLength(3);
   });
 
   it('rejects missing or bogus clips, posters, duplicate parts and misplaced video bytes before writing files', async () => {

@@ -3,14 +3,24 @@ import { login } from './login';
 
 // Simulate the devices only. Canvas frames go through the browser's real recorder,
 // photo preparation, IndexedDB, upload, authenticated playback and markup paths.
-async function devices(page: Page) {
-  await page.addInitScript(() => {
+async function devices(page: Page, audio = false) {
+  await page.addInitScript(allowAudio => {
     const tracks: MediaStreamTrack[] = [];
     Object.assign(window, { cameraTracks: tracks });
     // Retain the same MediaDevices wrapper between camera switches in WebKit.
     Object.defineProperty(navigator, 'mediaDevices', { value: navigator.mediaDevices });
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async (constraints: MediaStreamConstraints) => {
-      if (!constraints.video) throw new DOMException('No microphone', 'NotAllowedError');
+      if (!constraints.video) {
+        if (!allowAudio) throw new DOMException('No microphone', 'NotAllowedError');
+        const ctx = new AudioContext();
+        const dest = ctx.createMediaStreamDestination();
+        const oscillator = ctx.createOscillator();
+        oscillator.connect(dest);
+        oscillator.start();
+        void ctx.resume();
+        tracks.push(...dest.stream.getTracks());
+        return dest.stream;
+      }
       const canvas = document.createElement('canvas');
       canvas.width = 720; canvas.height = 960;
       const ctx = canvas.getContext('2d')!;
@@ -47,7 +57,7 @@ async function devices(page: Page) {
       abort() {}
     }
     Object.assign(window, { SpeechRecognition: undefined, webkitSpeechRecognition: Speech });
-  });
+  }, audio);
 }
 
 async function openCamera(page: Page) {
@@ -80,24 +90,36 @@ test('take a photo, dictate a description and editable label, then record and pl
     }
   };
   await expect(id('live')).toHaveAttribute('data-ready', 'true');
-  await screenshot('live');
+  await id('mode-video').click();
+  await expect(id('live')).toHaveAttribute('data-ready', 'true');
+  await expect(page.getByText('Up to 5 min or 64 MB')).toBeVisible();
+  if (process.env.CAMERA_SHOTS) await page.waitForTimeout(350);
+  await screenshot('after');
+  await id('access').click();
+  await expect(id('access-help')).toContainText('Website Settings');
+  await screenshot('access');
+  await page.getByRole('button', { name: 'Close permissions' }).click();
+  await id('mode-photo').click();
   await id('shutter').click();
   await expect(id('preview')).toBeVisible();
   await id('retake').click();
+  await expect(id('live')).toHaveAttribute('data-ready', 'true');
+  expect(await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.length)).toBe(1);
   await id('switch').click();
   await id('shutter').click();
   await expect(id('preview')).toBeVisible();
   await id('input').fill('Theater');
   await id('microphone').click();
   await expect(id('save')).toBeDisabled();
+  await expect(id('input')).toHaveValue('Theater Rack wall');
   await id('microphone').click();
   await expect(id('input')).toHaveValue('Theater Rack wall');
   await id('overlay').click();
   await id('microphone').click();
+  await expect(id('input')).toHaveValue('Rack wall');
   await id('microphone').click();
   await expect(id('input')).toHaveValue('Rack wall');
   await id('preview').click({ position: { x: 34, y: 45 } });
-  await screenshot('after');
   const photoSaved = uploaded(page);
   await id('another').click();
   const photo = await photoSaved;
@@ -111,7 +133,7 @@ test('take a photo, dictate a description and editable label, then record and pl
   await expect(id('sound')).toHaveAttribute('aria-pressed', 'false');
   await id('shutter').click();
   await expect(id('clip')).toBeVisible();
-  expect(await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.every(t => t.readyState === 'ended'))).toBe(true);
+  expect(await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.every(t => !t.enabled || t.readyState === 'ended'))).toBe(true);
   await id('input').fill('Video walkthrough');
   const clipSaved = uploaded(page);
   await id('save').click();
@@ -119,6 +141,7 @@ test('take a photo, dictate a description and editable label, then record and pl
   expect(clip.videoType).toMatch(/^video\/(mp4|webm)$/);
   expect(clip.jobId).toBe(photo.jobId);
   await expect(page.getByTestId('in-app-camera')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.every(t => t.readyState === 'ended'))).toBe(true);
   await page.goto('/photos/job-' + photo.jobId);
   const tile = page.getByTestId('photo-tile-' + clip.id);
   await expect(tile.getByTestId('video-badge')).toBeVisible();
@@ -179,4 +202,102 @@ test('typed notes and marks survive a lost connection and reopening Photos witho
   const detail = await (await page.request.get('/api/photos/' + photo.id)).json();
   expect(detail.markup.shapes[0].text).toBe('Speaker\nlocation');
   await expect(page.getByTestId('upload-dock')).toHaveCount(0);
+});
+
+test('live speech shows partial words, recovers on disconnect and reuses the mic', async ({ page, isMobile }) => {
+  await devices(page, true);
+  await page.route('**/api/photos/dictation/provider', route => route.fulfill({ json: { mode: 'deepgram' } }));
+  await page.route('**/api/photos/dictation/session', route => route.fulfill({ json: { mode: 'live', token: 'test' } }));
+  // WebKit omits Blob bytes from intercepted network requests. Inspect the
+  // WAV at the source so we can check both engines without sending audio out.
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (input === '/api/photos/dictation/audio' && init?.body instanceof Blob) {
+        Object.assign(window, { retrySize: init.body.size, retryType: init.body.type });
+        return Promise.resolve(Response.json({ text: 'HDMI cable.' }));
+      }
+      return send(input, init);
+    };
+  });
+  let attempts = 0;
+  await page.routeWebSocket('wss://api.deepgram.com/v1/listen*', socket => {
+    const attempt = ++attempts;
+    let sent = false;
+    const result = (is_final: boolean) => socket.send(JSON.stringify({ type: 'Results', start: 0, duration: 1, is_final,
+      channel: { alternatives: [{ transcript: is_final ? 'Rack wall.' : 'Rack wall' }] } }));
+    socket.onMessage(data => {
+      if (typeof data === 'string') {
+        if (attempt === 1) result(true);
+        void socket.close({ code: 1000 });
+      } else if (!sent) {
+        sent = true;
+        if (attempt === 1) result(false);
+        else void socket.close({ code: 1000 });
+      }
+    });
+  });
+  await openCamera(page);
+  const id = (name: string) => page.getByTestId('camera-' + name);
+  await id('shutter').click();
+  await id('microphone').click();
+  await expect(id('review')).toContainText('Listening… Rack wall');
+  if (isMobile && process.env.CAMERA_SHOTS) await page.screenshot({ path: process.env.CAMERA_SHOTS + '/after-mic.png', scale: 'css' });
+  await id('microphone').click();
+  await expect(id('input')).toHaveValue('Rack wall.');
+  await expect(id('save')).toBeEnabled();
+  await id('overlay').click();
+  await id('microphone').click();
+  await expect(id('review')).toContainText(/stop to transcribe/i);
+  await id('microphone').click();
+  await expect(id('input')).toHaveValue('HDMI cable.');
+  const retry = await page.evaluate(() => {
+    const props = window as Window & { retrySize?: number; retryType?: string };
+    return { size: props.retrySize, type: props.retryType };
+  });
+  expect(retry.type).toBe('audio/wav');
+  expect(retry.size).toBeGreaterThan(44);
+  const audio = await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.filter(t => t.kind === 'audio').map(t => t.enabled));
+  expect(audio).toEqual([false]);
+});
+
+test('records beyond twenty seconds and saves a video larger than one request', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Long recording on the phone viewport');
+  test.setTimeout(75000);
+  await devices(page);
+  // Append a padding element to the real recording so the upload test does
+  // not depend on the codec or how well the synthetic frames compress.
+  await page.addInitScript(() => {
+    const NativeFile = window.File;
+    window.File = class extends NativeFile {
+      constructor(parts: BlobPart[], name: string, options?: FilePropertyBag) {
+        if (options?.type?.startsWith('video/')) {
+          const padding = new Uint8Array(5 * 1024 * 1024);
+          // MP4 free box or WebM Void with a four-byte size field.
+          padding.set(options.type === 'video/mp4' ? [0, 80, 0, 0, 102, 114, 101, 101] : [236, 16, 79, 255, 251]);
+          parts = [...parts, padding];
+        }
+        super(parts, name, options);
+      }
+    };
+  });
+  await openCamera(page);
+  const id = (name: string) => page.getByTestId('camera-' + name);
+  await id('mode-video').click();
+  await id('sound').click();
+  await id('shutter').click();
+  await expect(id('recording')).toContainText(/00:2[1-9] \/ 05:00/, { timeout: 30000 });
+  await id('shutter').click();
+  await expect(id('clip')).toBeVisible();
+  await id('input').fill('Long video');
+  const parts: number[] = [];
+  page.on('request', r => { if (r.method() === 'PUT' && r.url().includes('/photos/video/')) parts.push(r.postDataBuffer()?.length ?? 0); });
+  const saved = uploaded(page);
+  await id('save').click();
+  const photo = await saved;
+  expect(photo.durationMs).toBeGreaterThan(20000);
+  expect(parts.length).toBeGreaterThan(1);
+  const original = await page.request.get(photo.urls.original, { headers: { Range: 'bytes=0-1' } });
+  expect(original.status()).toBe(206);
+  expect(Number(original.headers()['content-range'].split('/')[1])).toBeGreaterThan(4 * 1024 * 1024);
 });
