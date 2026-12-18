@@ -20,11 +20,43 @@ import { EditIcon } from "@/components/ds/edit-icon";
 import { formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
 import { apiRequest, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { TimeEntryWithProject, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
+import type { TimeEntryWithProject as Entry, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
 import { computeDriveExclusions } from "@shared/timeclock/drive-time";
 import { computeOvertimeBreakdown } from "@shared/timeclock/weekly-hours";
 import { Link } from "wouter";
 import { getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
+
+type ProjectCheck = { address: string | null; status: "near" | "outside" | "unknown" };
+type TimeEntryWithProject = Entry & { projectCheck?: ProjectCheck };
+
+function addressTone(status?: ProjectCheck["status"]) {
+  if (status === "outside") return "text-yellow-700 dark:text-yellow-400";
+  if (status === "unknown") return "text-muted-foreground";
+  return "text-green-600 dark:text-green-500";
+}
+
+function ReportAddress({ entry, mobile = false }: { entry: TimeEntryWithProject; mobile?: boolean }) {
+  const address = entry.projectCheck?.address || entry.address;
+  if (!address) return mobile ? null : <span className="text-muted-foreground text-sm">—</span>;
+  const status = entry.projectCheck?.status;
+  const review = status === "outside";
+  const label = review ? "Review · Over 0.25 mile from project" : status === "unknown" ? "Distance unverified" :
+    status === "near" ? "Within 0.25 mile of project" : "";
+  return (
+    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
+      target="_blank" rel="noopener noreferrer" title={[label, address].filter(Boolean).join(" · ")}
+      className={cn("inline-flex items-center gap-1 align-middle hover:underline", addressTone(status),
+        mobile ? "text-xs max-w-[120px]" : "text-sm max-w-full")}
+      data-testid={`link-address-${mobile ? "mobile-" : ""}${entry.id}`}>
+      <MapPin className="h-4 w-4 shrink-0" />
+      <span className="min-w-0">
+        {review && <span className="block text-xs font-medium">Review · &gt; 0.25 mi</span>}
+        {status === "unknown" && <span className="sr-only">Distance unverified · </span>}
+        <span className="block truncate">{address}</span>
+      </span>
+    </a>
+  );
+}
 
 type ReportUser = Pick<User, "id" | "username" | "displayName" | "role" | "driveTimeAllowance"> & WorkerIdentity & { isActive?: boolean };
 
@@ -96,11 +128,11 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
 
   const locationsByUser = entries.reduce((acc, entry) => {
     if (!acc[entry.userId]) acc[entry.userId] = [];
-    const address = entry.address || entry.project?.address;
+    const address = entry.projectCheck?.address || entry.address || entry.project?.address;
     if (address) {
       const projectName = entry.project?.name;
       const locationType = entry.locationType;
-      const key = normalizeAddress(address);
+      const key = (entry.projectCheck?.status ?? "") + normalizeAddress(address);
       const minutes = Math.round(Math.max(0, calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0)));
       const existing = acc[entry.userId].find(l => l.key === key);
       if (existing) {
@@ -112,6 +144,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
       } else {
         acc[entry.userId].push({
           key,
+          status: entry.projectCheck?.status,
           address,
           projects: projectName ? [projectName] : [],
           locationType,
@@ -121,7 +154,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
       }
     }
     return acc;
-  }, {} as Record<string, { key: string; address: string; projects: string[]; locationType: string; visits: number; totalMinutes: number }[]>);
+  }, {} as Record<string, { key: string; status?: ProjectCheck["status"]; address: string; projects: string[]; locationType: string; visits: number; totalMinutes: number }[]>);
 
   const userIds = Object.keys(locationsByUser).filter(id => locationsByUser[id].length > 0);
 
@@ -185,7 +218,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
                   <div className="px-2.5 pb-2.5 space-y-1.5">
                     {locations.map((loc) => (
                       <div key={loc.key} className="flex items-start gap-2 p-2 rounded bg-muted/30 text-xs" data-testid={`location-item-${loc.key}`}>
-                        <MapPin className="h-3.5 w-3.5 text-green-600 dark:text-green-400 shrink-0 mt-0.5" />
+                        <MapPin className={cn("h-3.5 w-3.5 shrink-0 mt-0.5", addressTone(loc.status))} />
                         <div className="min-w-0 flex-1">
                           {loc.projects.length > 0 && (
                             <div className="font-medium truncate">{loc.projects.join(", ")}</div>
@@ -194,10 +227,10 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
                             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc.address)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 hover:underline truncate block"
+                            className={cn("hover:underline truncate block", addressTone(loc.status))}
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {loc.address}
+                            {loc.status === "outside" && "Review · "}{loc.address}
                           </a>
                           <div className="text-muted-foreground mt-0.5">
                             {loc.visits} {loc.visits === 1 ? "visit" : "visits"} · {formatHours(loc.totalMinutes)}
@@ -267,7 +300,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
   const periodEndFriday = getAnchoredPayrollPeriod(periodStart).end;
 
-  const { data: entries = [], isLoading: entriesLoading } = useQuery<TimeEntryWithProject[]>({
+  const { data: recorded = [], isLoading: entriesLoading, dataUpdatedAt } = useQuery<TimeEntryWithProject[]>({
     queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "14"],
     queryFn: async () => {
       const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14`);
@@ -276,9 +309,31 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     },
   });
 
+  // Keep the original address for editing. The optional lookup never blocks the timesheet.
+  const { data: checks } = useQuery<Record<string, ProjectCheck>>({
+    queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "locations", dataUpdatedAt],
+    enabled: recorded.some(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null),
+    queryFn: async ({ signal }) => {
+      const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14&locations=1`, { signal });
+      if (!res.ok) throw new Error("Location check unavailable");
+      return res.json();
+    },
+    retry: false,
+  });
+  const entries = recorded.map(entry => entry.projectId
+    ? { ...entry, projectCheck: checks?.[entry.id] ?? { status: "unknown" as const, address: entry.address || entry.project?.address || null } }
+    : entry);
+
   const { data: users = [] } = useQuery<ReportUser[]>({
     queryKey: ["/api/time-adjustment/users"],
   });
+
+  const activeWorkers = users.filter(worker => worker.isActive !== false);
+  const archivedIds = new Set(users.filter(worker => worker.isActive === false).map(worker => worker.id));
+  const selectedArchived = archivedIds.has(selectedUser);
+  useEffect(() => {
+    if (selectedArchived) setSelectedUser("all");
+  }, [selectedArchived]);
 
   const { data: projects = [] } = useQuery<Project[]>({
     queryKey: ["/api/projects"],
@@ -462,7 +517,8 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     return acc;
   }, {} as Record<string, number>);
 
-  const byUser = completedEntries.reduce((acc, entry) => {
+  const activeEntries = completedEntries.filter(e => !archivedIds.has(e.userId) && e.user?.isActive !== false);
+  const byUser = activeEntries.reduce((acc, entry) => {
     const duration = entryDurations.get(entry.id) || 0;
     if (!acc[entry.userId]) {
       acc[entry.userId] = { user: entry.user, minutes: 0 };
@@ -547,7 +603,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         formatHours(duration),
         entry.locationType,
         entry.project?.name || "",
-        entry.address || "",
+        entry.projectCheck?.address || entry.address || "",
         entry.notes || "",
       ];
     });
@@ -676,7 +732,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             {currentUser.role === "admin" && <ManualEntryDialog
               userRole={currentUser.role}
               projects={projects}
-              users={users.filter(worker => worker.isActive !== false)}
+              users={activeWorkers}
               onSubmit={(data) => manualEntryMutation.mutate(data)}
               isLoading={manualEntryMutation.isPending}
               triggerButton={
@@ -776,7 +832,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Workers</SelectItem>
-                {users.filter(user => workerType === "all" || (isSubcontractor(user) ? "subcontractor" : "employee") === workerType).map(user => (
+                {activeWorkers.filter(user => workerType === "all" || (isSubcontractor(user) ? "subcontractor" : "employee") === workerType).map(user => (
                   <SelectItem key={user.id} value={user.id}>
                     {workerLabel(user)}
                   </SelectItem>
@@ -992,18 +1048,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                           className="min-w-0 max-w-full flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
                                         />
                                         <div className="flex items-center gap-2 shrink-0">
-                                          {entry.address && (
-                                            <a
-                                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 text-xs text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 max-w-[120px]"
-                                              data-testid={`link-address-mobile-${entry.id}`}
-                                            >
-                                              <MapPin className="h-3.5 w-3.5 shrink-0" />
-                                              <span className="truncate">{entry.address}</span>
-                                            </a>
-                                          )}
+                                          <ReportAddress entry={entry} mobile />
                                           <Button
                                             variant="ghost"
                                             size="icon"
@@ -1022,7 +1067,18 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
                                 {/* Desktop Table View */}
                                 <div className="hidden md:block border-t">
-                                  <Table>
+                                  {/* Each day has its own table. Reserve the same space for times and actions,
+                                      then share the remaining width among technician, location and address. */}
+                                  <Table className="min-w-[36rem] table-fixed [&_th]:px-1.5 [&_td]:px-1.5">
+                                    <colgroup>
+                                      <col />
+                                      <col />
+                                      <col className="w-20" />
+                                      <col className="w-20" />
+                                      <col className="w-[5.5rem]" />
+                                      <col />
+                                      <col className="w-11" />
+                                    </colgroup>
                                     <TableHeader>
                                       <TableRow className="bg-muted/30 hover:bg-muted/30">
                                         <TableHead className="font-semibold">Technician</TableHead>
@@ -1031,13 +1087,13 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                         <TableHead className="font-semibold">Clock Out</TableHead>
                                         <TableHead className="font-semibold text-right">Hours</TableHead>
                                         <TableHead className="font-semibold">Address</TableHead>
-                                        <TableHead className="font-semibold w-[50px]"></TableHead>
+                                        <TableHead><span className="sr-only">Edit</span></TableHead>
                                       </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                       {day.entries.map((entry) => (
                                         <TableRow key={entry.id} data-testid={`row-report-entry-${entry.id}`}>
-                                          <TableCell className="font-medium">
+                                          <TableCell className="font-medium [overflow-wrap:anywhere]">
                                             {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
                                           </TableCell>
                                           <TableCell>
@@ -1045,10 +1101,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                               type={entry.locationType}
                                               projectName={entry.project?.name}
                                               size="sm"
+                                              className="max-w-full flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
                                             />
                                           </TableCell>
-                                          <TableCell className="tabular-nums">{formatTime(entry.clockInTime)}</TableCell>
-                                          <TableCell className="tabular-nums">
+                                          <TableCell className="whitespace-nowrap tabular-nums">{formatTime(entry.clockInTime)}</TableCell>
+                                          <TableCell className="whitespace-nowrap tabular-nums">
                                             {entry.clockOutTime ? formatTime(entry.clockOutTime) : "—"}
                                           </TableCell>
                                           <TableCell className="text-right tabular-nums font-medium">
@@ -1058,20 +1115,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             }
                                           </TableCell>
                                           <TableCell>
-                                            {entry.address ? (
-                                              <a
-                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 text-sm text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 max-w-[180px] hover:underline"
-                                                data-testid={`link-address-${entry.id}`}
-                                              >
-                                                <MapPin className="h-4 w-4 shrink-0" />
-                                                <span className="truncate">{entry.address}</span>
-                                              </a>
-                                            ) : (
-                                              <span className="text-muted-foreground text-sm">—</span>
-                                            )}
+                                            <ReportAddress entry={entry} />
                                           </TableCell>
                                           <TableCell>
                                             <Button
@@ -1196,7 +1240,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             </CardContent>
           </Card>
 
-          <TechnicianLocationsCard entries={completedEntries} users={users} />
+          <TechnicianLocationsCard entries={activeEntries} users={activeWorkers} />
         </div>
       </div>
 

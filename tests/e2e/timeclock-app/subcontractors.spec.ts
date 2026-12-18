@@ -22,6 +22,27 @@ async function mockWorkers(page: Page, includeArchived = false) {
     if (path === "/api/auth/me") data = admin;
     if (path === "/api/admin/users" || path === "/api/time-adjustment/users") data = workers;
     if (path === "/api/time-entries/active") data = null;
+    if (path === "/api/admin/time-entries" && includeArchived) {
+      const start = new Date(new URL(request.url()).searchParams.get("weekStart")!);
+      const project = { id: "job", name: "Oak Residence", address: "120 Oak Street, Grand Rapids, MI" };
+      const shifts = [1, 2, 3].map((day, index) => {
+        const time = new Date(start);
+        time.setUTCDate(time.getUTCDate() + day);
+        time.setUTCHours(14, 0, 0, 0);
+        const user = workers[index === 0 ? 3 : 1];
+        const address = ["44 South Bridge Avenue, Grand Rapids, MI", "127 Oak St", "Warehouse"][index];
+        return {
+          id: "shift-" + day, userId: user.id, user, locationType: index === 2 ? "warehouse" : "on-site",
+          clockInTime: time.toISOString(), clockOutTime: new Date(+time + (4 + index) * 3600000).toISOString(),
+          breakMinutes: 0, project: index === 2 ? null : project, projectId: index === 2 ? null : project.id,
+          address, latitude: 42.97, longitude: -85.67,
+          projectCheck: index === 2 ? undefined : { status: index ? "near" : "outside", address: index ? project.address : address },
+        };
+      });
+      data = new URL(request.url()).searchParams.has("locations")
+        ? Object.fromEntries(shifts.map(({ id, projectCheck }) => [id, projectCheck]))
+        : shifts.map(({ projectCheck, ...entry }) => entry);
+    }
     if (path === "/api/pto") data = { year: 2026, balances: [], sickBalances: [], requests: [] };
     if (path === "/api/calendar/status") data = { connected: false };
     if (path === "/api/admin/pay-settings") data = {
@@ -148,7 +169,8 @@ test("archived employees are recoverable without offering new work, leave or pay
   await expect(page.getByTestId("card-user-former").getByRole("button")).toHaveCount(1);
   await page.goto("/timeclock/admin/reports");
   await page.getByTestId("select-user-filter").click();
-  await expect(page.getByRole("option", { name: "Former Employee" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByTestId("button-admin-add-entry").click();
   await page.getByTestId("select-manual-user").click();
@@ -157,7 +179,7 @@ test("archived employees are recoverable without offering new work, leave or pay
   await page.goto("/timeclock/admin/paychecks");
   await expect(page.getByTestId("filter-pay-worker")).not.toContainText("Former Employee");
   await page.getByTestId("tab-ledger").click();
-  await page.getByTestId("filter-pay-worker").selectOption("former");
+  await expect(page.getByTestId("filter-pay-worker")).not.toContainText("Former Employee");
   await expect(page.getByTestId("link-pay-settings")).toHaveAttribute("href", "/timeclock/settings?section=payroll");
   const old = page.getByTestId("ledger-old");
   await old.getByText("Former Employee").click();
@@ -169,4 +191,29 @@ test("archived employees are recoverable without offering new work, leave or pay
   await expect(page.getByTestId("edit-pay-former")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes).toHaveLength(0);
+});
+
+test("reports align daily columns and distinguish nearby and distant clock-ins", async ({ page }) => {
+  await mockWorkers(page, true);
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  await page.goto("/timeclock/admin/reports");
+  const first = page.getByTestId("row-report-entry-shift-1");
+  await expect(first).toContainText("Former Employee");
+  await expect(page.getByTestId("link-address-shift-1")).toContainText("Review");
+  await expect(page.getByTestId("link-address-shift-1")).toContainText("44 South Bridge");
+  await expect(page.getByTestId("link-address-shift-2")).toContainText("120 Oak Street");
+  await expect(page.getByTestId("link-address-shift-2")).toHaveAttribute("href", /120%20Oak/);
+  const columns = (day: number) => page.getByTestId("row-report-entry-shift-" + day)
+    .getByRole("cell").evaluateAll(cells => cells.map(cell => Math.round(cell.getBoundingClientRect().x)));
+  const positions = await columns(1);
+  expect(positions).toHaveLength(7);
+  expect(await columns(2)).toEqual(positions);
+  expect(await columns(3)).toEqual(positions);
+  await page.getByTestId("select-user-filter").click();
+  await expect(page.getByRole("option", { name: /Riley Audio/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByTestId("link-address-mobile-shift-1")).toContainText("Review");
+  await expect(page.getByTestId("link-address-mobile-shift-2")).toContainText("120 Oak Street");
 });

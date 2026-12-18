@@ -172,8 +172,8 @@ for (const [name, report] of Object.entries(payrollReadTools)) {
 
 // ---- Audited tools ----
 
-tool("list_users", "read", "List employees and tracking-only subcontractors, including employmentType, loginEnabled, vendorCompany, rate, endDate and archive status. No passwords.",
-  { includeInactive: z.boolean().default(true) },
+tool("list_users", "read", "List active employees and tracking-only subcontractors with employmentType, loginEnabled, vendorCompany, rate and endDate. Set includeInactive to true for archived workers. No passwords.",
+  { includeInactive: z.boolean().default(false) },
   ({ includeInactive }, ctx) => run(ctx, "list_users", { includeInactive }, () => includeInactive ? listUsers() : listActiveUsers()));
 
 tool("list_leave", "read", "Read annual PTO and sick-leave allowances, used/pending/remaining minutes, and dated leave records for employees. Use before recording calendar leave; subcontractors are ineligible.",

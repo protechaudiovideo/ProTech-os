@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
@@ -58,8 +58,14 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
   const selectedProjectId = form.watch("projectId");
   const needsSelection = (requiresProject || !!selectedProjectId) && !selectedJob(projects, selectedProjectId);
 
+  const lastFix = useRef(0);
   const requestGpsLocation = () => requestGpsFix({
-    setGpsStatus, setGpsError, setGpsCoords, setAddressLoading,
+    setGpsStatus, setGpsError, setAddressLoading,
+    setGpsCoords: coords => {
+      lastFix.current = Date.now();
+      setResolvedAddress(null);
+      setGpsCoords(coords);
+    },
     onAddress: (address) => {
       setResolvedAddress(address);
     },
@@ -68,6 +74,15 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
   useEffect(() => {
     requestGpsLocation();
   }, []);
+
+  // A technician may have left this tab open before driving to the next job.
+  useEffect(() => {
+    if (isJobType && gpsCoords && Date.now() - lastFix.current > 60_000) {
+      setGpsCoords(null);
+      setResolvedAddress(null);
+      requestGpsLocation();
+    }
+  }, [selectedProjectId, isJobType]);
 
   const handleSubmit = (data: ClockInInput) => {
     if (needsSelection) {

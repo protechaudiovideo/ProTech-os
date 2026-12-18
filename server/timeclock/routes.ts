@@ -1,3 +1,4 @@
+import { checkProjectDistance } from "./project-distance";
 // The Replit app's routes (server/routes.ts), run in an Express 4 sub-app behind ProTech OS sign-in
 // (server/timeclock/index.ts). Changes for ProTech OS are marked "ProTech OS:"; everything else is as the app had it.
 import type { Express, Request, Response, NextFunction } from "express4";
@@ -293,7 +294,7 @@ export async function registerRoutes(
         isManual: false,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
-        address: selection.address,
+        address: data.latitude != null && data.address?.trim() ? data.address.trim() : selection.address,
       });
 
       // Send Slack notification (don't await - fire and forget)
@@ -695,6 +696,25 @@ export async function registerRoutes(
       : undefined;
     const periodDays = req.query.periodDays ? parseInt(req.query.periodDays as string) : 7;
 
+    if (req.query.locations === "1") {
+      if (!weekStart || !Number.isFinite(+weekStart) || periodDays !== 14) {
+        return res.status(400).json({ message: "A two-week report period is required" });
+      }
+      const entries = await storage.getAllTimeEntries(weekStart, periodDays);
+      const directory = new Map((await projectDirectory(false)).map(project => [project.id, project]));
+      const pending = entries.filter(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null);
+      const checks: Record<string, Awaited<ReturnType<typeof checkProjectDistance>>> = {};
+      // Limit concurrent lookups across sites. One unavailable provider must not stall the report.
+      const deadline = Date.now() + 10000;
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (pending.length && Date.now() < deadline) {
+          const entry = pending.pop()!;
+          const project = directory.get(entry.projectId!) ?? entry.project;
+          checks[entry.id] = await checkProjectDistance({ ...entry, project });
+        }
+      }));
+      return res.json(checks);
+    }
     const entries = await storage.getAllTimeEntries(weekStart, periodDays);
     res.json(entries);
   });

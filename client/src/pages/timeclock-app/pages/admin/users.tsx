@@ -217,7 +217,7 @@ export default function AdminUsers() {
     ? "Project Manager"
     : role.charAt(0).toUpperCase() + role.slice(1);
 
-  const UserRow = ({ user, index }: { user: User; index: number }) => {
+  const UserRow = ({ user, index }: { user: User & { coreInactive?: boolean }; index: number }) => {
     const inactive = user.isActive === false;
     return (
       <TableRow key={user.id} data-alpha-index={index} data-testid={`row-user-${user.id}`} className={cn(inactive && "opacity-50")}>
@@ -304,7 +304,7 @@ export default function AdminUsers() {
         <TableCell>
           <div className="flex justify-end gap-1">
             {!inactive && !isSubcontractor(user) && <Button variant="ghost" size="sm" onClick={() => setLeaveUser(user)} aria-label={`Manage leave for ${workerName(user)}`} data-testid={`button-user-leave-${user.id}`}>Leave</Button>}
-            {inactive ? (
+            {user.coreInactive ? <span className="text-xs text-muted-foreground">Restore in ProTech OS Users first</span> : inactive ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -345,7 +345,7 @@ export default function AdminUsers() {
     );
   };
 
-  const UserCard = ({ user, index }: { user: User; index: number }) => {
+  const UserCard = ({ user, index }: { user: User & { coreInactive?: boolean }; index: number }) => {
     const inactive = user.isActive === false;
     return (
       <div key={user.id} data-alpha-index={index} className={cn("border-b border-line px-3 py-2.5 last:border-b-0", inactive && "opacity-50")} data-testid={`card-user-${user.id}`}>
@@ -413,7 +413,7 @@ export default function AdminUsers() {
         )}
         <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-line pt-2 [&_button]:min-h-10 [&_svg]:size-3.5">
           {!inactive && !isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
-          {inactive ? (
+          {user.coreInactive ? <span className="text-xs text-muted-foreground">Restore in ProTech OS Users first</span> : inactive ? (
             <Button
               variant="outline"
               size="sm"
