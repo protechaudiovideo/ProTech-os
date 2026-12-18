@@ -73,7 +73,7 @@ export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', le
         </span>
       ))}
       <span className="block min-w-0 flex-1">
-        <span className={cn('block truncate text-[15px] font-semibold text-ink', compact ? 'leading-[18px]' : 'leading-[22px]')}>{title}</span>
+        <span className={cn('block truncate text-ink', compact ? 'text-[13px] font-medium leading-4' : 'text-[15px] font-semibold leading-[22px]')}>{title}</span>
         {/* Only the drawer's secondary line opts out of the phone's 12px minimum. */}
         {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-[9px]! font-medium leading-3' : 'text-small')}>{meta}</span>}
       </span>
