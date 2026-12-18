@@ -5,7 +5,7 @@ import { paychecks, timeEntries, users, wiseRecipients, ptoRequests } from "@sha
 import type { PayDashboard, PayRun, WorkerPay } from "@shared/timeclock/pay-run";
 import { resetTimeclockApp } from "../../server/timeclock";
 import { payPeriod, shiftDate } from "../../server/timeclock/pay-run-calculation";
-import { runs, evidence } from "../../server/timeclock/pay-run-store";
+import { runs, evidence, profiles } from "../../server/timeclock/pay-run-store";
 import { refreshPayRuns } from "../../server/timeclock/pay-runs";
 import { app, createUser, db, loggedIn, resetDb } from "./helpers";
 
@@ -242,7 +242,7 @@ it("hands off the exact QuickBooks overtime and suppresses a submitted record be
     schedule: "full-time",
     frequency: "biweekly",
     amountCents: 2000,
-    overtimeRateCents: 3000,
+    overtimeRateCents: 9999, // A stale client cannot choose the rate.
   };
   await admin
     .put(settings + "/" + userId)
@@ -257,7 +257,7 @@ it("hands off the exact QuickBooks overtime and suppresses a submitted record be
     })),
   );
   const ready = (await view()).runs.find((r) => r.start === start)!;
-  expect(ready).toMatchObject({ regularMinutes: 2400, overtimeMinutes: 300, grossCents: 95000 });
+  expect(ready).toMatchObject({ regularMinutes: 2400, overtimeMinutes: 300, grossCents: 95000, profile: { overtimeRateCents: 3000 } });
   await admin
     .post(path + "/approve")
     .send(approval(ready))
@@ -279,4 +279,25 @@ it("hands off the exact QuickBooks overtime and suppresses a submitted record be
     .send(body)
     .expect(200);
   expect((await view()).ledger).toMatchObject([{ status: "paid", grossCents: 95000, netCents: 90000 }]);
+});
+
+it("derives salary OT even when omitted, and recalculates legacy drafts without changing stored history", async () => {
+  const { admin, userId, employee, worker, view, profile } = await setup();
+  const terms = { ...profile, unit: "year", amountCents: 6240000, overtimeRateCents: undefined };
+  await admin.put(settings + "/" + userId).send({ version: worker.version, profile: terms }).expect(200);
+  const [saved] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  expect(saved.terms.overtimeRateCents).toBe(4500);
+  await db.update(profiles).set({ terms: { ...saved.terms, overtimeRateCents: 1234 } }).where(eq(profiles.id, saved.id));
+  expect((await employee()).profiles[0].overtimeRateCents).toBe(4500);
+  await db.insert(timeEntries).values([0, 1, 2, 3, 4].map(i => ({
+    userId, locationType: "warehouse",
+    clockInTime: new Date(shiftDate(profile.effective, i) + "T13:00Z"),
+    clockOutTime: new Date(shiftDate(profile.effective, i) + "T22:00Z"),
+  })));
+  const ready = (await view()).runs.find(r => r.start === profile.effective)!;
+  expect(ready).toMatchObject({ profile: { overtimeRateCents: 4500 }, baseCents: 240000,
+    overtimeMinutes: 300, overtimeCents: 22500, grossCents: 262500 });
+  expect(ready.handoff).toContain("Expected gross USD 2625.00");
+  const [original] = await db.select().from(profiles).where(eq(profiles.id,saved.id));
+  expect(original.terms.overtimeRateCents).toBe(1234);
 });

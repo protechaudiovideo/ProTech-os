@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, ChevronDown, History } from "lucide-react";
-import { payProfileSchema, type PayProfile, type PaySettings, type WorkerPay } from "@shared/timeclock/pay-run";
+import { payProfileSchema, payRates, type PayProfile, type PaySettings, type WorkerPay } from "@shared/timeclock/pay-run";
 import { getAnchoredPayrollPeriod, getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ const salaryUnits = { year: "Year", month: "Month", biweekly: "Two weeks", week:
 const providers = { quickbooks: "QuickBooks", wise: "Wise" };
 const classifications = { w2: "W-2", "1099": "1099" };
 const schedules = { "full-time": "Full time", "part-time": "Part time" };
+const maxAmount = 10_000_000;
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const date = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 const displayDate = (key: string) => date.format(new Date(key));
@@ -124,10 +125,15 @@ function PayEditor({ worker, today, close }: { worker: WorkerPay; today: string;
   const initial = latest ?? original.suggestion ?? {};
   const [details, setDetails] = useState<Partial<PayProfile>>(initial);
   const [amount, setAmount] = useState(dollars(initial.amountCents));
-  const [ot, setOt] = useState(dollars(initial.overtimeRateCents));
-  const [eligible, setEligible] = useState<"yes" | "no" | undefined>(
-    initial.overtimeRateCents === undefined ? undefined : initial.overtimeRateCents === null ? "no" : "yes"
-  );
+  const [eligible, setEligible] = useState<"yes" | "no">(initial.overtimeRateCents === null ? "no" : "yes");
+  const unit = details.basis === "hourly" ? "hour" : details.unit;
+  const amountCents = cents(amount);
+  const validAmount = amountCents > 0 && amountCents <= maxAmount * 100;
+  const rates = unit && validAmount ? payRates(amountCents, unit) : undefined;
+  const overtimeRateCents = eligible === "yes" ? rates?.overtimeRateCents : null;
+  const rateIssue = amount && !validAmount ? "Enter a positive USD amount up to $10,000,000 with at most two decimal places."
+    : rates && !rates.hourlyRateCents ? "Enter a salary equivalent to at least $0.01 per hour."
+    : undefined;
   const [error, setError] = useState("");
   const change = (fields: Partial<PayProfile>) => setDetails(old => ({ ...old, ...fields }));
   const save = useMutation({
@@ -143,7 +149,7 @@ function PayEditor({ worker, today, close }: { worker: WorkerPay; today: string;
     },
   });
   const stale = original.version !== worker.version && !save.isPending;
-  const problem = dateIssue(details, latest, today);
+  const problem = rateIssue ?? dateIssue(details, latest, today);
   return (
     <Dialog open onOpenChange={open => { if (!open && !save.isPending) close(); }}>
       <DialogContent data-glass-off="" className="tc-datetime-fields max-h-[92dvh] max-w-lg grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-4 sm:p-5"
@@ -156,11 +162,8 @@ function PayEditor({ worker, today, close }: { worker: WorkerPay; today: string;
           onSubmit={event => {
             event.preventDefault();
             if (save.isPending || problem || stale) return;
-            const profile = payProfileSchema.safeParse({
-              ...details, unit: details.basis === "hourly" ? "hour" : details.unit,
-              amountCents: cents(amount), overtimeRateCents: eligible === "yes" ? cents(ot) : null,
-            });
-            if (!profile.success || !eligible) { setError("Enter a positive USD amount with up to two decimal places for each rate."); return; }
+            const profile = payProfileSchema.safeParse({ ...details, unit, amountCents, overtimeRateCents });
+            if (!profile.success) { setError("Complete all required pay settings before saving."); return; }
             save.mutate(profile.data);
           }}>
           <fieldset disabled={save.isPending} className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 pb-1">
@@ -170,11 +173,31 @@ function PayEditor({ worker, today, close }: { worker: WorkerPay; today: string;
               <Choice id="pay-basis" label="Pay type" options={{ hourly: "Hourly", salary: "Salary" }} value={details.basis}
                 change={basis => { setAmount(""); change({ basis, unit: basis === "hourly" ? "hour" : undefined }); }} />
               {details.basis === "salary" && <Choice id="pay-unit" label="Salary period" options={salaryUnits}
-                value={details.unit === "hour" ? undefined : details.unit} change={unit => { setAmount(""); change({ unit }); }} />}
-              {details.basis && <MoneyField id="pay-amount" label={details.basis === "salary" ? "Salary (USD)" : "Hourly rate (USD)"} value={amount} change={setAmount} maximum={10000000} />}
+                value={details.unit === "hour" ? undefined : details.unit} change={unit => change({ unit })} />}
+              {details.basis && <MoneyField id="pay-amount" label={details.basis === "salary" ? "Salary (USD)" : "Hourly rate (USD)"} value={amount} change={setAmount} maximum={maxAmount} />}
               <Choice id="pay-frequency" label="Pay frequency" options={frequencies} value={details.frequency} change={frequency => change({ frequency })} />
               <Choice id="pay-eligible" label="Overtime eligible" options={{ yes: "Yes", no: "No" }} value={eligible} change={setEligible} />
-              {eligible === "yes" && <MoneyField id="pay-overtime" label="Overtime (USD/hr)" value={ot} change={setOt} maximum={100000} />}
+              {(details.basis === "salary" || (details.basis === "hourly" && eligible === "yes")) && (
+                <div className="col-span-full space-y-1.5 rounded-lg bg-surface-sunk px-3 py-2.5 text-xs text-muted-foreground" aria-live="polite">
+                  {details.basis === "salary" && (
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <label htmlFor="pay-equivalent">Hourly equivalent</label>
+                      <output id="pay-equivalent" data-testid="pay-equivalent" className="text-sm font-semibold tabular-nums text-foreground">
+                        {rates && !rateIssue ? usd(rates.hourlyRateCents) + "/hr" : "—"}
+                      </output>
+                    </div>
+                  )}
+                  {eligible === "yes" && (
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <label htmlFor="pay-overtime">Overtime (1.5×)</label>
+                      <output id="pay-overtime" data-testid="pay-overtime" className="text-sm font-semibold tabular-nums text-foreground">
+                        {rates && !rateIssue ? usd(rates.overtimeRateCents) + "/hr" : "—"}
+                      </output>
+                    </div>
+                  )}
+                  {details.basis === "salary" && <p>Based on 40 hours per week, 52 weeks per year.</p>}
+                </div>
+              )}
             </div>
             <div className="grid min-w-0 gap-3 border-t border-line pt-3 min-[370px]:grid-cols-2">
               <Choice id="pay-classification" label="Tax form" options={classifications} value={details.classification} change={classification => change({ classification })} />

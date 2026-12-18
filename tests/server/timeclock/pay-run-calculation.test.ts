@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { clockInRequests, clockOutRequests, ptoRequests, timeEntries, users } from "@shared/schema/timeclock";
-import type { PayProfile } from "@shared/timeclock/pay-run";
+import { payRates, overtimePayCents, type PayProfile } from "@shared/timeclock/pay-run";
 import { db } from "../../../server/timeclock/db";
 import { calculatePayRun, payPeriod, preparePayRuns, shiftDate } from "../../../server/timeclock/pay-run-calculation";
 
@@ -47,7 +47,7 @@ function shift(userId: string, day: string, minutes: number, utcHour = 13) {
   return { userId, clockInTime, clockOutTime: new Date(+clockInTime + minutes * 60_000), locationType: "warehouse" };
 }
 
-test("four tens, commute and break deductions, an explicit overtime rate and full leave days", () =>
+test("four tens, commute and break deductions, automatic time and a half and full leave days", () =>
   fixture(async (tx, worker) => {
     const userId = worker.id;
     await tx.insert(timeEntries).values([
@@ -63,14 +63,14 @@ test("four tens, commute and break deductions, an explicit overtime rate and ful
     const result = await calculatePayRun(tx, worker, week, hourly);
     expect(result).toMatchObject({
       regularMinutes: 2400, overtimeMinutes: 120, excludedDriveMinutes: 30, sickMinutes: 480, ptoMinutes: 480,
-      baseCents: 80000, overtimeCents: 7002, leaveCents: 32000, grossCents: 119002, issues: [],
+      baseCents: 80000, overtimeCents: 6000, leaveCents: 32000, grossCents: 118000, issues: [],
     });
     expect(await calculatePayRun(tx, worker, week, { ...hourly, overtimeRateCents: null })).toMatchObject({
       regularMinutes: 2520, overtimeMinutes: 0, grossCents: 116000,
     });
     const salary: PayProfile = { ...hourly, basis: "salary", unit: "year", amountCents: 5200000 };
     expect(await calculatePayRun(tx, worker, week, salary)).toMatchObject({
-      baseCents: 100000, leaveCents: 0, sickMinutes: 480, ptoMinutes: 480, overtimeCents: 7002, grossCents: 107002,
+      baseCents: 100000, leaveCents: 0, sickMinutes: 480, ptoMinutes: 480, overtimeCents: 7500, grossCents: 107500,
     });
     expect(await calculatePayRun(tx, worker, week, null)).toMatchObject({
       regularMinutes: 2400, overtimeMinutes: 120, grossCents: 0, issues: ["Set up pay"],
@@ -186,3 +186,16 @@ test("invalid breaks, negative durations and overlapping overnight shifts cannot
     expect(result.regularMinutes).toBe(120);
     expect(result.issues).toEqual(expect.arrayContaining(["Invalid shift or break", "Overlapping shifts"]));
   }));
+
+test("salary units yield the same hourly equivalent and overtime independent of pay frequency", () => {
+  for (const [unit, amount] of [
+    ["hour", 3000], ["week", 120000], ["biweekly", 240000], ["month", 520000], ["year", 6240000],
+  ] as const) {
+    expect(payRates(amount, unit)).toEqual({ hourlyRateCents: 3000, overtimeRateCents: 4500 });
+    expect(overtimePayCents(amount, unit, 90)).toBe(6750);
+  }
+  expect(payRates(2875, "hour").overtimeRateCents).toBe(4313);
+  expect(overtimePayCents(2875, "hour", 120)).toBe(8625);
+  expect(payRates(5000000, "year")).toEqual({ hourlyRateCents: 2404, overtimeRateCents: 3606 });
+  expect(overtimePayCents(5000000, "year", 300)).toBe(18029);
+});

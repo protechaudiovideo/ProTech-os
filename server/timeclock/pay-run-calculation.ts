@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { clockInRequests, clockOutRequests, ptoRequests, timeEntries, type User } from "@shared/schema/timeclock";
-import type { PayCalculation, PayMinutes, PayPeriod, PayProfile } from "@shared/timeclock/pay-run";
+import { overtimePayCents, salaryUnitsPerYear, type PayCalculation, type PayMinutes, type PayPeriod, type PayProfile } from "@shared/timeclock/pay-run";
 import { getAnchoredPayrollPeriod, getPayrollDateKey, getPayrollWeekRange, payrollDateRange } from "@shared/timeclock/payroll-period";
 import { computePaycheckWorkMinutes, paycheckContextRange } from "@shared/timeclock/weekly-hours";
 import type { db } from "./db";
@@ -46,7 +46,6 @@ export function payPeriod(frequency: PayProfile["frequency"], anchor: string | n
   return { start, end: shiftDate(start, 13) };
 }
 
-const unitsPerYear = { week: 52, biweekly: 26, month: 12, year: 1 };
 const runsPerYear = { weekly: 52, biweekly: 26, monthly: 12 };
 
 /** Round each earnings line once in cents. Salary already covers paid time off. */
@@ -58,11 +57,11 @@ function earnings(profile: PayProfile | null, totals: PayMinutes) {
       baseCents = Math.round(amountCents * totals.regularMinutes / 60);
       leaveCents = Math.round(amountCents * (totals.ptoMinutes + totals.sickMinutes) / 60);
     } else if (basis === "salary" && unit !== "hour") {
-      baseCents = Math.round(amountCents * unitsPerYear[unit] / runsPerYear[frequency]);
+      baseCents = Math.round(amountCents * salaryUnitsPerYear[unit] / runsPerYear[frequency]);
     } else {
       throw new PayrollError("Check the pay amount and unit for this employee.", 400);
     }
-    overtimeCents = Math.round((overtimeRateCents ?? 0) * totals.overtimeMinutes / 60);
+    if (overtimeRateCents !== null) overtimeCents = overtimePayCents(amountCents, unit, totals.overtimeMinutes);
   }
   return { baseCents, leaveCents, overtimeCents, grossCents: baseCents + leaveCents + overtimeCents };
 }
