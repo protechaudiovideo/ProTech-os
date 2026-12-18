@@ -13,6 +13,10 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/more');
   await page.getByTestId('button-sidebar-toggle').click();
+  const home = page.getByRole('link', { name: 'ProTech home' });
+  const logo = home.locator('img:visible');
+  await expect(logo).toBeInViewport();
+  await expect.poll(() => logo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   const drawer = page.getByTestId('panel-app-directory');
   await expect(drawer.getByTestId('panel-inbox-count')).toHaveText('2 open');
   await expect(drawer.getByTestId('nav-inbox')).toContainText('Review requests');
@@ -34,6 +38,12 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
   const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;
   expect(clients.y).toBeGreaterThan(top.y + top.height);
+  const start = (await logo.boundingBox())!;
+  await page.getByTestId('apps-panel-list').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect((await logo.boundingBox())!.y).toBe(start.y);
+  await home.click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByTestId('apps-panel')).toHaveCount(0);
 });
 
 test('drawer search hides the underlying page even when the keyboard resizes both viewports', async ({ page }) => {
@@ -54,7 +64,7 @@ test('drawer search hides the underlying page even when the keyboard resizes bot
   await expect(app).toHaveCSS('opacity', '0');
   await expect(field).toBeInViewport();
   await expect.poll(async () => {
-    const box = (await field.boundingBox())!;
+    const box = (await page.getByText('Search by name or number', { exact: true }).boundingBox())!;
     return 467 - box.y - box.height;
   }).toBeLessThanOrEqual(10);
   await field.press('Escape');
@@ -98,13 +108,21 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   const search = (await field.boundingBox())!;
   const gear = (await settings.boundingBox())!;
   const logout = (await signOut.boundingBox())!;
-  expect(search.y + search.height).toBeGreaterThan(660 - 24);
+  const status = footer.getByRole('status');
+  await expect(status).toHaveText('Search by name or number');
+  const hint = (await status.boundingBox())!;
+  expect(hint.y).toBeGreaterThan(search.y + search.height);
+  expect(hint.y + hint.height).toBeGreaterThan(660 - 12);
+  expect(hint.y + hint.height).toBeLessThanOrEqual(660);
   expect(search.x + search.width).toBeLessThanOrEqual(gear.x);
   expect(gear.x + gear.width).toBeLessThanOrEqual(logout.x);
   for (const icon of [gear, logout]) {
     expect(Math.abs(search.y + search.height / 2 - icon.y - icon.height / 2)).toBeLessThan(2);
   }
+  await field.fill('E');
+  await expect(status).toHaveText('Type one more character');
   await field.fill('Example');
+  await expect(status).toHaveText('2 results shown');
   await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
   await expect(field).toHaveCSS('outline-style', 'none');
   const glass = await field.evaluate(el => !!el.closest('[data-glass-host]'));
@@ -120,8 +138,8 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   const keyboardTop = 40 + 320;
   const surface = (await footer.boundingBox())!;
   expect(surface.y + surface.height).toBeCloseTo(660, 0);
-  // The glass border can add a pixel to the normal spacing.
-  expect(keyboardTop - raised.y - raised.height).toBeCloseTo(660 - search.y - search.height, 0);
+  const raisedHint = (await status.boundingBox())!;
+  expect(keyboardTop - raisedHint.y - raisedHint.height).toBeCloseTo(660 - hint.y - hint.height, 0);
   const backing = page.getByTestId('apps-panel-scrim').locator('div');
   expect((await backing.boundingBox())!.y).toBeCloseTo(keyboardTop, 0);
   expect(results.y).toBeGreaterThanOrEqual(40);

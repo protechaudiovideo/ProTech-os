@@ -15,7 +15,9 @@
 // Desktop keeps the left sidebar (AppShell.tsx); this is only mounted below md.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'wouter';
 import { LogOut } from 'lucide-react';
+import { BrandLogo } from '@/components/brand-logo';
 import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { AppDirectory, useSignOut } from './AppDirectory';
@@ -346,12 +348,20 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         <button type="button" onClick={() => onOpenChange(false)} className="sr-only focus-visible:not-sr-only focus-visible:p-3">
           Close menu
         </button>
+        <Link
+          href="/"
+          onClick={() => onOpenChange(false)}
+          aria-label="ProTech home"
+          className="flex h-14 shrink-0 items-center justify-center border-b border-line"
+        >
+          <BrandLogo className="h-9" />
+        </Link>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
           <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
         </div>
         <div
           data-sidebar-search-area
-          className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
+          className="relative flex shrink-0 items-start gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
           style={{ paddingBottom: `max(var(--drawer-bottom-safe, env(safe-area-inset-bottom)), 0.5rem + ${keyboardInset})` }}
         >
           <SidebarSearch />
