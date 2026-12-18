@@ -11,10 +11,35 @@ export const payProfileSchema = z
     unit: z.enum(["hour", "week", "biweekly", "month", "year"]),
     frequency: z.enum(["weekly", "biweekly", "monthly"]),
     provider: z.enum(["quickbooks", "wise"]), // Grok handles both
-    overtimeRateCents: z.number().int().positive().max(10000000).nullable(), // null = ineligible
+    overtimeRateCents: z.number().int().positive().max(1_500_000_000).nullable(), // derived, null = ineligible
   })
   .strict();
 export type PayProfile = z.infer<typeof payProfileSchema>;
+
+export const salaryUnitsPerYear = { week: 52, biweekly: 26, month: 12, year: 1 };
+const annualHours = 40 * 52;
+
+// Keep the salary fraction intact. Only round a rate for display, or an earnings
+// line after applying the 1.5 multiplier and all eligible minutes.
+function rateBasis(amountCents: number, unit: PayProfile["unit"]) {
+  return unit === "hour"
+    ? { amount: amountCents, hours: 1 }
+    : { amount: amountCents * salaryUnitsPerYear[unit], hours: annualHours };
+}
+
+export function overtimePayCents(amountCents: number, unit: PayProfile["unit"], minutes: number) {
+  const { amount, hours } = rateBasis(amountCents, unit);
+  return Math.round((amount * 3 * minutes) / (hours * 2 * 60));
+}
+
+export function payRates(amountCents: number, unit: PayProfile["unit"]) {
+  const { amount, hours } = rateBasis(amountCents, unit);
+  return {
+    hourlyRateCents: Math.round(amount / hours),
+    overtimeRateCents: overtimePayCents(amountCents, unit, 60),
+  };
+}
+
 export type WorkerPay = {
   userId: string;
   name: string;

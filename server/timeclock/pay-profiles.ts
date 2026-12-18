@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { users, wiseRecipients } from "@shared/schema/timeclock";
-import { payProfileSchema, type PayProfile, type WorkerPay } from "@shared/timeclock/pay-run";
+import { payProfileSchema, payRates, type PayProfile, type WorkerPay } from "@shared/timeclock/pay-run";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { db } from "./db";
 import { profiles, runs, type Tx } from "./pay-run-store";
@@ -29,6 +29,17 @@ export const rosterColumns = {
 export type Person = { [K in keyof typeof rosterColumns]: (typeof users.$inferSelect)[K] };
 export const nameOf = (u: Person) => u.displayName || (u.firstName + " " + u.lastName).trim();
 export const eligible = (u: Person) => u.isActive && u.employmentType === "employee";
+
+const profileInput = payProfileSchema.extend({
+  overtimeRateCents: payProfileSchema.shape.overtimeRateCents.optional(),
+});
+
+// Numeric input from older clients only indicates eligibility. Old database
+// revisions and approved snapshots remain untouched.
+function derivedTerms(input: z.infer<typeof profileInput>): PayProfile {
+  const rate = payRates(input.amountCents, input.unit).overtimeRateCents;
+  return { ...input, overtimeRateCents: input.overtimeRateCents === null ? null : rate };
+}
 
 export function periodFor(profile: PayProfile, day: string) {
   return payPeriod(profile.frequency, profile.effective, day);
@@ -76,7 +87,7 @@ export async function readProfiles(tx: Tx, people: Person[], today: string) {
   const list = people.filter(eligible).map((person): WorkerPay => {
     const revisions = history.filter((row) => row.userId === person.id);
     const effective = new Map<string, PayProfile>();
-    for (const row of revisions) if (!effective.has(row.effective)) effective.set(row.effective, row.terms);
+    for (const row of revisions) if (!effective.has(row.effective)) effective.set(row.effective, derivedTerms(row.terms));
     const name = nameOf(person);
     const isWise = wise.has(person.id);
     const start = payPeriod("biweekly", isWise ? "2026-11-09" : null, today).start;
@@ -108,10 +119,12 @@ export function paySettings() {
   );
 }
 
-const updateSchema = z.object({ profile: payProfileSchema, version: z.string().length(64) }).strict();
+const updateSchema = z.object({ profile: profileInput.transform(derivedTerms), version: z.string().length(64) }).strict();
 export async function saveProfile(id: string, body: unknown, actor: string) {
   const { profile, version } = updateSchema.parse(body);
   const { effective, frequency, provider, unit, basis } = profile;
+  if (!payRates(profile.amountCents, unit).hourlyRateCents)
+    throw new PayrollError("Enter a salary equivalent to at least $0.01 per hour.", 400);
   if ((basis === "hourly") !== (unit === "hour")) throw new PayrollError("Check the amount and pay unit.", 400);
   if (
     periodFor(profile, effective).start !== effective ||
