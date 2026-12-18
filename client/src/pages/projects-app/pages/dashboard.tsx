@@ -83,6 +83,34 @@ function clientTitle(project: ProjectWithStats) {
   return project.displayClientName?.trim() || project.clientName?.trim() || project.commercialName?.trim() || project.name;
 }
 
+function projectLabels(projects: ProjectWithStats[]) {
+  const labels = new Map<string, string>();
+  const groups = new Map<string, ProjectWithStats[]>();
+  for (const project of projects) {
+    const key = clientTitle(project).trim().toLowerCase();
+    const group = groups.get(key) ?? [];
+    group.push(project);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (const project of group) {
+      const name = project.name.trim();
+      const sameName = group.filter(other => compareNames(other.name.trim(), name) === 0);
+      const number = project.dtoolsProjectNumber?.trim();
+      const uniqueNumber = number && !sameName.some(other =>
+        other.id !== project.id && other.dtoolsProjectNumber?.trim() === number);
+      const reference = uniqueNumber ? number : project.id.slice(-8);
+      const showName = name && compareNames(clientTitle(project), name) !== 0;
+      labels.set(project.id, [
+        showName && name,
+        (!showName || sameName.length > 1) && `#${reference}`,
+      ].filter(Boolean).join(" · "));
+    }
+  }
+  return labels;
+}
+
 function lastUpdate(project: ProjectWithStats) {
   for (const date of [project.updatedAt, project.createdAt]) {
     if (date == null) continue;
@@ -114,6 +142,7 @@ export default function Dashboard() {
 
   // Resolve duplicate slugs against all projects, including those hidden by the current filters.
   const paths = useMemo(() => projectPaths(projects ?? []), [projects]);
+  const labels = useMemo(() => projectLabels(projects ?? []), [projects]);
   const filteredProjects = useMemo(() => {
     const query = searchQuery.toLowerCase();
     return (projects ?? []).filter((project) =>
@@ -250,6 +279,7 @@ export default function Dashboard() {
                   <ProjectCard
                     key={project.id}
                     project={project}
+                    label={labels.get(project.id)}
                     index={i}
                     tiled={tiled}
                     href={paths.get(project.id)!}
@@ -267,7 +297,7 @@ export default function Dashboard() {
   );
 }
 
-function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
+function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; label?: string; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
   const title = clientTitle(project);
   const business = project.commercialName?.trim();
   const { toast } = useToast();
@@ -412,6 +442,9 @@ function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project:
                 {business && compareNames(title, business) !== 0 && (
                   <CardDescription className="truncate text-xs" title={business}>{business}</CardDescription>
                 )}
+                {label && (
+                  <CardDescription className="break-words text-xs">{label}</CardDescription>
+                )}
               </div>
               <StatusBadge className={cn("self-start md:self-auto w-fit", tiled && "max-[360px]:px-1.5 max-[360px]:text-[11px]")} tone={statusTones[project.status ?? ""] ?? "neutral"}>
                 {project.status}
@@ -438,7 +471,7 @@ function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project:
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label={`Actions for ${title}`}
+                aria-label={`Actions for ${title}${label ? `, ${label}` : ""}`}
                 className="size-10 text-muted-foreground"
                 data-testid={`button-project-menu-${project.id}`}
               >
