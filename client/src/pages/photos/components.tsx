@@ -272,6 +272,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
 function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
   p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: () => void; onHold?: () => void;
 }) {
+  const seconds = Math.ceil((p.durationMs ?? 0) / 1000);
   const label = showJob ? p.jobName ?? p.customerName ?? (!p.jobId && !p.customerId ? 'Unassigned' : null) : null;
   const press = useRef<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const skipClick = useRef(false);
@@ -313,7 +314,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
     >
       <img src={p.urls.thumb} alt="" loading="lazy" decoding="async" className={cn('pointer-events-none size-full object-cover transition-transform', selected && 'scale-[0.94]')} draggable={false} />
       {p.videoType && <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded bg-black/70 px-1 py-0.5 text-[11px] font-medium text-white" data-testid="video-badge">
-        <Play className="size-3 fill-current" />{Math.ceil((p.durationMs ?? 0) / 1000)}s
+        <Play className="size-3 fill-current" />{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
       </span>}
       {p.hasMarkup && <span className="absolute left-1 top-1 rounded-full bg-black/50 p-[3px] text-white" title="Marked up"><PenLine className="size-2.5" /></span>}
       {selecting && <span className={cn('absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-full border-[1.5px] border-white shadow-sm', selected ? 'bg-brand' : 'bg-black/25')}>{selected && <Check className="size-3 text-white" strokeWidth={3} />}</span>}
@@ -415,7 +416,7 @@ function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name
         {inputs}
         <DialogHeader>
           <DialogTitle>{target ? target.label : 'Which job?'}</DialogTitle>
-          <DialogDescription>{target ? 'Take photos or short videos, or add photos from this device.' : customer ? `Photos for ${customer.name}` : 'Recent jobs are on top.'}</DialogDescription>
+          <DialogDescription>{target ? 'Take photos or record videos, or add photos from this device.' : customer ? `Photos for ${customer.name}` : 'Recent jobs are on top.'}</DialogDescription>
         </DialogHeader>
         {!target && (
           <JobChooser

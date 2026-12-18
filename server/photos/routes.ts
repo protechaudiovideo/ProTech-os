@@ -1,10 +1,12 @@
 // /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
 // served only through here (no public file URLs). Uploads arrive already resized by the browser.
+import { once } from 'node:events';
+import { Readable } from 'node:stream';
 import { Router, raw, type Request } from 'express';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, files, photos, projects } from '@shared/schema';
-import { isVideoType, markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES, type VideoType } from '@shared/photos';
+import { isVideoType, markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES, VIDEO_PART_BYTES, type VideoType } from '@shared/photos';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { osmAddress } from '../lib/osm-address';
@@ -12,6 +14,7 @@ import { photoAddress } from './address';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
+import { assembleVideo, removeVideoParts, storeVideoPart, videoParts } from './video';
 import { imageSize, mediaExtension, removeFiles, savePhoto, type PhotoBlob } from './api';
 import {
   assertSee, assertTake, canDeletePhotos, canTakePhotos, canEditPhoto, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
@@ -139,6 +142,39 @@ export function photosRoutes(db: Db) {
     res.json({ jobs: await pickerJobs(db, currentPrincipal(req), q.q || undefined, q.customerId) });
   });
 
+  // PHO-018: the phone asks which parts survived a lost connection, then
+  // sends only the missing ones. A lost final response can also be retried.
+  const videoRef = (userId: string, clientId: string) => `app:video:${userId}:${clientId}`;
+  const finishedVideo = async (userId: string, clientId: string) => {
+    const [row] = await db.select().from(photos).where(and(eq(photos.source, 'app'),
+      eq(photos.sourceRef, videoRef(userId, clientId)), eq(photos.takenById, userId)));
+    if (row?.deletedAt) throw notFound('This video was deleted.');
+    return row;
+  };
+  r.get('/video/:clientId', async (req, res) => {
+    const p = currentPrincipal(req);
+    assertTake(p);
+    const clientId = uuidParam.parse(req.params.clientId);
+    res.setHeader('Cache-Control', 'private, no-store');
+    const done = await finishedVideo(p.userId, clientId);
+    if (done) return void res.json({ photo: await photoWithNames(db, p, done) });
+    const parts = await videoParts(db, p.userId, clientId);
+    res.json({ received: parts.map(part => Number(part.filename)) });
+  });
+  r.put('/video/:clientId/:index', raw({ type: 'application/octet-stream', limit: VIDEO_PART_BYTES }), async (req, res) => {
+    const p = currentPrincipal(req);
+    assertTake(p);
+    const clientId = uuidParam.parse(req.params.clientId);
+    await storeVideoPart(db, p.userId, clientId, Number(req.params.index), req.body);
+    res.status(204).end();
+  });
+  r.delete('/video/:clientId', async (req, res) => {
+    const p = currentPrincipal(req);
+    assertTake(p);
+    await removeVideoParts(db, await videoParts(db, p.userId, uuidParam.parse(req.params.clientId)));
+    res.status(204).end();
+  });
+
   // PHO-010..015: one photo with all its copies, made in the browser. Idempotent per clientId, so a retry after the
   // signal drops never stores a photo twice.
   r.post('/upload', frame, async (req, res) => {
@@ -149,6 +185,16 @@ export function photosRoutes(db: Db) {
     if (!parsed.success) throw badRequest('The photo details are not valid.', 'invalid_body');
     const meta = parsed.data;
     const parts = splitParts(rest, meta.parts);
+    let staged: Array<typeof files.$inferSelect> = [];
+    if (meta.video) {
+      if (parts.original || !meta.durationMs || !isJpeg(parts.display) || !isJpeg(parts.thumbnail) || parts.annotated || meta.markup) {
+        throw badRequest('The video details are invalid.', 'bad_video');
+      }
+      const done = await finishedVideo(p.userId, meta.clientId);
+      if (done) return void res.json({ created: false, photo: await photoWithNames(db, p, done) });
+      staged = await videoParts(db, p.userId, meta.clientId);
+      parts.original = { contentType: meta.video.type, data: await assembleVideo(db, staged, meta.video.size) };
+    }
     if (!parts.original) throw badRequest('The photo is missing.', 'empty');
     const type = parts.original.contentType;
     if (isVideoType(type)) {
@@ -180,14 +226,15 @@ export function photosRoutes(db: Db) {
     const out = await savePhoto(db, {
       jobId: meta.jobId, customerId, takenAt, takenByUserId: p.userId, takenByName: byName(req),
       caption: meta.caption ?? null, tags: meta.tags ?? [], lat: meta.lat ?? null, lng: meta.lng ?? null,
-      source: 'app', sourceRef: `app:upload:${meta.clientId}`,
+      source: 'app', sourceRef: meta.video ? videoRef(p.userId, meta.clientId) : `app:upload:${meta.clientId}`,
       original: parts.original, display: parts.display, thumbnail: parts.thumbnail, annotated: parts.annotated, markup: meta.markup,
       extra: {
         ...(meta.filename && { filename: meta.filename }),
         ...(isVideoType(type) && { videoType: type, durationMs: meta.durationMs }),
       },
     });
-    if (out.created) await audit(db, req, { module: 'photos', action: 'photo.uploaded', entity: 'photo', entityId: out.photoId, after: { jobId: meta.jobId, customerId, size: rest.length } });
+    if (staged.length) await removeVideoParts(db, staged);
+    if (out.created) await audit(db, req, { module: 'photos', action: 'photo.uploaded', entity: 'photo', entityId: out.photoId, after: { jobId: meta.jobId, customerId, size: rest.length + (meta.video?.size ?? 0) } });
     const [row] = await db.select().from(photos).where(eq(photos.id, out.photoId));
     res.status(out.created ? 201 : 200).json({ created: out.created, photo: await photoWithNames(db, p, row!) });
   });
@@ -218,6 +265,8 @@ export function photosRoutes(db: Db) {
     const archive = new ZipArchive({ zlib: { level: 0 } }); // JPEGs do not compress; store them
     archive.on('error', () => res.destroy());
     archive.pipe(res);
+    const stopped = new AbortController();
+    res.once('close', () => stopped.abort());
     const used = new Set<string>();
     const csv = [['file', 'taken', 'by', 'caption', 'tags', 'job', 'customer', 'latitude', 'longitude'].join(',')];
     for (const { photo: ph, jobName, customerName } of rows) {
@@ -230,8 +279,13 @@ export function photosRoutes(db: Db) {
         if (!f) continue;
         const data = await getStorage().get(f.key);
         if (!data) continue;
+        if (res.destroyed) return;
         const name = `${base}${suffix}.${mediaExtension(f.type)}`;
+        // Wait for each entry before reading another original. Buffering several
+        // long videos while a phone downloads slowly could exhaust the function.
+        const consumed = once(archive, 'entry', { signal: stopped.signal });
         archive.append(data, { name, date: ph.takenAt });
+        try { await consumed; } catch { res.destroy(); return; }
         if (!suffix) csv.push([name, ph.takenAt.toISOString(), ph.takenByName ?? '', ph.caption ?? '', ph.tags.join(' '), jobName ?? '', customerName ?? '', ph.lat ?? '', ph.lng ?? ''].map(csvCell).join(','));
       }
     }
@@ -376,7 +430,14 @@ export function photosRoutes(db: Db) {
     const fileId = fileFor(row, variant);
     if (!fileId) throw notFound('This photo has no marked-up copy.');
     const [f] = await db.select().from(files).where(eq(files.id, fileId));
-    const data = f ? await getStorage().get(f.storageKey) : null;
+    const storage = getStorage();
+    if (f && isVideoType(f.contentType) && f.size > VIDEO_PART_BYTES && storage.signedReadUrl && req.query.download !== '1') {
+      // Blob handles seeking directly after the normal access check. Never cache
+      // a redirect past the lifetime of the short-lived private URL.
+      res.setHeader('Cache-Control', 'private, no-store');
+      return void res.redirect(302, await storage.signedReadUrl(f.storageKey, 10 * 60_000));
+    }
+    const data = f ? await storage.get(f.storageKey) : null;
     if (!f || !data) throw notFound('The photo is missing from storage.');
     res.setHeader('Content-Type', f.contentType);
     res.setHeader('Cache-Control', 'private, max-age=604800');
@@ -403,7 +464,12 @@ export function photosRoutes(db: Db) {
       }
     }
     res.setHeader('Content-Length', data.length);
-    res.end(data);
+    if (video && data.length > VIDEO_PART_BYTES) {
+      // Explicit download keeps its original filename and streams past the response cap.
+      Readable.from((function* () {
+        for (let i = 0; i < data.length; i += 256 * 1024) yield data.subarray(i, i + 256 * 1024);
+      })()).pipe(res);
+    } else res.end(data);
   });
 
   return r;

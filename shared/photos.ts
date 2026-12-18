@@ -10,7 +10,10 @@ export const PHOTO_QUALITY = 0.85;
 export const PHOTO_UPLOAD_BUDGET = 3_900_000;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'] as const;
 
-export const VIDEO_SECONDS = 20;
+export const VIDEO_SECONDS = 300;
+export const VIDEO_MAX_BYTES = 64 * 1024 * 1024;
+// Leave room below Vercel's request limit. Small clips stay in the original framed upload.
+export const VIDEO_PART_BYTES = 3 * 1024 * 1024;
 export const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
 export type VideoType = (typeof VIDEO_TYPES)[number];
 export const isVideoType = (value: unknown): value is VideoType => VIDEO_TYPES.some(type => type === value);
@@ -83,6 +86,7 @@ export const uploadMetaSchema = z.object({
   filename: z.string().max(200).optional(),
   markup: markupSchema.optional(),
   durationMs: z.number().int().positive().max(VIDEO_SECONDS * 1000).optional(),
+  video: z.object({ type: z.enum(VIDEO_TYPES), size: z.number().int().min(VIDEO_PART_BYTES + 1).max(VIDEO_MAX_BYTES) }).optional(),
   parts: z.array(z.object({ name: z.enum(['original', 'display', 'thumbnail', 'annotated']), type: z.string().max(60), size: z.number().int().min(1) })).min(1).max(4),
 });
 export type UploadMeta = z.infer<typeof uploadMetaSchema>;

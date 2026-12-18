@@ -20,7 +20,7 @@ const CSP = [
   // Sign uploads go from the browser straight to private Vercel Blob (client upload); Stripe as above.
   // Files (docs/features/files.md): big files also upload straight to Blob, and big downloads and previews follow a
   // short-lived signed URL to the private store's host.
-  "connect-src 'self' https://vercel.com/api/blob/ https://blob.vercel-storage.com https://*.blob.vercel-storage.com https://api.stripe.com https://*.stripe.com",
+  "connect-src 'self' wss://api.deepgram.com https://vercel.com/api/blob/ https://blob.vercel-storage.com https://*.blob.vercel-storage.com https://api.stripe.com https://*.stripe.com",
   "media-src 'self' blob: https://*.blob.vercel-storage.com",
   "frame-src https://js.stripe.com https://*.stripe.com https://hooks.stripe.com",
   "worker-src 'self'",
