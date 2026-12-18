@@ -42,7 +42,9 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
     // Use the rendered lines so the Inbox badge cannot stand in for a subtitle.
     const [title = '', subtitle = ''] = (await link.innerText()).split('\n').filter(line => line && line !== '2 open');
     expect(subtitle, `Missing subtitle for ${title}`).toMatch(/\S/);
-    await expect(link.getByText(title, { exact: true })).toHaveCSS('font-size', '15px');
+    const name = link.getByText(title, { exact: true });
+    await expect(name).toHaveCSS('font-size', '13px');
+    await expect(name).toHaveCSS('font-weight', '500');
     const hint = link.getByText(subtitle, { exact: true });
     await expect(hint).toBeVisible();
     await expect(hint).toHaveCSS('font-size', '9px');
