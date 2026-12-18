@@ -2,7 +2,8 @@
 // copy (1600 px) and a thumbnail (400 px), so the server never resizes and one upload stays under 4 MB. The EXIF time
 // and GPS are read first, because canvas copies carry no EXIF. iPhone HEIC photos: Safari decodes them (and usually
 // hands the page a JPEG already); a browser that cannot decode one uploads the file as it is when it is small enough.
-import { PHOTO_QUALITY, PHOTO_SIZES, PHOTO_UPLOAD_BUDGET } from '@shared/photos';
+import { type Markup, PHOTO_QUALITY, PHOTO_SIZES, PHOTO_UPLOAD_BUDGET } from '@shared/photos';
+import { drawShapes } from './markupShapes';
 import { readExif } from './exif';
 
 export interface PreparedPhoto {
@@ -10,6 +11,7 @@ export interface PreparedPhoto {
   width: number | null; height: number | null;
   takenAt: string | null; lat: number | null; lng: number | null;
   filename: string;
+  annotated?: Blob;
 }
 
 type Source = ImageBitmap | HTMLImageElement;
@@ -62,15 +64,31 @@ export function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('This photo could not be saved.'))), 'image/jpeg', quality));
 }
 
-export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+export interface CaptureDetails {
+  caption: string;
+  markup?: Markup;
+  poster?: Blob;
+  durationMs?: number;
+}
+
+export async function preparePhoto(file: File, capture?: CaptureDetails): Promise<PreparedPhoto> {
+  const capturedAt = capture ? new Date(file.lastModified).toISOString() : null;
+  if (capture?.poster) {
+    const src = await decode(capture.poster);
+    const { w, h } = dims(src);
+    const thumbnail = await toJpeg(scaled(src, w, h, PHOTO_SIZES.thumb), 0.72);
+    if ('close' in src) src.close();
+    return { original: file, display: capture.poster, thumbnail, takenAt: capturedAt, lat: null, lng: null,
+      filename: file.name, width: w, height: h };
+  }
   const exif = /jpe?g$/i.test(file.type) || /\.jpe?g$/i.test(file.name) ? await readExif(file) : { takenAt: null, lat: null, lng: null };
-  const base = { takenAt: exif.takenAt?.toISOString() ?? null, lat: exif.lat, lng: exif.lng, filename: file.name || 'photo.jpg' };
+  const base = { takenAt: capturedAt ?? exif.takenAt?.toISOString() ?? null, lat: exif.lat, lng: exif.lng, filename: file.name || 'photo.jpg' };
   let src: Source;
   try {
     src = await decode(file);
   } catch {
     // Cannot be read here (for example HEIC outside Safari): send it as it is if it fits, without smaller copies.
-    if (file.size <= PHOTO_UPLOAD_BUDGET - 10_000 && /^image\//.test(file.type)) return { ...base, original: file, display: null, thumbnail: null, width: null, height: null };
+    if (!capture && file.size <= PHOTO_UPLOAD_BUDGET - 10_000 && /^image\//.test(file.type)) return { ...base, original: file, display: null, thumbnail: null, width: null, height: null };
     throw new Error('This photo’s format cannot be read on this device. Take it again with the camera, or share it as a JPEG.');
   }
   const { w, h } = dims(src);
@@ -81,13 +99,19 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   let max: number = PHOTO_SIZES.original;
   let quality = PHOTO_QUALITY;
   let original: Blob;
+  let annotated: Blob | undefined;
   let oc: HTMLCanvasElement;
   for (;;) {
     oc = scaled(src, w, h, max);
     original = await toJpeg(oc, quality);
-    if (original.size + displayBlob.size + thumbBlob.size + 8_000 <= PHOTO_UPLOAD_BUDGET || max <= 1600) break;
+    // Encode the untouched photo first. The text stays editable and has a separate rendered copy.
+    if (capture?.markup) {
+      drawShapes(oc.getContext('2d')!, capture.markup.shapes, oc.width, oc.height);
+      annotated = await toJpeg(oc, quality);
+    }
+    if (original.size + displayBlob.size + thumbBlob.size + (annotated?.size ?? 0) + 16_000 <= PHOTO_UPLOAD_BUDGET || max <= 900) break;
     if (quality > 0.7) quality -= 0.08; else { max = Math.round(max * 0.8); quality = PHOTO_QUALITY; }
   }
   if ('close' in src) src.close();
-  return { ...base, original, display: displayBlob, thumbnail: thumbBlob, width: oc.width, height: oc.height };
+  return { ...base, original, annotated, display: displayBlob, thumbnail: thumbBlob, width: oc.width, height: oc.height };
 }

@@ -119,7 +119,7 @@ describe('PHO-010..015 uploads from the app', () => {
     // Not signed in: nothing.
     expect((await request(app).get(`/api/photos/${id}/image/thumb`)).status).toBe(401);
 
-    // A photo with no EXIF time is dated now; one needs a job or a customer; only images.
+    // A photo with no EXIF time is dated now; one needs a job or a customer; no documents.
     const now = await upload(s.jules, { customerId: s.customer2.id });
     expect(now.status).toBe(201);
     expect(Math.abs(new Date(now.body.photo.takenAt).getTime() - Date.now())).toBeLessThan(60_000);
@@ -128,6 +128,85 @@ describe('PHO-010..015 uploads from the app', () => {
     expect((await upload(s.jules, { jobId: s.job.id }, [{ name: 'original', data: Buffer.from('%PDF-1.4'), type: 'application/pdf' }])).status).toBe(400);
     const cut = Buffer.concat([Buffer.from(frameHeader({ clientId: randomUUID(), jobId: s.job.id, customerId: null, takenAt: null, parts: [{ name: 'original', type: 'image/jpeg', size: 5000 }] })), Buffer.alloc(100)]);
     expect((await s.jules.post('/api/photos/upload').set('Content-Type', 'application/octet-stream').send(cut)).status).toBe(400);
+  });
+});
+
+describe('In-app camera uploads', () => {
+  const markup = { v: 2, shapes: [{ t: 'text', x: 0.2, y: 0.3, c: '#ffffff', w: 0.008, text: 'Speaker' }] };
+  // Synthetic container markers exercise upload validation without requiring a camera or encoder.
+  const clips = [
+    { type: 'video/mp4', ext: 'mp4', data: Buffer.from('000000186674797069736f6d0000020069736f6d6d7034310000001c6d6f6f760000001468646c72000000000000000076696465000000096d64617400', 'hex') },
+    { type: 'video/webm', ext: 'webm', data: Buffer.from('1a45dfa3874282847765626d18538067ff8381018685565f5650381f43b6758100', 'hex') },
+  ];
+
+  it('keeps the caption, original, editable text and rendered image together on upload and retry', async () => {
+    const s = await setup();
+    const meta = { clientId: randomUUID(), jobId: s.job.id, caption: 'Living room', markup };
+    const original = { name: 'original', data: await jpeg(640, 480) };
+    const annotated = { name: 'annotated', data: await jpeg(640, 480, { r: 255, g: 255, b: 255 }) };
+    expect((await upload(s.jules, meta, [original])).status).toBe(400);
+    expect((await upload(s.jules, { jobId: s.job.id }, [original, annotated])).status).toBe(400);
+    expect((await upload(s.jules, { ...meta, markup: { v: 2, shapes: [] } }, [original, annotated])).status).toBe(400);
+    const saved = await upload(s.jules, meta, [original, annotated]);
+    expect(saved.status).toBe(201);
+    const photo = saved.body.photo;
+    expect(photo).toMatchObject({ caption: meta.caption, hasMarkup: true });
+    expect((await s.jules.get(`/api/photos/${photo.id}`)).body.markup).toEqual(markup);
+    expect((await s.jules.get(photo.urls.original).buffer(true).parse(binary)).body).toEqual(original.data);
+    expect((await s.jules.get(photo.urls.annotated).buffer(true).parse(binary)).body).toEqual(annotated.data);
+    expect((await upload(s.jules, meta, [original, annotated])).status).toBe(200);
+    expect(await db.select().from(files)).toHaveLength(2);
+  });
+
+  it.each(clips)('serves private $type clips, JPEG posters and byte ranges and preserves download extensions', async ({ type, ext, data }) => {
+    const s = await setup();
+    const display = await jpeg(480, 360);
+    const thumb = await jpeg(120, 90);
+    const saved = await upload(s.jules, { jobId: s.job.id, durationMs: 1600, caption: 'Rack' }, [
+      { name: 'original', data, type: type + ';codecs=test' }, { name: 'display', data: display }, { name: 'thumbnail', data: thumb },
+    ]);
+    expect(saved.status).toBe(201);
+    const { id, urls } = saved.body.photo;
+    expect((await s.jules.get(`/api/photos?jobId=${s.job.id}`)).body.photos[0]).toMatchObject({
+      id, videoType: type, durationMs: 1600, width: 480, height: 360, hasMarkup: false,
+    });
+    expect((await s.jules.get(urls.thumb).buffer(true).parse(binary)).body).toEqual(thumb);
+    expect((await s.jules.get(urls.display).buffer(true).parse(binary)).body).toEqual(display);
+    expect((await request(app).get(urls.original).set('Range', 'bytes=0-1')).status).toBe(401);
+    const probe = await s.jules.get(urls.original).set('Range', 'bytes=0-1').buffer(true).parse(binary);
+    expect(probe.status).toBe(206);
+    expect(probe.headers).toMatchObject({ 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes 0-1/${data.length}`, 'content-length': '2' });
+    expect(probe.body).toEqual(data.subarray(0, 2));
+    const beyond = await s.jules.get(urls.original).set('Range', `bytes=${data.length}-`);
+    expect(beyond.status).toBe(416);
+    expect(beyond.headers['content-range']).toBe(`bytes */${data.length}`);
+    const file = await s.jules.get(urls.original).query({ download: 1 }).buffer(true).parse(binary);
+    expect(file.headers['content-disposition']).toContain(`Rack-original.${ext}`);
+    expect(file.body).toEqual(data);
+    const zip = await JSZip.loadAsync((await s.jules.get(`/api/photos/zip?ids=${id}`).buffer(true).parse(binary)).body);
+    expect(await zip.file(new RegExp(`[.]${ext}$`))[0]!.async('nodebuffer')).toEqual(data);
+
+    const frame = frameHeader({ markup, parts: [{ name: 'annotated', type: 'image/jpeg', size: display.length }] });
+    expect((await s.jules.put(`/api/photos/${id}/markup`).set('Content-Type', 'application/octet-stream').send(Buffer.concat([frame, display]))).status).toBe(400);
+    expect((await s.jules.delete(`/api/photos/${id}/markup`)).status).toBe(400);
+  });
+
+  it('rejects missing or bogus clips, posters, duplicate parts and misplaced video bytes before writing files', async () => {
+    const s = await setup();
+    const meta = { jobId: s.job.id, durationMs: 1500 };
+    const original = { name: 'original', ...clips[0]! };
+    const display = { name: 'display', data: await jpeg(640, 480) };
+    const thumbnail = { name: 'thumbnail', data: await jpeg(160, 120) };
+    const parts = [original, display, thumbnail];
+    expect((await upload(s.jules, { jobId: s.job.id }, parts)).status).toBe(400);
+    expect((await upload(s.jules, { ...meta, markup }, parts)).status).toBe(400);
+    expect((await upload(s.jules, meta, [original, display])).status).toBe(400);
+    expect((await upload(s.jules, meta, [original, thumbnail, { ...display, data: Buffer.from('no poster') }])).status).toBe(400);
+    expect((await upload(s.jules, meta, [{ ...original, data: display.data }, display, thumbnail])).status).toBe(400);
+    expect((await upload(s.jules, meta, [{ ...original, type: 'video/webm' }, display, thumbnail])).status).toBe(400);
+    expect((await upload(s.jules, meta, [...parts, thumbnail])).status).toBe(400);
+    expect((await upload(s.jules, { jobId: s.job.id }, [{ ...display, name: 'original' }, { ...original, name: 'display' }])).status).toBe(400);
+    expect(await db.select().from(files)).toHaveLength(0);
   });
 });
 

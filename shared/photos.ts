@@ -10,6 +10,11 @@ export const PHOTO_QUALITY = 0.85;
 export const PHOTO_UPLOAD_BUDGET = 3_900_000;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'] as const;
 
+export const VIDEO_SECONDS = 20;
+export const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
+export type VideoType = (typeof VIDEO_TYPES)[number];
+export const isVideoType = (value: unknown): value is VideoType => VIDEO_TYPES.some(type => type === value);
+
 /** Markup colors (red, yellow, green, blue, white, black). */
 export const MARKUP_COLORS = ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#ffffff', '#111111'] as const;
 /** Stroke widths as a fraction of the photo's longer side (small, medium, large). */
@@ -76,6 +81,8 @@ export const uploadMetaSchema = z.object({
   caption: z.string().max(2000).nullable().optional(),
   tags: tagsSchema.optional(),
   filename: z.string().max(200).optional(),
+  markup: markupSchema.optional(),
+  durationMs: z.number().int().positive().max(VIDEO_SECONDS * 1000).optional(),
   parts: z.array(z.object({ name: z.enum(['original', 'display', 'thumbnail', 'annotated']), type: z.string().max(60), size: z.number().int().min(1) })).min(1).max(4),
 });
 export type UploadMeta = z.infer<typeof uploadMetaSchema>;
@@ -103,6 +110,9 @@ export interface PhotoView {
   source: 'app' | 'companycam';
   width: number | null; height: number | null;
   hasMarkup: boolean;
+  /** Clips use the original for playback and JPEG posters for display and thumb. */
+  videoType?: VideoType;
+  durationMs?: number;
   deletedAt: string | null;
   canEdit: boolean;
   urls: { thumb: string; display: string; original: string; annotated: string | null };

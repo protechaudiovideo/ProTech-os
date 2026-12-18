@@ -4,11 +4,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppBarContext } from '@/shell/app-bar';
+import { InAppCamera } from './Camera';
+import type { CaptureDetails } from './prepare';
 import { SavePhotos } from './SavePhotos';
 import type * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Camera, Check, CloudUpload, Download, FolderInput, ImagePlus, PenLine, RotateCcw, Trash2, X,
+  Camera, Check, CloudUpload, Download, FolderInput, ImagePlus, PenLine, Play, RotateCcw, Trash2, X,
 } from 'lucide-react';
 import type { PhotoView } from '@shared/photos';
 import { Button } from '@/components/ui/button';
@@ -310,6 +312,9 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
       data-testid={`photo-tile-${p.id}`} data-selected={selected || undefined}
     >
       <img src={p.urls.thumb} alt="" loading="lazy" decoding="async" className={cn('pointer-events-none size-full object-cover transition-transform', selected && 'scale-[0.94]')} draggable={false} />
+      {p.videoType && <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded bg-black/70 px-1 py-0.5 text-[11px] font-medium text-white" data-testid="video-badge">
+        <Play className="size-3 fill-current" />{Math.ceil((p.durationMs ?? 0) / 1000)}s
+      </span>}
       {p.hasMarkup && <span className="absolute left-1 top-1 rounded-full bg-black/50 p-[3px] text-white" title="Marked up"><PenLine className="size-2.5" /></span>}
       {selecting && <span className={cn('absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-full border-[1.5px] border-white shadow-sm', selected ? 'bg-brand' : 'bg-black/25')}>{selected && <Check className="size-3 text-white" strokeWidth={3} />}</span>}
       {label && (
@@ -335,32 +340,37 @@ export function GridSkeleton({ count = 12, bleed = false }: { count?: number; bl
 interface PickerJob { id: string; address?: string; name: string; number: string | null; customerId: string | null; customerName: string | null; recent: boolean }
 interface Target { jobId: string | null; customerId: string | null; label: string }
 
-/** The camera and library inputs. iPhone: capture opens the camera straight away; the library input offers Photos. */
-function useFileInputs(onFiles: (files: File[]) => void) {
+/** Keep the native photo picker as a fallback if live capture is unavailable or denied. */
+function useFileInputs(target: Target | null, onAdded?: () => void) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const close = (added: boolean) => {
+    setOpen(false);
+    if (added) onAdded?.();
+  };
+  const queue = (files: File[], capture?: CaptureDetails) => {
+    if (!target) return;
+    const n = addPhotos(files, target, capture);
+    const title = capture?.poster ? 'Video uploading' : n + (n === 1 ? ' photo uploading' : ' photos uploading');
+    toast({ title, description: 'To ' + target.label + '. Kept on this device until uploaded.' });
+  };
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
-  const take = (e: React.ChangeEvent<HTMLInputElement>) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onFiles(fs); };
+  const take = (e: React.ChangeEvent<HTMLInputElement>) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { queue(fs); close(true); } };
   const inputs = (
     <>
+      {open && target && <InAppCamera label={target.label} onClose={close}
+        onFallback={() => camera.current?.click()} onSave={(file, details) => queue([file], details)} />}
       <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={take} data-testid="input-photo-camera" />
       <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={take} data-testid="input-photo-library" />
     </>
   );
-  return { inputs, openCamera: () => camera.current?.click(), openLibrary: () => library.current?.click() };
-}
-
-function useQueuePhotos() {
-  const { toast } = useToast();
-  return (files: File[], target: Target) => {
-    const n = addPhotos(files, target);
-    toast({ title: `${n} photo${n === 1 ? '' : 's'} uploading`, description: `To ${target.label}. They stay on this device until they are uploaded.` });
-  };
+  return { inputs, openCamera: () => setOpen(true), openLibrary: () => library.current?.click() };
 }
 
 /** "Take photos" for one job: the camera, plus a picker for photos already on the phone. */
 export function TakePhotosButtons({ target, compact = false, small = false }: { target: Target; compact?: boolean; small?: boolean }) {
-  const queue = useQueuePhotos();
-  const { inputs, openCamera, openLibrary } = useFileInputs((fs) => queue(fs, target));
+  const { inputs, openCamera, openLibrary } = useFileInputs(target);
   const size = small ? 'sm' : 'default';
   return (
     <div className="flex gap-2" data-testid="take-photos">
@@ -373,8 +383,7 @@ export function TakePhotosButtons({ target, compact = false, small = false }: { 
 
 /** One camera button (the job page header): opens the camera; the photos join the upload queue. */
 export function CameraButton({ target, onAdded, label = 'Take photos' }: { target: Target; onAdded?: () => void; label?: string }) {
-  const queue = useQueuePhotos();
-  const { inputs, openCamera } = useFileInputs((fs) => { queue(fs, target); onAdded?.(); });
+  const { inputs, openCamera } = useFileInputs(target, onAdded);
   return (
     <>
       {inputs}
@@ -398,16 +407,15 @@ export function TakePhotosDialogButton({ customer, label = 'Take photos', varian
 }
 
 function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name: string }; onClose: () => void }) {
-  const queue = useQueuePhotos();
   const [target, setTarget] = useState<Target | null>(null);
-  const { inputs, openCamera, openLibrary } = useFileInputs((fs) => { if (target) { queue(fs, target); onClose(); } });
+  const { inputs, openCamera, openLibrary } = useFileInputs(target, onClose);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-lg" data-testid="dialog-take-photos">
         {inputs}
         <DialogHeader>
           <DialogTitle>{target ? target.label : 'Which job?'}</DialogTitle>
-          <DialogDescription>{target ? 'Take photos with the camera, or add ones already on this device.' : customer ? `Photos for ${customer.name}` : 'Recent jobs are on top.'}</DialogDescription>
+          <DialogDescription>{target ? 'Take photos or short videos, or add photos from this device.' : customer ? `Photos for ${customer.name}` : 'Recent jobs are on top.'}</DialogDescription>
         </DialogHeader>
         {!target && (
           <JobChooser
@@ -531,7 +539,7 @@ export function PendingUploads({ jobId, customerId }: { jobId?: string; customer
 }
 
 function QueueThumb({ item }: { item: QueueItem }) {
-  const url = useMemo(() => { const b = item.prepared?.thumbnail ?? item.file; return b ? URL.createObjectURL(b) : null; }, [item.prepared, item.file]);
+  const url = useMemo(() => { const b = item.prepared?.thumbnail ?? item.capture?.poster ?? item.file; return b ? URL.createObjectURL(b) : null; }, [item.prepared, item.capture, item.file]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   return url ? <img src={url} alt="" className="size-12 shrink-0 rounded object-cover" /> : <div className="size-12 shrink-0 rounded bg-muted" />;
 }
