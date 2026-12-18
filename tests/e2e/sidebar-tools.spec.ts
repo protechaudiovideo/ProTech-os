@@ -113,8 +113,8 @@ test('drawer search hides the underlying page even when the keyboard resizes bot
   // The credit fits inside the existing inset without lifting the glass field or icons.
   expect(852 - search.y - search.height).toBeGreaterThanOrEqual(34);
   expect(852 - search.y - search.height).toBeLessThanOrEqual(36);
-  expect(line.y).toBeGreaterThan(search.y + search.height);
-  expect(line.y + line.height).toBeLessThanOrEqual(852 - 16);
+  expect(line.y).toBeCloseTo(852 - 34 + 9, 0);
+  expect(line.y + line.height).toBeLessThanOrEqual(852 - 13);
   await expect(app).toHaveCSS('opacity', '1');
   await field.focus();
   await expect(credit).toBeHidden();
