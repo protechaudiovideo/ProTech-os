@@ -124,3 +124,18 @@ test('Projects shows a client once and only a distinct commercial business under
     await search.fill('');
   }
 });
+
+test('Projects distinguishes jobs with the same client in both views', async ({ page }) => {
+  await openProjects(page, [
+    { id: 'a', name: 'Home theater' },
+    { id: 'b', name: 'Patio speakers' },
+    { id: 'c', name: 'Patio speakers' },
+  ].map(row => ({ ...row, clientName: 'Alex Morgan', status: 'Active', totalItems: 6, percentComplete: 50 })));
+  for (const view of ['list', 'tile']) {
+    await page.getByTestId(`button-projects-${view}-view`).click();
+    const rows = page.getByTestId('project-results').getByRole('link');
+    await expect(rows).toHaveCount(3);
+    await expect(rows).toContainText(['Home theater', 'Patio speakers', 'Patio speakers']);
+    expect(new Set(await rows.allTextContents()).size).toBe(3);
+  }
+});
