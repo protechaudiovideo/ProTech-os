@@ -37,7 +37,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const [marking, setMarking] = useState(false);
   const [sheet, setSheet] = useState<null | 'info' | 'tag'>(null);
   const [chrome, setChrome] = useState(true);
-  useEffect(() => { setCurrent(p); setShowOriginal(false); setComparing(false); }, [p]);
+  useEffect(() => { setCurrent(p); if (p.videoType) setChrome(true); setShowOriginal(false); setComparing(false); }, [p]);
   const detail = useQuery<PhotoDetail>({ queryKey: [`/api/photos/${p.id}`] });
   const count = Math.max(total ?? 0, photos.length);
   const go = (d: number) => { const i = index + d; if (i >= 0 && i < photos.length) onIndex(i); };
@@ -52,7 +52,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (marking || (e.target as HTMLElement)?.closest('input, textarea')) return;
+      if (marking || (e.target as HTMLElement)?.closest('input, textarea, video')) return;
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
     };
@@ -73,7 +73,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const share = async () => {
     try {
       const blob = await (await fetch(current.urls.annotated && !showOriginal ? current.urls.annotated : current.urls.original, { credentials: 'same-origin' })).blob();
-      const file = new File([blob], `${(current.caption || current.jobName || 'photo').replace(/[^\w .-]+/g, ' ').trim().slice(0, 60) || 'photo'}.jpg`, { type: blob.type || 'image/jpeg' });
+      const file = new File([blob], `${(current.caption || current.jobName || 'photo').replace(/[^\w .-]+/g, ' ').trim().slice(0, 60) || 'photo'}.${current.videoType?.split('/')[1] ?? 'jpg'}`, { type: blob.type || 'image/jpeg' });
       if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: current.caption ?? current.jobName ?? 'Photo' });
       else await navigator.share({ title: current.caption ?? 'Photo', url: window.location.href });
     } catch (err) { if ((err as Error)?.name !== 'AbortError') toast({ title: 'Not shared', description: errText(err), variant: 'destructive' }); }
@@ -102,11 +102,15 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
         >
           <DialogPrimitive.Title className="sr-only">Photo {index + 1} of {count}</DialogPrimitive.Title>
           <div className="relative min-w-0 flex-1 overflow-hidden">
-            <Stage
+            {current.videoType ? (
+              <video key={current.id} controls playsInline preload="metadata" data-testid="video-photo-full"
+                className="absolute w-full object-contain" poster={current.urls.display} src={current.urls.original}
+                style={{ top: 'calc(env(safe-area-inset-top) + 56px)', height: 'calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 176px)' }} />
+            ) : <Stage
               photos={photos} index={index} current={current} showOriginal={showOriginal} onGo={go} onClose={onClose}
               onTap={() => { if (sheet) setSheet(null); else setChrome((c) => !c); }}
               onSwipeUp={() => { setChrome(true); setSheet('info'); }}
-            />
+            />}
             {comparing && sameShape && <Compare before={current.urls.display} after={current.urls.annotated!} onDone={() => setComparing(false)} />}
 
             {/* Top bar: close, the date and where we are, share and download. */}
@@ -148,7 +152,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
               </button>
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
-                {current.canEdit && <button className={tool()} onClick={() => setMarking(true)} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
+                {current.canEdit && !current.videoType && <button className={tool()} onClick={() => setMarking(true)} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
                 <button className={tool()} onClick={() => setSheet('tag')} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
                 <button className={tool(sheet === 'info')} onClick={() => setSheet((s) => (s === 'info' ? null : 'info'))} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
                 {current.urls.annotated && (

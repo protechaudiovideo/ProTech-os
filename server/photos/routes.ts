@@ -4,7 +4,7 @@ import { Router, raw, type Request } from 'express';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, files, photos, projects } from '@shared/schema';
-import { markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES } from '@shared/photos';
+import { isVideoType, markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES, type VideoType } from '@shared/photos';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { osmAddress } from '../lib/osm-address';
@@ -12,7 +12,7 @@ import { photoAddress } from './address';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
-import { removeFiles, savePhoto } from './api';
+import { imageSize, mediaExtension, removeFiles, savePhoto, type PhotoBlob } from './api';
 import {
   assertSee, assertTake, canDeletePhotos, canTakePhotos, canEditPhoto, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
   photoProject, photoProjects, photoTotals, photoWithNames, pickerJobs, type PhotoFilters,
@@ -49,11 +49,35 @@ function splitParts(rest: Buffer, parts: Array<{ name: string; type: string; siz
   let at = 0;
   for (const p of parts) {
     const type = p.type.split(';')[0]!.trim().toLowerCase();
-    if (!IMAGE_TYPES.has(type)) throw badRequest('Only photos can be uploaded here.', 'bad_type');
+    if (out[p.name]) throw badRequest('The upload contains a duplicate copy.', 'bad_frame');
+    if (!IMAGE_TYPES.has(type) && !(p.name === 'original' && isVideoType(type))) {
+      throw badRequest('Invalid media type for this copy.', 'bad_type');
+    }
     out[p.name] = { data: rest.subarray(at, at + p.size), contentType: type };
     at += p.size;
   }
   return out;
+}
+
+// Check the recorder container and video track markers, without decoding or transcoding.
+function looksLikeClip(data: Buffer, type: VideoType) {
+  if (type === 'video/mp4') {
+    if (data.toString('latin1', 4, 8) !== 'ftyp' || !data.includes('moov') || !data.includes('mdat')) return false;
+    // A recording can have both sound and video handlers, in either order.
+    for (let at = data.indexOf('hdlr'); at >= 0; at = data.indexOf('hdlr', at + 4)) {
+      if (data.toString('latin1', at + 12, at + 16) === 'vide') return true;
+    }
+    return false;
+  }
+  // Look for a video track and codec ID before the first WebM media cluster.
+  const cluster = data.indexOf(Buffer.from('1f43b675', 'hex'));
+  if (cluster < 4 || data.readUInt32BE(0) !== 0x1a45dfa3 || !data.subarray(0, 128).includes('webm')) return false;
+  const header = data.subarray(0, cluster);
+  return header.includes(Buffer.from('838101', 'hex')) && header.includes('V_');
+}
+
+function isJpeg(part: PhotoBlob | undefined) {
+  return part?.contentType === 'image/jpeg' && part.data[0] === 0xff && part.data[1] === 0xd8 && !!imageSize(part.data);
 }
 
 const byName = (req: Request) => {
@@ -126,6 +150,20 @@ export function photosRoutes(db: Db) {
     const meta = parsed.data;
     const parts = splitParts(rest, meta.parts);
     if (!parts.original) throw badRequest('The photo is missing.', 'empty');
+    const type = parts.original.contentType;
+    if (isVideoType(type)) {
+      if (!meta.durationMs || !looksLikeClip(parts.original.data, type) || !isJpeg(parts.display) || !isJpeg(parts.thumbnail)) {
+        throw badRequest('The video or its preview is missing or invalid.', 'bad_video');
+      }
+      if (meta.markup || parts.annotated) throw badRequest('Videos cannot be marked up.', 'invalid_body');
+    } else {
+      if (meta.durationMs !== undefined) throw badRequest('Only videos have a duration.', 'invalid_body');
+      if (meta.markup || parts.annotated) {
+        if (!meta.markup || !markupChangesPhoto(meta.markup) || !isJpeg(parts.annotated)) {
+          throw badRequest('Include both the drawing and its JPEG preview.', 'invalid_markup');
+        }
+      }
+    }
     let customerId = meta.customerId;
     if (meta.jobId) {
       const [job] = await db.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, meta.jobId));
@@ -143,8 +181,11 @@ export function photosRoutes(db: Db) {
       jobId: meta.jobId, customerId, takenAt, takenByUserId: p.userId, takenByName: byName(req),
       caption: meta.caption ?? null, tags: meta.tags ?? [], lat: meta.lat ?? null, lng: meta.lng ?? null,
       source: 'app', sourceRef: `app:upload:${meta.clientId}`,
-      original: parts.original, display: parts.display ?? null, thumbnail: parts.thumbnail ?? null, annotated: null,
-      extra: meta.filename ? { filename: meta.filename } : {},
+      original: parts.original, display: parts.display, thumbnail: parts.thumbnail, annotated: parts.annotated, markup: meta.markup,
+      extra: {
+        ...(meta.filename && { filename: meta.filename }),
+        ...(isVideoType(type) && { videoType: type, durationMs: meta.durationMs }),
+      },
     });
     if (out.created) await audit(db, req, { module: 'photos', action: 'photo.uploaded', entity: 'photo', entityId: out.photoId, after: { jobId: meta.jobId, customerId, size: rest.length } });
     const [row] = await db.select().from(photos).where(eq(photos.id, out.photoId));
@@ -189,7 +230,7 @@ export function photosRoutes(db: Db) {
         if (!f) continue;
         const data = await getStorage().get(f.key);
         if (!data) continue;
-        const name = `${base}${suffix}.${f.type === 'image/png' ? 'png' : f.type === 'image/heic' ? 'heic' : 'jpg'}`;
+        const name = `${base}${suffix}.${mediaExtension(f.type)}`;
         archive.append(data, { name, date: ph.takenAt });
         if (!suffix) csv.push([name, ph.takenAt.toISOString(), ph.takenByName ?? '', ph.caption ?? '', ph.tags.join(' '), jobName ?? '', customerName ?? '', ph.lat ?? '', ph.lng ?? ''].map(csvCell).join(','));
       }
@@ -266,6 +307,7 @@ export function photosRoutes(db: Db) {
   r.put('/:id/markup', frame, async (req, res) => {
     const p = currentPrincipal(req);
     const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
+    if (isVideoType(row.extra?.videoType)) throw badRequest('Videos cannot be marked up.', 'invalid_body');
     const { meta, rest } = readFrame(req);
     const parsed = z.object({ markup: markupSchema, parts: z.array(z.object({ name: z.literal('annotated'), type: z.string().max(60), size: z.number().int().min(1) })).length(1) }).safeParse(meta);
     if (!parsed.success) throw badRequest('The drawing is not valid.', 'invalid_body');
@@ -282,6 +324,7 @@ export function photosRoutes(db: Db) {
   r.delete('/:id/markup', async (req, res) => {
     const p = currentPrincipal(req);
     const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
+    if (isVideoType(row.extra?.videoType)) throw badRequest('Videos cannot be marked up.', 'invalid_body');
     const [updated] = await db.update(photos).set({ markup: null, annotatedFileId: null, markupUpdatedAt: new Date(), markupById: p.userId, updatedAt: new Date(), updatedById: p.userId })
       .where(eq(photos.id, row.id)).returning();
     await removeFiles(db, [row.annotatedFileId]);
@@ -336,10 +379,30 @@ export function photosRoutes(db: Db) {
     const data = f ? await getStorage().get(f.storageKey) : null;
     if (!f || !data) throw notFound('The photo is missing from storage.');
     res.setHeader('Content-Type', f.contentType);
-    res.setHeader('Content-Length', String(data.length));
     res.setHeader('Cache-Control', 'private, max-age=604800');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename="${safeName(row.caption || 'photo')}-${variant}.${f.contentType === 'image/png' ? 'png' : 'jpg'}"`);
+    const video = isVideoType(f.contentType);
+    if (req.query.download === '1') {
+      const base = safeName(row.caption || (video ? 'video' : 'photo'));
+      res.setHeader('Content-Disposition', `attachment; filename="${base}-${variant}.${mediaExtension(f.contentType)}"`);
+    }
+    // Safari probes video playback with a short byte range, then requests more as needed.
+    if (video) {
+      res.setHeader('Accept-Ranges', 'bytes');
+      const ranges = req.range(data.length);
+      if (ranges === -1) {
+        res.status(416).set('Content-Range', `bytes */${data.length}`).end();
+        return;
+      }
+      if (Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1) {
+        const { start, end } = ranges[0]!;
+        res.status(206).set('Content-Range', `bytes ${start}-${end}/${data.length}`);
+        res.setHeader('Content-Length', end - start + 1);
+        res.end(data.subarray(start, end + 1));
+        return;
+      }
+    }
+    res.setHeader('Content-Length', data.length);
     res.end(data);
   });
 

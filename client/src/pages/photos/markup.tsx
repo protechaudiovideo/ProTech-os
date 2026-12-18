@@ -14,6 +14,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { Dictation } from './Dictation';
 import { toJpeg } from './prepare';
 import { DEVICE_MAP } from '@shared/layout/devices';
 import { MarkupIconPicker } from './MarkupIcons';
@@ -132,6 +133,8 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const [size, setSize] = useState(1);
   const [textAt, setTextAt] = useState<(Pt & { height: number }) | null>(null);
   const [text, setText] = useState('');
+  const [listening, setListening] = useState(false);
+  const [speechStatus, setSpeechStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
@@ -143,6 +146,7 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const [highlightColor, setHighlightColor] = useState<string>(MARKUP_COLORS[1]);
   const ink = tool === 'highlighter' ? highlightColor : color;
   useLayoutEffect(() => {
+    if (!textAt) setSpeechStatus('');
     if (textAt) input.current?.focus({ preventScroll: true });
   }, [textAt]);
 
@@ -493,8 +497,10 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
               aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
               className="min-w-0 flex-1 resize-none select-text rounded-xl bg-white/10 px-3 py-2 text-base text-white outline-none focus:ring-2 focus:ring-brand"
               style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - env(safe-area-inset-top))' }} data-testid="input-markup-text" />
-            <button className={cn(textBtn, 'bg-brand')} disabled={!text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</button>
+            <Dictation value={text} onChange={setText} maxLength={200} onListeningChange={setListening} onStatus={setSpeechStatus} />
+            <button className={cn(textBtn, 'bg-brand')} disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</button>
           </div>
+          {speechStatus && <p role="status" className="mx-auto mt-1 max-w-lg rounded-xl bg-black/85 p-2 text-center text-sm">{speechStatus}</p>}
         </div>
       )}
       {picking && <MarkupIconPicker onPick={addIcon} onClose={() => setPicking(false)} />}

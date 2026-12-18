@@ -5,16 +5,21 @@
 import { useSyncExternalStore } from 'react';
 import { frameHeader, type PhotoView } from '@shared/photos';
 import { queryClient } from '@/lib/queryClient';
-import { preparePhoto, type PreparedPhoto } from './prepare';
+import { preparePhoto, type PreparedPhoto, type CaptureDetails } from './prepare';
 
 export type QueueStatus = 'preparing' | 'waiting' | 'uploading' | 'failed';
 export interface QueueItem {
   id: string;
   jobId: string | null; customerId: string | null; label: string;
   status: QueueStatus; progress: number; error: string | null; attempts: number; nextAt: number;
+  capture?: CaptureDetails;
   file: File | null; prepared: PreparedPhoto | null; createdAt: number;
 }
-type Stored = Omit<QueueItem, 'status' | 'progress' | 'nextAt'>;
+// Some WebKit sessions support IndexedDB but reject File and Blob values.
+// In that case keep the source bytes and re-create the smaller copies on reopen.
+interface SourceBytes { data: ArrayBuffer; name: string; type: string; lastModified: number; poster?: ArrayBuffer }
+type Stored = Omit<QueueItem, 'status' | 'progress' | 'nextAt'> & { retryOnOpen?: boolean; source?: SourceBytes };
+const fallbackSources = new WeakMap<QueueItem, SourceBytes>();
 
 const DB = 'protech-photos';
 const STORE = 'uploads';
@@ -64,10 +69,25 @@ async function tx(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReques
   });
 }
 
-const save = (i: QueueItem) => {
-  const { id, jobId, customerId, label, error, attempts, file, prepared, createdAt } = i;
-  const row: Stored = { id, jobId, customerId, label, error, attempts, file: prepared ? null : file, prepared, createdAt };
-  return tx('readwrite', (s) => s.put(row));
+const save = async (i: QueueItem) => {
+  const { id, jobId, customerId, label, error, attempts, file, prepared, createdAt, capture } = i;
+  const row: Stored = { retryOnOpen: i.status === 'waiting', id, jobId, customerId, label, error, attempts, capture, file: prepared ? null : file, prepared, createdAt };
+  let source = fallbackSources.get(i);
+  if (!source) {
+    const key = await tx('readwrite', (s) => s.put(row));
+    if (key === id || !capture || !file || !await idb()) return;
+    try {
+      source = { data: await file.arrayBuffer(), name: file.name, type: file.type, lastModified: file.lastModified,
+        poster: await capture.poster?.arrayBuffer() };
+    } catch { return; }
+    fallbackSources.set(i, source);
+  }
+  if (!items.includes(i)) return;
+  row.file = null;
+  row.prepared = null;
+  row.source = source;
+  if (capture) row.capture = { ...capture, poster: undefined };
+  await tx('readwrite', (s) => s.put(row));
 };
 const forget = (id: string) => tx('readwrite', (s) => s.delete(id));
 
@@ -82,7 +102,15 @@ export function startQueue() {
     const rows = ((await tx('readonly', (s) => s.getAll())) as Stored[] | undefined) ?? [];
     for (const r of rows.sort((a, b) => a.createdAt - b.createdAt)) {
       if (items.some((x) => x.id === r.id)) continue;
-      items.push({ ...r, status: r.prepared ? (r.error ? 'failed' : 'waiting') : 'preparing', progress: 0, nextAt: 0 });
+      const { source, retryOnOpen, ...stored } = r;
+      const status = r.error && !retryOnOpen ? 'failed' : r.prepared ? 'waiting' : 'preparing';
+      const item: QueueItem = { ...stored, status, progress: 0, nextAt: 0 };
+      if (source) {
+        item.file = new File([source.data], source.name, { type: source.type, lastModified: source.lastModified });
+        if (source.poster && item.capture) item.capture.poster = new Blob([source.poster], { type: 'image/jpeg' });
+        fallbackSources.set(item, source);
+      }
+      items.push(item);
     }
     emit();
     for (const i of items.filter((x) => x.status === 'preparing' && x.file)) void prepare(i);
@@ -91,10 +119,10 @@ export function startQueue() {
 }
 
 /** Adds photos for a job (or a customer with no job). They are resized here, then uploaded in order. */
-export function addPhotos(files: File[], target: { jobId: string | null; customerId: string | null; label: string }) {
+export function addPhotos(files: File[], target: { jobId: string | null; customerId: string | null; label: string }, capture?: CaptureDetails) {
   startQueue();
   const added: QueueItem[] = files.map((file) => ({
-    id: crypto.randomUUID(), ...target, status: 'preparing', progress: 0, error: null, attempts: 0, nextAt: 0, file, prepared: null, createdAt: Date.now(),
+    id: crypto.randomUUID(), ...target, capture, status: 'preparing', progress: 0, error: null, attempts: 0, nextAt: 0, file, prepared: null, createdAt: Date.now(),
   }));
   items.push(...added);
   emit();
@@ -140,7 +168,7 @@ export function useUploadQueue(): QueueItem[] {
 
 async function prepare(i: QueueItem) {
   try {
-    i.prepared = await preparePhoto(i.file!);
+    i.prepared = await preparePhoto(i.file!, i.capture);
     i.file = null;
     i.status = 'waiting';
     i.error = null;
@@ -172,9 +200,11 @@ function body(i: QueueItem): Blob {
   const parts = [
     { name: 'original' as const, blob: p.original },
     ...(p.display ? [{ name: 'display' as const, blob: p.display }] : []),
+    ...(p.annotated ? [{ name: 'annotated' as const, blob: p.annotated }] : []),
     ...(p.thumbnail ? [{ name: 'thumbnail' as const, blob: p.thumbnail }] : []),
   ];
   const meta = {
+    caption: i.capture?.caption || undefined, markup: i.capture?.markup, durationMs: i.capture?.durationMs,
     clientId: i.id, jobId: i.jobId, customerId: i.customerId, takenAt: p.takenAt, lat: p.lat, lng: p.lng, filename: p.filename,
     parts: parts.map((x) => ({ name: x.name, type: x.blob.type || 'image/jpeg', size: x.blob.size })),
   };

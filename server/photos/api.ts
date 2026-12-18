@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { files, photos, projects, users } from '@shared/schema';
+import { isVideoType, type Markup } from '@shared/photos';
 import type { Db } from '../db';
 import { getStorage, saveFile } from '../platform/files';
 
@@ -16,10 +17,12 @@ export interface PhotoInput {
   original: PhotoBlob;                                               // the full photo
   display?: PhotoBlob | null; thumbnail?: PhotoBlob | null;          // smaller copies if the caller already has them
   annotated?: PhotoBlob | null;                                      // a marked-up render, if any
+  markup?: Markup;                                                   // editable marks for an in-app capture
   extra?: Record<string, unknown>;                                   // anything else worth keeping (comments, original URLs)
 }
 
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'image/gif': 'gif' };
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm' };
+export const mediaExtension = (type: string) => EXT[type] ?? 'bin';
 
 /** Whether a photo with this (source, sourceRef) is already stored. */
 export async function photoExists(db: Db, source: 'app' | 'companycam', sourceRef: string): Promise<boolean> {
@@ -60,7 +63,7 @@ export async function savePhoto(db: Db, input: PhotoInput): Promise<{ photoId: s
   const store = async (blob: PhotoBlob | null | undefined, kind: string) => {
     if (!blob?.data?.length) return null;
     const type = blob.contentType.split(';')[0]!.trim().toLowerCase() || 'image/jpeg';
-    const row = await saveFile(db, { module: 'photos', filename: `${photoId}-${kind}.${EXT[type] ?? 'bin'}`, contentType: type, data: blob.data, entity: 'photo', entityId: photoId, uploadedById: input.takenByUserId ?? undefined });
+    const row = await saveFile(db, { module: 'photos', filename: `${photoId}-${kind}.${mediaExtension(type)}`, contentType: type, data: blob.data, entity: 'photo', entityId: photoId, uploadedById: input.takenByUserId ?? undefined });
     stored.push(row.id);
     return row.id;
   };
@@ -69,11 +72,12 @@ export async function savePhoto(db: Db, input: PhotoInput): Promise<{ photoId: s
     const displayFileId = await store(input.display, 'display');
     const thumbFileId = await store(input.thumbnail, 'thumb');
     const annotatedFileId = await store(input.annotated, 'annotated');
-    const size = imageSize(input.original.data);
+    const size = imageSize(isVideoType(input.original.contentType) && input.display ? input.display.data : input.original.data);
     const inserted = await db.insert(photos).values({
       id: photoId, jobId: input.jobId, customerId, takenAt: input.takenAt, takenById: input.takenByUserId ?? null, takenByName,
       caption: input.caption?.trim() || null, tags: cleanTags(input.tags ?? []), lat: finite(input.lat), lng: finite(input.lng),
       source: input.source, sourceRef, extra: input.extra ?? {},
+      ...(input.markup && { markup: input.markup, markupUpdatedAt: new Date(), markupById: input.takenByUserId }),
       originalFileId, displayFileId, thumbFileId, annotatedFileId, width: size?.width ?? null, height: size?.height ?? null,
     }).onConflictDoNothing({ target: [photos.source, photos.sourceRef] }).returning({ id: photos.id });
     if (inserted.length) return { photoId, created: true };

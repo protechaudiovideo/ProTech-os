@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Share } from 'lucide-react';
-import type { PhotoView } from '@shared/photos';
+import { isVideoType, type PhotoView } from '@shared/photos';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { when } from './data';
@@ -29,7 +29,7 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
         const res = await fetch(url, { signal, credentials: 'same-origin' });
         if (!res.ok) throw new Error('Unavailable original');
         const blob = await res.blob();
-        if (!blob.size || !blob.type.startsWith('image/')) throw new Error('Invalid original');
+        if (!blob.size || (!blob.type.startsWith('image/') && !isVideoType(blob.type))) throw new Error('Invalid original');
         const ext = blob.type.split('/')[1].replace('jpeg', 'jpg');
         files.push(new File([blob], `ProTech-${offset + files.length + 1}.${ext}`, { type: blob.type }));
       }
@@ -67,7 +67,7 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
         <DialogHeader>
           <DialogTitle>Save {photos.length === 1 ? 'photo' : 'photos'}</DialogTitle>
           <DialogDescription>
-            {individual ? 'Choose an original image to download.' : 'To save originals on iPhone, choose Save Image or Save Images in the share sheet.'}
+            {individual ? 'Choose an original to download.' : 'To save originals on iPhone, choose Save Image or Save Video in the share sheet.'}
           </DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

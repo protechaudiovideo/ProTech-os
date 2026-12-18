@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQ
 import { atLeast } from '@shared/modules';
 import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
 import { photoAddress } from './address';
-import type { PhotoView } from '@shared/photos';
+import { isVideoType, type PhotoView } from '@shared/photos';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { hasScope } from '../access/middleware';
@@ -130,6 +130,10 @@ export function photoView(p: Principal, r: PhotoRow, jobName: string | null, cus
     caption: r.caption, tags: r.tags ?? [], lat: r.lat, lng: r.lng, source: r.source as PhotoView['source'],
     width: r.width, height: r.height, hasMarkup: !!r.annotatedFileId, deletedAt: r.deletedAt?.toISOString() ?? null,
     canEdit: canEditPhoto(p, r),
+    ...(isVideoType(r.extra?.videoType) && {
+      videoType: r.extra.videoType,
+      durationMs: typeof r.extra.durationMs === 'number' ? r.extra.durationMs : undefined,
+    }),
     urls: {
       thumb: `${base}/thumb${v(r.thumbFileId ?? r.displayFileId ?? r.originalFileId)}`,
       display: `${base}/display${v(r.displayFileId ?? r.originalFileId)}`,
