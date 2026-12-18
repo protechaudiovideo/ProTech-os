@@ -7,6 +7,8 @@ import { revealCrmControl } from './crm-sections';
 // and phone (same database, one after the other).
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { DEVICES } from '../../shared/layout/devices';
+import { MARKUP_WIDTHS } from '../../shared/photos';
 import { login } from './login';
 
 async function logout(page: Page) {
@@ -44,6 +46,7 @@ async function testJpeg(color: { r: number; g: number; b: number }) {
 }
 
 test('a technician takes photos on a job, captions and tags one, and marks it up', async ({ page }, info) => {
+  test.setTimeout(60_000);
   const caption = `Rack wall before drywall ${info.project.name}`;
   await login(page, 'tech@e2e.test');
   const job = await theater(page);
@@ -129,14 +132,17 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   const editor = page.getByTestId('markup-editor');
   const canvas = editor.getByTestId('markup-canvas');
   await expect(canvas).toBeVisible();
-  const box = (await canvas.boundingBox())!;
   const stroke = async (x1: number, y1: number, x2: number, y2: number) => {
+    const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * ((x1 + x2) / 2), box.y + box.height * ((y1 + y2) / 2), { steps: 4 });
     await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 4 });
     await page.mouse.up();
   };
+  await stroke(0.1, 0.1, 0.4, 0.3); // No tool selected initially. A drag cannot add a mark.
+  await expect(canvas).toHaveAttribute('data-shapes', '0');
+  await editor.getByTestId('tool-pen').click();
   await stroke(0.1, 0.1, 0.4, 0.3);
   await editor.getByTestId('tool-arrow').click();
   await stroke(0.5, 0.5, 0.8, 0.6);
@@ -184,6 +190,85 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   expect(detail.markup.crop.w).toBeLessThan(1);
   expect(detail.markup.shapes).toHaveLength(3);
 
+  // Multiline text, highlighting and Floorplan icons stay editable after saving.
+  await viewer.getByTestId('button-markup').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  page.once('dialog', d => d.accept());
+  await editor.getByTestId('button-markup-clear').click();
+  const tap = async (x: number, y: number) => {
+    const { width, height } = (await canvas.boundingBox())!;
+    await canvas.click({ position: { x: width * x, y: height * y } });
+  };
+  const textTool = editor.getByTestId('tool-text');
+  await textTool.click();
+  await expect(textTool).toHaveAttribute('aria-pressed', 'true');
+  await textTool.click();
+  await expect(textTool).toHaveAttribute('aria-pressed', 'false');
+  await textTool.click();
+  const beforeTyping = await canvas.boundingBox();
+  await tap(0.1, 0.12);
+  const input = editor.getByTestId('input-markup-text');
+  const viewport = page.viewportSize()!;
+  // Simulate the loss of layout height on browsers that resize for the keyboard.
+  await page.setViewportSize({ ...viewport, height: Math.round(viewport.height * 0.6) });
+  await input.fill('Rack');
+  await input.press('Enter');
+  await input.pressSequentially('Wall');
+  await expect(input).toHaveValue('Rack\nWall');
+  expect(await canvas.boundingBox()).toEqual(beforeTyping);
+  await page.setViewportSize(viewport);
+  await editor.getByTestId('button-markup-text-add').click();
+  await expect(textTool).toHaveAttribute('aria-pressed', 'false');
+  await stroke(0.14, 0.14, 0.26, 0.26);
+  await editor.getByTestId('button-markup-larger').click();
+  await editor.getByTestId('button-markup-rotate-right').click();
+  await editor.getByTestId('button-markup-done').click();
+
+  const highlighter = editor.getByTestId('tool-highlighter');
+  await highlighter.click();
+  await stroke(0.15, 0.8, 0.85, 0.8);
+  await highlighter.click();
+  await editor.getByTestId('tool-icons').click();
+  const picker = page.getByTestId('markup-icon-picker');
+  await expect(picker.locator('button[data-testid^="markup-icon-"]')).toHaveCount(DEVICES.length);
+  await picker.getByTestId('input-markup-icon-search').fill('tv');
+  await expect(picker.getByTestId('markup-icon-ceiling_speaker')).toHaveCount(0);
+  await picker.getByTestId('markup-icon-tv').click();
+  await editor.getByTestId('button-markup-smaller').click();
+  await editor.getByTestId('button-markup-save').click();
+  await expect(editor).toHaveCount(0);
+  detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
+  expect(detail.markup.shapes).toMatchObject([
+    { t: 'text', text: 'Rack\nWall' }, { t: 'highlighter' }, { t: 'icon', key: 'tv' },
+  ]);
+  const [label, highlight, icon] = detail.markup.shapes;
+  expect(label.x).toBeGreaterThan(0.16);
+  expect(label.y).toBeGreaterThan(0.18);
+  expect(label.w).toBeGreaterThan(MARKUP_WIDTHS[1]);
+  expect(label.angle).toBeGreaterThan(0);
+
+  await viewer.getByTestId('button-markup').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  const highlightAlpha = () => canvas.evaluate((c: HTMLCanvasElement) =>
+    c.getContext('2d')!.getImageData(0.5 * c.width, 0.8 * c.height, 1, 1).data[3]);
+  await expect.poll(highlightAlpha).toBeGreaterThan(0);
+  expect(await highlightAlpha()).toBeLessThan(255);
+  await tap(0.5, 0.8);
+  await editor.getByTestId('button-markup-delete').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '2');
+  await expect.poll(highlightAlpha).toBe(0);
+  await editor.getByTestId('button-markup-undo').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  await tap(label.x + 0.06, label.y + 0.05);
+  await editor.getByTestId('button-markup-delete').click();
+  await tap(icon.x, icon.y);
+  await editor.getByTestId('button-markup-larger').click();
+  await editor.getByTestId('button-markup-save').click();
+  await expect(editor).toHaveCount(0);
+  detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
+  expect(detail.markup.shapes).toMatchObject([highlight, { t: 'icon', key: 'tv' }]);
+  expect(detail.markup.shapes[1].w).toBeGreaterThan(icon.w);
+
   // Swipe down closes the viewer; the tile carries the caption.
   await swipe(page, 0, 260);
   await expect(viewer).toHaveCount(0);
@@ -209,8 +294,10 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await noSideScroll(page);
 
   // The customer's camera button asks which job first (or none); the photo lands on the customer with no job.
-  await revealCrmControl(page, 'button-take-photos');
-  await page.getByTestId('customer-quick-actions').getByTestId('button-take-photos').click();
+  const quickActions = page.getByTestId('customer-quick-actions');
+  const more = quickActions.getByTestId('crm-more-actions');
+  if (await more.isVisible()) await more.click();
+  await quickActions.getByTestId('button-take-photos').click();
   const dialog = page.getByTestId('dialog-take-photos');
   await expect(dialog.getByTestId(`pick-job-${job.id}`)).toBeVisible();
   await dialog.getByTestId('pick-no-job').click();

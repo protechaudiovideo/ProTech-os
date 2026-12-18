@@ -2,6 +2,7 @@
 // server. The browser makes every copy (original ≤ 2560 px, display ≈ 1600 px, thumbnail ≈ 400 px, the marked-up
 // render), so the server never resizes an image and each upload stays under the 4 MB request limit.
 import { z } from 'zod';
+import { DEVICE_MAP } from './layout/devices';
 
 export const PHOTO_SIZES = { original: 2560, display: 1600, thumb: 400 } as const;
 export const PHOTO_QUALITY = 0.85;
@@ -19,12 +20,16 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const width = z.number().positive().max(0.1);
 /**
  * One drawn shape. Coordinates are fractions of the photo's width and height (0..1), so the drawing fits any copy
- * of the photo; `w` is the stroke width as a fraction of the longer side (for text, the letter height is 5 × w).
+ * of the photo; `w` is the stroke width as a fraction of the longer side (for text, the letter height is 5 × w, and for icons, w is the symbol size).
  */
 export const markupShapeSchema = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('pen'), c: color, w: width, pts: z.array(num).min(2).max(20_000) }),
+  z.object({ t: z.enum(['pen', 'highlighter']), c: color, w: width, pts: z.array(num).min(2).max(20_000) }),
   z.object({ t: z.enum(['line', 'arrow', 'rect', 'circle']), c: color, w: width, x1: num, y1: num, x2: num, y2: num }),
-  z.object({ t: z.literal('text'), c: color, w: width, x: num, y: num, text: z.string().min(1).max(200) }),
+  z.object({ t: z.literal('text'), c: color, w: width, x: num, y: num, text: z.string().min(1).max(200), angle: z.number().min(-180).max(180).optional() }),
+  z.object({
+    t: z.literal('icon'), c: color, w: z.number().positive().max(0.5), x: num, y: num,
+    key: z.string().max(80).refine((key) => Object.prototype.hasOwnProperty.call(DEVICE_MAP, key)),
+  }),
 ]);
 /**
  * Crop and rotate (PHO-036): the photo is first turned clockwise by `rotate` degrees, then cut to `crop` (fractions

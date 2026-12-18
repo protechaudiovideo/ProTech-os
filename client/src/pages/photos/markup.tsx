@@ -1,5 +1,4 @@
-// Markup (PHO-031..036): CompanyCam-style editing. Draw with a pen, arrows, lines, boxes, circles and text labels in
-// six colors and three sizes, undo and redo, and crop and rotate the photo, by touch or mouse. Saving keeps the edit
+// Markup (PHO-031..036). Navigate, draw and edit individual marks with touch or a mouse. Saving keeps the edit
 // as data (the shapes, the turn and the crop, so it can be changed again) and a flattened JPEG made here in the
 // browser; that becomes the photo's marked-up copy. The original photo is never changed.
 //
@@ -8,7 +7,7 @@
 // the shapes with the photo (remapShapes).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type * as React from 'react';
-import { ArrowUpRight, Circle, Crop, Minus, Pencil, Redo2, RotateCcw, Square, Trash2, Type, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Check, Circle, Crop, Highlighter, LayoutGrid, Minus, Pencil, Plus, Redo2, RotateCcw, RotateCw, Square, Trash2, Type, Undo2, X } from 'lucide-react';
 import {
   MARKUP_COLORS, MARKUP_WIDTHS, frameHeader, markupChangesPhoto, type Markup, type MarkupCrop, type MarkupRotation, type MarkupShape, type PhotoView,
 } from '@shared/photos';
@@ -16,11 +15,15 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { toJpeg } from './prepare';
+import { DEVICE_MAP } from '@shared/layout/devices';
+import { MarkupIconPicker } from './MarkupIcons';
+import { drawShapes, drawSelection, fitLabel, hitTest, moveShape, transformShape } from './markupShapes';
+import { useMarkupView } from './useMarkupView';
 
-type Tool = 'pen' | 'arrow' | 'line' | 'rect' | 'circle' | 'text';
-const TOOLS: Array<{ key: Tool; label: string; icon: typeof Pencil }> = [
-  { key: 'pen', label: 'Pen', icon: Pencil }, { key: 'arrow', label: 'Arrow', icon: ArrowUpRight }, { key: 'line', label: 'Line', icon: Minus },
-  { key: 'rect', label: 'Box', icon: Square }, { key: 'circle', label: 'Circle', icon: Circle }, { key: 'text', label: 'Text', icon: Type },
+type Tool = 'highlighter' | 'pen' | 'arrow' | 'line' | 'rect' | 'circle' | 'text';
+const TOOLS: Array<{ key: Tool | 'icons'; label: string; icon: typeof Pencil }> = [
+  { key: 'pen', label: 'Pen', icon: Pencil }, { key: 'highlighter', label: 'Highlighter', icon: Highlighter }, { key: 'arrow', label: 'Arrow', icon: ArrowUpRight }, { key: 'line', label: 'Line', icon: Minus },
+  { key: 'rect', label: 'Box', icon: Square }, { key: 'circle', label: 'Circle', icon: Circle }, { key: 'icons', label: 'Floor plan icons', icon: LayoutGrid }, { key: 'text', label: 'Text', icon: Type },
 ];
 const COLOR_NAMES = ['Red', 'Yellow', 'Green', 'Blue', 'White', 'Black'];
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'];
@@ -57,13 +60,13 @@ export function remapShapes(shapes: MarkupShape[], from: Frame, to: Frame, w: nu
   const a = frameSize(w, h, from); const b = frameSize(w, h, to);
   const k = Math.max(a.fw, a.fh) / Math.max(b.fw, b.fh);
   return shapes.map((s) => {
-    const sw = Math.min(0.1, s.w * k);
-    if (s.t === 'pen') {
+    const sw = Math.min(s.t === 'icon' ? 0.5 : 0.1, s.w * k);
+    if ('pts' in s) {
       const pts: number[] = [];
       for (let i = 0; i + 1 < s.pts.length; i += 2) { const q = m(s.pts[i]!, s.pts[i + 1]!); pts.push(q.x, q.y); }
       return round({ ...s, w: sw, pts });
     }
-    if (s.t === 'text') { const q = m(s.x, s.y); return round({ ...s, w: sw, x: q.x, y: q.y }); }
+    if (s.t === 'text' || s.t === 'icon') { const q = m(s.x, s.y); return round({ ...s, w: sw, x: q.x, y: q.y }); }
     const p1 = m(s.x1, s.y1); const p2 = m(s.x2, s.y2);
     return round({ ...s, w: sw, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
   });
@@ -81,56 +84,6 @@ export function drawFrame(ctx: CanvasRenderingContext2D, img: HTMLImageElement, 
   else if (f.rotate === 270) { ctx.translate(0, rh); ctx.rotate(-Math.PI / 2); }
   ctx.drawImage(img, 0, 0);
   ctx.restore();
-}
-
-/** Draws shapes on a canvas of the given size (coordinates are fractions of it). */
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: MarkupShape[], w: number, h: number) {
-  const long = Math.max(w, h);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const s of shapes) {
-    const lw = Math.max(1, s.w * long);
-    ctx.strokeStyle = s.c;
-    ctx.fillStyle = s.c;
-    ctx.lineWidth = lw;
-    if (s.t === 'pen') {
-      ctx.beginPath();
-      ctx.moveTo(s.pts[0]! * w, s.pts[1]! * h);
-      if (s.pts.length === 2) ctx.lineTo(s.pts[0]! * w + 0.01, s.pts[1]! * h);
-      for (let i = 2; i + 1 < s.pts.length; i += 2) ctx.lineTo(s.pts[i]! * w, s.pts[i + 1]! * h);
-      ctx.stroke();
-    } else if (s.t === 'text') {
-      const size = Math.max(10, s.w * 5 * long);
-      ctx.font = `600 ${size}px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif`;
-      ctx.textBaseline = 'top';
-      ctx.lineWidth = Math.max(2, size / 7);
-      ctx.strokeStyle = s.c === '#111111' ? '#ffffff' : '#000000';
-      ctx.strokeText(s.text, s.x * w, s.y * h);
-      ctx.fillText(s.text, s.x * w, s.y * h);
-    } else {
-      const x1 = s.x1 * w; const y1 = s.y1 * h; const x2 = s.x2 * w; const y2 = s.y2 * h;
-      ctx.beginPath();
-      if (s.t === 'rect') ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
-      else if (s.t === 'circle') {
-        ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        if (s.t === 'arrow') {
-          const head = Math.max(lw * 3.5, long * 0.025);
-          const a = Math.atan2(y2 - y1, x2 - x1);
-          ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x2 - head * Math.cos(a - Math.PI / 7), y2 - head * Math.sin(a - Math.PI / 7));
-          ctx.lineTo(x2 - head * Math.cos(a + Math.PI / 7), y2 - head * Math.sin(a + Math.PI / 7));
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-    }
-  }
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -167,19 +120,31 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const { toast } = useToast();
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [shapes, setShapes] = useState<MarkupShape[]>([]);
-  const [redo, setRedo] = useState<MarkupShape[]>([]);
+  const [undo, setUndo] = useState<MarkupShape[][]>([]);
+  const [redo, setRedo] = useState<MarkupShape[][]>([]);
+  const [selected, select] = useState(-1);
+  const selectedShape = shapes[selected];
+  const [picking, setPicking] = useState(false);
   const [frame, setFrame] = useState<Frame>({ rotate: 0, crop: FULL });
   const [cropping, setCropping] = useState<Frame | null>(null);
-  const [tool, setTool] = useState<Tool>('pen');
+  const [tool, setTool] = useState<Tool | null>(null);
   const [color, setColor] = useState<string>(MARKUP_COLORS[0]);
   const [size, setSize] = useState(1);
-  const [textAt, setTextAt] = useState<Pt | null>(null);
+  const [textAt, setTextAt] = useState<(Pt & { height: number }) | null>(null);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const draft = useRef<MarkupShape | null>(null);
+  const drag = useRef<{ index: number; start: Pt } | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [highlightColor, setHighlightColor] = useState<string>(MARKUP_COLORS[1]);
+  const ink = tool === 'highlighter' ? highlightColor : color;
+  useLayoutEffect(() => {
+    if (textAt) input.current?.focus({ preventScroll: true });
+  }, [textAt]);
 
   // The original (≤ 2560 px) is drawn under the shapes and used for the saved copy; the saved edit is loaded too.
   useEffect(() => {
@@ -199,6 +164,8 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const shown: Frame = cropping ? { rotate: cropping.rotate, crop: FULL } : frame;
   const dims = img ? frameSize(img.naturalWidth, img.naturalHeight, shown) : { fw: 0, fh: 0, rw: 0, rh: 0 };
   const box = useFit(area, dims.fw, dims.fh);
+  const nav = useMarkupView(area, box, !!img && !cropping && !textAt && !picking);
+  const { x: panX, y: panY, zoom } = nav.view;
 
   useEffect(() => {
     const c = base.current;
@@ -218,49 +185,131 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     const ctx = c.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
-    if (!cropping) drawShapes(ctx, draft.current ? [...shapes, draft.current] : shapes, c.width, c.height);
+    if (cropping) return;
+    const marks = draft.current ? shapes.slice() : shapes;
+    if (draft.current) marks[drag.current?.index ?? marks.length] = draft.current;
+    drawShapes(ctx, marks, c.width, c.height);
+    if (marks[selected]) drawSelection(ctx, marks[selected], c.width, c.height, dpr / zoom);
   };
   useEffect(redraw); // after every render
 
-  const at = (e: React.PointerEvent) => {
+  // History shares immutable shapes. A whole drag or stroke becomes a single undo step.
+  const commit = (next: MarkupShape[], index = -1) => {
+    setUndo([...undo.slice(-99), shapes]);
+    setRedo([]);
+    setShapes(next);
+    select(index);
+  };
+  const step = (back: boolean) => {
+    const stack = back ? undo : redo;
+    if (!stack.length) return;
+    (back ? setRedo : setUndo)([...(back ? redo : undo), shapes]);
+    (back ? setUndo : setRedo)(stack.slice(0, -1));
+    setShapes(stack[stack.length - 1]);
+    select(-1);
+  };
+  const remove = () => commit(shapes.filter((_, i) => i !== selected));
+  const change = (shape: MarkupShape) => commit(shapes.map((s, i) => i === selected ? round(shape) : s), selected);
+  const transform = (factor: number, degrees = 0) => {
+    const c = cv.current!;
+    change(transformShape(c.getContext('2d')!, selectedShape, c.width, c.height, factor, degrees));
+  };
+  const at = (clientX: number, clientY: number) => {
     const r = cv.current!.getBoundingClientRect();
-    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+    return { x: Math.min(1, Math.max(0, (clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (clientY - r.top) / r.height)) };
   };
   const width = MARKUP_WIDTHS[size]!;
+  const cancelDraft = () => {
+    drag.current = null;
+    draft.current = null;
+    redraw();
+  };
   const down = (e: React.PointerEvent) => {
-    if (textAt || cropping) return;
-    const p = at(e);
-    if (tool === 'text') { setTextAt(p); setText(''); return; }
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    draft.current = tool === 'pen' ? { t: 'pen', c: color, w: width, pts: [p.x, p.y] } : { t: tool, c: color, w: width, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+    const c = cv.current;
+    if (!c || textAt || cropping || picking || saving || e.button !== 0) return;
+    if (nav.down(e)) { cancelDraft(); return; }
+    if (e.target !== c) { select(-1); nav.startPan(); return; }
+    const p = at(e.clientX, e.clientY);
+    if (!tool) {
+      const tolerance = (e.pointerType === 'mouse' ? 6 : 12) * c.width / (box.w * zoom);
+      const index = hitTest(c.getContext('2d')!, shapes, c.width, c.height, p.x * c.width, p.y * c.height, tolerance);
+      select(index);
+      if (index < 0) nav.startPan();
+      else drag.current = { index, start: p };
+      return;
+    }
+    if (tool === 'text') return;
+    draft.current = tool === 'pen' || tool === 'highlighter'
+      ? { t: tool, c: ink, w: tool === 'highlighter' ? width * 5 : width, pts: [p.x, p.y] }
+      : { t: tool, c: ink, w: width, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
     redraw();
   };
   const move = (e: React.PointerEvent) => {
+    if (nav.move(e)) return;
     const d = draft.current;
-    if (!d) return;
-    const p = at(e);
-    if (d.t === 'pen') { if (d.pts.length < 19_998) d.pts.push(p.x, p.y); } else if (d.t !== 'text') { d.x2 = p.x; d.y2 = p.y; }
+    const p = at(e.clientX, e.clientY);
+    if (drag.current) {
+      const { index, start } = drag.current;
+      draft.current = moveShape(shapes[index], p.x - start.x, p.y - start.y);
+    } else if (d && 'pts' in d) {
+      if (d.pts.length < 19_998) d.pts.push(p.x, p.y);
+    } else if (d && 'x2' in d) { d.x2 = p.x; d.y2 = p.y; }
+    else return;
     redraw();
   };
-  const up = () => {
+  const up = (e: React.PointerEvent) => {
+    if (cropping || textAt || picking || saving || !cv.current || nav.up(e)) return;
+    if (e.type === 'pointercancel') { cancelDraft(); return; }
+    if (tool === 'text') {
+      setTextAt({ ...at(e.clientX, e.clientY), height: editor.current!.offsetHeight });
+      setText('');
+      return;
+    }
     const d = draft.current;
+    const index = drag.current?.index;
+    drag.current = null;
     draft.current = null;
     if (!d) return;
-    const tiny = d.t !== 'pen' && d.t !== 'text' && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 0.01;
-    if (!tiny) { setShapes((s) => [...s, round(d)]); setRedo([]); } else redraw();
+    if (index !== undefined) { if (index === selected) change(d); return; }
+    if ('x2' in d && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 0.01) { redraw(); return; }
+    commit([...shapes, round(d)]);
+  };
+  const insert = (s: MarkupShape) => {
+    const c = cv.current!;
+    commit([...shapes, round(fitLabel(c.getContext('2d')!, s, c.width, c.height))], shapes.length);
+    setTool(null);
   };
   const addText = () => {
-    if (textAt && text.trim()) { setShapes((s) => [...s, { t: 'text', c: color, w: width, x: textAt.x, y: textAt.y, text: text.trim().slice(0, 200) }]); setRedo([]); }
+    if (!textAt || !text.trim()) return;
+    insert({ t: 'text', c: color, w: width, x: textAt.x, y: textAt.y, text: text.trim() });
     setTextAt(null);
+  };
+  const addIcon = (key: string) => {
+    const r = area.current!.getBoundingClientRect();
+    const p = at(r.left + r.width / 2, r.top + r.height / 2);
+    insert({ t: 'icon', key, c: DEVICE_MAP[key].color, w: 0.11, ...p });
+    setPicking(false);
+  };
+  const choose = (key: Tool | 'icons') => {
+    select(-1);
+    if (key === 'icons') { setTool(null); setPicking(true); }
+    else setTool(tool === key ? null : key);
   };
 
   // Crop and rotate: the turn and the box are drafts until Done, which moves the shapes with the photo.
-  const startCrop = () => { setTextAt(null); setCropping({ ...frame }); };
+  const startCrop = () => { nav.reset(); select(-1); setTool(null); setCropping({ ...frame }); };
   const doneCrop = () => {
     if (!cropping || !img) return;
     const next = { rotate: cropping.rotate, crop: roundCrop(cropping.crop) };
-    setShapes((s) => remapShapes(s, frame, next, img.naturalWidth, img.naturalHeight));
-    setRedo((r) => remapShapes(r, frame, next, img.naturalWidth, img.naturalHeight));
+    // A mark often appears in many undo steps. Convert its geometry only once.
+    const originals = [...new Set([...shapes, ...undo.flat(), ...redo.flat()])];
+    const moved = remapShapes(originals, frame, next, img.naturalWidth, img.naturalHeight);
+    const mapped = new Map(originals.map((shape, i) => [shape, moved[i]]));
+    const convert = (marks: MarkupShape[]) => marks.map(shape => mapped.get(shape)!);
+    setShapes(convert(shapes));
+    const remap = (stack: MarkupShape[][]) => stack.map(convert);
+    setUndo(remap);
+    setRedo(remap);
     setFrame(next);
     setCropping(null);
   };
@@ -306,9 +355,10 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const iconBtn = 'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:bg-white/25 disabled:opacity-35 [&_svg]:size-[20px]';
   const textBtn = 'inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[15px] font-semibold disabled:opacity-40';
   return (
-    <div data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
+    <div ref={editor} data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col overflow-hidden bg-black text-white"
+      style={{ height: textAt?.height, top: textAt ? 'var(--vv-top, 0px)' : undefined, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
       {/* Top: Cancel, undo and redo, Save. While cropping: the crop's own Cancel and Done. */}
-      <div className="flex h-12 shrink-0 items-center gap-1 px-2">
+      <div className={cn("flex h-12 shrink-0 items-center gap-1 px-2", textAt && "invisible")}>
         {cropping ? (
           <>
             <button className={cn(textBtn, 'text-white/90')} onClick={() => setCropping(null)} data-testid="button-crop-cancel">Cancel</button>
@@ -319,36 +369,32 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
           <>
             <button className={cn(textBtn, 'text-white/90')} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</button>
             <div className="flex flex-1 items-center justify-center gap-1">
-              <button className={iconBtn} disabled={!shapes.length} onClick={() => { setRedo((r) => [...r, shapes[shapes.length - 1]!]); setShapes((s) => s.slice(0, -1)); }} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></button>
-              <button className={iconBtn} disabled={!redo.length} onClick={() => { setShapes((s) => [...s, redo[redo.length - 1]!]); setRedo((r) => r.slice(0, -1)); }} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></button>
-              <button className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { setRedo([]); setShapes([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></button>
+              <button className={iconBtn} disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></button>
+              <button className={iconBtn} disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></button>
+              <button className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></button>
             </div>
             <button className={cn(textBtn, 'bg-brand text-white')} onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : 'Save'}</button>
           </>
         )}
       </div>
 
-      <div ref={area} className="relative mx-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      <div ref={area} className="relative mx-3 flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden"
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {!img && <p className="text-sm text-white/70">Loading…</p>}
         {img && box.w > 0 && (
-          <div className="relative" style={{ width: box.w, height: box.h }} data-testid="markup-stage" data-rotate={frame.rotate} data-cropped={!isFull(frame.crop) || undefined}>
+          <div className="relative" style={{ width: box.w, height: box.h, transform: `translate(${panX}px, ${panY}px) scale(${zoom})` }} data-testid="markup-stage" data-rotate={frame.rotate} data-cropped={!isFull(frame.crop) || undefined}>
             <canvas ref={base} className="absolute inset-0 size-full" />
             <canvas
-              ref={cv} className="absolute inset-0 size-full" style={{ touchAction: 'none', cursor: tool === 'text' ? 'text' : 'crosshair' }}
-              onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} data-testid="markup-canvas" data-shapes={shapes.length}
+              ref={cv} className="absolute inset-0 size-full" style={{ touchAction: 'none', cursor: !tool ? 'grab' : tool === 'text' ? 'text' : 'crosshair' }}
+              data-testid="markup-canvas" data-shapes={shapes.length}
             />
             {cropping && <CropBox crop={cropping.crop} onChange={(crop) => setCropping((c) => (c ? { ...c, crop } : c))} />}
-            {textAt && (
-              <div className="absolute z-10 flex gap-1" style={{ left: `${Math.min(textAt.x * 100, 50)}%`, top: `${Math.min(textAt.y * 100, 85)}%` }}>
-                <input
-                  autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Label"
-                  onKeyDown={(e) => { if (e.key === 'Enter') addText(); if (e.key === 'Escape') setTextAt(null); }}
-                  className="h-9 w-40 rounded-lg border border-white/40 bg-black/75 px-2 text-base text-white outline-none" style={{ color }} data-testid="input-markup-text"
-                />
-                <button className="h-9 rounded-lg bg-brand px-3 text-[14px] font-semibold text-white" onClick={addText} data-testid="button-markup-text-add">Add</button>
-              </div>
-            )}
           </div>
+        )}
+        {!cropping && (zoom !== 1 || !!panX || !!panY) && (
+          <button className="absolute bottom-2 left-2 rounded-full border border-white/30 bg-black/75 px-3 py-2 text-xs font-semibold"
+            onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
+            onClick={nav.reset} aria-label="Reset zoom and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</button>
         )}
       </div>
 
@@ -362,34 +408,72 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
           </button>
         </div>
       ) : (
-        <div className="shrink-0 space-y-1 px-2 pb-2 pt-2">
-          <div className="no-scrollbar flex items-center justify-center gap-0.5 overflow-x-auto">
+        <div inert={!!textAt} className="shrink-0 space-y-1 px-1 py-2">
+          <div className="mx-auto flex max-w-[400px] items-center justify-evenly">
             {TOOLS.map((t) => (
-              <button key={t.key} className={cn(iconBtn, tool === t.key && 'bg-white text-black hover:bg-white')} onClick={() => setTool(t.key)} aria-label={t.label} aria-pressed={tool === t.key} title={t.label} data-testid={`tool-${t.key}`}>
+              <button key={t.key} className={cn(iconBtn, 'w-[11%] max-w-10', tool === t.key && 'bg-white text-black hover:bg-white')}
+                onClick={() => choose(t.key)} disabled={!box.w} aria-label={t.label} aria-pressed={tool === t.key} title={t.label} data-testid={`tool-${t.key}`}>
                 <t.icon />
               </button>
             ))}
-            <span className="mx-1 h-6 w-px shrink-0 bg-white/20" />
-            <button className={iconBtn} onClick={startCrop} disabled={!img} aria-label="Crop and rotate" title="Crop and rotate" data-testid="tool-crop"><Crop /></button>
+            <button className={cn(iconBtn, 'w-[11%] max-w-10')} onClick={startCrop} disabled={!img} aria-label="Crop and rotate" title="Crop and rotate" data-testid="tool-crop"><Crop /></button>
           </div>
-          <div className="no-scrollbar flex items-center justify-center gap-0.5 overflow-x-auto">
-            {MARKUP_COLORS.map((c, i) => (
-              <button
-                key={c} onClick={() => setColor(c)} aria-label={COLOR_NAMES[i]} aria-pressed={color === c} data-testid={`color-${i}`}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full"
-              >
-                <span className={cn('size-[22px] rounded-full border border-white/40 transition-transform', color === c && 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-black')} style={{ background: c }} />
-              </button>
-            ))}
-            <span className="mx-1 h-6 w-px shrink-0 bg-white/20" />
-            {MARKUP_WIDTHS.map((_, i) => (
-              <button key={i} onClick={() => setSize(i)} aria-label={SIZE_NAMES[i]} aria-pressed={size === i} data-testid={`size-${i}`} className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-full', size === i && 'bg-white/20')}>
-                <span className="rounded-full" style={{ width: 4 + i * 4, height: 4 + i * 4, background: color }} />
-              </button>
-            ))}
+          <div className="mx-auto flex h-10 max-w-[390px] items-center justify-evenly">
+            {selectedShape ? (
+              <>
+                {(selectedShape.t === 'text' || selectedShape.t === 'icon') && (
+                  <>
+                    <button className={iconBtn} onClick={() => transform(1 / 1.2)} aria-label="Make smaller" title="Make smaller" data-testid="button-markup-smaller"><Minus /></button>
+                    <button className={iconBtn} onClick={() => transform(1.2)} aria-label="Make larger" title="Make larger" data-testid="button-markup-larger"><Plus /></button>
+                  </>
+                )}
+                {selectedShape.t === 'text' && (
+                  <>
+                    <button className={iconBtn} onClick={() => transform(1, -15)} aria-label="Rotate text left" title="Rotate left" data-testid="button-markup-rotate-left"><RotateCcw /></button>
+                    <span className="w-9 text-center text-xs tabular-nums">{selectedShape.angle ?? 0}°</span>
+                    <button className={iconBtn} onClick={() => transform(1, 15)} aria-label="Rotate text right" title="Rotate right" data-testid="button-markup-rotate-right"><RotateCw /></button>
+                  </>
+                )}
+                <button className={cn(iconBtn, 'bg-red-500/20 text-red-400')} onClick={remove} aria-label="Delete selected" title="Delete selected" data-testid="button-markup-delete"><Trash2 /></button>
+                <button className={cn(iconBtn, 'bg-white/15')} onClick={() => select(-1)} aria-label="Done editing selection" title="Done" data-testid="button-markup-done"><Check /></button>
+              </>
+            ) : tool ? (
+              <>
+                {MARKUP_COLORS.map((c, i) => (
+                  <button key={c} onClick={() => tool === 'highlighter' ? setHighlightColor(c) : setColor(c)}
+                    aria-label={COLOR_NAMES[i]} aria-pressed={ink === c} data-testid={`color-${i}`}
+                    className="inline-flex h-10 w-[10%] items-center justify-center rounded-full">
+                    <span className={cn('size-[22px] rounded-full border border-white/40', ink === c && 'ring-2 ring-white ring-offset-2 ring-offset-black')} style={{ background: c }} />
+                  </button>
+                ))}
+                <span className="h-6 w-px bg-white/20" />
+                {MARKUP_WIDTHS.map((_, i) => (
+                  <button key={i} onClick={() => setSize(i)} aria-label={SIZE_NAMES[i]} aria-pressed={size === i} data-testid={`size-${i}`}
+                    className={cn('inline-flex aspect-square w-[10%] items-center justify-center rounded-full', size === i && 'bg-white/20')}>
+                    <span className="rounded-full border border-white/40" style={{ width: 5 + i * 4, height: 5 + i * 4, background: ink }} />
+                  </button>
+                ))}
+              </>
+            ) : (
+              <p className="text-center text-[13px] text-white/65">Pinch to zoom · Drag to pan · Tap a mark to edit</p>
+            )}
           </div>
         </div>
       )}
+      {/* Keep the stage at its pre-keyboard height. Focus near the visible top even for a tap at the bottom. */}
+      {textAt && (
+        <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)' }}>
+          <div className="mx-auto flex max-w-lg items-start gap-2 rounded-2xl border border-white/20 bg-[#1c1c1e] p-2 shadow-xl">
+            <button className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></button>
+            <textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
+              aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
+              className="min-w-0 flex-1 resize-none select-text rounded-xl bg-white/10 px-3 py-2 text-base text-white outline-none focus:ring-2 focus:ring-brand"
+              style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - env(safe-area-inset-top))' }} data-testid="input-markup-text" />
+            <button className={cn(textBtn, 'bg-brand')} disabled={!text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</button>
+          </div>
+        </div>
+      )}
+      {picking && <MarkupIconPicker onPick={addIcon} onClose={() => setPicking(false)} />}
     </div>
   );
 }
@@ -459,7 +543,7 @@ function roundCrop(c: MarkupCrop): MarkupCrop {
 
 /** Keeps the stored drawing small: 4 decimals is under a pixel on a 2560 px photo. */
 function round(s: MarkupShape): MarkupShape {
-  if (s.t === 'pen') return { ...s, pts: s.pts.map(r4) };
-  if (s.t === 'text') return { ...s, x: r4(s.x), y: r4(s.y) };
+  if ('pts' in s) return { ...s, pts: s.pts.map(r4) };
+  if (s.t === 'text' || s.t === 'icon') return { ...s, x: r4(s.x), y: r4(s.y) };
   return { ...s, x1: r4(s.x1), y1: r4(s.y1), x2: r4(s.x2), y2: r4(s.y2) };
 }
