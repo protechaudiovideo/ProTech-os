@@ -105,8 +105,6 @@ function SearchField() {
   const groups = showResults && debounced === q.trim() ? data?.groups ?? [] : [];
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, type: g.type })));
   const searching = isFetching || debounced !== q.trim();
-  const resultCount = flat.length === 1 ? '1 result shown' : `${flat.length} results shown`;
-  const hint = open && q.trim().length === 1 ? 'Type one more character' : 'Search by name or number';
   // A new result list starts on its first result; a pointer resting where the list opens does not pick one.
   useEffect(() => setActive(0), [debounced, data]);
   const go = (url: string) => {
@@ -167,9 +165,7 @@ function SearchField() {
         onClick={() => { setQ(''); setActive(0); focusSearch(); }}>{isMobile ? 'Clear' : '×'}</button>}
       {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
       </div>
-      <span role="status" className={isMobile ? 'mt-1 block text-center text-xs leading-4 text-ink-muted' : 'sr-only'}>
-        {showResults ? (searching ? 'Searching…' : resultCount) : (isMobile ? hint : '')}
-      </span>
+      <span role="status" className="sr-only">{showResults && !searching ? flat.length + ' search results' : ''}</span>
       {showResults && (
         <div
           ref={results.ref}
@@ -179,7 +175,7 @@ function SearchField() {
             isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]',
             results.on && 'flex flex-col overflow-visible')}
           data-testid="search-results"
-          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined)}
+          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--drawer-top-safe, env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined)}
         >
           {results.on && <GlassSurfaceLayer />}
           <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>
