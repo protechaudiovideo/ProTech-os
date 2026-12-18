@@ -114,6 +114,8 @@ test("review one closed run, verify provider evidence and add a separate signed 
 
 test("stale approvals stop and archived history stays read-only", async ({ page }) => {
   const writes = await payroll(page, true);
+  const options = page.getByTestId("filter-pay-worker").locator("option");
+  await expect(options).toHaveText(["All employees", "Alex Lee", "Jamie Crew"]);
   await page.getByTestId("review-pay-two-2026-12-06").click();
   await expect(page.getByTestId("approve-pay-run")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Set up employee pay" })).toHaveAttribute("href", "/timeclock/settings?section=payroll&worker=two");
@@ -125,8 +127,13 @@ test("stale approvals stop and archived history stays read-only", async ({ page 
   await expect(page.getByTestId("approve-pay-run")).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByTestId("tab-ledger").click();
-  await page.getByTestId("ledger-old").getByText("Unverified").click();
-  await expect(page.getByTestId("confirm-pay-old")).toHaveCount(0);
+  const history = page.getByTestId("ledger-old");
+  await expect(history.getByText("Past Worker")).toBeVisible();
+  await expect(options).toHaveText(["All employees", "Alex Lee", "Jamie Crew"]);
+  await history.getByText("Unverified").click();
+  await expect(history).toContainText("Archived");
+  await expect(history.getByText("32h regular · 2h OT · 8h PTO")).toBeVisible();
+  await expect(history.getByRole("button")).toHaveCount(0);
   await page.getByTestId("ledger-stale").getByText("Changed", { exact: true }).click();
   await expect(page.getByTestId("copy-pay-handoff")).toHaveCount(0);
   await page.getByTestId("confirm-pay-stale").click();

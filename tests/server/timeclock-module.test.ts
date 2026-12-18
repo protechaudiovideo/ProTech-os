@@ -216,6 +216,30 @@ describe('Timeclock module', () => {
     expect((await admin.delete(`/api/timeclock/projects/${p.id}`)).status).toBe(409);
   });
 
+  it('checks report locations separately without changing the original GPS or address', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const tech = await loggedIn('tech@example.com');
+    const admin = await loggedIn('admin@example.com');
+    const project = await acceptedProject();
+    const fix = { latitude: 40.02, longitude: -75.3, address: '19 Oak Street, Bryn Mawr, PA 19010' };
+    const start = await tech.post('/api/timeclock/time-entries/clock-in').send({
+      locationType: 'on-site', projectId: project.id, ...fix,
+    });
+    expect(start.body).toMatchObject(fix);
+    const query = { locations: '1', weekStart: new Date(Date.now() - 86400000).toISOString(), periodDays: 14 };
+    const path = '/api/timeclock/admin/time-entries';
+    const provider = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ result: { addressMatches: [{
+      matchedAddress: '12 OAK ST, BRYN MAWR, PA, 19010', coordinates: { x: -75.3, y: 40.021 },
+    }] } }));
+    expect((await tech.get(path).query(query)).status).toBe(403);
+    expect((await admin.get(path).query({ locations: '1' })).status).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
+    const report = await admin.get(path).query(query);
+    expect(report.body).toEqual({ [start.body.id]: { address: project.address, status: 'near' } });
+    expect((await admin.get(path)).body[0]).toMatchObject(fix);
+  });
+
   it('uses the accepted job address without GPS and ignores technician address overrides', async () => {
     await createUser({ email: 'tech@example.com', role: 'technician' });
     const tech = await loggedIn('tech@example.com');

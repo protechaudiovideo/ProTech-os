@@ -116,6 +116,51 @@ describe('Timeclock features', () => {
     expect((await admin.post(`/api/timeclock/admin/users/${techWorker.id}/reactivate`)).body.message).toBe('User reactivated');
   });
 
+  it('applies linked account deactivation to active rosters while preserving worker, timesheet and ledger history', async () => {
+    const { admin, techWorker } = await setup();
+    const userId = techWorker.id;
+    const account = `/api/admin/users/${techWorker.coreUserId}`;
+    const [past] = await db.insert(timeEntries).values(entry(userId, '2026-09-03T14:00:00Z', '2026-09-03T22:00:00Z')).returning();
+    const [check] = await db.insert(paychecks).values({
+      userId, periodStart: past!.clockInTime, periodEnd: past!.clockOutTime!, totalMinutes: 480,
+      totalPay: 160, hourlyRate: 20, createdBy: 'original',
+    }).returning();
+    const [unlinked] = await db.insert(workers).values({
+      username: 'unlinked', firstName: 'Unlinked', lastName: 'Worker', role: 'technician',
+    }).returning();
+    const bot = await createUser({ email: 'roster@example.com', role: 'admin' });
+    const token = (await admin.post('/api/admin/tokens').send({ name: 'Roster test', userId: bot.id, scopes: ['timeclock:read'] })).body.token;
+    const list = async (body: object = {}) => (await request(app).post('/api/agent/tools/timeclock_list_users')
+      .set('Authorization', `Bearer ${token}`).send(body).expect(200)).body.result;
+    const roster = async () => (await admin.get('/api/timeclock/admin/users').expect(200)).body;
+    const employee = expect.objectContaining({ userId });
+    await admin.patch(account).send({ isActive: false }).expect(200);
+    const inactive = expect.objectContaining({ id: userId, isActive: false, coreInactive: true });
+    expect(await roster()).toContainEqual(inactive);
+    expect((await admin.get('/api/timeclock/time-adjustment/users').expect(200)).body)
+      .toContainEqual(expect.objectContaining({ id: userId, isActive: false }));
+    const active = await list();
+    expect(active).not.toContainEqual(expect.objectContaining({ id: userId }));
+    expect(active).toContainEqual(expect.objectContaining({ id: unlinked!.id, isActive: true }));
+    expect(await list({ includeInactive: true })).toContainEqual(inactive);
+    expect((await admin.get('/api/timeclock/admin/pay-settings').expect(200)).body.employees).not.toContainEqual(employee);
+    const dashboard = (await admin.get('/api/timeclock/admin/pay-runs').expect(200)).body;
+    expect(dashboard.runs).not.toContainEqual(employee);
+    expect(dashboard.ledger).toContainEqual(expect.objectContaining({ id: check!.id, name: 'Terry Tech', archived: true }));
+    expect((await admin.get('/api/timeclock/admin/time-entries').expect(200)).body[0].user.displayName).toBe('Terry Tech');
+    expect(await db.select().from(workers).where(eq(workers.id, userId))).toEqual([techWorker]);
+    expect(await db.select().from(timeEntries)).toEqual([past]);
+    expect(await db.select().from(paychecks)).toEqual([check]);
+
+    await admin.patch(account).send({ isActive: true }).expect(200);
+    expect(await list()).toContainEqual(expect.objectContaining({ id: userId, isActive: true }));
+    await admin.delete(`/api/timeclock/admin/users/${userId}`).expect(200);
+    await admin.patch(account).send({ isActive: false }).expect(200);
+    await admin.patch(account).send({ isActive: true }).expect(200);
+    expect(await roster()).toContainEqual(expect.objectContaining({ id: userId, isActive: false, coreInactive: false }));
+    expect(await list()).not.toContainEqual(expect.objectContaining({ id: userId }));
+  });
+
   it('keeps archived leave and time history readable while blocking new time and leave through the API and MCP', async () => {
     const { admin, tech, techWorker } = await setup();
     const userId = techWorker.id;

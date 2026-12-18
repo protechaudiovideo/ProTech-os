@@ -124,7 +124,7 @@ function LedgerRow({ entry, today, expanded }: { entry: LedgerEntry; today: stri
           )}
         </div>
       </details>
-      {adding && <ConfirmationDialog entry={entry} today={today} close={() => setAdding(false)} />}
+      {adding && !entry.archived && <ConfirmationDialog entry={entry} today={today} close={() => setAdding(false)} />}
     </li>
   );
 }
@@ -150,15 +150,22 @@ export default function AdminPaychecks() {
 
   const today = query.data?.today ?? getPayrollDateKey(new Date());
   const employees = new Map<string, string>();
-  const archived = query.data?.ledger.some(row => row.userId === worker && row.archived);
-  for (const row of query.data?.ledger ?? []) {
-    if (ledger || !row.archived) employees.set(row.userId,row.name);
+  const history = query.data?.ledger ?? [];
+  const archived = new Set(history.filter(row => row.archived).map(row => row.userId));
+  const upcoming = query.data?.runs.filter(run => !archived.has(run.userId)) ?? [];
+  for (const row of history) {
+    if (!archived.has(row.userId)) employees.set(row.userId, row.name);
   }
-  for (const row of query.data?.runs ?? []) employees.set(row.userId,row.name);
+  for (const row of upcoming) employees.set(row.userId, row.name);
+  // A refresh can archive the selected worker while this page is open.
+  const selectionArchived = archived.has(worker);
+  useEffect(() => {
+    if (selectionArchived) { setWorker(""); setFocus(""); }
+  }, [selectionArchived]);
   const matches = (item: PayPeriod & { userId: string }) =>
     (!worker || worker === item.userId) && (!date || (item.start <= date && item.end >= date));
-  const runs = query.data?.runs.filter(matches) ?? [];
-  const entries = query.data?.ledger.filter(matches) ?? [];
+  const runs = upcoming.filter(matches);
+  const entries = history.filter(matches);
   const ready = runs.filter(run => run.state === "ready");
   const unresolved = entries.filter(e => !["paid", "adjustment"].includes(e.status));
   const filtered = !!date || !!worker;
@@ -175,7 +182,7 @@ export default function AdminPaychecks() {
             <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
           </Button>
           <Button asChild size="sm" variant="outline" className="min-h-9">
-            <Link href={settingsPath(archived ? "" : worker)} data-testid="link-pay-settings">
+            <Link href={settingsPath(employees.has(worker) ? worker : "")} data-testid="link-pay-settings">
               <Settings2 /><span className="max-sm:sr-only">Pay settings</span>
             </Link>
           </Button>
@@ -184,13 +191,13 @@ export default function AdminPaychecks() {
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <Segmented<View> aria-label="Paychecks" value={view}
           options={[{ value: "upcoming", label: "Upcoming", testId: "tab-upcoming" }, { value: "ledger", label: "Ledger", testId: "tab-ledger" }]}
-          onChange={next => { if (archived) setWorker(""); setView(next); setFocus(""); }} />
+          onChange={next => { setView(next); setFocus(""); }} />
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 md:w-[24rem]">
           <label className="min-w-0 space-y-1 text-xs font-medium text-ink-muted">Employee
             <select className={fieldClass + " block h-10 w-full min-w-0 truncate px-2 text-ink"} value={worker}
               data-testid="filter-pay-worker" onChange={e => { setWorker(e.target.value); setFocus(""); }}>
               <option value="">All employees</option>
-              {worker && !employees.has(worker) && <option value={worker}>Selected employee</option>}
+              {worker && !selectionArchived && !employees.has(worker) && <option value={worker}>Selected employee</option>}
               {[...employees].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>

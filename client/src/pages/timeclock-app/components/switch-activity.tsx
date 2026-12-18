@@ -36,6 +36,9 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
   }, [remoteOnly]);
 
   useEffect(() => {
+    // Selecting a project may happen hours after the shift began.
+    if (target && !["on-site", "service-call", "consultation"].includes(target)) return;
+    setCoords(undefined);
     let cancelled = false;
     navigator.geolocation?.getCurrentPosition(
       ({ coords }) => {
@@ -45,7 +48,7 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
       { timeout: 5000, maximumAge: 30000 },
     );
     return () => { cancelled = true; };
-  }, []);
+  }, [target]);
 
   const chooseLocation = (locationType: LocationType) => {
     if (remoteOnly && locationType !== "remote") return;

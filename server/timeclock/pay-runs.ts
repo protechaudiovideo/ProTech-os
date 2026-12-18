@@ -9,6 +9,7 @@ import {
   eligible,
   lockWorker,
   periodFor,
+  payRoster,
   readProfiles,
   rosterColumns,
   todayET,
@@ -103,10 +104,7 @@ function handoff(run: PayRun) {
 async function dashboard(tx: Tx, date?: string, only?: string): Promise<PayDashboard> {
   const today = todayET();
   if (date && date > today) throw new PayrollError("Choose today or an earlier date.", 400);
-  const people = await tx
-    .select(rosterColumns)
-    .from(users)
-    .where(only ? eq(users.id, only) : undefined);
+  const people = await payRoster(tx, only);
   const byId = new Map(people.map((p) => [p.id, p]));
   const settings = await readProfiles(tx, people, today);
   const checks = await tx

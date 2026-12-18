@@ -9,8 +9,9 @@ import {
   users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import { accountLink, coreInactive, linkedAccount, rosterActive } from "./worker-roster";
 import type { ProjectDeletionResult } from "./project-deletion";
-import { eq, and, gte, lt, lte, isNull, desc, sql } from "drizzle-orm";
+import { eq, and, gte, lt, lte, isNull, desc, sql, getTableColumns } from "drizzle-orm";
 import { addEasternDays } from "@shared/timeclock/payroll-period";
 
 export interface IStorage {
@@ -220,10 +221,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllUsers(includeInactive = false): Promise<User[]> {
-    if (includeInactive) {
-      return db.select().from(users);
-    }
-    return db.select().from(users).where(eq(users.isActive, true));
+    return db.select({ ...getTableColumns(users), isActive: rosterActive, coreInactive })
+      .from(users).leftJoin(linkedAccount, accountLink)
+      .where(includeInactive ? undefined : rosterActive);
   }
 
   // Project methods

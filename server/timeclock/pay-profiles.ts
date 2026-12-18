@@ -5,6 +5,7 @@ import { users, wiseRecipients } from "@shared/schema/timeclock";
 import { payProfileSchema, payRates, type PayProfile, type WorkerPay } from "@shared/timeclock/pay-run";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { db } from "./db";
+import { accountLink, linkedAccount, rosterActive } from "./worker-roster";
 import { profiles, runs, type Tx } from "./pay-run-store";
 import { payPeriod, shiftDate } from "./pay-run-calculation";
 import { PayrollError } from "./payroll-calculation";
@@ -29,6 +30,12 @@ export const rosterColumns = {
 export type Person = { [K in keyof typeof rosterColumns]: (typeof users.$inferSelect)[K] };
 export const nameOf = (u: Person) => u.displayName || (u.firstName + " " + u.lastName).trim();
 export const eligible = (u: Person) => u.isActive && u.employmentType === "employee";
+
+// Keep inactive people for ledger names. Only eligible rows enter pay settings and upcoming runs.
+export function payRoster(tx: Tx, only?: string) {
+  return tx.select({ ...rosterColumns, isActive: rosterActive }).from(users)
+    .leftJoin(linkedAccount, accountLink).where(only ? eq(users.id, only) : undefined);
+}
 
 const profileInput = payProfileSchema.extend({
   overtimeRateCents: payProfileSchema.shape.overtimeRateCents.optional(),
@@ -69,7 +76,7 @@ export async function readProfiles(tx: Tx, people: Person[], today: string) {
   const hints = salaryHints();
   const salaries = new Set<string>();
   if (hints) {
-    const active = (await tx.select(rosterColumns).from(users).where(eq(users.isActive, true))).filter(eligible);
+    const active = (await payRoster(tx)).filter(eligible);
     for (const provider of ["wise", "quickbooks"] as const) {
       for (const hint of hints[provider]) {
         const matches = active.filter((person) =>
@@ -113,7 +120,7 @@ export function paySettings() {
   return db.transaction(
     async (tx) => {
       const today = todayET();
-      return { today, employees: await readProfiles(tx, await tx.select(rosterColumns).from(users), today) };
+      return { today, employees: await readProfiles(tx, await payRoster(tx), today) };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
