@@ -16,6 +16,8 @@ import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 import { seesMoney } from '@shared/lifecycle';
 import { registerCustomerHub } from './hub';
+import { registerClientProfiles } from './client-profiles';
+import { registerClientInvoices } from './client-invoices';
 import { canEditCatalog } from '../spine/catalog';
 
 /** A D-Tools job's price is a total: only for people who see scope prices (admins, Proposals, Account Balances). */
@@ -313,6 +315,8 @@ export function crmRoutes(db: Db) {
 
   // The customer page as the hub (plan 5.11): Jobs, Proposals, Documents, Messages tabs.
   registerCustomerHub(r, db);
+  registerClientProfiles(r, db);
+  registerClientInvoices(r, db);
 
   return r;
 }

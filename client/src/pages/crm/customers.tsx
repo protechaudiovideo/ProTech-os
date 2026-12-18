@@ -27,6 +27,9 @@ import {
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
+import { ClientProfile } from './client-profile';
+import { ClientInvoices } from './client-invoices';
+import { ClientArchive } from './client-archive';
 import { BillingCard } from '../money/billing';
 import { CustomerPhotosTab } from '../photos/tabs';
 import { useSeesFinances } from '../money/common';
@@ -67,7 +70,7 @@ export function CustomersPage() {
       <PageHeader
         title="Clients"
         description="Everyone ProTech works for, with their addresses, contacts, projects and history."
-        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button> : null}
+        actions={canEdit(level) ? <div className="flex items-center gap-2"><ClientArchive /><Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button></div> : null}
       />
       <div className="mb-4 space-y-2">
         <div className="relative">
@@ -275,7 +278,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
       />
-      {(c.phone || c.mobile || c.email) && <div className="mb-2 flex flex-wrap items-center gap-x-4 text-sm text-brand md:hidden">
+      {tab !== 'overview' && (c.phone || c.mobile || c.email) && <div className="mb-2 flex flex-wrap items-center gap-x-4 text-sm text-brand md:hidden">
         {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={`tel:${c.phone || c.mobile}`}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
         {c.email && <a className="flex min-h-10 items-center gap-2 break-all" href={`mailto:${c.email}`}><Mail className="size-4 shrink-0" />{c.email}</a>}
       </div>}
@@ -291,7 +294,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
       <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs && { ...hub.tabs, photos: photoCount?.count ?? null })} tab={tab} onTab={setTab} />
       {tab === 'overview' && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-            <div className="space-y-5 lg:col-span-2">
+            <div className="min-w-0 space-y-5 lg:col-span-2">
+              {finances && <ClientInvoices key={id} customerId={id} />}
               <Group title="Leads">
                 {data.leads.length === 0 && <GroupNote>No leads.</GroupNote>}
                 {data.leads.map((l) => {
@@ -326,16 +330,17 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   </Link>
                 ))}
               </Group>
-              {finances && <BillingCard customerId={id} />}
+              {finances && <BillingCard customerId={id} title="ProTech OS invoices and payments" />}
             </div>
-            <div className="space-y-5">
+            <div className="contents lg:block lg:min-w-0 lg:space-y-5">
+              <div className="order-first min-w-0">
               <Group title="Details">
                 {c.companyName && c.companyName !== c.displayName && <p className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px]"><Building2 className="size-4 shrink-0 text-ink-muted" />{c.companyName}</p>}
                 {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <a key={e} className="flex min-h-11 items-center gap-3 break-all px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`mailto:${e}`}><Mail className="size-4 shrink-0 text-ink-muted" />{e}</a>)}
                 {[c.phone, c.mobile].filter(Boolean).map((p) => <a key={p} className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`tel:${p}`}><Phone className="size-4 shrink-0 text-ink-muted" />{formatPhone(p)}</a>)}
-                {c.notes && <p className="whitespace-pre-wrap px-4 py-2.5 text-small text-ink-muted" data-testid="text-customer-notes">{c.notes}</p>}
-                {!c.companyName && !c.email && !c.secondaryEmail && !c.phone && !c.mobile && !c.notes && <GroupNote>—</GroupNote>}
+                <ClientProfile key={id} customerId={id} notes={c.notes} showEmpty={!c.companyName && !c.email && !c.secondaryEmail && !c.phone && !c.mobile} />
               </Group>
+              </div>
               <Group
                 title="Addresses"
                 aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add</Button>}
