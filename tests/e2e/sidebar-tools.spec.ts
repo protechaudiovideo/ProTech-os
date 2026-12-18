@@ -38,7 +38,10 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
   const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;
   expect(clients.y).toBeGreaterThan(top.y + top.height);
+  await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-top-safe', '59px'));
   const start = (await logo.boundingBox())!;
+  expect(start.x).toBeCloseTo(top.x, 0);
+  expect(start.y).toBeGreaterThanOrEqual(59 + 20);
   await page.getByTestId('apps-panel-list').evaluate(el => { el.scrollTop = el.scrollHeight; });
   expect((await logo.boundingBox())!.y).toBe(start.y);
   await home.click();
@@ -58,18 +61,29 @@ test('drawer search hides the underlying page even when the keyboard resizes bot
   await page.getByTestId('button-sidebar-toggle').click();
   // Reproduce an iPhone retaining the home indicator inset after the keyboard opens.
   await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-bottom-safe', '34px'));
+  const credit = page.getByText('© 2026 ProTech Audio & Video', { exact: true });
+  await expect(credit).toBeVisible();
+  const search = (await field.boundingBox())!;
+  const line = (await credit.boundingBox())!;
+  // The credit fits inside the existing inset without lifting the glass field or icons.
+  expect(852 - search.y - search.height).toBeGreaterThanOrEqual(34);
+  expect(852 - search.y - search.height).toBeLessThanOrEqual(36);
+  expect(line.y).toBeGreaterThan(search.y + search.height);
+  expect(line.y + line.height).toBeLessThanOrEqual(852 - 16);
   await expect(app).toHaveCSS('opacity', '1');
   await field.focus();
+  await expect(credit).toBeHidden();
   await page.setViewportSize({ width: 393, height: 467 });
   await expect(app).toHaveCSS('opacity', '0');
   await expect(field).toBeInViewport();
   await expect.poll(async () => {
-    const box = (await page.getByText('Search by name or number', { exact: true }).boundingBox())!;
+    const box = (await field.boundingBox())!;
     return 467 - box.y - box.height;
   }).toBeLessThanOrEqual(10);
   await field.press('Escape');
   await page.setViewportSize({ width: 393, height: 852 });
   await expect(app).toHaveCSS('opacity', '1');
+  await expect(credit).toBeVisible();
   await expect.poll(async () => {
     const box = (await field.boundingBox())!;
     return 852 - box.y - box.height;
@@ -108,21 +122,15 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   const search = (await field.boundingBox())!;
   const gear = (await settings.boundingBox())!;
   const logout = (await signOut.boundingBox())!;
-  const status = footer.getByRole('status');
-  await expect(status).toHaveText('Search by name or number');
-  const hint = (await status.boundingBox())!;
-  expect(hint.y).toBeGreaterThan(search.y + search.height);
-  expect(hint.y + hint.height).toBeGreaterThan(660 - 12);
-  expect(hint.y + hint.height).toBeLessThanOrEqual(660);
+  await expect(footer.getByText('© 2026 ProTech Audio & Video')).toBeHidden();
+  expect(660 - search.y - search.height).toBeLessThanOrEqual(10);
   expect(search.x + search.width).toBeLessThanOrEqual(gear.x);
   expect(gear.x + gear.width).toBeLessThanOrEqual(logout.x);
   for (const icon of [gear, logout]) {
     expect(Math.abs(search.y + search.height / 2 - icon.y - icon.height / 2)).toBeLessThan(2);
   }
-  await field.fill('E');
-  await expect(status).toHaveText('Type one more character');
   await field.fill('Example');
-  await expect(status).toHaveText('2 results shown');
+  await expect(footer.getByRole('status')).toHaveText('2 search results');
   await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
   await expect(field).toHaveCSS('outline-style', 'none');
   const glass = await field.evaluate(el => !!el.closest('[data-glass-host]'));
@@ -138,8 +146,7 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   const keyboardTop = 40 + 320;
   const surface = (await footer.boundingBox())!;
   expect(surface.y + surface.height).toBeCloseTo(660, 0);
-  const raisedHint = (await status.boundingBox())!;
-  expect(keyboardTop - raisedHint.y - raisedHint.height).toBeCloseTo(660 - hint.y - hint.height, 0);
+  expect(keyboardTop - raised.y - raised.height).toBeCloseTo(660 - search.y - search.height, 0);
   const backing = page.getByTestId('apps-panel-scrim').locator('div');
   expect((await backing.boundingBox())!.y).toBeCloseTo(keyboardTop, 0);
   expect(results.y).toBeGreaterThanOrEqual(40);

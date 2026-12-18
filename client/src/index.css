@@ -584,6 +584,19 @@ html { background: hsl(var(--background)); }
     body { background-color: hsl(var(--surface)); }
     body > #root { opacity: 0; }
   }
+  [data-apps-panel-root] {
+    --drawer-top-safe: env(safe-area-inset-top, 0px);
+    --drawer-bottom-safe: env(safe-area-inset-bottom, 0px);
+  }
+  /* Use only the existing inset. Leave room below the credit for the home indicator. */
+  .drawer-credit {
+    container: drawer-credit / size;
+    height: var(--drawer-bottom-safe);
+  }
+  .drawer-credit small { display: none; }
+  @container drawer-credit (min-height: 20px) {
+    .drawer-credit small { display: block; margin-top: 4px; font-size: 11px; line-height: 12px; }
+  }
   [data-apps-panel-root] [data-sidebar-search-area]:has(#global-search-input:focus) {
     --drawer-bottom-safe: 0px;
   }

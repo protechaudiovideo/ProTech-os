@@ -339,7 +339,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
-          paddingTop: 'calc(env(safe-area-inset-top) + var(--vv-top, 0px))',
+          // Give the wordmark extra clearance below the iPhone status bar fade.
+          paddingTop: 'calc(var(--drawer-top-safe) + min(14px, var(--drawer-top-safe)) + var(--vv-top, 0px))',
           paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}
@@ -352,7 +353,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           href="/"
           onClick={() => onOpenChange(false)}
           aria-label="ProTech home"
-          className="flex h-14 shrink-0 items-center justify-center border-b border-line"
+          className="flex h-14 shrink-0 items-center justify-start border-b border-line px-3"
         >
           <BrandLogo className="h-9" />
         </Link>
@@ -361,8 +362,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         </div>
         <div
           data-sidebar-search-area
-          className="relative flex shrink-0 items-start gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
-          style={{ paddingBottom: `max(var(--drawer-bottom-safe, env(safe-area-inset-bottom)), 0.5rem + ${keyboardInset})` }}
+          className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
+          style={{ paddingBottom: `max(var(--drawer-bottom-safe), 0.5rem + ${keyboardInset})` }}
         >
           <SidebarSearch />
           <SidebarSettings />
@@ -375,6 +376,9 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           >
             <LogOut className="size-5" aria-hidden />
           </button>
+          <div className="drawer-credit pointer-events-none absolute inset-x-0 bottom-0 text-center text-ink-muted">
+            <small>© 2026 ProTech Audio &amp; Video</small>
+          </div>
         </div>
       </div>
     </div>,
