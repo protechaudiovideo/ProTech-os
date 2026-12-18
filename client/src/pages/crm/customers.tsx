@@ -334,17 +334,13 @@ export function CustomerDetailPage({ id }: { id: string }) {
             </div>
             <div className="contents lg:block lg:min-w-0 lg:space-y-5">
               <div className="order-first min-w-0">
-              <Group title="Details">
+              <Group
+                title="Details"
+                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add address</Button>}
+              >
                 {c.companyName && c.companyName !== c.displayName && <p className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px]"><Building2 className="size-4 shrink-0 text-ink-muted" />{c.companyName}</p>}
                 {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <a key={e} className="flex min-h-11 items-center gap-3 break-all px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`mailto:${e}`}><Mail className="size-4 shrink-0 text-ink-muted" />{e}</a>)}
                 {[c.phone, c.mobile].filter(Boolean).map((p) => <a key={p} className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`tel:${p}`}><Phone className="size-4 shrink-0 text-ink-muted" />{formatPhone(p)}</a>)}
-                <ClientProfile key={id} customerId={id} notes={c.notes} showEmpty={!c.companyName && !c.email && !c.secondaryEmail && !c.phone && !c.mobile} />
-              </Group>
-              </div>
-              <Group
-                title="Addresses"
-                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add</Button>}
-              >
                 {data.properties.length === 0 && <GroupNote>No addresses.</GroupNote>}
                 {data.properties.map((p) => (
                   <div key={p.id} className="flex items-start gap-3 px-4 py-2.5">
@@ -358,7 +354,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     )}
                   </div>
                 ))}
+                <ClientProfile key={id} customerId={id} notes={c.notes} showEmpty={!c.companyName && !c.email && !c.secondaryEmail && !c.phone && !c.mobile && !data.properties.length} />
               </Group>
+              </div>
               <Group
                 title="Contacts"
                 aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingContact(true)} data-testid="button-add-contact"><Plus /> Add</Button>}
