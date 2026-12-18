@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { MODULES } from '../../shared/modules';
 
-test('every app in the phone drawer has a tiny subtitle and an equal tap target', async ({ page }) => {
+async function openPhoneDrawer(page: Page) {
   const access = Object.fromEntries(MODULES.map(m => [m.key, 'manage']));
   const user = { id: 'review', name: 'Reviewer', role: 'Admin', isAdmin: true, access };
   const fixtures: Record<string, unknown> = {
@@ -10,20 +10,35 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
     '/api/inbox/count': { open: 2 },
   };
   await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/more');
   await page.getByTestId('button-sidebar-toggle').click();
+  const drawer = page.getByTestId('panel-app-directory');
+  await expect(drawer.getByTestId('nav-module-sign')).toBeVisible();
+  return drawer;
+}
+
+test('every app in the phone drawer has a tiny subtitle and an equal tap target', async ({ page }) => {
+  const drawer = await openPhoneDrawer(page);
   const home = page.getByRole('link', { name: 'ProTech home' });
   const logo = home.locator('img:visible');
   await expect(logo).toBeInViewport();
   await expect.poll(() => logo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  const drawer = page.getByTestId('panel-app-directory');
   await expect(drawer.getByTestId('panel-inbox-count')).toHaveText('2 open');
   await expect(drawer.getByTestId('nav-inbox')).toContainText('Review requests');
   await expect(drawer.getByTestId('nav-module-sign')).toContainText('Send and track signatures');
   await expect(drawer.getByTestId('nav-accounting')).toBeVisible();
   const links = drawer.getByRole('link');
+  // Check the list surface and the leading icon separately from the active row highlight.
+  for (const list of await drawer.locator('ul').all()) {
+    await expect(list).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(list).toHaveCSS('border-left-width', '0px');
+    await expect(list).toHaveCSS('box-shadow', 'none');
+  }
   for (const link of await links.all()) {
+    const icon = link.locator('span[aria-hidden]:has(svg)');
+    await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     // Use the rendered lines so the Inbox badge cannot stand in for a subtitle.
     const [title = '', subtitle = ''] = (await link.innerText()).split('\n').filter(line => line && line !== '2 open');
     expect(subtitle, `Missing subtitle for ${title}`).toMatch(/\S/);
@@ -47,6 +62,34 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   await home.click();
   await expect(page).toHaveURL('/');
   await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+});
+
+test('phone drawer categories collapse independently and remember their state', async ({ page }) => {
+  const drawer = await openPhoneDrawer(page);
+  const categories = [['Sales', 'sign'], ['Delivery', 'projects'], ['Operations', 'protrack']].map(([name, key]) => ({
+    toggle: drawer.getByRole('button', { name, exact: true }),
+    app: drawer.getByTestId(`nav-module-${key}`),
+  }));
+  for (const { toggle, app } of categories) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(app).toBeVisible();
+    expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(app).toBeHidden();
+  }
+  await expect(drawer.getByTestId('nav-home')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await page.getByTestId('button-sidebar-toggle').click();
+  for (const { toggle, app } of categories) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(app).toBeHidden();
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(app).toBeVisible();
+  }
+  for (const { app } of categories) await expect(app).toBeVisible();
 });
 
 test('drawer search hides the underlying page even when the keyboard resizes both viewports', async ({ page }) => {
