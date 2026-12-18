@@ -22,7 +22,8 @@ import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { AppDirectory, useSignOut } from './AppDirectory';
 import { drawerFade } from './BarMotion';
-import { SidebarSearch, SidebarSettings } from './SidebarTools';
+import { DrawerCrmSearch } from './DrawerCrmSearch';
+import { SidebarSettings } from './SidebarTools';
 
 /** How close to the left edge a swipe has to start, in px. */
 export const EDGE_SWIPE_ZONE = 24;
@@ -294,7 +295,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     app?.setAttribute('inert', '');
     panelRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); onOpenChange(false); }
+      if (e.key === 'Escape' && !document.querySelector('dialog[data-crm-search][open]')) { e.preventDefault(); onOpenChange(false); }
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -305,6 +306,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open, onOpenChange]);
 
   if ((!open && !mounted && !dragging) || !user) return null;
+  const initials = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const canSearch = (user.access.crm ?? 'none') !== 'none';
   // iOS can show the page behind its translucent keyboard toolbar. Keep both
   // backgrounds full height and lift only the controls above the keyboard.
   const keyboardInset = 'max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px))';
@@ -365,7 +368,11 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
           style={{ paddingBottom: `max(var(--drawer-bottom-safe), 0.5rem + ${keyboardInset})` }}
         >
-          <SidebarSearch />
+          <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
+            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
+            <span className="truncate text-sm font-semibold text-ink" title={user.name}>{user.name}</span>
+          </div>
+          {canSearch && <DrawerCrmSearch onPick={() => onOpenChange(false)} />}
           <SidebarSettings />
           <button
             type="button"

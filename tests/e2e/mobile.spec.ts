@@ -18,7 +18,10 @@ interface PhoneReport { sideScroll: number; offRight: string[]; smallInputs: str
 async function measure(page: Page): Promise<PhoneReport> {
   return page.evaluate(() => {
     const W = document.documentElement.clientWidth;
+    // showModal makes the rest of the document inert without setting the inert attribute.
+    const modal = document.querySelector('dialog:modal');
     const shown = (el: Element) => {
+      if (modal && !modal.contains(el)) return false;
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[aria-hidden="true"], [inert]');
@@ -153,16 +156,32 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/more', title(page, 'Apps'));
   await check(page, '/design', title(page, 'Design System'));
 
-  await test.step('search', async () => {
-    await page.goto('/customers');
-    await page.getByTestId('button-sidebar-toggle').click();
-    await page.getByTestId('apps-panel').getByTestId('input-search').fill('Hadley-Whitmore');
-    await expect(page.getByTestId('search-results')).toBeVisible();
-    const r = await measure(page);
-    expect.soft(r.sideScroll).toBeLessThanOrEqual(1);
-    expect.soft(r.offRight).toEqual([]);
-    expect.soft(r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)))).toEqual([]);
+});
+
+test('drawer CRM search opens the matching client on a phone', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const tag = `sidebar-${Date.now().toString(36)}`;
+  const customerName = `Hadley-Whitmore Residence – Lower Level Theater ${tag}`;
+  const result = await page.request.post('/api/crm/customers', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { displayName: customerName, email: `${tag}@example.test` },
   });
+  expect(result.status()).toBe(201);
+  const { id } = await result.json();
+  await page.goto('/customers');
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('button-crm-search').click();
+  const dialog = page.getByRole('dialog', { name: 'Search CRM' });
+  await dialog.getByTestId('input-crm-search').fill(tag);
+  await expect(dialog.getByText(customerName, { exact: true })).toBeVisible();
+  const r = await measure(page);
+  expect.soft(r.sideScroll).toBeLessThanOrEqual(1);
+  expect.soft(r.offRight).toEqual([]);
+  expect.soft(r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)))).toEqual([]);
+  expect(r.smallInputs).toEqual([]);
+  await dialog.getByRole('link', { name: customerName }).click();
+  await expect(page).toHaveURL(`/customers/${id}`);
+  await expect(page.getByTestId('apps-panel')).toHaveCount(0);
 });
 
 test('boards show one stage at a time on a phone, and the stage follows a card you move', async ({ page }, info) => {
