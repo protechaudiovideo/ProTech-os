@@ -969,7 +969,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 </span>
               </div>
             ))}
-            <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
+            <TechnicianChecklist key={id} projectName={project.name} projectId={id} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />
           </Group>
           <Group as="div" bodyClassName="divide-y-0 max-md:rounded-t-none">

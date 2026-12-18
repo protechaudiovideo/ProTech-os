@@ -428,6 +428,13 @@
       "when": 1797541500060,
       "tag": "0060_client_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797541500061,
+      "tag": "0061_daily_checklists",
+      "breakpoints": true
     }
   ]
 }
