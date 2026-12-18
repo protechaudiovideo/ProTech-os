@@ -95,20 +95,21 @@ test('phone drawer categories collapse independently and remember their state', 
 });
 
 test('drawer search hides the underlying page even when the keyboard resizes both viewports', async ({ page }) => {
-  const user = { id: 'review', name: 'Reviewer', role: 'tech', access: {} };
+  const user = { id: 'review', name: 'Reviewer', role: 'tech', access: { crm: 'view' } };
   await page.route('**/api/**', route => route.fulfill({
     json: new URL(route.request().url()).pathname === '/api/auth/state' ? { user } : [],
   }));
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/more');
   const app = page.locator('#root');
-  const field = page.getByTestId('input-search');
+  const field = page.getByTestId('input-crm-search');
+  const trigger = page.getByTestId('button-crm-search');
   await page.getByTestId('button-sidebar-toggle').click();
   // Reproduce an iPhone retaining the home indicator inset after the keyboard opens.
   await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-bottom-safe', '34px'));
   const credit = page.getByText('© 2026 ProTech Audio & Video', { exact: true });
   await expect(credit).toBeVisible();
-  const search = (await field.boundingBox())!;
+  const search = (await trigger.boundingBox())!;
   const line = (await credit.boundingBox())!;
   // The credit fits inside the existing inset without lifting the glass field or icons.
   expect(852 - search.y - search.height).toBeGreaterThanOrEqual(34);
@@ -116,29 +117,36 @@ test('drawer search hides the underlying page even when the keyboard resizes bot
   expect(line.y).toBeCloseTo(852 - 34 + 9, 0);
   expect(line.y + line.height).toBeLessThanOrEqual(852 - 13);
   await expect(app).toHaveCSS('opacity', '1');
-  await field.focus();
+  await trigger.click();
+  await expect(field).toBeFocused();
   await expect(credit).toBeHidden();
   await page.setViewportSize({ width: 393, height: 467 });
   await expect(app).toHaveCSS('opacity', '0');
   await expect(field).toBeInViewport();
-  await expect.poll(async () => {
-    const box = (await field.boundingBox())!;
-    return 467 - box.y - box.height;
-  }).toBeLessThanOrEqual(10);
   await field.press('Escape');
   await page.setViewportSize({ width: 393, height: 852 });
   await expect(app).toHaveCSS('opacity', '1');
   await expect(credit).toBeVisible();
-  await expect.poll(async () => {
-    const box = (await field.boundingBox())!;
-    return 852 - box.y - box.height;
-  }).toBeGreaterThanOrEqual(34);
+  await expect(trigger).toBeInViewport();
+});
+
+test('phone drawer omits client search without CRM access', async ({ page }) => {
+  const user = { id: 'limited', name: 'Sam', role: 'tech', access: {} };
+  await page.route('**/api/**', route => route.fulfill({
+    json: new URL(route.request().url()).pathname === '/api/auth/state' ? { user } : [],
+  }));
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/more');
+  await page.getByTestId('button-sidebar-toggle').click();
+  await expect(page.getByTestId('panel-sign-out')).toBeVisible();
+  await expect(page.getByTestId('button-crm-search')).toHaveCount(0);
 });
 
 test('sidebar search and account settings work in the drawer and the collapsed rail', async ({ page }) => {
-  const user = { id: 'review', name: 'Example Reviewer With A Long Name', role: 'tech', access: {} };
+  const user = { id: 'review', name: 'Example Reviewer With A Long Name', role: 'tech', access: { crm: 'view' } };
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
+    '/api/crm/customers': { items: [{ id: 'first', displayName: 'Example Client', city: 'Boston' }], total: 1 },
     '/api/search': { groups: [{ type: 'job', label: 'Jobs', items: [
       { id: 'first', title: 'Example one', url: '/more' },
       { id: 'second', title: 'Example two', url: '/settings' },
@@ -154,17 +162,19 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   await expect(toggle).toBeVisible();
   await expect(page.locator('[data-shell-header] input')).toHaveCount(0);
   await toggle.click();
-  await expect(field).toBeInViewport();
-  await expect(field).not.toBeFocused();
+  const trigger = drawer.getByRole('button', { name: 'Search CRM' });
+  await expect(trigger).toBeInViewport();
+  await expect(drawer.locator('input')).toHaveCount(0);
   await expect(settings).toHaveCount(1);
   await expect(settings).toBeInViewport();
   const footer = drawer.locator('[data-sidebar-search-area]');
-  await expect(footer.getByRole('button')).toHaveCount(1);
-  await expect(drawer.getByText(user.name)).toHaveCount(0);
+  await expect(footer.getByRole('button')).toHaveCount(2);
+  await expect(footer.getByText(user.name)).toBeVisible();
+  await expect(footer.getByText('ER', { exact: true })).toBeVisible();
   await expect(drawer.getByText(user.role, { exact: true })).toHaveCount(0);
   const signOut = footer.getByRole('button', { name: 'Sign out' });
   await expect(signOut).toBeInViewport();
-  const search = (await field.boundingBox())!;
+  const search = (await trigger.boundingBox())!;
   const gear = (await settings.boundingBox())!;
   const logout = (await signOut.boundingBox())!;
   await expect(footer.getByText('© 2026 ProTech Audio & Video')).toBeHidden();
@@ -174,41 +184,22 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   for (const icon of [gear, logout]) {
     expect(Math.abs(search.y + search.height / 2 - icon.y - icon.height / 2)).toBeLessThan(2);
   }
-  await field.fill('Example');
-  await expect(footer.getByRole('status')).toHaveText('2 search results');
-  await expect(footer.getByRole('button', { name: 'Clear search' })).toHaveText('Clear');
-  await expect(field).toHaveCSS('outline-style', 'none');
-  const glass = await field.evaluate(el => !!el.closest('[data-glass-host]'));
-  await expect(field).toHaveCSS('box-shadow', glass ? 'none' : /inset/);
-  // iOS pans the visible viewport and can reveal the page through its keyboard toolbar.
-  await page.evaluate(() => {
-    document.documentElement.style.setProperty('--vv-height', '320px');
-    document.documentElement.style.setProperty('--vv-top', '40px');
-  });
-  await expect(page.getByTestId('search-result-job-first')).toBeVisible();
-  const results = (await page.getByTestId('search-results').boundingBox())!;
-  const raised = (await field.boundingBox())!;
-  const keyboardTop = 40 + 320;
-  const surface = (await footer.boundingBox())!;
-  expect(surface.y + surface.height).toBeCloseTo(660, 0);
-  expect(keyboardTop - raised.y - raised.height).toBeCloseTo(660 - search.y - search.height, 0);
-  const backing = page.getByTestId('apps-panel-scrim').locator('div');
-  expect((await backing.boundingBox())!.y).toBeCloseTo(keyboardTop, 0);
-  expect(results.y).toBeGreaterThanOrEqual(40);
-  expect(results.y + results.height).toBeLessThanOrEqual(raised.y);
-  await page.getByTestId('search-result-job-first').click();
-  await page.evaluate(() => {
-    document.documentElement.style.removeProperty('--vv-height');
-    document.documentElement.style.removeProperty('--vv-top');
-  });
+  const crm = page.getByTestId('input-crm-search');
+  await trigger.click();
+  await expect(crm).toBeFocused();
+  await crm.fill('Example');
+  const client = page.getByRole('link', { name: /Example Client/ });
+  await expect(client).toHaveAttribute('href', '/customers/first');
+  await expect(page.getByText('Example one')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(crm).toBeHidden();
+  await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
   await page.keyboard.press('/');
-  await expect(field).toBeFocused();
-  await field.fill('Example');
-  await expect(page.getByTestId('search-result-job-second')).toBeVisible();
-  await field.press('Escape');
+  await expect(crm).toBeFocused();
+  await expect(crm).toHaveValue('');
+  await crm.press('Escape');
   await expect(drawer).toBeVisible();
-  await expect(page.getByTestId('search-results')).toHaveCount(0);
   await settings.click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(drawer).toHaveCount(0);

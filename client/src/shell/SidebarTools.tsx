@@ -46,8 +46,12 @@ export function SearchShortcut() {
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
       if (document.querySelector('[data-covers-bar]:not([data-apps-panel-scrim]), [aria-modal="true"]:not([data-apps-panel-root] > *)')) return;
       e.preventDefault();
-      if (isMobile) flushSync(() => setOpenMobile(true));
-      else if (!open) flushSync(() => setOpen(true));
+      if (isMobile) {
+        flushSync(() => setOpenMobile(true));
+        document.getElementById('button-crm-search')?.click();
+        return;
+      }
+      if (!open) flushSync(() => setOpen(true));
       focusSearch();
     };
     document.addEventListener('keydown', onKey);

@@ -228,6 +228,19 @@ test('app directory stays accessible from the header and keyboard', async ({page
     await expect(toggle).toHaveAttribute('aria-expanded','false');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
+    const search = page.getByTestId('button-crm-search');
+    await search.click();
+    const dialog = page.getByRole('dialog', { name: 'Search CRM' });
+    const clients = dialog.getByTestId('input-crm-search');
+    await expect(clients).toBeFocused();
+    await clients.fill('missing');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-expanded','true');
+    await page.keyboard.press('/');
+    await expect(clients).toHaveValue('');
+    await expect(clients).toBeFocused();
+    return;
   }
   const box = page.getByTestId('input-search').filter({visible:true}).first();
   await box.fill('missing');

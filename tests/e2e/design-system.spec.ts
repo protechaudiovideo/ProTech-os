@@ -648,7 +648,7 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
   expect(panelRows).toEqual(pageRows.filter((r) => !['account', 'settings-hub', 'sign-out'].includes(r)));
   await expect(panel.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(1);
   await expect(panel.getByRole('link', { name: 'My Profile' })).toHaveCount(0);
-  await expect(panel.getByTestId('input-search')).toBeVisible();
+  await expect(panel.getByTestId('button-crm-search')).toBeVisible();
   await expect(panel.getByTestId('panel-sign-out')).toBeVisible();
   // A row opens its app and the panel closes.
   await panel.getByTestId('nav-module-protrack').click();
@@ -690,7 +690,7 @@ test('the side panel swipes in from the left edge, covers the whole screen and t
   await expect.poll(async () => { const b = (await panel.boundingBox())!; return [Math.round(b.x), Math.round(b.y), Math.round(b.height)]; }).toEqual([0, 0, vh]);
   expect(await barOnTop(page)).toBe(false);
   await expect(panel.getByTestId('nav-home')).toBeVisible();
-  const search = (await panel.getByTestId('input-search').boundingBox())!;
+  const search = (await panel.getByTestId('button-crm-search').boundingBox())!;
   expect(search.y + search.height).toBeGreaterThan(vh - 80);
 
   // A swipe to the left closes it; the bar is back.
