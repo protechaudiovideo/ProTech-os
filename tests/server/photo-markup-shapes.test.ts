@@ -2,7 +2,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { expect, it } from 'vitest';
 import { drawShapes, fitLabel, hitTest, moveShape, transformShape } from '@/pages/photos/markupShapes';
 import { iconBounds } from '@/pages/photos/MarkupIcons';
-import type { MarkupShape } from '@shared/photos';
+import { markupShapeSchema, type MarkupShape } from '@shared/photos';
 
 const ctx = () => createCanvas(800, 500).getContext('2d') as unknown as CanvasRenderingContext2D;
 const red = { c: '#ef4444', w: 0.01 };
@@ -66,4 +66,47 @@ it('selects an icon through its caption and resizes the symbol around the same a
   const bounds = iconBounds(canvas, stamp, 800, 500);
   expect(hitTest(canvas, [stamp], 800, 500, 400, bounds.y + bounds.height - 2, 0)).toBe(0);
   expect(transformShape(canvas, stamp, 800, 500, 2, 0)).toEqual({ ...stamp, w: 0.2 });
+});
+
+it('rotates a Floorplan label with its symbol and adjusts the caption independently', () => {
+  const canvas = ctx();
+  const icon = { ...red, t: 'icon' as const, key: 'ceiling_speaker', x: 0.5, y: 0.5, w: 0.1, labelScale: 2 };
+  const small = iconBounds(canvas, { ...icon, labelScale: 0.5 }, 800, 500);
+  const large = iconBounds(canvas, icon, 800, 500);
+  expect(large.height).toBeGreaterThan(small.height);
+  expect(large.width).toBeGreaterThan(small.width);
+  const mark = transformShape(canvas, icon, 800, 500, 1, 450);
+  expect(mark).toEqual({ ...icon, angle: 90 });
+  const edge = large.y + large.height - 250 - 2;
+  expect(hitTest(canvas, [mark], 800, 500, 400 - edge, 250, 0)).toBe(0);
+  expect(hitTest(canvas, [mark], 800, 500, 400 + edge, 250, 0)).toBe(-1);
+  expect(markupShapeSchema.parse(mark)).toEqual(mark);
+  expect(markupShapeSchema.safeParse({ ...mark, labelScale: 2.1 }).success).toBe(false);
+  expect(markupShapeSchema.safeParse({ ...mark, angle: 181 }).success).toBe(false);
+});
+
+it.each(['line', 'arrow', 'pen', 'highlighter', 'rect', 'circle'] as const)(
+  'scales and rotates %s about its center, preserving hit targets and saved geometry',
+  t => {
+    const canvas = ctx();
+    const line = t === 'rect' || t === 'circle' ? 0.1 : 0;
+    const shape: MarkupShape = t === 'pen' || t === 'highlighter'
+      ? { ...red, t, pts: [0.25, 0.5, 0.75, 0.5] }
+      : { ...red, t, x1: 0.25, y1: 0.5 - line, x2: 0.75, y2: 0.5 + line };
+    const mark = transformShape(canvas, shape, 800, 500, 0.5, -90);
+    expect(mark).toMatchObject({ t, w: 0.005, angle: -90 });
+    expect(markupShapeSchema.parse(mark)).toEqual(mark);
+    drawShapes(canvas, [mark], 800, 500);
+    const alpha = (x: number, y: number) => canvas.getImageData(x, y, 1, 1).data[3];
+    expect(alpha(400, 150)).toBeGreaterThan(0);
+    expect(alpha(300, 250)).toBe(0);
+    expect(hitTest(canvas, [mark], 800, 500, 400, 150, 0)).toBe(0);
+    expect(hitTest(canvas, [mark], 800, 500, 300, 250, 0)).toBe(-1);
+  },
+);
+
+it('preserves proportions when scaling strokes to the saved coordinate limits', () => {
+  const line = { ...red, t: 'line' as const, x1: 0.5, y1: 0.75, x2: 1.5, y2: 1.25 };
+  const scaled = transformShape(ctx(), line, 800, 500, 10, -405);
+  expect(markupShapeSchema.parse(scaled)).toEqual({ ...line, x1: 0, y1: 0.5, x2: 2, y2: 1.5, angle: -45, w: 0.02 });
 });

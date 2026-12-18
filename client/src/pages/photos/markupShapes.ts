@@ -22,10 +22,37 @@ function textBox(ctx: CanvasRenderingContext2D, s: TextShape, w: number, h: numb
   return { x: s.x * w, y: s.y * h, width, height: size + (lines.length - 1) * advance, size, advance, lines, font };
 }
 
-function pivot(ctx: CanvasRenderingContext2D, box: Box, angle = 0) {
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+/** The original coordinates stay unrotated. A freehand mark pivots around its
+ * bounding box so its center is stable through repeated gesture updates. */
+function strokeBounds(s: Stroke) {
+  if (!('pts' in s)) {
+    return { x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2, rx: Math.abs(s.x1 - s.x2) / 2, ry: Math.abs(s.y1 - s.y2) / 2 };
+  }
+  let left = s.pts[0], right = left, top = s.pts[1], bottom = top;
+  for (let i = 2; i + 1 < s.pts.length; i += 2) {
+    left = Math.min(left, s.pts[i]);
+    right = Math.max(right, s.pts[i]);
+    top = Math.min(top, s.pts[i + 1]);
+    bottom = Math.max(bottom, s.pts[i + 1]);
+  }
+  return { x: (left + right) / 2, y: (top + bottom) / 2, rx: (right - left) / 2, ry: (bottom - top) / 2 };
+}
+
+// Use the symbol center for icons so resizing its label never shifts the device.
+function center(s: MarkupShape, w: number, h: number, box?: Box) {
+  if (s.t === 'text' || s.t === 'icon') {
+    if (s.t === 'text' && box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    return { x: s.x * w, y: s.y * h };
+  }
+  const bounds = strokeBounds(s);
+  return { x: bounds.x * w, y: bounds.y * h };
+}
+
+function pivot(ctx: CanvasRenderingContext2D, s: MarkupShape, w: number, h: number, box?: Box) {
+  if (!s.angle) return;
+  const { x, y } = center(s, w, h, box);
   ctx.translate(x, y);
-  ctx.rotate(radians(angle));
+  ctx.rotate(radians(s.angle));
   ctx.translate(-x, -y);
 }
 
@@ -64,10 +91,11 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: MarkupShape[],
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.fillStyle = ctx.strokeStyle = s.c;
     if (s.t === 'icon') {
+      pivot(ctx, s, w, h);
       drawMarkupIcon(ctx, s, w, h);
     } else if (s.t === 'text') {
       const box = textBox(ctx, s, w, h);
-      pivot(ctx, box, s.angle);
+      pivot(ctx, s, w, h, box);
       ctx.font = box.font;
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
@@ -78,6 +106,7 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: MarkupShape[],
         ctx.fillText(line, box.x, box.y + i * box.advance);
       });
     } else {
+      pivot(ctx, s, w, h);
       if (s.t === 'highlighter') ctx.globalAlpha = 0.4;
       ctx.lineWidth = Math.max(1, s.w * Math.max(w, h));
       trace(ctx, s, w, h);
@@ -98,20 +127,27 @@ export function hitTest(ctx: CanvasRenderingContext2D, shapes: MarkupShape[], w:
   let i = shapes.length - 1;
   for (; i >= 0; i--) {
     const s = shapes[i];
-    if (s.t === 'text' || s.t === 'icon') {
-      const box = s.t === 'text' ? textBox(ctx, s, w, h) : iconBounds(ctx, s, w, h);
-      const a = radians(s.t === 'text' ? s.angle ?? 0 : 0);
-      const dx = x - box.x - box.width / 2, dy = y - box.y - box.height / 2;
-      if (Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) <= box.width / 2 + tolerance
-        && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) <= box.height / 2 + tolerance) break;
-    } else {
+    const box = s.t === 'text' ? textBox(ctx, s, w, h) : s.t === 'icon' ? iconBounds(ctx, s, w, h) : undefined;
+    let px = x, py = y;
+    if (s.angle) {
+      // Invert the same pixel-space rotation used for drawing, including on non-square photos.
+      const p = center(s, w, h, box);
+      const a = radians(s.angle);
+      const dx = x - p.x, dy = y - p.y;
+      px = p.x + dx * Math.cos(a) + dy * Math.sin(a);
+      py = p.y + dy * Math.cos(a) - dx * Math.sin(a);
+    }
+    if (box) {
+      if (px >= box.x - tolerance && px <= box.x + box.width + tolerance
+        && py >= box.y - tolerance && py <= box.y + box.height + tolerance) break;
+    } else if (s.t !== 'text' && s.t !== 'icon') {
       ctx.lineWidth = Math.max(1, s.w * Math.max(w, h)) + 2 * tolerance;
       trace(ctx, s, w, h);
-      if (ctx.isPointInStroke(x, y)) break;
+      if (ctx.isPointInStroke(px, py)) break;
       if (s.t === 'arrow') {
         arrowHead(ctx, s, w, h);
         ctx.lineWidth = Math.max(1, 2 * tolerance);
-        if (ctx.isPointInPath(x, y) || ctx.isPointInStroke(x, y)) break;
+        if (ctx.isPointInPath(px, py) || ctx.isPointInStroke(px, py)) break;
       }
     }
   }
@@ -124,7 +160,7 @@ export function drawSelection(ctx: CanvasRenderingContext2D, s: MarkupShape, w: 
   ctx.save();
   if (s.t === 'text' || s.t === 'icon') {
     const box = s.t === 'text' ? textBox(ctx, s, w, h) : iconBounds(ctx, s, w, h);
-    if (s.t === 'text') pivot(ctx, box, s.angle);
+    pivot(ctx, s, w, h, box);
     const pad = 4 * scale;
     ctx.beginPath();
     ctx.rect(box.x - pad, box.y - pad, box.width + 2 * pad, box.height + 2 * pad);
@@ -132,6 +168,7 @@ export function drawSelection(ctx: CanvasRenderingContext2D, s: MarkupShape, w: 
     ctx.beginPath();
     ctx.arc(s.pts[0] * w, s.pts[1] * h, s.w * Math.max(w, h) / 2 + 4 * scale, 0, Math.PI * 2);
   } else {
+    pivot(ctx, s, w, h);
     trace(ctx, s, w, h);
   }
   ctx.lineJoin = 'round';
@@ -157,13 +194,27 @@ export function moveShape(s: MarkupShape, dx: number, dy: number): MarkupShape {
 export function transformShape(ctx: CanvasRenderingContext2D, s: MarkupShape, w: number, h: number, factor: number, degrees: number): MarkupShape {
   // After a wider crop or fitting a long label, a mark can already be
   // smaller than the usual minimum. Rotating it must not enlarge it.
-  if (s.t === 'icon') return { ...s, w: clamp(s.w * factor, Math.min(s.w, 0.035), 0.5) };
-  if (s.t !== 'text') return s;
   const angle = (((s.angle ?? 0) + degrees) % 360 + 540) % 360 - 180;
-  const next = { ...s, angle, w: clamp(s.w * factor, Math.min(s.w, 0.002), 0.1) };
-  if (s.w === next.w) return next;
-  const before = textBox(ctx, s, w, h), after = textBox(ctx, next, w, h);
-  return moveShape(next, (before.width - after.width) / (2 * w), (before.height - after.height) / (2 * h));
+  if (s.t === 'icon') {
+    return { ...s, ...(degrees ? { angle } : {}), w: clamp(s.w * factor, Math.min(s.w, 0.035), 0.5) };
+  }
+  if (s.t === 'text') {
+    const next = { ...s, angle, w: clamp(s.w * factor, Math.min(s.w, 0.002), 0.1) };
+    if (s.w === next.w) return next;
+    const before = textBox(ctx, s, w, h), after = textBox(ctx, next, w, h);
+    return moveShape(next, (before.width - after.width) / (2 * w), (before.height - after.height) / (2 * h));
+  }
+
+  // Limit the entire scale uniformly at the schema's coordinate bounds. Clipping
+  // individual points would distort a drawing near the edge of a crop.
+  const { x, y, rx, ry } = strokeBounds(s);
+  const maxScale = (c: number, radius: number) => radius ? Math.min(c + 1, 2 - c) / radius : Infinity;
+  const minScale = Math.min(1, 0.003 / Math.max(rx, ry, s.w));
+  const scale = clamp(factor, minScale, Math.min(maxScale(x, rx), maxScale(y, ry)));
+  const width = clamp(s.w * scale, Math.min(s.w, 0.001), 0.1);
+  const resize = (v: number, c: number) => clamp(c + (v - c) * scale, -1, 2);
+  if ('pts' in s) return { ...s, angle, w: width, pts: s.pts.map((v, i) => resize(v, i % 2 ? y : x)) };
+  return { ...s, angle, w: width, x1: resize(s.x1, x), y1: resize(s.y1, y), x2: resize(s.x2, x), y2: resize(s.y2, y) };
 }
 
 /** Keep a newly inserted label visible even when placed near an edge. */

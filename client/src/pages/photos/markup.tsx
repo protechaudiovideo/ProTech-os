@@ -164,8 +164,10 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const shown: Frame = cropping ? { rotate: cropping.rotate, crop: FULL } : frame;
   const dims = img ? frameSize(img.naturalWidth, img.naturalHeight, shown) : { fw: 0, fh: 0, rw: 0, rh: 0 };
   const box = useFit(area, dims.fw, dims.fh);
-  const nav = useMarkupView(area, box, !!img && !cropping && !textAt && !picking);
-  const { x: panX, y: panY, zoom } = nav.view;
+  const nav = useMarkupView(area, box, !!img && !cropping && !textAt && !picking && !saving,
+    selectedShape ? factor => transform(factor) : null);
+  const { x: panX, y: panY, zoom, angle } = nav.view;
+  const { at } = nav;
 
   useEffect(() => {
     const c = base.current;
@@ -189,7 +191,8 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     const marks = draft.current ? shapes.slice() : shapes;
     if (draft.current) marks[drag.current?.index ?? marks.length] = draft.current;
     drawShapes(ctx, marks, c.width, c.height);
-    if (marks[selected]) drawSelection(ctx, marks[selected], c.width, c.height, dpr / zoom);
+    const active = draft.current && drag.current ? drag.current.index : selected;
+    if (marks[active]) drawSelection(ctx, marks[active], c.width, c.height, dpr / zoom);
   };
   useEffect(redraw); // after every render
 
@@ -209,14 +212,15 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     select(-1);
   };
   const remove = () => commit(shapes.filter((_, i) => i !== selected));
-  const change = (shape: MarkupShape) => commit(shapes.map((s, i) => i === selected ? round(shape) : s), selected);
-  const transform = (factor: number, degrees = 0) => {
+  const change = (shape: MarkupShape, index = selected) => commit(shapes.map((s, i) => i === index ? round(shape) : s), index);
+  const transformed = (factor: number, degrees: number) => {
     const c = cv.current!;
-    change(transformShape(c.getContext('2d')!, selectedShape, c.width, c.height, factor, degrees));
+    return transformShape(c.getContext('2d')!, selectedShape, c.width, c.height, factor, degrees);
   };
-  const at = (clientX: number, clientY: number) => {
-    const r = cv.current!.getBoundingClientRect();
-    return { x: Math.min(1, Math.max(0, (clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (clientY - r.top) / r.height)) };
+  const transform = (factor: number, degrees = 0) => change(transformed(factor, degrees));
+  const labelScale = selectedShape?.t === 'icon' ? selectedShape.labelScale ?? 1 : 1;
+  const resizeLabel = (delta: number) => {
+    if (selectedShape.t === 'icon') change({ ...selectedShape, labelScale: Math.min(2, Math.max(0.5, labelScale + delta)) });
   };
   const width = MARKUP_WIDTHS[size]!;
   const cancelDraft = () => {
@@ -227,17 +231,24 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const down = (e: React.PointerEvent) => {
     const c = cv.current;
     if (!c || textAt || cropping || picking || saving || e.button !== 0) return;
-    if (nav.down(e)) { cancelDraft(); return; }
-    if (e.target !== c) { select(-1); nav.startPan(); return; }
+    const mode = nav.down(e);
+    if (mode === 'ignore') return;
+    if (mode === 'pinch') {
+      cancelDraft();
+      if (selectedShape) drag.current = { index: selected, start: at(e.clientX, e.clientY) };
+      return;
+    }
     const p = at(e.clientX, e.clientY);
     if (!tool) {
       const tolerance = (e.pointerType === 'mouse' ? 6 : 12) * c.width / (box.w * zoom);
-      const index = hitTest(c.getContext('2d')!, shapes, c.width, c.height, p.x * c.width, p.y * c.height, tolerance);
-      select(index);
-      if (index < 0) nav.startPan();
+      const index = e.target === c ? hitTest(c.getContext('2d')!, shapes, c.width, c.height, p.x * c.width, p.y * c.height, tolerance) : -1;
+      // Wait for release to switch or clear the selection. Either finger of a pinch
+      // can land outside a small mark, including in the margins of the photo.
+      if (index < 0 && !selectedShape) nav.startPan();
       else drag.current = { index, start: p };
       return;
     }
+    if (e.target !== c) { nav.startPan(); return; }
     if (tool === 'text') return;
     draft.current = tool === 'pen' || tool === 'highlighter'
       ? { t: tool, c: ink, w: tool === 'highlighter' ? width * 5 : width, pts: [p.x, p.y] }
@@ -245,11 +256,19 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     redraw();
   };
   const move = (e: React.PointerEvent) => {
-    if (nav.move(e)) return;
+    const gesture = nav.move(e);
+    if (gesture) {
+      if (gesture !== true && selectedShape) {
+        draft.current = transformed(gesture.factor, gesture.degrees);
+        redraw();
+      }
+      return;
+    }
     const d = draft.current;
     const p = at(e.clientX, e.clientY);
     if (drag.current) {
       const { index, start } = drag.current;
+      if (index < 0) return;
       draft.current = moveShape(shapes[index], p.x - start.x, p.y - start.y);
     } else if (d && 'pts' in d) {
       if (d.pts.length < 19_998) d.pts.push(p.x, p.y);
@@ -258,7 +277,8 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     redraw();
   };
   const up = (e: React.PointerEvent) => {
-    if (cropping || textAt || picking || saving || !cv.current || nav.up(e)) return;
+    const mode = nav.up(e);
+    if (mode === 'ignore' || cropping || textAt || picking || saving || !cv.current) return;
     if (e.type === 'pointercancel') { cancelDraft(); return; }
     if (tool === 'text') {
       setTextAt({ ...at(e.clientX, e.clientY), height: editor.current!.offsetHeight });
@@ -269,8 +289,12 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
     const index = drag.current?.index;
     drag.current = null;
     draft.current = null;
+    if (index !== undefined) {
+      if (d) change(d, index);
+      else if (mode === 'single') select(index);
+      return;
+    }
     if (!d) return;
-    if (index !== undefined) { if (index === selected) change(d); return; }
     if ('x2' in d && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 0.01) { redraw(); return; }
     commit([...shapes, round(d)]);
   };
@@ -382,7 +406,7 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {!img && <p className="text-sm text-white/70">Loading…</p>}
         {img && box.w > 0 && (
-          <div className="relative" style={{ width: box.w, height: box.h, transform: `translate(${panX}px, ${panY}px) scale(${zoom})` }} data-testid="markup-stage" data-rotate={frame.rotate} data-cropped={!isFull(frame.crop) || undefined}>
+          <div className="relative" style={{ width: box.w, height: box.h, transform: `translate(${panX}px, ${panY}px) scale(${zoom}) rotate(${angle}rad)` }} data-testid="markup-stage" data-rotate={frame.rotate} data-cropped={!isFull(frame.crop) || undefined}>
             <canvas ref={base} className="absolute inset-0 size-full" />
             <canvas
               ref={cv} className="absolute inset-0 size-full" style={{ touchAction: 'none', cursor: !tool ? 'grab' : tool === 'text' ? 'text' : 'crosshair' }}
@@ -391,10 +415,10 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
             {cropping && <CropBox crop={cropping.crop} onChange={(crop) => setCropping((c) => (c ? { ...c, crop } : c))} />}
           </div>
         )}
-        {!cropping && (zoom !== 1 || !!panX || !!panY) && (
+        {!cropping && (zoom !== 1 || !!angle || !!panX || !!panY) && (
           <button className="absolute bottom-2 left-2 rounded-full border border-white/30 bg-black/75 px-3 py-2 text-xs font-semibold"
             onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
-            onClick={nav.reset} aria-label="Reset zoom and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</button>
+            onClick={nav.reset} aria-label="Reset zoom, rotation and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</button>
         )}
       </div>
 
@@ -418,22 +442,22 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
             ))}
             <button className={cn(iconBtn, 'w-[11%] max-w-10')} onClick={startCrop} disabled={!img} aria-label="Crop and rotate" title="Crop and rotate" data-testid="tool-crop"><Crop /></button>
           </div>
-          <div className="mx-auto flex h-10 max-w-[390px] items-center justify-evenly">
+          <div className="mx-auto flex h-10 max-w-[390px] items-center justify-evenly max-[340px]:[&_button]:max-w-9">
             {selectedShape ? (
               <>
-                {(selectedShape.t === 'text' || selectedShape.t === 'icon') && (
-                  <>
-                    <button className={iconBtn} onClick={() => transform(1 / 1.2)} aria-label="Make smaller" title="Make smaller" data-testid="button-markup-smaller"><Minus /></button>
-                    <button className={iconBtn} onClick={() => transform(1.2)} aria-label="Make larger" title="Make larger" data-testid="button-markup-larger"><Plus /></button>
-                  </>
+                <button className={iconBtn} onClick={() => transform(1 / 1.2)} aria-label="Make smaller" title="Make smaller" data-testid="button-markup-smaller"><Minus /></button>
+                <button className={iconBtn} onClick={() => transform(1.2)} aria-label="Make larger" title="Make larger" data-testid="button-markup-larger"><Plus /></button>
+                {selectedShape.t === 'icon' && (
+                  <div className="flex items-center rounded-full bg-white/10">
+                    <button className={cn(iconBtn, 'text-sm font-semibold')} disabled={labelScale <= 0.5} onClick={() => resizeLabel(-0.25)}
+                      aria-label="Make icon label smaller" title="Smaller label" data-testid="button-markup-label-smaller">A−</button>
+                    <button className={cn(iconBtn, 'text-lg font-semibold')} disabled={labelScale >= 2} onClick={() => resizeLabel(0.25)}
+                      aria-label="Make icon label larger" title="Larger label" data-testid="button-markup-label-larger">A+</button>
+                  </div>
                 )}
-                {selectedShape.t === 'text' && (
-                  <>
-                    <button className={iconBtn} onClick={() => transform(1, -15)} aria-label="Rotate text left" title="Rotate left" data-testid="button-markup-rotate-left"><RotateCcw /></button>
-                    <span className="w-9 text-center text-xs tabular-nums">{selectedShape.angle ?? 0}°</span>
-                    <button className={iconBtn} onClick={() => transform(1, 15)} aria-label="Rotate text right" title="Rotate right" data-testid="button-markup-rotate-right"><RotateCw /></button>
-                  </>
-                )}
+                <button className={iconBtn} onClick={() => transform(1, -15)} aria-label="Rotate selection left" title="Rotate left" data-testid="button-markup-rotate-left"><RotateCcw /></button>
+                {selectedShape.t !== 'icon' && <span className="w-10 text-center text-xs tabular-nums">{Math.round(selectedShape.angle ?? 0)}°</span>}
+                <button className={iconBtn} onClick={() => transform(1, 15)} aria-label="Rotate selection right" title="Rotate right" data-testid="button-markup-rotate-right"><RotateCw /></button>
                 <button className={cn(iconBtn, 'bg-red-500/20 text-red-400')} onClick={remove} aria-label="Delete selected" title="Delete selected" data-testid="button-markup-delete"><Trash2 /></button>
                 <button className={cn(iconBtn, 'bg-white/15')} onClick={() => select(-1)} aria-label="Done editing selection" title="Done" data-testid="button-markup-done"><Check /></button>
               </>
@@ -455,7 +479,7 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
                 ))}
               </>
             ) : (
-              <p className="text-center text-[13px] text-white/65">Pinch to zoom · Drag to pan · Tap a mark to edit</p>
+              <p className="text-center text-[13px] text-white/65">Pinch to zoom · Twist to rotate · Tap a mark to edit</p>
             )}
           </div>
         </div>

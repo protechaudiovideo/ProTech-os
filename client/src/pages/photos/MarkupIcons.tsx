@@ -70,7 +70,7 @@ function iconLayout(ctx: CanvasRenderingContext2D, s: IconShape, w: number, h: n
   const [iw, ih] = shapeSize(def.shape, def.code);
   const long = Math.max(w, h);
   const unit = long * s.w / Math.max(iw, ih);
-  const size = Math.min(w * 0.075, long * Math.min(0.036, Math.max(0.02, s.w * 0.25)));
+  const size = Math.min(w * 0.075, long * Math.min(0.036, Math.max(0.02, s.w * 0.25))) * (s.labelScale ?? 1);
   const font = `600 ${size}px system-ui, sans-serif`;
   ctx.save();
   ctx.font = font;
