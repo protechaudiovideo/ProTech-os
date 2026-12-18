@@ -45,7 +45,7 @@ async function testJpeg(color: { r: number; g: number; b: number }) {
     .jpeg({ quality: 90 }).toBuffer();
 }
 
-test('a technician takes photos on a job, captions and tags one, and marks it up', async ({ page }, info) => {
+test('a technician takes photos on a job, captions and tags one, and marks it up', async ({ page, isMobile }, info) => {
   test.setTimeout(60_000);
   const caption = `Rack wall before drywall ${info.project.name}`;
   await login(page, 'tech@e2e.test');
@@ -235,13 +235,15 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   await expect(picker.getByTestId('markup-icon-ceiling_speaker')).toHaveCount(0);
   await picker.getByTestId('markup-icon-tv').click();
   await editor.getByTestId('button-markup-smaller').click();
+  await editor.getByTestId('button-markup-label-larger').click();
   await editor.getByTestId('button-markup-save').click();
   await expect(editor).toHaveCount(0);
   detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
   expect(detail.markup.shapes).toMatchObject([
     { t: 'text', text: 'Rack\nWall' }, { t: 'highlighter' }, { t: 'icon', key: 'tv' },
   ]);
-  const [label, highlight, icon] = detail.markup.shapes;
+  let [label, highlight, icon] = detail.markup.shapes;
+  expect(icon.labelScale).toBeGreaterThan(1);
   expect(label.x).toBeGreaterThan(0.16);
   expect(label.y).toBeGreaterThan(0.18);
   expect(label.w).toBeGreaterThan(MARKUP_WIDTHS[1]);
@@ -249,6 +251,63 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
 
   await viewer.getByTestId('button-markup').click();
   await expect(canvas).toHaveAttribute('data-shapes', '3');
+  if (isMobile) {
+    // Both fingers start on blank pixels. The selection at gesture start owns the whole pinch.
+    const session = await page.context().newCDPSession(page);
+    const photo = editor.getByTestId('markup-stage');
+    const view = () => photo.evaluate(el => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return { zoom: Math.hypot(m.a, m.b), angle: Math.atan2(m.b, m.a) * 180 / Math.PI, x: m.e, y: m.f };
+    });
+    const originalView = await view();
+    const box = (await canvas.boundingBox())!;
+    const fingers = (scale: number, angle: number) => [1, -1].map((side, id) => ({
+      id, x: box.x + box.width * (0.5 + side * 0.2 * scale * Math.cos(angle)),
+      y: box.y + box.height / 2 + side * 0.2 * box.width * scale * Math.sin(angle),
+    }));
+    const pinchAndTwist = async () => {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(1, 0) });
+      for (const t of [0.5, 1]) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(1 + 0.5 * t, t * Math.PI / 6) });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+
+    await tap(label.x + 0.06, label.y + 0.05);
+    await pinchAndTwist();
+    expect(await view()).toEqual(originalView);
+    const undo = editor.getByTestId('button-markup-undo');
+    await undo.click();
+    await expect(undo).toBeDisabled(); // All the movement was a single edit.
+    await editor.getByTestId('button-markup-redo').click();
+    await tap(icon.x, icon.y);
+    await pinchAndTwist();
+    expect(await view()).toEqual(originalView);
+    await editor.getByTestId('button-markup-done').click();
+
+    await pinchAndTwist();
+    await expect.poll(async () => (await view()).zoom).toBeCloseTo(1.5, 1);
+    expect((await view()).angle).toBeCloseTo(30, 0);
+    await editor.getByTestId('button-markup-fit').click();
+    await expect.poll(view).toEqual(originalView);
+    await session.detach();
+
+    await editor.getByTestId('button-markup-save').click();
+    await expect(editor).toHaveCount(0);
+    detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
+    expect(detail.markup.rotate).toBe(270);
+    const [newLabel, sameHighlight, newIcon] = detail.markup.shapes;
+    expect(sameHighlight).toEqual(highlight);
+    expect(newIcon.labelScale).toBe(icon.labelScale);
+    for (const [prior, changed] of [[label, newLabel], [icon, newIcon]]) {
+      expect(changed.w / prior.w).toBeCloseTo(1.5, 1);
+      expect(changed.angle - (prior.angle ?? 0)).toBeCloseTo(30, 0);
+    }
+    label = newLabel;
+    icon = newIcon;
+    await viewer.getByTestId('button-markup').click();
+    await expect(canvas).toHaveAttribute('data-shapes', '3');
+  }
   const highlightAlpha = () => canvas.evaluate((c: HTMLCanvasElement) =>
     c.getContext('2d')!.getImageData(0.5 * c.width, 0.8 * c.height, 1, 1).data[3]);
   await expect.poll(highlightAlpha).toBeGreaterThan(0);

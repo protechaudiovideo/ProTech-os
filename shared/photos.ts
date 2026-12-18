@@ -18,16 +18,19 @@ export const MARKUP_WIDTHS = [0.004, 0.008, 0.014] as const;
 const num = z.number().finite().min(-1).max(2);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const width = z.number().positive().max(0.1);
+const angle = z.number().min(-180).max(180).optional();
 /**
  * One drawn shape. Coordinates are fractions of the photo's width and height (0..1), so the drawing fits any copy
- * of the photo; `w` is the stroke width as a fraction of the longer side (for text, the letter height is 5 × w, and for icons, w is the symbol size).
+ * of the photo. Width is a fraction of the longer side (text height is 5 × w and icon size is w).
+ * Angle is clockwise in degrees around the mark's center. Older marks default to zero degrees.
  */
 export const markupShapeSchema = z.discriminatedUnion('t', [
-  z.object({ t: z.enum(['pen', 'highlighter']), c: color, w: width, pts: z.array(num).min(2).max(20_000) }),
-  z.object({ t: z.enum(['line', 'arrow', 'rect', 'circle']), c: color, w: width, x1: num, y1: num, x2: num, y2: num }),
-  z.object({ t: z.literal('text'), c: color, w: width, x: num, y: num, text: z.string().min(1).max(200), angle: z.number().min(-180).max(180).optional() }),
+  z.object({ t: z.enum(['pen', 'highlighter']), c: color, w: width, angle, pts: z.array(num).min(2).max(20_000) }),
+  z.object({ t: z.enum(['line', 'arrow', 'rect', 'circle']), c: color, w: width, angle, x1: num, y1: num, x2: num, y2: num }),
+  z.object({ t: z.literal('text'), c: color, w: width, x: num, y: num, text: z.string().min(1).max(200), angle }),
   z.object({
-    t: z.literal('icon'), c: color, w: z.number().positive().max(0.5), x: num, y: num,
+    t: z.literal('icon'), c: color, w: z.number().positive().max(0.5), x: num, y: num, angle,
+    labelScale: z.number().min(0.5).max(2).optional(),
     key: z.string().max(80).refine((key) => Object.prototype.hasOwnProperty.call(DEVICE_MAP, key)),
   }),
 ]);
