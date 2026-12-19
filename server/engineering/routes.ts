@@ -7,6 +7,7 @@ import { forbidden, parseBody } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
 import { checkConnections, configure, publicSettings, settingsBody } from './settings';
 import { listReviews, productLessons, readDesign, reviewView, saveReview } from './reviews';
+import { lastSample, paidSample } from './sample';
 import { deferResearch } from './worker';
 
 const id = z
@@ -33,7 +34,11 @@ export function engineeringRoutes(db: Db) {
   });
   r.get('/reviews', async (req, res) => {
     const p = currentPrincipal(req);
-    res.json({ reviews: await listReviews(db, p), settings: p.isAdmin ? await publicSettings(db) : undefined });
+    res.json({ reviews: await listReviews(db, p), settings: p.isAdmin ? await publicSettings(db) : undefined, sample: p.isAdmin ? await lastSample(db) : undefined });
+  });
+  r.post('/connections/sample', requireAdmin, async (req, res) => {
+    parseBody(z.object({ confirm: z.literal('paid-web-test') }).strict(), req);
+    res.json(await paidSample(db, req));
   });
   r.post('/connections/check', requireAdmin, async (req, res) => {
     await rateLimit(db, 'engineering-connections:' + currentPrincipal(req).userId, 6, 60000);

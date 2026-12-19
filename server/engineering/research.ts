@@ -69,7 +69,7 @@ function topic(line: EngineeringLine, checks: Set<string>) {
   const label = [line.name, line.category, line.system, line.manufacturer].join(' ');
   if (checks.has('Hardware and clearance')) return 'VESA pattern, supported display sizes, rated load, hardware, spacers and recessed outlet clearances';
   if (checks.has('Door thickness')) return 'Door preparation, thickness, backset, bore, handing, strike location and trim clearance';
-  if (checks.has('Audio transport')) return 'Control4 source selection vs local streaming, wireless audio transport from another source, synchronized playback, zone volume, EQ, drivers and firmware';
+  if (checks.has('Audio transport')) return 'Control4 source selection. Can it wirelessly send its existing whole-house audio stream to this endpoint for synchronized playback? Distinguish this from local casting or driver control. Check zone volume, EQ, drivers and firmware.';
   if (checks.has('Channel capacity') || /speaker|amplifier|amp\b/i.test(label)) return 'Amplifier load, channel count, impedance, taps, application, environmental rating and driver support';
   if (/\b(?:poe|switch|access point|camera|recorder|nvr)\b/i.test(label)) return 'PoE class and budget, network interfaces, recorder and protocol compatibility, mounting dependencies';
   if (/\b(?:shade|lighting|dimmer|keypad)\b/i.test(label)) return 'Electrical compatibility, control protocol, accessories and firmware dependencies';

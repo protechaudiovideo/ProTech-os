@@ -108,3 +108,58 @@ test('an admin checks shared connections without enabling research', async ({ pa
   await expect(settings.locator('input[name=apiKey]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
+
+test('the web test needs confirmation and runs separately from proposal research', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const settings = {
+    keyConfigured: true,
+    keySource: 'sales',
+    enabled: false,
+    monthlyLimit: 0,
+    used: 0,
+    auto: false,
+    notionSource: 'proposals',
+  };
+  let calls = 0;
+  const sample = {
+    status: 'cited',
+    startedAt: new Date().toISOString(),
+    searches: 1,
+    sources: 2,
+    inputCount: 330,
+    outputCount: 99,
+    citations: [
+      {
+        url: 'https://example.com/guide',
+        excerpt: 'EA-300-LYNK sample excerpt',
+        detail: 'Check casting',
+        nextStep: 'Test the source.',
+      },
+    ],
+  };
+  await page.route('**/api/proposals/os/engineering/reviews', (r) =>
+    r.fulfill({ json: { reviews: [], settings, sample: calls ? sample : null } }),
+  );
+  await page.route('**/api/proposals/os/engineering/connections/sample', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ confirm: 'paid-web-test' });
+    calls++;
+    return r.fulfill({ json: sample });
+  });
+  await page.goto('/proposals/engineering');
+  const panel = page.locator('details.eng-settings');
+  await panel.locator('summary').click();
+  await panel.getByText('Review paid test').click();
+  await panel.getByText('Cancel', { exact: true }).click();
+  expect(calls).toBe(0);
+  await panel.getByText('Review paid test').click();
+  await panel.getByText('Run one paid test').click();
+  await expect(panel).toContainText('Web search returned cited findings');
+  await panel.getByText('Test details').click();
+  await expect(panel).toContainText('EA-300-LYNK sample excerpt');
+  await expect(panel.locator('summary').first()).toContainText('Off · 0 of 0');
+  await page.reload();
+  await panel.locator('summary').first().click();
+  await expect(panel.getByText('Review paid test')).toHaveCount(0);
+  await expect(panel).toContainText('Web search returned cited findings');
+  expect(calls).toBe(1);
+});

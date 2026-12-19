@@ -18,6 +18,12 @@ The cap counts attempts per UTC month, including interrupted runs. It is not a d
 
 Engineering reads the same approved product preferences page that Sales uses. It reads an optional technical section from the same response. Sales keeps its product preferences separate. To override the technical source only, set ENGINEERING_NOTION_TOKEN and ENGINEERING_NOTION_PAGE_IDS (up to four comma-separated page IDs) with read-only access. Put approved paragraphs or list items under the heading **ProTech OS approved engineering rules**. Keep this section flat and short. Nested, incomplete or inaccessible references produce a warning. Existing approved sales preferences remain context only.
 
+## One-time web test
+
+An administrator can confirm one paid test from Research settings. It sends a single public research request for the Episode EA-300-LYNK. The question compares wireless distribution of Control4 audio with local casting. No quote, customer, private transcript or Notion page is used. The test uses the saved key separately from the recurring review allowance and leaves automatic research off if it was off.
+
+The installation records the attempt before contacting OpenAI. Refreshing the page or submitting again cannot repeat it. A failed or interrupted test consumes the attempt. Only completed searches count. The source count measures distinct search URLs. Cited findings require an exact model passage and a matching search URL. Verify those passages and the actual signal path before promising compatibility.
+
 ## Operations
 
 Migration 0065 adds separate reviews, settings, usage reservations and product lessons. Saved reviews refresh on relevant editor saves. The engineering-review job runs every five minutes and handles one queued or due review per invocation, subject to job controls. Reads invalidate changed designs and results over 30 days old. Product records show recent catalog-linked comparisons and public research leads. Earlier mismatches on the same pair require a fresh check. Customer notes and transcript excerpts stay out of product lessons.
