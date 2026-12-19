@@ -126,3 +126,83 @@ it('leaves a shared address for individual review', async () => {
   const { body } = await admin.get(url).expect(200);
   expect(body.groups[0].suggestions.some((s: {reason:string})=>s.reason==='Name and address')).toBe(false);
 });
+
+async function assignedFixture() {
+  const { move, ids } = await fixture();
+  const before = await originals();
+  await admin.post(url).send({ moves: [move] }).expect(200);
+  const { body } = await admin.get(url).expect(200);
+  expect(body.history).toHaveLength(1);
+  expect(body.history[0]).toMatchObject({
+    id: move.id, revision: expect.any(String), count: 2, name: 'Dana Hartley',
+    address: expect.stringContaining('Orchard'), label: expect.stringContaining('Hartley'),
+  });
+  return { move, ids, before, undo: { id: move.id, revision: body.history[0].revision as string } };
+}
+
+it('allows an admin to return an organized group to the archive without losing its originals', async () => {
+  const { move, before, undo } = await assignedFixture();
+  await createUser({ email: 'tech@example.com', role: 'technician' });
+  const tech = await loggedIn('tech@example.com');
+  await tech.post(url + '/undo').send(undo).expect(403);
+  await admin.post(url + '/undo').send(undo).expect(200);
+  expect(await originals()).toEqual(before);
+  for (const photo of await db.select().from(photos)) expect(photo).toMatchObject({ customerId: null, jobId: null });
+  expect((await db.select().from(companycamProjects))[0]).toMatchObject({
+    id: move.id, decision: 'unassigned', customerId: null, jobId: null, importState: 'done',
+  });
+  const { body } = await admin.get(url).expect(200);
+  expect(body).toMatchObject({ total: 2, assigned: 0, history: [], groups: [{ id: move.id, count: 2 }] });
+  await admin.post(url + '/undo').send(undo).expect(409);
+});
+
+it('rejects a stale undo and does not overwrite later photo edits or a prior manual resolution', async () => {
+  const { move, ids, undo } = await assignedFixture();
+  await admin.post(url + '/undo').send({ ...undo, revision: '0'.repeat(64) }).expect(409);
+  await db.update(companycamProjects).set({ note: 'Previously resolved by a manager.' }).where(eq(companycamProjects.id, move.id));
+  expect((await admin.get(url)).body.history).toHaveLength(0);
+  await admin.post(url + '/undo').send(undo).expect(409);
+  await db.update(companycamProjects).set({ note: 'Assigned in Photos after recovery.' }).where(eq(companycamProjects.id, move.id));
+  await db.update(photos).set({ jobId: null }).where(eq(photos.id, ids[1]));
+  const manual = await db.select().from(photos).orderBy(photos.id);
+  await admin.post(url + '/undo').send(undo).expect(409);
+  expect(await db.select().from(photos).orderBy(photos.id)).toEqual(manual);
+  expect((await db.select().from(companycamProjects))[0]).toMatchObject({
+    decision: 'resolved', customerId: move.customerId, jobId: move.jobId,
+  });
+});
+
+it.each(['Morgan Pierce', 'Westlake Dental', '371 Sycamore Drive'])(
+  'supports a reviewed manual destination found by “%s” and rejects a lookup for a different client',
+  async lookup => {
+    const [other] = await db.insert(customers).values({ displayName: 'Morgan Pierce', companyName: 'Westlake Dental' }).returning();
+    await db.insert(properties).values({ customerId: other.id, address1: '371 Sycamore Drive', city: 'Kingston', state: 'PA', postalCode: '18704' });
+    const { move, preview } = await fixture();
+    expect(preview.suggestions).not.toContainEqual(expect.objectContaining({ customerId: other.id }));
+    const choice = { ...move, customerId: other.id, jobId: null };
+    for (const bad of [choice, { ...choice, lookup: 'Mo' }, { ...choice, lookup: 'Dana Hartley' }, { ...choice, jobId: move.jobId, lookup }]) {
+      const result = await admin.post(url).send({ moves: [bad] });
+      expect([400, 409, 422]).toContain(result.status);
+    }
+    expect((await admin.get(url)).body.total).toBe(2);
+    await admin.post(url).send({ moves: [{ ...choice, lookup }] }).expect(200);
+    for (const photo of await db.select().from(photos)) expect(photo).toMatchObject({ customerId: other.id, jobId: null });
+  },
+);
+
+it('shows separate original sites for one client and keeps stale album links scoped', async () => {
+  const {move}=await fixture('210','Dana Hartley','12 North Orchard Lane',false);
+  const {move:other}=await fixture('211','Second site','22 East Street',false);
+  await admin.post(url).send({moves:[move,{...other,customerId:move.customerId,lookup:'Dana Hartley'}]}).expect(200);
+  const directory=await admin.get('/api/photos/projects').expect(200);
+  expect(directory.body.projects).toHaveLength(2);
+  for (const id of ['210','211']) {
+    const album=await admin.get('/api/photos/projects/archive-'+id).expect(200);
+    expect(album.body).toMatchObject({kind:'archive',customerId:move.customerId,count:2});
+    const scope='/api/photos?originalProjectId='+id;
+    expect((await admin.get(scope)).body.total).toBe(0);
+    expect((await admin.get(scope+'&noJob=1&customerId='+move.customerId)).body.total).toBe(2);
+    expect((await admin.get(scope+'&noJob=1&customerId='+other.customerId)).body.total).toBe(0);
+  }
+  expect((await admin.get('/api/photos/projects/customer-'+move.customerId)).body.count).toBe(4);
+});

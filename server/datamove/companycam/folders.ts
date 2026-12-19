@@ -33,9 +33,14 @@ function groupBy<T, K>(items: T[], key: (item: T) => K) {
   return result;
 }
 
+const assignedNote = 'Assigned in Photos after recovery.';
+const stale=()=>conflict('The folder or destination changed. Refresh and review the selection again.');
+const undoSchema=z.object({id:z.number().int().positive(),revision:z.string().length(64)});
+
 async function preview(db: Db) {
   const [groups, people, sites, jobs, rows] = await Promise.all([
-    db.select().from(ledger).where(and(eq(ledger.decision,'unassigned'),isNull(ledger.customerId),isNull(ledger.jobId))).orderBy(ledger.id),
+    db.select().from(ledger).where(sql`(${ledger.decision}='unassigned' and ${ledger.customerId} is null and ${ledger.jobId} is null) or
+      (${ledger.decision}='resolved' and ${ledger.method}='picked' and ${ledger.note}=${assignedNote})`).orderBy(ledger.id),
     db.select({ id: customers.id, name: customers.displayName, company: customers.companyName,
       email: customers.email, phone: customers.phone, mobile: customers.mobile }).from(customers)
       .where(and(isNull(customers.mergedIntoId),isNull(customers.removedAt),eq(customers.isActive,true))).orderBy(customers.id),
@@ -43,13 +48,33 @@ async function preview(db: Db) {
       city: properties.city, state: properties.state, zip: properties.postalCode }).from(properties).orderBy(properties.id),
     db.select({ id: projects.id, owner: projects.customerId, site: projects.propertyId, name: projects.name,
       number: projects.number }).from(projects).orderBy(projects.id),
-    db.select({ source, id:photos.id, file:photos.originalFileId, ref:photos.sourceRef, deleted:photos.deletedAt,
+    db.select({ source, id:photos.id, file:photos.originalFileId, ref:photos.sourceRef, updated:photos.updatedAt, deleted:photos.deletedAt,
       customer:photos.customerId, job:photos.jobId }).from(photos).where(eq(photos.source,'companycam')).orderBy(photos.id),
   ]);
   const byProject = groupBy(rows, p=>p.source);
   const addresses = groupBy(sites, s=>s.owner);
   const work = groupBy(jobs, j=>j.owner);
+  const history = groups.flatMap(g=>{
+    if(g.decision!=='resolved' || !g.customerId || g.verifyState!=='done') return [];
+    const files=byProject.get(g.ccId) ?? [];
+    if(!files.length || files.length!==g.verifiedLocalCount || files.length!==g.verifiedCcCount ||
+        files.some(f=>f.deleted || f.customer!==g.customerId || f.job!==g.jobId)) return [];
+    const client=people.find(c=>c.id===g.customerId);
+    const job=jobs.find(j=>j.id===g.jobId);
+    const a=g.address??{};
+    const label=[client?.name,job?.number,job?.name].filter(Boolean).join(' · ') || 'Archived client';
+    return [{id:g.id,revision:sha256(JSON.stringify([g,files,label])),name:g.name||'Unnamed project',
+      address:parts(a.street_address_1,a.street_address_2,a.city,a.state,a.postal_code),count:files.length,label,
+      cc:g.ccId, customerId:g.customerId, jobId:g.jobId}];
+  });
+  function matchesLookup(customerId:string,jobId:string|null,lookup:string){
+    const client=people.find(c=>c.id===customerId);
+    const places=addresses.get(customerId)??[];
+    return !!client && [client.name,client.company,...places.map(p=>p.line)].some(v=>v?.toLowerCase().includes(lookup.toLowerCase())) &&
+      (!jobId || work.get(customerId)?.some(j=>j.id===jobId && (!j.site || places.some(p=>p.id===j.site))));
+  }
   const result = groups.flatMap(g=>{
+    if(g.decision!=='unassigned') return [];
     const files = byProject.get(g.ccId) ?? [];
     if (!files.length || files.some(f=>f.customer || f.job || f.deleted) ||
         g.verifyState!=='done' || files.length!==g.verifiedLocalCount || files.length!==g.verifiedCcCount) return [];
@@ -82,7 +107,7 @@ async function preview(db: Db) {
       const siteLabel = (s: typeof sites[number])=>parts(s.line,s.unit,s.city,s.state,s.zip);
       const dest = (j:typeof jobs[number]|null, reason:string)=>({
         customerId:c.id, jobId:j?.id ?? null, label:j ? label+' / '+[j.number,j.name].filter(Boolean).join(' ') : label,
-        address: (j?.site ? places.filter(s=>s.id===j.site) : places).map(siteLabel).join(' · '),reason,
+        address: j && !j.site ? 'No job site recorded' : (j?.site ? places.filter(s=>s.id===j.site) : places).map(siteLabel).join(' · '),reason,
       });
       const atSite = tasks.filter(j=>exact.some(s=>s.id===j.site));
       const strong = !!(name && exact.length===1 && n!.split(' ').length>=2 && /\d/.test(line) && !/[()]/.test(g.name));
@@ -96,15 +121,15 @@ async function preview(db: Db) {
     // Never bulk-select a shared site or competing client.
     if (new Set(suggestions.filter(s=>s.reason!=='Review').map(s=>s.customerId)).size>1)
       for (const s of suggestions) if(s.reason==='Name and address') s.reason='Address';
-    const revision = sha256(JSON.stringify([g.ccId,g.name,g.address,g.contact,files,suggestions]));
+    const revision = sha256(JSON.stringify([g.updatedAt,g.ccId,g.name,g.address,g.contact,files,suggestions]));
     return [{id:g.id,name:g.name || 'Unnamed project',address,count:files.length,revision,suggestions,files,cc:g.ccId}];
   });
-  return {groups:result,total:rows.filter(r=>!r.deleted&&!r.customer&&!r.job).length,
+  return {groups:result,history,matchesLookup,total:rows.filter(r=>!r.deleted&&!r.customer&&!r.job).length,
     assigned:rows.filter(r=>!r.deleted&&(r.customer||r.job)).length};
 }
 
 const selection = z.object({moves:z.array(z.object({id:z.number().int().positive(),revision:z.string().length(64),
-  customerId:z.string().uuid(),jobId:z.string().uuid().nullable()})).min(1).max(150)});
+  customerId:z.string().uuid(),jobId:z.string().uuid().nullable(),lookup:z.string().trim().min(3).max(100).optional()})).min(1).max(150)});
 export function archiveFolders(db:Db) {
   const r=Router();
   r.use(requireAdmin,(req,_res,next)=>{
@@ -113,19 +138,21 @@ export function archiveFolders(db:Db) {
   });
   r.get('/',async (_req,res)=>{
     const data=await preview(db);
-    res.set('Cache-Control','private, no-store').json({...data,groups:data.groups.map(({files,cc,...group})=>group)});
+    res.set('Cache-Control','private, no-store').json({total:data.total,assigned:data.assigned,
+      history:data.history.map(({cc,customerId,jobId,...entry})=>entry),groups:data.groups.map(({files,cc,...group})=>group)});
   });
   r.post('/',async (req,res)=>{
     const {moves}=parseBody(selection,req);
     const actor=currentPrincipal(req);
-    const stale=()=>conflict('The folder or destination changed. Refresh and review the selection again.');
+
     if(new Set(moves.map(m=>m.id)).size!==moves.length) throw stale();
     const moved=await db.transaction(async tx=>{
-      const {groups}=await preview(tx);
+      const {groups,matchesLookup}=await preview(tx);
       const updates=moves.map(m=>{
         const group=groups.find(g=>g.id===m.id);
-        if(!group || group.revision!==m.revision || !group.suggestions.some(s=>s.customerId===m.customerId && s.jobId===m.jobId)) throw stale();
-        return {...m,cc:group.cc,ids:group.files.map(f=>f.id)};
+        if(!group || group.revision!==m.revision || !(m.lookup ? matchesLookup(m.customerId,m.jobId,m.lookup) :
+          group.suggestions.some(s=>s.customerId===m.customerId && s.jobId===m.jobId))) throw stale();
+        return {id:m.id,customerId:m.customerId,jobId:m.jobId,cc:group.cc,ids:group.files.map(f=>f.id)};
       });
       const batch=JSON.stringify(updates);
       const input=sql`jsonb_to_recordset(${batch}::jsonb) as b(id int, cc text, "customerId" uuid, "jobId" uuid, ids uuid[])`;
@@ -143,6 +170,26 @@ export function archiveFolders(db:Db) {
       return count;
     },{isolationLevel:'serializable'});
     res.json({moved,projects:moves.length});
+  });
+  r.post('/undo',async(req,res)=>{
+    const {id,revision}=parseBody(undoSchema,req);
+    const actor=currentPrincipal(req);
+    const restored=await db.transaction(async tx=>{
+      const {history}=await preview(tx);
+      const group=history.find(g=>g.id===id && g.revision===revision);
+      if(!group) throw stale();
+      const changes=await tx.execute(sql`update core.photos set customer_id=null,job_id=null,updated_at=now(),updated_by_id=${actor.userId}
+        where source='companycam' and extra->'companycam'->>'projectId'=${group.cc} and deleted_at is null
+        and customer_id=${group.customerId} and job_id is not distinct from ${group.jobId}::uuid`);
+      const reset=await tx.update(ledger).set({customerId:null,jobId:null,decision:'unassigned',method:null,
+        resolvedAt:null,resolvedByName:null,note:null,updatedAt:new Date()})
+        .where(and(eq(ledger.id,id),eq(ledger.note,assignedNote),eq(ledger.decision,'resolved')));
+      if(changes.rowCount!==group.count || reset.rowCount!==1) throw stale();
+      await audit(tx,req,{module:'photos',action:'photo.archive_unassigned',
+        before:{id,customerId:group.customerId,jobId:group.jobId,count:group.count},after:{id,decision:'unassigned'}});
+      return group.count;
+    },{isolationLevel:'serializable'});
+    res.json({restored});
   });
   return r;
 }

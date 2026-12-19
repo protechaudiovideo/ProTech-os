@@ -218,3 +218,59 @@ test('organize a reviewed archive group without selecting weaker suggestions', a
   await expect(page.getByTestId('archive-folder-result')).toContainText('3 across 1 project');
   await expect(page.getByTestId('archive-folder-totals')).toContainText('4 photos linked');
 });
+
+test('choose a client or job manually, then confirm undo for that group', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const path = '**/api/admin/datamove/companycam';
+  const g = { id: 7, name: 'Studio', address: '4 Oak Lane', count: 2 };
+  let linked = false;
+  const requests: unknown[] = [];
+  await page.route(path, r => r.fulfill({ json: {
+    connection: { connected: false }, run: null, photos: { withWarnings: 0 },
+    archive: { verified: 3, projects: 2, checkedAt: '2026-12-19T08:00:00Z' },
+  } }));
+  await page.route(path + '/customers?*', r => r.fulfill({ json: { items: [
+    { id: 'a', name: 'Lake Design', address: g.address, jobs: [{ id: 'b', name: 'Build', status: 'active' }] },
+  ] } }));
+  await page.route(path + '/folders', r => {
+    if (r.request().method() === 'POST') {
+      requests.push(r.request().postDataJSON());
+      linked = true;
+      return r.fulfill({ json: { moved: 2, projects: 1 } });
+    }
+    return r.fulfill({ json: {
+      groups: linked ? [] : [{ ...g, suggestions: [], revision: 'before' }],
+      history: linked ? [{ ...g, label: 'Lake Design · Build', revision: 'after' }] : [],
+      assigned: linked ? 3 : 1, total: linked ? 0 : 2,
+    } });
+  });
+  await page.route(path + '/folders/undo', r => {
+    requests.push(r.request().postDataJSON());
+    linked = false;
+    return r.fulfill({ json: { moved: 2 } });
+  });
+  await page.goto('/admin/data-move/companycam');
+  const field = (key: string) => page.getByTestId('archive-folder-' + key);
+  await expect(field('totals')).toContainText('1 photo linked');
+  await expect(field('check-7')).toBeDisabled();
+  await field('find-7').click();
+  await field('lookup-7').fill('  Lake  ');
+  await expect(field('options-7')).toContainText('Client folder');
+  await field('options-7').selectOption('a:b');
+  await expect(field('check-7')).not.toBeChecked();
+  await expect(field('apply')).toBeDisabled();
+  await field('check-7').check();
+  await noSidewaysScroll(page);
+  await field('apply').click();
+  await field('history').click();
+  expect(requests).toEqual([{ moves: [{ id: 7, revision: 'before', customerId: 'a', jobId: 'b', lookup: 'Lake' }] }]);
+  await field('undo-7').click();
+  await field('cancel-7').click();
+  expect(requests).toHaveLength(1);
+  await field('undo-7').click();
+  await noSidewaysScroll(page);
+  await field('confirm-7').click();
+  await expect(field('totals')).toContainText('1 photo linked');
+  expect(requests[1]).toEqual({ id: 7, revision: 'after' });
+  await expect(field('check-7')).toBeDisabled();
+});

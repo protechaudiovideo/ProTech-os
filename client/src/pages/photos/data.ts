@@ -46,7 +46,7 @@ export const useFacets = (scope?: string | Record<string, string | undefined>) =
 
 // ---------- Projects (PHO-100..105) ----------
 
-export type PhotoProjectKind = 'job' | 'customer' | 'none';
+export type PhotoProjectKind = 'job' | 'customer' | 'none' | 'archive';
 export interface PhotoProject {
   key: string; kind: PhotoProjectKind; id: string | null;
   jobId: string | null; customerId: string | null;
@@ -72,7 +72,8 @@ export function usePhotoProjects(params: { q?: string; sort?: string; scope?: st
 export const usePhotoProject = (key: string) => useQuery<PhotoProject>({ queryKey: [`/api/photos/projects/${key}`] });
 
 /** The timeline filter for one project. */
-export function projectParams(p: { kind: PhotoProjectKind; id: string | null }): Record<string, string | undefined> {
+export function projectParams(p: Pick<PhotoProject, 'kind' | 'id' | 'customerId'>): Record<string, string | undefined> {
+  if (p.kind === 'archive' && p.customerId) return { customerId: p.customerId, noJob: '1' };
   if (p.kind === 'job') return { jobId: p.id ?? undefined };
   if (p.kind === 'customer') return { customerId: p.id ?? undefined, noJob: '1' };
   return { noJob: '1', noCustomer: '1' };
