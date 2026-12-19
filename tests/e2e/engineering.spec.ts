@@ -70,3 +70,41 @@ test('an admin can set and pause an isolated online pilot without exposing its k
   await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings.locator('summary')).toContainText('Off · 0 of 3');
 });
+
+test('an admin checks shared connections without enabling research', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.route('**/api/proposals/os/engineering/reviews', async (route) =>
+    route.fulfill({
+      json: {
+        reviews: [],
+        settings: {
+          keyConfigured: true,
+          keySource: 'sales',
+          notionSource: 'proposals',
+          enabled: false,
+          auto: false,
+          used: 0,
+          monthlyLimit: 0,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/proposals/os/engineering/connections/check', async (route) =>
+    route.fulfill({ json: { openai: 'available', preferences: true, technical: true, notionWarning: false } }),
+  );
+  await page.goto('/proposals/engineering');
+  const settings = page.locator('details.eng-settings');
+  await settings.locator('summary').click();
+  await expect(settings).toContainText('OpenAI · Sales drafts');
+  await expect(settings).toContainText('Notion · Product preferences');
+  await expect(settings.locator('input[name=apiKey]')).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Check connections' }).click();
+  await expect(settings).toContainText('Notion returned approved product preferences and engineering rules.');
+  await expect(settings).toContainText('OpenAI confirmed access');
+  await expect(settings.locator('summary')).toContainText('Off · 0 of 0');
+  await settings.getByText('Use a separate Engineering key').click();
+  await expect(settings.locator('input[name=apiKey]')).toHaveValue('');
+  await settings.getByText('Keep the Sales key').click();
+  await expect(settings.locator('input[name=apiKey]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});

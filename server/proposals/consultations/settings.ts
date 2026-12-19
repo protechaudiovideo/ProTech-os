@@ -1,4 +1,4 @@
-import { salesRules, type RulesSource } from './sales-rules';
+import { salesRules, readRulesPage, type RulesSource } from './sales-rules';
 import { anthropicEnabled } from '../anthropic-policy';
 // Consultation keys and settings (CNS-001..CNS-006). Ben does not want to touch Vercel, so an admin can generate the
 // Plaud webhook secret and paste the Deepgram key on Admin → Integrations → Plaud recorder:
@@ -22,7 +22,7 @@ export type SecretKey = 'plaud_webhook_secret' | 'deepgram_api_key' | 'anthropic
 export type PastedKey = 'deepgram' | 'claude' | 'openai';
 const PASTED: Record<PastedKey, SecretKey> = { deepgram: 'deepgram_api_key', claude: 'anthropic_api_key', openai: 'openai_sales_key' };
 
-async function row(db: Db, key: SecretKey) {
+async function row(db: Pick<Db, 'select'>, key: SecretKey) {
   const [r] = await db.select().from(consultationSecrets).where(eq(consultationSecrets.key, key));
   return r ?? null;
 }
@@ -136,11 +136,17 @@ async function rulesSource(db: Db) {
   return source;
 }
 
+// Engineering may inspect the approved sections of this same page only.
+// Keep the integration secret and page selection inside Consultations.
+export async function currentRulesPage(db: Db) {
+  return readRulesPage(await rulesSource(db));
+}
+
 export async function currentSalesRules(db: Db, snapshot: string) {
   return salesRules(snapshot, await rulesSource(db));
 }
 
-async function rulesState(db: Db) {
+export async function rulesState(db: Db) {
   if (managedRules()) return { source: 'settings' as const };
   try {
     const source = await rulesSource(db);
@@ -153,7 +159,7 @@ export function eligibleRecording(c: { title: string; source: string }) {
     ((c.source === 'plaud' || c.source === 'zapier') && /^\[sales\](?:\s|$)/i.test(c.title.trim()));
 }
 
-export async function salesKey(db: Db) {
+export async function salesKey(db: Pick<Db, 'select'>) {
   const r = await row(db, PASTED.openai);
   if (!r?.sealed || r.hash !== sha256(r.sealed)) return null;
   try { return unseal<string | null>(r.sealed, null); } catch { return null; }

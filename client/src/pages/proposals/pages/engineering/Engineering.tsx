@@ -15,8 +15,15 @@ interface Settings {
   enabled: boolean;
   monthlyLimit: number;
   used: number;
-  notionConfigured: boolean;
+  keySource: 'dedicated' | 'sales' | 'none';
+  notionSource: 'dedicated' | 'proposals' | 'unavailable' | 'none';
   auto: boolean;
+}
+interface ConnectionCheck {
+  openai: 'available' | 'missing' | 'restricted' | 'unconfirmed';
+  preferences: boolean;
+  technical: boolean;
+  notionWarning: boolean;
 }
 interface Reviews { reviews: EngineeringSummary[]; settings?: Settings }
 
@@ -26,9 +33,27 @@ function ResearchSettings({ settings }: { settings: Settings }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const [override, setOverride] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [check, setCheck] = useState<ConnectionCheck>();
+  const shared = settings.keySource === 'sales';
+  const notion = settings.notionSource;
+  async function checkSaved() {
+    setChecking(true);
+    setCheck(undefined);
+    setError('');
+    try {
+      setCheck(await osFetch<ConnectionCheck>('/engineering/connections/check', { method: 'POST', body: {} }));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setChecking(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || checking) return;
+    setCheck(undefined);
     setPending(true);
     setError('');
     const data = new FormData(event.currentTarget);
@@ -56,24 +81,47 @@ function ResearchSettings({ settings }: { settings: Settings }) {
     }
   }
   return (
-    <details className="card eng-source eng-settings" onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>Research settings <span className="muted">· {!settings.enabled ? 'Off' : settings.used >= settings.monthlyLimit ? 'Limit reached' : 'On'} · {settings.used} of {settings.monthlyLimit} runs this month</span></summary>
+    <details className="card eng-source eng-settings" onToggle={e => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) { setOverride(false); setCheck(undefined); } }}>
+      <summary>Research settings <span className="muted">· {!settings.enabled ? 'Off' : !settings.keyConfigured ? 'Key unavailable' : settings.used >= settings.monthlyLimit ? 'Limit reached' : 'On'} · {settings.used} of {settings.monthlyLimit} runs this month</span></summary>
       {open && <form className="stack" onSubmit={submit} autoComplete="off">
-        <p className="small">Paid research uses a dedicated OpenAI key. Local checks stay available when online research is off.</p>
         <div className="row">
-          <Badge tone={settings.keyConfigured ? 'success' : 'neutral'}>OpenAI {settings.keyConfigured ? 'configured' : 'not set up'}</Badge>
-          <Badge tone={settings.notionConfigured ? 'success' : 'neutral'}>Notion {settings.notionConfigured ? 'configured' : 'not set up'}</Badge>
+          <Badge tone={settings.keyConfigured ? 'success' : 'neutral'}>
+            {shared ? 'OpenAI · Sales drafts' : settings.keyConfigured ? 'OpenAI · Engineering' : 'OpenAI unavailable'}
+          </Badge>
+          <Badge tone={notion === 'proposals' || notion === 'dedicated' ? 'success' : 'neutral'}>
+            {notion === 'proposals' ? 'Notion · Product preferences' : notion === 'dedicated' ? 'Notion · Engineering' : 'Notion unavailable'}
+          </Badge>
         </div>
+        <p className="small">{shared ? 'Engineering shares the Sales OpenAI account and billing. Its review limit is separate.' :
+          'Use the tested Sales connection or supply a separate Engineering key.'}
+          {' '}Local checks work with paid research off.</p>
+        <div className="row">
+          <Button type="button" size="s" pending={checking} disabled={pending} onClick={checkSaved}>Check connections</Button>
+          <span className="small muted">Checks saved access without running a review.</span>
+        </div>
+        {check && <div role="status" className="small">
+          <p>{check.openai === 'available' ? 'OpenAI confirmed access to GPT-6.3 Astra.' :
+            check.openai === 'restricted' ? 'OpenAI restricts model lookup for this key. Research access is unconfirmed.' :
+            check.openai === 'missing' ? 'No usable OpenAI key. Check Sales drafts in Integrations.' : 'Could not verify Astra access. Check the saved OpenAI connection.'}</p>
+          <p>{check.preferences && check.technical ? 'Notion returned approved product preferences and engineering rules.' :
+            check.preferences ? 'Notion returned product preferences only.' : check.technical ? 'Notion returned engineering rules only.' :
+              'No approved Notion content was available.'}
+            {check.notionWarning && ' Check the page permissions and approved sections.'}</p>
+        </div>}
         {error && <Banner kind="danger">{error}</Banner>}
-        <Field label="Engineering API key" hint={settings.keyConfigured ? 'Leave blank to keep the current key.' : 'Add a dedicated key before enabling research.'}>
+        {shared && <div><Button type="button" size="s" aria-expanded={override} onClick={() => setOverride(!override)}>
+          {override ? 'Keep the Sales key' : 'Use a separate Engineering key'}
+        </Button></div>}
+        {(!shared || override) && <Field label="Engineering API key" hint={shared ? 'Saving a key here overrides Sales for Engineering only.' :
+          settings.keyConfigured ? 'Leave blank to keep the current key.' : 'You can also test your Sales key in Integrations.'}>
           {props => <Input {...props} type="password" name="apiKey" autoComplete="new-password" autoCapitalize="off" maxLength={512} spellCheck={false} disabled={pending} />}
-        </Field>
-        <Field label="Monthly research limit" hint="1–500 runs across all staff. Turn off online research to set the limit to zero.">
+        </Field>}
+        <Field label="Monthly research limit" hint="One run checks one proposal. The limit counts runs across all staff, not dollars.">
           {props => <Input {...props} type="number" required name="monthlyLimit" defaultValue={settings.monthlyLimit} min={0} max={500} step={1} disabled={pending} />}
         </Field>
         <Checkbox name="enabled" label="Enable online research" defaultChecked={settings.enabled} disabled={pending} />
         <Checkbox name="auto" label="Automatically research changes to saved reviews" defaultChecked={settings.auto} disabled={pending} />
-        <div><Button type="submit" pending={pending}>Save settings</Button></div>
+        <div><Button type="submit" disabled={checking} pending={pending}>Save settings</Button></div>
       </form>}
     </details>
   );
