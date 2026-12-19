@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Cable, Device, PlanDoc, PlanFileInfo, Pt, Room } from '@shared/layout/types';
 import { newId } from '../api';
+import { simplifyImportedFloors } from './floorInfo';
 
 export type Tool =
   | { kind: 'select' }
@@ -87,9 +88,11 @@ function changeDoc(fn: (d: PlanDoc) => void, snapshot: boolean) {
 export const ed = {
   load(view: { id: string; name: string; version: number; doc: PlanDoc; files: PlanFileInfo[] }, readOnly: boolean, keepFloor = false) {
     const floorId = keepFloor && view.doc.floors.some((f) => f.id === state.floorId) ? state.floorId : (view.doc.floors[0]?.id ?? null);
+    // Show short labels on older plans without triggering a save on open.
+    const floors = simplifyImportedFloors(view.doc.floors, view.files);
     setState({
       ...initial, session: Symbol(), layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, planName: view.name, files: view.files, readOnly,
-      doc: view.doc, baseVersion: view.version, floorId, tool: readOnly ? { kind: 'pan' } : { kind: 'select' },
+      doc: { ...view.doc, floors }, baseVersion: view.version, floorId, tool: readOnly ? { kind: 'pan' } : { kind: 'select' },
     });
   },
   reset() { setState(initial); },

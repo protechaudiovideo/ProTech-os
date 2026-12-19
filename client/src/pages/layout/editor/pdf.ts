@@ -4,6 +4,8 @@ import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { fileUrl } from '../api';
+import { sheetLines } from './sheetLines';
+import { sheetFloorName } from './floorInfo';
 import { windowFrames, type Segment } from './windowFrames';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -43,12 +45,15 @@ export function openPdfFromBytes(bytes: ArrayBuffer) {
 
 /** Page sizes in points with rotation applied (what people see). */
 export async function pageInfo(doc: PDFDocumentProxy) {
-  const out: { widthPt: number; heightPt: number; rotation: 0 | 90 | 180 | 270 }[] = [];
+  const out: { title?: string; widthPt: number; heightPt: number; rotation: 0 | 90 | 180 | 270 }[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const vp = page.getViewport({ scale: 1 });
     const rot = (((page.rotate || 0) % 360) + 360) % 360;
-    out.push({ widthPt: vp.width, heightPt: vp.height, rotation: (rot === 90 || rot === 180 || rot === 270 ? rot : 0) });
+    // A scan or unreadable text layer must never block the upload.
+    const groups = await sheetLines(page).catch(() => undefined);
+    const title = groups && sheetFloorName([...groups.values()].flatMap(lines => lines.map(l => l.text)));
+    out.push({ title, widthPt: vp.width, heightPt: vp.height, rotation: (rot === 90 || rot === 180 || rot === 270 ? rot : 0) });
   }
   return out;
 }

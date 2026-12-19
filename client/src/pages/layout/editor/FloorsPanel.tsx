@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FileUp, MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { DEVICE_MAP } from '@shared/layout/devices';
@@ -28,7 +30,7 @@ export function useUploader() {
     const { session } = getState();
     try {
       for (const f of Array.from(files)) {
-        const { file, floors } = await uploadPlanPdf(planId, f, setStatus);
+        const { file, floors } = await uploadPlanPdf(planId, f, setStatus, getState().doc?.floors);
         if (getState().session !== session) return;
         ed.addFile(file);
         const hadFloors = (getState().doc?.floors.length ?? 0) > 0;
@@ -45,7 +47,7 @@ export function useUploader() {
   return { onFiles, status, error, busy };
 }
 
-export default function FloorsPanel({ className, onPicked }: { className?: string; onPicked?: () => void }) {
+export default function FloorsPanel({ className, onPicked, phone = false }: { className?: string; onPicked?: () => void; phone?: boolean }) {
   const doc = useEditor((s) => s.doc)!;
   const floorId = useEditor((s) => s.floorId);
   const sel = useEditor((s) => s.sel);
@@ -54,6 +56,17 @@ export default function FloorsPanel({ className, onPicked }: { className?: strin
   const up = useUploader();
   const [focusRoom, setFocusRoom] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ id: string; name: string; count: number } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+
+  const renamingIndex = doc.floors.findIndex((f) => f.id === renaming?.id);
+  function saveFloorName() {
+    const name = renaming?.name.trim();
+    if (!renaming || !name) return;
+    if (renamingIndex !== -1 && doc.floors[renamingIndex]!.name !== name) {
+      ed.change((d) => { d.floors[renamingIndex]!.name = name; });
+    }
+    setRenaming(null);
+  }
 
   useEffect(() => {
     const h = (e: Event) => setFocusRoom((e as CustomEvent<string>).detail);
@@ -75,7 +88,7 @@ export default function FloorsPanel({ className, onPicked }: { className?: strin
 
   return (
     <div className={cn('flex flex-col', className)} data-testid="floors-panel">
-      <section className="px-3 pb-3 pt-3">
+      <section className={cn('py-3 [overflow-wrap:anywhere]', !phone && 'px-3')}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <h3 className={sectionTitle}>Floors</h3>
           {!readOnly && (
@@ -95,21 +108,29 @@ export default function FloorsPanel({ className, onPicked }: { className?: strin
             const current = f.id === floorId;
             return (
               <li key={f.id} className={cn('group flex min-h-9 items-center gap-1 rounded-lg pl-2 pr-0.5', current ? 'bg-brand-soft' : 'hover:bg-surface-sunk/70')} data-testid="floor-row">
-                <button type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</button>
-                {readOnly ? (
-                  <button type="button" className={cn('min-w-0 flex-1 truncate py-1.5 text-left text-[14px]', current && 'font-semibold text-brand-ink')} onClick={() => { ed.setFloor(f.id); onPicked?.(); }}>{f.name}</button>
+                {phone || readOnly ? (
+                  <button type="button" className={cn('flex min-w-0 flex-1 items-center gap-1 text-left', phone && 'min-h-11')}
+                    onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`} aria-current={current}
+                    data-testid={`button-show-floor-${i}`}>
+                    <span className="w-4 shrink-0 text-label text-ink-muted">{i + 1}</span>
+                    <span className={cn('flex-1 truncate py-1.5 text-[14px]', current && 'font-semibold text-brand-ink')}>{f.name}</span>
+                  </button>
                 ) : (
-                  <input className={cn('min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none', current && 'font-semibold text-brand-ink')} value={f.name} aria-label="Floor name"
-                    onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
-                    data-testid={`input-floor-name-${i}`} />
+                  <>
+                    <button type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</button>
+                    <input className={cn('min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none', current && 'font-semibold text-brand-ink')} value={f.name} aria-label="Floor name"
+                      onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
+                      data-testid={`input-floor-name-${i}`} />
+                  </>
                 )}
                 <span className="shrink-0 text-label tabular-nums text-ink-muted" title={plural(count, 'device')}>{count}</span>
                 {!readOnly && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunk hover:text-ink" aria-label={`${f.name} options`} data-testid={`button-floor-menu-${i}`}>
+                    <DropdownMenuTrigger className={cn('inline-flex shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunk hover:text-ink', phone ? 'size-11' : 'size-7')} aria-label={`${f.name} options`} data-testid={`button-floor-menu-${i}`}>
                       <MoreHorizontal className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      {phone && <DropdownMenuItem onSelect={() => setRenaming({ id: f.id, name: f.name })} data-testid={`button-rename-floor-${i}`}><PenLine /> Rename floor</DropdownMenuItem>}
                       <DropdownMenuItem disabled={i === 0} onSelect={() => ed.moveFloor(f.id, -1)}><ArrowUp /> Move up</DropdownMenuItem>
                       <DropdownMenuItem disabled={i === doc.floors.length - 1} onSelect={() => ed.moveFloor(f.id, 1)}><ArrowDown /> Move down</DropdownMenuItem>
                       <DropdownMenuSeparator />
@@ -124,7 +145,7 @@ export default function FloorsPanel({ className, onPicked }: { className?: strin
       </section>
 
       {floorId && (
-        <section className="border-t border-line px-3 pb-4 pt-3">
+        <section className={cn('border-t border-line pb-4 pt-3', !phone && 'px-3')}>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <h3 className={sectionTitle}>Rooms</h3>
             {!readOnly && (
@@ -142,6 +163,22 @@ export default function FloorsPanel({ className, onPicked }: { className?: strin
           </ul>
         </section>
       )}
+      <Dialog open={!!renaming} onOpenChange={(open) => !open && setRenaming(null)}>
+        <DialogContent className="max-w-sm" aria-describedby={undefined}>
+          <DialogTitle>Rename floor</DialogTitle>
+          {renaming && (
+            <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveFloorName(); }}>
+              <Input autoFocus aria-label="Floor name" className="text-[16px] md:text-[16px]" maxLength={120} value={renaming.name}
+                onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                data-testid={`input-floor-name-${renamingIndex}`} />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
+                <Button type="submit" disabled={!renaming.name.trim()} data-testid="button-save-floor-name">Save</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={!!removing}
         title={`Remove ${removing?.name ?? 'this floor'}?`}

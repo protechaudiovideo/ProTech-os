@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { emptyDoc, type Floor, type Room } from '@shared/layout/types';
 import { planDocSchema } from '@shared/layout/doc';
-import { detectLevel } from '@/pages/layout/editor/floorInfo';
+import { detectLevel, explicitFloorName, floorNames, sheetFloorName, simplifyImportedFloors } from '@/pages/layout/editor/floorInfo';
 import { planDraft, suggest, type Zone } from '@/pages/layout/editor/placement';
 
 const floor: Floor = {
@@ -20,6 +20,40 @@ it('uses the selected level or unambiguous sheet title, never the PDF page numbe
   expect(detectLevel('House', ['FIRST FLOOR PLAN', 'SECOND FLOOR PLAN'])).toBe('unknown');
   expect(detectLevel('House', ['SEE FIRST FLOOR PLAN', 'SECTION', 'TO BASEMENT'])).toBe('unknown');
   expect(detectLevel('3rd floor')).toBe('other');
+});
+
+it('keeps project names out of floor labels and ignores references on the drawing', () => {
+  expect(sheetFloorName(['PROPOSED MAIN LEVEL PLAN', 'BASEMENT', 'STAIRS TO SECOND FLOOR PLAN'])).toBe('First Floor');
+  expect(sheetFloorName(['Lower Level Plan'])).toBe('Basement');
+  expect(sheetFloorName(['LEVEL 02'])).toBe('Second Floor');
+  expect(sheetFloorName(['FLOOR TWO PLAN'])).toBe('Second Floor');
+  expect(sheetFloorName(['3RD FLOOR PLAN'])).toBe('Third Floor');
+  expect(sheetFloorName(['FIRST FLOOR PLAN', 'SECOND FLOOR PLAN'])).toBeUndefined();
+  expect(explicitFloorName('Campo_Residence_Labeled_Floor')).toBeUndefined();
+  expect(explicitFloorName('Campo_Residence_Labeled_Floor_2')).toBe('Second Floor');
+});
+
+it('numbers unlabelled scans around known levels without guessing a physical level for placement', () => {
+  expect(floorNames([undefined, 'First Floor', 'Basement', undefined])).toEqual(['Floor 2', 'First Floor', 'Basement', 'Floor 3']);
+  expect(floorNames([undefined], [{ ...floor, name: 'Floor 1' }])).toEqual(['Floor 2']);
+  expect(floorNames(Array(12).fill(undefined)).at(-1)).toBe('Floor 12');
+  expect(floorNames(['First Floor', 'First Floor'])).toEqual(['First Floor', 'First Floor (2)']);
+  expect(detectLevel('First Floor (2)')).toBe('first');
+  expect(detectLevel('Floor 2')).toBe('unknown');
+  expect(detectLevel('Floor 2', ['BASEMENT PLAN'])).toBe('basement');
+});
+
+it('simplifies only exact original upload defaults on old plans, preserving custom edits and page links', () => {
+  const file = { id: floor.fileId, name: 'Campo_Residence_Labeled_Floor.pdf', pageCount: 2, size: 300, status: 'ready' as const };
+  const custom = { ...floor, name: 'Guest Suite', pageIndex: 0 };
+  const original = { ...floor, name: 'Campo Residence Labeled Floor – page 2', pageIndex: 1 };
+  const updated = simplifyImportedFloors([custom, original], [file]);
+  expect(updated[0]).toBe(custom);
+  expect(updated[1]).toEqual({ ...original, name: 'Floor 1' });
+  expect(simplifyImportedFloors(updated, [file])).toBe(updated);
+  expect(simplifyImportedFloors([custom, original], [])).toEqual([custom, original]);
+  const single = { ...custom, name: 'Campo Residence Labeled Floor' };
+  expect(simplifyImportedFloors([single], [{ ...file, pageCount: 1 }])[0].name).toBe('Floor 1');
 });
 
 it('uses a single home size across floors and never substitutes the traced floor area', () => {

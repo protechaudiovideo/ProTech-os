@@ -298,14 +298,14 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
   const list = useMemo(() => DEVICES.filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.code.toLowerCase() === q.toLowerCase()), [q]);
   if (readOnly) return null;
   return (
-    <section className="px-3 pb-4 pt-3" data-testid="device-palette">
+    <section className={cn('min-w-0 pb-4', onPicked ? 'touch-pan-y px-1' : 'px-3 pt-3')} data-testid="device-palette">
       {!onPicked && <h3 className={cn(sectionTitle, 'mb-2')}>Add devices</h3>}
       {floorId && onGenerate && <Button variant="secondary" className="mb-2 w-full" data-testid="button-auto-generate" onClick={onGenerate}>
         <Sparkles className="size-4" /> Auto-generate
       </Button>}
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input className="pl-8" placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
+        <Input className={cn('min-w-0 pl-8', onPicked && 'h-11 md:text-base')} placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
       </div>
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
@@ -323,10 +323,11 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
                 {items.map((d) => {
                   const active = tool.kind === 'place' && tool.type === d.type;
                   return (
-                    <button key={d.type} type="button" draggable={!!floorId} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
+                    <button key={d.type} type="button" draggable={!!floorId && !onPicked} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
                       onDragStart={(e) => e.dataTransfer.setData('text/x-device-type', d.type)}
                       onClick={() => { ed.setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type }); if (!active) onPicked?.(); }}
-                      className={cn('flex min-h-9 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
+                      className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
+                        onPicked ? 'min-h-11!' : 'min-h-9',
                         active ? 'bg-brand-soft font-semibold text-brand-ink' : 'hover:bg-surface-sunk/70')}>
                       <IconPreview def={d} size={22} />
                       <span className="min-w-0 flex-1">{d.name}</span>

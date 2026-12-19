@@ -9,6 +9,7 @@ import {
   RotateCw, Ruler, Scan, Spline, SquareDashed, Trash2, Undo2, Copy, Info,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { NoGlass } from '@/components/ui/glass';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -24,6 +25,10 @@ import FloorsPanel, { useUploader } from './FloorsPanel';
 import InspectorPanel, { Inspector, Palette } from './InspectorPanel';
 import AutoGenerate from './AutoGenerate';
 import ExportDialog from './ExportDialog';
+
+// On phones only the sheet body should scroll. A Vaul drawer extends below
+// its visible bounds, so making the outer dialog scrollable moves the header too.
+const phoneSheet = 'max-md:overflow-hidden! md:touch-pan-y';
 
 const LAYERS: [keyof Layers, string][] = [
   ['rooms', 'Room outlines'], ['roomNames', 'Room names'], ['cables', 'Cable runs'], ['labels', 'Labels and cable lengths'], ['legend', 'Legend and title block'],
@@ -120,15 +125,17 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           {tool.kind !== 'place' && <PhoneSelectionCard onDetails={() => setSheet('details')} />}
         </main>
         <PhoneToolbar onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
-        <BottomSheet open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
-          <FloorsPanel className="-mx-3" onPicked={() => setSheet(null)} />
-        </BottomSheet>
-        <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Tap a blank spot to place a device. Tap an existing device to switch to Select. Pinch to zoom." testId="sheet-add">
-          <div className="-mx-3"><Palette onGenerate={openGenerator} onPicked={() => setSheet(null)} /></div>
-        </BottomSheet>
-        <BottomSheet open={sheet === 'details'} onOpenChange={(o) => !o && setSheet(null)} title="Details" testId="sheet-details">
-          <div className="-mx-3 -mt-3"><Inspector /></div>
-        </BottomSheet>
+        <NoGlass>
+          <BottomSheet className={phoneSheet} open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
+            <FloorsPanel phone onPicked={() => setSheet(null)} />
+          </BottomSheet>
+          <BottomSheet className={phoneSheet} open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Choose a device, then tap the plan to place it." testId="sheet-add">
+            <Palette onGenerate={openGenerator} onPicked={() => setSheet(null)} />
+          </BottomSheet>
+          <BottomSheet className={phoneSheet} open={sheet === 'details'} onOpenChange={(o) => !o && setSheet(null)} title="Details" testId="sheet-details">
+            <div className="-mt-3 [&>section]:px-1"><Inspector /></div>
+          </BottomSheet>
+        </NoGlass>
         {generator}
         {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
       </div>
