@@ -118,3 +118,16 @@ export interface ProductLesson {
   reviewedAt: string;
   configuration: string;
 }
+
+// Admin diagnostic. Only the fixed public example can populate this result.
+export interface EngineeringSample {
+  startedAt: string;
+  status: 'started' | 'cited' | 'uncited' | 'failed';
+  http?: number;
+  searches: number;
+  sources: number;
+  inputCount: number;
+  outputCount: number;
+  citations: { url: string; excerpt: string; detail: string; nextStep: string }[];
+  diagnostic?: string;
+}

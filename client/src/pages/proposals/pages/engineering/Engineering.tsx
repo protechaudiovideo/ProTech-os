@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { EngineeringSummary } from '@shared/engineering';
+import type { EngineeringSummary, EngineeringSample } from '@shared/engineering';
 import { Badge, Banner, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Segmented, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
@@ -25,15 +25,32 @@ interface ConnectionCheck {
   technical: boolean;
   notionWarning: boolean;
 }
-interface Reviews { reviews: EngineeringSummary[]; settings?: Settings }
+interface Reviews { reviews: EngineeringSummary[]; settings?: Settings; sample?: EngineeringSample | null }
 
-function ResearchSettings({ settings }: { settings: Settings }) {
+function ResearchSettings({ settings, sample }: { settings: Settings; sample?: EngineeringSample | null }) {
   const client = useQueryClient();
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [override, setOverride] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  async function runSample() {
+    if (testing || sample || !confirm) return;
+    setTesting(true);
+    setError('');
+    try {
+      const result = await osFetch<EngineeringSample>('/engineering/connections/sample', { body: {confirm: 'paid-web-test'} });
+      client.setQueryData<Reviews>(['engineering', 'reviews'], current => current && { ...current, sample: result });
+    } catch (err) {
+      setError(errorMessage(err));
+      void client.invalidateQueries({queryKey:['engineering','reviews']});
+    } finally {
+      setConfirm(false);
+      setTesting(false);
+    }
+  }
   const [checking, setChecking] = useState(false);
   const [check, setCheck] = useState<ConnectionCheck>();
   const shared = settings.keySource === 'sales';
@@ -52,7 +69,7 @@ function ResearchSettings({ settings }: { settings: Settings }) {
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || checking) return;
+    if (pending || checking || testing) return;
     setCheck(undefined);
     setPending(true);
     setError('');
@@ -81,7 +98,7 @@ function ResearchSettings({ settings }: { settings: Settings }) {
     }
   }
   return (
-    <details className="card eng-source eng-settings" onToggle={e => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) { setOverride(false); setCheck(undefined); } }}>
+    <details className="card eng-source eng-settings" onToggle={e => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) { setOverride(false); setConfirm(false); setCheck(undefined); } }}>
       <summary>Research settings <span className="muted">· {!settings.enabled ? 'Off' : !settings.keyConfigured ? 'Key unavailable' : settings.used >= settings.monthlyLimit ? 'Limit reached' : 'On'} · {settings.used} of {settings.monthlyLimit} runs this month</span></summary>
       {open && <form className="stack" onSubmit={submit} autoComplete="off">
         <div className="row">
@@ -101,12 +118,41 @@ function ResearchSettings({ settings }: { settings: Settings }) {
         </div>
         {check && <div role="status" className="small">
           <p>{check.openai === 'available' ? 'OpenAI confirmed access to GPT-6.3 Astra.' :
-            check.openai === 'restricted' ? 'OpenAI restricts model lookup for this key. Research access is unconfirmed.' :
+            check.openai === 'restricted' ? 'OpenAI restricts model lookup for this key. The web test checks research separately.' :
             check.openai === 'missing' ? 'No usable OpenAI key. Check Sales drafts in Integrations.' : 'Could not verify Astra access. Check the saved OpenAI connection.'}</p>
           <p>{check.preferences && check.technical ? 'Notion returned approved product preferences and engineering rules.' :
             check.preferences ? 'Notion returned product preferences only.' : check.technical ? 'Notion returned engineering rules only.' :
               'No approved Notion content was available.'}
             {check.notionWarning && ' Check the page permissions and approved sections.'}</p>
+        </div>}
+        {(settings.keyConfigured || sample) && <div className="stack small">
+          <strong>One-time web test · Episode Lynk</strong>
+          {sample ? <div role="status" style={{overflowWrap:'anywhere'}}>
+            <p>{sample.status === 'started' ? 'Test started. Refresh for the result. The request will not be repeated.' :
+              sample.status === 'cited' ? 'Web search returned cited findings. Confirm the passages before relying on them.' :
+                sample.status === 'uncited' ? 'Search completed without usable exact-model evidence.' : 'Research test failed.'}</p>
+            <p>{when(sample.startedAt)} · {sample.searches} {sample.searches === 1 ? 'search' : 'searches'} · {sample.sources} {sample.sources === 1 ? 'source' : 'sources'} · {sample.citations.length} {sample.citations.length === 1 ? 'cited finding' : 'cited findings'}</p>
+            {sample.diagnostic && <p>{sample.diagnostic} {sample.http && 'HTTP ' + sample.http}</p>}
+            {sample.status !== 'started' && <details>
+              <summary>Test details</summary>
+              <p>{sample.inputCount} input tokens · {sample.outputCount} output tokens</p>
+              {sample.citations.map((item, index) => <div key={index}>
+                <p>{item.detail}</p>
+                <p>“{item.excerpt}”</p>
+                <p>{item.nextStep}</p>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">Source {index + 1} · {new URL(item.url).hostname}</a>
+              </div>)}
+            </details>}
+          </div> : <>
+            <p>Can the EA-300-LYNK play the same Control4 audio wirelessly in another room?</p>
+            {confirm && <p>Uses the saved OpenAI key for one paid request with up to four web searches. No client data is sent. This separate test leaves monthly reviews and automation unchanged.</p>}
+            <div className="row">
+              {confirm ? <>
+                <Button type="button" size="s" pending={testing} onClick={runSample}>Run one paid test</Button>
+                <Button type="button" size="s" disabled={testing} onClick={() => setConfirm(false)}>Cancel</Button>
+              </> : <Button type="button" size="s" disabled={pending || checking || testing} onClick={() => setConfirm(true)}>Review paid test</Button>}
+            </div>
+          </>}
         </div>}
         {error && <Banner kind="danger">{error}</Banner>}
         {shared && <div><Button type="button" size="s" aria-expanded={override} onClick={() => setOverride(!override)}>
@@ -121,7 +167,7 @@ function ResearchSettings({ settings }: { settings: Settings }) {
         </Field>
         <Checkbox name="enabled" label="Enable online research" defaultChecked={settings.enabled} disabled={pending} />
         <Checkbox name="auto" label="Automatically research changes to saved reviews" defaultChecked={settings.auto} disabled={pending} />
-        <div><Button type="submit" disabled={checking} pending={pending}>Save settings</Button></div>
+        <div><Button type="submit" disabled={checking || testing} pending={pending}>Save settings</Button></div>
       </form>}
     </details>
   );
@@ -166,7 +212,7 @@ export default function Engineering() {
     <div className="stack-l" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
         actions={<Link to="/quotes" className="btn btn-primary">Browse proposals</Link>} />
-      {q.data.settings && <ResearchSettings settings={q.data.settings} />}
+      {q.data.settings && <ResearchSettings settings={q.data.settings} sample={q.data.sample} />}
       {reviews.length > 0 && <div className="row eng-between">
         <Segmented<'open' | 'all'> label="Review status" value={filter} onChange={setFilter}
           options={[{ id: 'open', label: 'Open', count: reviews.filter(({ review }) => open(review)).length }, { id: 'all', label: 'All', count: reviews.length }]} />

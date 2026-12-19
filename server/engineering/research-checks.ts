@@ -15,8 +15,8 @@ export function key(parts: string[]) {
 const identify = (line: Line) => [line.manufacturer, line.model || line.sku].filter(Boolean).join(' ') || line.name;
 const label = (l: Line) => [l.name, l.category, l.manufacturer, l.model].join(' ');
 const known = (l: Line) => !!l.manufacturer.trim() && !/^(?:|unknown|custom|generic|n\/?a|tbd|tbc|none|various|other)$/i.test((l.model || l.sku).trim());
-const audio = /\b(?:audio|speakers?|amplifiers?|amps?|sonos|episode link|streamer|receiver|soundbar|control\s?4 core)\b/i;
-const distribution = /\b(?:whole.house|distributed audio|synchroni[sz]\w*|episode link|group(?:ing|ed)? zones?|multi[- ]?room)\b/i;
+const audio = /\b(?:audio|speakers?|amplifiers?|amps?|sonos|episode l[iy]nk|streamer|receiver|soundbar|control\s?4 core)\b/i;
+const distribution = /\b(?:whole.house|distributed audio|synchroni[sz]\w*|episode l[iy]nk|group(?:ing|ed)? zones?|multi[- ]?room)\b/i;
 const wireless = /\b(?:wireless|unwired|without (?:\w+ ){0,5}(?:cables?|wiring|wires?)|no (?:\w+ ){0,3}(?:cables?|wiring|wires?))\b/i;
 const mount = /\b(?:mounts?|wall bracket|brackets?)\b/i;
 const tv = /\b(?:tv|television|display|oled|qled)s?\b/i;
@@ -135,7 +135,9 @@ export function localReview(context: EngineeringContext): ReviewResult {
     return [name, match] as const;
   });
   const byRoom = fragments.map(s => ({ s, rooms: rooms.filter(([, match]) => match.test(s.text)).map(([r]) => r) }));
-  const componentsIn = (lines: Line[]) => lines.filter(l => audio.test(label(l)) || /episode link/i.test(l.manufacturer + ' ' + l.model));
+  const isLynk = (l: Line) => /\bepisode l[iy]nk\b/i.test(label(l)) || (l.manufacturer.trim().toLowerCase() === 'episode' &&
+    /^(?:l[iy]nk|ea-300-lynk)$/i.test((l.model || l.sku).trim()));
+  const componentsIn = (lines: Line[]) => lines.filter(l => audio.test(label(l)) || isLynk(l));
   const audioRooms = rooms.filter(([room]) => componentsIn(groups.get(room)!).length > 0);
   for (const [room, lines] of groups) {
     const scoped = byRoom.filter(f => groups.size === 1 || f.rooms.includes(room)).map(f => f.s);
@@ -221,7 +223,7 @@ export function localReview(context: EngineeringContext): ReviewResult {
     const components = componentsIn(lines);
     const signals = byRoom.filter(f => (f.rooms.includes(room) || (!f.rooms.length && audioRooms.length === 1)) &&
       (distribution.test(f.s.text) || /control\s?4/i.test(f.s.text) || (wireless.test(f.s.text) && audio.test(f.s.text)))).map(f => f.s);
-    const link = components.some(l => /episode link/i.test(l.manufacturer + ' ' + l.model) || /episode link/i.test(label(l)));
+    const link = components.some(isLynk);
     if (components.length && (link || signals.some(s => distribution.test(s.text) || wireless.test(s.text)))) {
       const from = signals.some(s => /control\s?4/i.test(s.text)) ? 'Control4' : 'the selected source';
       const path = signals.some(s => wireless.test(s.text)) ? ' without adding a new cable' : '';

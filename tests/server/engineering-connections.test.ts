@@ -166,3 +166,83 @@ it('only admins can check saved access, without inference, usage or secrets in s
   const data = JSON.stringify([settings, state.body, failed.body, await db.select().from(auditLog)]);
   for (const secret of [sales, token, pageId, pref]) expect(data).not.toContain(secret);
 });
+
+const samplePath = '/api/proposals/os/engineering/connections/sample';
+const approval = { confirm: 'paid-web-test' };
+async function sampleAdmin() {
+  await createUser({ email: 'sample-admin@example.test', role: 'admin' });
+  await pasteKey(db, 'openai', sales, null);
+  await connected();
+  return loggedIn('sample-admin@example.test');
+}
+it('runs the fixed public web test once, even across simultaneous admin requests, without enrolling any proposal', async () => {
+  const admin = await sampleAdmin();
+  await createUser({ email: 'sample-manager@example.test', role: 'project_manager' });
+  const pm = await loggedIn('sample-manager@example.test');
+  await pm.post(samplePath).send(approval).expect(403);
+  await admin.post(samplePath).send({}).expect(400);
+  await admin
+    .post(samplePath)
+    .send({ ...approval, query: 'different data' })
+    .expect(400);
+  expect(fetch).not.toHaveBeenCalled();
+  const url = 'https://example.com/lynk';
+  const answer = {
+    findings: [
+      {
+        part: 0,
+        title: 'Confirm input',
+        url,
+        excerpt: 'EA-300-LYNK supports local casting.',
+        detail: 'Check Control4 input.',
+        result: 'needs_test',
+        nextStep: 'Test wireless grouping.',
+        alternatives: [],
+      },
+    ],
+  };
+  const fake = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({
+      status: 'completed',
+      usage: { input_tokens: 123, output_tokens: 45 },
+      output: [
+        { type: 'web_search_call', status: 'completed', action: { sources: [{ url }, { url }] } },
+        { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] },
+      ],
+    }),
+  );
+  vi.stubGlobal('fetch', fake);
+  const responses = await Promise.all([admin.post(samplePath).send(approval), admin.post(samplePath).send(approval)]);
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(fake).toHaveBeenCalledTimes(1);
+  const payload = JSON.parse(String(fake.mock.calls[0][1].body));
+  expect(payload).toMatchObject({ model: MODEL, tools: [{ type: 'web_search' }], tool_choice: 'required', store: false });
+  const input = JSON.parse(payload.input);
+  expect(input).toEqual({
+    parts: [{ brand: 'Episode', model: 'EA-300-LYNK', question: expect.stringMatching(/Control4.*wirelessly.*synchronized/) }],
+  });
+  const report = responses.find((r) => r.status === 200)?.body;
+  expect(report).toMatchObject({
+    http: 200,
+    status: 'cited',
+    searches: 1,
+    sources: 1,
+    inputCount: 123,
+    outputCount: 45,
+    citations: [{ url }],
+  });
+  expect((await admin.get('/api/proposals/os/engineering/reviews')).body).toMatchObject({ sample: report, reviews: [] });
+  expect((await pm.get('/api/proposals/os/engineering/reviews')).body.sample).toBeUndefined();
+  expect(await publicSettings(db)).toMatchObject({ used: 0, enabled: false, monthlyLimit: 0, auto: false });
+  expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(sales);
+});
+it('keeps failed tests consumed, shows the provider status and discards the error body', async () => {
+  const admin = await sampleAdmin();
+  const fake = vi.fn(async () => new Response('private vendor error ' + sales, { status: 403 }));
+  vi.stubGlobal('fetch', fake);
+  const response = await admin.post(samplePath).send(approval).expect(200);
+  expect(response.body).toMatchObject({ http: 403, status: 'failed', searches: 0, citations: [] });
+  expect(JSON.stringify(response.body)).not.toContain(sales);
+  await admin.post(samplePath).send(approval).expect(409);
+  expect(fake).toHaveBeenCalledTimes(1);
+});
