@@ -8,7 +8,8 @@ import type pg from 'pg';
 import { atLeast, type AccessLevel } from '@shared/modules';
 import { forbidden, unauthorized } from '../lib/http';
 import { hasScope } from '../access/middleware';
-import { getPool } from '../db';
+import { getDb, getPool } from '../db';
+import { onProposalSaved } from '../engineering/worker';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { systemClock, type AppContext, type Principal } from './context';
@@ -123,6 +124,9 @@ export function proposalsRoutes(): Router {
         await linkClientsToCustomers(ctx, tenantId).catch((e) => ctx.log.warn('proposals.customer_link_failed', { message: e instanceof Error ? e.message : String(e) }));
         // Plan 5.9: a project made from an accepted proposal creates the job and its equipment list.
         const command = (req.body as { command?: { type?: unknown } } | undefined)?.command?.type;
+        if (req.path === '/workspace' && command === 'quote.save' && p.via==='session' && typeof req.body.command.quoteId==='string') {
+          onProposalSaved(getDb(),req.body.command.quoteId,p.userId);
+        }
         if (req.path === '/workspace' && command === 'opportunity.win') {
           const selectedId = (JSON.parse(await response.clone().text()) as { selectedId?: string | null }).selectedId;
           if (selectedId) {

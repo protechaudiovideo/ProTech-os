@@ -1,0 +1,120 @@
+/** Internal proposal review only. Never part of the customer document. */
+export interface EngineeringSource {
+  id: string;
+  kind:
+    | 'scope'
+    | 'opportunity'
+    | 'transcript'
+    | 'consultation'
+    | 'intake'
+    | 'call'
+    | 'meeting'
+    | 'layout'
+    | 'rack'
+    | 'service'
+    | 'manual'
+    | 'notion'
+    | 'designer'
+    | 'other';
+  title: string;
+  text: string;
+  url?: string;
+  date?: string;
+  speaker?: string;
+  timestamp?: string;
+  leadOnly?: boolean;
+}
+export interface EngineeringLine {
+  id: string;
+  productId: string | null;
+  name: string;
+  manufacturer: string;
+  model: string;
+  sku: string;
+  location: string;
+  system: string;
+  category: string;
+  quantity: number;
+  description: string;
+  selected: boolean;
+  optional: boolean;
+  optionGroup: string;
+  manualIds: string[];
+  clientSupplied?: boolean;
+}
+export interface EngineeringContext {
+  quoteId: string;
+  tenantId: string;
+  opportunityId: string;
+  jobId: string | null;
+  title: string;
+  version: number;
+  quoteRevision?: number;
+  materialsListIds?: string[];
+  origin?: 'dtools' | 'protech';
+  lines: EngineeringLine[];
+  sources: EngineeringSource[];
+  warnings: string[];
+}
+export interface Requirement {
+  id: string;
+  room: string;
+  text: string;
+  sourceIds: string[];
+  lineIds: string[];
+  critical: boolean;
+}
+export interface Evidence {
+  title: string;
+  url?: string;
+  sourceId?: string;
+  excerpt: string;
+  checkedAt: string;
+}
+export type FindingStatus = 'verified' | 'incompatible' | 'needs_information' | 'testing_required';
+export interface Finding {
+  readOnly?: boolean;
+  id: string;
+  requirementId: string;
+  lineIds: string[];
+  status: FindingStatus;
+  title: string;
+  detail: string;
+  nextStep: string;
+  alternatives: string[];
+  evidence: Evidence[];
+  critical: boolean;
+}
+export interface ReviewResult {
+  requirements: Requirement[];
+  findings: Finding[];
+  warnings: string[];
+}
+export interface EngineeringReview {
+  context: EngineeringContext;
+  revision: string;
+  notes: string;
+  answers: Record<string, string>;
+  result: ReviewResult;
+  stale: boolean;
+  canEdit: boolean;
+  researchEnabled: boolean;
+  status: 'local' | 'queued' | 'researching' | 'completed' | 'failed';
+  reviewedAt: string | null;
+}
+export interface EngineeringSummary {
+  quoteId: string;
+  title: string;
+  status: EngineeringReview['status'];
+  reviewedAt: string | null;
+  critical: number;
+  unresolved: number;
+}
+export interface ProductLesson {
+  title: string;
+  detail: string;
+  status: FindingStatus;
+  evidence: Evidence[];
+  reviewedAt: string;
+  configuration: string;
+}

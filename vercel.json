@@ -10,6 +10,10 @@
   },
   "crons": [
     {
+      "path": "/api/jobs/engineering-review",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/jobs/protrack-email-checks",
       "schedule": "* * * * *"
     },

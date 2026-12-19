@@ -3,6 +3,7 @@
 //   /api/public/customer-link/:token/proposals  the client's private page (no login; the link is the key)
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { engineeringRoutes } from '../../engineering/routes';
 import { CREW_KEYS, PAYMENT_TERMS_KEYS } from '@shared/proposals/constants';
 import type { Db } from '../../db';
 import { currentPrincipal, requireModule } from '../../access/middleware';
@@ -41,6 +42,7 @@ function translate(err: unknown, _req: Request, _res: Response, next: NextFuncti
 
 export function proposalsOsRoutes(db: Db) {
   const r = Router();
+  r.use('/engineering', engineeringRoutes(db));
   const view = requireModule('proposals', 'view');
   const edit = requireModule('proposals', 'edit');
 

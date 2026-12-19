@@ -1,0 +1,89 @@
+.fl-root .eng-review, .fl-root .eng-source, .fl-root .eng-list {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fl-root .eng-between { justify-content: space-between; flex-wrap: wrap; }
+.fl-root .eng-header {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0 12px;
+  align-items: center;
+}
+.fl-root .eng-header .muted { grid-area: 2 / 1; }
+.fl-root .eng-header > a { grid-area: 1 / 2 / 3; }
+.fl-root .eng-header .eng-actions { grid-area: 1 / 3 / 3; }
+.fl-root .eng-heading { display: flex; gap: 8px; align-items: center; font-size: 16px; font-weight: 600; }
+.fl-root .eng-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(295px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.fl-root .eng-grid .card-head { flex-wrap: wrap; gap: 6px; }
+.fl-root .eng-grid select.eng-room { width: auto; max-width: min(100%, 225px); }
+.fl-root .eng-grid p, .fl-root .eng-list p { margin: 4px 0; }
+.fl-root .eng-finding { padding: 18px 20px; }
+.fl-root .eng-finding + .eng-finding, .fl-root .eng-passed { border-top: 1px solid var(--fl-line); }
+.fl-root .eng-finding h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.fl-root .eng-steps { margin: 12px 0 0; list-style: decimal; padding-left: 22px; }
+.fl-root .eng-steps > li { padding: 9px 0; border-top: 1px solid var(--fl-line); }
+.fl-root .eng-steps > li::marker { color: var(--fl-ink-3); font-weight: 600; }
+.fl-root .eng-finding .eng-next { color: var(--fl-ink-2); margin: 2px 0; }
+.fl-root .eng-tools { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: center; margin-top: 6px; }
+.fl-root .eng-tools:empty { display: none; }
+.fl-root .eng-tools > details[open] { flex-basis: 100%; }
+.fl-root .eng-source > summary {
+  cursor: pointer;
+  color: var(--fl-primary);
+  font-size: 14px;
+  font-weight: 500;
+  padding-block: 12px;
+  min-height: 44px;
+}
+.fl-root .eng-source .eng-source > summary { color: var(--fl-ink-2); }
+.fl-root .eng-source .prewrap { font-size: 14px; max-height: 22rem; overflow: auto; }
+.fl-root .eng-passed > summary { padding-inline: 20px; color: var(--fl-success-ink); }
+.fl-root .eng-warning { color: var(--fl-signal-ink); padding-bottom: 6px; }
+.fl-root .eng-list { margin: 0; list-style: none; padding: 0; }
+.fl-root .eng-list > li { padding-block: 10px; }
+.fl-root .eng-list > li + li { border-top: 1px solid var(--fl-line); }
+.fl-root .eng-list svg { display: inline-block; vertical-align: middle; }
+.fl-root .eng-list.card > li { padding: 0; }
+.fl-root .eng-list.card .eng-link {
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: var(--fl-ink);
+}
+.fl-root .eng-link .grow { min-width: 0; }
+.fl-root .eng-link:hover strong { color: var(--fl-primary); }
+.fl-root .eng-link > svg { flex-shrink: 0; color: var(--fl-ink-3); }
+.fl-root .eng-search.input { max-width: 340px; }
+.fl-root .eng-voice button { min-height: 44px; min-width: 44px; }
+.fl-root .eng-voice button[aria-pressed=false] { color: var(--fl-primary); background: var(--fl-primary-soft); }
+.fl-root .eng-settings { padding-inline: 20px; }
+.fl-root .eng-settings form { padding-bottom: 18px; max-width: 620px; }
+@media (max-width: 900px) {
+  .fl-root .eng-header { grid-template-columns: 1fr auto; column-gap: 0; }
+  .fl-root .eng-header > a { grid-area: 1 / 2; }
+  .fl-root .eng-header .muted { grid-area: 2 / 1 / auto / -1; }
+  .fl-root .eng-header .eng-actions { grid-area: 3 / 1 / auto / -1; margin-top: 10px; }
+  .fl-root .eng-grid { grid-template-columns: minmax(0, 1fr); }
+  .fl-root .eng-finding, .fl-root .eng-list.card .eng-link { padding: 14px 16px; }
+  .fl-root .eng-passed > summary { padding-inline: 16px; }
+  .fl-root .eng-link { flex-wrap: wrap; }
+  .fl-root .eng-link .grow { flex-basis: 100%; }
+  .fl-root .eng-link > svg { margin-left: auto; }
+  .fl-root .eng-review :is(button, .btn, .eng-room) { min-height: 44px; }
+  .fl-root .eng-settings .check { min-height: 44px; align-items: center; }
+}
+@media (max-width: 520px) {
+  .fl-root .eng-header .eng-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-root .eng-header .eng-actions button { padding-inline: 4px; }
+  .fl-root .eng-header .eng-actions button:nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 350px) {
+  .fl-root .eng-header .eng-actions button svg { display: none; }
+}

@@ -1,0 +1,72 @@
+import { test, expect } from '@playwright/test';
+import { login } from './login';
+
+test('an editor checks a saved proposal, records a constraint and finds the review again', async ({ page, baseURL }, info) => {
+  test.setTimeout(90000);
+  await login(page, 'pm@e2e.test');
+  async function post(path: string, data: unknown) {
+    const response = await page.request.post(path, { headers: { Origin: baseURL! }, data });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  }
+  const customer = await post('/api/crm/customers', { displayName: 'Engineering fixture ' + info.project.name });
+  const name = 'Audio test ' + info.project.name;
+  const { quoteId } = await post('/api/proposals/os/proposals', { customerId: customer.id, name });
+  const { revision } = await (await page.request.get('/api/proposals/workspace')).json();
+  const lines = [
+    { id: 'source', name: 'Episode Link', manufacturer: 'Episode', model: 'LINK', quantity: 1, location: 'Loft', system: 'Audio' },
+    { id: 'tv', name: '75 inch TV', manufacturer: 'Sony', model: 'XR75', quantity: 1, location: 'Den', system: 'Video' },
+  ];
+  await post('/api/proposals/workspace', {
+    revision,
+    command: {
+      type: 'quote.save',
+      quoteId,
+      patch: {
+        scope: 'Synchronize the loft with downstairs Control4. Mount the TV in the den.',
+        lines,
+      },
+    },
+  });
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=overview');
+  await page.getByRole('tab', { name: 'Engineering' }).click();
+  const panel = page.getByTestId('engineering-review');
+  await expect(panel).toContainText('Audio transport');
+  await expect(panel).toContainText('Pair each TV with its mount');
+  await expect(panel.getByText('Research online', { exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Edit intent' }).click();
+  await page.getByRole('textbox', { name: 'Design intent' }).fill('The loft has no existing audio wiring.');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  await expect(panel.getByRole('button', { name: 'Check again' })).toBeVisible();
+  await panel.getByLabel('Filter findings by room').selectOption('Den');
+  await expect(panel.getByText('Audio transport', { exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Answer', exact: true }).first().click();
+  await page.getByRole('textbox', { name: 'Your answer' }).fill('Check the customer supplied mount.');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  await expect(panel).toContainText('Saved answer');
+  await panel.getByRole('link', { name: 'All reviews' }).click();
+  const reviews = page.getByTestId('engineering-reviews');
+  await expect(reviews.getByText('Research settings')).toHaveCount(0);
+  await reviews.getByText(name, { exact: true }).click();
+  await expect(panel).toContainText('The loft has no existing audio wiring.');
+  await expect(panel).toContainText('Check the customer supplied mount.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('an admin can set and pause an isolated online pilot without exposing its key', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/proposals/engineering');
+  const settings = page.locator('details.eng-settings');
+  await settings.locator('summary').click();
+  await settings.locator('input[name=apiKey]').fill('sk-synthetic-e2e-placeholder');
+  await settings.locator('input[name=monthlyLimit]').fill('3');
+  await settings.getByText('Enable online research').click();
+  await settings.getByRole('button', { name: 'Save settings' }).click();
+  await expect(settings.locator('summary')).toContainText('On · 0 of 3');
+  await page.reload();
+  await settings.locator('summary').click();
+  await expect(settings.locator('input[name=apiKey]')).toHaveValue('');
+  await settings.getByText('Enable online research').click();
+  await settings.getByRole('button', { name: 'Save settings' }).click();
+  await expect(settings.locator('summary')).toContainText('Off · 0 of 3');
+});

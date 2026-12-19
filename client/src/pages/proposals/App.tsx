@@ -23,6 +23,7 @@ const AgentConnections = lazy(() => import('./pages/agents/AgentConnections'));
 const Settings = lazy(() => import('./pages/settings/Settings'));
 const Consultations = lazy(() => import('./pages/consultations/Consultations'));
 const ConsultationDetail = lazy(() => import('./pages/consultations/ConsultationDetail'));
+const Engineering = lazy(() => import('./pages/engineering/Engineering'));
 
 function NotFound() {
   return (
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
           { path: '/assistant', element: <Navigate to="/studio" replace /> },
           { path: '/studio/:transcriptId', element: <TranscriptDetail /> },
           { path: '/consultations', element: <Consultations /> },
+          { path: '/engineering', element: <Engineering /> },
           { path: '/consultations/:consultationId', element: <ConsultationDetail /> },
           { path: '/opportunities', element: <Opportunities /> },
           { path: '/quotes', element: <QuotesDirectory /> },

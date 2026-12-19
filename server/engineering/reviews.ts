@@ -1,0 +1,302 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type {
+  EngineeringContext,
+  EngineeringReview,
+  EngineeringSummary,
+  ProductLesson,
+  ReviewResult,
+  EngineeringLine,
+} from '@shared/engineering';
+import { engineeringLessons as lessons, engineeringReviews as reviews } from '@shared/schema/engineering';
+import { canonicalJson } from '@shared/proposals/document';
+import { PROTECH_TENANT } from '../proposals/services/tenants';
+import type { Principal } from '../access/permissions';
+import type { Db } from '../db';
+import { sha256 } from '../lib/crypto';
+import { badRequest, conflict } from '../lib/http';
+import { loadContext } from './context';
+import { addReferences } from './notion';
+import { publicSettings } from './settings';
+import { localReview } from './research';
+import { sortFindings } from './research-checks';
+
+export type Saved = typeof reviews.$inferSelect;
+const day = 86_400_000;
+const lifetime = 30 * day;
+// Never return a cached review produced with broader source access.
+export function visibility(p: Principal) {
+  return ['crm', 'projects', 'service', 'intake', 'layout', 'rackbuilder']
+    .filter((k) => p.access[k] && p.access[k] !== 'none')
+    .join(',');
+}
+function scope(p: Principal) {
+  return and(eq(reviews.tenantId, PROTECH_TENANT), eq(reviews.visibility, visibility(p)));
+}
+function design(ctx: EngineeringContext) {
+  // A status-only save does not change the engineering assumptions.
+  const { quoteRevision, ...inputs } = ctx;
+  return sha256(canonicalJson(inputs));
+}
+
+export async function readDesign(db: Db, id: string, p: Principal) {
+  const ctx = await loadContext(db, id, p);
+  await addReferences(db, ctx);
+  const [row] = await db
+    .select()
+    .from(reviews)
+    .where(and(scope(p), eq(reviews.quoteId, id)));
+  const fingerprint = design(ctx);
+  const revision = sha256([fingerprint, ctx.quoteRevision, row?.revision, row?.status].join('|'));
+  return { ctx, row, fingerprint, revision };
+}
+type Design = Awaited<ReturnType<typeof readDesign>>;
+export function withNotes(ctx: EngineeringContext, notes: string, answers: Record<string, string>) {
+  const sources = ctx.sources.slice();
+  if (notes) sources.push({ kind: 'designer', id: 'notes', title: 'Design intent', text: notes });
+  for (const [id, text] of Object.entries(answers)) {
+    sources.push({ kind: 'designer', id: 'answer:' + id, title: 'Designer answer', text });
+  }
+  return { ...ctx, sources };
+}
+
+export async function reviewView(db: Db, state: Design): Promise<EngineeringReview> {
+  const { ctx, row, fingerprint, revision } = state;
+  const stale = !!row && (row.fingerprint !== fingerprint || Date.now() - row.checkedAt.getTime() > lifetime);
+  const notes = row?.notes || '';
+  const answers = !row ? {} : stale ? retainedAnswers(ctx, notes, row.answers) : row.answers;
+  const context = withNotes(ctx, notes, answers);
+  const settings = await publicSettings(db);
+  const timedOut = row && ['queued', 'researching'].includes(row.status) && Date.now() - row.checkedAt.getTime() > 300_000;
+  const result = !row || stale ? localReview(context) : row.result;
+  if (timedOut) result.warnings.push('The online check was interrupted. Retry when ready.');
+  if (stale && row && Object.keys(row.answers).length > Object.keys(answers).length)
+    result.warnings.push('Earlier answers need confirmation for this changed design.');
+  await addLessons(db, ctx, result);
+  sortFindings(result);
+  return {
+    context,
+    revision,
+    notes,
+    answers,
+    result,
+    stale,
+    canEdit: true,
+    researchEnabled: settings.enabled && settings.keyConfigured && settings.used < settings.monthlyLimit,
+    status: stale ? 'local' : timedOut ? 'failed' : (row?.status ?? 'local'),
+    reviewedAt: row?.checkedAt.toISOString() ?? null,
+  };
+}
+
+// Local question IDs include the affected lines, source fragments and room.
+export function retainedAnswers(ctx: EngineeringContext, notes: string, answers: Record<string, string>) {
+  if (!Object.keys(answers).length) return {};
+  const applicable = new Set(localReview(withNotes(ctx, notes, {})).findings.map((f) => f.id));
+  return Object.fromEntries(Object.entries(answers).filter(([key]) => applicable.has(key)));
+}
+
+type Edit = Pick<EngineeringReview, 'revision' | 'notes' | 'answers'> & { research: boolean };
+export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit) {
+  const { ctx, row, fingerprint, revision } = state;
+  const stale = () => conflict('The proposal or review changed. Refresh it before checking again.');
+  if (revision !== edit.revision) throw stale();
+  const active = row && ['queued', 'researching'].includes(row.status) && Date.now() - row.checkedAt.getTime() < 300_000;
+  if (active && row.fingerprint === fingerprint) throw conflict('Research is already in progress.');
+  const notes = edit.notes;
+  const answers =
+    row && (row.notes !== notes || row.fingerprint !== fingerprint) ? retainedAnswers(ctx, notes, edit.answers) : edit.answers;
+  const valid = new Set(localReview(withNotes(ctx, notes, {})).findings.map((f) => f.id));
+  if (row?.fingerprint === fingerprint) for (const f of row.result.findings) valid.add(f.id);
+  for (const id of Object.keys(answers)) if (!valid.has(id)) throw badRequest('Refresh the question before answering.');
+  const settings = await publicSettings(db);
+  const enabled = settings.enabled && settings.keyConfigured && settings.used < settings.monthlyLimit;
+  if (edit.research && !enabled) throw conflict('Online research is paused or its monthly limit has been reached.');
+  const changed =
+    !row || row.fingerprint !== fingerprint || row.notes !== notes || canonicalJson(row.answers) !== canonicalJson(answers);
+  if (
+    !changed &&
+    !edit.research &&
+    row.status === 'completed' &&
+    row.quoteRev === ctx.quoteRevision &&
+    Date.now() - row.checkedAt.getTime() < lifetime
+  )
+    return state;
+  const queued = edit.research || (changed && settings.auto && enabled);
+  const status: Saved['status'] = queued ? 'queued' : 'local';
+  const result = localReview(withNotes(ctx, notes, answers));
+  // Keep a cited question visible if a designer answered it before re-running online.
+  if (row?.fingerprint === fingerprint && row.notes === notes) {
+    for (const finding of row.result.findings.filter((f) => answers[f.id])) {
+      if (result.findings.some((f) => f.id === finding.id)) continue;
+      const requirement = row.result.requirements.find((r) => r.id === finding.requirementId);
+      if (requirement && !result.requirements.some((r) => r.id === requirement.id)) result.requirements.push(requirement);
+      result.findings.push(finding);
+    }
+  }
+  const values = {
+    notes,
+    answers,
+    authorId: p.userId,
+    quoteRev: ctx.quoteRevision!,
+    fingerprint,
+    revision: randomUUID(),
+    result,
+    status,
+    checkedAt: new Date(),
+    nextCheck: new Date(Date.now() + (queued ? 0 : 300_000)),
+  };
+  const saved = await db.transaction(async (tx) => {
+    const current = await tx.execute(sql`select id from proposals.quotes where tenant_id=${ctx.tenantId}
+      and id=${ctx.quoteId} and rev=${values.quoteRev} for share`);
+    if (!current.rows.length) throw stale();
+    const [written] = row
+      ? await tx
+          .update(reviews)
+          .set(values)
+          .where(and(eq(reviews.id, row.id), eq(reviews.revision, row.revision), eq(reviews.status, row.status)))
+          .returning()
+      : await tx
+          .insert(reviews)
+          .values({ ...values, tenantId: ctx.tenantId, quoteId: ctx.quoteId, visibility: visibility(p) })
+          .onConflictDoNothing()
+          .returning();
+    if (!written) throw stale();
+    await indexLessons(tx, written, ctx);
+    return written;
+  });
+  return {
+    ctx,
+    row: saved,
+    fingerprint,
+    revision: sha256([fingerprint, ctx.quoteRevision, saved.revision, saved.status].join('|')),
+  };
+}
+
+// The catalog contains application-scoped facts, never designer text, customer
+// references, call excerpts or other projects' private photos and manual links.
+const identity = (l: Pick<EngineeringLine, 'manufacturer' | 'model' | 'sku'>) =>
+  sha256([l.manufacturer, l.model, l.sku].map((s) => s.trim().toLowerCase()).join('|'));
+type Tx = Pick<Db, 'delete' | 'insert'>;
+export async function indexLessons(tx: Tx, row: Saved, ctx: EngineeringContext) {
+  await tx.delete(lessons).where(eq(lessons.reviewId, row.id));
+  const entries: (typeof lessons.$inferInsert)[] = [];
+  const catalog = new Map(
+    ctx.lines.filter((l) => l.productId && l.selected && l.manufacturer && (l.model || l.sku)).map((l) => [l.id, l]),
+  );
+  for (const finding of row.result.findings) {
+    const parts = finding.lineIds.map((id) => catalog.get(id));
+    if (!parts.length || !parts.every((l) => !!l)) continue;
+    const evidence = finding.evidence.filter((e) => !e.sourceId && e.url?.startsWith('https://'));
+    const dimension =
+      ['VESA pattern', 'Display weight'].includes(finding.title) && ['verified', 'incompatible'].includes(finding.status);
+    if (!evidence.length && !dimension) continue;
+    const configuration = parts
+      .map((l) => l.manufacturer + ' ' + (l.model || l.sku))
+      .sort()
+      .join(' + ');
+    for (const l of parts)
+      entries.push({
+        productId: l.productId!,
+        reviewId: row.id,
+        identity: identity(l),
+        lesson: {
+          configuration,
+          reviewedAt: row.checkedAt.toISOString(),
+          status: finding.status,
+          evidence,
+          title: finding.title,
+          detail: dimension ? finding.detail + '. Recheck against the current installation.' : finding.detail,
+        },
+      });
+  }
+  for (let i = 0; i < entries.length; i += 100) await tx.insert(lessons).values(entries.slice(i, i + 100));
+}
+export async function productLessons(db: Db, ids: string[]) {
+  if (!ids.length) return [];
+  const result = await db.execute<{
+    origin: string;
+    product: string;
+    lesson: ProductLesson;
+    manufacturer: string;
+    model: string;
+    sku: string;
+    identity: string;
+  }>(sql`
+    select r.quote_id as origin,l.product_id as product,l.lesson,l.identity,p.manufacturer,p.model,p.sku
+    from core.engineering_lessons l join core.engineering_reviews r on r.id=l.review_id
+    join proposals.quotes q on q.id=r.quote_id and q.rev=r.quote_rev and q.tenant_id=r.tenant_id
+    join proposals.products p on p.tenant_id=r.tenant_id and p.id=l.product_id
+    where r.tenant_id=${PROTECH_TENANT} and r.checked_at > now() - interval '30 days'
+      and ${inArray(sql`l.product_id`, ids)}
+    order by r.checked_at desc limit 100`);
+  return result.rows.filter((r) => identity(r) === r.identity);
+}
+async function addLessons(db: Db, ctx: EngineeringContext, result: ReviewResult) {
+  const lines = ctx.lines.filter((l) => l.productId && l.selected);
+  const prior = await productLessons(
+    db,
+    lines.map((l) => l.productId!),
+  );
+  const seen = new Set(result.findings.flatMap((f) => f.evidence.map((e) => e.url)));
+  const compared = new Set<string>();
+  for (const { product, lesson, origin } of prior) {
+    if (origin === ctx.quoteId) continue;
+    // A prior mismatch is a reason to recheck this exact pair. Never transfer a pass.
+    if (!lesson.evidence.length && lesson.status === 'incompatible') {
+      for (const current of result.findings.filter((f) => f.title === lesson.title && f.status !== 'incompatible')) {
+        const pair = current.lineIds.map((id) => lines.find((line) => line.id === id));
+        if (
+          compared.has(current.id) ||
+          !pair.length ||
+          !pair.every((l) => !!l) ||
+          !pair.some((l) => l.productId === product) ||
+          pair
+            .map((l) => l.manufacturer + ' ' + (l.model || l.sku))
+            .sort()
+            .join(' + ') !== lesson.configuration
+        )
+          continue;
+        compared.add(current.id);
+        current.status = 'needs_information';
+        current.critical = true;
+        current.evidence.push({
+          title: 'Previous mismatch · ' + lesson.configuration,
+          excerpt: lesson.detail,
+          checkedAt: lesson.reviewedAt,
+        });
+        current.nextStep = 'Resolve the previous mismatch for this pair against current manufacturer specifications.';
+      }
+      continue;
+    }
+    const evidence = lesson.evidence.filter((e) => e.url && !seen.has(e.url));
+    const line = lines.find((l) => l.productId === product);
+    const req = line && result.requirements.find((r) => r.lineIds.includes(line.id));
+    if (!evidence.length || !line || !req) continue;
+    for (const e of evidence) seen.add(e.url);
+    result.findings.push({
+      id: sha256(lesson.configuration + evidence[0].url).slice(0, 24),
+      requirementId: req.id,
+      lineIds: [line.id],
+      readOnly: true,
+      status: 'needs_information',
+      critical: false,
+      title: 'Prior research · ' + lesson.configuration,
+      detail: lesson.detail,
+      nextStep: 'Check the source against this job’s requirements.',
+      alternatives: [],
+      evidence,
+    });
+  }
+}
+export async function listReviews(db: Db, p: Principal): Promise<EngineeringSummary[]> {
+  const { rows } = await db.execute<EngineeringSummary & Record<string, unknown>>(sql`
+    select r.quote_id as "quoteId",q.content::jsonb->>'title' as title,
+      case when r.status in ('queued','researching') and r.checked_at<now()-interval '5 minutes' then 'failed' else r.status end as status,r.checked_at as "reviewedAt",
+      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified' and f->>'critical'='true') as critical,
+      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified')
+        + case when q.rev<>r.quote_rev or r.checked_at<now()-interval '30 days' then 1 else 0 end as unresolved
+    from core.engineering_reviews r join proposals.quotes q on q.id=r.quote_id and q.tenant_id=r.tenant_id
+    where r.tenant_id=${PROTECH_TENANT} and r.visibility=${visibility(p)}
+    order by critical desc, r.checked_at desc`);
+  return rows;
+}
