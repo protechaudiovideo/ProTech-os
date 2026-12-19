@@ -78,6 +78,15 @@ async function uploaded(page: Page) {
   return data.photo;
 }
 
+async function startPhotoText(page: Page) {
+  await page.getByTestId('camera-markup').click();
+  const editor = page.getByTestId('markup-editor');
+  await editor.getByTestId('tool-text').click();
+  await editor.getByTestId('color-4').click();
+  await editor.getByTestId('markup-canvas').click({ position: { x: 34, y: 45 } });
+  return editor;
+}
+
 test('take a photo, dictate a description and editable label, then record and play a clip', async ({ page, isMobile }) => {
   test.setTimeout(60_000);
   await devices(page);
@@ -86,7 +95,7 @@ test('take a photo, dictate a description and editable label, then record and pl
   const screenshot = async (name: string) => {
     if (isMobile && process.env.CAMERA_SHOTS) {
       await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({ path: process.env.CAMERA_SHOTS + '/' + name + '.png', scale: 'css' });
+      await page.screenshot({ path: process.env.CAMERA_SHOTS + '/' + name + '.png', scale: 'css', animations: 'disabled' });
     }
   };
   await expect(id('live')).toHaveAttribute('data-ready', 'true');
@@ -108,31 +117,72 @@ test('take a photo, dictate a description and editable label, then record and pl
   await id('switch').click();
   await id('shutter').click();
   await expect(id('preview')).toBeVisible();
+  await id('description').click();
+  await expect(id('input')).toBeFocused();
   await id('input').fill('Theater');
   await id('microphone').click();
   await expect(id('save')).toBeDisabled();
+  await expect(id('markup')).toBeDisabled();
   await expect(id('input')).toHaveValue('Theater Rack wall');
   await id('microphone').click();
   await expect(id('input')).toHaveValue('Theater Rack wall');
-  await id('overlay').click();
-  await id('microphone').click();
-  await expect(id('input')).toHaveValue('Rack wall');
-  await id('microphone').click();
-  await expect(id('input')).toHaveValue('Rack wall');
-  await id('preview').click({ position: { x: 34, y: 45 } });
+  await expect(id('markup')).toBeEnabled();
+  await screenshot('review');
+  const editor = await startPhotoText(page);
+  const mic = editor.getByTestId('camera-microphone');
+  await mic.click();
+  await expect(editor.getByTestId('input-markup-text')).toHaveValue('Rack wall');
+  await mic.click();
+  await editor.getByTestId('button-markup-text-add').click();
+  const canvas = editor.getByTestId('markup-canvas');
+  await editor.getByTestId('tool-arrow').click();
+  await editor.getByTestId('color-1').click();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 0.87 * box.width, box.y + 0.14 * box.height);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 0.7 * box.width, box.y + 0.32 * box.height, { steps: 5 });
+  await page.mouse.up();
+  await editor.getByTestId('tool-icons').click();
+  await page.getByTestId('input-markup-icon-search').fill('rack');
+  await page.getByTestId('markup-icon-rack').click();
+  await editor.getByTestId('button-markup-label-larger').click();
+  await editor.getByTestId('button-markup-done').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  await screenshot('editor');
+  const done = editor.getByTestId('button-markup-save');
+  await expect(done).toHaveText('Done');
+  await done.click();
+  await expect(id('input')).toHaveValue('Theater Rack wall');
+  await screenshot('marked');
+  // Reopening edits the existing draft. Cancel discards only this visit's change.
+  await id('markup').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  await canvas.click();
+  await editor.getByTestId('button-markup-delete').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '2');
+  await editor.getByTestId('button-markup-cancel').click();
   const photoSaved = uploaded(page);
   await id('another').click();
   const photo = await photoSaved;
   expect(photo).toMatchObject({ caption: 'Theater Rack wall', hasMarkup: true });
   const detail = await (await page.request.get('/api/photos/' + photo.id)).json();
-  expect(detail.markup.shapes[0]).toMatchObject({ t: 'text', text: 'Rack wall' });
+  expect(detail.markup.shapes).toMatchObject([
+    { t: 'text', text: 'Rack wall' }, { t: 'arrow' }, { t: 'icon', key: 'rack', labelScale: 1.25 },
+  ]);
   expect(detail.markup.shapes[0].y).toBeLessThan(0.5);
+  await id('shutter').click();
+  await expect(id('input')).toHaveValue('');
+  await id('markup').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '0');
+  await editor.getByTestId('button-markup-cancel').click();
+  await id('retake').click();
   await id('mode-video').click();
   await id('shutter').click();
   await expect(id('recording')).toContainText('00:01');
   await expect(id('sound')).toHaveAttribute('aria-pressed', 'false');
   await id('shutter').click();
   await expect(id('clip')).toBeVisible();
+  await expect(id('markup')).toHaveCount(0);
   expect(await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.every(t => !t.enabled || t.readyState === 'ended'))).toBe(true);
   await id('input').fill('Video walkthrough');
   const clipSaved = uploaded(page);
@@ -154,7 +204,43 @@ test('take a photo, dictate a description and editable label, then record and pl
   await page.getByTestId('photo-tile-' + photo.id).click();
   await expect(page.getByTestId('button-show-original')).toBeVisible();
   await page.getByTestId('button-markup').click();
-  await expect(page.getByTestId('markup-editor')).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+});
+
+test('markup is optional and can be cleared before saving a capture', async ({ page }) => {
+  await devices(page);
+  await openCamera(page);
+  const id = (name: string) => page.getByTestId(name);
+  await id('camera-shutter').click();
+  await id('camera-markup').click();
+  await id('tool-highlighter').click();
+  await id('markup-canvas').click();
+  await id('button-markup-save').click();
+  await expect(id('camera-markup')).toHaveText('Edit markup');
+  await id('camera-markup').click();
+  await id('markup-canvas').click();
+  await id('button-markup-delete').click();
+  await id('button-markup-save').click();
+  await expect(id('camera-markup')).toHaveText('Markup');
+  await id('camera-input').fill('No marks');
+  const plain = uploaded(page);
+  await id('camera-another').click();
+  expect(await plain).toMatchObject({ caption: 'No marks', hasMarkup: false });
+
+  await id('camera-shutter').click();
+  await id('camera-markup').click();
+  await id('tool-crop').click();
+  await id('button-rotate').click();
+  await id('button-crop-done').click();
+  await id('button-markup-save').click();
+  await expect(id('camera-preview')).toHaveAttribute('width', '960');
+  await id('camera-input').fill('Rotated rack');
+  const rotated = uploaded(page);
+  await id('camera-save').click();
+  const photo = await rotated;
+  expect(photo).toMatchObject({ hasMarkup: true, caption: 'Rotated rack' });
+  const detail = await (await page.request.get('/api/photos/' + photo.id)).json();
+  expect(detail.markup).toMatchObject({ shapes: [], rotate: 270 });
 });
 
 test('camera denial offers a native photo picker and allows closing', async ({ page }) => {
@@ -187,8 +273,19 @@ test('typed notes and marks survive a lost connection and reopening Photos witho
   await page.getByTestId('camera-microphone').click();
   await expect(page.getByTestId('camera-review')).toContainText('keyboard');
   await page.getByTestId('camera-input').fill('Wiring complete');
-  await page.getByTestId('camera-overlay').click();
-  await page.getByTestId('camera-input').fill('Speaker\nlocation');
+  const editor = await startPhotoText(page);
+  await editor.getByTestId('input-markup-text').fill('Speaker\nlocation');
+  await editor.getByTestId('button-markup-text-add').click();
+  await editor.getByTestId('tool-crop').click();
+  await editor.getByTestId('button-rotate').click();
+  const handle = (await editor.getByTestId('crop-handle-ne').boundingBox())!;
+  // The handle straddles the photo edge. Grab its inner quadrant on narrow screens.
+  await page.mouse.move(handle.x + handle.width / 4, handle.y + handle.height * 0.75);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 35, handle.y + 55, { steps: 5 });
+  await page.mouse.up();
+  await editor.getByTestId('button-crop-done').click();
+  await editor.getByTestId('button-markup-save').click();
   await page.route('**/api/photos/upload', route => route.abort('internetdisconnected'));
   const interrupted = page.waitForEvent('requestfailed', req => req.url().endsWith('/api/photos/upload'));
   await page.getByTestId('camera-save').click();
@@ -201,6 +298,17 @@ test('typed notes and marks survive a lost connection and reopening Photos witho
   expect(photo).toMatchObject({ caption: 'Wiring complete', hasMarkup: true });
   const detail = await (await page.request.get('/api/photos/' + photo.id)).json();
   expect(detail.markup.shapes[0].text).toBe('Speaker\nlocation');
+  expect(detail.markup.rotate).toBe(270);
+  const { w, h } = detail.markup.crop;
+  expect(w).toBeLessThan(1);
+  expect(h).toBeLessThan(1);
+  const dimensions = await page.evaluate(async urls => Promise.all(urls.map(async (url: string) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  })), [photo.urls.original, photo.urls.annotated]);
+  expect(dimensions).toEqual([[720, 960], [Math.round(960 * w), Math.round(720 * h)]]);
   await expect(page.getByTestId('upload-dock')).toHaveCount(0);
 });
 
@@ -246,11 +354,12 @@ test('live speech shows partial words, recovers on disconnect and reuses the mic
   await id('microphone').click();
   await expect(id('input')).toHaveValue('Rack wall.');
   await expect(id('save')).toBeEnabled();
-  await id('overlay').click();
-  await id('microphone').click();
-  await expect(id('review')).toContainText(/stop to transcribe/i);
-  await id('microphone').click();
-  await expect(id('input')).toHaveValue('HDMI cable.');
+  const editor = await startPhotoText(page);
+  const mic = editor.getByTestId('camera-microphone');
+  await mic.click();
+  await expect(editor).toContainText(/stop to transcribe/i);
+  await mic.click();
+  await expect(editor.getByTestId('input-markup-text')).toHaveValue('HDMI cable.');
   const retry = await page.evaluate(() => {
     const props = window as Window & { retrySize?: number; retryType?: string };
     return { size: props.retrySize, type: props.retryType };

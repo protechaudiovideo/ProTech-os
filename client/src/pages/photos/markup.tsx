@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type * as React from 'react';
 import { ArrowUpRight, Check, Circle, Crop, Highlighter, LayoutGrid, Minus, Pencil, Plus, Redo2, RotateCcw, RotateCw, Square, Trash2, Type, Undo2, X } from 'lucide-react';
 import {
-  MARKUP_COLORS, MARKUP_WIDTHS, frameHeader, markupChangesPhoto, type Markup, type MarkupCrop, type MarkupRotation, type MarkupShape, type PhotoView,
+  MARKUP_COLORS, MARKUP_WIDTHS, frameHeader, markupChangesPhoto, markupSchema, type Markup, type MarkupCrop, type MarkupRotation, type MarkupShape, type PhotoView,
 } from '@shared/photos';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get } from '@/lib/api';
@@ -19,6 +19,7 @@ import { toJpeg } from './prepare';
 import { DEVICE_MAP } from '@shared/layout/devices';
 import { MarkupIconPicker } from './MarkupIcons';
 import { drawShapes, drawSelection, fitLabel, hitTest, moveShape, transformShape } from './markupShapes';
+import { drawFrame, frameSize, FULL, markupFrame, renderMarkup, type Frame } from './markupRender';
 import { useMarkupView } from './useMarkupView';
 
 type Tool = 'highlighter' | 'pen' | 'arrow' | 'line' | 'rect' | 'circle' | 'text';
@@ -28,11 +29,9 @@ const TOOLS: Array<{ key: Tool | 'icons'; label: string; icon: typeof Pencil }> 
 ];
 const COLOR_NAMES = ['Red', 'Yellow', 'Green', 'Blue', 'White', 'Black'];
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'];
-const FULL: MarkupCrop = { x: 0, y: 0, w: 1, h: 1 };
 
 // ---------- Geometry ----------
 
-export interface Frame { rotate: MarkupRotation; crop: MarkupCrop }
 type Pt = { x: number; y: number };
 
 /** A point of the original (fractions) on the photo turned clockwise by r. */
@@ -45,12 +44,6 @@ export function origToRot(p: Pt, r: MarkupRotation): Pt {
 export const rotToOrig = (p: Pt, r: MarkupRotation): Pt => origToRot(p, ((360 - r) % 360) as MarkupRotation);
 const frameToOrig = (p: Pt, f: Frame) => rotToOrig({ x: f.crop.x + p.x * f.crop.w, y: f.crop.y + p.y * f.crop.h }, f.rotate);
 const origToFrame = (p: Pt, f: Frame) => { const q = origToRot(p, f.rotate); return { x: (q.x - f.crop.x) / f.crop.w, y: (q.y - f.crop.y) / f.crop.h }; };
-
-/** The frame's size in pixels for a photo of w × h. */
-export function frameSize(w: number, h: number, f: Frame) {
-  const [rw, rh] = f.rotate % 180 ? [h, w] : [w, h];
-  return { rw, rh, fw: Math.max(1, Math.round(rw * f.crop.w)), fh: Math.max(1, Math.round(rh * f.crop.h)) };
-}
 
 /** Moves shapes drawn on one frame onto another (after a new crop or turn), keeping their size on the photo. */
 export function remapShapes(shapes: MarkupShape[], from: Frame, to: Frame, w: number, h: number): MarkupShape[] {
@@ -71,20 +64,6 @@ export function remapShapes(shapes: MarkupShape[], from: Frame, to: Frame, w: nu
     const p1 = m(s.x1, s.y1); const p2 = m(s.x2, s.y2);
     return round({ ...s, w: sw, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
   });
-}
-
-/** Draws the original, turned and cropped to the frame, filling a canvas of cw × ch. */
-export function drawFrame(ctx: CanvasRenderingContext2D, img: HTMLImageElement, f: Frame, cw: number, ch: number) {
-  const W = img.naturalWidth; const H = img.naturalHeight;
-  const { rw, rh } = frameSize(W, H, f);
-  ctx.save();
-  ctx.scale(cw / (rw * f.crop.w), ch / (rh * f.crop.h));
-  ctx.translate(-f.crop.x * rw, -f.crop.y * rh);
-  if (f.rotate === 90) { ctx.translate(rw, 0); ctx.rotate(Math.PI / 2); }
-  else if (f.rotate === 180) { ctx.translate(rw, rh); ctx.rotate(Math.PI); }
-  else if (f.rotate === 270) { ctx.translate(0, rh); ctx.rotate(-Math.PI / 2); }
-  ctx.drawImage(img, 0, 0);
-  ctx.restore();
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -117,16 +96,24 @@ function useFit(el: React.RefObject<HTMLDivElement | null>, w: number, h: number
 
 // ---------- The editor ----------
 
-export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; onClose: () => void; onSaved: (p: PhotoView) => void }) {
+type EditorProps = { onClose: () => void } & (
+  | { photo: PhotoView; onSaved: (p: PhotoView) => void }
+  | { image: HTMLImageElement; markup?: Markup; onApply: (markup?: Markup) => void }
+);
+
+export function MarkupEditor(props: EditorProps) {
+  const { onClose } = props;
+  const photo = 'photo' in props ? props.photo : undefined;
+  const draftMarkup = 'markup' in props ? props.markup : undefined;
   const { toast } = useToast();
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [shapes, setShapes] = useState<MarkupShape[]>([]);
+  const [img, setImg] = useState<HTMLImageElement | null>('image' in props ? props.image : null);
+  const [shapes, setShapes] = useState<MarkupShape[]>(draftMarkup?.shapes ?? []);
   const [undo, setUndo] = useState<MarkupShape[][]>([]);
   const [redo, setRedo] = useState<MarkupShape[][]>([]);
   const [selected, select] = useState(-1);
   const selectedShape = shapes[selected];
   const [picking, setPicking] = useState(false);
-  const [frame, setFrame] = useState<Frame>({ rotate: 0, crop: FULL });
+  const [frame, setFrame] = useState<Frame>(() => markupFrame(draftMarkup));
   const [cropping, setCropping] = useState<Frame | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [color, setColor] = useState<string>(MARKUP_COLORS[0]);
@@ -135,6 +122,8 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
   const [speechStatus, setSpeechStatus] = useState('');
+  const [tooLarge, setTooLarge] = useState(false);
+  useEffect(() => setTooLarge(false), [shapes]);
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
@@ -152,17 +141,18 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
 
   // The original (≤ 2560 px) is drawn under the shapes and used for the saved copy; the saved edit is loaded too.
   useEffect(() => {
+    if (!photo) return; // Camera drafts already have the local image and any edits.
     let live = true;
     Promise.all([loadImage(photo.urls.original), get<{ markup: Markup | null }>(`/api/photos/${photo.id}`)])
       .then(([i, d]) => {
         if (!live) return;
         setImg(i);
         setShapes(d.markup?.shapes ?? []);
-        setFrame({ rotate: (d.markup?.rotate ?? 0) as MarkupRotation, crop: d.markup?.crop ?? FULL });
+        setFrame(markupFrame(d.markup));
       })
       .catch((err) => { toast({ title: 'Cannot mark up this photo', description: err instanceof Error ? err.message : '', variant: 'destructive' }); onClose(); });
     return () => { live = false; };
-  }, [photo.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [photo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drawing shows the frame; cropping shows the whole turned photo with the crop box over it.
   const shown: Frame = cropping ? { rotate: cropping.rotate, crop: FULL } : frame;
@@ -350,19 +340,26 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
 
   const save = async () => {
     if (!img) return;
+    const markup: Markup = { v: 2, shapes, rotate: frame.rotate, crop: isFull(frame.crop) ? null : frame.crop };
+    if ('onApply' in props) {
+      // The upload's 64 kB JSON header also needs room for a 2,000-character
+      // caption (up to 12 kB escaped) and file details. Keep rejected drafts editable.
+      if (frameHeader(markup).length > 50_000 || !markupSchema.safeParse(markup).success) {
+        setTooLarge(true);
+        return;
+      }
+      props.onApply(markupChangesPhoto(markup) ? markup : undefined);
+      return;
+    }
+    const { photo, onSaved } = props;
     setSaving(true);
     try {
       let res: Response;
-      const markup: Markup = { v: 2, shapes, rotate: frame.rotate, crop: isFull(frame.crop) ? null : frame.crop };
       if (!markupChangesPhoto(markup)) {
         res = await fetch(`/api/photos/${photo.id}/markup`, { method: 'DELETE', credentials: 'same-origin' });
       } else {
-        const { fw, fh } = frameSize(img.naturalWidth, img.naturalHeight, frame);
         const out = document.createElement('canvas');
-        out.width = fw; out.height = fh;
-        const ctx = out.getContext('2d')!;
-        drawFrame(ctx, img, frame, fw, fh);
-        drawShapes(ctx, shapes, fw, fh);
+        renderMarkup(out, img, markup);
         const jpeg = await toJpeg(out, 0.85);
         res = await fetch(`/api/photos/${photo.id}/markup`, {
           method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' },
@@ -401,11 +398,14 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
               <button className={iconBtn} disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></button>
               <button className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></button>
             </div>
-            <button className={cn(textBtn, 'bg-brand text-white')} onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : 'Save'}</button>
+            <button className={cn(textBtn, 'bg-brand text-white')} onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</button>
           </>
         )}
       </div>
 
+      {tooLarge && <p role="alert" className="px-4 py-1 text-center text-sm text-yellow-300">
+        Too much markup to save. Undo a stroke or remove a mark and try again.
+      </p>}
       <div ref={area} className="relative mx-3 flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {!img && <p className="text-sm text-white/70">Loading…</p>}

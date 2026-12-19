@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Camera, Captions, Type } from 'lucide-react';
+import { Camera, Captions, PencilLine } from 'lucide-react';
 import type { Markup } from '@shared/photos';
 import { cn } from '@/lib/utils';
 import { CameraCapture, type CameraShot } from './CameraCapture';
 import { Dictation } from './Dictation';
-import { drawShapes, fitLabel } from './markupShapes';
+import { MarkupEditor } from './markup';
+import { renderMarkup } from './markupRender';
 import type { CaptureDetails } from './prepare';
 
 interface Props {
@@ -40,20 +41,6 @@ export function InAppCamera({ label, onFallback, onClose, onSave }: Props) {
   );
 }
 
-// Keep explicit line breaks. Replace spaces with soft line breaks for long dictated phrases.
-function wrap(text: string, columns: number) {
-  return text.trim().split('\n').map(line => {
-    const words = line.split(' ');
-    let length = 0;
-    return words.map((word, index) => {
-      const next = length + 1 + word.length;
-      const separator = !index ? '' : next > columns ? '\n' : ' ';
-      length = separator === ' ' ? next : word.length;
-      return separator + word;
-    }).join('');
-  }).join('\n');
-}
-
 function Review({ shot, label, onRetake, onSave }: {
   shot: CameraShot; label: string; onRetake: () => void; onSave: (details: CaptureDetails, again: boolean) => void;
 }) {
@@ -63,9 +50,9 @@ function Review({ shot, label, onRetake, onSave }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const clip = useRef<HTMLVideoElement>(null);
   const [caption, setCaption] = useState('');
-  const [text, setText] = useState('');
-  const [position, setPosition] = useState({ x: 0.05, y: 0.8 });
-  const [overlay, setOverlay] = useState(false);
+  const description = useRef<HTMLTextAreaElement>(null);
+  const [markup, setMarkup] = useState<Markup>();
+  const [editing, setEditing] = useState(false);
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState('');
   const movie = !!shot.poster;
@@ -81,27 +68,17 @@ function Review({ shot, label, onRetake, onSave }: {
     return () => { img.onload = img.onerror = null; URL.revokeObjectURL(src); };
   }, [shot, movie]);
 
-  const markup = useMemo<Markup | undefined>(() => {
-    if (!photo || !text.trim()) return;
-    const { width, height } = photo;
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const shape = fitLabel(ctx, {
-      t: 'text', c: '#ffffff', w: 0.008, ...position, text: wrap(text, Math.round(38 * width / Math.max(width, height))),
-    }, width, height);
-    return { v: 2, shapes: [shape] };
-  }, [photo, position, text]);
-  useEffect(() => {
-    if (!photo || !canvas.current) return;
-    const ctx = canvas.current.getContext('2d')!;
-    ctx.drawImage(photo, 0, 0);
-    if (markup) drawShapes(ctx, markup.shapes, photo.width, photo.height);
-  }, [photo, markup]);
+  useLayoutEffect(() => {
+    if (photo && canvas.current) renderMarkup(canvas.current, photo, markup);
+  }, [photo, markup, editing]);
+
+  if (editing && photo) {
+    return <MarkupEditor image={photo} markup={markup} onClose={() => setEditing(false)}
+      onApply={next => { setMarkup(next); setEditing(false); }} />;
+  }
 
   const save = (again: boolean) => onSave({ caption: caption.trim(), markup, poster: shot.poster, durationMs: shot.durationMs }, again);
   const disabled = listening || (!movie && !photo);
-  const maxLength = overlay ? 200 : 2000;
-  const value = overlay ? text : caption;
-  const change = overlay ? setText : setCaption;
   return (
     <div data-testid="camera-review" className="absolute inset-x-0 flex flex-col overflow-y-auto bg-black"
       style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)', padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
@@ -114,39 +91,32 @@ function Review({ shot, label, onRetake, onSave }: {
       <div className="relative flex min-h-20 flex-1 items-center justify-center">
         {movie && url && <video ref={clip} controls playsInline src={url} onError={() => setError(true)}
           className="absolute inset-0 size-full object-contain" data-testid="camera-clip" />}
-        {photo && <canvas ref={canvas} width={photo.width} height={photo.height} aria-label="Photo preview" data-testid="camera-preview"
-          className={cn('max-h-full max-w-full', overlay && 'cursor-crosshair')}
-          onClick={e => {
-            if (!overlay) return;
-            const box = e.currentTarget.getBoundingClientRect();
-            setPosition({ x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
-          }} />}
+        {photo && <canvas ref={canvas} aria-label="Photo preview" data-testid="camera-preview" className="max-h-full max-w-full" />}
         {error && <p className="relative bg-black/80 p-3" role="alert">Preview unavailable. Try taking another {movie ? 'video' : 'photo'}.</p>}
       </div>
       <div className="mx-auto w-full max-w-lg space-y-3 px-4 py-3">
         {movie ? <p className="font-semibold">Description</p> :
-          <div className="grid grid-cols-2 rounded-full bg-white/10 p-1">
-            {[false, true].map(mode => {
-              const Icon = mode ? Type : Captions;
-              return <button key={String(mode)} type="button" disabled={listening} aria-pressed={overlay === mode}
-                onClick={() => { setOverlay(mode); setStatus(''); }} data-testid={mode ? 'camera-overlay' : 'camera-description'}
-                className={cn('flex h-10 items-center justify-center gap-2 rounded-full text-sm font-medium', overlay === mode ? 'bg-white text-black' : 'text-white/80')}>
-                <Icon className="size-4" />{mode ? 'Text on photo' : 'Description'}
-              </button>;
-            })}
+          <div className="grid grid-cols-2 gap-2 text-sm font-medium">
+            <button type="button" onClick={() => description.current?.focus()} data-testid="camera-description"
+              className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-black">
+              <Captions className="size-4" />Description
+            </button>
+            <button type="button" disabled={disabled} onClick={() => { setStatus(''); setEditing(true); }} data-testid="camera-markup"
+              className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-white active:bg-white/25 disabled:opacity-40">
+              <PencilLine className="size-4" />{markup ? 'Edit markup' : 'Markup'}
+            </button>
           </div>}
         <div className="flex items-center gap-2 rounded-2xl bg-white/10 p-2 pl-4">
-          <textarea key={String(overlay)} value={value} onChange={e => change(e.target.value)} rows={2}
+          <textarea ref={description} value={caption} onChange={e => setCaption(e.target.value)} rows={2}
             className="min-w-0 flex-1 resize-none bg-transparent py-1 text-base text-white outline-none placeholder:text-white/60"
-            maxLength={maxLength} aria-label={overlay ? 'Text on photo' : 'Description'} data-testid="camera-input"
-            placeholder={overlay ? 'Type or dictate text for the photo' : 'Type or dictate a description'} />
-          <Dictation key={overlay ? 'text' : 'caption'} value={value} onChange={change} maxLength={maxLength}
+            maxLength={2000} aria-label="Description" data-testid="camera-input" placeholder="Type or dictate a description" />
+          <Dictation value={caption} onChange={setCaption} maxLength={2000}
             onListeningChange={active => { if (active) clip.current?.pause(); setListening(active); }} onStatus={setStatus} />
         </div>
         <div role="status" className={cn('flex items-center gap-2 px-1', listening ? 'text-sm text-white' : 'text-xs text-white/70')}>
           {listening && <span aria-hidden className="size-2 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />}
-          <span>{status || (overlay ? 'Tap the photo to position text. Edit later in Markup.' : 'Saved below the ' + (movie ? 'video.' : 'photo.'))}</span>
-          <span className="ml-auto text-xs tabular-nums text-white/70">{value.length}/{maxLength}</span>
+          <span>{status || (movie ? 'Saved below the video.' : 'Saved below the photo.')}</span>
+          <span className="ml-auto text-xs tabular-nums text-white/70">{caption.length}/2000</span>
         </div>
         <button type="button" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black disabled:opacity-40">
