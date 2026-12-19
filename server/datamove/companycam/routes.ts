@@ -1,3 +1,4 @@
+import { archiveFolders } from './folders';
 // Admin → Data move → CompanyCam and the Integrations card's connection (CCM-001.., CCM-050..). Admins only (signed in,
 // not a bot). The token is accepted here once, tested, sealed, and never sent back. Starts, stops and review
 // decisions are in the audit log (without the token).
@@ -20,6 +21,7 @@ const VIEWS = ['review', 'matched', 'skipped', 'all'] as const;
 export function companyCamMoveRoutes(db: Db) {
   const r = Router();
   r.use(requireAdmin);
+  r.use('/folders', archiveFolders(db));
 
   r.get('/', async (_req, res) => {
     const overviewData = await overview(db);

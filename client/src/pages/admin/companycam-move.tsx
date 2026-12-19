@@ -20,6 +20,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post } from '@/lib/api';
 import { AdminNav } from './nav';
 import { DataMoveTabs } from './datamove-tabs';
+import { ArchiveFolders } from './archive-folders';
 
 type Counts = Partial<Record<'projectsListed' | 'projectsMatched' | 'projectsReview' | 'projectsDone' | 'photosListed' | 'copied' | 'alreadyHere' | 'skipped' | 'failed' | 'retried' | 'bytes' | 'apiCalls' | 'downloads' | 'rateLimited' | 'md5Mismatch' | 'activeMs' | 'verifiedProjects' | 'verifyMissing', number>>;
 interface Report {
@@ -132,6 +133,7 @@ export function CompanyCamMovePage() {
               <Link href="/photos/none">Review unassigned photos</Link>
             </div>
           </section>
+          <ArchiveFolders />
         </div>
       </>
     );
