@@ -21,6 +21,7 @@
 .intake *, .intake *::before, .intake *::after { box-sizing: border-box; }
 .intake h1, .intake h2, .intake h3, .intake p, .intake ul { margin: 0; padding: 0; }
 .intake .tnum, .intake .nav-num, .intake .nav-check, .intake .q-num, .intake .progress { font-variant-numeric: tabular-nums; }
+@media screen { .intake-client { padding-top: var(--control-top); } }
 /* Keep the staff section list below the sticky shell header. */
 .intake-staff .sidebar { top: var(--shell-header-height) !important; height: calc(100svh - var(--shell-header-height)) !important; }
 .intake .app {
@@ -389,7 +390,7 @@
   }
   :is(.intake-staff, .intake-client) .sections-trigger[aria-expanded="true"] { visibility: hidden; }
   .intake-client .sections-trigger { float: none; margin: 0 0 8px; }
-  .intake-client .sidebar { top: 0; height: 100dvh; }
+  .intake-client .sidebar { top: 0; height: 100dvh; padding-top: calc(var(--control-top) + 20px); }
   /* The OS sidebar occupies the left edge on compact tablets. Open from the trigger side. */
   :is(.intake-staff, .intake-client) .sidebar { left: auto; right: 0; transform: translateX(100%); overscroll-behavior: contain; }
   :is(.intake-staff, .intake-client) .sidebar.open { transform: translateX(0); }

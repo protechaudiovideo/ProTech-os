@@ -10,9 +10,8 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 20px;
-  background: color-mix(in srgb, var(--fl-surface) 92%, transparent);
-  backdrop-filter: blur(8px);
+  padding: calc(10px + var(--control-top)) 20px 10px;
+  background: var(--fl-surface);
   border-bottom: 1px solid var(--fl-line);
 }
 .fl-root .docframe-label {
@@ -38,7 +37,7 @@
 }
 @media (max-width: 600px) {
   .fl-root .docframe-bar {
-    padding: 8px 12px;
+    padding: calc(8px + var(--control-top)) 12px 8px;
   }
   .fl-root .docframe-main {
     padding: 14px 0 48px;

@@ -309,7 +309,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
       )}
 
       {data.linked.length > 0 && !filter && (
-        <section ref={linked} tabIndex={-1} className="mt-5 scroll-mt-24" aria-label="From other modules" data-testid="drive-linked">
+        <section ref={linked} tabIndex={-1} className="mt-5 scroll-mt-10" aria-label="From other modules" data-testid="drive-linked">
           <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">From other modules <span className="font-normal">· read-only</span></h2>
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
             {data.linked.map((d) => (

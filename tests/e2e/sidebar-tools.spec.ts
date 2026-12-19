@@ -58,7 +58,8 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
   const start = (await logo.boundingBox())!;
   expect(start.x).toBeCloseTo(top.x, 0);
-  expect(start.y).toBeGreaterThanOrEqual(59 + 20);
+  expect(start.y).toBeGreaterThanOrEqual(59 + 8);
+  expect(start.y).toBeLessThan(59 + 24);
   await page.getByTestId('apps-panel-list').evaluate(el => { el.scrollTop = el.scrollHeight; });
   expect((await logo.boundingBox())!.y).toBe(start.y);
   await home.click();

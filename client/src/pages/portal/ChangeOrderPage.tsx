@@ -113,7 +113,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
       </Card>
 
       {canAct && (
-        <Card id="accept" className="scroll-mt-20" data-testid="card-co-accept">
+        <Card id="accept" className="scroll-mt-6" data-testid="card-co-accept">
           <CardHeader className="pb-2"><CardTitle className="text-base">Accept and sign</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <AcceptAndSign

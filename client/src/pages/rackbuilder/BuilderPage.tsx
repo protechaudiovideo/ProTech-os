@@ -315,7 +315,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       </div>
 
       {armed && armedDevice && (
-        <div className="sticky top-0 z-20 mb-3 flex items-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm" data-testid="banner-armed" role="status">
+        <div className="sticky top-[var(--shell-header-height)] z-10 mb-3 flex items-center gap-2 rounded-md border border-primary/40 bg-background px-3 py-2 text-sm" data-testid="banner-armed" role="status">
           <span className="min-w-0 flex-1">{armed.kind === 'new' ? 'Tap a U to place ' : 'Tap a U to move '}<b>{nameOf(armedDevice)}</b>{armedDevice.width === 'half' ? ' (left or right half)' : ''}</span>
           <Button size="sm" variant="ghost" onClick={() => setArmed(null)} aria-label="Cancel"><X /> Cancel</Button>
         </div>

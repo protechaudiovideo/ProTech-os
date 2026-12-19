@@ -110,7 +110,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         {SCOPES.map((s) => (
           <button
             key={s.value} onClick={() => setScope(s.value)} aria-pressed={scope === s.value}
-            className={cn('h-8 shrink-0 rounded-full px-2 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+            className={cn('h-8 min-w-8 shrink-0 rounded-full px-2 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
             data-testid={`filter-scope-${s.value}`}
           >
             {s.label}

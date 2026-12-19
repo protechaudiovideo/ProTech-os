@@ -133,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <WideModules location={location} />
         <CloseMenuOnNavigate location={location} />
         <SidebarInset className="min-w-0">
-          <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
+          <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background px-3 sm:px-4">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
             {app && (

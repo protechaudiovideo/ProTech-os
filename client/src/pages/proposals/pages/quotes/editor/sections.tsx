@@ -233,7 +233,7 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
             }}>{label}</button>
           ))}
         </nav>
-        <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Text">Proposal text</h2>
+        <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Text">Proposal text</h2>
         <p className="xs muted">Plain text. Blank lines start new paragraphs; nothing is interpreted as HTML.</p>
         {TEXT_FIELDS.map((f) => (
           <Field key={f.key} label={f.label} hint={`${f.hint ? f.hint + ' ' : ''}${String(draft[f.key] ?? '').length.toLocaleString()} / ${f.max.toLocaleString()}`}>
@@ -256,7 +256,7 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
       <div className="stack-l">
         <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
         <div className="card card-pad stack">
-          <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Presentation">Presentation</h2>
+          <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Presentation">Presentation</h2>
           <Field label="Group equipment in the proposal by">
             {(p) => (
               <Select
@@ -321,7 +321,7 @@ export function ScheduleEditor({
     <div className="card card-pad stack">
       <div className="row-between">
         <div>
-          <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Schedule">Payment schedule</h2>
+          <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Schedule">Payment schedule</h2>
           <p className="xs muted">Percentages must total exactly 100%. The last milestone receives any rounding remainder so amounts always add up.</p>
         </div>
         {!disabled && pickFromLibrary && options.length > 0 && (
