@@ -190,3 +190,42 @@ test('materials show the current room and system during scrolling', async ({ pag
   await page.getByTestId('project-header').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
   await expect(bar).toBeHidden();
 });
+
+test('mobile materials search follows the keyboard through filtering, panning and dismissal', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/jobs/projects/qa');
+  const search = page.getByTestId('input-search-items-mobile');
+  const visibleBottom = () => search.evaluate(el => Math.round(el.getBoundingClientRect().bottom));
+  const viewport = (height: number, offsetTop: number, event: string) =>
+    page.evaluate(({ height, offsetTop, event }) => {
+      const vv = window.visualViewport!;
+      Object.defineProperties(vv, {
+        height: { configurable: true, value: height },
+        offsetTop: { configurable: true, value: offsetTop },
+      });
+      vv.dispatchEvent(new Event(event));
+    }, { height, offsetTop, event });
+
+  await expect(search).toBeVisible();
+  const resting = await visibleBottom();
+  await search.focus();
+  await viewport(502, 0, 'resize');
+  await expect.poll(visibleBottom).toBe(494);
+  await search.fill('UniFi');
+  await expect(page.getByTestId('row-item-ap')).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const result = page.getByTestId('row-item-ups').filter({ visible: true });
+  await expect.poll(() => result.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(450);
+  await viewport(502, 60, 'scroll');
+  await expect.poll(visibleBottom).toBe(554);
+  await search.fill('No matching equipment');
+  await expect(search).toBeFocused();
+  await expect.poll(visibleBottom).toBe(554);
+  await search.press('Enter');
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveValue('No matching equipment');
+  await expect.poll(visibleBottom).toBe(resting);
+  await viewport(852, 0, 'resize');
+  await expect.poll(visibleBottom).toBe(resting);
+});

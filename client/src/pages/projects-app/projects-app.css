@@ -73,3 +73,19 @@
     transform: translateY(-50%) scale(var(--item-scale));
   }
 }
+
+/* The keyboard may shrink and pan the visual viewport without resizing the
+   layout viewport. Follow its bottom edge and keep the last result reachable. */
+@media (max-width: 767px) {
+  :root:has(.project-material-search input:focus) {
+    --project-keyboard: max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px));
+  }
+
+  .project-material-search:has(input:focus) {
+    bottom: max(var(--shell-accessory-bottom), calc(var(--project-keyboard) + 8px));
+  }
+
+  .projects-app {
+    padding-bottom: var(--project-keyboard, 0px);
+  }
+}
