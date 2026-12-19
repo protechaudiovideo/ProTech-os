@@ -19,7 +19,7 @@ const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').
 type Row = Record<string, unknown>;
 
 /** Statuses meaning the line is already covered (from stock, or it arrived). */
-const COVERED_STATUSES = new Set(['inventory', 'locker', 'staples', 'nextfab', 'van', 'onsite']);
+const COVERED_STATUSES = new Set(['installed', 'staged', 'delivered', 'received', 'inventory', 'locker', 'staples', 'nextfab', 'van', 'onsite']);
 const SKIP_STATUSES = new Set(['client supplied', 'returned']);
 /** On the way: covered by what was ordered (older data may say Ordered with no ordered quantity). */
 const ON_THE_WAY = new Set(['ordered', 'couriered', 'in transit']);
@@ -50,7 +50,7 @@ export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
       qty_required, qty_ordered, qty_from_locker, last_updated_status_1, cost_per_unit, installed
     from projects.items where project_id = ${projectId} order by "group" nulls last, item_name`)).rows as Row[];
   return rows
-    .filter((r) => !isDroppedItem({ qtyRequired: r.qty_required as number | null, qtyOrdered: r.qty_ordered as number | null, qtyFromLocker: r.qty_from_locker as number | null, lastUpdatedStatus1: r.last_updated_status_1 as string | null, installed: r.installed as string | null }))
+    .filter((r) => norm(r.installed) !== 'yes' && !isDroppedItem({ qtyRequired: r.qty_required as number | null, qtyOrdered: r.qty_ordered as number | null, qtyFromLocker: r.qty_from_locker as number | null, lastUpdatedStatus1: r.last_updated_status_1 as string | null, installed: r.installed as string | null }))
     .map((r) => {
       const cost = r.cost_per_unit == null ? null : Math.round(Number(r.cost_per_unit) * 100);
       return {
@@ -147,11 +147,16 @@ export interface ShortageLine {
   openRequestId: string | null;
 }
 
+// Proposal allowance, never a physical part. Keep named sundries like wire ties.
+export function isAllowance(name: string, rules: BusinessRules) {
+  return norm(name) === norm(rules.proposalPricing.extraPartsLabel) || /^extra parts(?:\s*(?:&|and|\/)\s*materials?)?\.?$/i.test(norm(name));
+}
+
 /** The job's shortages (no writes). */
 export async function computeShortages(db: Db, job: JobContext, rules: BusinessRules): Promise<ShortageLine[]> {
   const lines = (await jobLines(db, job.projectId)).filter((l) => {
     const s = norm(l.status);
-    if (SKIP_STATUSES.has(s) || /client/i.test(l.whoSupplies ?? '') || /^returns?$/i.test(l.group ?? '')) return false;
+    if (isAllowance(l.itemName, rules) || SKIP_STATUSES.has(s) || /client/i.test(l.whoSupplies ?? '') || /^returns?$/i.test(l.group ?? '')) return false;
     return !COVERED_STATUSES.has(s);
   });
   const pending = await pendingByLine(db, lines.map((l) => l.id));
@@ -180,7 +185,7 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
  */
 export async function syncShortageRequests(db: Db, job: JobContext, rules: BusinessRules): Promise<{ added: number; updated: number; cancelled: number }> {
   // A list brought over by the D-Tools move-out waits for a person to reconcile it first (D-43, DTM-012).
-  if (job.importedNotReconciled) return { added: 0, updated: 0, cancelled: 0 };
+  if (!job.active || !job.accepted || job.importedNotReconciled) return { added: 0, updated: 0, cancelled: 0 };
   const shortages = await computeShortages(db, job, rules);
   const timing = timingFor(job.installDate, rules);
   const existing = await db.select().from(purchaseRequests).where(and(eq(purchaseRequests.projectId, job.projectId), eq(purchaseRequests.source, 'shortage'), eq(purchaseRequests.status, 'open')));

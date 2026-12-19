@@ -1,6 +1,7 @@
 // What purchasing needs to know about a job (PUR-001..PUR-004): the job is a Projects materials list
 // (projects.projects, where the equipment lines and the install date live), joined to its CRM job and customer
 // when the spine linked it. Also the purchasing settings and dates in ProTech's time zone.
+import { PROJECT_STAGES } from '@shared/project-stages';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { DEFAULT_PURCHASING_SETTINGS, jobFlags, purchasingSettings, type PurchasingSettingsValue, type ShipToAddress } from '@shared/schema';
 import type { Db } from '../db';
@@ -48,7 +49,9 @@ export interface JobContext {
   fromDTools: boolean;
   /** The equipment list was made from an accepted ProTech OS proposal (plan 5.9): reconciled by its source. */
   fromProposal: boolean;
+  active: boolean;
   accepted: boolean;
+  depositRecorded: boolean;
   depositCleared: boolean;
   depositClearedByName: string | null;
   /** null when the list did not come from D-Tools (nothing to reconcile). */
@@ -60,16 +63,20 @@ export interface JobContext {
 
 type Row = Record<string, unknown>;
 
-/** Purchasing's view of one or more materials lists (all active lists when ids is omitted). */
+/** Purchasing's view of one or more materials lists (only active, accepted jobs when ids is omitted). */
 export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
   if (ids && !ids.length) return [];
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
   const rows = (await db.execute(sql`
     select p.id, p.name, p.status, to_char(p.project_date, 'YYYY-MM-DD') as project_date, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
+      cp.status as core_status, cp.completed_at, cp.dtools_stage, cp.dtools_stage_group,
+      jl.stage_confirmations as confirmations,
+      exists(select 1 from proposals.job_handoffs h where h.core_project_id = cp.id) as handed_off,
       cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
       c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
     from projects.projects p
     left join core.projects cp on cp.id = p.core_project_id
+    left join core.job_lifecycle jl on jl.job_id = cp.id
     left join core.customers c on c.id = cp.customer_id
     where ${where}
     order by p.project_date asc nulls last, p.name asc`)).rows as Row[];
@@ -80,6 +87,19 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     const projectId = String(r.id);
     const f = flags.find((x) => x.projectId === projectId) ?? null;
     const fromDTools = !!r.dtools_project_id || !!r.core_dtools_id;
+    const stage = String(r.dtools_stage ?? '').trim().toLowerCase();
+    const confirmations = (r.confirmations ?? {}) as Record<string, { at?: string }>;
+    const active = !r.completed_at && !confirmations.complete?.at &&
+      ![r.status, r.core_status, stage, r.dtools_stage_group].some(v =>
+        /^(archived|closed|completed?|cancelled|canceled|lost|declined|inactive)$/i.test(String(v ?? '').trim()));
+    // An import ID alone says nothing about acceptance. The project pipeline starts at Deposit Paid.
+    const inPipeline = PROJECT_STAGES.some(s => s !== 'Completed' && s.toLowerCase() === stage);
+    // Scheduling or starting installation is not proof of payment.
+    const depositRecorded = !!confirmations.deposit_cleared?.at || stage === 'deposit paid';
+    const linkedFlags = !f?.coreProjectId || f.coreProjectId === r.core_project_id;
+    const accepted = !!(linkedFlags && f?.acceptedAt) || !!confirmations.accepted?.at || !!r.handed_off ||
+      inPipeline || ['accepted', 'won', 'install'].includes(stage);
+    if (!ids && (!active || !accepted)) continue;
     const customerId = r.customer_id ? String(r.customer_id) : null;
     let siteAddress: ShipToAddress | null = null;
     if (customerId) {
@@ -104,8 +124,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       siteAddress,
       fromDTools,
       fromProposal,
-      accepted: fromDTools || !!f?.acceptedAt,
-      depositCleared: !!f?.depositClearedAt,
+      active, accepted, depositRecorded,
+      depositCleared: depositRecorded || (linkedFlags && !!f?.depositClearedAt),
       depositClearedByName: f?.depositClearedByName ?? null,
       reconciled,
       // D-51: no longer holds a list back (nothing is reconciled with D-Tools any more).

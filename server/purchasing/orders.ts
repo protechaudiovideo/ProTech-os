@@ -20,7 +20,7 @@ import { notify } from '../platform/notifications';
 import { postPurchaseApprovalItem } from '../inbox/purchasing';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
-import { freeStock, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
+import { freeStock, isAllowance, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
 
 const UNPLACED: readonly string[] = UNPLACED_ORDER_STATUSES;
 import { paymentNoteFor, poNameFor, shipToFor, vendorDef } from './vendors';
@@ -101,6 +101,7 @@ export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): 
   if (noVendor.length) throw badRequest(`Pick a vendor for ${noVendor.map((r) => r.itemName).join(', ')}.`, 'no_vendor');
 
   const rules = await getBusinessRules(db);
+  if (reqs.some(r => isAllowance(r.itemName, rules))) throw badRequest('The extra parts allowance cannot be ordered.');
   const groups = new Map<string, PurchaseRequest[]>();
   for (const r of reqs) {
     const key = `${r.projectId ?? ''}|${norm(r.vendor)}`;
@@ -112,6 +113,7 @@ export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): 
     if (!r.projectId || jobs.has(r.projectId)) continue;
     const job = await loadJob(db, r.projectId);
     if (!job) throw notFound('That job no longer exists.');
+    if (!job.active || !job.accepted) throw conflict('Only active, accepted projects can be ordered.', 'job_blocked');
     jobs.set(r.projectId, job);
   }
   for (const [, list] of groups) {

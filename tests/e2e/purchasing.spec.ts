@@ -50,6 +50,8 @@ test('Ben clears the gates, prepares orders, GrokBot places one with a differenc
   await login(page, 'admin@e2e.test');
   await page.goto('/purchasing');
   await expect(page.getByTestId('text-page-title')).toHaveText('To order');
+  await expect(page.getByTestId(`card-job-${m.listId}`)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Smith Residence' }).click();
   const card = page.getByTestId(`card-job-${m.listId}`);
   await expect(card).toBeVisible();
   await expect(card.getByText(`2 × Araknis switch ${tag}`)).toBeVisible();
@@ -133,6 +135,8 @@ test('Mike adds an on-site buy and prepares it; he sees sundry prices but not eq
   await page.goto('/purchasing');
   await expect(page.getByTestId('text-page-title')).toHaveText('To order');
   await expect(page.getByTestId('tab-purchasing-payment-run')).toHaveCount(0);
+  await expect(page.getByTestId(`card-job-${m.listId}`)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Smith Residence' }).click();
   const card = page.getByTestId(`card-job-${m.listId}`);
   await expect(card.getByText(`4 × Wire ties ${tag}`)).toBeVisible();
   await expect(card.getByText('$5.00 each')).toBeVisible();
@@ -140,11 +144,14 @@ test('Mike adds an on-site buy and prepares it; he sees sundry prices but not eq
   await expect(card.getByTestId(`button-deposit-${m.listId}`)).toHaveCount(0); // payment facts are Ben's
 
   await page.getByTestId('button-add-request').click();
+  await page.getByTestId('select-request-job').selectOption('');
   await page.getByTestId('input-request-item').fill(`Velcro roll ${tag}`);
   await page.getByTestId('input-request-qty').fill('3');
   await page.getByTestId('input-request-cost').fill('12.50');
   await page.getByTestId('select-request-vendor').selectOption('Home Depot');
   await page.getByTestId('button-save-request').click();
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await page.getByRole('button', { name: 'Business expenses' }).click();
   const other = page.getByTestId('card-business-expenses');
   await expect(other.getByText(`3 × Velcro roll ${tag}`)).toBeVisible();
   await other.getByTestId('button-prepare-business').click();

@@ -24,7 +24,7 @@ import { atLeast } from '@shared/modules';
 import { audit } from '../core/audit';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, getPurchasingSettings, jobGates, loadJob, loadJobs, type JobContext } from './context';
-import { computeShortages, syncShortageRequests, timingFor } from './shortage';
+import { computeShortages, isAllowance, syncShortageRequests, timingFor } from './shortage';
 import {
   actorOf, assertApprover, cancelOrder, changeShipTo, decidePurchaseApproval, getOrderRow, orderEvents, orderLines, prepareOrders,
   receiveOrder, requesterRole, resolveMismatches, retryOrder, STATUS_LABELS,
@@ -60,9 +60,11 @@ async function jobPayload(db: Db, job: JobContext, p: Principal, rules: Awaited<
   const byItem = new Map(shortages.map((s) => [s.line.id, s]));
   return {
     projectId: job.projectId, name: job.name, jobName: job.jobName, coreProjectId: job.coreProjectId,
+    customerId: job.customer?.id ?? null, depositRecorded: job.depositRecorded,
     customerName: job.customer?.displayName ?? job.clientName, installDate: job.installDate, timing,
     gates: jobGates(job), blocked: blockingGates(job), accepted: job.accepted, depositCleared: job.depositCleared, fromDTools: job.fromDTools, reconciled: job.reconciled,
-    requests: requests.map((r) => {
+    requests: requests.filter(r => !isAllowance(r.itemName, rules) &&
+      (r.source !== 'shortage' || (r.projectItemId && byItem.has(r.projectItemId)))).map((r) => {
       const s = r.projectItemId ? byItem.get(r.projectItemId) : undefined;
       return { ...requestView(p, r), freeStock: s?.freeStock ?? 0, needed: s?.needed ?? null, routeNote: s?.route.note ?? null, fallbacks: s?.route.fallbacks ?? [] };
     }),
@@ -99,18 +101,19 @@ export function purchasingRoutes(db: Db) {
     const jobs = [];
     for (const job of await loadJobs(db)) {
       const payload = await jobPayload(db, job, p, rules, atLeast(p.access.purchasing ?? 'none', 'edit'));
-      if (payload.requests.length || payload.fromInventory.length) jobs.push(payload);
+      if (payload.requests.length) jobs.push(payload);
     }
     const order: Record<string, number> = { late: 0, courier: 1, due: 2, due_soon: 3, later: 4, no_date: 5 };
     jobs.sort((a, b) => (order[a.timing.state]! - order[b.timing.state]!) || String(a.installDate ?? '9').localeCompare(String(b.installDate ?? '9')));
     const other = await db.select().from(purchaseRequests).where(and(sql`${purchaseRequests.projectId} is null`, inArray(purchaseRequests.status, ['open', 'flagged']))).orderBy(asc(purchaseRequests.createdAt));
-    res.json({ jobs, other: other.map((x) => requestView(p, x)) });
+    res.json({ jobs, other: other.filter(r => !isAllowance(r.itemName, rules)).map((x) => requestView(p, x)) });
   });
 
   r.get('/to-order/:projectId', view, async (req, res) => {
     const p = currentPrincipal(req);
     const job = await loadJob(db, String(req.params.projectId));
     if (!job) throw notFound('That job does not exist.');
+    if (!job.active || !job.accepted) throw notFound('That job is not on the order list.');
     res.json(await jobPayload(db, job, p, await getBusinessRules(db), atLeast(p.access.purchasing ?? 'none', 'edit')));
   });
 
@@ -160,6 +163,8 @@ export function purchasingRoutes(db: Db) {
     const job = b.projectId ? await loadJob(db, b.projectId) : null;
     if (b.projectId && !job) throw badRequest('That job does not exist.');
     const rules = await getBusinessRules(db);
+    if (job && (!job.active || !job.accepted)) throw badRequest('Choose an active, accepted job.');
+    if (isAllowance(b.itemName, rules)) throw badRequest('Enter the actual part instead of the extra parts allowance.');
     const route = routeLine({ itemName: b.itemName, brand: b.brand, partNumber: b.partNumber, vendor: b.vendor }, rules);
     const [row] = await db.insert(purchaseRequests).values({
       projectId: job?.projectId ?? null, coreProjectId: job?.coreProjectId ?? null, source: p.via === 'token' ? 'bot' : 'manual', status: 'open',
@@ -560,6 +565,8 @@ export function neededRoutes(db: Db) {
     const b = parseBody(z.object({ projectItemId: z.string().min(1).max(80), quantity: z.number().int().min(1).max(1000).optional(), note: z.string().trim().max(1000).optional() }), req);
     const [item] = await db.select().from(projectItems).where(eq(projectItems.id, b.projectItemId));
     if (!item) throw notFound('That equipment line does not exist.');
+    const rules = await getBusinessRules(db);
+    if (isAllowance(item.itemName || item.modelPartSku || '', rules)) throw badRequest('Flag a specific part instead of the allowance.');
     const [open] = await db.select().from(purchaseRequests).where(and(eq(purchaseRequests.projectItemId, item.id), inArray(purchaseRequests.status, ['open', 'flagged'])));
     if (open) {
       if (b.note) await db.update(purchaseRequests).set({ note: [open.note, `${p.name}: ${b.note}`].filter(Boolean).join(' '), updatedAt: new Date() }).where(eq(purchaseRequests.id, open.id));
@@ -570,7 +577,7 @@ export function neededRoutes(db: Db) {
       projectId: item.projectId, projectItemId: item.id, coreProjectId: job?.coreProjectId ?? null, source: 'technician', status: 'flagged',
       itemName: item.itemName?.trim() || item.modelPartSku || 'Item', brand: item.brand, partNumber: item.modelPartSku, quantity: b.quantity ?? Math.max(1, Number(item.qtyRequired ?? 1) - Number(item.qtyOrdered ?? 0)),
       unitCostCents: item.costPerUnit && Number(item.costPerUnit) > 0 ? Math.round(Number(item.costPerUnit) * 100) : null, isSundry: /sundr/i.test(`${item.itemType ?? ''} ${item.group ?? ''}`),
-      vendor: routeLine({ ...item, partNumber: item.modelPartSku }, await getBusinessRules(db)).vendor, note: b.note ?? null,
+      vendor: routeLine({ ...item, partNumber: item.modelPartSku }, rules).vendor, note: b.note ?? null,
       requestedById: p.userId, requestedByName: p.name, requestedByRole: await requesterRole(db, p),
     }).onConflictDoNothing().returning();
     await audit(db, req, { module: 'purchasing', action: 'request.flagged', entity: 'project_item', entityId: item.id, after: { quantity: row?.quantity, note: b.note ?? null } });

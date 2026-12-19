@@ -5,9 +5,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // lines (D-51: nothing waits on a D-Tools comparison any more). Items technicians flagged wait here until Mike or Ben takes them on.
 import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronRight, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -25,25 +25,70 @@ export function ToOrderPage() {
   const { data, isLoading, error, refetch } = useQuery<ToOrder>({ queryKey: ['/api/purchasing/to-order'] });
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
-  const count = (data?.jobs.reduce((t, j) => t + j.requests.length, 0) ?? 0) + (data?.other.length ?? 0);
+  const [selected, setSelected] = useState<string>();
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const clients = useMemo(() => {
+    const groups = new Map<string, { id: string; name: string; jobs: JobBlock[] }>();
+    for (const job of data?.jobs ?? []) {
+      const name = job.customerName?.trim() || job.jobName;
+      const id = job.customerId ?? (job.customerName?.trim() ? 'name-' + name.toLowerCase() : job.projectId);
+      const group = groups.get(id) ?? { id, name, jobs: [] as JobBlock[] };
+      group.jobs.push(job);
+      groups.set(id, group);
+    }
+    if (data?.other.length) groups.set('other', { id: 'other', name: 'Business expenses', jobs: [] });
+    return [...groups.values()];
+  }, [data]);
+  const client = clients.find(c => c.id === selected);
+  const matches = clients.filter(c => c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const pageSize = 10;
+  const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
+  const current = Math.min(lastPage, page);
+  const requests = client?.id === 'other' ? data?.other ?? [] : client?.jobs.flatMap(j => j.requests) ?? [];
+  const units = requests.filter(r => r.status === 'open').reduce((sum, r) => sum + r.quantity, 0);
+  const flags = requests.filter(r => r.status === 'flagged').length;
   return (
     <div className="mx-auto max-w-6xl">
       <PurchasingTabs />
+      {client && <Button className="mb-2" size="sm" variant="ghost" onClick={() => setSelected(undefined)}><ArrowLeft /> All clients</Button>}
       <PageHeader
-        title="To order"
-        description="What each job still needs, by order-by date. ProTech OS prepares the orders; GrokBot places them."
+        title={client?.name ?? 'To order'}
+        description={client
+          ? `${units} ${units === 1 ? 'unit' : 'units'} to order${flags ? ` · ${flags} flagged for review` : ''}`
+          : 'Select a client to review outstanding items and quantities.'}
         actions={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
         className="mb-4"
       />
-      {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : count === 0 && !data.jobs.length ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order. Every job line is ordered, in stock or on its way.</p></Section>
+      {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length ? (
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order for active, accepted projects.</p></Section>
+      ) : client ? (
+        <div className="space-y-4">
+          {client.jobs.map(j => <JobCard key={j.projectId} job={j} />)}
+          {client.id === 'other' && <OtherCard requests={data.other} />}
+          <p className="text-sm text-muted-foreground">Preparing orders groups selected items by vendor and runs approval checks. GrokBot can place approved orders with vendors.</p>
+        </div>
       ) : (
-        <div className="space-y-5">
-          {data.jobs.map((j) => <JobCard key={j.projectId} job={j} />)}
-          {data.other.length > 0 && <OtherCard requests={data.other} />}
+        <div className="space-y-3">
+          {(clients.length > pageSize || search) && <Input aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
+          <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            {matches.slice(current * pageSize, (current + 1) * pageSize).map(c => (
+              <button key={c.id} type="button" onClick={() => setSelected(c.id)}
+                className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium hover:bg-surface-sunk focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            ))}
+            {!matches.length && <p className="p-4 text-sm text-muted-foreground">No matching clients.</p>}
+          </div>
+          {lastPage > 0 && <div className="flex items-center justify-between text-sm">
+            <Button variant="outline" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>Previous</Button>
+            {current + 1} of {lastPage + 1}
+            <Button variant="outline" size="sm" disabled={current === lastPage} onClick={() => setPage(current + 1)}>Next</Button>
+          </div>}
         </div>
       )}
-      {adding && <AddRequestDialog onClose={() => setAdding(false)} />}
+      {adding && <AddRequestDialog initialJob={client?.jobs.length === 1 ? client.jobs[0]?.projectId : undefined} onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -137,7 +182,7 @@ function JobCard({ job }: { job: JobBlock }) {
       <div className="space-y-2 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold leading-5">{job.customerName ? `${job.customerName} · ${job.jobName}` : job.jobName}</h2>
+            <h2 className="text-[15px] font-semibold leading-5">{job.jobName}{job.name !== job.jobName && ` · ${job.name}`}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">Install {day(job.installDate)}{job.timing.orderBy ? ` · order by ${day(job.timing.orderBy)}` : ''}</p>
           </div>
           <Chip tone={TIMING_TONE[job.timing.state] ?? 'muted'} testId={`timing-${job.projectId}`}>
@@ -147,16 +192,10 @@ function JobCard({ job }: { job: JobBlock }) {
         <GateChips job={job} />
         {canEdit && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {meta?.canApprove && (
+            {meta?.canApprove && !job.depositRecorded && (
               <Button size="sm" variant="outline" data-testid={`button-deposit-${job.projectId}`}
                 onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { depositCleared: !job.depositCleared }), job.depositCleared ? 'Deposit marked not cleared' : 'Deposit marked cleared')}>
                 {job.depositCleared ? 'Deposit not cleared after all' : 'Mark deposit cleared'}
-              </Button>
-            )}
-            {!job.fromDTools && (
-              <Button size="sm" variant="outline" data-testid={`button-accepted-${job.projectId}`}
-                onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { accepted: !job.accepted }), job.accepted ? 'Marked not accepted' : 'Marked accepted')}>
-                {job.accepted ? 'Not accepted after all' : 'Mark project accepted'}
               </Button>
             )}
           </div>
@@ -186,7 +225,7 @@ function JobCard({ job }: { job: JobBlock }) {
         {canEdit && open.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-sunk/40 px-4 py-2.5">
             <p className="text-xs text-muted-foreground">
-              {blockedForShortages ? `Blocked: ${job.blocked.join('; ')}.` : `${chosen.length} of ${open.length} selected. One order per vendor; ship-to ${job.timing.courier ? 'the site by courier' : 'NextFab'}.`}
+              {blockedForShortages ? `Waiting for the deposit before ordering equipment.` : `${chosen.length} of ${open.length} selected. One order per vendor, shipping to ${job.timing.courier ? 'the site by courier' : 'NextFab'}.`}
             </p>
             <Button size="sm" disabled={!chosen.length || blockedForShortages} onClick={() => prepare(chosen.map((r) => r.id))} data-testid={`button-prepare-${job.projectId}`}>
               <ShoppingCart /> Prepare {chosen.length === 1 ? 'order' : 'orders'}
@@ -214,11 +253,11 @@ function OtherCard({ requests }: { requests: Request[] }) {
   );
 }
 
-function AddRequestDialog({ onClose }: { onClose: () => void }) {
+function AddRequestDialog({ initialJob, onClose }: { initialJob?: string; onClose: () => void }) {
   const { data: meta } = useMeta();
   const { data: jobs } = useQuery<Array<{ projectId: string; name: string; jobName: string; customerName: string | null }>>({ queryKey: ['/api/purchasing/jobs'] });
   const act = useAct();
-  const [form, setForm] = useState({ projectId: '', itemName: '', partNumber: '', quantity: '1', unitCost: '', vendor: '', note: '' });
+  const [form, setForm] = useState({ projectId: initialJob ?? '', itemName: '', partNumber: '', quantity: '1', unitCost: '', vendor: '', note: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const save = async () => {
     const ok = await act(() => post('/api/purchasing/requests', {
