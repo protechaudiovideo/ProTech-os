@@ -69,12 +69,12 @@ afterEach(() => {
 });
 
 describe("feature settings (Postgres)", () => {
-  it("returns enabled defaults and preserves the complete registry", async () => {
+  it("keeps requested defaults while pausing only the two Claude features", async () => {
     const settings = await getFeatureSettings();
     const ids = FEATURE_DEFINITIONS.map((definition) => definition.id).sort();
     assert.deepEqual(Object.keys(settings.features).sort(), ids);
     assert.deepEqual(Object.keys(settings.requestedFeatures).sort(), ids);
-    assert.ok(ids.every((id) => settings.features[id as keyof typeof settings.features]));
+    assert.deepEqual(ids.filter((id) => !settings.features[id as keyof typeof settings.features]), ['ai_checklist', 'ai_manual_matching']);
     assert.ok(ids.every((id) => settings.requestedFeatures[id as keyof typeof settings.requestedFeatures]));
   });
 

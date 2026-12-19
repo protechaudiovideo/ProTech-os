@@ -86,7 +86,7 @@ async function evidence(db: Db) {
     db.select({ token: companycamConnection.sealedToken, checked: companycamConnection.checkedAt })
       .from(companycamConnection).where(eq(companycamConnection.id, 'companycam')),
     db.select({ key: consultationSecrets.key, sealed: consultationSecrets.sealed, hashed: isNotNull(consultationSecrets.hash) })
-      .from(consultationSecrets).where(inArray(consultationSecrets.key, ['plaud_webhook_secret', 'anthropic_api_key', 'deepgram_api_key'])),
+      .from(consultationSecrets).where(inArray(consultationSecrets.key, ['plaud_webhook_secret', 'deepgram_api_key'])),
     db.select({ token: mailboxes.gmailAccessToken, refresh: mailboxes.gmailRefreshToken, last: mailboxes.lastEmailScan })
       .from(mailboxes).where(and(isNotNull(mailboxes.gmailAccessToken), isNotNull(mailboxes.coreUserId))),
     db.select({ last: max(pushSubscriptions.lastSuccessAt), count: sql<number>`count(*)::int` }).from(pushSubscriptions)
@@ -163,7 +163,6 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
     const stored = keys.find(k => k.key === id)?.sealed;
     return { ready: has(source) || !!stored, error: !has(source) && stored && !readable(stored) ? invalid : null };
   };
-  const claude = keyPresent(config.ANTHROPIC_API_KEY, 'anthropic_api_key');
   const deepgram = keyPresent(config.DEEPGRAM_API_KEY, 'deepgram_api_key');
   for (const { key, name } of INTEGRATIONS) {
     const enabled = switches.some(s => s.key === key && s.enabled);
@@ -187,7 +186,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
       justcall: ['Clients', 'Add the JustCall webhook secret.', 'Incoming calls and voicemails.'],
       fireflies: ['Clients', 'Add the Fireflies key and webhook secret.', 'Incoming meeting notes.'],
       slack: ['Notifications', 'Add the Slack bot token.', held ? 'External delivery is held.' : 'Verify each destination channel.'],
-      plaud: ['Consultations', 'Configure the Plaud webhook.', claude.ready && !claude.error ? 'Check the consultation worker before drafting.' : 'Webhook setup only. Claude is still needed for drafts.'],
+      plaud: ['Consultations', 'Configure the Plaud webhook.', 'Recordings are saved as notes only.'],
     };
     const [app, need, detail] = entries[key];
     add(key, name, app, {
@@ -196,7 +195,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
       error: key === 'slack' && !enabled ? null : key === 'plaud' && plaud?.sealed && !readable(plaud.sealed) ? invalid : error, need, detail: enabled ? detail : 'The integration switch is off.',
     });
   }
-  add('claude', 'Claude', 'Consultations', { ...claude, link: settings, need: 'Set up the drafting key.', detail: 'Drafting credentials are stored. Model access needs a separate check.' });
+  add('claude', 'Claude', 'Shared services', { ready: true, enabled: false, need: '', detail: 'Disabled across ProTech OS. No key is required.' });
   add('deepgram', 'Deepgram', 'Consultations', { ...deepgram, link: settings, need: 'Optional for audio without a transcript.', detail: 'Transcription credentials are stored.' });
   add('companycam', 'CompanyCam', 'Photos', {
     link: settings,

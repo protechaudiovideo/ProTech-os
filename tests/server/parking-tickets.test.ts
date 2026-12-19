@@ -1,7 +1,8 @@
 // Parking tickets (docs/features/parking-tickets.md, PKT-xxx): capture, reading with a fake Claude (fixed JSON, no
 // network), review, duplicates, Ben's decision and the auto-pay limit, Penny's claim and reports through her tools,
 // the GrokBot push (held unless switched on and OUTBOUND_ENABLED), reminders, and who sees what.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as policy from '../../server/proposals/anthropic-policy';
 import request from 'supertest';
 import sharp from 'sharp';
 import { createServer, type Server } from 'node:http';
@@ -86,6 +87,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetDb();
+  vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true);
   process.env.ANTHROPIC_API_KEY = 'test-only-not-a-key';
   resetEnvCache();
   setParkingReader(fakeClaude);
@@ -94,6 +96,7 @@ beforeEach(async () => {
   captures = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const k of ['ANTHROPIC_API_KEY', 'OUTBOUND_ENABLED', 'GROK_WEBHOOK_URL', 'GROK_WEBHOOK_KEY']) delete process.env[k];
   resetEnvCache();
 });
@@ -198,15 +201,19 @@ describe('reading the ticket (PKT-010..016)', () => {
     expect(r.confidence.fineCents).toBe(0);
   });
 
-  it('with no Claude key the ticket is saved as "needs reading"; a person types it in and it goes to Ben', async () => {
+  it('with automatic reading off and a legacy key the ticket is saved as "needs reading"; a person types it in and it goes to Ben', async () => {
     const p = await people();
-    delete process.env.ANTHROPIC_API_KEY;
+    vi.restoreAllMocks();
     resetEnvCache();
     setParkingReader(null);
     const t = await capture(p.asTerry);
     expect(calls).toHaveLength(0);
     expect(t).toMatchObject({ readStatus: 'needs_reading', status: 'needs_review', citationNumber: null });
-    expect((t.reviewReasons as string[])[0]).toMatch(/No Claude key/);
+    expect((t.reviewReasons as string[])[0]).toMatch(/Automatic reading is off/);
+    expect(t.can).toMatchObject({ read: false });
+    const before = await row(t.id);
+    await p.asTerry.post('/api/parking-tickets/' + t.id + '/read').send({ again: true }).expect(400);
+    expect((await row(t.id)).readAttempts).toBe(before.readAttempts);
     const edited = await p.asTerry.patch(`/api/parking-tickets/${t.id}`).send({
       citationNumber: 'PA555', plate: 'abc 1234', plateState: 'pa', fineCents: 3600, dueDate: '2026-12-30', agency: 'Philadelphia Parking Authority',
     }).expect(200);

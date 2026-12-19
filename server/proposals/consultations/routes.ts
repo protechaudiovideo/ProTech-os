@@ -1,3 +1,4 @@
+import { anthropicEnabled } from '../anthropic-policy';
 // Consultation routes (docs/features/consultations.md):
 //   /api/proposals/os/consultations/...   signed in, Proposals edit (to see transcripts and to run drafting)
 //   /api/admin/integrations/plaud/...     admins only: make the webhook address, paste or remove keys
@@ -128,6 +129,7 @@ export function consultationRoutes(db: Db) {
 
   // Redraft (a new version of the proposal), optionally with Ben's extra instructions.
   r.post('/:id/redraft', wrap(async (req, res) => {
+    if (!anthropicEnabled()) throw badRequest('Automatic drafting is disabled.', 'provider_disabled');
     const id = uuidParam.parse(req.params.id);
     const { notes } = parseBody(z.object({ notes: z.string().max(4000).nullable().optional() }), req);
     const row = await detailOrThrow(db, id);

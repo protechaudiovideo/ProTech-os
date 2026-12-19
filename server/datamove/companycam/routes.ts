@@ -13,6 +13,8 @@ import { companyCamToken, connect, connectionState, disconnect } from './connect
 import { CompanyCamClient, CompanyCamRateLimited, PER_PAGE, tuning } from './client';
 import { overview, PAGE_BUDGET_MS, resolveProject, startRun, stopRun, tickWithLease } from './move';
 
+import { originalAuditStatus, startOriginalAudit, tickOriginalAudit } from './original-audit';
+
 const VIEWS = ['review', 'matched', 'skipped', 'all'] as const;
 
 export function companyCamMoveRoutes(db: Db) {
@@ -95,15 +97,34 @@ export function companyCamMoveRoutes(db: Db) {
     res.json(await connectionState(db));
   });
 
+  r.get('/original-audit', async (_req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json(await originalAuditStatus(db));
+  });
+  r.post('/original-audit', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const { action } = parseBody(z.strictObject({ action: z.enum(['start', 'tick']) }), req);
+    if (action === 'start') {
+      const state = await overview(db);
+      if (!state.connection.connected || state.run?.status === 'running') {
+        return res.status(409).json({ error: 'Connect CompanyCam and finish the current move before checking originals.' });
+      }
+      await audit(db, req, { module: 'admin', action: 'companycam_move.audit_started', entity: 'companycam_run', entityId: String(state.run?.id ?? 'none') });
+      return res.json(await startOriginalAudit(db));
+    }
+    res.json(await tickOriginalAudit(db));
+  });
+
   // ---- runs ----
   r.post('/start', async (req, res) => {
     const body = parseBody(z.object({
       mode: z.enum(['dry_run', 'import', 'verify']),
       concurrency: z.number().int().min(1).max(8).optional(),
       comments: z.boolean().optional(),
+      archiveUnmatched: z.boolean().optional(),
     }), req);
     const p = currentPrincipal(req);
-    const run = await startRun(db, body.mode, { id: p.userId, name: p.name }, { concurrency: body.concurrency, comments: body.comments });
+    const run = await startRun(db, body.mode, { id: p.userId, name: p.name }, { concurrency: body.concurrency, comments: body.comments, archiveUnmatched: body.archiveUnmatched });
     await audit(db, req, { module: 'admin', action: `companycam_move.${body.mode}_started`, entity: 'companycam_run', entityId: String(run.id), after: run.options });
     const first = await tickWithLease(db, { budgetMs: PAGE_BUDGET_MS });
     res.status(201).json({ run: first.run ?? run, message: first.message });
@@ -130,7 +151,7 @@ export function companyCamMoveRoutes(db: Db) {
     const PAGE = 50;
     const where = and(
       q.view === 'review' ? eq(companycamProjects.decision, 'needs_review')
-        : q.view === 'matched' ? inArray(companycamProjects.decision, ['matched', 'resolved', 'new_customer'])
+        : q.view === 'matched' ? inArray(companycamProjects.decision, ['matched', 'resolved', 'new_customer', 'unassigned'])
           : q.view === 'skipped' ? eq(companycamProjects.decision, 'skipped') : undefined,
       q.q?.trim() ? or(ilike(companycamProjects.name, `%${q.q.trim()}%`), sql`${companycamProjects.address}->>'street_address_1' ilike ${`%${q.q.trim()}%`}`) : undefined,
     );

@@ -119,13 +119,14 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
     expect(q.title).toBe(`Walkthrough ${run}`);
   });
 
-  await test.step('a pasted transcript without a Claude key says what is missing', async () => {
+  await test.step('a pasted transcript stays as notes without prompting for credentials', async () => {
     await page.goto('/proposals/consultations?new=1');
     await page.getByTestId('input-consultation-title').fill(`Pasted ${run}`);
     await page.getByTestId('input-consultation-transcript').fill('Speaker 1: We would like two in-ceiling speakers in the kitchen and a Sonos Amp.\nSpeaker 2: Sounds good.');
     await page.getByTestId('button-add-consultation').click();
     await expect(page.getByTestId('page-consultation')).toBeVisible();
-    await expect(page.getByText(/no Claude key is set/)).toBeVisible();
+    await expect(page.getByText('Saved as notes.')).toBeVisible();
+    await expect(page.getByTestId('button-redraft')).toHaveCount(0);
     await expect(page.getByTestId('list-transcript')).toContainText('in-ceiling speakers');
     await noSidewaysScroll(page);
   });
@@ -151,8 +152,8 @@ test('technicians see no consultations; the Plaud card makes its webhook address
   await expect(card.getByTestId('text-status-plaud')).toHaveText('Off — switch it on to start');
   await page.getByTestId('switch-plaud').click();
   await expect(card.getByTestId('badge-status')).toHaveText('Connected');
-  await expect(card.getByTestId('text-status-plaud')).toContainText('drafting waits for a Claude key');
-  await expect(card.getByTestId('text-plaud-key-claude')).toHaveText('Not set.');
+  await expect(card.getByTestId('text-status-plaud')).toContainText('recordings are saved as notes');
+  await expect(card.getByTestId('text-plaud-key-claude')).toHaveCount(0);
   await expect(card.getByTestId('input-plaud-key-deepgram')).toBeVisible();
   // Shown once: after a reload only the last characters are named.
   await page.reload();

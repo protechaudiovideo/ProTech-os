@@ -72,7 +72,7 @@ export function CapturePage() {
   return (
     <div className="mx-auto max-w-xl">
       <ParkingTabs />
-      <PageHeader title="Parking ticket" description="Take a photo of the ticket. Claude reads it, you check it, Ben approves and Penny pays it." />
+      <PageHeader title="Parking ticket" description="Take a photo of the ticket, then enter the details for review." />
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={add} data-testid="input-ticket-camera" />
       <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={add} data-testid="input-ticket-library" />
       <div className="space-y-4">

@@ -69,12 +69,16 @@ async function activeRun(db: Db): Promise<CompanyCamRun | null> {
   return row ?? null;
 }
 
-export function runOptions(o: Partial<CompanyCamRunOptions> = {}): CompanyCamRunOptions {
-  return { concurrency: Math.min(8, Math.max(1, Math.round(o.concurrency ?? 6))), comments: o.comments ?? true };
+type RunOptions = CompanyCamRunOptions;
+export function runOptions(o: Partial<RunOptions> = {}): RunOptions {
+  return { concurrency: Math.min(8, Math.max(1, Math.round(o.concurrency ?? 6))), comments: o.comments ?? true, ...(o.archiveUnmatched === true ? { archiveUnmatched: true } : {}) };
 }
 
 /** Starts a dry run, an import or a verify. Refused without a token or while a run is going. */
-export async function startRun(db: Db, mode: CompanyCamMode, by: { id: string | null; name: string }, opts: Partial<CompanyCamRunOptions> = {}): Promise<CompanyCamRun> {
+export async function startRun(db: Db, mode: CompanyCamMode, by: { id: string | null; name: string }, opts: Partial<RunOptions> = {}): Promise<CompanyCamRun> {
+  if (opts.archiveUnmatched && (mode !== 'import' || !by.id)) {
+    throw badRequest('Saving unassigned projects requires an explicit admin import.', 'archive_import_only');
+  }
   if (!(await companyCamToken(db))) throw badRequest('Connect CompanyCam first: paste an access token on Admin → Integrations → CompanyCam.', 'not_connected');
   const running = await activeRun(db);
   if (running) {
@@ -112,7 +116,7 @@ interface Ctx {
   cursor: Record<string, unknown>;
   state: Record<string, unknown>;
   counts: CompanyCamCounts;
-  options: CompanyCamRunOptions;
+  options: RunOptions;
   outOfTime: () => boolean;
   bump: (k: keyof CompanyCamCounts, n?: number) => void;
   save: () => Promise<void>;
@@ -261,16 +265,30 @@ const projectFacts = (p: CcProject) => ({
   contact: p.primary_contact ? { name: p.primary_contact.name ?? null, email: p.primary_contact.email ?? null, phone: p.primary_contact.phone_number ?? null } : null,
 });
 
-export async function upsertProject(ctx: Pick<Ctx, 'db' | 'matchIndex'> & { matchIndex: MatchIndex }, p: CcProject) {
+export async function upsertProject(ctx: Pick<Ctx, 'db' | 'matchIndex'>, p: CcProject, archiveUnmatched = false) {
   const facts = projectFacts(p);
   const ccId = String(p.id);
-  const base = { ...facts, archived: Boolean(p.archived), ccUpdatedAt: unix(p.updated_at), updatedAt: new Date() };
+  const base = { ...facts, archived: p.archived === true || p.status === 'archived', ccUpdatedAt: unix(p.updated_at), updatedAt: new Date() };
   const [existing] = await ctx.db.select().from(companycamProjects).where(eq(companycamProjects.ccId, ccId));
+  // Recovery never guesses a client, even when a newly added client now matches the name.
+  // Keep explicit skips, assigned projects, and any earlier recovery decisions intact.
+  if (archiveUnmatched && (!existing || existing.decision === 'needs_review')) {
+    const decision = 'unassigned';
+    const values = { ...base, decision, note: 'Saved in Photos without a client or job. The original project is retained.' };
+    if (existing) {
+      await ctx.db.update(companycamProjects).set(values).where(and(eq(companycamProjects.id, existing.id),
+        eq(companycamProjects.decision, 'needs_review'), isNull(companycamProjects.customerId), isNull(companycamProjects.jobId)));
+    } else {
+      await ctx.db.insert(companycamProjects).values({ ccId, ...values }).onConflictDoNothing();
+    }
+    return decision;
+  }
   // Ben's decisions and settled matches stay; new and unsettled projects are matched (again).
   if (existing && existing.decision !== 'needs_review') {
     await ctx.db.update(companycamProjects).set(base).where(eq(companycamProjects.id, existing.id));
     return existing.decision;
   }
+  ctx.matchIndex ??= await MatchIndex.load(ctx.db);
   const m = await ctx.matchIndex.match(ctx.db, facts);
   const decided = m.status === 'matched'
     ? { decision: 'matched', method: m.method, customerId: m.customerId, jobId: m.jobId, candidates: [], note: null }
@@ -286,16 +304,21 @@ export async function upsertProject(ctx: Pick<Ctx, 'db' | 'matchIndex'> & { matc
 }
 
 async function projectsPhase(ctx: Ctx): Promise<PhaseResult> {
-  ctx.matchIndex ??= await MatchIndex.load(ctx.db);
   let page = Number(ctx.cursor.page ?? 1);
+  const seen = new Set((ctx.cursor.projectIds ?? []) as string[]);
   for (;;) {
-    const list = await ctx.client.projects(page);
+    // Some accounts cap result pages below per_page. Only an empty page proves exhaustion.
+    const list = await ctx.client.projects(page, ctx.options.archiveUnmatched);
+    if (!list.length) break;
     for (const p of list) {
-      if (p.status && p.status !== 'active') continue;
-      await upsertProject(ctx as Ctx & { matchIndex: MatchIndex }, p);
+      const id = String(p.id);
+      if (!p.id || seen.has(id)) throw new CompanyCamError('Project list changed or repeated. Recheck CompanyCam before continuing.');
+      seen.add(id);
+      if (p.status && p.status !== 'active' && p.status !== 'archived') continue;
+      await upsertProject(ctx, p, ctx.options.archiveUnmatched);
       ctx.bump('projectsListed');
     }
-    if (list.length < PER_PAGE) break;
+    ctx.cursor.projectIds = [...seen];
     page++;
     ctx.cursor.page = page;
     await ctx.save();
@@ -503,6 +526,14 @@ async function copyAll(ctx: Ctx, tasks: Task[]): Promise<Set<string>> {
   return finished;
 }
 
+// Null destinations are valid only for a deliberately unassigned project in an opted-in run.
+function eligibleProjects(options: Partial<RunOptions>) {
+  const assigned = and(inArray(companycamProjects.decision, [...IMPORTABLE]), or(isNotNull(companycamProjects.customerId), isNotNull(companycamProjects.jobId)));
+  return options.archiveUnmatched
+    ? or(assigned, and(eq(companycamProjects.decision, 'unassigned'), isNull(companycamProjects.customerId), isNull(companycamProjects.jobId)))
+    : assigned;
+}
+
 async function photosPhase(ctx: Ctx): Promise<PhaseResult> {
   const started = Date.now();
   let first = true;
@@ -511,7 +542,7 @@ async function photosPhase(ctx: Ctx): Promise<PhaseResult> {
       if (!first && ctx.outOfTime()) return 'more';
       first = false;
       const projects = await ctx.db.select().from(companycamProjects)
-        .where(and(inArray(companycamProjects.decision, [...IMPORTABLE]), eq(companycamProjects.importState, 'pending'), or(isNotNull(companycamProjects.customerId), isNotNull(companycamProjects.jobId))))
+        .where(and(eligibleProjects(ctx.options), eq(companycamProjects.importState, 'pending')))
         .orderBy(asc(companycamProjects.id)).limit(25);
       if (!projects.length) return 'done';
       // A batch: pages from one or more projects until the workers have enough to do.
@@ -581,6 +612,7 @@ export async function processPhoto(ctx: Ctx, photo: CcPhoto, proj: CompanyCamPro
   const ccId = String(photo.id);
   const db = ctx.db;
   const runId = ctx.run.id;
+  if (photo.project_id != null && String(photo.project_id) !== proj.ccId) throw new CompanyCamError('Photo belongs to a different CompanyCam project.');
   if (photo.status === 'deleted' || photo.processing_status === 'duplicate') {
     await putPhoto(db, runId, ccId, proj.ccId, { status: 'skipped', lastError: photo.status === 'deleted' ? 'Deleted in CompanyCam.' : 'CompanyCam marked it a duplicate of another photo.' });
     ctx.bump('skipped');
@@ -597,6 +629,9 @@ export async function processPhoto(ctx: Ctx, photo: CcPhoto, proj: CompanyCamPro
     let refreshed = false;
     const refresh = async () => {
       photo = await ctx.client.photo(ccId);
+      if (String(photo.id) !== ccId || (photo.project_id != null && String(photo.project_id) !== proj.ccId)) {
+        throw new CompanyCamError('CompanyCam returned a different photo or project.');
+      }
       r = renditions(photo);
       refreshed = true;
     };
@@ -660,7 +695,7 @@ export async function processPhoto(ctx: Ctx, photo: CcPhoto, proj: CompanyCamPro
       original: { data: original.data, contentType: original.contentType }, display, thumbnail, annotated,
       extra: {
         companycam: {
-          photoId: ccId, projectId: proj.ccId, projectName: proj.name, photoUrl: photo.photo_url ?? null, internal: photo.internal ?? null,
+          photoId: ccId, projectId: proj.ccId, projectName: proj.name, projectArchived: proj.archived, photoUrl: photo.photo_url ?? null, internal: photo.internal ?? null,
           creatorId: photo.creator_id ?? null, creatorType: photo.creator_type ?? null, capturedAt: photo.captured_at ?? null, createdAt: photo.created_at ?? null,
           hash: photo.hash ?? null, md5Matches: md5Ok, kinds: r.kinds, originalUrl: r.original,
           ...(problems.length ? { notCopied: problems } : {}),
@@ -697,6 +732,8 @@ async function projectByCcId(ctx: Ctx, ccId: string | null): Promise<CompanyCamP
 // ---------------------------------------------------------------------------------------------------------------
 
 async function retryPhase(ctx: Ctx): Promise<PhaseResult> {
+  const eligible = inArray(companycamPhotos.ccProjectId,
+    ctx.db.select({ ccId: companycamProjects.ccId }).from(companycamProjects).where(eligibleProjects(ctx.options)));
   const started = Date.now();
   let first = true;
   try {
@@ -704,12 +741,12 @@ async function retryPhase(ctx: Ctx): Promise<PhaseResult> {
       if (!first && ctx.outOfTime()) return 'more';
       first = false;
       const due = await ctx.db.select().from(companycamPhotos)
-        .where(and(eq(companycamPhotos.status, 'failed'), sql`${companycamPhotos.attempts} < ${MAX_ATTEMPTS}`, or(isNull(companycamPhotos.nextAttemptAt), lte(companycamPhotos.nextAttemptAt, new Date())),
+        .where(and(eligible, eq(companycamPhotos.status, 'failed'), sql`${companycamPhotos.attempts} < ${MAX_ATTEMPTS}`, or(isNull(companycamPhotos.nextAttemptAt), lte(companycamPhotos.nextAttemptAt, new Date())),
           gt(companycamPhotos.id, Number(ctx.cursor.afterId ?? 0))))
         .orderBy(asc(companycamPhotos.id)).limit(ctx.options.concurrency * 2);
       if (!due.length) {
         const [waiting] = await ctx.db.select({ n: sql<number>`count(*)::int`, at: sql<string | null>`min(${companycamPhotos.nextAttemptAt})` }).from(companycamPhotos)
-          .where(and(eq(companycamPhotos.status, 'failed'), sql`${companycamPhotos.attempts} < ${MAX_ATTEMPTS}`));
+          .where(and(eligible, eq(companycamPhotos.status, 'failed'), sql`${companycamPhotos.attempts} < ${MAX_ATTEMPTS}`));
         if (Number(waiting?.n ?? 0) > 0) {
           ctx.cursor = { waitingUntil: waiting?.at ?? null }; // the next call looks again (from the start)
           return 'more';
@@ -718,9 +755,8 @@ async function retryPhase(ctx: Ctx): Promise<PhaseResult> {
       }
       const { error } = await pool(due, ctx.options.concurrency, async (rec) => {
         const proj = await projectByCcId(ctx, rec.ccProjectId);
-        if (!proj || !(IMPORTABLE as readonly string[]).includes(proj.decision)) {
-          await putPhoto(ctx.db, ctx.run.id, rec.ccId, rec.ccProjectId, { status: 'skipped', lastError: 'Its CompanyCam project is skipped.' });
-          return;
+        if (!proj || (!(IMPORTABLE as readonly string[]).includes(proj.decision) && !(ctx.options.archiveUnmatched && proj.decision === 'unassigned'))) {
+          throw new CompanyCamError('Project destination changed. Review the project before retrying.');
         }
         let photo: CcPhoto;
         try {
@@ -735,6 +771,7 @@ async function retryPhase(ctx: Ctx): Promise<PhaseResult> {
           await putPhoto(ctx.db, ctx.run.id, rec.ccId, rec.ccProjectId, { attempts: rec.attempts + 1, lastError: message(err), nextAttemptAt: new Date(Date.now() + 60_000 * 2 ** Math.min(rec.attempts, 4)) });
           return;
         }
+        if (String(photo.id) !== rec.ccId) throw new CompanyCamError('CompanyCam returned a different photo.');
         ctx.bump('retried');
         await processPhoto(ctx, photo, proj, rec);
       }, ctx.outOfTime);
@@ -758,7 +795,7 @@ async function verifyPhase(ctx: Ctx): Promise<PhaseResult> {
       if (!first && ctx.outOfTime()) return 'more';
       first = false;
       const [proj] = await ctx.db.select().from(companycamProjects)
-        .where(and(inArray(companycamProjects.decision, [...IMPORTABLE]), eq(companycamProjects.importState, 'done'), or(isNull(companycamProjects.verifyState), sql`${companycamProjects.verifyState} <> 'done'`)))
+        .where(and(eligibleProjects(ctx.options), eq(companycamProjects.importState, 'done'), or(isNull(companycamProjects.verifyState), sql`${companycamProjects.verifyState} <> 'done'`)))
         .orderBy(asc(companycamProjects.id)).limit(1);
       if (!proj) return 'done';
       const page = await ctx.client.projectPhotos(proj.ccId, proj.verifyCursor);
@@ -806,7 +843,7 @@ export async function resolveProject(db: Db, id: number, body: Resolution, by: {
   const [row] = await db.select().from(companycamProjects).where(eq(companycamProjects.id, id));
   if (!row) throw notFound('No such CompanyCam project.');
   const [copied] = await db.select({ n: sql<number>`count(*)::int` }).from(companycamPhotos).where(and(eq(companycamPhotos.ccProjectId, row.ccId), eq(companycamPhotos.status, 'copied')));
-  if (Number(copied?.n ?? 0) > 0) throw conflict('Its photos are already copied to the customer it was matched to. Move them from the Photos page instead.', 'already_copied');
+  if (Number(copied?.n ?? 0) > 0) throw conflict('Its photos are already saved. Move them from the Photos page instead.', 'already_copied');
   const done = { resolvedByName: by.name, resolvedAt: new Date(), updatedAt: new Date(), importState: 'pending', photoCursor: null, pagesDone: 0, photosSeen: 0 };
   let values: Partial<typeof companycamProjects.$inferInsert>;
   if (body.action === 'customer') {
@@ -875,19 +912,20 @@ export async function projectTotals(db: Db) {
     total: sql<number>`count(*)::int`,
     matched: sql<number>`count(*) filter (where ${companycamProjects.decision} = 'matched')::int`,
     resolved: sql<number>`count(*) filter (where ${companycamProjects.decision} in ('resolved', 'new_customer'))::int`,
+    unassigned: sql<number>`count(*) filter (where ${companycamProjects.decision} = 'unassigned')::int`,
     needsReview: sql<number>`count(*) filter (where ${companycamProjects.decision} = 'needs_review')::int`,
     skipped: sql<number>`count(*) filter (where ${companycamProjects.decision} = 'skipped')::int`,
-    done: sql<number>`count(*) filter (where ${companycamProjects.importState} = 'done' and ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer'))::int`,
+    done: sql<number>`count(*) filter (where ${companycamProjects.importState} = 'done' and ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer', 'unassigned'))::int`,
     verified: sql<number>`count(*) filter (where ${companycamProjects.verifyState} = 'done')::int`,
     mismatched: sql<number>`count(*) filter (where ${companycamProjects.verifyState} = 'done' and ${companycamProjects.verifiedLocalCount} is distinct from ${companycamProjects.verifiedCcCount})::int`,
-    expectedPhotos: sql<number | null>`sum(${companycamProjects.ccPhotoCount}) filter (where ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer'))::int`,
-    unknownCounts: sql<number>`count(*) filter (where ${companycamProjects.ccPhotoCount} is null and ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer'))::int`,
+    expectedPhotos: sql<number | null>`sum(${companycamProjects.ccPhotoCount}) filter (where ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer', 'unassigned'))::int`,
+    unknownCounts: sql<number>`count(*) filter (where ${companycamProjects.ccPhotoCount} is null and ${companycamProjects.decision} in ('matched', 'resolved', 'new_customer', 'unassigned'))::int`,
   }).from(companycamProjects);
   const n = (v: unknown) => Number(v ?? 0);
   return {
     total: n(agg?.total), matched: n(agg?.matched), resolved: n(agg?.resolved), needsReview: n(agg?.needsReview), skipped: n(agg?.skipped),
     done: n(agg?.done), verified: n(agg?.verified), mismatched: n(agg?.mismatched),
-    importable: n(agg?.matched) + n(agg?.resolved),
+    unassigned: n(agg?.unassigned), importable: n(agg?.matched) + n(agg?.resolved) + n(agg?.unassigned),
     /** CompanyCam's photo count over the projects being copied, when every one has been counted. */
     expectedPhotos: agg?.expectedPhotos != null && n(agg?.unknownCounts) === 0 ? n(agg.expectedPhotos) : null,
   };

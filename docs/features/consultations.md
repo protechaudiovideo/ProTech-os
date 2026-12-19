@@ -1,21 +1,22 @@
-# Consultations: recording → transcript → draft proposal — feature list
+# Consultations and recording notes
 
 ## Recording intake
 
 Use a separate Plaud automation for ProTech OS. Keep the existing GrokBot route until the new delivery has been verified. Use the Transcript & Summary Ready trigger and map a stable recording ID, title, time, duration, transcript and summary to the private Zapier POST address generated in Settings → Integrations → Plaud recorder. Limit intake to company consultations. Never include credentials or original recordings in setup examples.
 
-Recordings arrive as notes in Proposals → Consultations. Start the title with `[Sales]` followed by a space to request a draft automatically on the first event, or select **Create draft** after review. The stable ID prevents repeated deliveries from creating additional drafts. Without it, only identical replays can be recognized reliably. Deepgram handles audio when a transcript is missing and processing is requested. Claude builds a draft from the catalog. Neither sends proposals to clients.
+Recordings arrive as notes in Proposals → Consultations. Both [Client] and [Sales] stay as notes, including repeat deliveries. Use stable recording IDs for deduplication. Deepgram is optional for audio without transcripts. ProTech OS does not send these notes to Claude, generate new proposals, or send anything to clients. Existing drafts remain available.
 
 ## Settings
 
 | Setting | Where | Notes |
 | --- | --- | --- |
 | Webhook secret | Made on the Plaud card | Stored as a SHA-256 hash, plus a sealed copy (DATA_ENCRYPTION_KEY) for Plaud's signed webhooks. Never shown again. |
-| Claude key | `ANTHROPIC_API_KEY` in settings, **or** pasted on the card | Pasted keys are sealed with DATA_ENCRYPTION_KEY; pasting is refused (plain message) without it. The settings value wins. |
 | Deepgram key | `DEEPGRAM_API_KEY` in settings, **or** pasted on the card | Only needed for recordings that arrive without a transcript. |
-| Model | `ANTHROPIC_PROPOSAL_MODEL` | Default `claude-opus-5-5`. |
-| Effort | `CONSULTATION_DRAFT_EFFORT` | low / medium / high / xhigh / max; default **medium** (speed; see notes). |
 | Plaud switch | Plaud card | Default **off**. Off = webhooks are answered "ignored" and logged. |
+
+## Historical reference
+
+The following sections document legacy drafts and isolated mock tests. The Claude integrations and their setup controls are disabled.
 
 ## Screens
 

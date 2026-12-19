@@ -64,18 +64,18 @@ export default function ConsultationDetail() {
       />
       {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
       {working && (
-        <Banner kind="info" title={c.status === 'transcribing' ? 'Transcribing the recording…' : 'Drafting the proposal…'}>
+        <Banner kind="info" title={c.status === 'transcribing' ? 'Transcribing the recording…' : 'Saving consultation…'}>
           This usually takes a minute or two. The page updates by itself.
         </Banner>
       )}
       {!working && c.statusReason && (
         <Banner
           kind={c.statusReason === NOTES_ONLY ? 'info' : c.status === 'failed' ? 'danger' : c.status === 'needs_person' ? 'warn' : 'info'}
-          action={!(c.statusReason === NOTES_ONLY && (c.transcript || c.segments.length)) && (c.status === 'failed' || c.status === 'needs_person') && !(c.draft && !c.customer) ? (
-            <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'retry'} onClick={() => void act('retry', '/retry')} data-testid="button-retry">{c.statusReason === NOTES_ONLY ? 'Create draft' : 'Retry'}</Button>
+          action={!(c.statusReason === NOTES_ONLY && (c.transcript || c.segments.length || !c.audioUrl && !c.hasUploadedAudio)) && (c.status === 'failed' || c.status === 'needs_person') && !(c.draft && !c.customer) ? (
+            <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'retry'} onClick={() => void act('retry', '/retry')} data-testid="button-retry">{c.statusReason === NOTES_ONLY ? 'Transcribe' : 'Retry'}</Button>
           ) : undefined}
         >
-          {c.statusReason}
+          {c.statusReason === NOTES_ONLY ? 'Saved as notes.' : c.statusReason}
         </Banner>
       )}
 
@@ -90,7 +90,7 @@ export default function ConsultationDetail() {
               </ul>
             </section>
           )}
-          <DraftCard c={c} onRedraft={() => setRedrafting(true)} busy={busy} />
+          {(c.draft || c.ready.claude) && <DraftCard c={c} onRedraft={() => setRedrafting(true)} busy={busy} />}
           {c.runs.length > 0 && <RunsCard runs={c.runs} />}
         </div>
         <section className="card" aria-labelledby="cns-t">
@@ -119,11 +119,11 @@ export default function ConsultationDetail() {
           ) : c.transcript ? (
             <p className="card-pad prewrap small">{c.transcript}</p>
           ) : (
-            <p className="card-pad muted small">No transcript yet.{c.audioUrl || c.hasUploadedAudio ? ' The recording will be transcribed.' : ''}</p>
+            <p className="card-pad muted small">No transcript yet.{working && (c.audioUrl || c.hasUploadedAudio) ? ' Transcription in progress.' : ''}</p>
           )}
         </section>
       </div>
-      {redrafting && (
+      {redrafting && c.ready.claude && (
         <RedraftDialog
           pending={busy === 'redraft'}
           initial={c.operatorNotes ?? ''}
@@ -205,7 +205,7 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
     <section className="card card-pad stack" aria-labelledby="cns-d" data-testid="card-draft">
       <div className="row cns-between">
         <h2 id="cns-d" className="cns-h"><Sparkles size={16} aria-hidden /> Draft</h2>
-        {c.transcript !== null || c.segments.length ? (
+        {c.ready.claude && (c.transcript !== null || c.segments.length) ? (
           <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'redraft'} disabled={busy !== null || c.status === 'drafting' || c.status === 'transcribing'} onClick={onRedraft} data-testid="button-redraft">
             {d || c.quote ? 'Draft again' : 'Create draft'}
           </Button>

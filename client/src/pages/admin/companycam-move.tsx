@@ -68,6 +68,7 @@ export function CompanyCamMovePage() {
   const { toast } = useToast();
   const { data } = useQuery<Overview>({ queryKey: KEY, refetchInterval: (q) => (q.state.data?.run?.status === 'running' ? 4000 : false) });
   const [concurrency, setConcurrency] = useState(6);
+  const [archiveUnmatched, setArchiveUnmatched] = useState(false);
   const [comments, setComments] = useState(true);
   const running = data?.run?.status === 'running';
   const refresh = () => qc.invalidateQueries({ queryKey: KEY, refetchType: 'all' }).then(() => qc.invalidateQueries({ queryKey: [`${BASE}/projects`] }));
@@ -98,8 +99,9 @@ export function CompanyCamMovePage() {
   }, [running, qc]);
 
   const start = useMutation({
-    mutationFn: (mode: Run['mode']) => post<{ run: Run; message: string }>(`${BASE}/start`, { mode, concurrency, comments }),
+    mutationFn: (mode: Run['mode']) => post<{ run: Run; message: string }>(`${BASE}/start`, { mode, concurrency, comments, archiveUnmatched: mode === 'import' && archiveUnmatched }),
     onSuccess: (r) => {
+      if (r.run.mode === 'import') setArchiveUnmatched(false);
       toast({ title: r.run.mode === 'dry_run' ? 'Dry run started' : r.run.mode === 'verify' ? 'Check started' : 'Import started', description: 'It keeps going while this page is open, and every minute on the server.' });
       void refresh();
     },
@@ -118,7 +120,7 @@ export function CompanyCamMovePage() {
         <DataMoveTabs />
         <PageHeader
           title="CompanyCam photo move"
-          description="Copies every CompanyCam photo onto the right customer and job in ProTech OS, so CompanyCam can be cancelled. CompanyCam is only read, nothing is deleted, and running it again only copies what is missing."
+          description="Copy missing photos into Photos. CompanyCam stays read-only. Check the originals before disconnecting."
           actions={(data?.connection.connected || running) && (
             <>
               {running ? (
@@ -134,7 +136,17 @@ export function CompanyCamMovePage() {
         {data && (
           <div className="space-y-4">
             <ConnectionCard data={data} concurrency={concurrency} setConcurrency={setConcurrency} comments={comments} setComments={setComments} />
+            {data.connection.connected && !running && (
+              <div className="flex items-start gap-3 px-2">
+                <Switch id="cc-archive" checked={archiveUnmatched} onCheckedChange={setArchiveUnmatched} disabled={start.isPending} />
+                <div>
+                  <Label htmlFor="cc-archive">Include unassigned projects in the next import</Label>
+                  <p className="text-xs text-muted-foreground">Save new and unmatched projects in All Photos without assigning a client or job. Includes archived projects. Skipped projects stay skipped.</p>
+                </div>
+              </div>
+            )}
             {(data.connection.connected || running || data.projects.total > 0) && <ProgressCard data={data} onVerify={() => start.mutate('verify')} verifyBlocked={blocked} />}
+            <OriginalsCheck blocked={blocked} />
             {data.lastDryRun?.report && <DryRunCard run={data.lastDryRun} />}
             <ReviewCard count={data.projects.needsReview} onChanged={refresh} />
             <ProjectsCard total={data.projects.total} onChanged={refresh} />
@@ -143,6 +155,52 @@ export function CompanyCamMovePage() {
         )}
       </div>
     </>
+  );
+}
+
+type Check = {
+  status: 'idle' | 'running' | 'verified' | 'failed'; checked: number; verified: number; failed: number;
+  storedPhotos: number; error: string | null; updatedAt: string | null;
+};
+const checkPath = BASE + '/original-audit';
+function OriginalsCheck({ blocked }: { blocked: boolean }) {
+  const qc = useQueryClient();
+  const { data, isError } = useQuery<Check>({ queryKey: [checkPath], refetchInterval: q => q.state.data?.status === 'running' ? 8000 : false });
+  const checking = data?.status === 'running';
+  const start = useMutation({
+    mutationFn: () => post<Check>(checkPath, { action: 'start' }),
+    onSuccess: value => qc.setQueryData([checkPath], value),
+  });
+  useEffect(() => {
+    if (!checking || blocked) return;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function tick() {
+      try {
+        const value = await post<Check>(checkPath, { action: 'tick' });
+        if (closed) return;
+        qc.setQueryData([checkPath], value);
+        if (value.status !== 'running') return;
+      } catch { /* The server retains the checkpoint. */ }
+      if (!closed) timer = setTimeout(tick, 2500);
+    }
+    void tick();
+    return () => { closed = true; clearTimeout(timer); };
+  }, [checking, blocked, qc]);
+  return (
+    <section className="rounded-2xl border bg-card p-4 space-y-2 text-sm">
+      <h2 className="font-semibold">Check original files</h2>
+      <p className="text-muted-foreground">Compare every available CompanyCam photo with its stored original. This reads both copies and may take several hours. Comments, markups and videos need separate review.</p>
+      {data && data.status !== 'idle' && <p role="status">
+        {data.status === 'verified' ? 'Originals matched' : checking ? 'Checking' : 'Incomplete. Keep CompanyCam connected.'}
+        {' · '}{n(data.verified)} matched of {n(data.storedPhotos)} stored · {n(data.failed)} failed · {when(data.updatedAt)}
+        {data.error && <span className="block">{data.error.replaceAll('_', ' ')}</span>}
+      </p>}
+      {(isError || start.isError) && <p role="alert">Couldn’t confirm the check. Refresh to see its status.</p>}
+      <Button size="sm" variant="outline" disabled={blocked || !data || checking || start.isPending} onClick={() => start.mutate()} data-testid="check-originals">
+        {checking ? 'Checking originals…' : 'Check originals'}
+      </Button>
+    </section>
   );
 }
 
@@ -465,7 +523,7 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
                 <div className="min-w-0">
                   <div className="font-medium break-words">{p.name || '(no name)'}{p.archived ? <span className="ml-2 text-xs font-normal text-muted-foreground">archived</span> : null}</div>
                   <div className="text-xs text-muted-foreground break-words">
-                    {p.decision === 'skipped' ? 'Skipped' : p.decision === 'needs_review' ? 'Waits for you' : (
+                    {p.decision === 'unassigned' ? 'Unassigned' : p.decision === 'skipped' ? 'Skipped' : p.decision === 'needs_review' ? 'Waits for you' : (
                       <>→ {p.customerId ? <Link href={`/customers/${p.customerId}`} className="text-primary hover:underline">{p.customerName ?? 'Customer'}</Link> : '—'}{p.jobName ? ` · ${p.jobName}` : ''} ({METHOD[p.method ?? ''] ?? p.method})</>
                     )}
                   </div>

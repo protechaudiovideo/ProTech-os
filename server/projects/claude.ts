@@ -58,7 +58,7 @@ export interface JsonRequest {
  */
 export async function askClaudeForJson(req: JsonRequest): Promise<string> {
   const claude = await projectsClaude();
-  if (!claude) throw new ClaudeNotConfiguredError("No Claude key is set");
+  if (!claude) throw new ClaudeNotConfiguredError("This AI service is disabled.");
   let msg: ProjectsClaudeMessage;
   try {
     msg = await claude.send({

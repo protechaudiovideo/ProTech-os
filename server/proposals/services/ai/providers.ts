@@ -1,3 +1,4 @@
+import { anthropicEnabled } from '../../anthropic-policy';
 import type { AppConfig } from '../../config';
 import type { FetchFn } from '../../context';
 import { AppError } from '../../http/errors';
@@ -44,6 +45,9 @@ export function aiReadiness(config: AppConfig): AiReadiness {
     return { configured: true, provider: 'openai', model: ai.openaiModel, status: 'ready', message: `OpenAI Responses API with model ${ai.openaiModel}.` };
   }
   if (want === 'anthropic') {
+    if (!anthropicEnabled()) {
+      return { configured: false, provider: null, model: null, status: 'disabled', message: 'Automatic analysis is off. You can still import transcripts and quote manually.' };
+    }
     if (!ai.anthropicKey || !ai.anthropicModel)
       return {
         configured: false,
@@ -59,7 +63,7 @@ export function aiReadiness(config: AppConfig): AiReadiness {
     provider: null,
     model: null,
     status: 'setup_required',
-    message: 'Setup required: configure AI_PROVIDER plus OPENAI_API_KEY/OPENAI_PROPOSAL_MODEL or ANTHROPIC_API_KEY/ANTHROPIC_PROPOSAL_MODEL. Importing, manual quoting and connected agents work without it.',
+    message: 'Setup required: configure AI_PROVIDER plus OPENAI_API_KEY/OPENAI_PROPOSAL_MODEL. Importing, manual quoting and connected agents work without it.',
   };
 }
 

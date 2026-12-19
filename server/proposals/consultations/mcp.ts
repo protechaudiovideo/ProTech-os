@@ -1,3 +1,4 @@
+import { anthropicEnabled } from '../anthropic-policy';
 // MCP tools for GrokBot during the transition (CNS-070..CNS-073). Consultations hold client conversations, so every
 // tool needs Proposals edit and a token with proposals:write (technicians have no Proposals access at all).
 // Line-level proposal tools already exist (proposals_catalog = Proposals' price list, crm_search_catalog = the
@@ -43,7 +44,7 @@ registerTool({
   prefix: 'consultations',
   module: 'proposals',
   access: 'write',
-  description: 'Starts drafting and waits for it (usually one to three minutes). With id: drafts that consultation again (a new proposal version) using the optional notes as Ben’s guidance, or carries on where it stopped. Without id: files a new consultation from the transcript you give (title + transcript) and drafts it. Claude builds the draft only from ProTech OS catalog products; anything unclear becomes an open question. The result is a DRAFT in Proposals for Ben to review; nothing is sent, shared or ordered.',
+  description: 'Automatic drafting is disabled. Use consultations_get to read an existing transcript.',
   input: {
     id: z.string().uuid().optional().describe('An existing consultation to draft (again)'),
     notes: z.string().max(4000).optional().describe('Ben’s extra instructions for this draft'),
@@ -51,6 +52,7 @@ registerTool({
     transcript: z.string().max(MAX_TRANSCRIPT_CHARS).optional().describe('For a new consultation: the full transcript text, with speaker labels if you have them'),
   },
   async handler({ id, notes, title, transcript }, { db }) {
+    if (!anthropicEnabled()) return { error: 'Automatic drafting is disabled. No changes made.' };
     let consultationId = id ?? null;
     if (consultationId) {
       const row = await getConsultationRow(db, consultationId);

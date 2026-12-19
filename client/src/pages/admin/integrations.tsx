@@ -85,17 +85,15 @@ export function IntegrationsPage() {
 }
 
 function SharedAiCard({ details }: { details: PlaudDetails }) {
-  const configured = !!details.claude.source;
   return (
     <section className="min-w-0 space-y-3 rounded-xl bg-surface px-4 py-3 text-sm ring-1 ring-line/70" data-testid="card-shared-ai">
       <h2 className="text-[15px] font-semibold">Shared AI services</h2>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">Claude</span>
-          <Tag tone={configured ? 'good' : 'warn'}>{configured ? 'Key configured' : 'Key missing'}</Tag>
+          <Tag tone="muted">Disabled</Tag>
         </div>
-        <p className="text-muted-foreground">Consultation drafts, project checklists and parking ticket reading share this key. Each feature also has its own requirements.</p>
-        <p className="break-words text-xs text-muted-foreground">Model · {details.model}</p>
+        <p className="text-muted-foreground">Off across ProTech OS. No recordings, transcripts, tickets or manuals are sent to Claude.</p>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +103,7 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
         <p className="text-muted-foreground">Transcribes photo notes and consultation recordings. Use a Member key for live photo dictation.</p>
       </div>
       <p className="text-xs text-muted-foreground">This shows saved configuration. Studio checks its own provider separately.</p>
-      <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage provider keys in Plaud →</Link>
+      <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage Deepgram in Plaud →</Link>
     </section>
   );
 }
@@ -428,14 +426,12 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         </details>
       </div>
       <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
-      <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking Tickets as well as consultations.</p>
-      <KeyRow which="claude" label="Shared Claude key" envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
-      <p className="text-muted-foreground">Start a recording title with [Sales] for a proposal draft. Other recordings stay as notes. Find both in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
+      <p className="text-muted-foreground">[Client] and [Sales] recordings are saved as notes in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
     </div>
   );
 }
 
-function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deepgram' | 'claude'; label: string; envName: string; state: KeyState; pastingEnabled: boolean }) {
+function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deepgram'; label: string; envName: string; state: KeyState; pastingEnabled: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [value, setValue] = useState('');

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { getDb, closeDb } from '../server/db';
 import { getStorage } from '../server/platform/files';
 import { companyCamToken } from '../server/datamove/companycam/connection';
-import { CompanyCamClient, API_BASE_DEFAULT, PER_PAGE, renditions, type CcPhoto } from '../server/datamove/companycam/client';
+import { CompanyCamClient, API_BASE_DEFAULT, renditions, type CcPhoto } from '../server/datamove/companycam/client';
 import { reconcile } from '../server/datamove/companycam/reconcile';
 
 const id=z.string().regex(/^[A-Za-z0-9_-]+$/);
@@ -29,7 +29,7 @@ async function main(){
     for(let page=1;;page++){
       const result=await client.projects(page);
       yield* result;
-      if(result.length<PER_PAGE) break;
+      if(!result.length) break;
     }
   }
   async function* photos(project:string):AsyncGenerator<CcPhoto>{

@@ -264,7 +264,8 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   const externalId = rec.externalId ?? (webhook && (rec.transcript || rec.audioUrl)
     ? 'plaud-replay:' + createHash('sha256').update(JSON.stringify([rec.title, rec.recordedAt, rec.transcript || rec.audioUrl])).digest('hex')
     : null);
-  const notesOnly = webhook && !/^\[sales\](?:\s|$)/i.test(rec.title.trim());
+  // Tags organize recordings. Neither [Client] nor [Sales] authorizes drafting.
+  const notesOnly = webhook;
   const values = {
     source,
     externalId,

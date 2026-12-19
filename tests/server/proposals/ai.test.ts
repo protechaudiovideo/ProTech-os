@@ -3,7 +3,8 @@
  * these tests verify request shapes, failure handling, lease release and grounding.
  * They do not prove a real OpenAI/Anthropic account works.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import * as policy from '../../../server/proposals/anthropic-policy';
 import type { FetchFn } from '../../../server/proposals/context';
 import { retrieveCandidates, transcriptTokens } from '../../../server/proposals/services/ai/candidates';
 import { groundAnalysis } from '../../../server/proposals/services/ai/grounding';
@@ -85,7 +86,8 @@ describe('AI readiness', () => {
   it('reports setup required without keys or model, and never assumes a model', () => {
     expect(aiReadiness(loadConfig({ NODE_ENV: 'test' })).status).toBe('setup_required');
     expect(aiReadiness(loadConfig({ NODE_ENV: 'test', OPENAI_API_KEY: 'x' })).message).toMatch(/OPENAI_PROPOSAL_MODEL/);
-    expect(aiReadiness(loadConfig({ NODE_ENV: 'test', ...FAKE_ENV_ANTHROPIC })).status).toBe('ready');
+    expect(aiReadiness(loadConfig({ NODE_ENV: 'test', ...FAKE_ENV_ANTHROPIC })).status).toBe('disabled');
+    expect(aiReadiness(loadConfig({ NODE_ENV: 'test', ...FAKE_ENV_ANTHROPIC, AI_PROVIDER: '' })).status).toBe('disabled');
     expect(aiReadiness(loadConfig({ NODE_ENV: 'test', ...FAKE_ENV_OPENAI, AI_PROVIDER: 'none' })).status).toBe('disabled');
   });
 
@@ -212,6 +214,7 @@ describe('OpenAI Responses adapter (mock transport)', () => {
 });
 
 describe('Anthropic Messages adapter (mock transport)', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
   it('uses output_config.format json_schema with the configured model and handles refusal / max_tokens', async () => {
     const captured: Captured[] = [];
     let mode: 'ok' | 'refusal' | 'max' = 'ok';
@@ -221,6 +224,7 @@ describe('Anthropic Messages adapter (mock transport)', () => {
       if (mode === 'max') return { status: 200, json: { id: 'msg_test', stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"title":' }] } };
       return { status: 200, json: { id: 'msg_test', stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(analysisJson(ids.ampId, ids.apId)) }] } };
     });
+    vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true);
     const s = await setupAnalysis(FAKE_ENV_ANTHROPIC, fetchFn);
     ids = { ampId: s.ampId, apId: s.apId };
     const ok = await api(s.env, s.owner, 'POST', `/api/proposal-assistant/${s.tid}/analyze`, {});

@@ -25,6 +25,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { getStorage, saveFile } from '../platform/files';
 import { notify } from '../platform/notifications';
 import { removeFiles, imageSize } from '../photos/api';
+import { anthropicEnabled } from '../proposals/anthropic-policy';
 import { draftModel, resolveKey } from '../proposals/consultations/settings';
 import { fakeReader, fakeReaderEnabled, readTicketImages, ReadError, sdkReader, type ReaderClaude, type ReadResult } from './reader';
 
@@ -148,6 +149,7 @@ export function setParkingReader(r: ReaderClaude | null) {
 }
 
 const READ_STALE_MS = 3 * 60_000;
+const readerEnabled = () => fakeReaderEnabled() || anthropicEnabled();
 
 /**
  * Reads the ticket's photos with Claude (once at a time per ticket) and fills the fields a person has not typed.
@@ -155,6 +157,8 @@ const READ_STALE_MS = 3 * 60_000;
  * Never throws for a reading problem; returns the updated ticket.
  */
 export async function readTicket(db: Db, id: string, opts: { again?: boolean } = {}): Promise<ParkingTicket> {
+  // A stale client must not reset a previously reviewed ticket with an unavailable reader.
+  if (opts.again && !readerEnabled()) throw badRequest('Automatic reading is off. Enter ticket details by hand.', 'reader_disabled');
   const now = new Date();
   const readable = opts.again
     ? inArray(parkingTickets.readStatus, ['pending', 'needs_reading', 'read'])
@@ -168,7 +172,7 @@ export async function readTicket(db: Db, id: string, opts: { again?: boolean } =
 
   const key = fakeReaderEnabled() && !readerOverride ? 'fake' : await resolveKey(db, 'claude');
   if (!key) {
-    return finishUnread(db, t, 'No Claude key is set, so the ticket was not read. Type in what the ticket says.');
+    return finishUnread(db, t, 'Automatic reading is off. Enter the details from the ticket.');
   }
   const reader = readerOverride ?? (fakeReaderEnabled() ? fakeReader() : sdkReader(key));
   try {
@@ -688,7 +692,7 @@ function viewOf(p: Principal, t: ParkingTicket, x: { imgs: Array<typeof parkingT
       void: (t.takenById === p.userId && canCapture(p) && ['new', 'needs_review', 'awaiting_approval'].includes(status)) || (manager && ['new', 'needs_review', 'awaiting_approval', 'ready_to_pay', 'failed', 'disputed'].includes(status)),
       retry: manager && status === 'failed',
       markPaid: manager && ['new', 'needs_review', 'awaiting_approval', 'ready_to_pay', 'failed', 'disputed'].includes(status),
-      read: edit && ['new', 'needs_review'].includes(status) && t.readStatus !== 'reading',
+      read: edit && readerEnabled() && ['new', 'needs_review'].includes(status) && t.readStatus !== 'reading',
     },
   };
 }

@@ -93,7 +93,7 @@ describe('Integration Health local diagnostics', () => {
     await db.insert(consultationSecrets).values([{ key: 'anthropic_api_key', sealed: marker }, { key: 'plaud_webhook_secret', hash: marker }]);
     const rows = await db.transaction(tx => getConnectionHealth(tx), { accessMode: 'read only' });
     expect(Object.fromEntries(rows.map(r => [r.id, r.status]))).toMatchObject({
-      google_calendar: 'connected', gmail: 'connected', companycam: 'connected', qbo: 'error', claude: 'error', plaud: 'paused',
+      google_calendar: 'connected', gmail: 'connected', companycam: 'connected', qbo: 'error', claude: 'paused', plaud: 'paused',
     });
     expect(rows.find(r => r.id === 'qbo')?.lastSuccess).toBeNull();
     expect(JSON.stringify(rows)).not.toContain(marker);

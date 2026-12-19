@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge, Banner, Button, Dialog, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Segmented, Textarea } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
-import type { ConsultationDetail } from '@shared/consultations';
+import { NOTES_ONLY, type ConsultationDetail } from '@shared/consultations';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, uploadRecording, useConsultations, when } from './api';
 import './consultations.css';
 
@@ -26,7 +26,7 @@ export default function Consultations() {
     <div className="stack-l" data-testid="page-consultations">
       <PageHeader
         title="Consultations"
-        sub="Plaud recordings stay as notes. Start the title with [Sales] to draft automatically, or choose Create draft later. You review before sending."
+        sub="Recordings and transcripts are saved as notes. Automatic proposal drafting is off."
         actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
       />
       {list.isLoading ? (
@@ -60,7 +60,7 @@ export default function Consultations() {
                   <td data-label="Customer">{c.customer?.name ?? <Link to={`/consultations/${c.id}`}>Choose client</Link>}</td>
                   <td data-label="Status">
                     <Badge tone={STATUS_TONE[c.status]}>{c.statusLabel}</Badge>
-                    {c.statusReason && c.status !== 'draft_ready' && <div className="xs muted cns-reason">{c.statusReason}</div>}
+                    {c.statusReason && c.statusReason !== NOTES_ONLY && c.status !== 'draft_ready' && <div className="xs muted cns-reason">{c.statusReason}</div>}
                   </td>
                   <td data-label="Draft">
                     {c.quote ? <Link to={`/quotes/${c.quote.id}`}>{c.quote.label}</Link> : <span className="muted">—</span>}
@@ -118,13 +118,13 @@ function AddConsultationDialog({ onClose }: { onClose: () => void }) {
       wide
       onOpenChange={(o) => !o && !busy && onClose()}
       title="Add a consultation"
-      description="Claude drafts a proposal from it right away (about a minute or two). You review it before anything goes to the client."
+      description="Save notes for your team. Audio recordings need Deepgram for transcription. Nothing is sent to the client."
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" pending={busy} onClick={() => void submit()} data-testid="button-add-consultation"
             disabled={mode === 'paste' ? transcript.trim().length < 40 : mode === 'upload' ? !file : !link.trim()}>
-            {busy ? 'Drafting…' : 'Add and draft'}
+            {busy ? 'Saving…' : 'Save notes'}
           </Button>
         </>
       }

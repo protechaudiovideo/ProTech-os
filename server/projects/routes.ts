@@ -2077,7 +2077,7 @@ export async function registerRoutes(
 
       // Cut list A11: Claude instead of OpenAI (server/projects/claude.ts). Without a key nothing is renamed and the
       // request fails as before (500 "Failed to run AI matching").
-      if (!(await projectsClaude())) throw new ClaudeNotConfiguredError("AI manual matching: no Claude key is set");
+      if (!(await projectsClaude())) throw new ClaudeNotConfiguredError("Automatic manual matching is disabled.");
 
       console.log("AI match: fetching D-Tools product library...");
       const productLibrary = await fetchDToolsProductLibrary();
