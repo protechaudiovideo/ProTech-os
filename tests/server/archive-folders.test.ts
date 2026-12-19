@@ -221,3 +221,66 @@ it('uses the original job site ahead of a client billing address until a job pro
   await db.update(projects).set({propertyId:billing.id}).where(eq(projects.id,job.id));
   expect((await admin.get(path).expect(200)).body.address).toContain('16 Hill Road');
 });
+
+it('lets only an admin name an archive album, keeps both names searchable and preserves the source', async () => {
+  const { move } = await fixture();
+  const before = await originals();
+  const [ledger] = await db.select().from(companycamProjects);
+  const { body } = await admin.get(url).expect(200);
+  expect(body.albums).toMatchObject([{
+    id: move.id, name: ledger.name, address: expect.stringContaining('12 North Orchard Lane'),
+    client: null, title: '', site: '', company: false, revision: expect.any(String),
+  }]);
+  const title = 'Garden Showroom';
+  const site = '94 West Lane, Chadds Ford, PA';
+  const edit = { id: move.id, revision: body.albums[0].revision, title, site, company: false };
+  await createUser({ email: 'tech@example.com', role: 'technician' });
+  const tech = await loggedIn('tech@example.com');
+  await tech.post(url + '/album').send(edit).expect(403);
+  expect((await admin.post(url + '/album').send(edit).expect(200)).body).toMatchObject({ saved: true });
+  await admin.post(url + '/album').send({ ...edit, title: 'Stale replacement' }).expect(409);
+  const header = { key: 'archive-101', name: title, address: site, count: 2, customerId: null, jobId: null };
+  expect((await admin.get('/api/photos/projects/archive-101').expect(200)).body).toMatchObject(header);
+  for (const q of [ledger.name, title]) {
+    const directory = await admin.get('/api/photos/projects').query({ q }).expect(200);
+    expect(directory.body).toMatchObject({ total: 1, projects: [header] });
+  }
+  const current = (await admin.get(url).expect(200)).body.albums[0];
+  expect(current).toMatchObject({ name: ledger.name, address: body.albums[0].address, title, site, company: false });
+  expect(current.revision).not.toBe(edit.revision);
+  expect((await db.select().from(companycamProjects))[0]).toMatchObject({
+    ccId: ledger.ccId, name: ledger.name, address: ledger.address, decision: 'unassigned',
+  });
+  expect(await originals()).toEqual(before);
+});
+
+it('filters company albums separately and never treats client or job folders as internal', async () => {
+  const internal = await fixture();
+  const client = await fixture('102', 'Sam Mason', '72 Broad Street', false);
+  const job = await fixture('103', 'Lakeview Dental', '400 Lake Road');
+  await admin.post(url).send({ moves: [client.move, job.move] }).expect(200);
+  const { albums } = (await admin.get(url).expect(200)).body;
+  expect(albums).toHaveLength(2);
+  const unassigned = albums.find((a: { id: number }) => a.id === internal.move.id);
+  const linked = albums.find((a: { id: number }) => a.id === client.move.id);
+  expect(unassigned).toMatchObject({ client: null, company: false });
+  expect(linked).toMatchObject({ client: expect.stringContaining('Sam Mason'), company: false });
+  const company = '/api/photos/projects?scope=company';
+  expect((await admin.get(company).expect(200)).body.total).toBe(0);
+  const rename = { id: linked.id, revision: linked.revision, title: 'Broad Street Studio', site: '72 Broad Street' };
+  const denied = await admin.post(url + '/album').send({ ...rename, company: true });
+  expect([400, 409, 422]).toContain(denied.status);
+  await admin.post(url + '/album').send({ ...rename, company: false }).expect(200);
+  expect((await admin.get('/api/photos/projects/archive-102').expect(200)).body).toMatchObject({
+    name: rename.title, address: rename.site, customerId: client.move.customerId, count: 2,
+  });
+  await admin.post(url + '/album').send({
+    id: unassigned.id, revision: unassigned.revision, title: 'Warehouse', site: '', company: true,
+  }).expect(200);
+  expect((await admin.get(company).expect(200)).body).toMatchObject({
+    total: 1, projects: [{ key: 'archive-101', name: 'Warehouse', customerId: null, count: 2 }],
+  });
+  const updated = (await admin.get(url).expect(200)).body.albums;
+  expect(updated).toContainEqual(expect.objectContaining({ id: internal.move.id, company: true }));
+  expect(updated).toContainEqual(expect.objectContaining({ id: client.move.id, company: false }));
+});

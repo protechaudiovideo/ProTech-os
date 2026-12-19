@@ -102,7 +102,7 @@ export async function photoWithNames(db: Db, p: Principal, row: PhotoRow) {
       address1: properties.address1, address2: properties.address2, city: properties.city,
       state: properties.state, postalCode: properties.postalCode,
     },
-    imported: companycamProjects.address,
+    imported: companycamProjects.address, reviewedSite: companycamProjects.photoFolder,
   }).from(photos)
     .leftJoin(projects, eq(projects.id, photos.jobId))
     .leftJoin(customers, eq(customers.id, photos.customerId))
@@ -112,12 +112,13 @@ export async function photoWithNames(db: Db, p: Principal, row: PhotoRow) {
       eq(companycamProjects.ccId, sql`${photos.extra}->'companycam'->>'projectId'`),
       sql`${companycamProjects.jobId} is not distinct from ${photos.jobId}`,
       sql`${companycamProjects.customerId} is not distinct from ${photos.customerId}`,
-      or(isNotNull(photos.jobId), isNotNull(photos.customerId)),
+      or(isNotNull(photos.jobId), isNotNull(photos.customerId), isNotNull(companycamProjects.photoFolder)),
     ))
     .where(eq(photos.id, row.id));
   return {
     ...photoView(p, row, names?.jobName ?? null, names?.customerName ?? null),
-    streetAddress: photoAddress(names?.site, names?.imported),
+    streetAddress: photoAddress(names?.site, !row.jobId && names?.reviewedSite?.site
+      ? { street_address_1:names.reviewedSite.site } : names?.imported),
     markup: row.markup ?? null, extra: publicExtra(row.extra),
   };
 }
@@ -261,13 +262,15 @@ export interface PhotoProject {
   count: number; lastAt: string | null; coverId: string | null; cover: string | null;
 }
 export interface ProjectListOptions {
-  q?: string; sort?: 'recent' | 'name' | 'count'; scope?: 'all' | 'jobs' | 'nojob';
+  q?: string; sort?: 'recent' | 'name' | 'count'; scope?: 'all' | 'jobs' | 'nojob' | 'company' | 'clients';
   limit?: number; offset?: number; only?: { kind: PhotoProjectKind; id: string | null };
 }
 
 export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions = {}) {
   assertSee(p);
   const conds: SQL[] = [];
+  if (o.scope === 'company') conds.push(sql`r.is_company`);
+  if (o.scope === 'clients') conds.push(sql`(r.customer_id is not null or r.job_id is not null)`);
   if (o.scope === 'jobs') conds.push(sql`r.kind = 'job'`);
   if (o.scope === 'nojob') conds.push(sql`r.kind <> 'job'`);
   if (o.only) {
@@ -278,7 +281,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
   }
   if (o.q) {
     const like = `%${o.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
-    conds.push(sql`(r.name ilike ${like} or r.number ilike ${like} or r.customer_name ilike ${like} or r.address ilike ${like})`);
+    conds.push(sql`(r.name ilike ${like} or r.number ilike ${like} or r.customer_name ilike ${like} or r.address ilike ${like} or r.original_label ilike ${like})`);
   }
   const order = o.sort === 'name' ? sql`lower(r.name) asc, r.last_at desc, r.job_id, r.cust_id` : o.sort === 'count' ? sql`r.n desc, r.last_at desc` : sql`r.last_at desc nulls last, lower(r.name)`;
   const limit = Math.min(Math.max(o.limit ?? 40, 1), 200);
@@ -301,13 +304,16 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
     ), r as (
       select g.*,
         case when g.archive_id is not null then 'archive' when g.job_id is not null then 'job' when g.cust_id is not null then 'customer' else 'none' end as kind,
+        (g.archive_id is not null and g.cust_id is null and coalesce(a.photo_folder->>'company','false')='true') as is_company,
+        case when g.archive_id is not null and a.name !~* '(https?:|www[.]|//)' then a.name end as original_label,
         case when g.archive_id is not null then
-          case when coalesce(nullif(btrim(a.name),''),g.source_name) !~* '(https?:|www[.]|//)'
-            then left(coalesce(nullif(btrim(a.name),''),g.source_name),300) else 'Unnamed project' end
+          coalesce(nullif(a.photo_folder->>'title',''),case when coalesce(nullif(btrim(a.name),''),g.source_name) !~* '(https?:|www[.]|//)'
+            then left(coalesce(nullif(btrim(a.name),''),g.source_name),300) else 'Unnamed project' end)
           else coalesce(pj.name, c.display_name, 'Unassigned') end as name, pj.number, pj.status,
         coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
         case when pj.property_id is not null then
           (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id=pj.property_id)
+        when g.archive_id is not null and nullif(a.photo_folder->>'site','') is not null then a.photo_folder->>'site'
         when g.archive_id is not null or g.first_site is not null then
           case when a.address::text !~* '(https?:|www[.]|//)' then
             concat_ws(', ',nullif(a.address->>'street_address_1',''),nullif(a.address->>'street_address_2',''),nullif(a.address->>'city',''),nullif(a.address->>'state','')) end
