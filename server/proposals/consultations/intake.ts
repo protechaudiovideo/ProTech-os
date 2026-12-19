@@ -3,6 +3,8 @@
 // transcript. Field names are mapped tolerantly because Zapier lets the person choose and rename fields, and every
 // value is treated as untrusted text. A recording id is filed once ("plaud:<id>"); a later event for the same
 // recording fills in what was missing (for example the transcript after "recording completed").
+import { createHash } from 'node:crypto';
+import { NOTES_ONLY } from '@shared/consultations';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { consultations, type Consultation, type ConsultationSource, type TranscriptSegmentRow } from '@shared/schema/consultations';
 import type { Db } from '../../db';
@@ -256,9 +258,16 @@ export interface FileResult {
  * and puts the consultation back in the queue when it was waiting for exactly that.
  */
 export async function fileRecording(db: Db, rec: NormalizedRecording, source: ConsultationSource, opts: { createdById?: string | null } = {}): Promise<FileResult> {
+  const webhook = source === 'plaud' || source === 'zapier';
+  // Some Zapier templates omit the recording id. Deduplicate exact replays
+  // without combining unrelated recordings by customer or calendar day.
+  const externalId = rec.externalId ?? (webhook && (rec.transcript || rec.audioUrl)
+    ? 'plaud-replay:' + createHash('sha256').update(JSON.stringify([rec.title, rec.recordedAt, rec.transcript || rec.audioUrl])).digest('hex')
+    : null);
+  const notesOnly = webhook && !/^\[sales\](?:\s|$)/i.test(rec.title.trim());
   const values = {
     source,
-    externalId: rec.externalId,
+    externalId,
     title: rec.title,
     recordedAt: rec.recordedAt,
     durationSeconds: rec.durationSeconds,
@@ -266,17 +275,17 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
     transcript: rec.transcript,
     segments: rec.segments,
     summary: rec.summary,
-    status: 'received' as const,
-    statusReason: rec.notes.join(' ') || null,
+    status: notesOnly ? 'needs_person' as const : 'received' as const,
+    statusReason: notesOnly ? NOTES_ONLY : rec.notes.join(' ') || null,
     createdById: opts.createdById ?? null,
   };
-  if (!rec.externalId) {
+  if (!externalId) {
     const [row] = await db.insert(consultations).values(values).returning();
     return { consultation: row!, created: true, updated: false };
   }
   const [inserted] = await db.insert(consultations).values(values).onConflictDoNothing({ target: consultations.externalId, where: sql`external_id is not null` }).returning();
   if (inserted) return { consultation: inserted, created: true, updated: false };
-  const [existing] = await db.select().from(consultations).where(eq(consultations.externalId, rec.externalId));
+  const [existing] = await db.select().from(consultations).where(eq(consultations.externalId, externalId));
   if (!existing) throw new Error('Consultation vanished while filing');
   const patch: Partial<typeof consultations.$inferInsert> = {};
   if (!existing.transcript && rec.transcript) Object.assign(patch, { transcript: rec.transcript, segments: rec.segments });
@@ -286,7 +295,7 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
   if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
   // Waiting for a transcript or a recording? Then it can go again.
-  const waiting = existing.status === 'needs_person' && !existing.transcript && !existing.draft;
+  const waiting = existing.statusReason !== NOTES_ONLY && existing.status === 'needs_person' && !existing.transcript && !existing.draft;
   const [row] = await db
     .update(consultations)
     .set({ ...patch, ...(waiting ? { status: 'received' as const, statusReason: null, attempts: 0 } : {}), updatedAt: new Date() })

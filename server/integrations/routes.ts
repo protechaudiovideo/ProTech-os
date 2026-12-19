@@ -3,8 +3,7 @@
 //    (the Google Calendar connection itself is /api/admin/integrations/google-calendar, ./calendar/routes.ts)
 //  - /api/integrations/calendar: the calendar rule and conflict check (Customers view) and bookings (Customers edit)
 //  - /api/webhooks/justcall, /api/webhooks/fireflies: provider webhooks. No login: a shared secret (in the URL, or
-//    Fireflies' x-hub-signature HMAC), compared in constant time, plus a per-address rate limit. Secrets never
-//    appear in responses or logs.
+//    Fireflies' x-hub-signature HMAC), compared in constant time, plus a per-address rate limit. Only the creator sees a newly generated JustCall secret once.
 import express, { Router, type Request } from 'express';
 import { createHmac } from 'node:crypto';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
@@ -12,12 +11,13 @@ import { z } from 'zod';
 import { calendarBookings, customers, CALENDAR_EVENT_TYPES, INTEGRATION_KEYS, SLACK_KINDS, type IntegrationKey } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
-import { safeEqual, sha256 } from '../lib/crypto';
+import { credential, saveCredential } from './credentials';
+import { randomToken, safeEqual, sha256 } from '../lib/crypto';
 import { badRequest, clientIp, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
 import { currentPrincipal, requireAdmin, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
-import { eventCounts, getIntegrationSetting, INTEGRATIONS, recentEvents, recordEvent, setIntegrationSetting, statusFor } from './settings';
+import { eventCounts, missingCredentials, getIntegrationSetting, INTEGRATIONS, recentEvents, recordEvent, setIntegrationSetting, statusFor } from './settings';
 import { handleJustCall } from './justcall';
 import { handleFireflies } from './fireflies';
 import { BookingRejected, checkSlot, readableCalendarIds, saveBooking, writeBlockedReason } from './google-calendar';
@@ -27,7 +27,7 @@ import { plaudCardDetails, plaudStatus } from '../proposals/consultations/settin
 
 const WEBHOOK_PATHS: Partial<Record<IntegrationKey, string>> = {
   justcall: '/api/webhooks/justcall/<JUSTCALL_WEBHOOK_SECRET>',
-  fireflies: '/api/webhooks/fireflies/<FIREFLIES_WEBHOOK_SECRET>',
+  fireflies: '/api/webhooks/fireflies',
 };
 
 const channelName = z.string().trim().max(80).regex(/^$|^[#@]?[A-Za-z0-9._-]+$/, 'Use a channel name like #orders or a channel id');
@@ -46,7 +46,7 @@ export function integrationAdminRoutes(db: Db) {
       return {
         key: def.key, name: def.name, description: def.description, envNeeded: def.envNeeded, sends: def.sends,
         enabled: setting.enabled, config: setting.config ?? {},
-        status: plaud ? plaudStatus(plaud, setting.enabled) : calendar ? await calendarIntegrationStatus(db, setting.enabled) : statusFor(def.key, setting.enabled),
+        status: plaud ? plaudStatus(plaud, setting.enabled) : calendar ? await calendarIntegrationStatus(db, setting.enabled) : statusFor(def.key, setting.enabled, await missingCredentials(db, def.key)),
         webhookPath: WEBHOOK_PATHS[def.key] ?? null, lastEvent: events[0] ?? null, recentEvents: events, counts,
         // The admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
         ...(calendar ? { calendars: await readableCalendarIds(db), connection: await connectionStatus(db) } : {}),
@@ -54,6 +54,27 @@ export function integrationAdminRoutes(db: Db) {
       };
     }));
     res.json({ items, slackKinds: SLACK_KINDS.map((k) => ({ key: k, label: SLACK_KIND_LABELS[k] })) });
+  });
+
+  const storeKey = async (req: Request, key: Parameters<typeof saveCredential>[1], value: string) => {
+    await db.transaction(async tx => {
+      await saveCredential(tx, key, value, currentPrincipal(req).userId);
+      await audit(tx, req, { module: 'core', action: 'integration.credentials', after: { key } });
+    });
+  };
+
+  r.post('/justcall/secret', async (req, res) => {
+    const secret = randomToken(32);
+    await storeKey(req, 'JUSTCALL_WEBHOOK_SECRET', secret);
+    res.set('Cache-Control', 'no-store').json({ secret });
+  });
+
+  r.put('/fireflies/keys/:which', async (req, res) => {
+    const { which } = req.params;
+    if (which !== 'api' && which !== 'webhook') throw notFound();
+    const { key } = parseBody(z.object({ key: z.string().trim().min(16).max(4096).regex(/^[!-~]+$/) }), req);
+    await storeKey(req, which === 'api' ? 'FIREFLIES_API_KEY' : 'FIREFLIES_WEBHOOK_SECRET', key);
+    res.json({ ok: true });
   });
 
   r.patch('/:key', async (req, res) => {
@@ -69,7 +90,7 @@ export function integrationAdminRoutes(db: Db) {
     const config = body.channels ? { ...(before.config ?? {}), channels: { ...((before.config as { channels?: object })?.channels ?? {}), ...body.channels } } : undefined;
     const row = await setIntegrationSetting(db, key.data, { enabled: body.enabled, config }, currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'integration.updated', entity: 'integration', entityId: key.data, before: { enabled: before.enabled, config: before.config }, after: { enabled: row.enabled, config: row.config } });
-    const status = statusFor(key.data, row.enabled);
+    const status = statusFor(key.data, row.enabled, await missingCredentials(db, key.data));
     res.json({ key: row.key, enabled: row.enabled, config: row.config, status });
   });
 
@@ -203,7 +224,7 @@ export function integrationWebhookRoutes(db: Db) {
   });
 
   r.post('/justcall/:secret', async (req, res) => {
-    const secret = env().JUSTCALL_WEBHOOK_SECRET;
+    const secret = await credential(db, 'JUSTCALL_WEBHOOK_SECRET');
     if (!secret) throw notFound();
     if (!secretMatches(String(req.params.secret), secret)) throw forbidden();
     if (await offAnswer(db, 'justcall')) return res.json({ ok: true, ignored: 'switched_off' });
@@ -223,7 +244,7 @@ export function integrationWebhookRoutes(db: Db) {
     await fireflies(req, res);
   });
   r.post('/fireflies', async (req, res) => {
-    const secret = env().FIREFLIES_WEBHOOK_SECRET;
+    const secret = await credential(db, 'FIREFLIES_WEBHOOK_SECRET');
     if (!secret) throw notFound();
     const sig = req.get('x-hub-signature') ?? req.get('x-fireflies-signature');
     if (!firefliesSignatureOk((req as RawReq).rawBody, sig, secret)) throw forbidden();

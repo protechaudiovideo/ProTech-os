@@ -1,24 +1,10 @@
 # Consultations: recording → transcript → draft proposal — feature list
 
-New in ProTech OS, wave 4B (decision **D-43**, Dec 12 2026; D-36 ProTech OS replaces D-Tools). It replaces the
-Zapier → GrokBot → Deepgram → "Brandon" → D-Tools flow: a consultation recorded on Ben's Plaud NotePin arrives,
-gets a transcript, and Claude builds a **draft** proposal straight in ProTech OS Proposals from the ProTech OS
-catalog, through tools (no drag and drop), in about a minute or two. Ben reviews and sends; **nothing goes to a
-client automatically**. IDs: **CNS-xxx**.
+## Recording intake
 
-Status: built. `S` = server test `tests/server/consultations.test.ts` (fakes for Deepgram and Claude: no network);
-`B` = browser test `tests/e2e/consultations.spec.ts` (desktop and phone).
+Use a separate Plaud automation for ProTech OS. Keep the existing GrokBot route until the new delivery has been verified. Use the Transcript & Summary Ready trigger and map a stable recording ID, title, time, duration, transcript and summary to the private Zapier POST address generated in Settings → Integrations → Plaud recorder. Limit intake to company consultations. Never include credentials or original recordings in setup examples.
 
-## How Ben switches his Zap over (3 steps)
-
-1. In ProTech OS open **Admin → Integrations → Plaud recorder**, click **Make the webhook address**, then **Copy**
-   (it is shown only once; making a new one stops the old one).
-2. In Zapier, open the Plaud Zap, go to its **Webhooks by Zapier → POST** step and replace the URL (GrokBot's) with
-   the copied address. Leave the fields as they are (title, id, start time, duration, transcript, summary, file
-   link): JSON or form fields both work, and names are matched loosely. Publish the Zap.
-3. Back on the card, switch **Plaud recorder** on. Make sure a Claude key is set (and a Deepgram key if the Zap sends
-   recordings without a transcript). The next consultation appears in **Proposals → Consultations** and in the inbox
-   as "Draft proposal ready: …".
+Recordings arrive as notes in Proposals → Consultations. Start the title with `[Sales]` followed by a space to request a draft automatically on the first event, or select **Create draft** after review. The stable ID prevents repeated deliveries from creating additional drafts. Without it, only identical replays can be recognized reliably. Deepgram handles audio when a transcript is missing and processing is requested. Claude builds a draft from the catalog. Neither sends proposals to clients.
 
 ## Settings
 

@@ -1,7 +1,8 @@
 // The four communications connections (plan 5.12; docs/features/integrations.md INTG-001..INTG-006): what each
 // needs, its on/off switch (stored in core.integration_settings, default off) and its event log.
-// A connection is "Connected" only when its keys are in the environment AND its switch is on. Anything that
+// A connection is "Connected" only when its keys are available AND its switch is on. Anything that
 // reaches the outside world (Slack messages) also needs OUTBOUND_ENABLED=true.
+import { credential, isStoredCredential } from './credentials';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { integrationEvents, integrationSettings, INTEGRATION_KEYS, type IntegrationKey } from '@shared/schema';
 import type { Db } from '../db';
@@ -20,11 +21,11 @@ export interface IntegrationDef {
 export const INTEGRATIONS: readonly IntegrationDef[] = [
   {
     key: 'justcall', name: 'JustCall', sends: false, envNeeded: ['JUSTCALL_WEBHOOK_SECRET'],
-    description: 'Calls and texts land on the customer’s timeline, matched by phone number. Unknown numbers go to the review list. Business texts are still sent only through Auto SMS.',
+    description: 'Calls and voicemails match clients by phone. Unknown numbers go to review. Text messages are ignored.',
   },
   {
     key: 'fireflies', name: 'Fireflies', sends: false, envNeeded: ['FIREFLIES_WEBHOOK_SECRET', 'FIREFLIES_API_KEY'],
-    description: 'When a meeting transcript is ready, its summary and action items are filed as a meeting note on the customer. Each meeting is filed once.',
+    description: 'Fireflies sends meeting.summarized events. Summaries and action items are filed once per meeting.',
   },
   {
     key: 'google_calendar', name: 'Google Calendar', sends: false, envNeeded: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DATA_ENCRYPTION_KEY'],
@@ -37,7 +38,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
   {
     // Consultations (docs/features/consultations.md CNS-001): its keys are made or pasted on the card itself.
     key: 'plaud', name: 'Plaud recorder', sends: false, envNeeded: [],
-    description: 'Consultations recorded on the Plaud pin arrive here (from your Zapier Zap or Plaud’s own webhook), get a transcript, and Claude drafts a proposal from the ProTech OS catalog for you to review. Nothing goes to a client.',
+    description: 'Plaud recordings become notes by default. Start a title with [Sales] to request a proposal draft for review.',
   },
 ];
 
@@ -53,6 +54,12 @@ export function missingEnv(key: IntegrationKey): string[] {
     if (typeof v !== 'string' || !v.trim()) return true;
     return false;
   });
+}
+
+export async function missingCredentials(db: Db, key: IntegrationKey) {
+  const missing = missingEnv(key);
+  const ready = await Promise.all(missing.map(name => isStoredCredential(name) ? credential(db, name).then(Boolean) : false));
+  return missing.filter((_, i) => !ready[i]);
 }
 
 export async function getIntegrationSetting(db: Db, key: IntegrationKey) {
@@ -73,16 +80,15 @@ export async function setIntegrationSetting(db: Db, key: IntegrationKey, patch: 
 
 /** Keys present and the switch on. */
 export async function integrationActive(db: Db, key: IntegrationKey): Promise<boolean> {
-  if (missingEnv(key).length) return false;
+  if ((await missingCredentials(db, key)).length) return false;
   return (await getIntegrationSetting(db, key)).enabled;
 }
 
 export type IntegrationState = 'needs_keys' | 'off' | 'connected';
 
-export function statusFor(key: IntegrationKey, enabled: boolean) {
-  const missing = missingEnv(key);
+export function statusFor(key: IntegrationKey, enabled: boolean, missing = missingEnv(key)) {
   const def = integrationDef(key);
-  const state: IntegrationState = missing.length ? 'needs_keys' : enabled ? 'connected' : 'off';
+  const state: IntegrationState = key === 'slack' && !enabled ? 'off' : missing.length ? 'needs_keys' : enabled ? 'connected' : 'off';
   const label =
     state === 'needs_keys' ? `Off — add ${missing.join(' and ')} in settings to turn on`
       : state === 'off' ? 'Off — switch it on to start'

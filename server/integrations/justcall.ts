@@ -1,9 +1,7 @@
-// JustCall call and text events → customer timeline (plan 5.12; INTG-010..INTG-014).
-// JustCall posts a webhook for each finished call and each text. The phone number is matched to a CRM customer or
-// contact with the CRM matcher (normPhone: last 10 digits). A clear match adds a timeline entry; an unknown or
-// shared number goes to the CRM review list (one item per number), and once Ben picks the customer there, later
-// calls and texts from that number go straight to that customer. Each call or text id is handled once.
-// Nothing is sent from here: business texts go out only through Auto SMS (ClickSend, OUTBOUND_ENABLED).
+// Inbound call history only. JustCall sends a full call object again once AI data is ready.
+// https://developer.justcall.io/docs/call-events
+import { and, eq, sql } from 'drizzle-orm';
+import { matchReviews, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
 import { importTimeline } from '../crm/admin';
 import { matchCustomer, normPhone } from '../crm/matching';
@@ -11,7 +9,8 @@ import { claimExternal, finishEvent } from './settings';
 
 export interface JustCallEvent {
   id: string;
-  channel: 'call' | 'text';
+  channel: 'call';
+  voicemail: boolean;
   direction: 'inbound' | 'outbound' | null;
   missed: boolean;
   contactNumber: string;
@@ -19,7 +18,9 @@ export interface JustCallEvent {
   agentName: string | null;
   durationSeconds: number | null;
   recordingUrl: string | null;
-  body: string | null;
+  summary: string | null;
+  notes: string | null;
+  voicemailText: string | null;
   occurredAt: Date;
 }
 
@@ -44,48 +45,47 @@ export function parseDuration(v: unknown): number | null {
   return null;
 }
 
-// Events JustCall sends before a call has finished: the finished-call event carries the full record.
-const NOT_FINISHED = /ring|initiat|progress|queued|answered$|updated?$/i;
+const CALL_EVENTS = new Set(['call.completed', 'call.missed', 'call.voicemail', 'jc.call_ai_generated']);
 
-/**
- * Reads a JustCall webhook body (API v2 `{ type, data: { call_info, … } }` and the older flat v1 shape).
- * Returns null for events that are not a finished call or a text, or that carry no phone number.
- */
 export function normalizeJustCall(raw: unknown): JustCallEvent | null {
   const root = obj(raw);
-  const type = str(root.type, root.event, root.event_type, root.webhook_event) ?? '';
-  if (type && NOT_FINISHED.test(type)) return null;
   const data = Object.keys(obj(root.data)).length ? obj(root.data) : root;
+  const type = str(root.type, root.event, root.event_type, root.webhook_event)?.toLowerCase();
+  // Fail closed for new event types. Older flat calls must have a call-specific ID.
+  if (type && !CALL_EVENTS.has(type)) return null;
+  for (const source of [root, data]) {
+    if (['sms_info', 'sms_id', 'sms_body', 'message_id', 'mms_id'].some(k => k in source)) return null;
+    if ([source.event, source.type, source.event_type, source.webhook_event].some(v => /sms|mms|message|text/i.test(String(v)))) return null;
+  }
   const callInfo = obj(data.call_info);
-  const smsInfo = obj(data.sms_info);
   const durationInfo = obj(data.call_duration);
-
-  const textLike = /sms|text|message|mms/i.test(type) || Object.keys(smsInfo).length > 0 || (!type && str(data.sms_id, data.message_id) !== null);
-  const channel: 'call' | 'text' = textLike ? 'text' : 'call';
-  const id = str(data.call_sid, data.callsid, data.call_id, data.sms_id, data.message_id, data.id, root.id);
+  const id = str(data.call_sid, data.callsid, data.call_id, type ? data.id : null);
   const contactNumber = str(data.contact_number, data.contact, data.client_number, data.customer_number, data.number);
-  if (!id || !contactNumber || !normPhone(contactNumber)) return null;
-
-  const dirRaw = (str(callInfo.direction, smsInfo.direction, data.direction, data.call_direction) ?? (/received|incoming|inbound/i.test(type) ? 'inbound' : /sent|outgoing|outbound/i.test(type) ? 'outbound' : '')).toLowerCase();
-  const direction = /^in|incoming|received/.test(dirRaw) ? 'inbound' : /^out|outgoing|sent/.test(dirRaw) ? 'outbound' : null;
-  const callType = (str(callInfo.type, data.call_type, data.type) ?? '').toLowerCase();
-  const missed = channel === 'call' && (/missed|unanswered|no.?answer|voicemail/.test(callType) || /missed/i.test(type));
-  const durationSeconds = channel === 'call' ? parseDuration(durationInfo.total_duration ?? durationInfo.conversation_time ?? data.duration ?? callInfo.duration ?? data.call_duration) : null;
+  if (!id || id.length > 160 || !contactNumber || contactNumber.length > 40 || !normPhone(contactNumber)) return null;
+  const dir = str(callInfo.direction, data.direction, data.call_direction) ?? '';
+  const direction = /^(in|received)/i.test(dir) ? 'inbound' : /^(out|sent)/i.test(dir) ? 'outbound' : null;
+  const callType = str(callInfo.type, data.call_type, data.type) ?? '';
+  const voicemail = type === 'call.voicemail' || /voicemail/i.test(callType);
+  const missed = voicemail || type === 'call.missed' || /missed|unanswered|no.?answer/i.test(callType);
+  const durationSeconds = parseDuration(durationInfo.total_duration ?? durationInfo.conversation_time ?? data.duration ?? callInfo.duration ?? data.call_duration);
   const recordingUrl = str(callInfo.recording, data.recording_url, data.recording, data.recordingUrl);
-  const body = channel === 'text' ? str(smsInfo.body, data.body, data.content, data.text, data.message, data.sms_body) : null;
+  const summary = str(obj(data.justcall_ai).call_summary)?.slice(0, 12000) ?? null;
+  if (type === 'jc.call_ai_generated' && !summary) return null;
 
-  const date = str(data.call_date, data.sms_date, data.date);
-  const time = str(data.call_time, data.sms_time, data.time);
+  const date = str(data.call_date, data.date);
+  const time = str(data.call_time, data.time);
   const stamp = str(data.datetime, data.created_at, data.timestamp, data.call_datetime) ?? (date ? `${date}${time ? `T${time}` : ''}` : null);
   let occurredAt = stamp ? new Date(/Z|[+-]\d\d:?\d\d$/.test(stamp) || !time ? stamp : `${stamp}Z`) : new Date();
   if (Number.isNaN(occurredAt.getTime())) occurredAt = new Date();
 
   return {
-    id, channel, direction, missed, contactNumber,
+    id, channel: 'call', direction, missed, voicemail, contactNumber,
     contactName: str(data.contact_name, data.name, data.client_name),
     agentName: str(data.agent_name, data.agent, obj(data.agent).name),
-    durationSeconds, recordingUrl: recordingUrl && /^https:\/\//i.test(recordingUrl) ? recordingUrl : null,
-    body: body ? body.slice(0, 5000) : null, occurredAt,
+    durationSeconds, recordingUrl: recordingUrl && /^https:\/\//i.test(recordingUrl) && !/\s/.test(recordingUrl) && recordingUrl.length <= 8192 ? recordingUrl : null,
+    summary, occurredAt,
+    notes: str(callInfo.notes)?.slice(0, 4000) ?? null,
+    voicemailText: voicemail ? str(callInfo.voicemail_transcription)?.slice(0, 8000) ?? null : null,
   };
 }
 
@@ -101,53 +101,91 @@ function durationText(s: number | null): string {
   return m ? `${m} min${sec ? ` ${sec} s` : ''}` : `${sec} s`;
 }
 
-/** The timeline entry for one call or text. */
+// Use provider-supplied text only. Do not forward customer audio or infer a
+// proposal from a routine phone call. Raw call transcriptions stay in JustCall.
+function extraLines(e: JustCallEvent, existing = '') {
+  const lines: string[] = [];
+  if (e.recordingUrl && !existing.includes('Recording: ')) lines.push(`Recording: ${e.recordingUrl}`);
+  if (e.notes && !existing.includes('Call notes:')) lines.push(`Call notes: ${e.notes}`);
+  if (e.voicemailText && !existing.includes('Voicemail transcript:')) lines.push(`Voicemail transcript: ${e.voicemailText}`);
+  if (e.summary && !existing.includes('JustCall AI summary:')) lines.push(`JustCall AI summary:\n${e.summary}`);
+  return lines;
+}
+
 export function timelineEntry(e: JustCallEvent) {
   const phone = formatPhoneNumber(e.contactNumber);
-  if (e.channel === 'text') {
-    return { kind: 'text' as const, title: e.direction === 'outbound' ? `Text sent to ${phone}` : `Text from ${phone}`, body: e.body ?? '(no text)' };
-  }
-  const title = e.missed
+  const title = e.voicemail ? `Voicemail from ${phone}` : e.missed
     ? `Missed call from ${phone}`
     : `${e.direction === 'outbound' ? 'Outgoing call to' : 'Incoming call from'} ${phone}${e.durationSeconds ? ` (${durationText(e.durationSeconds)})` : ''}`;
-  const lines = [e.agentName ? `Answered by ${e.agentName}` : null, e.recordingUrl ? `Recording: ${e.recordingUrl}` : null, 'From JustCall'].filter(Boolean);
+  const lines = [e.agentName ? `Agent: ${e.agentName.slice(0, 180)}` : null, 'From JustCall', ...extraLines(e)].filter(Boolean);
   return { kind: 'call' as const, title, body: lines.join('\n') };
 }
 
 export type JustCallOutcome = { status: 'filed' | 'review' | 'ignored' | 'duplicate'; customerId?: string | null };
 
-/** Files one JustCall webhook body. Safe to call twice with the same event. */
+// An AI report or voicemail can arrive before or after call.completed. Enrich the
+// original entry only when the phone and call ID agree. Never move a filed record.
+async function enrich(db: Db, e: JustCallEvent, sourceRef: string): Promise<JustCallOutcome> {
+  const duplicate = { status: 'duplicate' } as const;
+  const merge = (old: { title: string; body: string | null }) => {
+    if (!old.title.includes(formatPhoneNumber(e.contactNumber))) return null;
+    const body = old.body ?? '';
+    const additions = extraLines(e, body);
+    const title = e.voicemail ? timelineEntry(e).title : old.title;
+    return additions.length || title !== old.title ? { title, body: [body, ...additions].join('\n') } : null;
+  };
+  const [existing] = await db.select().from(timelineEvents).where(and(eq(timelineEvents.module, 'import:justcall'),
+    eq(timelineEvents.sourceRef, sourceRef))).for('update');
+  if (existing) {
+    const change = merge(existing);
+    if (!change) return duplicate;
+    await db.update(timelineEvents).set(change).where(eq(timelineEvents.id, existing.id));
+    return { status: 'filed', customerId: existing.customerId };
+  }
+  const [review] = await db.select().from(matchReviews).where(and(eq(matchReviews.source, 'import:justcall'),
+    eq(matchReviews.sourceRef, `phone:${normPhone(e.contactNumber)}`), eq(matchReviews.status, 'pending'))).for('update');
+  const payload = review?.payload as {events?: {sourceRef:string;title:string;body:string|null}[]} | null;
+  const item = payload?.events?.find(event => event.sourceRef === sourceRef);
+  if (!review || !item) return duplicate;
+  const change = merge(item);
+  if (!change) return duplicate;
+  Object.assign(item, change);
+  await db.update(matchReviews).set({payload}).where(eq(matchReviews.id, review.id));
+  return { status: 'review' };
+}
+
 export async function handleJustCall(db: Db, raw: unknown): Promise<JustCallOutcome> {
   const e = normalizeJustCall(raw);
   if (!e) return { status: 'ignored' };
-  const claimed = await claimExternal(db, 'justcall', e.channel, `${e.channel}:${e.id}`);
-  if (!claimed) return { status: 'duplicate' };
-  try {
-    const entry = timelineEntry(e);
+  // Transactional claim rolls back on failure, so a retry can file the call.
+  // Serialize by number to avoid losing concurrent additions to a shared review.
+  return db.transaction(async (tx): Promise<JustCallOutcome> => {
     const phone = normPhone(e.contactNumber)!;
-    const m = await matchCustomer(db, { phone });
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('justcall'), hashtext(${phone}))`);
+    const sourceRef = `justcall:call:${e.id}`;
+    const claimed = await claimExternal(tx, 'justcall', 'call', `call:${e.id}`);
+    if (!claimed) return enrich(tx, e, sourceRef);
+    const entry = timelineEntry(e);
+    const m = await matchCustomer(tx, { phone });
     const event = {
-      sourceRef: `justcall:${e.channel}:${e.id}`, kind: entry.kind, occurredAt: e.occurredAt.toISOString(), title: entry.title, body: entry.body,
+      sourceRef, kind: entry.kind, occurredAt: e.occurredAt.toISOString(), title: entry.title, body: entry.body,
       customerId: m.status === 'matched' ? m.customerId : undefined,
       match: { phone: e.contactNumber, name: e.contactName },
       group: `phone:${phone}`,
-      groupLabel: `Calls and texts with ${formatPhoneNumber(e.contactNumber)}${e.contactName ? ` (${e.contactName} in JustCall)` : ''}`,
+      groupLabel: `Calls with ${formatPhoneNumber(e.contactNumber)}${e.contactName ? ` (${e.contactName} in JustCall)` : ''}`,
     };
-    const counts = await importTimeline(db, { source: 'justcall', events: [event] }, null);
-    const what = e.channel === 'text' ? 'Text' : e.missed ? 'Missed call' : 'Call';
+    const counts = await importTimeline(tx, { source: 'justcall', events: [event] }, null);
+    const what = e.voicemail ? 'Voicemail' : e.missed ? 'Missed call' : 'Call';
     if (counts.toReview) {
-      await finishEvent(db, claimed.id, { status: 'review', summary: `${what} with an unknown number: waiting on the review list` });
+      await finishEvent(tx, claimed.id, { status: 'review', summary: `${what} with an unknown number: waiting on the review list` });
       return { status: 'review' };
     }
     if (counts.skipped) {
-      await finishEvent(db, claimed.id, { status: 'ignored', summary: `${what} from a number you marked “not a customer”` });
+      await finishEvent(tx, claimed.id, { status: 'ignored', summary: `${what} from a number you marked “not a customer”` });
       return { status: 'ignored' };
     }
     const customerId = m.status === 'matched' ? m.customerId : null;
-    await finishEvent(db, claimed.id, { status: 'filed', summary: `${what} added to the customer’s timeline`, customerId });
+    await finishEvent(tx, claimed.id, { status: 'filed', summary: `${what} added to the customer’s timeline`, customerId });
     return { status: 'filed', customerId };
-  } catch (err) {
-    await finishEvent(db, claimed.id, { status: 'error', summary: `Could not file: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown error'}` });
-    throw err;
-  }
+  });
 }

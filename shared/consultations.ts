@@ -1,6 +1,10 @@
 // Consultations vocabulary shared by the server, the Proposals pages and the MCP tools (docs/features/consultations.md).
 import type { ConsultationSource, ConsultationStatus } from './schema/consultations';
 
+// Park ordinary webhook recordings outside the worker queue. Explicit drafting
+// uses the existing audited requeue action, which clears this marker.
+export const NOTES_ONLY = 'Saved as notes. Create a proposal draft only for a sales consultation.';
+
 export const CONSULTATION_STATUS_LABELS: Record<ConsultationStatus, string> = {
   received: 'Received',
   transcribing: 'Transcribing',

@@ -6,6 +6,7 @@ import { ArrowLeft, FileText, HelpCircle, RefreshCw, Search, Sparkles, UserRound
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { formatCents } from '@shared/proposals/money';
+import { NOTES_ONLY } from '@shared/consultations';
 import type { ConsultationDetail as Detail } from '@shared/consultations';
 import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader, Textarea } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
@@ -69,9 +70,9 @@ export default function ConsultationDetail() {
       )}
       {!working && c.statusReason && (
         <Banner
-          kind={c.status === 'failed' ? 'danger' : c.status === 'needs_person' ? 'warn' : 'info'}
-          action={(c.status === 'failed' || c.status === 'needs_person') && !(c.draft && !c.customer) ? (
-            <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'retry'} onClick={() => void act('retry', '/retry')} data-testid="button-retry">Retry</Button>
+          kind={c.statusReason === NOTES_ONLY ? 'info' : c.status === 'failed' ? 'danger' : c.status === 'needs_person' ? 'warn' : 'info'}
+          action={!(c.statusReason === NOTES_ONLY && (c.transcript || c.segments.length)) && (c.status === 'failed' || c.status === 'needs_person') && !(c.draft && !c.customer) ? (
+            <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'retry'} onClick={() => void act('retry', '/retry')} data-testid="button-retry">{c.statusReason === NOTES_ONLY ? 'Create draft' : 'Retry'}</Button>
           ) : undefined}
         >
           {c.statusReason}
@@ -211,7 +212,7 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
         ) : null}
       </div>
       {!d ? (
-        <p className="small muted">{c.statusReason || (c.quote ? 'A new draft is on its way.' : c.transcript || c.segments.length ? 'Use the transcript to create a draft.' : 'A transcript is needed before drafting.')}</p>
+        <p className="small muted">{c.quote ? 'A new draft is on its way.' : c.transcript || c.segments.length ? 'Use the transcript to create a draft.' : 'A transcript is needed before drafting.'}</p>
       ) : (
         <>
           {d.summary && <p className="small">{d.summary}</p>}

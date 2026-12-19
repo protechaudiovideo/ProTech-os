@@ -26,7 +26,7 @@ export default function Consultations() {
     <div className="stack-l" data-testid="page-consultations">
       <PageHeader
         title="Consultations"
-        sub="Recorded consultations become draft proposals: the recording is transcribed and Claude drafts from the catalog. You review and send; nothing goes to a client on its own."
+        sub="Plaud recordings stay as notes. Start the title with [Sales] to draft automatically, or choose Create draft later. You review before sending."
         actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
       />
       {list.isLoading ? (

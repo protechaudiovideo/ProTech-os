@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { meetingNotes, users, type MeetingNote } from '@shared/schema';
 import type { Db } from '../db';
+import { credential } from './credentials';
 import { env } from '../env';
 import { importTimeline } from '../crm/admin';
 import { matchCustomer, normEmail } from '../crm/matching';
@@ -49,18 +50,18 @@ const QUERY = `query Transcript($id: String!) {
 export class FirefliesError extends Error {}
 
 /** Reads one transcript. The API key goes only in the Authorization header and is never logged. */
-export async function fetchTranscript(meetingId: string): Promise<FirefliesTranscript> {
-  const key = env().FIREFLIES_API_KEY;
+export async function fetchTranscript(meetingId: string, key: string | null | undefined = env().FIREFLIES_API_KEY): Promise<FirefliesTranscript> {
   if (!key) throw new FirefliesError('FIREFLIES_API_KEY is not set');
   const res = await fetchImpl(FIREFLIES_API, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({ query: QUERY, variables: { id: meetingId } }),
   });
   if (!res.ok) throw new FirefliesError(`Fireflies answered ${res.status}`);
   const json = (await res.json()) as { data?: { transcript?: FirefliesTranscript | null }; errors?: Array<{ message?: string }> };
-  if (json.errors?.length) throw new FirefliesError(`Fireflies: ${String(json.errors[0]?.message ?? 'error').slice(0, 200)}`);
+  if (json.errors?.length) throw new FirefliesError('Fireflies rejected the transcript request');
   if (!json.data?.transcript) throw new FirefliesError('Fireflies has no transcript with that id');
+  if (json.data.transcript.id !== meetingId) throw new FirefliesError('Fireflies returned a different meeting');
   return json.data.transcript;
 }
 
@@ -160,8 +161,11 @@ export type FirefliesOutcome = { status: 'filed' | 'review' | 'ignored' | 'dupli
 export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOutcome> {
   const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const meetingId = typeof body.meetingId === 'string' ? body.meetingId.trim() : typeof body.meeting_id === 'string' ? body.meeting_id.trim() : '';
-  const eventType = String(body.eventType ?? body.event_type ?? 'Transcription completed');
-  if (!meetingId || meetingId.length > 200 || !/transcri/i.test(eventType)) return { status: 'ignored' };
+  // V2 sends transcribed before summarized. Do not consume the meeting ID
+  // until the summary is ready. Continue accepting existing V1 subscriptions.
+  const event = body.event ?? body.eventType ?? body.event_type;
+  if (!meetingId || meetingId.length > 200 ||
+      (event !== 'meeting.summarized' && event !== 'Transcription completed')) return { status: 'ignored' };
 
   const [already] = await db.select({ id: meetingNotes.id }).from(meetingNotes).where(eq(meetingNotes.meetingId, meetingId));
   if (already) return { status: 'duplicate', noteId: already.id };
@@ -169,7 +173,8 @@ export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOu
   if (!claimed) return { status: 'duplicate' };
 
   try {
-    const t = await fetchTranscript(meetingId);
+    const t = await fetchTranscript(meetingId, await credential(db, 'FIREFLIES_API_KEY'));
+    if (event === 'meeting.summarized' && !t.summary) throw new FirefliesError('Meeting summary is not available yet');
     const title = (t.title ?? '').trim() || 'Meeting';
     const items = parseActionItems(t.summary?.action_items);
     const attendees = attendeesOf(t);
@@ -179,11 +184,13 @@ export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOu
     // One customer whose email matches an outside attendee (or the organizer, when that is not ProTech).
     const emails = [...new Set([...external.map((a) => a.email), t.organizer_email ? normEmail(t.organizer_email) : null].filter((e): e is string => Boolean(e) && !isInternal(e!, staff)))];
     const matched = new Set<string>();
+    let ambiguous = false;
     for (const email of emails) {
       const m = await matchCustomer(db, { email });
       if (m.status === 'matched') matched.add(m.customerId);
+      if (m.status === 'several') ambiguous = true;
     }
-    const customerId = matched.size === 1 ? [...matched][0]! : undefined;
+    const customerId = !ambiguous && matched.size === 1 ? [...matched][0]! : undefined;
     const dateMs = typeof t.date === 'number' ? t.date : t.date ? Date.parse(String(t.date)) : NaN;
     const occurredAt = Number.isFinite(dateMs) ? new Date(dateMs) : new Date();
     const firstOutside = external.find((a) => a.email) ?? external[0];
@@ -193,7 +200,7 @@ export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOu
       events: [{
         sourceRef: `fireflies:${meetingId}`, kind: 'note', occurredAt: occurredAt.toISOString(), title: `Meeting notes: ${title}`.slice(0, 300),
         body: noteBody(t, items, attendees), customerId,
-        match: customerId ? undefined : { email: firstOutside?.email ?? null, name: firstOutside?.name ?? null },
+        // No fallback to the first attendee. That could silently resolve a multi-client meeting.
         group: `meeting:${meetingId}`, groupLabel: `Meeting “${title}”${firstOutside ? ` with ${firstOutside.name ?? firstOutside.email}` : ''}`.slice(0, 300),
       }],
     }, null);
@@ -223,7 +230,7 @@ export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOu
     });
     return { status, noteId: note.id, customerId: customerId ?? null };
   } catch (err) {
-    await finishEvent(db, claimed.id, { status: 'error', summary: `Could not file the meeting: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown error'}` });
-    throw err;
+    await finishEvent(db, claimed.id, { status: 'error', summary: `Could not file the meeting: ${err instanceof FirefliesError ? err.message : 'processing failed'}` });
+    throw new FirefliesError('Could not file the meeting');
   }
 }
