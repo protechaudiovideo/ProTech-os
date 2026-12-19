@@ -304,8 +304,10 @@ describe('CompanyCam recovery', () => {
       await expect(client.download(url)).rejects.toThrow(/unexpected image host/);
     }
     expect(fetch).not.toHaveBeenCalled();
+    await expect(client.download('https://img.companycam.com.example.org/file')).rejects.toThrow(/unexpected image host/);
     await client.download(cdn + '/file');
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await client.download('https://img.companycam.com/file');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 
