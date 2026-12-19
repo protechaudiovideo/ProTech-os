@@ -342,7 +342,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
-          paddingTop: 'calc(var(--control-top) + var(--vv-top, 0px))',
+          paddingTop: 'var(--vv-top, 0px)',
           paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}
@@ -355,7 +355,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           href="/"
           onClick={() => onOpenChange(false)}
           aria-label="ProTech home"
-          className="flex h-14 shrink-0 items-center justify-start border-b border-line px-3"
+          className="top-row top-row-divider flex justify-start px-3"
         >
           <BrandLogo className="h-9" />
         </Link>

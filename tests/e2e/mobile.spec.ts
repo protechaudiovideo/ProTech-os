@@ -57,9 +57,10 @@ async function check(page: Page, path: string, ready: () => Promise<void>) {
     await ready();
     await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
     const header = page.locator('[data-shell-header]');
-    await expect(header).toHaveCSS('height', '123px');
+    await expect(header).toHaveCSS('height', '129px');
     await expect(header).toHaveCSS('backdrop-filter', 'none');
-    expect((await page.getByTestId('button-sidebar-toggle').boundingBox())!.y, path).toBeGreaterThanOrEqual(67);
+    const toggle = (await page.getByTestId('button-sidebar-toggle').boundingBox())!;
+    expect(toggle.y + toggle.height / 2, path).toBe(105);
     await page.waitForLoadState('networkidle').catch(() => {});
     const r = await measure(page);
     const small = r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)));
@@ -224,11 +225,11 @@ test('phone navigation keeps sticky controls and scroll targets below the status
     document.documentElement.style.setProperty('--safe-top', '62px');
     window.scrollTo(0, 530);
   });
-  await expect(header).toHaveCSS('height', '126px');
+  await expect(header).toHaveCSS('height', '132px');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
-  await expect(page.locator('html')).toHaveCSS('scroll-padding-top', '126px');
+  await expect(page.locator('html')).toHaveCSS('scroll-padding-top', '132px');
   const row = picker.locator('..');
-  await expect.poll(async () => (await row.boundingBox())!.y).toBe(126);
+  await expect.poll(async () => (await row.boundingBox())!.y).toBe(132);
   await picker.click();
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');

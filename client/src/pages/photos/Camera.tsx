@@ -81,8 +81,8 @@ function Review({ shot, label, onRetake, onSave }: {
   const disabled = listening || (!movie && !photo);
   return (
     <div data-testid="camera-review" className="absolute inset-x-0 flex flex-col overflow-y-auto bg-black"
-      style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)', padding: 'var(--control-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
-      <header className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-2 text-[15px] font-semibold">
+      style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)', padding: '0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
+      <header className="top-row grid grid-cols-[auto_1fr_auto] gap-4 px-4 text-[15px] font-semibold">
         <button type="button" className="h-11 px-1" onClick={onRetake} data-testid="camera-retake">Retake</button>
         <span className="truncate text-center">{label}</span>
         <button type="button" disabled={disabled} onClick={() => save(false)} data-testid="camera-save"

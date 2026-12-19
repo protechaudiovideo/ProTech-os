@@ -94,31 +94,40 @@ test('navigation and full-screen photo controls clear the phone status bar fade'
   const inset = (px: number) => page.evaluate(value => {
     document.documentElement.style.setProperty('--safe-top', value + 'px');
   }, px);
-  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  const checkRow = async (id: string, center = 108) => {
+    const button = page.getByTestId(id);
+    const box = (await button.boundingBox())!;
+    expect(box.y + box.height / 2, id).toBeCloseTo(center, 0);
+    if (center === 108) expect(box.y, id).toBeGreaterThanOrEqual(62 + 24);
+    await expect(button).toHaveCSS('filter', 'none');
+  };
   const header = page.locator('[data-shell-header]');
   // The camera is portaled outside the shell. Each surface needs the inset exactly once.
   await inset(0);
-  const initial = await top('camera-close');
+  await checkRow('camera-close', 28);
   await expect(header).toHaveCSS('height', '56px');
   await inset(20);
-  await expect(header).toHaveCSS('height', '84px');
+  await expect(header).toHaveCSS('height', '90px');
+  await checkRow('camera-close', 66);
   await inset(62);
-  await expect(header).toHaveCSS('height', '126px');
-  expect(await top('button-sidebar-toggle')).toBeGreaterThanOrEqual(74);
-  expect(await top('camera-close')).toBe(initial + 70);
+  await expect(header).toHaveCSS('height', '132px');
+  await checkRow('button-sidebar-toggle');
+  await checkRow('camera-close');
   await page.getByTestId('camera-shutter').click();
   await expect(page.getByTestId('camera-preview')).toBeVisible();
-  expect(await top('camera-save')).toBeGreaterThanOrEqual(74);
+  await checkRow('camera-save');
   await page.getByTestId('camera-markup').click();
   await expect(page.getByTestId('markup-canvas')).toBeVisible();
-  expect(await top('button-markup-save')).toBeGreaterThanOrEqual(74);
+  await checkRow('button-markup-save');
+  await checkRow('button-markup-undo');
+  await checkRow('button-markup-cancel');
   await page.getByTestId('tool-crop').click();
-  expect(await top('button-crop-done')).toBeGreaterThanOrEqual(74);
+  await checkRow('button-crop-done');
   await page.getByTestId('button-crop-cancel').click();
   await page.getByTestId('tool-text').click();
   await page.getByTestId('markup-canvas').click();
   await expect(page.getByTestId('input-markup-text')).toBeFocused();
-  expect(await top('button-markup-text-add')).toBeGreaterThanOrEqual(74);
+  await checkRow('button-markup-text-add');
   await page.getByRole('button', { name: 'Cancel text' }).click();
   await page.getByTestId('tool-icons').click();
   await page.evaluate(() => document.documentElement.style.setProperty('--vv-height', '500px'));
@@ -129,7 +138,7 @@ test('navigation and full-screen photo controls clear the phone status bar fade'
   expect(box.y + box.height).toBeLessThanOrEqual(500);
   await page.getByRole('button', { name: 'Close icons' }).click();
   await inset(0);
-  expect(await top('button-markup-save')).toBeLessThan(10);
+  await checkRow('button-markup-save', 28);
 });
 
 test('take a photo, dictate a description and editable label, then record and play a clip', async ({ page, isMobile }) => {

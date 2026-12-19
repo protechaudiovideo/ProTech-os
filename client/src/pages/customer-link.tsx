@@ -46,9 +46,9 @@ export function CustomerLinkPage({ token }: { token: string }) {
   };
   const shared = data?.sharedProposals ?? [];
   return (
-    <div className="min-h-svh bg-background px-4 py-8">
+    <div className="min-h-svh bg-background px-4 pb-8">
       <div className={`mx-auto space-y-6 ${selected ? 'max-w-4xl' : 'max-w-2xl'}`}>
-        <BrandLogo className="h-10" />
+        <div className="top-row flex"><BrandLogo className="h-10" /></div>
         {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {error && (
           <Card><CardContent className="py-8 text-center text-sm" data-testid="text-link-invalid">

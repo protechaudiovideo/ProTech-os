@@ -33,9 +33,9 @@ export function OriginLayout({ children, header }: { children: ReactNode; header
 /** The public shared-project page: no login and no ProTech OS shell (ORG-067). */
 export function OriginPublicLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="origin-app min-h-svh bg-background px-4 py-6 sm:px-6">
+    <div className="origin-app min-h-svh bg-background px-4 pb-6 sm:px-6">
       <div className="mx-auto max-w-4xl">
-        <BrandLogo className="mb-6 h-8" />
+        <div className="top-row mb-6 flex"><BrandLogo className="h-8" /></div>
         {children}
       </div>
     </div>

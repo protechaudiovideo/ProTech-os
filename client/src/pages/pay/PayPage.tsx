@@ -47,9 +47,9 @@ const stripeFor = (key: string) => {
 
 function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-svh bg-muted/30 px-4 py-6 print:bg-white print:p-0">
+    <div className="min-h-svh bg-muted/30 px-4 pb-6 print:bg-white print:p-0">
       <div className={cn('mx-auto space-y-4', wide ? 'max-w-3xl' : 'max-w-xl')}>
-        <BrandLogo className="h-9 print:h-10" />
+        <div className="top-row flex print:contents"><BrandLogo className="h-9 print:h-10" /></div>
         {children}
       </div>
     </div>
@@ -382,9 +382,9 @@ export function PrintableInvoice({ token }: { token: string }) {
   if (error || !data) return <Shell><LoadError error={error} /></Shell>;
   const inv = data.invoice;
   return (
-    <div className="min-h-svh bg-muted/30 px-4 py-6 print:bg-white print:p-0">
+    <div className="min-h-svh bg-muted/30 px-4 pb-6 print:bg-white print:p-0">
       <div className="mx-auto max-w-3xl space-y-3">
-        <div className="flex flex-wrap gap-2 print:hidden">
+        <div className="top-row flex flex-wrap gap-2 print:hidden">
           <Button className="h-11" onClick={() => window.print()} data-testid="button-print"><Printer /> Print or save as PDF</Button>
           <Button variant="ghost" className="h-11" asChild><a href={`/pay/${token}`}><ArrowLeft /> Back</a></Button>
         </div>

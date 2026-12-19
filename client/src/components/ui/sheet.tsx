@@ -40,12 +40,12 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: 'inset-x-0 top-0 rounded-b-2xl border-b pt-[calc(1.25rem+var(--control-top))]',
+        top: 'inset-x-0 top-0 rounded-b-2xl border-b pt-[calc(var(--top-row-center)-0.5rem)]',
         bottom:
           'inset-x-0 bottom-0 rounded-t-2xl border-t pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
-        left: 'inset-y-0 left-0 h-full w-3/4 border-r pt-[calc(1.25rem+var(--control-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+        left: 'inset-y-0 left-0 h-full w-3/4 border-r pt-[calc(var(--top-row-center)-0.5rem)] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
         right:
-          'inset-y-0 right-0 h-full w-3/4 border-l pt-[calc(1.25rem+var(--control-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+          'inset-y-0 right-0 h-full w-3/4 border-l pt-[calc(var(--top-row-center)-0.5rem)] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
       },
     },
     defaultVariants: {
@@ -75,7 +75,7 @@ const SheetContent = React.forwardRef<
         className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
         {...props}
       >
-        <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(0.75rem+var(--control-top))]')}>
+        <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(var(--top-row-center)-1rem)]')}>
           <X strokeWidth={2.25} />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>

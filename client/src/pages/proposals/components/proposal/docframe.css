@@ -10,10 +10,11 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding: calc(10px + var(--control-top)) 20px 10px;
+  padding: var(--top-row-start) 20px 0;
   background: var(--fl-surface);
   border-bottom: 1px solid var(--fl-line);
 }
+.fl-root .docframe-bar > .btn { min-height: var(--top-row-height); }
 .fl-root .docframe-label {
   font-size: var(--fl-text-s);
   color: var(--fl-ink-2);
@@ -37,7 +38,7 @@
 }
 @media (max-width: 600px) {
   .fl-root .docframe-bar {
-    padding: calc(8px + var(--control-top)) 12px 8px;
+    padding-inline: 12px;
   }
   .fl-root .docframe-main {
     padding: 14px 0 48px;

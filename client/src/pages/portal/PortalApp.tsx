@@ -31,8 +31,8 @@ export default function PortalApp({ token }: { token: string }) {
   const co = /^\/change-orders\/([0-9a-f-]{36})$/.exec(rest);
   return (
     <div className="min-h-svh bg-muted/30">
-      <header data-portal-header className="sticky top-0 z-20 border-b bg-background pt-[var(--control-top)]">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
+      <header data-portal-header className="top-row-divider sticky top-0 z-20 bg-background">
+        <div className="top-row mx-auto flex max-w-3xl justify-between gap-3 px-4">
           <Link href={`/portal/${token}`} className="flex items-center" aria-label="Your project page" data-testid="link-portal-home"><BrandLogo className="h-8" /></Link>
           <span className="text-xs text-muted-foreground">Your private project page</span>
         </div>

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 function Frame({ business, children }: { business?: string; children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-background">
-      <header className="border-b bg-card"><div className="mx-auto flex max-w-5xl items-center gap-3 px-5 py-4"><img src="/favicon.png" alt="" className="h-7 w-7 rounded" /><span className="text-sm font-medium">{business || "ProTech Audio & Video"}</span><span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" />Private signing link</span></div></header>
+      <header className="border-b bg-card"><div className="top-row mx-auto flex max-w-5xl gap-3 px-5"><img src="/favicon.png" alt="" className="h-7 w-7 rounded" /><span className="text-sm font-medium">{business || "ProTech Audio & Video"}</span><span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" />Private signing link</span></div></header>
       {children}
     </div>
   );
