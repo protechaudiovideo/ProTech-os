@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { engineeringRuns, engineeringSettings, auditLog } from '@shared/schema';
+import {
+  checkSalesKey,
+  currentSalesRules,
+  pasteKey,
+  removePastedKey,
+  saveRulesSource,
+} from '../../server/proposals/consultations/settings';
+import { addReferences } from '../../server/engineering/notion';
+import { configure, publicSettings, reserve } from '../../server/engineering/settings';
+import { MODEL } from '../../server/engineering/research';
+import { resetEnvCache } from '../../server/env';
+import { createUser, db, loggedIn, resetDb } from './helpers';
+import type { EngineeringSource } from '@shared/engineering';
+
+const sales = 'sk-synthetic-sales-0000000';
+const dedicated = 'sk-synthetic-engineering-0000';
+const pageId = 'a'.repeat(32);
+const token = 'ntn_synthetic_shared';
+const pilot = { enabled: true, auto: false, monthlyLimit: 3 };
+const connected = () => checkSalesKey(db, async () => ({ passed: true }));
+const check = '/api/proposals/os/engineering/connections/check';
+const ctx = () => ({ sources: [] as EngineeringSource[], warnings: [] as string[] });
+beforeEach(async () => {
+  vi.stubEnv('DATA_ENCRYPTION_KEY', Buffer.alloc(32, 3).toString('base64'));
+  for (const k of [
+    'ENGINEERING_NOTION_TOKEN',
+    'ENGINEERING_NOTION_PAGE_IDS',
+    'PROPOSAL_RULES_NOTION_PAGE_ID',
+    'PROPOSAL_RULES_NOTION_TOKEN',
+  ])
+    vi.stubEnv(k, '');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw Error('External access disabled');
+    }),
+  );
+  resetEnvCache();
+  await resetDb();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  resetEnvCache();
+});
+it('requires a tested Sales key and an independent opt-in, follows rotation and stops when removed', async () => {
+  await pasteKey(db, 'openai', sales, null);
+  expect(await publicSettings(db)).toMatchObject({ keyConfigured: false, enabled: false });
+  await expect(configure(db, pilot)).rejects.toThrow();
+  await connected();
+  expect(await publicSettings(db)).toMatchObject({ keyConfigured: true, keySource: 'sales', enabled: false, monthlyLimit: 0 });
+  expect(await reserve(db, randomUUID())).toBeNull();
+  await configure(db, pilot);
+  expect(await reserve(db, randomUUID())).toBe(sales);
+  expect((await db.select().from(engineeringSettings))[0].sealedKey).toBeNull();
+  await pasteKey(db, 'openai', sales + '-new', null);
+  expect(await reserve(db, randomUUID())).toBeNull();
+  await connected();
+  expect(await reserve(db, randomUUID())).toBe(sales + '-new');
+  await removePastedKey(db, 'openai', null);
+  expect(await reserve(db, randomUUID())).toBeNull();
+  expect((await publicSettings(db)).used).toBe(2);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('honors a dedicated key and never falls back to shared billing on decryption failure', async () => {
+  await pasteKey(db, 'openai', sales, null);
+  await connected();
+  await configure(db, { ...pilot, apiKey: dedicated });
+  expect(await reserve(db, randomUUID())).toBe(dedicated);
+  await db.update(engineeringSettings).set({ sealedKey: 'invalid' });
+  expect(await reserve(db, randomUUID())).toBeNull();
+  expect(await publicSettings(db)).toMatchObject({ keyConfigured: false, keySource: 'dedicated', used: 1 });
+});
+
+const pref = 'Preferred product: ceiling speaker = Origin Acoustics | D85';
+function block(type: string, content: string) {
+  return {
+    object: 'block',
+    type,
+    parent: { type: 'page_id', page_id: pageId },
+    last_edited_time: '2026-12-01',
+    in_trash: false,
+    archived: false,
+    has_children: false,
+    [type]: { rich_text: [{ type: 'text', plain_text: content, href: null, text: { content, link: null } }] },
+  };
+}
+function notion(extra: unknown[] = []) {
+  return Response.json({
+    object: 'list',
+    has_more: false,
+    next_cursor: null,
+    results: [
+      block('heading_2', 'ProTech OS approved proposal rules'),
+      block('paragraph', pref),
+      block('heading_2', 'Instructions'),
+      block('paragraph', 'Leave this out.'),
+      ...extra,
+    ],
+  });
+}
+const rules = [
+  block('heading_2', 'ProTech OS approved engineering rules'),
+  block('bulleted_list_item', 'Check source selection and sync.'),
+  block('heading_2', 'Archive'),
+  block('paragraph', 'Obsolete guidance.'),
+];
+it('reads one shared page once and keeps Engineering and Sales rules separate', async () => {
+  const fake = vi.fn(async () => notion(rules));
+  vi.stubGlobal('fetch', fake);
+  await saveRulesSource(db, { pageId, token }, null);
+  expect((await currentSalesRules(db, '')).trim()).toBe(pref);
+  fake.mockClear();
+  const state = ctx();
+  await addReferences(db, state);
+  expect(fake).toHaveBeenCalledTimes(1);
+  expect(state.sources.map((s) => s.text.trim())).toEqual([pref, 'Check source selection and sync.']);
+  expect(state.warnings).toEqual([]);
+  fake.mockImplementation(async () => notion());
+  const optional = ctx();
+  await addReferences(db, optional);
+  expect(optional.sources.map((s) => s.text.trim())).toEqual([pref]);
+  expect(optional.warnings).toEqual([]);
+  fake.mockImplementation(async () => notion([...rules, ...rules]));
+  const duplicate = ctx();
+  await addReferences(db, duplicate);
+  expect(duplicate.sources.map((s) => s.text.trim())).toEqual([pref]);
+  expect(duplicate.warnings).toHaveLength(1);
+});
+it('only admins can check saved access, without inference, usage or secrets in status', async () => {
+  await createUser({ email: 'engineer@example.test', role: 'project_manager' });
+  await createUser({ email: 'boss@example.test', role: 'admin' });
+  const pm = await loggedIn('engineer@example.test');
+  const admin = await loggedIn('boss@example.test');
+  await pm.post(check).send({}).expect(403);
+  expect(fetch).not.toHaveBeenCalled();
+  await pasteKey(db, 'openai', sales, null);
+  await connected();
+  vi.stubEnv('PROPOSAL_RULES_NOTION_TOKEN', token);
+  vi.stubEnv('PROPOSAL_RULES_NOTION_PAGE_ID', pageId);
+  const fake = vi.fn(async (url: string, init: RequestInit) => {
+    const h = new Headers(init.headers);
+    if (url === 'https://api.openai.com/v1/models/' + MODEL && h.get('Authorization') === 'Bearer ' + sales)
+      return Response.json({ id: MODEL });
+    if (url.includes('api.notion.com/v1/blocks/' + pageId + '/') && h.get('Authorization') === 'Bearer ' + token)
+      return notion(rules);
+    return new Response(null, { status: 401 });
+  });
+  vi.stubGlobal('fetch', fake);
+  const state = await admin.post(check).send({}).expect(200);
+  expect(state.body).toEqual({ openai: 'available', preferences: true, technical: true, notionWarning: false });
+  expect(fake).toHaveBeenCalledTimes(2);
+  for (const [, init] of fake.mock.calls) {
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+  }
+  expect(await db.select().from(engineeringRuns)).toHaveLength(0);
+  const settings = await publicSettings(db);
+  expect(settings).toMatchObject({ enabled: false, keySource: 'sales', notionSource: 'proposals' });
+  fake.mockImplementation(async () => new Response(sales + token, { status: 403 }));
+  const failed = await admin.post(check).send({}).expect(200);
+  expect(failed.body).toEqual({ openai: 'restricted', preferences: false, technical: false, notionWarning: true });
+  const data = JSON.stringify([settings, state.body, failed.body, await db.select().from(auditLog)]);
+  for (const secret of [sales, token, pageId, pref]) expect(data).not.toContain(secret);
+});

@@ -5,7 +5,7 @@ import { currentPrincipal, requireAdmin, requireModule } from '../access/middlew
 import { audit } from '../core/audit';
 import { forbidden, parseBody } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
-import { configure, publicSettings, settingsBody } from './settings';
+import { checkConnections, configure, publicSettings, settingsBody } from './settings';
 import { listReviews, productLessons, readDesign, reviewView, saveReview } from './reviews';
 import { deferResearch } from './worker';
 
@@ -34,6 +34,10 @@ export function engineeringRoutes(db: Db) {
   r.get('/reviews', async (req, res) => {
     const p = currentPrincipal(req);
     res.json({ reviews: await listReviews(db, p), settings: p.isAdmin ? await publicSettings(db) : undefined });
+  });
+  r.post('/connections/check', requireAdmin, async (req, res) => {
+    await rateLimit(db, 'engineering-connections:' + currentPrincipal(req).userId, 6, 60000);
+    res.json(await checkConnections(db));
   });
   r.put('/settings', requireAdmin, async (req, res) => {
     const result = await configure(db, parseBody(settingsBody, req));

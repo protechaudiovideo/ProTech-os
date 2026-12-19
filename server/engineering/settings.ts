@@ -5,6 +5,9 @@ import type { Db } from '../db';
 import { badRequest } from '../lib/http';
 import { seal, unseal } from '../lib/seal';
 import { MODEL } from './research';
+import { salesKey } from '../proposals/consultations/settings';
+import { addReferences, notionSource } from './notion';
+import type { EngineeringSource } from '@shared/engineering';
 
 export const environment = () => process.env.VERCEL_ENV || process.env.NODE_ENV || 'local';
 export const settingsBody = z
@@ -21,15 +24,57 @@ export const settingsBody = z
   })
   .strict();
 
+// Keep one source of truth. Only a previously tested Sales key is eligible.
+// Never silently switch projects if a dedicated key cannot be decrypted.
+async function activeKey(db: Pick<Db, 'select'>, sealed?: string | null) {
+  if (sealed == null) return (await salesKey(db)) || '';
+  try {
+    return unseal<string>(sealed, '');
+  } catch {
+    return '';
+  }
+}
+
 export async function credentials(db: Db) {
   const [row] = await db.select().from(settings).where(eq(settings.environment, environment()));
-  let apiKey = '';
+  const apiKey = await activeKey(db, row?.sealedKey);
+  return {
+    apiKey,
+    keySource: row?.sealedKey != null ? 'dedicated' : apiKey ? 'sales' : 'none',
+    enabled: row?.enabled ?? false,
+    auto: row?.auto ?? false,
+    monthlyLimit: row?.monthlyLimit ?? 0,
+  };
+}
+
+// Read model metadata only. No generation, tools, proposal context or budget reservation.
+async function checkModel(apiKey: string) {
+  if (!apiKey) return 'missing';
   try {
-    apiKey = unseal<string>(row?.sealedKey, '');
+    const res = await fetch('https://api.openai.com/v1/models/' + encodeURIComponent(MODEL), {
+      method: 'GET',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(7000),
+      headers: { Authorization: 'Bearer ' + apiKey },
+    });
+    if (res.status === 403) return 'restricted';
+    if (res.ok && ((await res.json()) as { id?: string }).id === MODEL) return 'available';
   } catch {
-    /* rotations pause research */
+    /* Never forward provider errors. */
   }
-  return { apiKey, enabled: row?.enabled ?? false, auto: row?.auto ?? false, monthlyLimit: row?.monthlyLimit ?? 0 };
+  return 'unconfirmed';
+}
+
+export async function checkConnections(db: Db) {
+  const ctx: { sources: EngineeringSource[]; warnings: string[] } = { sources: [], warnings: [] };
+  const [openai] = await Promise.all([credentials(db).then((c) => checkModel(c.apiKey)), addReferences(db, ctx)]);
+  return {
+    openai,
+    preferences: ctx.sources.some((s) => s.id === 'notion:preferences'),
+    technical: ctx.sources.some((s) => s.title === 'Approved engineering rules'),
+    notionWarning: ctx.warnings.length > 0,
+  };
 }
 
 const month = () => sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
@@ -46,13 +91,13 @@ export async function publicSettings(db: Db) {
     ...s,
     keyConfigured: !!apiKey,
     used: await usage(db),
-    notionConfigured: !!(process.env.ENGINEERING_NOTION_TOKEN && process.env.ENGINEERING_NOTION_PAGE_IDS),
+    notionSource: await notionSource(db),
   };
 }
 export async function configure(db: Db, input: z.infer<typeof settingsBody>) {
   const { apiKey, ...values } = input;
   if (values.enabled && (!values.monthlyLimit || !(apiKey || (await credentials(db)).apiKey))) {
-    throw badRequest('Set a dedicated Engineering API key and a monthly review limit before enabling research.');
+    throw badRequest('Use a tested Sales key or an Engineering key and set a monthly review limit before enabling research.');
   }
   const patch = apiKey ? { ...values, sealedKey: seal(apiKey) } : values;
   await db
@@ -66,12 +111,14 @@ export async function configure(db: Db, input: z.infer<typeof settingsBody>) {
 export async function reserve(db: Db, id: string) {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(settings).where(eq(settings.environment, environment())).for('update');
-    if (!row?.enabled || !row.sealedKey || (await usage(tx)) >= row.monthlyLimit) return null;
+    if (!row?.enabled || (await usage(tx)) >= row.monthlyLimit) return null;
+    const apiKey = await activeKey(tx, row.sealedKey);
+    if (!apiKey) return null;
     const [run] = await tx
       .insert(runs)
       .values({ id, model: MODEL, environment: row.environment })
       .onConflictDoNothing()
       .returning({ id: runs.id });
-    return run ? unseal<string>(row.sealedKey, '') : null;
+    return run ? apiKey : null;
   });
 }

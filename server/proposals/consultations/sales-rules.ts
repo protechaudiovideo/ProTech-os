@@ -81,16 +81,26 @@ function product(line: string) {
 }
 
 export type RulesSource = { token: string; pageId: string };
-export async function salesRules(snapshot: string, source?: RulesSource): Promise<string> {
+export async function readRulesPage(source?: RulesSource) {
   const token = (source ? source.token : process.env.PROPOSAL_RULES_NOTION_TOKEN)?.trim();
   const pageKey = (source ? source.pageId : process.env.PROPOSAL_RULES_NOTION_PAGE_ID)?.trim();
   if (source && (!token || !pageKey)) throw invalid();
-  if (snapshot.length > 6000) throw invalid();
-  if (!token && !pageKey) return snapshot;
+  if (!token && !pageKey) return null;
   if (!token || !pageKey || !pageId.test(pageKey) || !/^[a-zA-Z0-9_-]{1,512}$/.test(token)) throw invalid();
   const id = pageKey.replaceAll('-', '').toLowerCase();
   try {
-    const blocks = await readPage(id, token);
+    return { id, blocks: await readPage(id, token) };
+  } catch { throw invalid(); }
+}
+
+export async function salesRules(snapshot: string, source?: RulesSource): Promise<string> {
+  if (snapshot.length > 6000) throw invalid();
+  const rules = await readRulesPage(source);
+  return rules ? approvedProducts(rules, snapshot) : snapshot;
+}
+
+export function approvedProducts({id, blocks}: NonNullable<Awaited<ReturnType<typeof readRulesPage>>>, snapshot: string) {
+  try {
     const products = new Map<string, string>();
     let active = false, found = false;
     for (const block of blocks) {

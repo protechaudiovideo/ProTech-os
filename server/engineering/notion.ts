@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { EngineeringContext, EngineeringSource } from '@shared/engineering';
 import type { Db } from '../db';
-import { currentSalesRules } from '../proposals/consultations/settings';
+import { approvedProducts } from '../proposals/consultations/sales-rules';
+import { currentRulesPage, rulesState } from '../proposals/consultations/settings';
 
-// Grant a separate read-only connection access only to explicitly approved technical
-// pages. Read the bounded approved section, never linked pages, comments or children.
+// A dedicated technical connection overrides the shared page for technical rules.
+// Read only approved sections, never linked pages, comments or children.
 const block = z
   .object({
     type: z.string(),
@@ -48,10 +49,18 @@ export async function readTechnicalPage(id: string, token: string, request = fet
   const page = z
     .object({ has_more: z.literal(false), results: z.array(block).max(100) })
     .parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  const result = technicalSection(id, page.results);
+  if (!result) throw new Error('Missing approved section.');
+  return result;
+}
+
+function technicalSection(id: string, blocks: unknown[]): EngineeringSource | null {
   const lines: string[] = [];
   let reading = false,
+    found = false,
     date = '';
-  for (const b of page.results) {
+  for (const raw of blocks) {
+    const b = block.parse(raw);
     if (b.parent.page_id.replaceAll('-', '') !== id || b.archived || b.in_trash) throw new Error('Unexpected page.');
     const heading = b.type.startsWith('heading_');
     if (!reading && !heading) continue;
@@ -62,8 +71,11 @@ export async function readTechnicalPage(id: string, token: string, request = fet
       .join('')
       .trim();
     if (heading) {
-      if (reading) break;
       reading = b.type === 'heading_2' && text === 'ProTech OS approved engineering rules';
+      if (reading) {
+        if (found || b.has_children) throw new Error('Ambiguous engineering section.');
+        found = true;
+      }
     } else {
       if (b.has_children || !['paragraph', 'bulleted_list_item', 'numbered_list_item'].includes(b.type))
         throw new Error('Unsupported rule.');
@@ -71,6 +83,7 @@ export async function readTechnicalPage(id: string, token: string, request = fet
       if (b.last_edited_time > date) date = b.last_edited_time;
     }
   }
+  if (!found) return null;
   if (!lines.length || lines.join('\n').length > 4000) throw new Error('Check approved rules.');
   return {
     id: 'notion:' + id,
@@ -82,7 +95,7 @@ export async function readTechnicalPage(id: string, token: string, request = fet
   };
 }
 
-export async function addReferences(db: Db, ctx: EngineeringContext) {
+function dedicatedSource() {
   const token = process.env.ENGINEERING_NOTION_TOKEN?.trim();
   const ids = [
     ...new Set(
@@ -92,11 +105,32 @@ export async function addReferences(db: Db, ctx: EngineeringContext) {
         .filter(Boolean),
     ),
   ];
-  const [preferences, pages] = await Promise.all([
-    currentSalesRules(db, '').catch(() => null),
+  return { token, ids, managed: !!token || !!ids.length };
+}
+
+export async function notionSource(db: Db) {
+  const { token, ids, managed } = dedicatedSource();
+  if (managed) return token && ids.length > 0 && ids.length <= 4 ? 'dedicated' : 'unavailable';
+  const state = await rulesState(db);
+  return state.source === 'unavailable' ? 'unavailable' : state.source ? 'proposals' : 'none';
+}
+
+export async function addReferences(db: Db, ctx: Pick<EngineeringContext, 'sources' | 'warnings'>) {
+  const { token, ids, managed } = dedicatedSource();
+  const [shared, pages]: [Awaited<ReturnType<typeof currentRulesPage>> | undefined, (EngineeringSource | null)[]] = await Promise.all([
+    currentRulesPage(db).catch(() => undefined),
     token ? Promise.all(ids.slice(0, 4).map((id) => readTechnicalPage(id, token).catch(() => null))) : [],
   ]);
-  if (preferences === null) ctx.warnings.push('Product preferences are unavailable. Confirm any substitutions.');
+  let preferences = '';
+  let unavailable = shared === undefined;
+  if (shared) {
+    try {
+      preferences = approvedProducts(shared, '');
+    } catch {
+      unavailable = true;
+    }
+  }
+  if (unavailable) ctx.warnings.push('Product preferences are unavailable. Confirm any substitutions.');
   if (preferences)
     ctx.sources.push({
       id: 'notion:preferences',
@@ -104,8 +138,18 @@ export async function addReferences(db: Db, ctx: EngineeringContext) {
       title: 'Approved product preferences',
       text: preferences,
       leadOnly: true,
+      url: shared ? 'https://www.notion.so/' + shared.id : undefined,
     });
+  // No second Notion request. Missing optional headings leave preferences usable.
+  if (!managed && shared) {
+    try {
+      const page = technicalSection(shared.id, shared.blocks);
+      if (page) pages.push(page);
+    } catch {
+      pages.push(null);
+    }
+  }
   if (ids.length > 4 || Boolean(token) !== Boolean(ids.length) || pages.some((p) => !p))
     ctx.warnings.push('Some approved engineering references are unavailable. Check the Notion settings.');
-  if (token) for (const page of pages) if (page) ctx.sources.push(page);
+  for (const page of pages) if (page) ctx.sources.push(page);
 }
