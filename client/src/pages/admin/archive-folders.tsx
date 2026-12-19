@@ -10,7 +10,9 @@ const endpoint = '/api/admin/datamove/companycam/folders';
 type Destination = { customerId: string; jobId: string | null; label: string; address: string; reason: string };
 type Group = { id: number; name: string; address: string; count: number; revision: string; suggestions: Destination[] };
 type HistoryItem = Omit<Group, 'suggestions'> & { label: string };
-type Overview = { groups: Group[]; history?: HistoryItem[]; total: number; assigned: number };
+type Album = Pick<Group, 'id' | 'name' | 'address' | 'revision'> & { client: string | null; title: string; site: string; company: boolean };
+type AlbumEdit = Pick<Album, 'id' | 'revision' | 'title' | 'site' | 'company'>;
+type Overview = { groups: Group[]; albums?: Album[]; companyCount?: number; history?: HistoryItem[]; total: number; assigned: number };
 type Choice = { manual?: Destination & { lookup: string }; revision: string; key: string; checked: boolean };
 type Move = Pick<Group, 'id' | 'revision'> & Pick<Destination, 'customerId' | 'jobId'> & { lookup?: string };
 const keyOf = (d: Destination) => d.customerId + ':' + (d.jobId ?? '');
@@ -45,8 +47,14 @@ export function ArchiveFolders() {
     onError: () => { void folders.refetch(); },
   });
 
-  const pending = save.isPending || undo.isPending;
+  const albumSave = useMutation({
+    mutationFn: (edit: AlbumEdit) => post<{ saved: true }>(endpoint + '/album', edit),
+    onSuccess: async () => { await refresh(); },
+    onError: () => { void folders.refetch(); },
+  });
+  const pending = save.isPending || undo.isPending || albumSave.isPending;
   const history = folders.data?.history ?? [];
+  const companyCount = folders.data?.companyCount ?? 0;
   const term = query.trim().toLowerCase();
   const rows = (folders.data?.groups ?? []).map(group => {
     const choice = choices[group.id];
@@ -86,10 +94,17 @@ export function ArchiveFolders() {
       <div className="space-y-2 p-4">
         <h2 className="text-base font-semibold">Organize by project</h2>
         {folders.data && <p className="text-muted-foreground" data-testid="archive-folder-totals">
-          {folders.data.assigned.toLocaleString()} photo{folders.data.assigned === 1 ? '' : 's'} linked · {folders.data.total.toLocaleString()} unassigned
+          {folders.data.assigned.toLocaleString()} photo{folders.data.assigned === 1 ? '' : 's'} linked
+          {companyCount > 0 && <> · {companyCount.toLocaleString()} company</>}
+          {' · '}{(folders.data.total - companyCount).toLocaleString()} unassigned
         </p>}
         {folders.isPending && <p role="status">Checking folders…</p>}
         {folders.error && <p role="alert">{errText(folders.error)} <Button size="sm" variant="outline" onClick={() => void folders.refetch()}>Retry</Button></p>}
+        {!!folders.data?.albums?.length && (
+          <AlbumDetails albums={folders.data.albums} disabled={pending || folders.isError || folders.isFetching}
+            saving={albumSave.isPending} saved={albumSave.isSuccess} error={albumSave.error}
+            reset={albumSave.reset} submit={albumSave.mutate} />
+        )}
         {undo.error && <p role="alert" className="text-destructive">{errText(undo.error)}</p>}
         {undo.isSuccess && <p role="status">Group returned to unassigned photos.</p>}
         {!!history.length && <details>
@@ -107,7 +122,7 @@ export function ArchiveFolders() {
                   <Button size="sm" variant="outline" disabled={pending} data-testid={'archive-folder-cancel-' + item.id}
                     onClick={() => setConfirm(null)}>Cancel</Button>
                   <Button size="sm" disabled={pending || folders.isFetching || folders.isError} data-testid={'archive-folder-confirm-' + item.id}
-                    onClick={() => { save.reset(); undo.mutate(item); }}>Confirm undo</Button>
+                    onClick={() => { albumSave.reset(); save.reset(); undo.mutate(item); }}>Confirm undo</Button>
                 </div>
               ) : <Button size="sm" variant="secondary" disabled={pending} data-testid={'archive-folder-undo-' + item.id}
                 onClick={() => setConfirm(item)}>Undo</Button>}
@@ -130,7 +145,7 @@ export function ArchiveFolders() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span data-testid="archive-folder-selection">{moves.length} selected{hidden > 0 && ' (' + hidden + ' hidden by search)'}</span>
             <Button size="sm" disabled={!moves.length || pending || folders.isFetching || folders.isError} data-testid="archive-folder-apply"
-              onClick={() => { setConfirm(null); undo.reset(); save.mutate(moves); }}>{save.isPending ? 'Moving…' : 'Move ' + count.toLocaleString() + (count === 1 ? ' photo' : ' photos')}</Button>
+              onClick={() => { setConfirm(null); albumSave.reset(); undo.reset(); save.mutate(moves); }}>{save.isPending ? 'Moving…' : 'Move ' + count.toLocaleString() + (count === 1 ? ' photo' : ' photos')}</Button>
           </div>
           {!visible.length && <p>No matching projects</p>}
         </>}
@@ -211,5 +226,79 @@ function ClientSearch({ group, disabled, onPick }: {
           {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
         </select>)}
     </div>
+  );
+}
+
+function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }: {
+  albums: Album[]; disabled: boolean; saving: boolean; saved: boolean; error: unknown;
+  reset: () => void; submit: (edit: AlbumEdit, callbacks: { onSuccess: () => void }) => void;
+}) {
+  const [selected, setSelected] = useState('');
+  const [draft, setDraft] = useState<AlbumEdit | null>(null);
+  const album = albums.find(a => String(a.id) === selected);
+  const edit = draft ?? album;
+  const stale = draft && draft.revision !== album?.revision;
+  const changed = album && edit && (edit.title.trim() !== album.title || edit.site.trim() !== album.site || edit.company !== album.company);
+  function change(patch: Partial<Pick<AlbumEdit, 'title' | 'site' | 'company'>>) {
+    if (!edit) return;
+    reset();
+    setDraft({ ...edit, ...patch });
+  }
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer py-2 font-medium text-primary" data-testid="archive-album-details">Edit album details</summary>
+      <div className="space-y-3 rounded-lg bg-secondary/40 p-3">
+        <label className="block space-y-1">
+          <span className="text-xs font-medium">Original folder</span>
+          <select className={fieldClass + ' h-10 w-full min-w-0 truncate px-2'} data-testid="archive-album-select"
+            value={album ? selected : ''} disabled={disabled} onChange={e => { reset(); setDraft(null); setSelected(e.target.value); }}>
+            <option value="">Choose a folder</option>
+            {[...albums].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id).map(a =>
+              <option key={a.id} value={a.id}>{a.name} #{a.id}</option>)}
+          </select>
+        </label>
+        {album && edit && (
+          <form className="space-y-2" onSubmit={e => {
+            e.preventDefault();
+            if (disabled || !changed || stale) return;
+            submit({ id: album.id, revision: edit.revision, title: edit.title.trim(), site: edit.site.trim(),
+              company: album.client === null && edit.company }, { onSuccess: () => setDraft(null) });
+          }}>
+            <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              <p>{album.name} #{album.id} · {album.client ?? 'No linked client'}</p>
+              <p>{album.address || 'No original address'}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-medium">Display name
+                <Input value={edit.title} disabled={disabled} placeholder={album.name} data-testid="archive-album-title"
+                  onChange={e => change({ title: e.target.value })} />
+              </label>
+              <label className="space-y-1 text-xs font-medium">Site address
+                <Input value={edit.site} disabled={disabled} placeholder={album.address || 'Optional'} data-testid="archive-album-site"
+                  onChange={e => change({ site: e.target.value })} />
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Leave a field blank to use the original value.</p>
+            {album.client === null && (
+              <label className="flex min-h-10 items-center gap-2">
+                <input type="checkbox" className="size-5 accent-primary" data-testid="archive-album-company"
+                  checked={edit.company} disabled={disabled} onChange={e => change({ company: e.target.checked })} />
+                Company collection
+              </label>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" size="sm" data-testid="archive-album-save" disabled={disabled || !changed || !!stale}>
+                {saving ? 'Saving…' : 'Save album details'}
+              </Button>
+              {draft && <Button type="button" size="sm" variant="ghost" disabled={saving}
+                onClick={() => { reset(); setDraft(null); }}>Reset</Button>}
+            </div>
+          </form>
+        )}
+        {stale && !saving && <p role="alert">This folder changed. Reset your edits or select the folder again.</p>}
+        {!!error && <p role="alert" className="text-destructive" data-testid="archive-album-error">{errText(error)}</p>}
+        {saved && <p role="status" className="text-sm font-medium" data-testid="archive-album-result">Album details saved.</p>}
+      </div>
+    </details>
   );
 }

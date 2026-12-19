@@ -120,6 +120,7 @@ export const companycamProjects = datamove.table(
     id: serial('id').primaryKey(),
     ccId: text('cc_id').notNull(),
     name: text('name').notNull().default(''),
+    photoFolder: jsonb('photo_folder').$type<{ title: string; site: string; company: boolean }>(),
     address: jsonb('address').$type<Record<string, string | null>>(),
     contact: jsonb('contact').$type<{ name?: string | null; email?: string | null; phone?: string | null }>(),
     archived: boolean('archived').notNull().default(false),

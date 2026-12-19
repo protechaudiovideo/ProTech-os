@@ -24,6 +24,8 @@ const SORTS = [
 ] as const;
 const SCOPES = [
   { value: 'all', label: 'All' },
+  { value: 'clients', label: 'Clients' },
+  { value: 'company', label: 'Company' },
   { value: 'jobs', label: 'On a job' },
   { value: 'nojob', label: 'Not on a job' },
 ] as const;
@@ -74,7 +76,9 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
     return () => io.disconnect();
   }, [hasNextPage, isFetching, error, byName, fetchNextPage, list.data]);
 
-  const description = first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos.';
+  const description = first && (scope !== 'all' || q)
+    ? first.total.toLocaleString() + (first.total === 1 ? ' folder' : ' folders')
+    : first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos.';
   return (
     <div data-testid="photo-projects">
       {header?.(description)}
@@ -102,14 +106,14 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="no-scrollbar -mx-4 mb-3 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Which projects">
+      <div className="mb-3 flex flex-wrap items-center gap-1 sm:gap-1.5" role="group" aria-label="Which projects">
         {SCOPES.map((s) => (
           <button
             key={s.value} onClick={() => setScope(s.value)} aria-pressed={scope === s.value}
-            className={cn('h-8 shrink-0 rounded-full px-3 text-[13px] font-medium', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+            className={cn('h-8 shrink-0 rounded-full px-2 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
             data-testid={`filter-scope-${s.value}`}
           >
-            {s.label}{s.value === 'nojob' && first?.totals.noJob ? <span className="ml-1 opacity-70">{first.totals.noJob}</span> : null}
+            {s.label}
           </button>
         ))}
       </div>

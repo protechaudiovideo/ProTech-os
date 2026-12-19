@@ -37,6 +37,10 @@ const assignedNote = 'Assigned in Photos after recovery.';
 const stale=()=>conflict('The folder or destination changed. Refresh and review the selection again.');
 const undoSchema=z.object({id:z.number().int().positive(),revision:z.string().length(64)});
 
+const labelText=z.string().trim().refine(v=>!/(https?:|www[.]|\/\/|[\u0000-\u001f])/i.test(v),'Use plain text without links');
+const albumSchema=undoSchema.extend({
+  title:z.string().max(150).pipe(labelText),site:z.string().max(300).pipe(labelText),company:z.boolean(),
+});
 async function preview(db: Db) {
   const [groups, people, sites, jobs, rows] = await Promise.all([
     db.select().from(ledger).where(sql`(${ledger.decision}='unassigned' and ${ledger.customerId} is null and ${ledger.jobId} is null) or
@@ -73,8 +77,21 @@ async function preview(db: Db) {
     return !!client && [client.name,client.company,...places.map(p=>p.line)].some(v=>v?.toLowerCase().includes(lookup.toLowerCase())) &&
       (!jobId || work.get(customerId)?.some(j=>j.id===jobId && (!j.site || places.some(p=>p.id===j.site))));
   }
+  const albums = groups.flatMap(g=>{
+    const files = byProject.get(g.ccId) ?? [];
+    if (g.jobId || !files.length || g.verifyState!=='done' || files.length!==g.verifiedLocalCount ||
+        files.length!==g.verifiedCcCount || files.some(f=>f.job || f.deleted || f.customer!==g.customerId)) return [];
+    const a=g.address??{};
+    return [{id:g.id, name:g.name || 'Unnamed project',
+      address:parts(a.street_address_1,a.street_address_2,a.city,a.state,a.postal_code),
+      client:g.customerId ? people.find(c=>c.id===g.customerId)?.name ?? 'Archived client' : null,
+      title:g.photoFolder?.title ?? '', site:g.photoFolder?.site ?? '', company:g.photoFolder?.company ?? false,
+      revision:sha256(JSON.stringify([g,files]))}];
+  });
+  const companyIds=new Set(groups.filter(g=>g.photoFolder?.company).map(g=>g.ccId));
+  const companyCount=rows.filter(r=>!r.deleted&&!r.customer&&!r.job&&companyIds.has(r.source)).length;
   const result = groups.flatMap(g=>{
-    if(g.decision!=='unassigned') return [];
+    if(g.decision!=='unassigned'||g.photoFolder?.company) return [];
     const files = byProject.get(g.ccId) ?? [];
     if (!files.length || files.some(f=>f.customer || f.job || f.deleted) ||
         g.verifyState!=='done' || files.length!==g.verifiedLocalCount || files.length!==g.verifiedCcCount) return [];
@@ -124,7 +141,7 @@ async function preview(db: Db) {
     const revision = sha256(JSON.stringify([g.updatedAt,g.ccId,g.name,g.address,g.contact,files,suggestions]));
     return [{id:g.id,name:g.name || 'Unnamed project',address,count:files.length,revision,suggestions,files,cc:g.ccId}];
   });
-  return {groups:result,history,matchesLookup,total:rows.filter(r=>!r.deleted&&!r.customer&&!r.job).length,
+  return {groups:result,albums,companyCount,history,matchesLookup,total:rows.filter(r=>!r.deleted&&!r.customer&&!r.job).length,
     assigned:rows.filter(r=>!r.deleted&&(r.customer||r.job)).length};
 }
 
@@ -138,7 +155,7 @@ export function archiveFolders(db:Db) {
   });
   r.get('/',async (_req,res)=>{
     const data=await preview(db);
-    res.set('Cache-Control','private, no-store').json({total:data.total,assigned:data.assigned,
+    res.set('Cache-Control','private, no-store').json({total:data.total,assigned:data.assigned,albums:data.albums,companyCount:data.companyCount,
       history:data.history.map(({cc,customerId,jobId,...entry})=>entry),groups:data.groups.map(({files,cc,...group})=>group)});
   });
   r.post('/',async (req,res)=>{
@@ -171,6 +188,20 @@ export function archiveFolders(db:Db) {
     },{isolationLevel:'serializable'});
     res.json({moved,projects:moves.length});
   });
+  r.post('/album',async(req,res)=>{
+    const {id,revision,...photoFolder}=parseBody(albumSchema,req);
+    await db.transaction(async tx=>{
+      const {albums}=await preview(tx);
+      const album=albums.find(a=>a.id===id && a.revision===revision);
+      if (!album || (album.client!==null && photoFolder.company)) throw stale();
+      const changed=await tx.update(ledger).set({photoFolder,updatedAt:new Date()})
+        .where(and(eq(ledger.id,id),isNull(ledger.jobId)));
+      if(changed.rowCount!==1) throw stale();
+      await audit(tx,req,{module:'photos',action:'photo.album_updated',
+        before:{id,title:album.title,site:album.site,company:album.company},after:{id,...photoFolder}});
+    },{isolationLevel:'serializable'});
+    res.json({saved:true});
+  });
   r.post('/undo',async(req,res)=>{
     const {id,revision}=parseBody(undoSchema,req);
     const actor=currentPrincipal(req);
@@ -182,7 +213,7 @@ export function archiveFolders(db:Db) {
         where source='companycam' and extra->'companycam'->>'projectId'=${group.cc} and deleted_at is null
         and customer_id=${group.customerId} and job_id is not distinct from ${group.jobId}::uuid`);
       const reset=await tx.update(ledger).set({customerId:null,jobId:null,decision:'unassigned',method:null,
-        resolvedAt:null,resolvedByName:null,note:null,updatedAt:new Date()})
+        resolvedAt:null,resolvedByName:null,note:null,photoFolder:null,updatedAt:new Date()})
         .where(and(eq(ledger.id,id),eq(ledger.note,assignedNote),eq(ledger.decision,'resolved')));
       if(changes.rowCount!==group.count || reset.rowCount!==1) throw stale();
       await audit(tx,req,{module:'photos',action:'photo.archive_unassigned',
