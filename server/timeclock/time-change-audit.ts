@@ -203,7 +203,7 @@ async function lookupNames(tx: any, entry: TimeEntry) {
   return { technicianName, projectName };
 }
 
-async function enqueue(
+export async function enqueueTimeChange(
   tx: any,
   actor: TimeChangeActor,
   action: TimeChangeAction,
@@ -251,7 +251,7 @@ export async function auditedCreateTimeEntry(
 ): Promise<TimeEntry> {
   const entry = await db.transaction(async tx => {
     const [created] = await tx.insert(timeEntries).values(values).returning();
-    await enqueue(tx, actor, "created", null, created, source);
+    await enqueueTimeChange(tx, actor, "created", null, created, source);
     return created;
   });
   triggerTimeChangeAuditDelivery();
@@ -271,7 +271,7 @@ export async function auditedUpdateTimeEntry(
     const [after] = await tx.update(timeEntries).set(updates)
       .where(eq(timeEntries.id, id)).returning();
     const hasChanges = changedTimeEntryFields(canonical(before), canonical(after)).length > 0;
-    if (hasChanges) await enqueue(tx, actor, "updated", before, after, source);
+    if (hasChanges) await enqueueTimeChange(tx, actor, "updated", before, after, source);
     return { entry: after, audited: hasChanges };
   });
   if (result.audited) triggerTimeChangeAuditDelivery();
@@ -289,7 +289,7 @@ export async function auditedDeleteTimeEntry(
     if (!before) return false;
     const rows = await tx.delete(timeEntries).where(eq(timeEntries.id, id)).returning();
     if (!rows.length) return false;
-    await enqueue(tx, actor, "deleted", before, null, source);
+    await enqueueTimeChange(tx, actor, "deleted", before, null, source);
     return true;
   });
   if (deleted) triggerTimeChangeAuditDelivery();

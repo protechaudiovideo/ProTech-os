@@ -6,6 +6,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { customers, notifications, projects as jobs, properties } from '@shared/schema';
 import { appSettings, clockInRequests, paychecks, projects, timeEntries, users as workers, wiseRecipients } from '@shared/schema/timeclock';
+import { jobLabor } from '../../server/money/labor';
 import { resetTimeclockApp } from '../../server/timeclock';
 import { checkWeeklyOvertime, runCalendarDigest, runReminderTick } from '../../server/timeclock/jobs';
 import { reminderActionToken } from '../../server/timeclock/signing';
@@ -311,6 +312,141 @@ describe('Timeclock module', () => {
     expect(manual.body.isManual).toBe(true);
     const tech = await loggedIn('tech@example.com');
     expect((await tech.post('/api/timeclock/time-entries/manual').send({ date: '2026-12-02', startTime: '09:00', endTime: '17:00', locationType: 'warehouse' })).status).toBe(403);
+  });
+
+  describe('report workers and subcontractor invoice hours', () => {
+    const preferences = '/api/timeclock/report-workers';
+    const invoice = '/api/timeclock/admin/invoice-hours';
+    const preview = invoice + '/preview';
+
+    async function invoiceSetup() {
+      await createUser({ email: 'admin@example.com', role: 'admin' });
+      const admin = await loggedIn('admin@example.com');
+      const project = await acceptedProject();
+      const sub = await admin.post('/api/timeclock/admin/users').send({
+        employmentType: 'subcontractor', displayName: 'Acme Wiring', hourlyRate: 55,
+      }).expect(201);
+      const row = { date: '2025-01-08', start: '08:15', minutes: 105, projectId: project.id, source: 'invoice' };
+      const input = { userId: sub.body.id as string, reference: 'Acme 104', rows: [row] };
+      return { admin, project, input, row };
+    }
+
+    it('persists separate admin and project manager reports, rejects inactive choices and limits invoice access to admins', async () => {
+      const { admin, input } = await invoiceSetup();
+      await createUser({ email: 'pm@example.com', role: 'project_manager' });
+      await createUser({ email: 'tech@example.com', role: 'technician' });
+      const pm = await loggedIn('pm@example.com');
+      const tech = await loggedIn('tech@example.com');
+      await tech.get(preferences).expect(403);
+      await tech.put(preferences).send({ ids: [] }).expect(403);
+      for (const actor of [tech, pm]) {
+        await actor.post(preview).send(input).expect(403);
+        await actor.post(invoice).send(input).expect(403);
+      }
+      expect(await db.select().from(timeEntries)).toHaveLength(0);
+      await admin.get(preferences).expect(200, { ids: null });
+      await admin.put(preferences).send({ ids: [input.userId, input.userId] }).expect(200);
+      await pm.get(preferences).expect(200, { ids: null });
+      const managerId = (await worker('pm@example.com')).id;
+      await pm.put(preferences).send({ ids: [managerId] }).expect(200);
+      await admin.get(preferences).expect(200, { ids: [input.userId] });
+      await admin.delete(`/api/timeclock/admin/users/${input.userId}`).expect(200);
+      await pm.put(preferences).send({ ids: [managerId, input.userId] }).expect(409);
+      await pm.get(preferences).expect(200, { ids: [managerId] });
+      await admin.put(preferences).send({ ids: [] }).expect(200);
+      await admin.get(preferences).expect(200, { ids: [] });
+    });
+
+    it('suggests the first starts for Mike and Julian and counts only confirmed minutes on the linked job without GPS or payroll', async () => {
+      const { admin, project, input, row } = await invoiceSetup();
+      const [mike, julian] = await db.insert(workers).values([
+        { username: 'mike', displayName: 'Mike Test', firstName: 'Mike', lastName: 'Test' },
+        { username: 'julian', displayName: 'Julian Test', firstName: 'Julian', lastName: 'Test' },
+      ]).returning();
+      const shift = (userId: string, time: string) => {
+        const clockInTime = new Date(row.date + 'T' + time + ':00Z');
+        return { userId, clockInTime, clockOutTime: new Date(+clockInTime + 3600000), locationType: 'on-site', projectId: project.id };
+      };
+      const crew = await db.insert(timeEntries).values([
+        shift(mike!.id, '13:00'), shift(julian!.id, '13:30'), shift(mike!.id, '15:00'),
+      ]).returning();
+      const next = { date: '2025-01-09', minutes: 135, project: 'Smith' };
+      const draft = { userId: input.userId, rows: [{ date: row.date, minutes: row.minutes }, next] };
+      const suggestions = await admin.post(preview).send(draft).expect(200);
+      expect(suggestions.body).toMatchObject([
+        { projectId: project.id, start: '08:15', basis: 'Mike Test 08:00 · Julian Test 08:30', conflict: false },
+        { projectId: project.id, start: null, conflict: false },
+      ]);
+      expect(await db.select().from(timeEntries).orderBy(timeEntries.clockInTime)).toEqual(crew);
+      expect((await jobLabor(db, project.coreProjectId!)).actualHours).toBe(3);
+      await admin.post(invoice).send({ ...input, rows: [
+        { ...row, source: 'crew' }, { ...row, ...next, start: '09:00', source: 'adjusted' },
+      ] }).expect(200, { count: 2 });
+      const entries = await db.select().from(timeEntries).where(eq(timeEntries.userId, input.userId)).orderBy(timeEntries.clockInTime);
+      expect(entries).toHaveLength(2);
+      for (const entry of entries) {
+        expect(entry).toMatchObject({ isManual: true, projectId: project.id, locationType: 'on-site',
+          address: project.address, breakMinutes: 0, latitude: null, longitude: null });
+        expect(entry.notes).toContain(input.reference);
+      }
+      expect(entries[0]).toMatchObject({ clockInTime: new Date('2025-01-08T13:15:00Z'), clockOutTime: new Date('2025-01-08T15:00:00Z') });
+      expect(entries[0]!.notes).toContain('Estimated from crew');
+      expect(entries[1]!.notes).toContain('Estimated by admin');
+      const labor = await jobLabor(db, project.coreProjectId!);
+      expect(labor.actualHours).toBe(7);
+      expect(labor.byWorker).toContainEqual({ name: 'Acme Wiring', hours: 4 });
+      expect((await admin.post(preview).send(draft).expect(200)).body).toMatchObject([{ conflict: true }, { conflict: true }]);
+      const settings = await db.select().from(appSettings);
+      expect(settings.filter(s => s.key.startsWith('time-change-audit:') && s.value.includes('subcontractor_invoice'))).toHaveLength(2);
+      expect(await db.select().from(paychecks)).toHaveLength(0);
+      expect(await db.select().from(runs)).toHaveLength(0);
+    });
+
+    it('requires an active subcontractor, a still-selectable linked project and completed same-day Eastern work', async () => {
+      const { admin, project, input, row } = await invoiceSetup();
+      const employee = (await worker('admin@example.com')).id;
+      const [unlinked] = await db.insert(projects).values({ name: 'Unverified' }).returning();
+      for (const path of [preview, invoice]) {
+        await admin.post(path).send({ ...input, userId: employee }).expect(409);
+        await admin.post(path).send({ ...input, rows: [{ ...row, minutes: 0 }] }).expect(400);
+        await admin.post(path).send({ ...input, rows: [{ ...row, date: '2099-01-01' }] }).expect(400);
+      }
+      for (const bad of [{ projectId: unlinked!.id }, { start: '23:30' }, { date: '2025-03-09', start: '01:30' }]) {
+        await admin.post(invoice).send({ ...input, rows: [{ ...row, ...bad }] }).expect(409);
+      }
+      await admin.post(preview).send(input).expect(200);
+      await db.update(jobs).set({ status: 'completed', completedAt: new Date() }).where(eq(jobs.id, project.coreProjectId!));
+      await admin.post(invoice).send(input).expect(409);
+      await db.update(jobs).set({ status: 'active', completedAt: null }).where(eq(jobs.id, project.coreProjectId!));
+      await admin.delete(`/api/timeclock/admin/users/${input.userId}`).expect(200);
+      await admin.post(preview).send(input).expect(409);
+      await admin.post(invoice).send(input).expect(409);
+      expect(await db.select().from(timeEntries)).toHaveLength(0);
+    });
+
+    it('rejects overlaps atomically and accepts just one concurrent retry per normalized subcontractor invoice', async () => {
+      const { admin, input, row } = await invoiceSetup();
+      const otherDay = { ...row, date: '2025-01-07' };
+      const overlap = await admin.post(invoice).send({ ...input, rows: [row, { ...row, start: '09:00' }] }).expect(409);
+      expect(overlap.body.message).toMatch(/overlap/i);
+      const [existing] = await db.insert(timeEntries).values({
+        userId: input.userId, locationType: 'warehouse', clockInTime: new Date('2025-01-08T14:00Z'), clockOutTime: new Date('2025-01-08T17:00Z'),
+      }).returning();
+      const conflict = await admin.post(invoice).send({ ...input, rows: [otherDay, row] }).expect(409);
+      expect(conflict.body.message).toContain(row.date);
+      expect(await db.select().from(timeEntries)).toEqual([existing]);
+      const retry = { ...input, rows: [otherDay] };
+      const responses = await Promise.all([admin.post(invoice).send(retry), admin.post(invoice).send(retry)]);
+      expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+      const duplicate = await admin.post(invoice).send({
+        ...input, reference: '  ACME   104 ', rows: [{ ...row, date: '2025-01-10' }],
+      }).expect(409);
+      expect(duplicate.body.message).toMatch(/already been imported/i);
+      const saved = await db.select().from(timeEntries).orderBy(timeEntries.clockInTime);
+      expect(saved).toHaveLength(2);
+      expect(saved[0]).toMatchObject({ userId: input.userId, notes: expect.stringContaining('Times on invoice') });
+      expect(saved[1]).toEqual(existing);
+    });
   });
 
   it('company settings: drive time allowance sets every employee, reminder times are company-wide (A-TCK-09)', async () => {

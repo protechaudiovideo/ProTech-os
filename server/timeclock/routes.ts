@@ -1,3 +1,4 @@
+import { registerReportTools } from "./report-tools";
 import { checkProjectDistance } from "./project-distance";
 // The Replit app's routes (server/routes.ts), run in an Express 4 sub-app behind ProTech OS sign-in
 // (server/timeclock/index.ts). Changes for ProTech OS are marked "ProTech OS:"; everything else is as the app had it.
@@ -124,6 +125,7 @@ export async function registerRoutes(
   // Auth routes
   registerPtoRoutes(app, getCurrentUser);
   registerPayRunRoutes(app, getCurrentUser);
+  registerReportTools(app, getCurrentUser);
 
   app.get("/api/auth/me", async (req, res) => {
     const user = await getCurrentUser(req);

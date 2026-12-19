@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
+import { InvoiceHours } from "../../components/invoice-hours";
+import { ReportWorkerPicker } from "../../components/report-workers";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
 import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Plus, X, Trash2 } from "lucide-react";
@@ -51,7 +53,13 @@ function displayStreet(entry: TimeEntryWithProject) {
   return street(check?.address || entry.address || entry.project?.address);
 }
 
+function invoiceLabel(entry: TimeEntryWithProject) {
+  if (!entry.isManual || !entry.notes?.startsWith("[Invoice · ")) return null;
+  return entry.notes.startsWith("[Invoice · Times on invoice]") ? "Invoice" : "Invoice · Estimated";
+}
+
 function pinLabel(entry: TimeEntryWithProject) {
+  if (invoiceLabel(entry)) return "Invoice hours · No GPS recorded";
   switch (entry.projectCheck?.status) {
     case "near": return "Within 0.25 mile of project";
     case "outside": return "Over 0.25 mile from project";
@@ -78,7 +86,7 @@ function ReportAddress({ entry, mobile, onOpen }: {
 }
 
 function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entries: TimeEntryWithProject[] }) {
-  const related = nearbyEntries(entry, entries);
+  const related = invoiceLabel(entry) ? [] : nearbyEntries(entry, entries.filter(e => !invoiceLabel(e)));
   const check = entry.projectCheck;
   const miles = check?.distanceMiles;
   const gps = !entry.isManual && entry.latitude != null && entry.longitude != null &&
@@ -100,6 +108,7 @@ function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entri
           {miles != null ? `About ${miles < 0.1 ? Math.round(miles * 5280) + " ft" : miles.toFixed(2) + " mi"} from project` : pinLabel(entry)}
         </div>
       </section>
+      {invoiceLabel(entry) && <p className="text-sm">{entry.notes}</p>}
       <dl className="space-y-3 text-sm">
         {site && <div><dt className="text-xs text-muted-foreground">Project address</dt><dd>{site}</dd></div>}
         <div>
@@ -325,7 +334,10 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
 export default function AdminReports({ user: currentUser }: { user: User }) {
   const { toast } = useToast();
   const [periodStart, setPeriodStart] = useState(() => getPeriodStart(new Date()));
-  const [selectedUser, setSelectedUser] = useState<string>("all");
+  const [selectedUser, setSelectedUser] = useState("");
+  const [group, setGroup] = useState<string[]>([]);
+  const [draftGroup, setDraftGroup] = useState<string[] | null>(null);
+  const includesWorker = (id: string) => selectedUser === "all" || (selectedUser === "group" ? group.includes(id) : id === selectedUser);
   const [workerType, setWorkerType] = useState("all");
   const [showEmpty, setShowEmpty] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -350,10 +362,10 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   const deleteCancel = useRef<HTMLButtonElement | null>(null);
   const previousDeleteConfirm = useRef(false);
   const reportsPage = useRef<HTMLDivElement | null>(null);
-  const [collapsedDays, setCollapsedDays] = useState<Set<string>>(new Set());
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
 
   const toggleDay = (key: string) => {
-    setCollapsedDays((prev) => {
+    setExpandedDays((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -362,8 +374,8 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   };
 
   useEffect(() => {
-    setCollapsedDays(new Set());
-  }, [periodStart, selectedUser, selectedLocationType, selectedProject, workerType]);
+    setExpandedDays(new Set());
+  }, [periodStart, selectedUser, group, selectedLocationType, selectedProject, workerType]);
 
   useEffect(() => {
     if (deleteConfirm) deleteCancel.current?.focus();
@@ -375,6 +387,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
   const { data: recorded = [], isLoading: entriesLoading, dataUpdatedAt } = useQuery<TimeEntryWithProject[]>({
     queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "14"],
+    enabled: !!selectedUser,
     queryFn: async () => {
       const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14`);
       if (!res.ok) throw new Error("Failed to fetch");
@@ -385,7 +398,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   // Keep the original address for editing. The optional lookup never blocks the timesheet.
   const { data: checks } = useQuery<Record<string, ProjectCheck>>({
     queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "locations", dataUpdatedAt],
-    enabled: recorded.some(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null),
+    enabled: !!selectedUser && recorded.some(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null),
     queryFn: async ({ signal }) => {
       const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14&locations=1`, { signal });
       if (!res.ok) throw new Error("Location check unavailable");
@@ -400,15 +413,15 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   const [locationId, setLocationId] = useState<string | null>(null);
   const locationEntry = entries.find(entry => entry.id === locationId);
 
-  const { data: users = [] } = useQuery<ReportUser[]>({
+  const { data: users = [], isLoading: loadingUsers, isError: rosterError, refetch: retryUsers } = useQuery<ReportUser[]>({
     queryKey: ["/api/time-adjustment/users"],
   });
 
   const activeWorkers = users.filter(worker => worker.isActive !== false);
   const archivedIds = new Set(users.filter(worker => worker.isActive === false).map(worker => worker.id));
-  const selectedArchived = archivedIds.has(selectedUser);
+  const selectedArchived = archivedIds.has(selectedUser) || (selectedUser === "group" && group.some(id => archivedIds.has(id)));
   useEffect(() => {
-    if (selectedArchived) setSelectedUser("all");
+    if (selectedArchived) setSelectedUser("");
   }, [selectedArchived]);
 
   const { data: projects = [] } = useQuery<Project[]>({
@@ -565,7 +578,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
   const filteredEntries = entries
     .filter(e => workerType === "all" || (isSubcontractor(e.user || users.find(u => u.id === e.userId)) ? "subcontractor" : "employee") === workerType)
-    .filter(e => selectedUser === "all" || e.userId === selectedUser)
+    .filter(e => includesWorker(e.userId))
     .filter(e => selectedLocationType === "all" || e.locationType === selectedLocationType)
     .filter(e => selectedProject === "all" || e.projectId === selectedProject)
     .sort((a, b) => new Date(a.clockInTime).getTime() - new Date(b.clockInTime).getTime());
@@ -574,7 +587,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   // Drive exclusions need the full day sequence. Location/project filters can
   // hide the warehouse or job entry that establishes a commute boundary.
   const driveExclusionContextEntries = entries
-    .filter(e => selectedUser === "all" || e.userId === selectedUser)
+    .filter(e => includesWorker(e.userId))
     .filter(e => e.clockOutTime);
 
   const entryDurations = new Map<string, number>();
@@ -794,6 +807,14 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     { label: "Drive Time", value: formatHours(totalDriveMinutes), subtitle: totalBillableDriveMinutes > 0 ? `${formatHours(totalBillableDriveMinutes)} billable (over allowance)` : totalDriveMinutes > 0 ? "within allowance" : undefined, icon: Car, className: "text-chart-3" },
   ];
 
+  if (!selectedUser || selectedArchived) {
+    if (rosterError) return <Button className="m-4" onClick={() => retryUsers()}>Retry loading workers</Button>;
+    if (loadingUsers) return <p role="status" className="p-5 text-muted-foreground">Loading workers…</p>;
+    return <ReportWorkerPicker userId={currentUser.id} workers={activeWorkers} onChoose={id => {
+      setWorkerType("all"); setSelectedUser(id);
+    }} />;
+  }
+
   return (
     <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 px-4 pt-3 md:p-6 space-y-3 md:space-y-4" data-testid="reports-page">
       <div className="space-y-3">
@@ -804,7 +825,15 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               View and export time reports
             </p>
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2">
+            {currentUser.role === "admin" && <InvoiceHours workers={activeWorkers} selected={selectedUser} projects={projects}
+              onSaved={(worker, date, count) => {
+                setPeriodStart(getPeriodStart(new Date(date+"T12:00:00Z")));
+                setSelectedUser(worker); setWorkerType("all"); setSelectedLocationType("all"); setSelectedProject("all");
+                setExpandedDays(new Set());
+                void queryClient.invalidateQueries({ queryKey:["/api/admin/time-entries"] });
+                toast({ title: `Added ${count} invoice ${count === 1 ? "entry" : "entries"}`, description: "Showing the period containing the first line." });
+              }} />}
             {currentUser.role === "admin" && <ManualEntryDialog
               userRole={currentUser.role}
               projects={projects}
@@ -902,12 +931,17 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             </Button>
           </div>
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <Select value={selectedUser} onValueChange={setSelectedUser}>
+            <Select value={selectedUser} onValueChange={value => {
+              if (value === "choose-group") setDraftGroup(selectedUser === "group" ? group : selectedUser === "all" ? [] : [selectedUser]);
+              else if (value) setSelectedUser(value);
+            }}>
               <SelectTrigger className="w-full sm:w-[160px]" data-testid="select-user-filter">
                 <SelectValue placeholder="All workers" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Workers</SelectItem>
+                <SelectItem value="choose-group">Choose multiple…</SelectItem>
+                {selectedUser === "group" && <SelectItem value="group">{group.length} workers</SelectItem>}
                 {activeWorkers.filter(user => workerType === "all" || (isSubcontractor(user) ? "subcontractor" : "employee") === workerType).map(user => (
                   <SelectItem key={user.id} value={user.id}>
                     {workerLabel(user)}
@@ -949,13 +983,13 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               className="w-full sm:w-[190px]"
             />
 
-            {(selectedUser !== "all" || selectedLocationType !== "all" || selectedProject !== "all") && (
+            {(workerType !== "all" || selectedLocationType !== "all" || selectedProject !== "all") && (
               <Button
                 variant="ghost"
                 size="sm"
                 className="gap-1.5 shrink-0"
                 onClick={() => {
-                  setSelectedUser("all");
+                  setWorkerType("all");
                   setSelectedLocationType("all");
                   setSelectedProject("all");
                 }}
@@ -1004,7 +1038,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
-          <span className="text-ink-muted">{[selectedUser === 'all' ? 'All workers' : users.filter(u => u.id === selectedUser).map(workerLabel).join(' '), workerType !== 'all' && workerType, selectedLocationType !== 'all' && selectedLocationType, selectedProject !== 'all' && 'Project filtered'].filter(Boolean).join(' · ')}</span>
+          <span className="text-ink-muted">{[selectedUser === 'all' ? 'All workers' : activeWorkers.filter(u => includesWorker(u.id)).map(workerLabel).join(', '), workerType !== 'all' && workerType, selectedLocationType !== 'all' && selectedLocationType, selectedProject !== 'all' && 'Project filtered'].filter(Boolean).join(' · ')}</span>
           {stats.slice(2).some(stat => stat.value === formatHours(0)) && <button className="min-h-10 text-brand" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>{showEmpty ? 'Hide empty categories' : 'Show all categories'}</button>}
         </div>
         </>
@@ -1067,12 +1101,13 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                     {/* Day-grouped entries */}
                     <div className="space-y-2">
                       {groupEntriesByDay(week.entries, entryDurations).map((day) => {
-                        const dayCollapsed = collapsedDays.has(day.key);
+                        const dayCollapsed = !expandedDays.has(day.key);
                         const dayLabel = day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
                         return (
                           <div key={day.key} className="rounded-lg border border-line bg-surface overflow-hidden" data-testid={`section-day-${day.key}`}>
                             <button
                               type="button"
+                              aria-expanded={!dayCollapsed}
                               onClick={() => toggleDay(day.key)}
                               className="w-full flex min-h-9 items-center justify-between gap-3 px-3 py-1.5 bg-surface-sunk/60 hover:bg-surface-sunk transition-colors text-left"
                               data-testid={`button-toggle-day-${day.key}`}
@@ -1106,6 +1141,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                         <span className="min-w-0">
                                           <span className="block font-medium text-[14px] leading-5 [overflow-wrap:anywhere]">
                                             {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
                                           </span>
                                           <span className="block text-xs text-muted-foreground tabular-nums">
                                             {formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "now"}
@@ -1154,6 +1190,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             <button type="button" title="Edit time entry" aria-haspopup="dialog" className="text-left hover:underline focus-visible:ring-2"
                                               onClick={() => openEditDialog(entry)} data-testid={`button-edit-entry-${entry.id}`}>
                                               {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
                                             </button>
                                           </TableCell>
                                           <TableCell>
@@ -1291,6 +1328,23 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           <TechnicianLocationsCard entries={activeEntries} users={activeWorkers} />
         </div>
       </div>
+
+      <Dialog open={draftGroup !== null} onOpenChange={open => { if (!open) setDraftGroup(null); }}>
+        <DialogContent className="max-w-sm max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)_auto]">
+          <DialogHeader><DialogTitle>Choose workers</DialogTitle><DialogDescription>Compare time in the same report.</DialogDescription></DialogHeader>
+          <div className="overflow-y-auto divide-y divide-line">
+            {activeWorkers.map(w => <label className="flex items-center min-h-11 gap-3" key={w.id}>
+              <input type="checkbox" checked={draftGroup?.includes(w.id) ?? false}
+                onChange={e => setDraftGroup(e.target.checked ? [...(draftGroup ?? []), w.id] : (draftGroup ?? []).filter(id => id !== w.id))}/>
+              {workerLabel(w)}
+            </label>)}
+          </div>
+          <Button disabled={!draftGroup?.length} onClick={() => {
+            if (!draftGroup?.length) return;
+            setGroup(draftGroup); setWorkerType("all"); setSelectedUser(draftGroup.length === 1 ? draftGroup[0] : "group"); setDraftGroup(null);
+          }}>Show selected workers</Button>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!locationEntry} onOpenChange={open => { if (!open) setLocationId(null); }}>
         {locationEntry && <ClockInDetails entry={locationEntry} entries={entries} />}

@@ -44,10 +44,12 @@ test("project manager can edit technician times but cannot access admin manageme
   await page.setViewportSize({ width: 393, height: 844 });
   const { writes, requests } = await mockApp(page, "project_manager");
   await page.goto(`/timeclock/admin/reports`);
+  await page.getByTestId("report-all-workers").click();
   await expect(page.getByTestId("reports-page")).toBeVisible();
   await expect(page.getByTestId("button-admin-add-entry")).toHaveCount(0);
   await page.getByTestId("select-user-filter").click();
   await page.getByRole("option", { name: "Test Technician", exact: true }).click();
+  await page.getByTestId(/^button-toggle-day-/).click();
   await page.getByTestId("button-edit-entry-mobile-test-entry").click();
   const dialog = page.getByRole("dialog");
   // ProTech OS: edits go to the Timeclock managers' notifications instead of #timeclock-changes (D-16).
