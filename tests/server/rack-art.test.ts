@@ -24,6 +24,15 @@ describe('rack equipment illustrations', () => {
     expect(draw('Apple TV wall mount')).not.toContain('apple-tv.webp');
   });
 
+  it('illustrates conference equipment without mapping its accessories', () => {
+    for (const [model, face] of [['Core Nano', 'core-nano'], ['AC-MX-42', 'ac-mx-42'], ['PROA250.1', 'proa250-1'],
+      ['IP2IR', 'ip2ir'], ['ClickShare C-10', 'c-10'], ['Mini PC', 'mini-pc'], ['X1 TV Box', 'x1']]) {
+      expect(draw(model)).toContain('data-front="' + face + '"');
+      expect(draw(model, 'rear')).not.toContain('data-front="' + face + '"');
+      expect(draw(model + ' bracket')).not.toContain('data-front="' + face + '"');
+    }
+  });
+
   it('shows the correct outlet count and the port side of rear and front Araknis models', () => {
     for (const count of [6, 12]) {
       expect(draw('WB-800-IPVM-' + count, 'rear').match(/CONTROLLED /g)).toHaveLength(count);

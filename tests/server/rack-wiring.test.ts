@@ -114,6 +114,49 @@ describe('rack wiring', () => {
     expect(wiringLabels(plan).some(l => l.title.includes('Accessory AC') && l.lines[0].includes('U40'))).toBe(true);
     expect(six.sockets[5]).toMatchObject({ reserved: true, sourceKey: 'fp2' });
   });
+  it('separates conference LAN clients from passive stands, HDMI transport and TV service boxes', () => {
+    const [doc, specs] = rack(
+      device('sw', 'AN-220-SW-R-16-POE'), wb, device('router', 'AN-220-RT'),
+      device('core', 'Core Nano', { networkPorts: 2, category: 'networking' }),
+      device('mx', 'AC-MX-42', { category: 'Switches & Matrixes' }),
+      device('pc', 'Mini PC'), device('amp', 'PROA250.1'),
+      device('ir', 'Global Caché IP2IR iTach TCP/IP to IR Converter'),
+      device('click', 'Barco Commercial ClickShare C-10', { watts: null }),
+      device('tvbox', 'Xfinity X1 TV Box'), device('ext', 'B-540-EXT-70-SLIM'),
+    );
+    const line = (key: string, model: string, name = model) => ({ ...endpoint(key, 'Meeting Room', name, null), model });
+    const plan = planWiring(doc, specs, [
+      line('stand', 'QSC-TSC-710T-G3', 'Table Top Stand for 7" and 10" Touchscreen Controller'),
+      line('controller', 'TSC-70-G3', 'QSC 7" High Definition Touch Screen Controller'),
+      line('mic', 'MXA710', 'Shure Linear Array Microphone - 4 ft'),
+      line('camera', 'QSC-NC-110', 'QSC Fixed-Lens HD ePTZ Conference Camera'),
+      line('small', 'WB-250-IPW-2', 'WattBox 250-Series (Wi-Fi or Wired)'),
+      line('cord', 'WattBox IEC Power Cord'), line('frame', 'Deco TV Frames'),
+      line('display', 'QN85LS03FAFXZA', 'Samsung The Frame Pro Smart TV'),
+    ]);
+    expect(plan.panels).toHaveLength(2);
+    const [network, power] = plan.panels;
+    const keys = (sockets: typeof network.sockets) => sockets.filter(s => s.sourceKey).map(s => s.sourceKey).sort();
+    expect(keys(network.sockets)).toEqual(['amp','camera','click','controller','core','display','ir','mic','mx','pc','router','wb']);
+    expect(keys(power.sockets)).toEqual(['amp','click','core','ext','ir','mx','pc','router','sw','tvbox']);
+    expect(network.usedW).toBe(31.9);
+    expect(network.sockets.slice(0, 3).map(s => s.watts)).toEqual([15.4, 10, 6.5]);
+    expect(network.sockets.find(s => s.sourceKey === 'display')?.label).toBe('Samsung TV – Meeting Room');
+    expect(power.sockets.find(s => s.sourceKey === 'click')?.watts).toBe(24);
+    expect(plan.warnings.join(' ')).toMatch(/Mini PC.*Ethernet/);
+    expect(plan.warnings.join(' ')).toMatch(/Xfinity X1 TV Box/);
+    expect(plan.warnings.join(' ')).toMatch(/WattBox 250/);
+  });
+  it('keeps conference cameras off the NVR and distinguishes the PoE IR variant and touchscreen sizes', () => {
+    const { panels } = planWiring(...rack(
+      device('rec', 'LUM-221-NVR-8CH-4T'), sw, wb, device('ir', 'IP2IR-P'), device('ts', 'FG-901373-00'),
+    ), [cam1, endpoint('conf', 'Meeting Room', 'QSC-NC-110', null)]);
+    expect(panels[0].sockets.filter(s => s.sourceKey).map(s => s.sourceKey)).toEqual(['west']);
+    expect(panels[1].sockets.find(s => s.sourceKey === 'ts')?.watts).toBe(30);
+    expect(panels[1].sockets.find(s => s.sourceKey === 'conf')?.watts).toBe(6.5);
+    expect(panels[1].sockets.find(s => s.sourceKey === 'ir')?.estimate).toBe(true);
+    expect(panels[2].sockets.some(s => s.sourceKey === 'ir' || s.sourceKey === 'ts')).toBe(false);
+  });
   it('paginates long schedules and tolerates non-WinAnsi room names in printed diagrams', async () => {
     const plan = planWiring(...rack(device('48', '48-port Switch'), wb), [{ ...tv, location: 'Café • ทางเข้า' }]);
     const pdf = await PDFDocument.create();

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { DeviceSpec } from '@shared/rackbuilder-rules';
 import { RackPanelArt, RouterMount } from './RackPanelArt';
+import { compactFront } from './CompactEquipmentArt';
 
 type Face = 'front' | 'rear';
 export type ArtDevice = Pick<DeviceSpec, 'model' | 'manufacturer' | 'ru'> &
@@ -34,7 +35,10 @@ export function EquipmentArt({ device, face }: { device: ArtDevice; face: Face }
   const custom = device.artworkUrl && !failed.includes(device.artworkUrl) ? device.artworkUrl : undefined;
   const builtIn = face === 'front' ? frontImage(device) : undefined;
   const src = face === 'front' && custom ? custom : builtIn;
-  if (!src || failed.includes(src)) return <RackPanelArt device={device} face={face} />;
+  if (!src || failed.includes(src)) {
+    const compact = face === 'front' ? compactFront(device) : undefined;
+    return compact ?? <RackPanelArt device={device} face={face} />;
+  }
   const apple = src.endsWith('/apple-tv.webp') && device.width === 'half';
   const compact = /\/(apple-tv|core[13])\.webp$/.test(src);
   const image = <img src={src} alt="" draggable={false} decoding="async" onError={() => setFailed(prior => [...prior, src])}
@@ -61,6 +65,13 @@ const samples: [string, string, number][] = [
   ['Control4', 'CORE 5', 1],
   ['Apple', 'TV 4K', 1],
   ['Q-SYS', 'Core 110f', 1],
+  ['QSC', 'Core Nano', 1],
+  ['AVPro Edge', 'AC-MX-42', 1],
+  ['Barco', 'ClickShare C-10', 1],
+  ['Generic', 'Mini PC', 1],
+  ['Global Caché', 'IP2IR', 1],
+  ['Xfinity', 'X1 TV Box', 1],
+  ['Origin Acoustics', 'PROA250.1', 1],
   ['Luma', 'LUM-221-NVR-8CH', 1],
   ['Sonos', 'Port', 1],
   ['Sonos', 'Amp', 2],
@@ -90,7 +101,7 @@ export function EquipmentGallery({ devices = [] }: { devices?: ArtDevice[] }) {
       {[...options.keys()].map(item => <option key={item}>{item}</option>)}
     </select>
     <div className="flex h-32 items-center justify-center rounded-md bg-zinc-950 px-2">
-      <div style={{ width: device.width === 'half' || /Sonos/.test(name) ? '46%' : '100%', height: Math.min(114, 30 * (device.ru || 1)) }}>
+      <div className="[&>span]:mx-auto" style={{ width: device.width === 'half' || /Sonos/.test(name) ? '46%' : '100%', height: Math.min(114, 30 * (device.ru || 1)) }}>
         <EquipmentArt device={device} face={face} />
       </div>
     </div>

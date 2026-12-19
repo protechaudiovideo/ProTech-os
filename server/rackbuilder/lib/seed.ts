@@ -69,6 +69,27 @@ const starters: Starter[] = [
       `https://www.denon.com/en-us/product/av-receivers/avr-${model.toLowerCase()}/${page}.html`,
       '6.6 inches high with antennas horizontal. Vertical antennas need 9.3 inches. Allow extra ventilation above the chassis.');
   }),
+  // Half-rack chassis with the included blank/ears occupy the whole rail.
+  reference('QSC', 'Core Nano', 'control', { ru: 1, depthIn: 11.28, watts: 40 },
+    ['Q-SYS Core Nano', 'QSC Core Nano', 'Core Nano DSP'], 'https://www.qsys.com/resource-files/productresources/dn/dsp_cores/core_nano/q_core_nano_specsheet.pdf',
+    'Half-width processor with blanking plate. 40 W typical.'),
+  reference('Origin Acoustics', 'PROA250.1', 'amplification', { ru: 1, depthIn: 8.4, weightLb: 4.4, watts: 75 },
+    ['Origin Acoustics PROA250.1 2-Channel 250W Amplifier'], 'https://originacoustics.com/product/proa250-1-amplifier/',
+    'Half-width amplifier with single-unit rack ears.'),
+  reference('AVPro Edge', 'AC-MX-42', 'source', { ru: 1, depthIn: 3.7, weightLb: 2, watts: 7 },
+    ['18Gbps 4x2 Auto Switching HDMI Matrix Switcher'], 'https://www.avproglobal.com/products/ac-mx-42',
+    'Allow a shelf for the 9.17 inch wide matrix and its external supply.'),
+  reference('Barco', 'ClickShare C-10', 'source', { ru: 1, width: 'half', depthIn: 5.31, watts: 24 },
+    ['Barco Commercial ClickShare C-10', 'Barco ClickShare C-10'], 'https://www.barco.com/en/product/clickshare-c-10'),
+  reference('Global Caché', 'IP2IR', 'control', { ru: 1, width: 'half', depthIn: 3.25 },
+    ['IP2IR iTach TCP/IP to IR Converter', 'Global Caché IP2IR iTach TCP/IP to IR Converter', 'iTach IP2IR'],
+    'https://www.globalcache.com/products/itach/itach-ip/'),
+  // Planning allowances only. The proposal does not identify the chassis.
+  reference('Generic', 'Mini PC', 'source', { ru: 1, width: 'half' }, ['Mini computer'], null,
+    'Provisional shelf position. Check the actual chassis before installation.'),
+  reference('Xfinity', 'X1 TV Box', 'source', { ru: 1, width: 'half' }, ['Xfinity X1 TV Box'], null,
+    'Provisional shelf position. Confirm the box variant, size and location.'),
+
   reference('Sonos', 'Port', 'source', { ru: 1, width: 'half', depthIn: 5.43, weightLb: 1.04 },
     ['SONOS-PORT'], 'https://www.sonos.com/en-us/shop/port'),
   reference('Sonos', 'Amp', 'amplification', { ru: 2, width: 'half', depthIn: 8.54, weightLb: 4.63 },

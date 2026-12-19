@@ -121,14 +121,33 @@ type CatalogRow = Pick<typeof devices.$inferSelect, 'id' | 'manufacturer' | 'mod
  * THE matching rule for job lines → Rack Builder devices (keep it in this one function). A line matches a device when
  * its model/part number or its name (with or without the brand in front) equals the device's model or one of its
  * aliases, ignoring case, spaces and punctuation; when several devices match, the one whose manufacturer is the line's
- * brand wins; still ambiguous = no match. Later: when core.products carries rack fields, extend this here.
+ * brand wins; still ambiguous = no match. Only infer embedded models for branded, unnumbered lines.
  */
 export function matchDevice(line: { name: string | null; brand: string | null; model: string | null }, catalog: CatalogRow[]): CatalogRow | null {
   const brand = normalize(line.brand);
   const name = normalize(line.name);
   const wanted = new Set([normalize(line.model), name, brand && name.startsWith(brand) ? name.slice(brand.length) : ''].filter(Boolean));
   if (!wanted.size) return null;
-  const hits = catalog.filter((d) => !d.archived && [d.model, ...d.aliases].some((m) => wanted.has(normalize(m))));
+  const active = catalog.filter(d => !d.archived);
+  const hits = active.filter(d => [d.model, ...d.aliases].some(m => wanted.has(normalize(m))));
+  if (!hits.length && !normalize(line.model)) {
+    // Elite Core produces the custom ProTech faceplate. Reuse a saved panel
+    // rather than consuming another U for an automatically generated one.
+    if (name === 'elitecoreaudio1ucustompanel' || (brand === 'elitecoreaudio' && name === '1ucustompanel')) {
+      return active.find(d => normalize(d.manufacturer) === 'protech' && normalize(d.model) === 'brandedpanel') ?? null;
+    }
+    // Some imports put the SKU inside the description. Require the complete
+    // token and a compatible brand. Never promote a rack kit or a variant.
+    if (!brand || /\b(?:kit|bracket|mount|stand|cable|adapter|cover|for|replacement|remote|license)\b/i.test(line.name ?? '')) return null;
+    const words = (line.name ?? '').toLowerCase().split(/\s+/).map(w => w.replace(/^[([]|[),\]]$/g, ''));
+    const matches = active.filter(d => {
+      const maker = normalize(d.manufacturer);
+      const model = d.model.toLowerCase().trim();
+      return maker && (brand === maker || brand.startsWith(maker)) && model.length >= 5 &&
+        /[a-z]/.test(model) && /\d/.test(model) && words.includes(model);
+    });
+    return matches.length === 1 ? matches[0]! : null;
+  }
   if (hits.length <= 1) return hits[0] ?? null;
   const exact = hits.filter(d => brand && normalize(d.manufacturer) === brand);
   if (exact.length === 1) return exact[0]!;
@@ -181,8 +200,13 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
     if (!d || d.rackMountable === false) result.unmatched++;
     const rack = d && d.rackMountable !== false;
     if (!rack && /\b(?:cable|wire|bracket|mount|license|labor|connector|balun|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
-    if (!rack && !d && /\b(?:nvr|avr|receiver|router|amplifier|ups|pdu|wattbox|rackmount|network switch|ethernet switch)\b/i.test(text))
+    // Portable power and extender pairs can live at either end of a run.
+    // Keep them on the wiring review without assuming a rack position.
+    const remote = /^(?:WB-250-IPW-2|B-540-EXT-70-SLIM)$/i.test(r.model?.trim() ?? '');
+    if (!rack && !d && !remote && /\b(?:nvr|avr|receiver|router|amplifier|ups|pdu|wattbox|rackmount|network switch|ethernet switch|mini pc|matrix switcher|dsp|processor|clickshare|tv box|ir converter|hdbaset extender)\b/i.test(text))
       result.review.push('Confirm rack model and height for ' + name);
+    if (rack && /^(?:Mini PC|X1 TV Box|ClickShare C-10)$/i.test(d.model))
+      result.review.push('Confirm shelf location and chassis size for ' + name + (r.location ? ' – ' + r.location : ''));
     const qty = Math.min(r.qty, rack ? 300 : 500, 2000 - result.endpoints.length);
     if (qty < r.qty) result.review.push('Review the quantity of ' + name + ' (' + r.qty + ').');
     for (let i=0; i<qty; i++) result.endpoints.push({

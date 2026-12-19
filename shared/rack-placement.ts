@@ -36,6 +36,7 @@ const parts = {
   shelf2: part(4, 'Strong', 'SR-SHELF-FIXED-2U', 2, 14.75, 5.5),
   panel: part(5, 'ProTech', 'Branded panel', 1),
   faceplate: part(6, 'WattBox', 'WB-800-FP', 1, 3.2),
+  shortShelf: part(7, 'Strong', 'SR-SHELF-FIXED-1U-9D', 1, 9, 3.3),
 };
 type Part = keyof typeof parts;
 export const BUILTIN_ACCESSORIES = Object.values(parts);
@@ -52,7 +53,11 @@ export const isRearPower = (d: DeviceSpec) => /watt\s*box|\bWB-\d/i.test(text(d)
   !isFaceplate(d) && !isUps(d) && !/power cord|cable/i.test(text(d));
 export const supportsDisplay = (d: DeviceSpec) => /\bWB-800-IPVM-(6|12)\b/i.test(d.model);
 export const receiver = (d: DeviceSpec) => /\bAVR\b|\bAVR[- ]?[SX]\d|denon\s+[SX]\d{3,4}|\b(?:AV|A\/V|Denon|Yamaha|Marantz)\s+receiver/i.test(text(d));
-const loose = (d: DeviceSpec) => /apple\s*tv|MN893LL|sonos\s+(port|amp)|\bCORE[- ]?(1|3|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
+// Small AV sources can share a two-unit shelf bay. Keep full-width matrix
+// allocations separate and never stack receivers or hot amplifiers.
+export const compactShelfDevice = (d: DeviceSpec) => d.width === 'half' && d.ru === 1 &&
+  /^(?:ClickShare C-10|IP2IR|Mini PC|X1 TV Box)$/i.test(d.model);
+const loose = (d: DeviceSpec) => compactShelfDevice(d) || /^AC-MX-42$/i.test(d.model) || /apple\s*tv|MN893LL|sonos\s+(port|amp)|\bCORE[- ]?(1|3|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
   !/rack (kit|mount)|\bRMK\b/i.test(text(d));
 
 export function shelfCapacity(d: DeviceSpec): number | null {
@@ -110,8 +115,14 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
     const pool = accessory(d) || isFiller(d) ? stock : gear;
     pool.push({ p, d, ru });
   }
-  gear.sort((a, b) => group(a.d, settings) - group(b.d, settings) ||
+  // In a wall rack the rear conditioner can sit behind the bottom vents.
+  // Keep the usual low position for heavy receivers and amplifiers.
+  const bottomPower = doc.rack.type === 'wall' && !gear.some(({ d }) =>
+    receiver(d) || (d.weightLb ?? 0) >= settings.heavyThresholdLb);
+  const rank = (d: DeviceSpec) => bottomPower && isRearPower(d) ? settings.groupOrder.length : group(d, settings);
+  gear.sort((a, b) => rank(a.d) - rank(b.d) ||
     Number(receiver(a.d)) - Number(receiver(b.d)) ||
+    Number(compactShelfDevice(a.d)) - Number(compactShelfDevice(b.d)) ||
     (a.d.weightLb ?? 0) - (b.d.weightLb ?? 0) || identifier(a.p, b.p));
   stock.sort((a, b) => identifier(a.p, b.p));
   const clean = (p: Placement, offset = 0): Placement => {
@@ -122,7 +133,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   const take = (key: Part, offset = 0, minDepth = 0): Placement => {
     const index = stock.findIndex(it => accessory(it.d) === key && (!it.d.depthIn || it.d.depthIn >= minDepth));
     if (index >= 0) return clean(stock.splice(index, 1)[0].p, offset);
-    const d = parts[key];
+    const d = key === 'shelf1' && depthIn < parts.shelf1.depthIn! && minDepth <= 9 ? parts.shortShelf : parts[key];
     let id: string;
     do { id = 'accessory-' + key + '-' + ++seq; } while (usedIds.has(id));
     return { id, modelId: d.id, name: d.manufacturer + ' ' + d.model, uBottom: offset };
@@ -152,18 +163,29 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
         group(d, settings) === group(buddy.d, settings) && ru === buddy.ru &&
         receiver(d) === receiver(buddy.d) && loose(d) === loose(buddy.d);
       let shelf: Placement | undefined;
+      const members = pair ? [gear[i], buddy] : [gear[i]];
       if (needsShelf) {
-        const size = receiver(d) ? settings.receiverShelfU : 1;
-        const minDepth = Math.max(d.depthIn ?? 0, pair ? buddy.d.depthIn ?? 0 : 0);
+        // Use a second row only when the job includes a suitable 2U shelf.
+        // Its upper attachments are provisional and called out for review.
+        const bay = gear.slice(i, i + 4);
+        const end = bay.findIndex(it => !compactShelfDevice(it.d) || rank(it.d) !== rank(d));
+        if (end >= 0) bay.length = end;
+        const twoRows = bay.length >= 3 && pair &&
+          stock.some(it => accessory(it.d) === 'shelf2' && (it.d.depthIn ?? depthIn) <= depthIn &&
+            Math.max(...bay.map(b => b.d.depthIn ?? 0)) <= (it.d.depthIn ?? depthIn));
+        if (twoRows) members.push(...bay.slice(2));
+        const reuseTall = compactShelfDevice(d) && stock.some(it => accessory(it.d) === 'shelf2') &&
+          !stock.some(it => accessory(it.d) === 'shelf1');
+        const size = receiver(d) ? settings.receiverShelfU : (twoRows || reuseTall ? 2 : 1);
+        const minDepth = Math.max(...members.map(it => it.d.depthIn ?? 0));
         shelf = take(size === 2 ? 'shelf2' : 'shelf1', 0, minDepth);
         block.height = Math.max(ru, size);
         block.items.push({ ...shelf, groupId: shelf.id });
       }
-      const members = pair ? [gear[i], buddy] : [gear[i]];
-      if (pair) i++;
+      i += members.length - 1;
       members.forEach(({ p: item, d: spec }, index) => {
         block.items.push({
-          ...clean(item), ...(spec.width === 'half' ? { side: index ? 'right' : 'left' } : {}),
+          ...clean(item, Math.floor(index / 2)), ...(spec.width === 'half' ? { side: index % 2 ? 'right' : 'left' } : {}),
           ...(shelf ? { shelfId: shelf.id, groupId: shelf.id } : {}),
         });
         block.amp ||= receiver(spec) || isAmp(spec);
@@ -196,8 +218,9 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
 
   const includePanel = stock.some(it => accessory(it.d) === 'panel') || (settings.brandPanel && kept.length > 0);
   const panel = includePanel ? take('panel') : null;
-  // Prefer real accessories already included in the project over optional spacing.
-  const stockHeight = stock.reduce((sum, item) => sum + (accessory(item.d) === 'vent1' || isFaceplate(item.d) ? 0 : item.ru), 0);
+  // Give cooling gaps priority over leftover filler.
+  // The WattBox has already reserved its required front panels.
+  const stockHeight = stock.reduce((sum, item) => sum + (isFiller(item.d) || isFaceplate(item.d) ? 0 : item.ru), 0);
   const addPanel = panel && free > stockHeight;
   if (addPanel) free--;
   else if (panel) reject(panel);
