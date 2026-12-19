@@ -143,6 +143,7 @@ test("employee creation points to ProTech OS and never sends a password", async 
 test("manual entry labels subcontractors while payroll excludes them", async ({ page }) => {
   await mockWorkers(page);
   await page.goto("/timeclock/admin/reports");
+  await page.getByTestId("report-all-workers").click();
   await page.getByTestId("button-admin-add-entry").click();
   await page.getByTestId("select-manual-user").click();
   await expect(page.getByRole("option", { name: /Riley Audio · Subcontractor/ })).toBeVisible();
@@ -175,6 +176,7 @@ test("archived employees are recoverable without offering new work, leave or pay
   await expect(page.getByTestId("button-reactivate-user-mobile-former")).toBeVisible();
   await expect(page.getByTestId("card-user-former").getByRole("button")).toHaveCount(1);
   await page.goto("/timeclock/admin/reports");
+  await page.getByTestId("report-all-workers").click();
   await page.getByTestId("select-user-filter").click();
   await expect(page.getByRole("option", { name: "Morgan Field" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
@@ -204,6 +206,10 @@ test("reports align daily columns and distinguish nearby and distant clock-ins",
   await mockWorkers(page, true);
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.goto("/timeclock/admin/reports");
+  await page.getByTestId("report-all-workers").click();
+  const days = page.getByTestId(/^button-toggle-day-/);
+  await expect(days).toHaveCount(3);
+  for (const day of await days.all()) await day.click();
   const first = page.getByTestId("row-report-entry-shift-1");
   await expect(first).toContainText("Former Employee");
   await expect(page.getByTestId("link-address-shift-1")).toHaveClass(/text-yellow-/);

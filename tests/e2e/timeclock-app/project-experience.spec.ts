@@ -246,10 +246,13 @@ test("reports fit mobile widths with long job names and selected filters", async
   for (const width of [320, 393, 430, 768]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/timeclock/admin/reports`);
+    await page.getByTestId("report-all-workers").click();
     await expect(page.getByTestId("section-week-0")).toBeVisible();
     await page.getByTestId("select-project-filter").click();
     await page.getByTestId("select-project-filter-test-job-a").click();
     await expect(page.getByTestId("select-project-filter")).toContainText("Long Client Name");
+    await page.getByTestId(/^button-toggle-day-/).click();
+    await expect(page.getByTestId(`${width < 768 ? "card" : "row"}-report-entry-test-long-entry`)).toBeVisible();
     const overflow = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       main: document.querySelector("main")!.scrollWidth - document.querySelector("main")!.clientWidth,
@@ -295,6 +298,7 @@ test("leaving a time-change dialog releases page interaction", async ({ page }) 
       history.pushState(null, "", "/timeclock/admin/reports");
       dispatchEvent(new PopStateEvent("popstate"));
     });
+    await page.getByTestId("report-all-workers").click();
     await expect(page.getByTestId("reports-page")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe("auto");

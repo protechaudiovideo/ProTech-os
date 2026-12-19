@@ -99,7 +99,15 @@ async function mockReports(page: Page, long = false, existingAddress?: string) {
   };
 }
 
+async function openReports(page: Page) {
+  await page.goto(`${base}/admin/reports`);
+  await page.getByTestId("report-all-workers").click();
+}
+
 async function openEdit(page: Page, desktop = false) {
+  // The single fixture entry can move to a new day after a correction.
+  const day = page.getByTestId(/^button-toggle-day-/);
+  if (await day.getAttribute("aria-expanded") === "false") await day.click();
   const trigger = page.getByTestId(`button-edit-entry-${desktop ? "" : "mobile-"}${entryId}`);
   await expect(trigger).toBeVisible();
   await trigger.click();
@@ -122,7 +130,7 @@ for (const width of [320, 375, 393, 430, 1280]) {
     const desktop = width >= 768;
     await page.setViewportSize({ width, height: 844 });
     await mockReports(page, true);
-    await page.goto(`${base}/admin/reports`);
+    await openReports(page);
     const dialog = await openEdit(page, desktop);
     await expect(dialog).toHaveCSS("opacity", "1");
     await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
@@ -152,7 +160,7 @@ for (const width of [320, 375, 393, 430, 1280]) {
 test("393px screenshots show edit and topmost clickable delete confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 844 });
   await mockReports(page);
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   const banner = page.getByRole("button", { name: "Close banner", exact: true });
   try {
     await banner.waitFor({ state: "visible", timeout: 1500 });
@@ -182,7 +190,7 @@ test("393px screenshots show edit and topmost clickable delete confirmation", as
 test("cancel discards unsaved fields, successful save persists and reopens with saved values", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 844 });
   const api = await mockReports(page);
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   await page.getByTestId("input-edit-notes").fill("Do not save");
   await page.getByTestId("input-edit-break-minutes").fill("15");
@@ -203,6 +211,7 @@ test("cancel discards unsaved fields, successful save persists and reopens with 
     method: "PUT", path: `/api/admin/time-entries/${entryId}`,
     body: { breakMinutes: 25, notes: "Approved correction", clockInTime: expect.any(String) },
   });
+  await expect(page.getByTestId(/^button-toggle-day-/)).toContainText("Mar 16");
   await openEdit(page);
   await expect(page.getByTestId("input-edit-notes")).toHaveValue("Approved correction");
   await expect(page.getByTestId("input-edit-break-minutes")).toHaveValue("25");
@@ -214,7 +223,7 @@ test("location dropdown retains all choices and project address follows project 
   await page.setViewportSize({ width: 393, height: 844 });
   const originalAddress = "Original recorded site address";
   const api = await mockReports(page, false, originalAddress);
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   await expect(page.getByTestId("input-edit-address")).toHaveCount(0);
   const location = page.getByTestId("select-edit-location");
@@ -244,7 +253,7 @@ test("location dropdown retains all choices and project address follows project 
 test("clearing clock-out date saves an open entry", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 844 });
   const api = await mockReports(page);
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   await page.getByTestId("input-edit-clock-out-date").fill("");
   await expect(page.getByTestId("input-edit-clock-out-time")).toHaveValue("");
@@ -257,7 +266,7 @@ test("save failure displays inline alert and retry succeeds without losing input
   await page.setViewportSize({ width: 393, height: 844 });
   const api = await mockReports(page);
   api.failSave();
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   const dialog = await openEdit(page);
   await page.getByTestId("input-edit-notes").fill("Retry this update");
   await page.getByTestId("button-edit-save").click();
@@ -274,7 +283,7 @@ test("delete failure is inline and retry removes the mocked entry", async ({ pag
   await page.setViewportSize({ width: 393, height: 844 });
   const api = await mockReports(page);
   api.failDelete();
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   await page.getByTestId("button-edit-delete").click();
   const confirm = page.getByRole("alertdialog");
@@ -293,7 +302,7 @@ test("double save while request is pending writes only once", async ({ page }) =
   const api = await mockReports(page);
   let release!: () => void;
   api.holdSave(new Promise<void>(resolve => { release = resolve; }));
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   await page.getByTestId("button-edit-save").dblclick();
   await expect(page.getByTestId("button-edit-save")).toBeDisabled();
@@ -307,7 +316,7 @@ test("SPA navigation unmounts open editor without leaving pointer events disable
   await page.setViewportSize({ width: 393, height: 844 });
   await mockReports(page);
   for (const confirmationOpen of [false, true]) {
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   await openEdit(page);
   if (confirmationOpen) {
     await page.getByTestId("button-edit-delete").click();
@@ -339,7 +348,7 @@ test("simulated mobile keyboard visual viewport shrink keeps dialog controls rea
     Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
   });
   await mockReports(page);
-  await page.goto(`${base}/admin/reports`);
+  await openReports(page);
   const dialog = await openEdit(page);
   await page.getByTestId("input-edit-notes").focus();
   await page.evaluate(() => window.visualViewport?.dispatchEvent(new Event("resize")));

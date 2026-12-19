@@ -92,6 +92,7 @@ test('a time-change request is approved by an admin; Reports use the QuickBooks 
 
   // Reports: the 14-day QuickBooks period, Sunday to Saturday (D-06), e.g. Sun 6 – Sat 19 Dec 2026.
   await page.goto('/timeclock/admin/reports');
+  await page.getByTestId('report-all-workers').click();
   await expect(page.getByTestId('reports-page')).toBeVisible();
   const period = getAnchoredPayrollPeriod(new Date());
   const fmt = (d: Date) => d.toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
@@ -120,6 +121,7 @@ test('roles: the virtual assistant clocks their own time only; project managers 
     expect((await api(page, 'GET', path)).status).toBe(403);
   }
   await page.goto('/timeclock/admin/reports');
+  await page.getByTestId('report-all-workers').click();
   await expect(page.getByTestId('reports-page')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Review payroll in Paychecks' })).toHaveCount(0);
   await page.goto('/timeclock/admin/paychecks');
@@ -189,6 +191,7 @@ test('settings offer calendar digest filters and load admin MCP activity on dema
 test('paychecks: admins review payroll from Reports and cannot use legacy writes or send money', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/timeclock/admin/reports');
+  await page.getByTestId('report-all-workers').click();
   await page.getByRole('link', { name: 'Review payroll in Paychecks' }).click();
   await expect(page).toHaveURL(/\/timeclock\/admin\/paychecks$/);
   await expect(page.getByTestId('filter-pay-worker')).toContainText('Terry Tech');

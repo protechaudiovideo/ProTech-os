@@ -20,6 +20,7 @@ for (const width of [320, 393, 471]) {
       return route.fulfill({ json: data });
     });
     await page.goto(`/timeclock/admin/reports`);
+    await page.getByTestId("report-all-workers").click();
     await page.getByTestId("button-admin-add-entry").click();
     const dialog = page.getByRole("dialog", { name: "Add Manual Time Entry" });
     await expect(dialog).toBeVisible();

@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
+import { ReportWorkerSettings } from "@/pages/timeclock-app/components/report-workers";
+import { canAdjustTimes } from "@shared/timeclock/permissions";
 import { PaySettingsCard } from "@/pages/timeclock-app/components/pay-settings";
 import { useState } from "react";
 import { useSearch } from "wouter";
@@ -358,6 +360,10 @@ export default function Settings({ user }: SettingsProps) {
   };
 
   const params = new URLSearchParams(useSearch());
+  const reportsFirst = params.get("section") === "reports";
+  const reportSettings = canAdjustTimes(user.role) && (
+    <ReportWorkerSettings key={reportsFirst ? "reports" : "report-settings"} userId={user.id} defaultOpen={reportsFirst} />
+  );
   const leaveFirst = params.get("section") === "leave";
   const payrollFirst = params.get("section") === "payroll";
   const workerId = payrollFirst ? params.get("worker") : null;
@@ -376,6 +382,7 @@ export default function Settings({ user }: SettingsProps) {
         </p>
       </div>
 
+      {reportsFirst && reportSettings}
       {leaveFirst && leaveSettings}
       {payrollFirst && paySettings}
 
@@ -445,6 +452,7 @@ export default function Settings({ user }: SettingsProps) {
 
       {!leaveFirst && leaveSettings}
       {!payrollFirst && paySettings}
+      {!reportsFirst && reportSettings}
 
       {user.role === "admin" && (
         <Card>
