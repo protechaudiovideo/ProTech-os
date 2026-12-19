@@ -1,6 +1,10 @@
-// Rack Builder rules (D-42, plan 5.10): the totals, the three checks and the deterministic auto-arrange. Shared by
-// the builder screen (live), the server (saved with each version, printed) and the bot tools, so every place
-// gives the same answer. No AI and no randomness: the same input always gives the same rack.
+// Shared by the builder, version checks, printed plans and automated jobs.
+import {
+  arrangeRack, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate,
+} from './rack-placement';
+export {
+  BUILTIN_ACCESSORIES, PROTECH_SETTINGS, RACK_GROUPS, isAmp, isFiller, isRearPower, isShelf, placeableRu, placementSettings,
+} from './rack-placement';
 
 export type RackType = 'wall' | 'floor' | 'swing';
 export type Side = 'left' | 'right';
@@ -13,13 +17,19 @@ export interface Placement {
   uBottom: number;
   /** Half-width devices only. */
   side?: Side;
+  /** Older saved racks omit face and remain visible on the front. */
+  face?: 'front' | 'rear';
+  sourceKey?: string;
+  /** The supporting shelf's placement id. Group members move as one unit. */
+  shelfId?: string;
+  groupId?: string;
 }
 
 /** The saved rack document (format 1, the same shape older racks were saved in). */
 export interface RackDoc {
   version: 1;
   isSample?: boolean;
-  rack: { id: string; name: string; heightU: number; depthIn: number; type: RackType };
+  rack: { id: string; name: string; heightU: number; depthIn: number; type: RackType; location?: string; primary?: boolean };
   devices: Placement[];
 }
 
@@ -39,6 +49,7 @@ export interface DeviceSpec {
   poeBudgetW: number | null;
   networkPorts: number | null;
   outletCount: number | null;
+  powerCapacityW?: number | null;
 }
 
 export interface RackSettings {
@@ -46,6 +57,13 @@ export interface RackSettings {
   ventGapU: number;
   /** "Heavy gear low": devices at or over this weight belong in the lower half. */
   heavyThresholdLb: number;
+  spacingU?: number;
+  reservePercent?: number;
+  reserveMinU?: number;
+  receiverShelfU?: number;
+  brandPanel?: boolean;
+  wattBoxDisplay?: boolean;
+  groupOrder?: string[];
 }
 export const DEFAULT_SETTINGS: RackSettings = { ventGapU: 1, heavyThresholdLb: 30 };
 
@@ -60,8 +78,12 @@ export const RACK_REFERENCE = {
 export const RACK_SIZES = [
   { key: '6-wall', label: '6U wall', heightU: 6, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
   { key: '12-wall', label: '12U wall', heightU: 12, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
+  { key: '15-floor', label: '15U floor', heightU: 15, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
   { key: '18-swing', label: '18U swing', heightU: 18, type: 'swing', depthIn: 22 },
+  { key: '21-floor', label: '21U floor', heightU: 21, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
   { key: '24-floor', label: '24U floor', heightU: 24, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
+  { key: '27-floor', label: '27U floor', heightU: 27, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
+  { key: '35-floor', label: '35U floor', heightU: 35, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
   { key: '42-floor', label: '42U floor', heightU: 42, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; heightU: number; type: RackType; depthIn: number }>;
 export const MAX_HEIGHT_U = 60;
@@ -69,22 +91,7 @@ export const MAX_DEPTH_IN = 48;
 
 export const BTU_PER_WATT = 3.412141633;
 
-const text = (d: Pick<DeviceSpec, 'category' | 'model' | 'manufacturer'>) => `${d.category ?? ''} ${d.manufacturer ?? ''} ${d.model}`;
-export const isAmp = (d: DeviceSpec) => /amplif|\bamp\b/i.test(d.category ?? '');
-/** Blank and vent panels: fillers, and what may sit in the gap above an amp. */
-export const isFiller = (d: DeviceSpec) => /\b(blank|vent|filler)/i.test(text(d));
 export const isHalf = (d: DeviceSpec) => d.width === 'half';
-export const placeableRu = (d: DeviceSpec) => (d.ru != null && Number.isInteger(d.ru) && d.ru >= 1 ? d.ru : null);
-
-/** Auto-arrange groups, bottom to top: 0 power, 1 heavy gear and amps, 2 everything else, 3 control, 4 network and patch (top). */
-export function arrangeGroup(d: DeviceSpec, settings: RackSettings = DEFAULT_SETTINGS): 0 | 1 | 2 | 3 | 4 {
-  const c = d.category ?? '';
-  if (/\b(ups|batter|power|pdu|surge|conditioner)/i.test(c)) return 0;
-  if (isAmp(d) || (d.weightLb ?? 0) >= settings.heavyThresholdLb) return 1;
-  if (/network|switch|router|patch|firewall|gateway/i.test(c)) return 4;
-  if (/control|automation|processor/i.test(c)) return 3;
-  return 2;
-}
 
 export interface Totals {
   heightU: number;
@@ -102,7 +109,7 @@ export interface Totals {
 }
 
 /** Rack totals: RU used/free, watts, BTU/h (watts × 3.412 unless the device has its own BTU), weight, PoE, outlets. */
-export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>): Totals {
+export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?: import('./rack-wiring').WiringPlan): Totals {
   const t: Totals = {
     heightU: doc.rack.heightU, ruUsed: 0, ruFree: 0, watts: 0, btu: 0, weightLb: 0, poeUsedW: 0, poeBudgetW: 0, outlets: 0,
     unknown: { ru: 0, watts: 0, weight: 0 }, deviceCount: doc.devices.length,
@@ -110,7 +117,7 @@ export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>): Totals
   // Two half-width devices side by side share their U: count the occupied U, not the devices.
   const used = new Set<number>();
   for (const p of doc.devices) {
-    const d = specs.get(p.modelId);
+    const d = placementSpec(specs, p.modelId);
     const ru = d ? placeableRu(d) : null;
     if (ru == null) t.unknown.ru++;
     else for (let u = p.uBottom; u < p.uBottom + ru; u++) if (u >= 1 && u <= doc.rack.heightU) used.add(u);
@@ -120,6 +127,12 @@ export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>): Totals
     t.poeUsedW += d?.poeDrawW ?? 0;
     t.poeBudgetW += d?.poeBudgetW ?? 0;
     t.outlets += d?.outletCount ?? 0;
+  }
+  const network = wiring?.panels.filter(p => p.kind === 'network');
+  if (network?.length) {
+    // Count planned external PoE loads, including cameras powered by a recorder.
+    t.poeUsedW = Math.max(t.poeUsedW, network.reduce((n, p) => n + p.usedW, 0));
+    t.poeBudgetW = Math.max(t.poeBudgetW, network.reduce((n, p) => n + (p.budgetW ?? 0), 0));
   }
   t.ruUsed = used.size;
   t.ruFree = Math.max(0, doc.rack.heightU - used.size);
@@ -140,9 +153,10 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
   const fits: Problem[] = [];
   const vent: Problem[] = [];
   const heavy: Problem[] = [];
+  const byId = new Map(doc.devices.map(p => [p.id, p]));
   const occupants = new Map<number, { p: Placement; d: DeviceSpec; side?: Side }[]>();
   for (const p of doc.devices) {
-    const d = specs.get(p.modelId);
+    const d = placementSpec(specs, p.modelId);
     const name = label(p, d);
     if (!d) { fits.push({ placementIds: [p.id], message: `${name} is not in the device list` }); continue; }
     const ru = placeableRu(d);
@@ -150,6 +164,28 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
     if (!Number.isInteger(p.uBottom) || p.uBottom < 1 || p.uBottom + ru - 1 > heightU)
       fits.push({ placementIds: [p.id], message: `${name} is outside the rack (U${p.uBottom}–${p.uBottom + ru - 1} of ${heightU})` });
     if (d.depthIn != null && d.depthIn > depthIn) fits.push({ placementIds: [p.id], message: `${name} is ${d.depthIn}" deep; the rack is ${depthIn}"` });
+    if (isRearPower(d) && p.face !== 'rear') {
+      fits.push({ placementIds: [p.id], message: `${name} belongs on the rear. Use Auto-arrange to add the vents.` });
+    }
+    if (p.shelfId) {
+      const shelf = byId.get(p.shelfId);
+      const support = shelf && placementSpec(specs, shelf.modelId);
+      if (!shelf || !support || !isShelf(support) || isShelf(d) || shelf.uBottom !== p.uBottom || p.face === 'rear' || shelf.face === 'rear') {
+        fits.push({ placementIds: [p.id], message: `${name} needs its shelf at the same front position` });
+      }
+    }
+    if (isShelf(d)) {
+      const load = doc.devices.filter(item => item.shelfId === p.id);
+      const lb = load.reduce((n, item) => n + (placementSpec(specs, item.modelId)?.weightLb ?? 0), 0);
+      const tooDeep = load.filter(item => d.depthIn != null && (placementSpec(specs, item.modelId)?.depthIn ?? 0) > d.depthIn);
+      if (tooDeep.length) {
+        fits.push({ placementIds: [p.id, ...tooDeep.map(item => item.id)], message: `${name} is too shallow for its equipment` });
+      }
+      const limit = shelfCapacity(d);
+      if (limit !== null && lb > limit) {
+        fits.push({ placementIds: [p.id, ...load.map(item => item.id)], message: `${name} supports ${limit} lb, with ${lb} lb on it` });
+      }
+    }
     if (isHalf(d) && !p.side) fits.push({ placementIds: [p.id], message: `${name} is half-width: choose left or right` });
     for (let u = p.uBottom; u < p.uBottom + ru; u++) {
       const list = occupants.get(u) ?? [];
@@ -161,6 +197,14 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
   for (const [, list] of [...occupants].sort((a, b) => a[0] - b[0])) {
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i]!, b = list[j]!;
+      if ((a.p.shelfId === b.p.id && isShelf(b.d)) || (b.p.shelfId === a.p.id && isShelf(a.d))) continue;
+      if ((a.p.face ?? 'front') !== (b.p.face ?? 'front')) {
+        const front = a.p.face === 'rear' ? b : a;
+        // A vent can cover rear hardware. For deeper devices require known,
+        // compatible chassis depths instead of assuming both sides fit.
+        if (isFiller(front.d) && !front.d.depthIn) continue;
+        if (a.d.depthIn && b.d.depthIn && a.d.depthIn + b.d.depthIn <= depthIn) continue;
+      }
       const clash = !a.side || !b.side || a.side === b.side;
       const key = [a.p.id, b.p.id].sort().join('|');
       if (clash && !reported.has(key)) {
@@ -170,16 +214,30 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
     }
   }
   for (const p of doc.devices) {
-    const d = specs.get(p.modelId);
+    const d = placementSpec(specs, p.modelId);
     const ru = d ? placeableRu(d) : null;
     if (!d || ru == null) continue;
     const top = p.uBottom + ru - 1;
-    if (isAmp(d) && settings.ventGapU > 0) {
+    if (isRearPower(d) && p.face === 'rear') {
+      const bottom = p.uBottom - 1;
+      for (let u = bottom; u <= top + 1; u += 2) {
+        const panelRu = Math.min(2, top + 2 - u);
+        if (!occupants.get(u)?.some(o => o.p.face !== 'rear' && o.p.uBottom === u && o.d.ru === panelRu && /vent/i.test(o.d.model))) {
+          fits.push({ placementIds: [p.id], message: `Center ${label(p, d)} behind front vents from U${bottom} through U${top + 1}` });
+          break;
+        }
+      }
+      if ((settings.wattBoxDisplay ?? true) && supportsDisplay(d) &&
+        !occupants.get(top + 2)?.some(o => o.p.face !== 'rear' && isFaceplate(o.d))) {
+        vent.push({ placementIds: [p.id], message: `Add a compatible front display above the vents at U${top + 2}` });
+      }
+    }
+    if ((isAmp(d) || receiver(d)) && settings.ventGapU > 0) {
       if (top + settings.ventGapU > heightU) vent.push({ placementIds: [p.id], message: `${label(p, d)} has no room for a ${settings.ventGapU}U vent above it` });
       else {
         const blocking = new Set<string>();
         for (let u = top + 1; u <= top + settings.ventGapU; u++)
-          for (const o of occupants.get(u) ?? []) if (o.p.id !== p.id && !isFiller(o.d)) blocking.add(o.p.id);
+          for (const o of occupants.get(u) ?? []) if (o.p.id !== p.id && o.p.id !== p.shelfId && !isFiller(o.d)) blocking.add(o.p.id);
         if (blocking.size) vent.push({ placementIds: [p.id, ...blocking], message: `Leave ${settings.ventGapU}U open (or a vent panel) above ${label(p, d)}` });
       }
     }
@@ -188,7 +246,7 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
   }
   return [
     { key: 'fits', label: 'Everything fits', ok: !fits.length, problems: fits },
-    { key: 'vent', label: 'Vent above amps', ok: !vent.length, problems: vent },
+    { key: 'vent', label: 'Cooling and panels', ok: !vent.length, problems: vent },
     { key: 'heavy', label: 'Heavy gear low', ok: !heavy.length, problems: heavy },
   ];
 }
@@ -198,7 +256,7 @@ export function isFree(doc: RackDoc, specs: Map<string, DeviceSpec>, uBottom: nu
   if (uBottom < 1 || uBottom + ru - 1 > doc.rack.heightU) return false;
   for (const p of doc.devices) {
     if (p.id === ignoreId) continue;
-    const d = specs.get(p.modelId);
+    const d = placementSpec(specs, p.modelId);
     const pru = d ? placeableRu(d) ?? 1 : 1;
     if (p.uBottom > uBottom + ru - 1 || p.uBottom + pru - 1 < uBottom) continue;
     const pSide = d && isHalf(d) ? p.side : undefined;
@@ -221,82 +279,61 @@ export function firstFree(doc: RackDoc, specs: Map<string, DeviceSpec>, d: Devic
 
 export interface ArrangeResult { devices: Placement[]; unplaced: { placement: Placement; reason: string }[] }
 
-/**
- * Auto-arrange (deterministic): power at the bottom; then heavy gear and amps, each amp with the vent gap left open
- * above it; then everything else, then control; network and patch at the top. Ties go by weight (heaviest lower), then
- * name, then id. With `blank` (a 1U blank or vent panel from the device list), empty U are filled with it.
- */
+/** A complete deterministic layout. Unknown height never defaults to one rack unit. */
 export function autoArrange(doc: RackDoc, specs: Map<string, DeviceSpec>, settings: RackSettings = DEFAULT_SETTINGS,
   opts: { blank?: DeviceSpec; newId?: (n: number) => string } = {}): ArrangeResult {
-  const heightU = doc.rack.heightU;
-  const unplaced: ArrangeResult['unplaced'] = [];
-  const placed: Placement[] = [];
-  const fillers: Placement[] = [];
-  const items: { p: Placement; d: DeviceSpec; ru: number; group: number }[] = [];
-  for (const p of doc.devices) {
-    const d = specs.get(p.modelId);
-    const ru = d ? placeableRu(d) : null;
-    if (!d) { unplaced.push({ placement: p, reason: 'Not in the device list' }); continue; }
-    if (ru == null) { unplaced.push({ placement: p, reason: 'Rack units not set' }); continue; }
-    if (d.depthIn != null && d.depthIn > doc.rack.depthIn) { unplaced.push({ placement: p, reason: 'Too deep for this rack' }); continue; }
-    if (isFiller(d)) { if (!opts.blank) fillers.push(p); continue; }
-    items.push({ p, d, ru, group: arrangeGroup(d, settings) });
+  return arrangeRack(doc, specs, settings, opts);
+}
+
+/** Pick the smallest standard size with the requested breathing room and expansion space. */
+export function recommendRackSize(doc: RackDoc, specs: Map<string, DeviceSpec>, settings: RackSettings = DEFAULT_SETTINGS) {
+  const rules = placementSettings(settings);
+  for (const size of RACK_SIZES) {
+    const rack = { ...doc.rack, heightU: size.heightU, depthIn: size.depthIn, type: size.type };
+    const result = autoArrange({ ...doc, rack }, specs, rules);
+    if (result.unplaced.length) continue;
+    const placed = { ...doc, rack, devices: result.devices };
+    const reserve = Math.max(rules.reserveMinU, Math.ceil(size.heightU * rules.reservePercent / 100));
+    if (rackTotals(placed, specs).ruFree < reserve) continue;
+    if (rackChecks(placed, specs, rules).every(c => c.ok)) return size;
   }
-  items.sort((a, b) => a.group - b.group || (b.d.weightLb ?? 0) - (a.d.weightLb ?? 0) ||
-    a.p.name.localeCompare(b.p.name) || a.p.id.localeCompare(b.p.id));
-  const ventGaps: number[] = [];
-  // Network and patch go top-down first so they sit at the top; the rest stacks bottom-up beneath them.
-  let top = heightU;
-  const pending: typeof items = [];
-  for (const it of items) {
-    if (it.group !== 4) { pending.push(it); continue; }
-    if (isHalf(it.d)) {
-      const partner = placed.find(p => p.side === 'left' && specs.get(p.modelId)?.width === 'half' && p.uBottom === top + 1 &&
-        !placed.some(q => q.side === 'right' && q.uBottom === p.uBottom) && placeableRu(specs.get(p.modelId)!) === it.ru);
-      if (partner) { placed.push({ ...it.p, uBottom: partner.uBottom, side: 'right' }); continue; }
-    }
-    if (top - it.ru + 1 < 1) { unplaced.push({ placement: it.p, reason: 'No room left in the rack' }); continue; }
-    placed.push({ ...it.p, uBottom: top - it.ru + 1, side: isHalf(it.d) ? 'left' : undefined });
-    top -= it.ru;
-  }
-  let cursor = 1;
-  for (const it of pending) {
-    if (isHalf(it.d)) {
-      const partner = placed.find(p => p.side === 'left' && specs.get(p.modelId)?.width === 'half' && p.uBottom + it.ru === cursor &&
-        !placed.some(q => q.side === 'right' && q.uBottom === p.uBottom) && placeableRu(specs.get(p.modelId)!) === it.ru &&
-        arrangeGroup(specs.get(p.modelId)!, settings) === it.group);
-      if (partner) { placed.push({ ...it.p, uBottom: partner.uBottom, side: 'right' }); continue; }
-    }
-    if (cursor + it.ru - 1 > top) { unplaced.push({ placement: it.p, reason: 'No room left in the rack' }); continue; }
-    placed.push({ ...it.p, uBottom: cursor, side: isHalf(it.d) ? 'left' : undefined });
-    cursor += it.ru;
-    if (isAmp(it.d) && settings.ventGapU > 0) {
-      for (let g = 0; g < settings.ventGapU && cursor <= top; g++) ventGaps.push(cursor++);
-    }
-  }
-  for (const p of placed) if (p.side === undefined) delete p.side;
-  // Fill: a chosen blank panel in every empty U; otherwise the rack's own blank/vent panels go above the amps first.
-  const result: RackDoc = { ...doc, devices: placed };
-  const fillSpecs = new Map(specs);
-  if (opts.blank && placeableRu(opts.blank) === 1) {
-    fillSpecs.set(opts.blank.id, opts.blank);
-    let n = 0;
-    for (let u = 1; u <= heightU; u++) {
-      if (!isFree(result, fillSpecs, u, 1)) continue;
-      result.devices.push({ id: opts.newId?.(n) ?? `blank-${u}`, modelId: opts.blank.id, name: `${opts.blank.manufacturer ?? ''} ${opts.blank.model}`.trim(), uBottom: u });
-      n++;
-    }
+  return null;
+}
+
+/** Tap/drop a new unit with its hardware, or translate a linked group without disturbing other placements. */
+export function placeGroup(doc: RackDoc, specs: Map<string, DeviceSpec>, placement: Placement, settings: RackSettings = DEFAULT_SETTINGS): Placement[] | null {
+  const existing = doc.devices.find(p => p.id === placement.id);
+  const others = doc.devices.filter(p => p.id !== placement.id && (!existing?.groupId || p.groupId !== existing.groupId));
+  const ids = new Set(others.map(p => p.id));
+  let group: Placement[];
+  if (existing?.groupId) {
+    group = doc.devices.filter(p => p.groupId === existing.groupId);
   } else {
-    const slots = [...ventGaps];
-    for (let u = 1; u <= heightU; u++) if (!slots.includes(u)) slots.push(u);
-    for (const f of fillers.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))) {
-      const ru = placeableRu(specs.get(f.modelId)!)!;
-      const at = slots.find(u => isFree(result, specs, u, ru));
-      if (at === undefined) { unplaced.push({ placement: f, reason: 'No room left in the rack' }); continue; }
-      const { side: _side, ...rest } = f;
-      result.devices.push({ ...rest, uBottom: at });
+    const result = autoArrange({ ...doc, devices: [placement] }, specs, { ...settings, brandPanel: false, ventGapU: 0 });
+    if (result.unplaced.length) return null;
+    const remap = new Map<string, string>();
+    for (const p of result.devices) {
+      let id = p.id;
+      let i = 0;
+      while (ids.has(id)) id = p.id + '-' + ++i;
+      ids.add(id);
+      remap.set(p.id, id);
     }
+    group = result.devices.map(p => ({
+      ...p, id: remap.get(p.id)!,
+      ...(p.groupId ? { groupId: remap.get(p.groupId) } : {}),
+      ...(p.shelfId ? { shelfId: remap.get(p.shelfId) } : {}),
+    }));
   }
-  result.devices.sort((a, b) => a.uBottom - b.uBottom || (a.side ?? '').localeCompare(b.side ?? '') || a.id.localeCompare(b.id));
-  return { devices: result.devices, unplaced };
+  const anchor = group.find(p => p.id === placement.id);
+  if (!anchor) return null;
+  const delta = placement.uBottom - anchor.uBottom;
+  const moved = group.map(p => ({
+    ...p, uBottom: p.uBottom + delta,
+    ...(p.id === placement.id && placement.side ? { side: placement.side } : {}),
+  }));
+  const next = [...others, ...moved];
+  const fits = rackChecks({ ...doc, devices: next }, specs, settings)[0];
+  const moving = new Set(moved.map(p => p.id));
+  return fits.problems.some(issue => issue.placementIds.some(id => moving.has(id))) ? null : next;
 }

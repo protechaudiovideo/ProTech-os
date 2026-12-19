@@ -36,7 +36,7 @@ const rackOut = async (rackId: string, version?: number) => {
     lockedForInstall: view.locked ? { at: view.locked.at, by: view.locked.byName } : null,
     devices: [...view.doc.devices].sort((a, b) => b.uBottom - a.uBottom).map((p) => {
       const s = specs.get(p.modelId);
-      return { u: p.uBottom, side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
+      return { u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
         deviceId: p.modelId, ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, weightLb: s?.weightLb ?? null };
     }),
     totals: view.totals,
@@ -79,7 +79,7 @@ registerTool({
   name: 'rackbuilder_rack_create_from_job',
   module: 'rackbuilder',
   access: 'write',
-  description: `Rack Builder: make a new rack on a job from the job's rack-mountable equipment lines (matched to the device list), auto-arranged (power at the bottom, amps with a vent gap, network at the top). The rack is NOT locked: a person reviews and locks it. Sizes: ${RACK_SIZES.map((s) => s.label).join(', ')}.`,
+  description: `Rack Builder: make a new rack on a job from the job's rack-mountable equipment lines (matched to the device list), auto-arranged (rear WattBox, shelf groups, cooling panels and the job’s current placement rules). The rack is NOT locked: a person reviews and locks it. Sizes: ${RACK_SIZES.map((s) => s.label).join(', ')}.`,
   input: {
     job: z.string().min(1).max(100).describe('Job id (uuid) or exact job number'),
     size: z.enum(RACK_SIZES.map((s) => s.key) as [string, ...string[]]).describe(`Rack size key: ${RACK_SIZES.map((s) => `${s.key} (${s.label})`).join(', ')}`),

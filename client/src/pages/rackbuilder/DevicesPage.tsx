@@ -1,10 +1,10 @@
 // Device list (D-42): the handful of devices ProTech racks, favorites first. Adding one takes 8 fields (brand, model,
 // category, rack units, depth, watts, weight; "More" for ports, PoE, outlets, half width and a picture). Managers also
-// set prices and the two rack rules (vent gap above amps, heavy gear threshold).
+// set prices and default placement rules.
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, ImagePlus, MoreHorizontal, Plus, Search, Settings2, Star } from 'lucide-react';
+import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Plus, Search, Settings2, Star } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,8 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, get, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/pages/main';
-import type { RackSettings } from '@shared/rackbuilder-rules';
+import { PROTECH_SETTINGS, placementSettings, type RackSettings } from '@shared/rackbuilder-rules';
+import { EquipmentGallery } from './EquipmentArt';
 import { API, CATEGORIES, categoryLabel, categoryTone, deviceName, useRackAccess, type Device } from './api';
 import { RackNav } from './common';
 
@@ -141,12 +142,13 @@ export default function DevicesPage() {
   );
 }
 
-type Form = Record<'manufacturer' | 'model' | 'category' | 'ru' | 'depthIn' | 'watts' | 'weightLb' | 'networkPorts' | 'poeBudgetW' | 'poeDrawW' | 'outletCount' | 'msrp', string> & { half: boolean };
+type Form = Record<'manufacturer' | 'model' | 'category' | 'ru' | 'depthIn' | 'watts' | 'weightLb' | 'networkPorts' | 'poeBudgetW' | 'poeDrawW' | 'outletCount' | 'powerCapacityW' | 'msrp', string> & { half: boolean };
 const toForm = (d: Device | null): Form => ({
   manufacturer: d?.manufacturer ?? '', model: d?.model ?? '', category: d?.category ?? 'source',
   ru: d?.ru != null ? String(d.ru) : '', depthIn: d?.depthIn != null ? String(d.depthIn) : '', watts: d?.watts != null ? String(d.watts) : '',
   weightLb: d?.weightLb != null ? String(d.weightLb) : '', networkPorts: d?.networkPorts != null ? String(d.networkPorts) : '',
   poeBudgetW: d?.poeBudgetW != null ? String(d.poeBudgetW) : '', poeDrawW: d?.poeDrawW != null ? String(d.poeDrawW) : '',
+  powerCapacityW: d?.powerCapacityW != null ? String(d.powerCapacityW) : '',
   outletCount: d?.outletCount != null ? String(d.outletCount) : '', msrp: d?.msrp != null ? String(d.msrp) : '', half: d?.width === 'half',
 });
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -155,7 +157,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   const qc = useQueryClient();
   const { toast } = useToast();
   const [f, setF] = useState<Form>(() => toForm(device));
-  const [more, setMore] = useState(() => !!device && (device.networkPorts != null || device.poeBudgetW != null || device.outletCount != null || device.width === 'half'));
+  const [more, setMore] = useState(() => !!device && (device.networkPorts != null || device.poeBudgetW != null || device.powerCapacityW != null || device.outletCount != null || device.width === 'half'));
   const [image, setImage] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -163,7 +165,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
     mutationFn: async () => {
       const body: Record<string, unknown> = {
         manufacturer: f.manufacturer.trim(), model: f.model.trim(), category: f.category, ru: num(f.ru), depthIn: num(f.depthIn), watts: num(f.watts), weightLb: num(f.weightLb),
-        networkPorts: num(f.networkPorts), poeBudgetW: num(f.poeBudgetW), poeDrawW: num(f.poeDrawW), outletCount: num(f.outletCount), width: f.half ? 'half' : 'full',
+        networkPorts: num(f.networkPorts), poeBudgetW: num(f.poeBudgetW), poeDrawW: num(f.poeDrawW), outletCount: num(f.outletCount), powerCapacityW: num(f.powerCapacityW), width: f.half ? 'half' : 'full',
         ...(canManage ? { msrp: num(f.msrp) } : {}),
       };
       const saved = device ? await patch<Device>(`${API}/devices/${device.id}`, body) : await post<Device>(`${API}/devices`, body);
@@ -224,6 +226,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
               <div className="grid grid-cols-2 gap-3">
                 {field('networkPorts', 'Network ports')}
                 {field('outletCount', 'Power outlets')}
+                {field('powerCapacityW', 'PDU load limit', 'W')}
                 {field('poeBudgetW', 'PoE budget', 'W')}
                 {field('poeDrawW', 'PoE draw', 'W')}
               </div>
@@ -248,39 +251,103 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   );
 }
 
-function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+const groupNames: Record<string, string> = {
+  router: 'Router', switch: 'Switches', sources: 'Control and sources', nvr: 'Recorders', audio: 'Audio',
+};
+
+export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, error, refetch } = useQuery<RackSettings>({ queryKey: ['rb-settings'], queryFn: () => get<RackSettings>(`${API}/settings`), enabled: open });
-  const [vent, setVent] = useState('1');
-  const [heavy, setHeavy] = useState('30');
-  useEffect(() => { if (data) { setVent(String(data.ventGapU)); setHeavy(String(data.heavyThresholdLb)); } }, [data]);
+  const { data: devices } = useQuery<Device[]>({ queryKey: ['rb-devices'], queryFn: () => get<Device[]>(`${API}/devices`), enabled: open });
+  const [draft, setDraft] = useState<Required<RackSettings> | null>(null);
+  // A refresh should never undo a manager's unsaved edits.
+  useEffect(() => { if (!open) setDraft(null); }, [open]);
+  const rules = draft ?? placementSettings(data ?? PROTECH_SETTINGS);
   const save = useMutation({
-    mutationFn: () => put<RackSettings>(`${API}/settings`, { ventGapU: Number(vent), heavyThresholdLb: Number(heavy) }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['rb-settings'] }); void qc.invalidateQueries({ queryKey: ['rb-rack'] }); toast({ title: 'Rack rules saved' }); onOpenChange(false); },
+    mutationFn: () => put<RackSettings>(`${API}/settings`, rules),
+    onSuccess: (updated) => {
+      qc.setQueryData(['rb-settings'], updated);
+      void qc.invalidateQueries({ queryKey: ['rb-rack'] });
+      toast({ title: 'Rack rules saved' });
+      onOpenChange(false);
+    },
     onError: (e: Error) => toast({ title: 'Not saved', description: e.message, variant: 'destructive' }),
   });
+  const move = (i: number, direction: 1 | -1) => {
+    const order = [...rules.groupOrder];
+    [order[i], order[i + direction]] = [order[i + direction], order[i]];
+    setDraft({ ...rules, groupOrder: order });
+  };
+  const numberField = (key: 'spacingU' | 'ventGapU' | 'heavyThresholdLb' | 'reservePercent' | 'reserveMinU' | 'receiverShelfU',
+    label: string, min: number, max: number, testId: string) => (
+    <div className="flex min-h-12 items-center justify-between gap-2">
+      <Label htmlFor={`rb-rule-${key}`} className="leading-5">{label}</Label>
+      <Input id={`rb-rule-${key}`} type="number" required inputMode={key === 'heavyThresholdLb' ? 'decimal' : 'numeric'}
+        min={min} max={max} step={key === 'heavyThresholdLb' ? 'any' : 1} className="w-20 shrink-0 text-base"
+        value={Number.isFinite(rules[key]) ? rules[key] : ''} data-testid={testId}
+        onChange={e => setDraft({ ...rules, [key]: e.target.valueAsNumber })} />
+    </div>
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Rack rules</DialogTitle>
-          <DialogDescription>Used by the checks and Auto-arrange on every rack.</DialogDescription>
+          <DialogTitle>Rack settings</DialogTitle>
+          <DialogDescription>Company defaults for new layouts and Auto-arrange. Saved racks stay in place.</DialogDescription>
         </DialogHeader>
         {error && <LoadError label="rack rules" error={error} retry={() => void refetch()} />}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label htmlFor="rb-vent" className="mb-1.5 block">Open space above amps <span className="font-normal text-muted-foreground">(U)</span></Label>
-            <Input id="rb-vent" type="number" min={0} max={4} value={vent} onChange={(e) => setVent(e.target.value)} data-testid="input-vent-gap" />
-          </div>
-          <div>
-            <Label htmlFor="rb-heavy" className="mb-1.5 block">Heavy gear from <span className="font-normal text-muted-foreground">(lb)</span></Label>
-            <Input id="rb-heavy" type="number" min={1} max={500} value={heavy} onChange={(e) => setHeavy(e.target.value)} data-testid="input-heavy" />
-          </div>
-        </div>
+        <form id="rack-rules" onSubmit={e => { e.preventDefault(); if (data && !error && !save.isPending) save.mutate(); }}>
+          <fieldset className="divide-y divide-line text-sm" disabled={!data || !!error || save.isPending}>
+            <div className="pb-2">
+              {numberField('spacingU', 'Vents between devices (U)', 0, 2, 'input-spacing')}
+              {numberField('ventGapU', 'Clearance above amps (U)', 0, 4, 'input-vent-gap')}
+              <label className="flex min-h-11 items-center justify-between gap-2 font-medium">
+                Center the ProTech panel
+                <Checkbox checked={rules.brandPanel} onCheckedChange={v => setDraft({ ...rules, brandPanel: v === true })} />
+              </label>
+            </div>
+            <details>
+              <summary className="cursor-pointer py-3.5 font-medium">Order from the top</summary>
+              <ol>
+                {rules.groupOrder.map((g, i) => (
+                  <li key={g} className="flex items-center gap-1">
+                    <span className="w-5 tabular-nums text-muted-foreground">{i + 1}</span>
+                    <span className="flex-1">{groupNames[g]}</span>
+                    <Button type="button" size="icon" variant="ghost" className="size-11" disabled={i === 0}
+                      aria-label={`Move ${groupNames[g]} up`} onClick={() => move(i, -1)}><ChevronUp /></Button>
+                    <Button type="button" size="icon" variant="ghost" className="size-11" disabled={i === rules.groupOrder.length - 1}
+                      aria-label={`Move ${groupNames[g]} down`} onClick={() => move(i, 1)}><ChevronDown /></Button>
+                  </li>
+                ))}
+              </ol>
+              <p className="mb-3 mt-1 text-xs text-muted-foreground">The UPS stays at the base. Spare space goes above it.</p>
+            </details>
+            <details>
+              <summary className="cursor-pointer py-3.5 font-medium">WattBox and shelves</summary>
+              <p className="text-muted-foreground">Power units mount on the rear. A 2U WattBox sits behind two 2U vent plates.</p>
+              <label className="flex min-h-12 items-center justify-between gap-2 font-medium">
+                Add a compatible display above the vents
+                <Checkbox checked={rules.wattBoxDisplay} onCheckedChange={v => setDraft({ ...rules, wattBoxDisplay: v === true })} />
+              </label>
+              {numberField('receiverShelfU', 'Strong receiver shelf (U)', 1, 2, 'input-receiver-shelf')}
+              <p className="mb-3 mt-1 text-xs text-muted-foreground">Use the receiver’s full height. Equipment without a rack height stays unplaced. Confirm shelf load and depth before installation.</p>
+            </details>
+            <details>
+              <summary className="cursor-pointer py-3.5 font-medium">Rack size and weight</summary>
+              {numberField('heavyThresholdLb', 'Keep low from (lb)', 1, 500, 'input-heavy')}
+              {numberField('reservePercent', 'Spare space (%)', 0, 30, 'input-reserve-percent')}
+              {numberField('reserveMinU', 'Minimum spare space (U)', 0, 12, 'input-reserve-min')}
+              <p className="mb-2 text-xs text-muted-foreground">Size recommendations use whichever allowance is larger.</p>
+            </details>
+          </fieldset>
+        </form>
+        {open && <EquipmentGallery devices={devices} />}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || !data || !!error} data-testid="button-save-rules">Save</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button form="rack-rules" type="submit" disabled={save.isPending || !data || !!error} data-testid="button-save-rules">
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -95,7 +95,8 @@ export const rackVersions = rackbuilder.table('rack_versions', {
   findings: jsonb('findings').notNull(),
   unverifiedDraft: boolean('unverified_draft').notNull(),
   source: text('source', { enum: ['person', 'ai'] }).notNull().default('person'),
-  actorId: uuid('actor_id').notNull().references(() => users.id),
+  actorId: uuid('actor_id').references(() => users.id),
+  wiring: jsonb('wiring').$type<import('../rack-wiring').WiringPlan>(),
   actorEmail: text('actor_email').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   approvedAt: timestamp('approved_at', { withTimezone: true }),
@@ -200,6 +201,7 @@ export const rackStandards = rackbuilder.table('rack_standards', {
   groupOrder: jsonb('group_order').$type<string[]>().notNull().default([]),
   heavyLow: boolean('heavy_low').notNull().default(true),
   /** D-42: the "heavy gear low" check's single threshold (lb). With ventilation_gap_u, the only two rack settings. */
+  placementRules: jsonb('placement_rules').$type<Partial<import('../rackbuilder-rules').RackSettings>>().notNull().default({}),
   heavyThresholdLb: doublePrecision('heavy_threshold_lb').notNull().default(30),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -240,4 +242,14 @@ export const deviceEvidence = rackbuilder.table('device_evidence', {
   notes: text('notes').notNull().default(''),
   verified: boolean('verified').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const draftRequests = rackbuilder.table('draft_requests', {
+  listId: text('list_id').primaryKey(),
+  jobId: uuid('job_id').references(() => coreProjects.id, { onDelete: 'cascade' }),
+  queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+  attempts: integer('attempts').notNull().default(0),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  result: text('result'),
 });

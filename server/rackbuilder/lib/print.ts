@@ -8,11 +8,14 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
 import { isFiller, placeableRu, type Check, type RackDoc, type Totals } from '@shared/rackbuilder-rules';
 import type { JobInfo } from './job-link';
 import type { LockInfo, Snapshot } from './racks';
+import { drawWiring, wiringLabels } from './wiring-print';
+import type { WiringPlan } from '@shared/rack-wiring';
 import { qrMatrix } from './qr';
 
 export type Copy = 'technician' | 'office';
 export interface PrintInput {
   doc: RackDoc;
+  wiring?: WiringPlan;
   specs: Snapshot[];
   totals: Totals;
   checks: Check[];
@@ -31,7 +34,7 @@ export interface PrintInput {
 // PDF standard fonts use WinAnsi; replace what they cannot draw instead of failing on a name.
 const safe = (v: unknown) => String(v ?? '').replace(/[‐-―]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7e -ÿ]/g, '?');
 const day = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
-const sideTag = (p: { side?: string }) => (p.side ? ` ${p.side === 'left' ? 'L' : 'R'}` : '');
+const sideTag = (p: { side?: string; face?: string }) => (p.face === 'rear' ? ' rear' : '') + (p.side ? ` ${p.side === 'left' ? 'L' : 'R'}` : '');
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const num = (n: number | null | undefined, unit = '') => (n == null ? '-' : `${Math.round(n * 10) / 10}${unit}`);
 
@@ -108,53 +111,58 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
   const footer = (page: PDFPage) => page.drawText('ProTech Audio & Video', { x: M, y: 22, size: 7, font: regular, color: muted });
 
   // ---------- Page 1: front elevation ----------
-  const p1 = pdf.addPage([W, H]);
-  let y = header(p1, 'Rack elevation');
-  const bottomArea = 112;
-  const unitH = Math.min(18, (y - bottomArea) / doc.rack.heightU);
-  const rackW = 300, left = (W - rackW) / 2, base = y - unitH * doc.rack.heightU;
-  p1.drawRectangle({ x: left - 14, y: base - 4, width: rackW + 28, height: unitH * doc.rack.heightU + 8, color: rgb(0.2, 0.22, 0.25) });
-  for (let u = 1; u <= doc.rack.heightU; u++) {
-    const ry = base + (u - 1) * unitH;
-    p1.drawRectangle({ x: left, y: ry, width: rackW, height: unitH, color: rgb(0.97, 0.97, 0.98), borderColor: line, borderWidth: 0.3 });
-    const label = String(u);
-    const size = Math.min(7, unitH * 0.6);
-    p1.drawText(label, { x: left - 12, y: ry + (unitH - size) / 2 + 1, size, font: regular, color: rgb(0.85, 0.86, 0.88) });
-  }
-  for (const p of doc.devices) {
-    const s = specs.get(p.modelId);
-    const ru = (s && !s.missing ? placeableRu(s) : null) ?? 1;
-    const half = s?.width === 'half';
-    const x = left + 1 + (half && p.side === 'right' ? rackW / 2 : 0);
-    const w = (half ? rackW / 2 : rackW) - 2;
-    const dy = base + (p.uBottom - 1) * unitH;
-    const h = Math.max(1, ru * unitH - 1);
-    p1.drawRectangle({ x, y: dy + 0.5, width: w, height: h, color: categoryColor(s?.category ?? null), borderColor: rgb(0.35, 0.38, 0.42), borderWidth: 0.6 });
-    const size = Math.max(5, Math.min(8.5, h - 3));
-    const text = `${s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name}`;
-    p1.drawText(fit(regular, text, size, w - 34), { x: x + 4, y: dy + (h - size) / 2 + 1.5, size, font: regular, color: ink });
-    const pos = ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`;
-    p1.drawText(pos, { x: x + w - 4 - regular.widthOfTextAtSize(pos, Math.min(size, 7)), y: dy + (h - size) / 2 + 1.5, size: Math.min(size, 7), font: regular, color: muted });
-  }
-  // Totals and the three checks under the rack.
   const t = input.totals;
-  let ty = base - 26;
-  const facts = [
-    `Space: ${t.ruUsed}U used, ${t.ruFree}U free`, `Power: ${num(t.watts, ' W')}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
-    `Weight: ${num(t.weightLb, ' lb')}`, `PoE: ${num(t.poeUsedW, ' W')} of ${num(t.poeBudgetW, ' W')}`, `Outlets: ${t.outlets}`,
-  ].join('   ');
-  p1.drawText(fit(regular, facts, 8.5, W - 2 * M), { x: M, y: ty, size: 8.5, font: regular, color: ink });
-  ty -= 14;
-  for (const c of input.checks) {
-    const status = c.ok ? 'OK' : `Check: ${c.problems.map((p) => p.message).join('; ')}`;
-    p1.drawText(fit(bold, c.label, 8.5, 140), { x: M, y: ty, size: 8.5, font: bold, color: ink });
-    p1.drawText(fit(regular, status, 8.5, W - 2 * M - 120), { x: M + 120, y: ty, size: 8.5, font: regular, color: c.ok ? rgb(0.1, 0.45, 0.25) : rgb(0.62, 0.3, 0.05) });
-    ty -= 12;
+  let y = 0;
+  for (const face of ['front', 'rear']) {
+    if (face === 'rear' && !doc.devices.some(p => p.face === 'rear')) continue;
+    const p1 = pdf.addPage([W, H]);
+    y = header(p1, face === 'rear' ? 'Rack elevation - rear mounts' : 'Rack elevation - front');
+    const bottomArea = 112;
+    const unitH = Math.min(18, (y - bottomArea) / doc.rack.heightU);
+    const rackW = 300, left = (W - rackW) / 2, base = y - unitH * doc.rack.heightU;
+    p1.drawRectangle({ x: left - 14, y: base - 4, width: rackW + 28, height: unitH * doc.rack.heightU + 8, color: rgb(0.2, 0.22, 0.25) });
+    for (let u = 1; u <= doc.rack.heightU; u++) {
+      const ry = base + (u - 1) * unitH;
+      p1.drawRectangle({ x: left, y: ry, width: rackW, height: unitH, color: rgb(0.97, 0.97, 0.98), borderColor: line, borderWidth: 0.3 });
+      const label = String(u);
+      const size = Math.min(7, unitH * 0.6);
+      p1.drawText(label, { x: left - 12, y: ry + (unitH - size) / 2 + 1, size, font: regular, color: rgb(0.85, 0.86, 0.88) });
+    }
+    for (const p of doc.devices) {
+      if ((p.face ?? 'front') !== face || doc.devices.some(item => item.shelfId === p.id)) continue;
+      const s = specs.get(p.modelId);
+      const ru = (s && !s.missing ? placeableRu(s) : null) ?? 1;
+      const half = s?.width === 'half';
+      const x = left + 1 + (half && p.side === 'right' ? rackW / 2 : 0);
+      const w = (half ? rackW / 2 : rackW) - 2;
+      const dy = base + (p.uBottom - 1) * unitH;
+      const h = Math.max(1, ru * unitH - 1);
+      p1.drawRectangle({ x, y: dy + 0.5, width: w, height: h, color: categoryColor(s?.category ?? null), borderColor: rgb(0.35, 0.38, 0.42), borderWidth: 0.6 });
+      const size = Math.max(5, Math.min(8.5, h - 3));
+      const text = `${s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name}`;
+      p1.drawText(fit(regular, text, size, w - 34), { x: x + 4, y: dy + (h - size) / 2 + 1.5, size, font: regular, color: ink });
+      const pos = ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`;
+      p1.drawText(pos, { x: x + w - 4 - regular.widthOfTextAtSize(pos, Math.min(size, 7)), y: dy + (h - size) / 2 + 1.5, size: Math.min(size, 7), font: regular, color: muted });
+    }
+    // Totals and the three checks under the rack.
+    let ty = base - 26;
+    const facts = [
+      `Space: ${t.ruUsed}U used, ${t.ruFree}U free`, `Power: ${num(t.watts, ' W')}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
+      `Weight: ${num(t.weightLb, ' lb')}`, `PoE: ${num(t.poeUsedW, ' W')} of ${num(t.poeBudgetW, ' W')}`, `Outlets: ${t.outlets}`,
+    ].join('   ');
+    p1.drawText(fit(regular, facts, 8.5, W - 2 * M), { x: M, y: ty, size: 8.5, font: regular, color: ink });
+    ty -= 14;
+    for (const c of input.checks) {
+      const status = c.ok ? 'OK' : `Check: ${c.problems.map((p) => p.message).join('; ')}`;
+      p1.drawText(fit(bold, c.label, 8.5, 140), { x: M, y: ty, size: 8.5, font: bold, color: ink });
+      p1.drawText(fit(regular, status, 8.5, W - 2 * M - 120), { x: M + 120, y: ty, size: 8.5, font: regular, color: c.ok ? rgb(0.1, 0.45, 0.25) : rgb(0.62, 0.3, 0.05) });
+      ty -= 12;
+    }
+    if (t.unknown.watts || t.unknown.weight) {
+      p1.drawText(`Not counted (not set in the device list): power for ${t.unknown.watts}, weight for ${t.unknown.weight} device(s).`, { x: M, y: ty, size: 7.5, font: regular, color: muted });
+    }
+    footer(p1);
   }
-  if (t.unknown.watts || t.unknown.weight) {
-    p1.drawText(`Not counted (not set in the device list): power for ${t.unknown.watts}, weight for ${t.unknown.weight} device(s).`, { x: M, y: ty, size: 7.5, font: regular, color: muted });
-  }
-  footer(p1);
 
   // ---------- Page 2: equipment schedule ----------
   const office = input.copy === 'office';
@@ -223,6 +231,10 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     if (s && !s.missing && isFiller(s)) continue;
     const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
     labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}${sideTag(p)}`, lines: [name], qr: false });
+  }
+  if (input.wiring?.panels.length) {
+    drawWiring(pdf, input.wiring, { regular, bold, header, footer });
+    labels.push(...wiringLabels(input.wiring));
   }
   const perPage = 30, labelW = 189, labelH = 72, pitchX = 198, top = H - 36, leftEdge = 13.5;
   for (let start = 0; start < Math.max(labels.length, 1); start += perPage) {

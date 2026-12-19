@@ -17,6 +17,7 @@ import { checksOf, copyApp, failures, stepsOf, unmatchedOf } from './run-helpers
 const id = (s: string) => `00000000-0000-4000-8000-${s.padStart(12, '0')}`;
 const STANDARD = '00000000-0000-4000-8000-000000000002';
 let url: string;
+let starterCount: number;
 
 beforeAll(async () => {
   url = await createSourceDb('rackbuilder', ['rackbuilder-schema.sql', 'rackbuilder-seed.sql']);
@@ -30,6 +31,7 @@ beforeEach(async () => {
   await createUser({ email: 'mike@protech.example', name: 'Mike', role: 'technician' });
   // What ProTech OS does on first use: the starter devices and the default standards row.
   await seedStarterDevices();
+  starterCount = await db.$count(devices);
   await db.insert(rackStandards).values({ id: STANDARD });
 });
 
@@ -43,9 +45,9 @@ describe('Rack Builder copier', () => {
     const ben = people.get('ben@protech.example');
     const mike = people.get('mike@protech.example');
 
-    // Starters: production's ids and content took over the seeded rows; the other 8 seeded starters stay.
+    // Starters: production's ids and content took over the seeded rows; the other seeded starters stay.
     const lib = await db.select().from(devices).orderBy(asc(devices.manufacturer), asc(devices.model));
-    expect(lib).toHaveLength(12);
+    expect(lib).toHaveLength(starterCount + 2);
     const sonos = lib.find((d) => d.manufacturer === 'Sonos' && d.model === 'Port')!;
     expect(sonos).toMatchObject({ id: id('b1'), verified: true, msrp: 449, dealerCost: 337.5, notes: 'Checked against the spec sheet', width: 'half' });
     expect(lib.find((d) => d.model === 'CORE 3')!.id).toBe(id('b2'));
@@ -59,7 +61,7 @@ describe('Rack Builder copier', () => {
       ['pass', 'Dealer cost: 1,430.25 in ProTech OS equals the source.'],
     ]);
     expect(checks['devices.extra']).toMatchObject({ status: 'warn' });
-    expect(checks['devices.extra']!.details).toMatchObject({ extra: 8 });
+    expect(checks['devices.extra']!.details).toMatchObject({ extra: starterCount - 2 });
 
     // People: Ben (mixed-case email) and Mike match; the former employee does not, so their rows are skipped,
     // and so are rows hanging off them. An unmatched approver is left empty.
@@ -119,9 +121,9 @@ describe('Rack Builder copier', () => {
     expect(checks['devices.conflicts']!.message).toMatch(/the row ProTech OS seeded for it is already in use/);
     expect((await db.select().from(devices).where(eq(devices.model, 'CORE 3')))[0]!.id).toBe(core3!.id);
     expect((await db.select().from(devices).where(eq(devices.model, 'Port')))[0]!.id).toBe(id('b1'));
-    // 3 production devices copied (CORE 3 refused); 9 seeded starters remain, all unverified.
-    expect(await db.$count(devices)).toBe(12);
-    expect(await db.$count(devices, eq(devices.verified, false))).toBe(9);
+    // 3 production devices copied (CORE 3 refused); all but one starter remain, all unverified.
+    expect(await db.$count(devices)).toBe(starterCount + 2);
+    expect(await db.$count(devices, eq(devices.verified, false))).toBe(starterCount - 1);
   });
 
   it('a rerun updates instead of duplicating and picks up people added since; an unknown column is a warning', async () => {
@@ -144,7 +146,7 @@ describe('Rack Builder copier', () => {
       ]);
       expect(await db.$count(proposalImportComparisons)).toBe(1);
       expect(await db.$count(rackLayoutPlans)).toBe(2);
-      expect(await db.$count(devices)).toBe(12);
+      expect(await db.$count(devices)).toBe(starterCount + 2);
       // The rerun adds the former employee's star and leaves the four copied before as they were (no duplicates).
       expect((await db.select().from(favorites)).filter((f) => f.userId === gone).map((f) => f.deviceId)).toEqual([id('b3')]);
       expect(await db.$count(favorites)).toBe(5);

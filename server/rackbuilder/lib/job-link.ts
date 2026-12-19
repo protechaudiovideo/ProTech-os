@@ -7,6 +7,10 @@
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { customers, projects as coreProjects, properties } from '@shared/schema';
 import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
+import { unitKey } from '@shared/rack-inventory';
+import type { RackEndpoint } from '@shared/rack-wiring';
+import type { DeviceSpec, RackType } from '@shared/rackbuilder-rules';
+import { catalogProducts } from './products';
 import { db, devices, projects } from '../db';
 
 export const normalize = (v: string | null | undefined) => (v ?? '').normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -102,6 +106,8 @@ export async function autoLinkProjects(): Promise<number> {
 
 export interface JobLine {
   itemId: string;
+  location: string | null;
+  product?: DeviceSpec;
   name: string;
   brand: string | null;
   model: string | null;
@@ -124,41 +130,94 @@ export function matchDevice(line: { name: string | null; brand: string | null; m
   if (!wanted.size) return null;
   const hits = catalog.filter((d) => !d.archived && [d.model, ...d.aliases].some((m) => wanted.has(normalize(m))));
   if (hits.length <= 1) return hits[0] ?? null;
+  const exact = hits.filter(d => brand && normalize(d.manufacturer) === brand);
+  if (exact.length === 1) return exact[0]!;
   const byBrand = hits.filter((d) => brand && (normalize(d.manufacturer) === brand || normalize(d.manufacturer).startsWith(brand) || brand.startsWith(normalize(d.manufacturer))));
   return byBrand.length === 1 ? byBrand[0]! : null;
 }
 
-let fieldJobLinkColumn: Promise<boolean> | undefined;
-/** Projects-module jobs may get a direct core_project_id link (data spine work); use it when the column exists. */
-function hasFieldJobLink() {
-  fieldJobLinkColumn ??= db.execute(sql`select 1 from information_schema.columns where table_schema = 'projects' and table_name = 'projects' and column_name = 'core_project_id'`)
-    .then((r) => r.rows.length > 0).catch(() => false);
-  return fieldJobLinkColumn;
+
+export interface JobEquipment {
+  lines: JobLine[];
+  unmatched: number;
+  endpoints: RackEndpoint[];
+  enclosures: { heightU: number; type: RackType; location: string | null }[];
+  review: string[];
+  lineCount: number;
 }
 
-/** The job's equipment lines (Projects module), each matched to a Rack Builder device where one fits the rule above. */
-export async function jobEquipment(coreProjectId: string): Promise<{ lines: JobLine[]; unmatched: number }> {
+export async function jobEquipment(coreProjectId: string): Promise<JobEquipment> {
+  const result: JobEquipment = { lines: [], unmatched: 0, endpoints: [], enclosures: [], review: [], lineCount: 0 };
   const [job] = await db.select({ dtoolsId: coreProjects.dtoolsId, number: coreProjects.number }).from(coreProjects).where(eq(coreProjects.id, coreProjectId));
-  if (!job) return { lines: [], unmatched: 0 };
-  const clauses = [];
-  if (await hasFieldJobLink()) clauses.push(sql`${fieldJobs}.core_project_id = ${coreProjectId}`);
-  if (job.dtoolsId) clauses.push(eq(fieldJobs.dtoolsProjectId, job.dtoolsId));
-  if (job.number) clauses.push(eq(fieldJobs.dtoolsProjectNumber, job.number));
-  if (!clauses.length) return { lines: [], unmatched: 0 };
-  const fieldJobIds = (await db.select({ id: fieldJobs.id }).from(fieldJobs).where(or(...clauses))).map((r) => r.id);
-  if (!fieldJobIds.length) return { lines: [], unmatched: 0 };
-  const rows = await db.select({ id: jobItems.id, name: jobItems.itemName, brand: jobItems.brand, model: jobItems.modelPartSku, qty: jobItems.qtyRequired })
-    .from(jobItems).where(inArray(jobItems.projectId, fieldJobIds)).orderBy(jobItems.itemName, jobItems.id);
+  if (!job) return result;
+  const fallback = or(job.dtoolsId ? eq(fieldJobs.dtoolsProjectId, job.dtoolsId) : undefined,
+    job.number ? eq(fieldJobs.dtoolsProjectNumber, job.number) : undefined);
+  const lists = await db.select({ id: fieldJobs.id, linked: fieldJobs.coreProjectId }).from(fieldJobs)
+    .where(or(eq(fieldJobs.coreProjectId, coreProjectId), fallback && and(isNull(fieldJobs.coreProjectId), fallback)));
+  const fieldJobIds = lists.filter(l => l.linked || !lists.some(x => x.linked)).map(l => l.id);
+  if (!fieldJobIds.length) return result;
+  const rows = await db.select({ id: jobItems.id, name: jobItems.itemName, brand: jobItems.brand, model: jobItems.modelPartSku, qty: jobItems.qtyRequired,
+    category: jobItems.category, location: jobItems.location, system: jobItems.system, kind: jobItems.itemType })
+    .from(jobItems).where(inArray(jobItems.projectId, fieldJobIds)).orderBy(jobItems.itemName, jobItems.location, jobItems.id);
+  result.lineCount = rows.length;
+  if (!rows.length) return result;
   const catalog = await db.select({ id: devices.id, manufacturer: devices.manufacturer, model: devices.model, aliases: devices.aliases,
-    category: devices.category, ru: devices.ru, archived: devices.archived, rackMountable: devices.rackMountable }).from(devices);
-  const lines: JobLine[] = [];
-  let unmatched = 0;
+    category: devices.category, ru: devices.ru, archived: devices.archived, rackMountable: devices.rackMountable, poeDrawW: devices.poeDrawW }).from(devices);
+  const products = await catalogProducts();
   for (const r of rows) {
-    if (!r.qty || r.qty < 1) continue;
-    const d = matchDevice(r, catalog);
-    if (!d || d.rackMountable === false) { unmatched++; continue; }
-    lines.push({ itemId: r.id, name: r.name ?? r.model ?? 'Item', brand: r.brand, model: r.model, qty: r.qty,
+    if (!r.qty || r.qty < 1 || /^(labor|service|programming)$/i.test(r.kind ?? '')) continue;
+    const name = r.name || r.model || 'Item';
+    const text = [r.brand, r.model, name, r.category].join(' ');
+    const size = text.match(/\b(\d{1,2})\s*U\b/i);
+    if (size && /\b(?:floor|cabinet|wall|slide.out|freestanding|standing)\b.*\brack\b|SR-(?:FS|WM[S]?|CAB-SLIDE|CS-RACK)-/i.test(text)
+      && !/patch panel|bracket|shelf|vent|blank|rack kit/i.test(text) && Number(size[1]) <= 60 && Number(size[1]) > 0) {
+      for (let i=0; i<Math.min(r.qty, 20); i++) result.enclosures.push({ heightU: Number(size[1]), type: /wall|SR-WM/i.test(text) ? 'wall' : 'floor', location: r.location });
+      continue;
+    }
+    const library = matchDevice(r, catalog);
+    const productId = matchDevice(r, products)?.id;
+    const product = productId ? products.find(p => p.id === productId) : undefined;
+    const d = library ?? product;
+    if (!d || d.rackMountable === false) result.unmatched++;
+    const rack = d && d.rackMountable !== false;
+    if (!rack && /\b(?:cable|wire|bracket|mount|license|labor|connector|balun|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
+    if (!rack && !d && /\b(?:nvr|avr|receiver|router|amplifier|ups|pdu|wattbox|rackmount|network switch|ethernet switch)\b/i.test(text))
+      result.review.push('Confirm rack model and height for ' + name);
+    const qty = Math.min(r.qty, rack ? 300 : 500, 2000 - result.endpoints.length);
+    if (qty < r.qty) result.review.push('Review the quantity of ' + name + ' (' + r.qty + ').');
+    for (let i=0; i<qty; i++) result.endpoints.push({
+      sourceKey: unitKey(r.id, i), name, location: r.location, system: r.system,
+      model: d?.model || r.model || name, category: r.category || d?.category || null,
+      manufacturer: r.brand || d?.manufacturer || null, poeDrawW: product?.poeDrawW ?? catalog.find(c => c.id === d?.id)?.poeDrawW ?? null,
+    });
+    if (!d || !rack || !qty) continue;
+    result.lines.push({ itemId: r.id, name, location: r.location, brand: r.brand, model: r.model, qty,
+      ...(!library && product ? { product } : {}),
       device: { id: d.id, manufacturer: d.manufacturer, model: d.model, category: d.category, ru: d.ru } });
   }
-  return { lines, unmatched };
+  if (result.enclosures.length > 1) result.review.push('Multiple racks specified. Confirm the equipment and network split before installation.');
+  return result;
+}
+
+// Only split a job when each enclosure has a distinct room and all rack
+// equipment can be assigned unambiguously. Never duplicate an endpoint.
+const room = (name?: string | null) => name?.trim().toLowerCase() || '';
+export function rackLocations(job: JobEquipment) {
+  const locations = job.enclosures.map(e => room(e.location));
+  if (locations.length < 2 || locations.length > 20 || locations.includes('') ||
+      locations.some(l => l.length > 200) || new Set(locations).size !== locations.length ||
+      job.lines.some(l => !locations.includes(room(l.location)))) return [];
+  return job.enclosures.map(e => e.location!.trim());
+}
+
+export function equipmentInRoom(job: JobEquipment, rack: { location?: string; primary?: boolean }): JobEquipment {
+  if (!rack.location) return job;
+  const rooms = new Set(job.enclosures.map(e => room(e.location)));
+  const belongs = (item: {location: string | null}) => room(item.location) === room(rack.location)
+    || (!!rack.primary && !rooms.has(room(item.location)));
+  const review = [...job.review];
+  if (rack.primary && job.endpoints.some(e => !rooms.has(room(e.location))))
+    review.push('Devices outside the rack rooms are assigned to this rack. Confirm cable routes.');
+  return { ...job, lines: job.lines.filter(belongs), endpoints: job.endpoints.filter(belongs),
+    enclosures: job.enclosures.filter(e => room(e.location) === room(rack.location)), review };
 }

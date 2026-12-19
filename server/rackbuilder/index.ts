@@ -8,7 +8,13 @@ import racksRouter from './routes/racks';
 import { InputError } from './lib/proposal-common';
 import { logger } from './lib/logger';
 import { seedStarterDevices } from './lib/seed';
+import { onProposalAccepted } from '../proposals/os/accepted';
+import { queueRackDraft } from './lib/acceptance';
 import './tools';
+
+onProposalAccepted(async event => {
+  if (event.materialsProjectId) await queueRackDraft(event.materialsProjectId, event.coreProjectId);
+});
 
 // RCK-069: the starter devices are inserted once per server instance, before the first Rack Builder request (idempotent).
 let seeded: Promise<void> | undefined;

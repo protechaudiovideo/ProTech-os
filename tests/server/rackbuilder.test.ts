@@ -5,7 +5,9 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { PDFParse } from 'pdf-parse';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { queueRackDraft, retryRackDrafts } from '../../server/rackbuilder/lib/acceptance';
+import { emitProposalAccepted } from '../../server/proposals/os/accepted';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { setStorage, type FileStorage } from '../../server/platform/files';
 import { listJobs } from '../../server/platform/jobs';
@@ -96,7 +98,9 @@ describe('auto-arrange (RCK-116)', () => {
   it('power bottom, amps with a 1U vent above, then the rest and control, network and patch at the top; deterministic', () => {
     const out = autoArrange(input, specs);
     const at = Object.fromEntries(out.devices.map((d) => [d.modelId, d.uBottom]));
-    expect(at).toEqual({ ups: 1, amp: 3, rx: 6, ctrl: 7, patch: 12, sw: 11 });
+    expect(at).toMatchObject({ ups: 1, amp: 3, rx: 6, ctrl: 8, patch: 12, sw: 10 });
+    expect(out.devices.filter(p => p.name.includes('SR-VENT-1U')).map(p => p.uBottom)).toEqual([5, 9, 11]);
+    expect(out.devices.find(p => p.name.includes('ProTech'))?.uBottom).toBe(7);
     expect(out.unplaced).toEqual([{ placement: input.devices[6], reason: 'Rack units not set' }]);
     expect(rackChecks({ ...input, devices: out.devices }, specs).every((c) => c.key === 'fits' ? true : c.ok)).toBe(true);
     // Same input in another order: same rack.
@@ -104,10 +108,11 @@ describe('auto-arrange (RCK-116)', () => {
     expect(again.devices).toEqual(out.devices);
   });
   it('fills empty U with a blank panel when asked, and reports what does not fit', () => {
-    const out = autoArrange(input, specs, DEFAULT_SETTINGS, { blank: specs.get('blank') });
-    expect(out.devices).toHaveLength(6 + 4); // 8U of devices; the 4 empty U (the vent gap too) get a blank each
-    expect(rackTotals({ ...input, devices: out.devices }, specs).ruFree).toBe(0);
-    const tiny = autoArrange(rack(3, [put('a', 'ups', 1), put('b', 'amp', 1)]), specs);
+    const roomy = rack(24, input.devices);
+    const out = autoArrange(roomy, specs, DEFAULT_SETTINGS, { blank: specs.get('blank') });
+    expect(out.devices.some(p => p.modelId === 'blank')).toBe(true);
+    expect(rackTotals({ ...roomy, devices: out.devices }, specs).ruFree).toBe(0);
+    const tiny = autoArrange(rack(3, [put('a', 'ups', 1), put('b', 'amp', 1)]), specs, { ...DEFAULT_SETTINGS, brandPanel: false });
     expect(tiny.unplaced.map((u) => u.reason)).toEqual(['No room left in the rack']);
     expect(firstFree(rack(3, tiny.devices), specs, specs.get('rx')!)).toEqual({ uBottom: 3 });
   });
@@ -399,7 +404,7 @@ describe('Rack Builder API', () => {
       expect(JSON.stringify(page)).not.toMatch(/123\.45|costPerUnit|priceCents/);
       expect(page.equipment.lines[1].device.id).toBe(amp.id);
     });
-    it('print: 3 pages (elevation with job and lock, schedule, labels with QR); the technician copy has no prices', async () => {
+    it('print: both elevations, wiring, job, lock, schedule and labels with QR; the technician copy has no prices', async () => {
       const { j } = await setup();
       // GrokBot makes the rack from the job; a person locks it.
       const bot = await createUser({ email: 'grok@protechaudiovideo.com', role: 'project_manager', name: 'GrokBot' });
@@ -409,10 +414,13 @@ describe('Rack Builder API', () => {
       expect(created.status, JSON.stringify(created.body)).toBe(200);
       const rack = created.body.result.rack;
       expect(rack.lockedForInstall).toBeNull();
-      expect(rack.devices.map((d: any) => [d.u, d.name])).toEqual([
-        [24, 'Araknis AN-310-SW-R-16-POE'], [6, 'Episode EA-AMP-8D-70A'], [3, 'Episode EA-AMP-8D-70A'], [1, 'WattBox WB-800-IPVM-12']]);
+      const rear = rack.devices.find((d: any) => d.name === 'WattBox WB-800-IPVM-12');
+      expect(rear.face).toBe('rear');
+      expect(rack.devices.map((d: any) => [d.u, d.name])).toEqual(expect.arrayContaining([
+        [24, 'Araknis AN-310-SW-R-16-POE'], [rear.u - 1, 'Strong SR-VENT-2U'],
+        [rear.u + 1, 'Strong SR-VENT-2U'], [rear.u + 3, 'WattBox WB-800-FP']]));
       expect(rack.checks.every((c: any) => c.ok)).toBe(true);
-      expect(rack.totals).toMatchObject({ ruUsed: 7, ruFree: 17, poeBudgetW: 150, outlets: 12 });
+      expect(rack.totals).toMatchObject({ ruUsed: 13, ruFree: 11, poeBudgetW: 150, outlets: 12 });
       // Random ids can contain the digits 899, so compare with the ids taken out.
       expect(JSON.stringify(created.body).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')).not.toMatch(/msrp|899|1499/);
       const versions = (await pm.get(`${API}/racks/${rack.id}/versions`)).body;
@@ -427,7 +435,9 @@ describe('Rack Builder API', () => {
       expect(techPdf.status).toBe(200);
       expect(techPdf.headers['content-type']).toBe('application/pdf');
       const tPdf = await pdfText(techPdf.body);
-      expect(tPdf.info.total).toBe(3);
+      expect(tPdf.info.total).toBeGreaterThanOrEqual(5);
+      expect(tPdf.body).toContain('Power wiring');
+      expect(tPdf.body).toContain('rear mounts');
       expect(tPdf.body).toMatch(/Rack elevation/);
       expect(tPdf.body).toMatch(/Main rack/);
       expect(tPdf.body).toMatch(/Theater\s+\|\s+P-2001\s+\|\s+Smith Residence/);
@@ -441,7 +451,7 @@ describe('Rack Builder API', () => {
         const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
       });
       const oPdf = await pdfText(officePdf.body);
-      expect(oPdf.info.total).toBe(3);
+      expect(oPdf.info.total).toBe(tPdf.info.total);
       expect(oPdf.body).toMatch(/\$1,499\.00/);
       expect(oPdf.body).toMatch(/Equipment \$4,646\.00/);
     });
@@ -457,5 +467,98 @@ describe('Rack Builder API', () => {
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
       expect(names.sort()).toEqual(['rackbuilder_list_devices', 'rackbuilder_rack_create_from_job', 'rackbuilder_rack_get', 'rackbuilder_rack_list_for_job']);
     });
+  });
+});
+
+
+describe('New job rack drafts', () => {
+  beforeEach(async () => {
+    await resetDb();
+    await createUser({ email: 'manager@e2e.test', role: 'project_manager' });
+    pm = await loggedIn('manager@e2e.test');
+  });
+  it.each(['offline_acceptance', 'e_signature'] as const)('creates one draft after %s and preserves locked wiring', async method => {
+    const j = await job();
+    const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();
+    for (const [brand, model, name, location] of [
+      ['Araknis', 'AN-220-SW-R-24-POE', 'Switch', 'Closet'],
+      ['WattBox', 'WB-800-IPVM-12', 'Power conditioner', 'Closet'],
+      ['Control4', 'C4-CORE3', 'Controller', 'Closet'],
+      ['Control4', 'C4-CORE3', 'Controller', 'Theater'],
+      ['Luma', 'CAM', 'Camera', 'West Side'], ['Luma', 'CAM', 'Camera', 'Driveway'], ['Samsung', 'TV', 'Samsung TV', 'Living Room'],
+    ]) await db.insert(jobItems).values({ projectId: list!.id, itemName: name, brand, modelPartSku: model, location, qtyRequired: 1, itemType: 'Equipment' });
+    const event = {
+      coreProjectId: j.id, materialsProjectId: list!.id, customerId: j.customerId, method,
+      acceptedAt: new Date().toISOString(), signerName: 'Fixture', paymentSchedule: [], totalCents: 0,
+      proposal: { quoteId: 'q', number: 'Q1', version: 1, projectId: 'p', projectNumber: 'P1' },
+    };
+    await Promise.all([emitProposalAccepted(event), emitProposalAccepted(event)]);
+    const page = (await pm.get(API + '/jobs/' + j.id)).body;
+    expect(page.racks).toHaveLength(1);
+    const url = API + '/racks/' + page.racks[0].id;
+    const draft = (await pm.get(url)).body;
+    expect(draft.locked).toBeNull();
+    expect(draft.doc.devices.filter((p: any) => p.name === 'Control4 CORE 3')).toHaveLength(2);
+    const sw = draft.wiring.panels.find((p: any) => p.kind === 'network');
+    const load = draft.wiring.panels.find((p: any) => p.kind === 'power');
+    expect(load.sockets).toHaveLength(12);
+    expect(load.sockets.map((s:any) => s.label).join(',')).not.toMatch(/Camera|Samsung/);
+    expect(sw.sockets.map((s: any) => s.label)).toEqual(expect.arrayContaining(['Camera – Driveway', 'Camera – West Side', 'Samsung TV – Living Room']));
+    const from = sw.sockets.find((s: any) => s.label === 'Camera – West Side').number;
+    const body = { expectedVersion: draft.version, doc: draft.doc, swap: { deviceId: sw.deviceId, from, to: 13 } };
+    const saved = await pm.put(url).send(body);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const locked = await pm.post(url + '/lock').send({ expectedVersion: saved.body.version });
+    expect(locked.status).toBe(200);
+    await db.update(jobItems).set({ location: 'Different room' }).where(eq(jobItems.projectId, list!.id));
+    await queueRackDraft(list!.id, j.id);
+    const final = (await pm.get(url)).body;
+    expect(final.wiring.panels.find((p: any) => p.kind === 'network').sockets[12].label).toBe('Camera – West Side');
+    expect(final.locked).toBeTruthy();
+    expect((await pm.get(API + '/jobs/' + j.id)).body.racks).toHaveLength(1);
+  });
+  it('splits distinct rack rooms atomically and never duplicates project devices', async () => {
+    const j = await job();
+    const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();
+    for (const location of ['Closet', 'Office']) {
+      for (const model of ['SR-FS-24U', 'AN-220-SW-R-24-POE', 'C4-CORE3'])
+        await db.insert(jobItems).values({ projectId: list!.id, itemName: model, modelPartSku: model, location, qtyRequired: 1 });
+    }
+    await db.insert(jobItems).values({ projectId: list!.id, itemName: 'Camera', location: 'West Side', qtyRequired: 1 });
+    await queueRackDraft(list!.id, j.id);
+    const page = (await pm.get(API + '/jobs/' + j.id)).body;
+    expect(page.racks.map((r: any) => r.name)).toEqual(['Closet rack', 'Office rack']);
+    const views = await Promise.all(page.racks.map(async (r: any) => (await pm.get(API + '/racks/' + r.id)).body));
+    for (const view of views) {
+      expect(view.doc.rack.heightU).toBe(24);
+      expect(view.doc.devices.filter((p: any) => p.name === 'Control4 CORE 3')).toHaveLength(1);
+      expect(view.equipment.lines.every((l: any) => l.location === view.doc.rack.location)).toBe(true);
+    }
+    expect(views.flatMap(v => v.wiring.panels[0].sockets).filter(s => s.label === 'Camera – West Side')).toHaveLength(1);
+  });
+
+  it('queues new manual acceptances and drops retracted requests before processing', async () => {
+    const j = await job();
+    const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();
+    await db.insert(jobItems).values({ projectId: list!.id, itemName: 'Router', modelPartSku: 'AN-220-RT', qtyRequired: 1 });
+    await db.execute(sql`insert into purchasing.job_flags (project_id,core_project_id,accepted_at) values (${list!.id},${j.id},now())`);
+    await db.execute(sql`update purchasing.job_flags set accepted_at = null where project_id = ${list!.id}`);
+    await retryRackDrafts();
+    expect((await pm.get(API + '/jobs/' + j.id)).body.racks).toHaveLength(0);
+    await db.execute(sql`update purchasing.job_flags set accepted_at = now() where project_id = ${list!.id}`);
+    await retryRackDrafts();
+    expect((await pm.get(API + '/jobs/' + j.id)).body.racks).toHaveLength(1);
+  });
+  it('waits for equipment and never creates a second draft for a manually built rack', async () => {
+    const j = await job();
+    const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();
+    await queueRackDraft(list!.id, j.id);
+    expect((await pm.get(API + '/jobs/' + j.id)).body.racks).toHaveLength(0);
+    await db.insert(jobItems).values({ projectId: list!.id, itemName: 'Router', modelPartSku: 'AN-220-RT', qtyRequired: 1 });
+    await db.execute(sql`update rackbuilder.draft_requests set next_attempt_at = now()`);
+    await retryRackDrafts();
+    const [another] = await db.insert(fieldJobs).values({ name: 'Another list', coreProjectId: j.id }).returning();
+    await queueRackDraft(another!.id, j.id);
+    expect((await pm.get(API + '/jobs/' + j.id)).body.racks).toHaveLength(1);
   });
 });

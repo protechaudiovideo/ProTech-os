@@ -11,7 +11,7 @@
 // /objects/>"; the export bundle import writes each Replit object to that key (docs/phase-6-plan.md "Files").
 // Artwork URLs inside devices and snapshots keep /api/assets/<id>/content, which ProTech OS accepts.
 //
-// Seeded rows: ProTech OS inserts the 10 starter devices (RCK-069) and the standards row (fixed id) on first use.
+// Seeded rows: ProTech OS inserts the starter devices (RCK-069) and the standards row (fixed id) on first use.
 // Production has the same starters under other ids, so a seeded starter takes the production device's id and is
 // replaced (`seeded`); the standards row has the same id (`replaceSeeded`).
 import {
@@ -94,7 +94,7 @@ export const rackbuilderCopier: Copier = {
       label: 'Equipment library',
       source: { table: 'devices', key: 'id', columns: DEVICE_COLUMNS },
       target: devices,
-      seeded: { match: ['manufacturer', 'model'], where: `verified = false and notes like 'Unverified starter reference;%'` },
+      seeded: { match: ['manufacturer', 'model'], where: `verified = false and not archived and updated_at = created_at and (notes like 'Unverified starter reference;%' or notes like 'Rack planning reference.%')` },
       money: [
         { label: 'MSRP', source: 'msrp', target: 'msrp' },
         { label: 'Dealer cost', source: 'dealer_cost', target: 'dealer_cost' },

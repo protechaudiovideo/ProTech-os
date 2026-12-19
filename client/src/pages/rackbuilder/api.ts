@@ -16,13 +16,14 @@ export interface Home {
   unlinked: { project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null }; racks: RackSummary[] }[];
 }
 export interface JobLine {
-  itemId: string; name: string; brand: string | null; model: string | null; qty: number;
+  location?: string | null; product?: DeviceSpec; itemId: string; name: string; brand: string | null; model: string | null; qty: number;
   device: { id: string; manufacturer: string; model: string; category: string; ru: number | null } | null;
 }
 export interface JobPageData { job: Job; racks: RackSummary[]; equipment: { lines: JobLine[]; unmatched: number } }
 export type Snapshot = DeviceSpec & { missing: boolean; artworkUrl?: string | null };
 export interface RackView {
   id: string; version: number; viewingVersion: number; doc: RackDoc; specs: Snapshot[]; totals: Totals; checks: Check[];
+  wiring: import('@shared/rack-wiring').WiringPlan;
   settings: RackSettings; locked: LockInfo | null; job: Job | null;
   project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null; coreProjectId: string | null };
   savedAt: string; savedBy: string;
