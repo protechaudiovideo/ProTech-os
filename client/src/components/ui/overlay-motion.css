@@ -14,7 +14,7 @@
 /* The viewport is a sibling of the shell. Keep it clear of the status bar
    and sticky header, including the 12px entrance. Only the toast takes taps. */
 .pt-toast-viewport {
-  --toast-top: env(safe-area-inset-top, 0px);
+  --toast-top: var(--control-top);
   --toast-bottom: var(--shell-bottom-inset, env(safe-area-inset-bottom, 0px));
   top: calc(var(--vv-top, 0px) + var(--toast-top));
   max-height: calc(var(--vv-height, 100dvh) - var(--toast-top) - var(--toast-bottom));
@@ -23,7 +23,7 @@
 }
 @media (width < 40rem) {
   body:has([data-shell-header]) .pt-toast-viewport {
-    --toast-top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+    --toast-top: var(--shell-header-height);
   }
 }
 @media (min-width: 40rem) {

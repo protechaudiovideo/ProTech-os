@@ -179,7 +179,7 @@ function SearchField() {
             isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]',
             results.on && 'flex flex-col overflow-visible')}
           data-testid="search-results"
-          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--drawer-top-safe, env(safe-area-inset-top)) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined)}
+          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined)}
         >
           {results.on && <GlassSurfaceLayer />}
           <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>

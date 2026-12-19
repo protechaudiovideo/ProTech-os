@@ -533,15 +533,21 @@ html { background: hsl(var(--background)); }
   }
 }
 
-/* UI-034 Home Screen app (viewport-fit=cover): the shell header and content keep clear of the notch, the
-   rounded corners and the home bar. env() is 0 in a browser tab and on desktop. */
-[data-shell-header] { padding-top: env(safe-area-inset-top); height: calc(3.5rem + env(safe-area-inset-top)); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
+/* UI-034 The iPhone status bar fade can reach below its safe area. Give controls
+   extra room only when the device reports a top inset. Keep the status strip itself
+   at its native height and derive sticky offsets from the full header. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --control-top: calc(var(--safe-top) + min(24px, var(--safe-top) / 2));
+  --shell-header-height: calc(3.5rem + var(--control-top));
+}
+[data-shell-header] { padding-top: var(--control-top); height: var(--shell-header-height); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
 [data-shell-main] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 @media (min-width: 640px) {
   [data-shell-header] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
   [data-shell-main] { padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
 }
-[data-slot="sidebar"][data-mobile="true"] { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+[data-slot="sidebar"][data-mobile="true"] { padding-top: var(--control-top); padding-bottom: env(safe-area-inset-bottom); }
 
 /* UI-041..UI-046 Phone navigation (D-45, docs/design-system/component-BottomTabBar.md). The shell sets
    html[data-tab-bar] while its bottom tab bar is on screen (phones, below md); then --shell-bottom-bar is the bar's
@@ -585,7 +591,6 @@ html { background: hsl(var(--background)); }
     body > #root { opacity: 0; }
   }
   [data-apps-panel-root] {
-    --drawer-top-safe: env(safe-area-inset-top, 0px);
     --drawer-bottom-safe: env(safe-area-inset-bottom, 0px);
   }
   /* Use only the existing inset. Leave room below the credit for the home indicator. */
@@ -698,10 +703,10 @@ html { background: hsl(var(--background)); }
 }
 
 /* A–Z jumps clear the sticky OS header. The rail belongs below any open overlay. */
-[data-indexed-list] [data-alpha-index] { scroll-margin-top: calc(4rem + env(safe-area-inset-top)); }
+[data-indexed-list] [data-alpha-index] { scroll-margin-top: calc(var(--shell-header-height) + 0.5rem); }
 :root:has([data-covers-bar], .phone-more[data-state="open"]) [data-alphabet-index] { visibility: hidden; }
 [data-alphabet-index] {
-  --rail-top: max(calc(4rem + env(safe-area-inset-top)), var(--list-top, 0px));
+  --rail-top: max(calc(var(--shell-header-height) + 0.5rem), var(--list-top, 0px));
   --rail-bottom: calc(5.5rem + env(safe-area-inset-bottom) + var(--shell-fab-space, 0px));
   top: var(--rail-top);
   bottom: var(--rail-bottom);

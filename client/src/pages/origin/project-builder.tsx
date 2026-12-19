@@ -865,7 +865,7 @@ export default function ProjectBuilder() {
           </form>
         </div>
 
-        <div className="xl:col-span-5 sticky top-[72px]">
+        <div className="xl:col-span-5 sticky top-[calc(var(--shell-header-height)+1rem)]">
           {!result ? (
             <div
               data-testid="panel-rack-empty"

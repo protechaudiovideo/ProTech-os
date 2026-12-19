@@ -187,7 +187,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   return (
     <div data-testid={testId}>
       <div className={cn('mb-1.5', selecting && 'sticky z-[15] rounded-2xl border border-line bg-surface/95 p-1 shadow-card backdrop-blur-md')}
-        style={selecting ? { top: 'calc(3.5rem + env(safe-area-inset-top) + 4px)' } : undefined}
+        style={selecting ? { top: 'calc(var(--shell-header-height) + 4px)' } : undefined}
         data-testid={selecting ? 'bar-photo-selection' : undefined}>
         <div className="flex min-h-9 items-center justify-between gap-1">
           {selecting ? (
