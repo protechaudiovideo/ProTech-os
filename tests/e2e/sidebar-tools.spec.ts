@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MODULES } from '../../shared/modules';
 
-async function openPhoneDrawer(page: Page) {
+async function openPhoneDrawer(page: Page, iphone = false) {
   const access = Object.fromEntries(MODULES.map(m => [m.key, 'manage']));
   const user = { id: 'review', name: 'Reviewer', role: 'Admin', isAdmin: true, access };
   const fixtures: Record<string, unknown> = {
@@ -13,6 +13,10 @@ async function openPhoneDrawer(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/more');
+  if (iphone) await page.evaluate(() => {
+    document.documentElement.setAttribute('data-iphone-app', '');
+    document.documentElement.style.setProperty('--safe-top', '59px');
+  });
   await page.getByTestId('button-sidebar-toggle').click();
   const drawer = page.getByTestId('panel-app-directory');
   await expect(drawer.getByTestId('nav-module-sign')).toBeVisible();
@@ -20,7 +24,7 @@ async function openPhoneDrawer(page: Page) {
 }
 
 test('every app in the phone drawer has a tiny subtitle and an equal tap target', async ({ page }) => {
-  const drawer = await openPhoneDrawer(page);
+  const drawer = await openPhoneDrawer(page, true);
   const home = page.getByRole('link', { name: 'ProTech home' });
   const logo = home.locator('img:visible');
   await expect(logo).toBeInViewport();
@@ -55,13 +59,12 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
   const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;
   expect(clients.y).toBeGreaterThan(top.y + top.height);
-  await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
   const start = (await logo.boundingBox())!;
   expect(start.x).toBeCloseTo(top.x, 0);
-  expect(start.y).toBeGreaterThanOrEqual(59 + 24);
-  expect(start.y + start.height / 2).toBe(105);
+  expect(start.y).toBeGreaterThanOrEqual(59 + 18);
+  expect(start.y + start.height / 2).toBe(99);
   const toggle = (await page.getByTestId('button-sidebar-toggle').boundingBox())!;
-  expect(toggle.y + toggle.height / 2).toBe(105);
+  expect(toggle.y + toggle.height / 2).toBe(99);
   await page.getByTestId('apps-panel-list').evaluate(el => { el.scrollTop = el.scrollHeight; });
   expect((await logo.boundingBox())!.y).toBe(start.y);
   await home.click();

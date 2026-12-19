@@ -410,10 +410,6 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 html, body { overflow-x: clip; }
 /* Behind anything that does not cover the screen (overscroll, the strip under the home indicator). */
 html { background: hsl(var(--background)); }
-/* Older Home Screen installs can still draw white status icons over the page. */
-@media (display-mode: standalone) {
-  :root:not(.dark) body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #1e1e1e; z-index: 100; pointer-events: none; }
-}
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .mobile-sheet { position: absolute; top: 0; bottom: 0; z-index: 45; width: min(380px, 90vw); display: flex; flex-direction: column; min-height: 0; background: hsl(var(--sidebar)); box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
@@ -541,17 +537,35 @@ html { background: hsl(var(--background)); }
    Keep sticky rows and jumps to headings aligned with the actual navigation bar. */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
-  --control-top: calc(var(--safe-top) + min(8px, var(--safe-top) / 2));
-  /* In an iPhone Home Screen app the system fade can extend past the inset
-     (WebKit 301994). Center 36–44px controls below it. Reclaim space from the
-     bottom of the row so a notched phone only adds 6px to the previous header. */
-  --top-row-center: calc(var(--safe-top) + 1.75rem + min(18px, var(--safe-top)));
-  --top-row-height: calc(3.5rem - min(8px, var(--safe-top)));
-  --top-row-start: calc(var(--top-row-center) - var(--top-row-height) / 2);
+  --control-top: var(--safe-top);
+  --top-row-start: var(--safe-top);
+  --top-row-height: 3.5rem;
+  --top-row-center: calc(var(--top-row-start) + var(--top-row-height) / 2);
   --shell-header-height: calc(var(--top-row-start) + var(--top-row-height));
   --dialog-space: calc(var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom, 0px));
   --dialog-center: calc(var(--vv-top, 0px) + var(--control-top) + var(--dialog-space) / 2);
 }
+/* Only the installed iPhone app needs clearance beyond the reported inset.
+   The shorter row keeps the extra height to 8px. Both adjustments disappear
+   in landscape when the top inset is zero. */
+:root[data-iphone-app] {
+  --phone-clearance: min(8px, var(--safe-top) / 2);
+  --control-top: calc(var(--safe-top) + var(--phone-clearance));
+  --top-row-start: calc(var(--safe-top) + 2 * var(--phone-clearance));
+  --top-row-height: calc(3.5rem - var(--phone-clearance));
+}
+/* Older installs can draw white status icons. Fade the tint out before the
+   first button, without filtering text or adding a hard edge in light mode. */
+:root[data-iphone-app]:not(.dark) body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--top-row-start);
+  background: linear-gradient(to bottom, rgb(15 18 22 / .76), rgb(15 18 22 / .62) 55%, transparent);
+  pointer-events: none;
+  z-index: 100;
+}
+[data-slot="sidebar-container"] [data-slot="sidebar-inner"] { padding-top: var(--safe-top); }
 :root:has([data-shell-header], [data-portal-header]) { scroll-padding-top: var(--shell-header-height); }
 [data-testid="refresh-progress"] { top: var(--top-row-start); }
 .top-row { padding-top: var(--top-row-start); min-height: var(--shell-header-height); flex-shrink: 0; align-items: center; }

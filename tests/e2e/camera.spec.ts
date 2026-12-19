@@ -92,13 +92,14 @@ test('navigation and full-screen photo controls clear the phone status bar fade'
   await devices(page);
   await openCamera(page);
   const inset = (px: number) => page.evaluate(value => {
+    document.documentElement.setAttribute('data-iphone-app', '');
     document.documentElement.style.setProperty('--safe-top', value + 'px');
   }, px);
-  const checkRow = async (id: string, center = 108) => {
+  const checkRow = async (id: string, center = 102) => {
     const button = page.getByTestId(id);
     const box = (await button.boundingBox())!;
     expect(box.y + box.height / 2, id).toBeCloseTo(center, 0);
-    if (center === 108) expect(box.y, id).toBeGreaterThanOrEqual(62 + 24);
+    if (center === 102) expect(box.y, id).toBeGreaterThanOrEqual(62 + 18);
     await expect(button).toHaveCSS('filter', 'none');
   };
   const header = page.locator('[data-shell-header]');
@@ -107,10 +108,10 @@ test('navigation and full-screen photo controls clear the phone status bar fade'
   await checkRow('camera-close', 28);
   await expect(header).toHaveCSS('height', '56px');
   await inset(20);
-  await expect(header).toHaveCSS('height', '90px');
-  await checkRow('camera-close', 66);
+  await expect(header).toHaveCSS('height', '84px');
+  await checkRow('camera-close', 60);
   await inset(62);
-  await expect(header).toHaveCSS('height', '132px');
+  await expect(header).toHaveCSS('height', '126px');
   await checkRow('button-sidebar-toggle');
   await checkRow('camera-close');
   await page.getByTestId('camera-shutter').click();

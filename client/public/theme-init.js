@@ -1,6 +1,11 @@
 // Applies the saved light/dark choice before the app paints (no flash). Kept as a file so the
 // Content-Security-Policy can forbid inline scripts.
 (function () {
+  // Check the device before the first paint. A Split View iPad can be as narrow as an iPhone.
+  if (/\biPhone\b/.test(navigator.userAgent) &&
+      (navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)) {
+    document.documentElement.setAttribute('data-iphone-app', '');
+  }
   try {
     var choice = localStorage.getItem('protech-theme') || 'system';
     var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);

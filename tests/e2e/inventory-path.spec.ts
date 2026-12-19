@@ -101,7 +101,7 @@ test('Locations and All inventory link to each other, with reservations below st
 test('Search counts item rows and shows only the scrolled group in the pinned path', async ({ page }) => {
   await page.goto('/inventory');
   await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
-  await expect(page.locator('[data-shell-header]')).toHaveCSS('height', '129px');
+  await expect(page.locator('[data-shell-header]')).toHaveCSS('height', '115px');
   const path = page.locator(pathSelector).filter({ hasText: racks.name });
   const group = path.locator('[data-path-group]');
   const count = path.locator('[data-path-count]');
