@@ -1656,7 +1656,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-11 rounded-full border !border-white/10 bg-[#1b1b1f]/85 pl-11 pr-4 text-base text-zinc-100 placeholder:text-zinc-400 shadow-[0_10px_30px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors focus:!outline-0 focus:!outline-none focus-visible:!border-white/10 focus-visible:!bg-[#1b1b1f]/85 focus-visible:!outline-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:!ring-offset-0"
+              className="h-11 rounded-full! border !border-white/10 bg-[#1b1b1f]/85 pl-11 pr-4 text-base text-zinc-100 placeholder:text-zinc-400 shadow-[0_10px_30px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors focus:!outline-0 focus:!outline-none focus-visible:!border-white/10 focus-visible:!bg-[#1b1b1f]/85 focus-visible:!outline-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:!ring-offset-0"
               data-testid="input-search-items-mobile"
             />
           </div>
