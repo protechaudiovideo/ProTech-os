@@ -37,7 +37,11 @@ describe("Timeclock project distance", () => {
     const result = await Promise.all([0, 0.20, 0.25, 0.25001].map(distance =>
       checkProjectDistance({ ...row, latitude: north(distance) })));
     expect(result.map(r => r.status)).toEqual(["near", "near", "near", "outside"]);
+    expect(result[0].distanceMiles).toBe(0);
+    expect(result[2].distanceMiles).toBeCloseTo(0.25, 10);
+    expect(result[3].distanceMiles).toBeCloseTo(0.25001, 10);
     expect(result[2].address).toBe(row.project.address);
+    expect(result.map(r => r.detectedAddress)).toEqual([logged, logged, logged, logged]);
     expect(result[3].address).toBe(logged);
     expect((await checkProjectDistance({ ...row, longitude: -75.32 })).status).toBe("outside");
     expect(geocode).toHaveBeenCalledTimes(1);
@@ -56,24 +60,59 @@ describe("Timeclock project distance", () => {
     const row = { ...entry(15), address: "15 Oak St., Bryn Mawr, PA", longitude: -75.33 };
     geocode.mockResolvedValueOnce(lookup(match(15)));
     reverse.mockResolvedValueOnce({ house_number: "31", road: "Elm Rd", town: "Bryn Mawr", state: "PA", postcode: "19010" });
-    expect(await checkProjectDistance(row)).toEqual({ status: "outside", address: "31 Elm Rd, Bryn Mawr, PA 19010" });
+    const street = "31 Elm Rd, Bryn Mawr, PA 19010";
+    expect(await checkProjectDistance(row)).toEqual({
+      status: "outside", address: street, detectedAddress: street, distanceMiles: expect.any(Number),
+    });
     expect(reverse).toHaveBeenCalledWith({}, row.latitude, row.longitude);
   });
 
-  it("retains outside status with coordinates if a reverse lookup fails or repeats the project", async () => {
+  it("retains distance and outside status without a street if a reverse lookup fails or repeats the project", async () => {
     const row = { ...entry(16), address: null, longitude: -75.33 };
     geocode.mockResolvedValueOnce(lookup(match(16)));
     reverse.mockRejectedValueOnce(new Error("Rate limited")).mockResolvedValueOnce({ house_number: "16", road: "Oak St" });
-    const expected = { status: "outside", address: "40.020000, -75.330000" };
+    const expected = { status: "outside", distanceMiles: expect.any(Number), address: null, detectedAddress: null };
     expect(await checkProjectDistance(row)).toEqual(expected);
     expect(await checkProjectDistance(row)).toEqual(expected);
+  });
+
+  it("does not reverse geocode near check-ins or pass off a copied project street as detected", async () => {
+    const row = entry(17);
+    geocode.mockResolvedValueOnce(lookup(match(17)));
+    for (const address of [null, row.project.address, "17 Oak St Bryn Mawr PA", "40.020000, -75.310000"]) {
+      expect(await checkProjectDistance({ ...row, address })).toEqual({
+        status: "near", address: row.project.address, detectedAddress: null, distanceMiles: 0,
+      });
+    }
+    expect(reverse).not.toHaveBeenCalled();
+  });
+
+  it("never displays coordinate strings and recovers a missing street outside the radius", async () => {
+    const row = { ...entry(18), longitude: -75.33, address: "40.020000, -75.330000" };
+    geocode.mockResolvedValueOnce(lookup(match(18)));
+    reverse.mockResolvedValueOnce({ road: "Elm Rd" }).mockResolvedValueOnce({ road: row.address });
+    expect(await checkProjectDistance(row)).toEqual({
+      status: "outside", address: "Elm Rd", detectedAddress: "Elm Rd", distanceMiles: expect.any(Number),
+    });
+    expect(await checkProjectDistance({ ...row, address: "GPS: " + row.address })).toEqual({
+      status: "outside", address: null, detectedAddress: null, distanceMiles: expect.any(Number),
+    });
+    for (const address of [row.address, "GPS: 40,-75", "40°N, 75°W", "lat=40 lon=-75"]) {
+      expect(await checkProjectDistance({ ...row, address, project: { address } })).toEqual({
+        status: "unknown", address: null, detectedAddress: null, distanceMiles: null,
+      });
+    }
+    expect(geocode).toHaveBeenCalledTimes(1);
+    expect(reverse).toHaveBeenCalledTimes(2);
   });
 
   it("does not infer GPS for manual, incomplete or invalid entries", async () => {
     const row = entry(13);
     for (const patch of [{ isManual: true }, { project: null }, { project: { address: "Bryn Mawr, PA" } },
       { latitude: null }, { longitude: 181 }, { latitude: NaN }, { latitude: 0, longitude: 0 }]) {
-      expect(await checkProjectDistance({ ...row, ...patch })).toEqual({ status: "unknown", address: logged });
+      expect(await checkProjectDistance({ ...row, ...patch })).toEqual({
+        status: "unknown", address: logged, distanceMiles: null, detectedAddress: "project" in patch ? logged : null,
+      });
     }
     expect(geocode).not.toHaveBeenCalled();
     expect(reverse).not.toHaveBeenCalled();
@@ -90,7 +129,9 @@ describe("Timeclock project distance", () => {
     ];
     for (const [i, items] of candidates.entries()) {
       geocode.mockResolvedValueOnce(lookup(...items));
-      expect(await checkProjectDistance(entry(20 + i))).toEqual({ status: "unknown", address: logged });
+      expect(await checkProjectDistance(entry(20 + i))).toEqual({
+        status: "unknown", address: logged, detectedAddress: logged, distanceMiles: null,
+      });
     }
     expect(reverse).not.toHaveBeenCalled();
   });
@@ -98,7 +139,9 @@ describe("Timeclock project distance", () => {
   it("accepts a numbered street with a matching ZIP alone and rejects conflicting state codes", async () => {
     geocode.mockResolvedValueOnce(lookup(match(31))).mockResolvedValueOnce(lookup(match(32)));
     const row = { ...entry(31), project: { address: "31 Oak Street, 19010-3456" } };
-    expect(await checkProjectDistance(row)).toEqual({ status: "near", address: row.project.address });
+    expect(await checkProjectDistance(row)).toEqual({
+      status: "near", address: row.project.address, detectedAddress: logged, distanceMiles: 0,
+    });
     const bad = { ...entry(32), project: { address: "32 Oak St, Bryn Mawr, DE 19010" } };
     expect((await checkProjectDistance(bad)).status).toBe("unknown");
   });
@@ -110,7 +153,9 @@ describe("Timeclock project distance", () => {
     expect((await checkProjectDistance(row)).status).toBe("unknown");
     expect((await checkProjectDistance(row)).status).toBe("unknown");
     vi.advanceTimersByTime(31_000);
-    expect(await checkProjectDistance(row)).toEqual({ status: "near", address: row.project.address });
+    expect(await checkProjectDistance(row)).toEqual({
+      status: "near", address: row.project.address, detectedAddress: logged, distanceMiles: 0,
+    });
     expect(geocode).toHaveBeenCalledTimes(2);
   });
 });

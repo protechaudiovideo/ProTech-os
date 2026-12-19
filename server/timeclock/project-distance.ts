@@ -1,3 +1,4 @@
+import { displayAddress } from "@shared/timeclock/location-address";
 import { normAddress } from "../crm/matching";
 import { osmAddress } from "../lib/osm-address";
 import type { Coordinates } from "./address-geocoding";
@@ -10,7 +11,13 @@ type Entry = {
   project?: { address: string | null } | null;
   isManual?: boolean | null;
 };
-type Result = { address: string | null; status: "near" | "outside" | "unknown" };
+type Result = {
+  address: string | null;
+  detectedAddress: string | null;
+} & (
+  | { status: "near" | "outside"; distanceMiles: number }
+  | { status: "unknown"; distanceMiles: null }
+);
 
 export const PROJECT_RADIUS_MILES = 0.25;
 const EARTH_RADIUS_MILES = 6371008.8 / 1609.344;
@@ -84,35 +91,45 @@ function projectLocation(address: string) {
 
 function sameStreet(a: string, b: string) {
   const street = (s: string) => normalized(s.split(",")[0]);
-  return normalized(a) === normalized(b) || street(a) === street(b);
+  const withoutZip = (s: string) => normalized(s).replace(/ \d{5}$/, "");
+  return withoutZip(a) === withoutZip(b) || street(a) === street(b);
 }
 
 export async function checkProjectDistance(entry: Entry): Promise<Result> {
-  const site = entry.project?.address?.trim();
-  const unknown: Result = { address: entry.address, status: "unknown" };
-  if (entry.isManual || !site || entry.latitude == null || entry.longitude == null) return unknown;
+  const site = displayAddress(entry.project?.address);
+  const address = displayAddress(entry.address);
+  const unknown: Result = { address, detectedAddress: null, distanceMiles: null, status: "unknown" };
+  if (entry.isManual || entry.latitude == null || entry.longitude == null) return unknown;
   const { latitude, longitude } = entry;
   const point = { latitude, longitude };
   if (!valid(point)) return unknown;
-  const project = await projectLocation(site);
-  if (!project) return unknown;
-  if (miles(point, project) <= PROJECT_RADIUS_MILES + 1e-9) return { address: site, status: "near" };
 
-  // Some historical GPS entries copied the selected project address. Never
-  // present that address as the detected location when the coordinates disagree.
-  const address = entry.address?.trim();
-  if (address && !sameStreet(address, site)) return { address, status: "outside" };
+  // Historical entries sometimes copied the selected project address. Don't
+  // treat it as independent evidence of a worker's location.
+  const detectedAddress = address && site && sameStreet(address, site) ? null : address;
+  if (!site) return { ...unknown, detectedAddress };
+  const project = await projectLocation(site);
+  if (!project) return { ...unknown, detectedAddress };
+  const distanceMiles = miles(point, project);
+  if (distanceMiles <= PROJECT_RADIUS_MILES + 1e-9) {
+    return { status: "near", distanceMiles, address: site, detectedAddress };
+  }
+
+  const outside = (street: string | null): Result => ({
+    status: "outside", distanceMiles, address: street, detectedAddress: street,
+  });
+  if (detectedAddress) return outside(detectedAddress);
   try {
     const parts = await osmAddress(db, latitude, longitude);
     const road = parts.road || parts.street || parts.pedestrian || parts.footway;
     if (road) {
-      const detected = [
+      const detected = displayAddress([
         [parts.house_number, road].filter(Boolean).join(" "),
         parts.city || parts.town || parts.village || parts.municipality,
         [parts.state || parts.region, parts.postcode].filter(Boolean).join(" "),
-      ].filter(Boolean).join(", ");
-      if (!sameStreet(detected, site)) return { address: detected, status: "outside" };
+      ].filter(Boolean).join(", "));
+      if (detected && !sameStreet(detected, site)) return outside(detected);
     }
   } catch { /* A failed reverse lookup doesn't change a verified distance. */ }
-  return { address: latitude.toFixed(6) + ", " + longitude.toFixed(6), status: "outside" };
+  return outside(null);
 }

@@ -16,8 +16,9 @@ import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
 import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Plus, X, Trash2 } from "lucide-react";
-import { EditIcon } from "@/components/ds/edit-icon";
-import { formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
+import { displayAddress } from "@shared/timeclock/location-address";
+import { nearbyEntries } from "@shared/timeclock/nearby-entries";
+import { getLocationLabel, formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
 import { apiRequest, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { TimeEntryWithProject as Entry, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
@@ -26,35 +27,107 @@ import { computeOvertimeBreakdown } from "@shared/timeclock/weekly-hours";
 import { Link } from "wouter";
 import { getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
 
-type ProjectCheck = { address: string | null; status: "near" | "outside" | "unknown" };
+type ProjectCheck = {
+  address: string | null;
+  status: "near" | "outside" | "unknown";
+  distanceMiles?: number | null;
+  detectedAddress?: string | null;
+};
 type TimeEntryWithProject = Entry & { projectCheck?: ProjectCheck };
 
 function addressTone(status?: ProjectCheck["status"]) {
   if (status === "outside") return "text-yellow-700 dark:text-yellow-400";
-  if (status === "unknown") return "text-muted-foreground";
-  return "text-green-600 dark:text-green-500";
+  if (status === "near") return "text-green-700 dark:text-green-400";
+  return "text-muted-foreground";
 }
 
-function ReportAddress({ entry, mobile = false }: { entry: TimeEntryWithProject; mobile?: boolean }) {
-  const address = entry.projectCheck?.address || entry.address;
-  if (!address) return mobile ? null : <span className="text-muted-foreground text-sm">—</span>;
-  const status = entry.projectCheck?.status;
-  const review = status === "outside";
-  const label = review ? "Review · Over 0.25 mile from project" : status === "unknown" ? "Distance unverified" :
-    status === "near" ? "Within 0.25 mile of project" : "";
+function street(address?: string | null) {
+  return displayAddress(address)?.split(/[,\n]/)[0].trim() ?? "";
+}
+
+function displayStreet(entry: TimeEntryWithProject) {
+  const check = entry.projectCheck;
+  if (check?.status === "outside") return street(check.detectedAddress || check.address);
+  return street(check?.address || entry.address || entry.project?.address);
+}
+
+function pinLabel(entry: TimeEntryWithProject) {
+  switch (entry.projectCheck?.status) {
+    case "near": return "Within 0.25 mile of project";
+    case "outside": return "Over 0.25 mile from project";
+    default: return entry.projectId ? "Distance unverified" : "No project to compare";
+  }
+}
+
+function ReportAddress({ entry, mobile, onOpen }: {
+  entry: TimeEntryWithProject; mobile?: boolean; onOpen: (id: string) => void;
+}) {
+  const address = displayStreet(entry);
+  const label = pinLabel(entry);
   return (
-    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
-      target="_blank" rel="noopener noreferrer" title={[label, address].filter(Boolean).join(" · ")}
-      className={cn("inline-flex items-center gap-1 align-middle hover:underline", addressTone(status),
-        mobile ? "text-xs max-w-[120px]" : "text-sm max-w-full")}
+    <button type="button" onClick={() => onOpen(entry.id)} aria-haspopup="dialog"
+      aria-label={`Clock-in details at ${formatTime(entry.clockInTime)} · ${label}`} title={label}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-lg align-middle hover:bg-muted focus-visible:ring-2",
+        mobile ? "size-11 -mr-2 -my-2" : "min-h-9 max-w-full gap-1.5 text-left text-sm hover:underline",
+        addressTone(entry.projectCheck?.status))}
       data-testid={`link-address-${mobile ? "mobile-" : ""}${entry.id}`}>
-      <MapPin className="h-4 w-4 shrink-0" />
-      <span className="min-w-0">
-        {review && <span className="block text-xs font-medium">Review · &gt; 0.25 mi</span>}
-        {status === "unknown" && <span className="sr-only">Distance unverified · </span>}
-        <span className="block truncate">{address}</span>
-      </span>
-    </a>
+      <MapPin aria-hidden className={mobile ? "size-5" : "size-4 shrink-0"} />
+      {!mobile && address && <span className="[overflow-wrap:anywhere]">{address}</span>}
+    </button>
+  );
+}
+
+function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entries: TimeEntryWithProject[] }) {
+  const related = nearbyEntries(entry, entries);
+  const check = entry.projectCheck;
+  const miles = check?.distanceMiles;
+  const gps = !entry.isManual && entry.latitude != null && entry.longitude != null &&
+    Math.abs(entry.latitude) <= 90 && Math.abs(entry.longitude) <= 180 && !!(entry.latitude || entry.longitude);
+  const detected = street(check?.detectedAddress || (!entry.projectId ? entry.address : null));
+  const site = street(check?.status === "near" ? check.address : entry.project?.address);
+  const location = gps ? `${entry.latitude},${entry.longitude}` : null;
+  return (
+    <DialogContent className="w-[calc(100vw-2rem)] max-w-sm max-h-[85dvh] overflow-y-auto rounded-xl p-5 grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere]">
+      <DialogHeader className="text-left pr-6">
+        <DialogTitle>Clock-in details</DialogTitle>
+        <DialogDescription>{workerLabel(entry.user)} · {formatDate(entry.clockInTime)}</DialogDescription>
+      </DialogHeader>
+      <section className="space-y-1 rounded-lg bg-muted/60 p-3">
+        <div className="text-lg font-semibold tabular-nums">{formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "Active"}</div>
+        <p className="text-sm">{entry.project?.name || getLocationLabel(entry.locationType)}{entry.isManual && " · Manual entry"}</p>
+        <div className={cn("flex items-center gap-1.5 text-sm font-medium", addressTone(check?.status))}>
+          <MapPin className="size-4 shrink-0" />
+          {miles != null ? `About ${miles < 0.1 ? Math.round(miles * 5280) + " ft" : miles.toFixed(2) + " mi"} from project` : pinLabel(entry)}
+        </div>
+      </section>
+      <dl className="space-y-3 text-sm">
+        {site && <div><dt className="text-xs text-muted-foreground">Project address</dt><dd>{site}</dd></div>}
+        <div>
+          <dt className="text-xs text-muted-foreground">{gps ? "Clock-in location" : "Recorded location"}</dt>
+          <dd>{detected || (!gps && street(entry.address)) || (gps ? "GPS pin only" : "No GPS recorded")}</dd>
+          {location && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`}
+            target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-1 text-primary hover:underline">
+            Open clock-in pin in Maps <ExternalLink className="size-3.5" />
+          </a>}
+        </div>
+      </dl>
+      {related.length > 0 && <section className="space-y-2 border-t border-line pt-3">
+        <h3 className="text-sm font-semibold">Other entries around this time</h3>
+        {related.map(({ entry: other, kind, gapMinutes }) => (
+          <div key={other.id} className="text-sm">
+            <p className="font-medium">{other.project?.name || getLocationLabel(other.locationType)}</p>
+            <p className="text-xs tabular-nums text-muted-foreground">
+              {formatDate(other.clockInTime) !== formatDate(entry.clockInTime) && formatDate(other.clockInTime) + " · "}
+              {formatTime(other.clockInTime)} – {other.clockOutTime ? formatTime(other.clockOutTime) : "Active"}
+              {displayStreet(other) && " · " + displayStreet(other)}
+            </p>
+            <p className="mt-0.5 text-xs">{kind === "overlap" ? "Times overlap" : kind === "switch"
+              ? (gapMinutes ? `${gapMinutes} min between projects` : "Back-to-back projects")
+              : (gapMinutes ? `Clock-ins ${gapMinutes} min apart` : "Clock-ins in the same minute")}</p>
+          </div>
+        ))}
+      </section>}
+    </DialogContent>
   );
 }
 
@@ -128,8 +201,8 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
 
   const locationsByUser = entries.reduce((acc, entry) => {
     if (!acc[entry.userId]) acc[entry.userId] = [];
-    const address = entry.projectCheck?.address || entry.address || entry.project?.address;
-    if (address) {
+    const address = entry.projectCheck?.status === "outside" ? entry.projectCheck.address : entry.projectCheck?.address || entry.address || entry.project?.address;
+    if (address && street(address)) {
       const projectName = entry.project?.name;
       const locationType = entry.locationType;
       const key = (entry.projectCheck?.status ?? "") + normalizeAddress(address);
@@ -230,7 +303,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
                             className={cn("hover:underline truncate block", addressTone(loc.status))}
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {loc.status === "outside" && "Review · "}{loc.address}
+                            {street(loc.address)}
                           </a>
                           <div className="text-muted-foreground mt-0.5">
                             {loc.visits} {loc.visits === 1 ? "visit" : "visits"} · {formatHours(loc.totalMinutes)}
@@ -323,6 +396,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   const entries = recorded.map(entry => entry.projectId
     ? { ...entry, projectCheck: checks?.[entry.id] ?? { status: "unknown" as const, address: entry.address || entry.project?.address || null } }
     : entry);
+
+  const [locationId, setLocationId] = useState<string | null>(null);
+  const locationEntry = entries.find(entry => entry.id === locationId);
 
   const { data: users = [] } = useQuery<ReportUser[]>({
     queryKey: ["/api/time-adjustment/users"],
@@ -1024,42 +1100,25 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                 <div className="md:hidden divide-y divide-line border-t border-line">
                                   {day.entries.map((entry) => (
                                     <div key={entry.id} className="px-3 py-2" data-testid={`card-report-entry-${entry.id}`}>
-                                      <div className="flex items-start justify-between gap-2 mb-1">
-                                        <div className="min-w-0">
-                                          <div className="font-medium text-[14px] leading-5 [overflow-wrap:anywhere]">
+                                      <button type="button" className="flex w-full items-start justify-between gap-2 text-left rounded focus-visible:ring-2"
+                                        onClick={() => openEditDialog(entry)} title="Edit time entry" aria-haspopup="dialog"
+                                        data-testid={`button-edit-entry-mobile-${entry.id}`}>
+                                        <span className="min-w-0">
+                                          <span className="block font-medium text-[14px] leading-5 [overflow-wrap:anywhere]">
                                             {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
-                                          </div>
-                                          <div className="text-xs text-muted-foreground tabular-nums">
-                                            {formatTime(entry.clockInTime)} - {entry.clockOutTime ? formatTime(entry.clockOutTime) : "now"}
-                                          </div>
-                                        </div>
-                                        <div className="font-bold text-sm tabular-nums shrink-0">
-                                          {entry.clockOutTime
-                                            ? formatDuration(entryDurations.get(entry.id) || 0)
-                                            : "Active"
-                                          }
-                                        </div>
-                                      </div>
-                                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                                        <LocationBadge
-                                          type={entry.locationType}
-                                          projectName={entry.project?.name}
-                                          size="sm"
-                                          className="min-w-0 max-w-full flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
-                                        />
-                                        <div className="flex items-center gap-2 shrink-0">
-                                          <ReportAddress entry={entry} mobile />
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-7 w-7"
-                                            onClick={() => openEditDialog(entry)}
-                                            aria-label="Edit time entry"
-                                            data-testid={`button-edit-entry-mobile-${entry.id}`}
-                                          >
-                                            <EditIcon />
-                                          </Button>
-                                        </div>
+                                          </span>
+                                          <span className="block text-xs text-muted-foreground tabular-nums">
+                                            {formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "now"}
+                                          </span>
+                                        </span>
+                                        <span className="font-bold text-sm tabular-nums shrink-0">
+                                          {entry.clockOutTime ? formatDuration(entryDurations.get(entry.id) || 0) : "Active"}
+                                        </span>
+                                      </button>
+                                      <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
+                                        <LocationBadge type={entry.locationType} projectName={entry.project?.name} size="sm"
+                                          className="min-w-0 flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]" />
+                                        <ReportAddress entry={entry} mobile onOpen={setLocationId} />
                                       </div>
                                     </div>
                                   ))}
@@ -1077,7 +1136,6 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                       <col className="w-20" />
                                       <col className="w-[5.5rem]" />
                                       <col />
-                                      <col className="w-11" />
                                     </colgroup>
                                     <TableHeader>
                                       <TableRow className="bg-muted/30 hover:bg-muted/30">
@@ -1087,14 +1145,16 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                         <TableHead className="font-semibold">Clock Out</TableHead>
                                         <TableHead className="font-semibold text-right">Hours</TableHead>
                                         <TableHead className="font-semibold">Address</TableHead>
-                                        <TableHead><span className="sr-only">Edit</span></TableHead>
                                       </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                       {day.entries.map((entry) => (
                                         <TableRow key={entry.id} data-testid={`row-report-entry-${entry.id}`}>
                                           <TableCell className="font-medium [overflow-wrap:anywhere]">
-                                            {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            <button type="button" title="Edit time entry" aria-haspopup="dialog" className="text-left hover:underline focus-visible:ring-2"
+                                              onClick={() => openEditDialog(entry)} data-testid={`button-edit-entry-${entry.id}`}>
+                                              {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            </button>
                                           </TableCell>
                                           <TableCell>
                                             <LocationBadge
@@ -1115,19 +1175,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             }
                                           </TableCell>
                                           <TableCell>
-                                            <ReportAddress entry={entry} />
-                                          </TableCell>
-                                          <TableCell>
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              className="h-8 w-8"
-                                              onClick={() => openEditDialog(entry)}
-                                              aria-label="Edit time entry"
-                                              data-testid={`button-edit-entry-${entry.id}`}
-                                            >
-                                              <EditIcon />
-                                            </Button>
+                                            <ReportAddress entry={entry} onOpen={setLocationId} />
                                           </TableCell>
                                         </TableRow>
                                       ))}
@@ -1243,6 +1291,10 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           <TechnicianLocationsCard entries={activeEntries} users={activeWorkers} />
         </div>
       </div>
+
+      <Dialog open={!!locationEntry} onOpenChange={open => { if (!open) setLocationId(null); }}>
+        {locationEntry && <ClockInDetails entry={locationEntry} entries={entries} />}
+      </Dialog>
 
       <Dialog open={!!editEntry} onOpenChange={(open) => { if (!open) closeEditDialog(); }}>
         <DialogContent

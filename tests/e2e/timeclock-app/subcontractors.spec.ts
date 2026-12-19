@@ -36,8 +36,15 @@ async function mockWorkers(page: Page, includeArchived = false) {
           clockInTime: time.toISOString(), clockOutTime: new Date(+time + (4 + index) * 3600000).toISOString(),
           breakMinutes: 0, project: index === 2 ? null : project, projectId: index === 2 ? null : project.id,
           address, latitude: 42.97, longitude: -85.67,
-          projectCheck: index === 2 ? undefined : { status: index ? "near" : "outside", address: index ? project.address : address },
+          projectCheck: index === 2 ? undefined : { status: index ? "near" : "outside", distanceMiles: index ? 0.1 : 3.72, detectedAddress: address, address: index ? project.address : address },
         };
+      });
+      const earlier = new Date(+new Date(shifts[1].clockInTime) - 6 * 60000);
+      shifts.push({
+        ...shifts[1], id: "previous", projectId: "other",
+        project: { id: "other", name: "Hill Residence", address: "13 Hill St, Grand Rapids, MI" },
+        address: "42.97000, -85.67000", clockInTime: earlier.toISOString(), clockOutTime: shifts[1].clockInTime,
+        projectCheck: { status: "outside", distanceMiles: 3.72, detectedAddress: "", address: "" },
       });
       data = new URL(request.url()).searchParams.has("locations")
         ? Object.fromEntries(shifts.map(({ id, projectCheck }) => [id, projectCheck]))
@@ -199,14 +206,21 @@ test("reports align daily columns and distinguish nearby and distant clock-ins",
   await page.goto("/timeclock/admin/reports");
   const first = page.getByTestId("row-report-entry-shift-1");
   await expect(first).toContainText("Former Employee");
-  await expect(page.getByTestId("link-address-shift-1")).toContainText("Review");
+  await expect(page.getByTestId("link-address-shift-1")).toHaveClass(/text-yellow-/);
   await expect(page.getByTestId("link-address-shift-1")).toContainText("44 South Bridge");
   await expect(page.getByTestId("link-address-shift-2")).toContainText("120 Oak Street");
-  await expect(page.getByTestId("link-address-shift-2")).toHaveAttribute("href", /120%20Oak/);
+  await expect(page.getByTestId("link-address-shift-2")).toHaveClass(/text-green-/);
+  const previous = page.getByTestId("link-address-previous");
+  await expect(previous).toHaveText("");
+  await previous.click();
+  await expect(page.getByRole("dialog")).toContainText("3.72 mi from project");
+  await expect(page.getByRole("dialog")).toContainText("Clock-ins 6 min apart");
+  await expect(page.getByRole("dialog")).not.toContainText(/42.97|Review/);
+  await page.keyboard.press("Escape");
   const columns = (day: number) => page.getByTestId("row-report-entry-shift-" + day)
     .getByRole("cell").evaluateAll(cells => cells.map(cell => Math.round(cell.getBoundingClientRect().x)));
   const positions = await columns(1);
-  expect(positions).toHaveLength(7);
+  expect(positions).toHaveLength(6);
   expect(await columns(2)).toEqual(positions);
   expect(await columns(3)).toEqual(positions);
   await page.getByTestId("select-user-filter").click();
@@ -214,6 +228,15 @@ test("reports align daily columns and distinguish nearby and distant clock-ins",
   await expect(page.getByRole("option", { name: "Former Employee" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.getByTestId("link-address-mobile-shift-1")).toContainText("Review");
-  await expect(page.getByTestId("link-address-mobile-shift-2")).toContainText("120 Oak Street");
+  await expect(page.getByTestId("link-address-mobile-shift-1")).toHaveClass(/text-yellow-/);
+  const pin = page.getByTestId("link-address-mobile-shift-2");
+  await expect(pin).toHaveText("");
+  await expect(first).not.toContainText(/Review|Grand Rapids/);
+  await pin.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("0.10 mi from project");
+  await expect(dialog).toContainText("127 Oak St");
+  await expect(dialog).toContainText("120 Oak Street");
+  await expect(dialog).not.toContainText(/Grand Rapids|42.97|Review/);
+  await expect(dialog.getByRole("link")).toHaveAttribute("href", /42.97%2C-85.67/);
 });
