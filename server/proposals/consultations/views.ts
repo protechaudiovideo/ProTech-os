@@ -6,7 +6,7 @@ import { consultationRuns, consultations, type Consultation } from '@shared/sche
 import { NOTES_ONLY, CONSULTATION_SOURCE_LABELS, CONSULTATION_STATUS_LABELS, type ConsultationDetail, type ConsultationListItem } from '@shared/consultations';
 import type { Db } from '../../db';
 import { os } from '../os/context';
-import { resolveKey } from './settings';
+import { eligibleRecording, salesKey, resolveKey } from './settings';
 
 type QuoteRef = { id: string; label: string; status: string };
 
@@ -75,12 +75,13 @@ export async function getConsultationRow(db: Db, id: string): Promise<Consultati
 
 export async function consultationDetail(db: Db, c: Consultation): Promise<ConsultationDetail> {
   const ids = [c.customerId, ...c.customerSuggestions.map((s) => s.customerId)].filter((x): x is string => Boolean(x));
-  const [names, quotes, runs, claude, deepgram] = await Promise.all([
+  const [names, quotes, runs, claude, deepgram, openai] = await Promise.all([
     customerNames(db, ids),
     quoteRefs(c.quoteId ? [c.quoteId] : []),
     db.select().from(consultationRuns).where(eq(consultationRuns.consultationId, c.id)).orderBy(desc(consultationRuns.startedAt)).limit(10),
     resolveKey(db, 'claude'),
     resolveKey(db, 'deepgram'),
+    eligibleRecording(c) ? salesKey(db) : null,
   ]);
   const d = c.draft;
   return {
@@ -108,7 +109,7 @@ export async function consultationDetail(db: Db, c: Consultation): Promise<Consu
       inputTokens: r.inputTokens + r.cacheWriteTokens, outputTokens: r.outputTokens, cacheReadTokens: r.cacheReadTokens,
       costCents: Math.round(Number(r.costMicroCents)) / 100, toolCalls: r.toolCalls, rejectedCalls: r.rejectedCalls, error: r.error,
     })),
-    ready: { claude: Boolean(claude), deepgram: Boolean(deepgram) },
+    ready: { openai: Boolean(openai), claude: Boolean(claude), deepgram: Boolean(deepgram) },
   };
 }
 

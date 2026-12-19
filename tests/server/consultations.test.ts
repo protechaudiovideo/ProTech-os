@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as policy from '../../server/proposals/anthropic-policy';
 import { NOTES_ONLY } from '@shared/consultations';
-import { resolveKey } from '../../server/proposals/consultations/settings';
+import { checkSalesKey, salesKey, resolveKey } from '../../server/proposals/consultations/settings';
 import request from 'supertest';
 import { createHmac, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -280,6 +280,39 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     expect(await db.select().from(consultationRuns)).toHaveLength(0);
   });
 
+  it('only a tested key allows new sales calls to draft, once, without repricing or sending', async () => {
+    const a = await admin();
+    const secret = await enablePlaud(a);
+    const keys = '/api/admin/integrations/plaud/keys/openai';
+    const key = 'sk-fake-local-only-123456';
+    await a.put(keys).send({ key }).expect(200);
+    expect(await salesKey(db)).toBeNull();
+    await checkSalesKey(db, async () => ({ passed: false }));
+    expect(await salesKey(db)).toBeNull();
+    const record = (id: string, title: string) => request(app).post('/api/webhooks/plaud/' + secret)
+      .send({ id, title, transcript: 'Install two speakers in the den. The television is client owned.' });
+    await record('old', '[Sales] Before').expect(201);
+    await checkSalesKey(db, async () => ({ passed: true }));
+    expect(await salesKey(db)).toBe(key);
+    expect(JSON.stringify((await a.get('/api/admin/integrations')).body)).not.toContain(key);
+    const fetch = vi.fn(async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [
+      { type: 'output_text', text: JSON.stringify({ items: [], questions: ['Choose the speaker model.'], assumptions: [] }) },
+    ] }] }));
+    setConsultationDeps({ fetch });
+    await record('old', '[Sales] Before').expect(200);
+    await record('notes', '[Client] Follow-up').expect(201);
+    expect(fetch).not.toHaveBeenCalled();
+    await record('sale', '[Sales] Den').expect(201);
+    await record('sale', '[Sales] Den').expect(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [sale] = await db.select().from(consultations).where(eq(consultations.title, '[Sales] Den'));
+    expect(sale).toMatchObject({ status: 'needs_person', quoteId: null, draft: { lines: [] } });
+    await a.put(keys).send({ key: key + '2' }).expect(200);
+    expect(await salesKey(db)).toBeNull();
+    await a.delete(keys).expect(200);
+    expect(await resolveKey(db, 'openai')).toBeNull();
+  });
+
   it('pasting keys needs DATA_ENCRYPTION_KEY; pasted keys are never returned; the environment wins', async () => {
     const a = await admin();
     expect((await a.put('/api/admin/integrations/plaud/keys/deepgram').send({ key: 'short' })).status).toBe(400);
@@ -497,7 +530,9 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     setConsultationDeps({ claude: () => ({ send: async () => message([use('add_open_question', { question: `Question ${seq}` })]) }), fetch: noNetwork, limits: { maxTurns: 3 } });
     const a = await admin();
     const created = await a.post('/api/proposals/os/consultations').send({ title: 'Loop', transcript: TRANSCRIPT });
-    expect(created.body.status).toBe('draft_ready');
+    // A questions-only result stays reviewable but never creates an empty quote.
+    expect(created.body.status).toBe('needs_person');
+    expect(created.body.quote).toBeNull();
     expect(created.body.statusReason).toMatch(/Stopped after 3 rounds/);
     expect(created.body.openQuestionList).toHaveLength(3);
   });

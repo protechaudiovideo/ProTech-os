@@ -4,7 +4,15 @@
 
 Use a separate Plaud automation for ProTech OS. Keep the existing GrokBot route until the new delivery has been verified. Use the Transcript & Summary Ready trigger and map a stable recording ID, title, time, duration, transcript and summary to the private Zapier POST address generated in Settings → Integrations → Plaud recorder. Limit intake to company consultations. Never include credentials or original recordings in setup examples.
 
-Recordings arrive as notes in Proposals → Consultations. Both [Client] and [Sales] stay as notes, including repeat deliveries. Use stable recording IDs for deduplication. Deepgram is optional for audio without transcripts. ProTech OS does not send these notes to Claude, generate new proposals, or send anything to clients. Existing drafts remain available.
+New Plaud and Zapier recordings starting with [Sales] go to the OpenAI pilot once a dedicated key passes the sample test. [Client] stays notes-only. Pasted transcripts and manual uploads require a Proposals editor to request a draft. Deepgram handles missing transcripts from audio. No historical backfill, client delivery or purchase is triggered. Claude is disabled.
+
+The sample uses a single verified catalog product and a fictional transcript. It must return exactly two units in the Den, excluding the client's existing television and a speculative addition. A new or replaced API key stays inactive until this check passes. Removing the key stops future drafts.
+
+The server sends filtered transcript excerpts, approved nonfinancial guidance and matching catalog identities to GPT-6.3 Astra. Spoken information can still contain personal details. Never include account credentials. The server rechecks product identifiers, availability, quantities and supporting quotations, then applies local selling prices and labor. Unresolved requests are questions. Confirm the client and review every proposal before sending.
+
+## Product preferences
+
+The pilot uses a curated snapshot of the ProTech proposal SOP. For live overrides, grant a dedicated read-only Notion integration access to one rules page and configure PROPOSAL_RULES_NOTION_TOKEN and PROPOSAL_RULES_NOTION_PAGE_ID together. Add the level-two heading **ProTech OS approved proposal rules** followed by one paragraph or bullet per preference, for example `Preferred product: ceiling speaker = Origin Acoustics | D85`. Exact verified catalog matches only. This section replaces the snapshot's product preferences. Invalid configuration or an unreadable page holds the draft for review.
 
 ## Settings
 
@@ -12,6 +20,7 @@ Recordings arrive as notes in Proposals → Consultations. Both [Client] and [Sa
 | --- | --- | --- |
 | Webhook secret | Made on the Plaud card | Stored as a SHA-256 hash, plus a sealed copy (DATA_ENCRYPTION_KEY) for Plaud's signed webhooks. Never shown again. |
 | Deepgram key | `DEEPGRAM_API_KEY` in settings, **or** pasted on the card | Only needed for recordings that arrive without a transcript. |
+| OpenAI | Plaud card | Restricted Responses write key stored encrypted. Saving a replacement resets the sample check. |
 | Plaud switch | Plaud card | Default **off**. Off = webhooks are answered "ignored" and logged. |
 
 ## Historical reference

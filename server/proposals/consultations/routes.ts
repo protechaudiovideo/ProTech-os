@@ -22,8 +22,9 @@ import { rateLimit } from '../../lib/rate-limit';
 import { getStorage } from '../../platform/files';
 import { getIntegrationSetting, recordEvent } from '../../integrations/settings';
 import { fileRecording, httpsUrl, MAX_TRANSCRIPT_CHARS, normalizePlaudPayload, segmentsFromText } from './intake';
-import { kickConsultations, processConsultation, requeue, setCustomer } from './process';
-import { generateWebhookSecret, pasteKey, removePastedKey, webhookSecretForSignature, webhookSecretMatches } from './settings';
+import { processConsultation, requeue, setCustomer } from './process';
+import { sampleDraft, OpenAIDraftError } from './openai-draft';
+import { checkSalesKey, eligibleRecording, salesKey, generateWebhookSecret, pasteKey, removePastedKey, webhookSecretForSignature, webhookSecretMatches } from './settings';
 import { consultationDetail, consultationForQuote, getConsultationRow, listConsultations } from './views';
 
 export const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/webm', 'audio/ogg', 'audio/flac', 'audio/x-flac'];
@@ -129,14 +130,16 @@ export function consultationRoutes(db: Db) {
 
   // Redraft (a new version of the proposal), optionally with Ben's extra instructions.
   r.post('/:id/redraft', wrap(async (req, res) => {
-    if (!anthropicEnabled()) throw badRequest('Automatic drafting is disabled.', 'provider_disabled');
+    const pilot = !anthropicEnabled();
+    if (pilot && !(await salesKey(db))) throw badRequest('Automatic drafting is disabled.', 'provider_disabled');
     const id = uuidParam.parse(req.params.id);
     const { notes } = parseBody(z.object({ notes: z.string().max(4000).nullable().optional() }), req);
     const row = await detailOrThrow(db, id);
-    if (!row.transcript?.trim()) throw badRequest('There is no transcript to draft from yet.');
-    if (!(await requeue(db, id, { redraft: true, notes: notes ?? null }))) throw conflict('The consultation is being worked on right now. Try again in a minute.', 'busy');
+    if (pilot && (!eligibleRecording(row) || notes?.trim())) throw badRequest('Use a sales consultation or a manually entered transcript.');
+    if (!row.transcript?.trim() && !row.segments.length) throw badRequest('There is no transcript to draft from yet.');
+    if (!(await requeue(db, id, { redraft: !pilot, notes: notes ?? null }))) throw conflict('The consultation is being worked on right now. Try again in a minute.', 'busy');
     await audit(db, req, { module: 'proposals', action: 'consultation.redraft', entity: 'consultation', entityId: id, after: { withNotes: Boolean(notes?.trim()) } });
-    await processConsultation(db, id);
+    await processConsultation(db, id, undefined, pilot);
     res.json(await consultationDetail(db, await detailOrThrow(db, id)));
   }));
 
@@ -164,8 +167,20 @@ export function plaudAdminRoutes(db: Db) {
     res.json({ secret, zapierPath: `/api/webhooks/plaud/${secret}`, signedPath: '/api/webhooks/plaud' });
   }));
 
+  r.post('/test-draft', wrap(async (req, res) => {
+    await rateLimit(db, 'sales-sample:' + currentPrincipal(req).userId, 3, 60_000);
+    try {
+      const result = await checkSalesKey(db, key => sampleDraft(db, key));
+      await audit(db, req, { module: 'core', action: 'integration.sales_sample', entity: 'integration', entityId: 'openai', after: { passed: result.passed } });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof OpenAIDraftError) throw badRequest(err.message);
+      throw err;
+    }
+  }));
+
   r.put('/keys/:which', wrap(async (req, res) => {
-    const which = z.enum(['deepgram', 'claude']).parse(req.params.which);
+    const which = z.enum(['deepgram', 'claude', 'openai']).parse(req.params.which);
     const { key } = parseBody(z.object({ key: z.string().max(500) }), req);
     await pasteKey(db, which, key, currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'integration.plaud_key_pasted', entity: 'integration', entityId: which });
@@ -173,7 +188,7 @@ export function plaudAdminRoutes(db: Db) {
   }));
 
   r.delete('/keys/:which', wrap(async (req, res) => {
-    const which = z.enum(['deepgram', 'claude']).parse(req.params.which);
+    const which = z.enum(['deepgram', 'claude', 'openai']).parse(req.params.which);
     await removePastedKey(db, which, currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'integration.plaud_key_removed', entity: 'integration', entityId: which });
     res.json({ ok: true });
@@ -215,7 +230,14 @@ async function receive(db: Db, req: Request, res: Response, source: 'zapier' | '
       : filed.updated ? `Recording “${rec.title.slice(0, 120)}” updated (${rec.transcript ? 'transcript' : 'details'} added)`
         : `Recording “${rec.title.slice(0, 120)}” was already filed`,
   });
-  if (filed.created || filed.updated) kickConsultations(db);
+  if ((filed.created || filed.updated) && filed.consultation.status === 'received' && eligibleRecording(filed.consultation)) {
+    // Defer only this newly queued recording. Do not start a general queue or import past calls.
+    const draft = processConsultation(db, filed.consultation.id).catch(() => console.error('Sales draft could not run'));
+    const context = (globalThis as unknown as Record<symbol, { get?: () => { waitUntil?: (promise: Promise<unknown>) => void } }>)
+      [Symbol.for('@vercel/request-context')]?.get?.();
+    if (context?.waitUntil) context.waitUntil(draft);
+    else await draft;
+  }
   res.status(filed.created ? 201 : 200).json({ ok: true, status: what, consultationId: filed.consultation.id });
 }
 

@@ -81,5 +81,5 @@ export interface ConsultationDetail extends ConsultationListItem {
     id: string; kind: 'transcribe' | 'draft'; status: string; model: string | null; startedAt: string; ms: number | null;
     inputTokens: number; outputTokens: number; cacheReadTokens: number; costCents: number; toolCalls: number; rejectedCalls: number; error: string | null;
   }>;
-  ready: { claude: boolean; deepgram: boolean };
+  ready: { openai?: boolean; claude: boolean; deepgram: boolean };
 }

@@ -24,9 +24,8 @@ interface PlaudDetails {
   zapierPath: string;
   signedPath: string;
   deepgram: KeyState;
-  claude: KeyState;
-  model: string;
-  effort: string;
+  salesDrafts?: boolean;
+  openai?: KeyState;
   pastingEnabled: boolean;
 }
 interface Integration {
@@ -90,10 +89,10 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
       <h2 className="text-[15px] font-semibold">Shared AI services</h2>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">Claude</span>
-          <Tag tone="muted">Disabled</Tag>
+          <span className="font-medium">OpenAI · Sales drafts</span>
+          <Tag tone={details.salesDrafts ? 'good' : 'muted'}>{details.salesDrafts ? 'Enabled' : details.openai?.source ? 'Test required' : 'Off'}</Tag>
         </div>
-        <p className="text-muted-foreground">Off across ProTech OS. No recordings, transcripts, tickets or manuals are sent to Claude.</p>
+        <p className="text-muted-foreground">GPT-6.3 Astra prepares room-by-room proposal drafts for review. New [Sales] recordings and drafts requested by editors use this key.</p>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -103,7 +102,7 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
         <p className="text-muted-foreground">Transcribes photo notes and consultation recordings. Use a Member key for live photo dictation.</p>
       </div>
       <p className="text-xs text-muted-foreground">This shows saved configuration. Studio checks its own provider separately.</p>
-      <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage Deepgram in Plaud →</Link>
+      <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage keys in Plaud →</Link>
     </section>
   );
 }
@@ -426,12 +425,44 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         </details>
       </div>
       <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
-      <p className="text-muted-foreground">[Client] and [Sales] recordings are saved as notes in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
+      <div className="space-y-2 rounded-lg bg-surface-sunk/60 p-3">
+        <h3 className="font-medium">Sales drafts · GPT-6.3 Astra</h3>
+        <p className="text-xs text-muted-foreground">After a successful sample test, OpenAI drafts proposals for new Plaud or Zapier transcripts whose titles start with <strong>[Sales]</strong>. <strong>[Client]</strong> recordings stay as notes.</p>
+        <KeyRow which="openai" label="OpenAI API key" state={details.openai ?? { source: null, hint: null }} pastingEnabled={details.pastingEnabled} />
+        <p className="text-xs font-medium">{details.salesDrafts ? 'Sales drafts enabled' : 'Automatic drafting off'}</p>
+        <DraftSample key={details.openai?.hint} enabled={details.openai?.source === 'pasted'} />
+      </div>
+      <p className="text-muted-foreground">Review drafts and notes in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
     </div>
   );
 }
 
-function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deepgram'; label: string; envName: string; state: KeyState; pastingEnabled: boolean }) {
+function DraftSample({ enabled }: { enabled: boolean }) {
+  const qc = useQueryClient();
+  const sample = useMutation({
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: [KEY] }); },
+    mutationFn: () => post<{ ok: boolean; passed: boolean; model: string; lines: number; questions: number }>(KEY + '/plaud/test-draft'),
+    retry: false,
+  });
+  const result = sample.data;
+  return (
+    <div className="space-y-1.5 border-t border-line pt-2">
+      <Button size="sm" type="button" variant="outline" disabled={!enabled || sample.isPending} onClick={() => sample.mutate()} data-testid="button-plaud-test-draft">
+        {sample.isPending ? 'Testing…' : 'Test sample'}
+      </Button>
+      <p className="text-xs text-muted-foreground">Sends one fictional transcript to OpenAI. Uses a small amount of API credit. No client data is sent.</p>
+      <div role="status" className="break-words text-xs" data-testid="result-plaud-test-draft">
+        {sample.isError ? <span className="text-destructive">Sample failed. {errorText(sample.error)}</span> : result && (
+          <span className={result.ok && result.passed ? 'text-muted-foreground' : 'text-destructive'}>
+            {result.ok && result.passed ? 'Sample passed' : 'Sample failed'} · {result.model} · {result.lines} line {result.lines === 1 ? 'item' : 'items'} · {result.questions} {result.questions === 1 ? 'question' : 'questions'}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deepgram' | 'openai'; label: string; envName?: string; state: KeyState; pastingEnabled: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [value, setValue] = useState('');
@@ -443,12 +474,13 @@ function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deep
   const remove = useMutation({
     mutationFn: () => del(`${KEY}/plaud/keys/${which}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
+    onError: (err) => toast({ title: 'Key not removed', description: errorText(err), variant: 'destructive' }),
   });
   return (
     <div className="space-y-1.5" data-testid={`section-plaud-key-${which}`}>
       <div className="text-xs font-medium">{label}</div>
       <p className="text-xs text-muted-foreground" data-testid={`text-plaud-key-${which}`}>
-        {state.source === 'settings' ? `Set in the settings (${envName}).` : state.source === 'pasted' ? `Pasted here, ends in …${state.hint}.` : 'Not set.'}
+        {state.source === 'settings' && envName ? `Set in the settings (${envName}).` : state.source === 'pasted' ? `Pasted here, ends in …${state.hint}.` : 'Not set.'}
       </p>
       {state.source !== 'settings' && (pastingEnabled ? (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -457,7 +489,7 @@ function KeyRow({ which, label, envName, state, pastingEnabled }: { which: 'deep
           {state.source === 'pasted' && <Button size="sm" variant="ghost" type="button" onClick={() => remove.mutate()} disabled={remove.isPending}>Remove</Button>}
         </form>
       ) : (
-        <p className="text-xs text-muted-foreground">Pasting keys here needs DATA_ENCRYPTION_KEY in the settings; until then add {envName} there.</p>
+        <p className="text-xs text-muted-foreground">Secure key storage needs to be configured first.{envName && <> You can also set {envName} on the server.</>}</p>
       ))}
     </div>
   );

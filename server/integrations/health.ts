@@ -186,7 +186,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
       justcall: ['Clients', 'Add the JustCall webhook secret.', 'Incoming calls and voicemails.'],
       fireflies: ['Clients', 'Add the Fireflies key and webhook secret.', 'Incoming meeting notes.'],
       slack: ['Notifications', 'Add the Slack bot token.', held ? 'External delivery is held.' : 'Verify each destination channel.'],
-      plaud: ['Consultations', 'Configure the Plaud webhook.', 'Recordings are saved as notes only.'],
+      plaud: ['Consultations', 'Configure the Plaud webhook.', 'Notes are saved in Consultations. The Plaud card shows whether sales drafts are enabled.'],
     };
     const [app, need, detail] = entries[key];
     add(key, name, app, {

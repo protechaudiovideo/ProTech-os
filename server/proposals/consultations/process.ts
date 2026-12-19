@@ -1,3 +1,6 @@
+import { draftWithOpenAI, OpenAIDraftError } from './openai-draft';
+import { salesRules } from './sales-rules';
+import { eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
 import { anthropicEnabled } from '../anthropic-policy';
 // The consultation pipeline (CNS-002, CNS-020..CNS-060): received → transcribing → drafting → draft ready, or
@@ -19,6 +22,16 @@ import { DrafterError, mapClaudeError, runDrafter, sdkClaude, type DrafterClaude
 import { materializeDraft } from './materialize';
 import { draftEffort, draftModel, resolveKey } from './settings';
 import { TranscriptionError, transcribeWithDeepgram, type FetchLike } from './transcribe';
+
+// Curated equipment guidance from the ProTech Notion proposal SOP. No dealer,
+// billing or client-specific rules are sent to the model.
+const SALES_GUIDANCE = `Group confirmed equipment by room. Combine identical products only within the same room.
+Keep rack equipment in the rack location. Flag missing rack accessories and storage for review.
+Do not add an OvrC hub by default with UniFi routing. Do not mix Ring and UniFi video unless explicitly requested.
+Flag missing alarm communicators, outdoor display ratings, amplifier zones and Sonos surround amplification for review.
+Never sell an existing or client-supplied device. Ask about installation labor separately.
+Preferred product: ceiling speaker = Origin Acoustics | D85
+Preferred product: in-ceiling speaker = Origin Acoustics | D85`;
 
 export const LEASE_MS = 6 * 60_000;
 /** How long one consultation may be worked on in one go (a Vercel function lives 300 seconds). */
@@ -116,13 +129,13 @@ export interface ProcessResult {
 const plainError = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
 /** Works one consultation as far as it can go now. Returns null when it is not waiting (or another worker has it). */
-export async function processConsultation(db: Db, id: string, budgetMs = WORK_BUDGET_MS): Promise<ProcessResult | null> {
+export async function processConsultation(db: Db, id: string, budgetMs = WORK_BUDGET_MS, requested = false): Promise<ProcessResult | null> {
   const claimed = await claim(db, { id });
   if (!claimed) return null;
-  return work(db, claimed.row, claimed.owner, Date.now() + budgetMs);
+  return work(db, claimed.row, claimed.owner, Date.now() + budgetMs, requested);
 }
 
-async function work(db: Db, start: Consultation, owner: string, deadline: number): Promise<ProcessResult> {
+async function work(db: Db, start: Consultation, owner: string, deadline: number, requested = false): Promise<ProcessResult> {
   let c = start;
   const fail = async (reason: string, retryable: boolean): Promise<ProcessResult> => {
     const giveUp = !retryable || c.attempts >= MAX_AUTO_ATTEMPTS;
@@ -170,8 +183,37 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
       c = await update(db, c.id, owner, { customerId: g.customerId, customerSource: g.customerId ? g.source : null, customerSuggestions: g.suggestions });
     }
 
-    // 3. The draft (Claude), unless one is already saved and waiting to become a proposal.
+    // New sales recordings can draft automatically. Uploads and pasted notes require
+    // an explicit draft request from a Proposals editor. Existing drafts survive failed retries.
     let plan = c.draft;
+    const sales = c.source === 'plaud' || c.source === 'zapier';
+    if ((!plan || requested) && eligibleRecording(c) && (requested || sales)) {
+      const key = await salesKey(db);
+      if (key) {
+        const model = 'gpt-6.3-astra';
+        c = await update(db, c.id, owner, { status: 'drafting', statusReason: null });
+        const run = await startRun(db, c.id, 'draft', model);
+        try {
+          const rulesText = await salesRules(SALES_GUIDANCE);
+          const remaining = deadline - Date.now() - 15_000;
+          if (remaining < 15_000) throw new OpenAIDraftError('Transcript saved. Retry to draft the proposal.', true);
+          const result = await draftWithOpenAI({ db, consultation: c, fetch: deps.fetch, apiKey: key, timeoutMs: remaining, model, rulesText });
+          plan = { ...result.plan, runId: run.id, materializedQuoteId: null };
+          await finishRun(db, run.id, {
+            startedAt: run.startedAt, status: plan.finished ? 'ok' : 'needs_person',
+            inputTokens: result.inputTokens, outputTokens: result.outputTokens,
+            costMicroCents: Math.round((result.inputTokens * 8 + result.outputTokens * 40) / 100),
+            log: result.evidence.map(e => ({ tool: e.lineKey, ok: true, note: e.quote })),
+          });
+          c = await update(db, c.id, owner, { draft: plan, openQuestions: plan.openQuestions });
+        } catch (err) {
+          if (err instanceof LeaseLost) throw err;
+          const reason = err instanceof OpenAIDraftError ? err.message : 'Could not check the catalog or approved sales rules. Review this consultation.';
+          await finishRun(db, run.id, { status: 'failed', startedAt: run.startedAt, error: reason });
+          return await needsPerson(reason);
+        }
+      } else if (requested) return await needsPerson('Sales drafting is disabled.');
+    }
     if (!plan) {
       const apiKey = await resolveKey(db, 'claude');
       if (!apiKey) return await needsPerson(NOTES_ONLY);
@@ -206,6 +248,11 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
       }
     }
 
+    // A draft with no confirmed lines must never become an empty proposal.
+    if (!plan.lines.length && !plan.labor.length) {
+      await postDraftReady(db, c, plan);
+      return await needsPerson(plan.stoppedReason || 'Review the open questions before creating a proposal.');
+    }
     // 4. The proposal (once the customer is known).
     if (!c.customerId) {
       await postDraftReady(db, c, plan);
