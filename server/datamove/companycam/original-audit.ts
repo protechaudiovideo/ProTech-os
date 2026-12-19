@@ -6,7 +6,7 @@ import type { Db } from '../../db';
 import { env } from '../../env';
 import { randomToken, sha256 } from '../../lib/crypto';
 import { getStorage } from '../../platform/files';
-import { API_BASE_DEFAULT, CompanyCamClient, PER_PAGE, renditions, tuning, type CcPhoto } from './client';
+import { API_BASE_DEFAULT, CompanyCamClient, CompanyCamError, CompanyCamRateLimited, PER_PAGE, renditions, tuning, type CcPhoto } from './client';
 import { companyCamToken } from './connection';
 
 const BATCH = 20;
@@ -128,7 +128,15 @@ async function globalCheck(db: Db, client: CompanyCamClient, state: OriginalAudi
   return false;
 }
 
-async function verifyPage(db: Db, client: CompanyCamClient, project: Project, state: OriginalAuditCursor, deadline: number) {
+// Keep the longest provider cooldown, even when a different worker times out.
+type Cooldown = { until?: number };
+function observeLimit(cooldown: Cooldown, err: unknown) {
+  if (!(err instanceof CompanyCamError) || err.status !== 429) return;
+  const wait = err instanceof CompanyCamRateLimited && Number.isFinite(err.waitMs) ? err.waitMs : 60_000;
+  cooldown.until = Math.max(cooldown.until ?? 0, Date.now() + Math.max(1000, Math.ceil(wait)));
+}
+
+async function verifyPage(db: Db, client: CompanyCamClient, project: Project, state: OriginalAuditCursor, deadline: number, cooldown: Cooldown) {
   const { data, more } = await pageOf<CcPhoto>(client, '/projects/' + project.ccId + '/photos', state.page++, BATCH);
   const active = data.filter(p => p.status !== 'deleted');
   const seen = new Set(state.seen);
@@ -151,21 +159,32 @@ async function verifyPage(db: Db, client: CompanyCamClient, project: Project, st
     return stored?.length === row.size && source.data.length === row.size && sha256(stored) === row.digest &&
       sha256(source.data) === row.digest ? row.size : 0;
   };
-  for (let i = 0; i < active.length; i += WORKERS) {
-    const results = await Promise.all(active.slice(i, i + WORKERS).map(check));
-    for (const size of results) {
-      state.checked++;
-      if (size) { state.verified++; state.bytes += size; }
-      else state.failed++;
+  // A slow original should occupy only its own slot. Drain in-flight workers
+  // on error but never commit a partially checked page or advance its cursor.
+  let next = 0, interrupted = false;
+  async function worker() {
+    while (!interrupted && next < active.length) {
+      const photo = active[next++]!;
+      try {
+        const size = await check(photo);
+        state.checked++;
+        if (size) { state.verified++; state.bytes += size; }
+        else state.failed++;
+      } catch (err) {
+        interrupted = true;
+        observeLimit(cooldown, err);
+      }
     }
   }
+  await Promise.all(Array.from({ length: Math.min(WORKERS, active.length) }, worker));
+  requireCheck(!interrupted, 'source_unavailable');
   state.sourcePhotos += active.length;
   state.seen = more ? [...seen] : [];
   if (!more) { state.index++; state.page = 1; }
 }
 
 type BatchResult = Totals & { next: OriginalAuditCursor | null; error: string | null; complete: boolean };
-async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: number): Promise<BatchResult> {
+async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: number, cooldown: Cooldown): Promise<BatchResult> {
   const token = await companyCamToken(db);
   requireCheck(token, 'not_connected');
   const client = new CompanyCamClient(token, { base: API_BASE_DEFAULT, deadline, strictOriginals: true });
@@ -199,18 +218,23 @@ async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: numbe
     requireCheck(roster === cursor.roster && cursor.index < projects.length, 'inventory_changed');
     state = { ...cursor };
   }
-  await verifyPage(db, client, projects[state.index]!, state, deadline);
+  await verifyPage(db, client, projects[state.index]!, state, deadline, cooldown);
   return { ...totals(state), complete: false, next: state, error: null };
 }
 
 export async function auditOriginals(db: Db, cursor: OriginalAuditCursor | null = null): Promise<BatchResult> {
+  return attempt(db, cursor, {});
+}
+
+async function attempt(db: Db, cursor: OriginalAuditCursor | null, cooldown: Cooldown): Promise<BatchResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new AuditIssue('source_unavailable')), BUDGET_MS);
   });
   try {
-    return await Promise.race([batch(db, cursor, Date.now() + BUDGET_MS), timeout]);
+    return await Promise.race([batch(db, cursor, Date.now() + BUDGET_MS, cooldown), timeout]);
   } catch (err) {
+    observeLimit(cooldown, err);
     return { ...totals(cursor ?? empty), complete: false, next: null,
       error: err instanceof AuditIssue ? err.message : 'source_unavailable' };
   } finally {
@@ -240,8 +264,15 @@ export async function startOriginalAudit(db: Db): Promise<OriginalAuditStatus> {
   const now = new Date();
   const config: Checkpoint = { cursor: null, attempts: 0, report: { ...idle, status: 'running',
     startedAt: now.toISOString(), updatedAt: now.toISOString() } };
+  // A new start after a transient outage resumes the last committed page.
+  // Mismatches and completed checks always start a fresh inventory instead.
+  const previous = integrationSettings.config;
+  const restart = sql`case when ${previous}->'report'->>'error' = 'source_unavailable'
+    then ${previous} || jsonb_build_object('attempts', 0, 'report', (${previous}->'report') ||
+      ${JSON.stringify({ status: 'running', error: null, updatedAt: now.toISOString() })}::jsonb)
+    else excluded.config end`;
   await db.insert(integrationSettings).values({ key: auditKey(), config, updatedAt: now })
-    .onConflictDoUpdate({ target: integrationSettings.key, set: { config, updatedAt: now },
+    .onConflictDoUpdate({ target: integrationSettings.key, set: { config: restart, updatedAt: now },
       setWhere: sql`${integrationSettings.config}->'report'->>'status' <> 'running'` });
   return originalAuditStatus(db);
 }
@@ -259,14 +290,17 @@ export async function tickOriginalAudit(db: Db): Promise<OriginalAuditStatus> {
     .returning({ config: integrationSettings.config });
   if (!row) return originalAuditStatus(db);
   const state = row.config as Checkpoint;
-  const result = await auditOriginals(db, state.cursor);
-  const retry = result.error === 'source_unavailable' && state.attempts < 2;
+  const cooldown: Cooldown = {};
+  const result = await attempt(db, state.cursor, cooldown);
+  const interrupted = result.error === 'source_unavailable';
+  const retry = interrupted && state.attempts < 2;
   const now = new Date();
   const report: OriginalAuditStatus = {
     ...totals(result), status: result.complete ? 'verified' : result.error && !retry ? 'failed' : 'running',
     startedAt: state.report.startedAt, updatedAt: now.toISOString(), error: result.error,
   };
-  const config: Checkpoint = { report, cursor: retry ? state.cursor : result.next, attempts: retry ? state.attempts + 1 : 0 };
+  const config: Checkpoint = { report, cursor: interrupted ? state.cursor : result.next,
+    attempts: retry ? state.attempts + 1 : 0, ...cooldown };
   const saved = await db.update(integrationSettings).set({ config, updatedAt: now })
     .where(and(eq(integrationSettings.key, key), sql`${integrationSettings.config}->>'claim' = ${claim}`))
     .returning({ key: integrationSettings.key });

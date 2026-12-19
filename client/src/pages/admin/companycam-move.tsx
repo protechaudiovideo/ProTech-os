@@ -35,7 +35,7 @@ interface Run {
 interface Overview {
   connection: { connected: boolean; companyName: string | null; source: string | null };
   run: Run | null; lastImport: Run | null; lastDryRun: Run | null; lastVerify: Run | null;
-  photos: { copied: number; skipped: number; failed: number; pending: number; bytes: number };
+  photos: { copied: number; skipped: number; failed: number; pending: number; withWarnings?: number; bytes: number };
   projects: { total: number; matched: number; resolved: number; needsReview: number; skipped: number; done: number; verified: number; mismatched: number; importable: number; expectedPhotos: number | null };
   progress: { photosPerMinute: number | null; photosLeft: number | null; etaMinutes: number | null };
   maxAttempts: number;
@@ -102,7 +102,7 @@ export function CompanyCamMovePage() {
     mutationFn: (mode: Run['mode']) => post<{ run: Run; message: string }>(`${BASE}/start`, { mode, concurrency, comments, archiveUnmatched: mode === 'import' && archiveUnmatched }),
     onSuccess: (r) => {
       if (r.run.mode === 'import') setArchiveUnmatched(false);
-      toast({ title: r.run.mode === 'dry_run' ? 'Dry run started' : r.run.mode === 'verify' ? 'Check started' : 'Import started', description: 'It keeps going while this page is open, and every minute on the server.' });
+      toast({ title: r.run.mode === 'dry_run' ? 'Dry run started' : r.run.mode === 'verify' ? 'Check started' : 'Import started', description: 'Keep this page open while the transfer runs.' });
       void refresh();
     },
     onError: (err) => toast({ title: 'Not started', description: errorText(err), variant: 'destructive' }),
@@ -146,6 +146,13 @@ export function CompanyCamMovePage() {
               </div>
             )}
             {(data.connection.connected || running || data.projects.total > 0) && <ProgressCard data={data} onVerify={() => start.mutate('verify')} verifyBlocked={blocked} />}
+            {data.photos.withWarnings != null && data.photos.copied > 0 && (
+              <p className="px-2 text-sm text-muted-foreground" data-testid="photo-copy-warnings">
+                {data.photos.withWarnings
+                  ? `Check ${n(data.photos.withWarnings)} copied photos with missing versions, comments or tags before disconnecting.`
+                  : 'No copy warnings recorded for extra versions, comments or tags.'}
+              </p>
+            )}
             <OriginalsCheck blocked={blocked} />
             {data.lastDryRun?.report && <DryRunCard run={data.lastDryRun} />}
             <ReviewCard count={data.projects.needsReview} onChanged={refresh} />
@@ -176,13 +183,16 @@ function OriginalsCheck({ blocked }: { blocked: boolean }) {
     let closed = false;
     let timer: ReturnType<typeof setTimeout>;
     async function tick() {
+      let pause = 5000;
       try {
         const value = await post<Check>(checkPath, { action: 'tick' });
         if (closed) return;
         qc.setQueryData([checkPath], value);
         if (value.status !== 'running') return;
+        // Never overlap requests. Back off on provider cooldowns and transient errors.
+        if (!value.error) pause = 500;
       } catch { /* The server retains the checkpoint. */ }
-      if (!closed) timer = setTimeout(tick, 2500);
+      if (!closed) timer = setTimeout(tick, pause);
     }
     void tick();
     return () => { closed = true; clearTimeout(timer); };

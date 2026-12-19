@@ -25,11 +25,12 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const filtersQuery = z.object({
   jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(),
   noCustomer: z.enum(['1', 'true']).optional(), tag: z.string().trim().max(80).optional(), takenById: z.string().uuid().optional(), from: day.optional(), to: day.optional(),
+  originalProjectId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
   q: z.string().trim().max(100).optional(), deleted: z.enum(['1', 'true']).optional(),
 });
 const toFilters = (q: z.infer<typeof filtersQuery>): PhotoFilters => ({
   jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, noCustomer: !!q.noCustomer, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
-  from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted,
+  from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted, originalProjectId: q.originalProjectId,
 });
 
 const IMAGE_TYPES = new Set<string>(PHOTO_TYPES);
@@ -94,17 +95,19 @@ export function photosRoutes(db: Db) {
 
   // PHO-050: the timeline and the Photos page (filters, search, newest first).
   r.get('/', async (req, res) => {
-    const q = filtersQuery.extend({ limit: z.coerce.number().int().min(1).max(200).default(60), offset: z.coerce.number().int().min(0).default(0), order: z.enum(['newest', 'oldest']).default('newest') }).parse(req.query);
+    const parsed = filtersQuery.extend({ limit: z.coerce.number().int().min(1).max(200).default(60), offset: z.coerce.number().int().min(0).default(0), order: z.enum(['newest', 'oldest']).default('newest') }).safeParse(req.query);
+    if (!parsed.success) throw badRequest('Invalid photo filters.', 'invalid_query');
+    const q = parsed.data;
     const p = currentPrincipal(req);
     const out = await listPhotos(db, p, toFilters(q), { limit: q.limit, offset: q.offset, order: q.order });
     res.json({ ...out, limit: q.limit, offset: q.offset, permissions: { take: canTakePhotos(p), delete: canDeletePhotos(p) } });
   });
 
   r.get('/facets', async (req, res) => {
-    const q = z.object({
-      customerId: z.string().uuid().optional(), jobId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(), noCustomer: z.enum(['1', 'true']).optional(),
-    }).parse(req.query);
-    res.json(await facets(db, currentPrincipal(req), { customerId: q.customerId, jobId: q.jobId, noJob: !!q.noJob, noCustomer: !!q.noCustomer }));
+    const parsed = filtersQuery.pick({ customerId: true, jobId: true, noJob: true, noCustomer: true, originalProjectId: true }).safeParse(req.query);
+    if (!parsed.success) throw badRequest('Invalid photo filters.', 'invalid_query');
+    const q = parsed.data;
+    res.json(await facets(db, currentPrincipal(req), { ...q, noJob: !!q.noJob, noCustomer: !!q.noCustomer }));
   });
 
   // PHO-100..102: the Photos home, organised by project (a job, a customer's photos with no job, or unassigned),

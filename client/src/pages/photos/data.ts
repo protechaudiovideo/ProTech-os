@@ -26,11 +26,13 @@ export function usePhotoList(params: Record<string, string | undefined>) {
     queryKey: [`/api/photos?${qs}`, 'list'],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => get<{ photos: PhotoView[]; total: number; permissions: { take: boolean; delete: boolean } }>(`/api/photos?${qs}${qs ? '&' : ''}limit=${PAGE}&offset=${pageParam}`),
-    getNextPageParam: (last, all) => { const n = all.reduce((s, p) => s + p.photos.length, 0); return n < last.total ? n : undefined; },
+    getNextPageParam: (last, all) => { const n = all.reduce((s, p) => s + p.photos.length, 0); return last.photos.length && n < last.total ? n : undefined; },
   });
 }
 
+export type OriginalProject = { id: string; name: string; count: number };
 export interface Facets {
+  originalProjects?: OriginalProject[];
   jobs: Array<{ id: string; name: string; customerName: string | null; count: number }>;
   customers: Array<{ id: string; name: string; count: number }>;
   tags: Array<{ tag: string; count: number }>;

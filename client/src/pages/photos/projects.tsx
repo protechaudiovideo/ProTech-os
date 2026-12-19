@@ -7,13 +7,15 @@ import type * as React from 'react';
 import { Link } from 'wouter';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { PendingUploads, PhotoTimeline, TakePhotosButtons } from './components';
-import { errText, projectParams, shortWhen, useFacets, usePhotoAccess, usePhotoProject, usePhotoProjects, type PhotoProject } from './data';
+import { errText, projectParams, shortWhen, useFacets, usePhotoAccess, usePhotoProject, usePhotoProjects, type OriginalProject, type PhotoProject } from './data';
 
 const SORTS = [
   { value: 'name', label: 'Name (A–Z)' },
@@ -194,16 +196,62 @@ function ProjectsSkeleton() {
 
 // ---------- One project ----------
 
+function OriginalProjectPicker({ projects, selected, onChange }: {
+  projects: OriginalProject[]; selected: OriginalProject | null; onChange: (next: OriginalProject | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const options = useMemo(() => [...projects].sort((a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id)), [projects]);
+  if (!options.length && !selected) return null;
+  return (
+    <div className="mb-3 flex max-w-md items-center gap-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" data-testid="original-project-picker" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-surface-sunk px-3 text-left text-sm text-ink">
+            <Folder className="size-4 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Original project'}</span>
+            <span className="max-w-[35%] truncate text-xs tabular-nums text-ink-muted">{selected ? '#' + selected.id : options.length}</span>
+            <ChevronRight className="size-4 shrink-0 rotate-90 text-ink-muted" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] p-1">
+          <Command label="Original project" className="h-auto bg-transparent">
+            <CommandInput className="focus-visible:outline-offset-[-3px]! focus-visible:outline-2!" placeholder="Search by name or ID" data-testid="original-project-search" />
+            <CommandList className="max-h-[min(18rem,35dvh)] overscroll-contain">
+              <CommandEmpty>No matching projects.</CommandEmpty>
+              {options.map(project => (
+                <CommandItem key={project.id} value={project.id} keywords={[project.name]} data-testid={`original-project-${project.id}`}
+                  className="min-h-11" onSelect={() => { onChange(project); setOpen(false); }}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{project.name}</span>
+                    <span className="block break-all text-xs text-ink-muted">#{project.id}</span>
+                  </span>
+                  <span className="text-xs tabular-nums text-ink-muted">{project.count} {project.count === 1 ? 'photo' : 'photos'}</span>
+                  {project.id === selected?.id && <Check className="text-brand" />}
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {selected && <button type="button" aria-label="Clear original project" data-testid="clear-original-project"
+        onClick={() => onChange(null)} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-sunk"><X className="size-4" /></button>}
+    </div>
+  );
+}
+
 export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const access = usePhotoAccess();
   const { data: p, error, isLoading } = usePhotoProject(projectKey);
   const [album, setAlbum] = useState<string>('');
-  const scope = p ? projectParams(p) : null;
+  const [original, setOriginal] = useState<OriginalProject | null>(null);
+  // Preserve an empty selection after a move rather than unexpectedly showing all unassigned photos.
+  const scope = p ? { ...projectParams(p), originalProjectId: p.kind === 'none' ? original?.id : undefined } : null;
   const { data: facets } = useFacets(scope ?? undefined);
-  useEffect(() => { setAlbum(''); }, [projectKey]);
+  useEffect(() => { setAlbum(''); setOriginal(null); }, [projectKey]);
   if (isLoading) return <div className="space-y-3"><div className="h-6 w-1/2 animate-pulse rounded bg-surface-sunk" /><div className="h-4 w-1/3 animate-pulse rounded bg-surface-sunk" /></div>;
   if (error || !p || !scope) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card" data-testid="text-project-missing">{error ? errText(error) : 'That project was not found.'}</p>;
   const tags = facets?.tags ?? [];
+  const current = original && facets?.originalProjects?.find(o => o.id === original.id);
   const zip = p.kind === 'job' ? `/api/photos/zip?jobId=${p.id}` : null;
   const target = p.kind === 'job' ? { jobId: p.id, customerId: p.customerId, label: p.name } : p.kind === 'customer' ? { jobId: null, customerId: p.id, label: p.name } : null;
   const meta = [p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'No job' : null, p.number].filter(Boolean).join(' · ');
@@ -235,16 +283,20 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
         </div>
       )}
       {p.kind === 'job' ? <PendingUploads jobId={p.id!} /> : p.kind === 'customer' ? <PendingUploads customerId={p.id!} /> : null}
-      {tags.length > 0 && (
+      {p.kind === 'none' && (
+        <OriginalProjectPicker projects={facets?.originalProjects ?? []} selected={current ?? original}
+          onChange={next => { setOriginal(next); setAlbum(''); }} />
+      )}
+      {(tags.length > 0 || album) && (
         <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Albums" data-testid="project-albums">
-          <AlbumChip on={!album} onClick={() => setAlbum('')} label="All" count={p.count} testId="album-all" />
+          <AlbumChip on={!album} onClick={() => setAlbum('')} label="All" count={original ? current?.count ?? 0 : p.count} testId="album-all" />
           {tags.map((t) => <AlbumChip key={t.tag} on={album === t.tag} onClick={() => setAlbum(album === t.tag ? '' : t.tag)} label={t.tag} count={t.count} testId={`album-${t.tag}`} />)}
         </div>
       )}
       <PhotoTimeline
         bleed
         params={{ ...scope, tag: album || undefined }}
-        emptyText={target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
+        emptyText={original ? 'No photos match this selection. Clear the filter to see all unassigned photos.' : target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
       />
     </div>
   );

@@ -897,11 +897,14 @@ async function customerFromProject(db: Db, row: CompanyCamProjectRow, by: { id: 
 // ---------------------------------------------------------------------------------------------------------------
 
 export async function photoTotals(db: Db) {
-  const rows = await db.select({ s: companycamPhotos.status, n: sql<number>`count(*)::int`, b: sql<number>`coalesce(sum(${companycamPhotos.bytes}), 0)::bigint` })
+  const rows = await db.select({ s: companycamPhotos.status, n: sql<number>`count(*)::int`, b: sql<number>`coalesce(sum(${companycamPhotos.bytes}), 0)::bigint`,
+    warnings: sql<number>`count(*) filter (where ${companycamPhotos.lastError} is not null)::int`,
+  })
     .from(companycamPhotos).groupBy(companycamPhotos.status);
-  const out = { copied: 0, skipped: 0, failed: 0, pending: 0, bytes: 0 };
+  const out = { copied: 0, skipped: 0, failed: 0, pending: 0, bytes: 0, withWarnings: 0 };
   for (const r of rows) {
     if (r.s in out) (out as Record<string, number>)[r.s] = Number(r.n);
+    if (r.s === 'copied') out.withWarnings = Number(r.warnings);
     out.bytes += Number(r.b);
   }
   return out;

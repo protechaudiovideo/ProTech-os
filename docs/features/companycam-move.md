@@ -12,8 +12,8 @@ Status: built. `S` = server test `tests/server/companycam-move.test.ts` (a fake 
 2. **Admin → Integrations → CompanyCam**: paste it, **Connect**. ProTech OS checks it with one call and shows **"Connected as <company>"**. The token is stored encrypted and never shown again.
 3. **Admin → Data move → CompanyCam → Dry run**: counts projects, photos, people and tags, estimates the size, and matches each CompanyCam project to a customer (and job). Nothing is copied.
 4. **Needs you**: projects with no single match. Pick the customer (and job), **Keep as its own customer**, or **Skip**.
-5. **Import**: copies the photos. It keeps going while the page is open and every minute on the server, shows projects done, photos copied / skipped / failed, size, speed and time left, retries failures, and ends by checking CompanyCam's count for every project against ProTech OS's.
-6. When every project says **Counts match** (and nothing is in "Photos not copied"), CompanyCam can be cancelled. Import again any time before that: it only copies what is missing.
+5. **Import** copies photos and compares counts per project. Keep the page open. Server jobs can be disabled. For a recovery, the explicit option to archive unmatched projects preserves each source project without creating a client. Find those photos in **Photos → Unassigned → Original project**.
+6. **Check originals** after the import finishes. Leave the page open. Compare each original against the private copy by length and SHA-256, then verify the project list and account-wide photo IDs. Review any copy warnings, comments, marked-up files, videos and documents separately. Confirm that stored files open independently and that there have been no further uploads. Counts alone cannot establish a complete backup. Keep CompanyCam available whenever anything is missing or unverified.
 
 ## Features
 

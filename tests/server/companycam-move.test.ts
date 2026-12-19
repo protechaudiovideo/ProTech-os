@@ -341,7 +341,7 @@ describe('CCM-030..042 the import', () => {
     expect(run.counts.failed ?? 0).toBe(0);
     expect(run.counts.bytes).toBeGreaterThan(0);
     const totals = (await ben.get('/api/admin/datamove/companycam')).body;
-    expect(totals.photos).toMatchObject({ copied: 3, skipped: 1, failed: 0 });
+    expect(totals.photos).toMatchObject({ copied: 3, skipped: 1, failed: 0, withWarnings: 0 });
     expect(totals.projects).toMatchObject({ done: 2, verified: 2, mismatched: 0, needsReview: 2 });
   });
 
