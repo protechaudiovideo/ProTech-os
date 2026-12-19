@@ -1,6 +1,5 @@
 import { draftWithOpenAI, OpenAIDraftError } from './openai-draft';
-import { salesRules } from './sales-rules';
-import { eligibleRecording, salesKey } from './settings';
+import { currentSalesRules, eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
 import { anthropicEnabled } from '../anthropic-policy';
 // The consultation pipeline (CNS-002, CNS-020..CNS-060): received → transcribing → drafting → draft ready, or
@@ -194,7 +193,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         c = await update(db, c.id, owner, { status: 'drafting', statusReason: null });
         const run = await startRun(db, c.id, 'draft', model);
         try {
-          const rulesText = await salesRules(SALES_GUIDANCE);
+          const rulesText = await currentSalesRules(db, SALES_GUIDANCE);
           const remaining = deadline - Date.now() - 15_000;
           if (remaining < 15_000) throw new OpenAIDraftError('Transcript saved. Retry to draft the proposal.', true);
           const result = await draftWithOpenAI({ db, consultation: c, fetch: deps.fetch, apiKey: key, timeoutMs: remaining, model, rulesText });

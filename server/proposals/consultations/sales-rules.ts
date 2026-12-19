@@ -80,9 +80,11 @@ function product(line: string) {
   return { label, value: 'Preferred product: ' + label + ' = ' + brand + ' | ' + sku };
 }
 
-export async function salesRules(snapshot: string): Promise<string> {
-  const token = process.env.PROPOSAL_RULES_NOTION_TOKEN?.trim();
-  const pageKey = process.env.PROPOSAL_RULES_NOTION_PAGE_ID?.trim();
+export type RulesSource = { token: string; pageId: string };
+export async function salesRules(snapshot: string, source?: RulesSource): Promise<string> {
+  const token = (source ? source.token : process.env.PROPOSAL_RULES_NOTION_TOKEN)?.trim();
+  const pageKey = (source ? source.pageId : process.env.PROPOSAL_RULES_NOTION_PAGE_ID)?.trim();
+  if (source && (!token || !pageKey)) throw invalid();
   if (snapshot.length > 6000) throw invalid();
   if (!token && !pageKey) return snapshot;
   if (!token || !pageKey || !pageId.test(pageKey) || !/^[a-zA-Z0-9_-]{1,512}$/.test(token)) throw invalid();
