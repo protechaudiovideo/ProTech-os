@@ -57,6 +57,7 @@ it('resumes an archived, unassigned project under a single lease, checks global 
   expect(last).toMatchObject({ status: 'verified', checked: 21, sourcePhotos: 21, failed: 0, verified: 21, bytes });
   expect(await tickOriginalAudit(db)).toEqual(last);
   expect(cc.calls.filter(c => c.includes('static.companycam.com'))).toHaveLength(21);
+  expect(cc.calls.some(c => c.includes('after='))).toBe(true);
   expect(cc.calls.every(c => c.startsWith('GET ') && !c.includes('other.invalid'))).toBe(true);
   expect(cc.calls.some(c => c.includes('/v2/photos?'))).toBe(true);
   expect(put).not.toHaveBeenCalled();
@@ -111,6 +112,7 @@ it('rejects an unrecognized project and never sends a token or downloads from a 
   for (let n = 0; n < 3; n++) await tickOriginalAudit(db);
   const status = await originalAuditStatus(db);
   expect(status).toMatchObject({ status: 'failed', error: 'source_unavailable', verified: 0 });
+  expect(status).toMatchObject({ diagnostic: 'original_unrecognized_image_host' });
   expect(JSON.stringify(status)).not.toMatch(/other.invalid|private-|token/);
   expect(urls.every(url => url.startsWith('https://api.companycam.com/v2/'))).toBe(true);
 });

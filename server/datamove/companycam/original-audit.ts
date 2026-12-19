@@ -35,7 +35,7 @@ async function localCopies(db: Db, ids: string[]) {
 // account-wide cross-check uses a bitmap indexed by the ordered local references.
 export type OriginalAuditCursor = Totals & {
   company: string; roster: string; inventory: string; index: number; page: number;
-  seen: string[]; globalSeen: string;
+  seen: string[]; globalSeen: string; after?: string;
 };
 export type OriginalAuditStatus = Totals & {
   status: 'idle' | 'running' | 'verified' | 'failed';
@@ -64,9 +64,12 @@ async function inventory(db: Db) {
   return row!;
 }
 
-async function pageOf<T extends { id: string }>(client: CompanyCamClient, path: string, page: number, size: number) {
+async function pageOf<T extends { id: string }>(client: CompanyCamClient, path: string, page: number, size: number, after?: string) {
   requireCheck(page <= 100000, 'invalid_source');
-  const { data, headers } = await client.get<T[]>(path + '?page=' + page + '&per_page=' + size);
+  const params = new URLSearchParams({ per_page: String(size) });
+  if (after) params.set('after', after);
+  else if (page > 1) params.set('page', String(page));
+  const { data, headers } = await client.get<T[]>(path + '?' + params);
   requireCheck(Array.isArray(data) && data.length <= size && data.every(p => validId(p?.id)), 'invalid_source');
   const next = headers.get('x-has-next');
   requireCheck(next == null || next === 'true' || next === 'false', 'invalid_source');
@@ -74,7 +77,11 @@ async function pageOf<T extends { id: string }>(client: CompanyCamClient, path: 
   // only an empty page demonstrates exhaustion.
   const more = next === 'true' || (next == null && (!!headers.get('x-next-cursor') || data.length > 0));
   requireCheck(!more || data.length > 0, 'invalid_source');
-  return { data, more };
+  const cursor = headers.get('x-next-cursor');
+  // Never mix cursor and offset pagination within one list.
+  const useCursor = !!after || (page === 1 && !!cursor);
+  if (more && useCursor) requireCheck(cursor && cursor !== after && cursor.length <= 4096, 'invalid_source');
+  return { data, more, after: more && useCursor ? cursor! : undefined };
 }
 
 type Project = { ccId: string; archived: boolean };
@@ -109,7 +116,8 @@ async function globalCheck(db: Db, client: CompanyCamClient, state: OriginalAudi
   const seen = state.globalSeen ? Buffer.from(state.globalSeen, 'base64') : Buffer.alloc(Math.ceil(rows.length / 8));
   requireCheck(rows.length === state.storedPhotos && seen.length === Math.ceil(rows.length / 8), 'inventory_changed');
   for (let i = 0; i < 8 && Date.now() < deadline; i++) {
-    const { data, more } = await pageOf<CcPhoto>(client, '/photos', state.page++, PER_PAGE);
+    const { data, more, after } = await pageOf<CcPhoto>(client, '/photos', state.page++, PER_PAGE, state.after);
+    state.after = after;
     for (const photo of data) {
       if (photo.status === 'deleted') continue;
       const n = index.get(ref(String(photo.id)));
@@ -129,7 +137,17 @@ async function globalCheck(db: Db, client: CompanyCamClient, state: OriginalAudi
 }
 
 // Keep the longest provider cooldown, even when a different worker times out.
-type Cooldown = { until?: number };
+type Cooldown = { until?: number; stage?: string };
+// Keep user-visible diagnostics categorical. Never log paths, identifiers or vendor error bodies.
+function reason(err: unknown) {
+  if (err instanceof CompanyCamError) {
+    if (err.status) return 'http_' + err.status;
+    if (err.message.includes('unexpected image host')) return 'unrecognized_image_host';
+    if (err.message.includes('could not be downloaded')) return 'image_network_or_redirect';
+    return 'provider_request';
+  }
+  return 'internal';
+}
 function observeLimit(cooldown: Cooldown, err: unknown) {
   if (!(err instanceof CompanyCamError) || err.status !== 429) return;
   const wait = err instanceof CompanyCamRateLimited && Number.isFinite(err.waitMs) ? err.waitMs : 60_000;
@@ -137,7 +155,8 @@ function observeLimit(cooldown: Cooldown, err: unknown) {
 }
 
 async function verifyPage(db: Db, client: CompanyCamClient, project: Project, state: OriginalAuditCursor, deadline: number, cooldown: Cooldown) {
-  const { data, more } = await pageOf<CcPhoto>(client, '/projects/' + project.ccId + '/photos', state.page++, BATCH);
+  const { data, more, after } = await pageOf<CcPhoto>(client, '/projects/' + project.ccId + '/photos', state.page++, BATCH, state.after);
+  state.after = after;
   const active = data.filter(p => p.status !== 'deleted');
   const seen = new Set(state.seen);
   for (const p of data) {
@@ -146,6 +165,7 @@ async function verifyPage(db: Db, client: CompanyCamClient, project: Project, st
       && (p.company_id == null || String(p.company_id) === state.company), 'project_mismatch');
     seen.add(String(p.id));
   }
+  cooldown.stage = 'photo_lookup';
   const local = await localCopies(db, active.map(p => String(p.id)));
   const storage = getStorage();
   requireCheck(storage.kind === 'blob' || env().NODE_ENV === 'test', 'private_storage_required');
@@ -155,7 +175,10 @@ async function verifyPage(db: Db, client: CompanyCamClient, project: Project, st
     const url = renditions(p).original;
     if (!row?.key || row.deleted || row.project !== project.ccId || !row.size || row.size > tuning.maxDownloadBytes ||
         !row.digest || !url || ['pending', 'processing', 'failed'].includes(p.processing_status ?? '')) return 0;
-    const [source, stored] = await Promise.all([client.download(url), storage.get(row.key)]);
+    const [source, stored] = await Promise.all([
+      client.download(url).catch(err => { cooldown.stage = 'original_' + reason(err); throw err; }),
+      storage.get(row.key).catch(err => { cooldown.stage = 'private_file_read'; throw err; }),
+    ]);
     return stored?.length === row.size && source.data.length === row.size && sha256(stored) === row.digest &&
       sha256(source.data) === row.digest ? row.size : 0;
   };
@@ -185,6 +208,7 @@ async function verifyPage(db: Db, client: CompanyCamClient, project: Project, st
 
 type BatchResult = Totals & { next: OriginalAuditCursor | null; error: string | null; complete: boolean };
 async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: number, cooldown: Cooldown): Promise<BatchResult> {
+  cooldown.stage = 'connection';
   const token = await companyCamToken(db);
   requireCheck(token, 'not_connected');
   const client = new CompanyCamClient(token, { base: API_BASE_DEFAULT, deadline, strictOriginals: true });
@@ -195,9 +219,12 @@ async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: numbe
   let state: OriginalAuditCursor;
   if (!cursor || cursor.index === projects.length) {
     const [connection] = await db.select({ id: companycamConnection.companyId }).from(companycamConnection);
+    cooldown.stage = 'company';
     const company = (await client.company())?.id;
     requireCheck(validId(company) && (!connection?.id || connection.id === String(company)), 'company_mismatch');
+    cooldown.stage = 'stored_inventory';
     const local = await inventory(db);
+    cooldown.stage = 'source_projects';
     if (!cursor) {
       await checkProjects(client, projects, deadline);
       state = { ...empty, company: String(company), roster, inventory: local.digest, projects: projects.length,
@@ -206,6 +233,7 @@ async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: numbe
       requireCheck(cursor.company === String(company) && roster === cursor.roster && cursor.inventory === local.digest,
         'inventory_changed');
       state = { ...cursor };
+      cooldown.stage = 'account_listing';
       if (await globalCheck(db, client, state, deadline)) {
         await checkProjects(client, projects, deadline);
         requireCheck(state.verified && !state.failed && state.verified === state.storedPhotos &&
@@ -218,6 +246,7 @@ async function batch(db: Db, cursor: OriginalAuditCursor | null, deadline: numbe
     requireCheck(roster === cursor.roster && cursor.index < projects.length, 'inventory_changed');
     state = { ...cursor };
   }
+  cooldown.stage = 'project_listing';
   await verifyPage(db, client, projects[state.index]!, state, deadline, cooldown);
   return { ...totals(state), complete: false, next: state, error: null };
 }
@@ -235,6 +264,7 @@ async function attempt(db: Db, cursor: OriginalAuditCursor | null, cooldown: Coo
     return await Promise.race([batch(db, cursor, Date.now() + BUDGET_MS, cooldown), timeout]);
   } catch (err) {
     observeLimit(cooldown, err);
+    if (err instanceof CompanyCamError) cooldown.stage = cooldown.stage + '_' + reason(err);
     return { ...totals(cursor ?? empty), complete: false, next: null,
       error: err instanceof AuditIssue ? err.message : 'source_unavailable' };
   } finally {
@@ -268,7 +298,7 @@ export async function startOriginalAudit(db: Db): Promise<OriginalAuditStatus> {
   // Mismatches and completed checks always start a fresh inventory instead.
   const previous = integrationSettings.config;
   const restart = sql`case when ${previous}->'report'->>'error' = 'source_unavailable'
-    then ${previous} || jsonb_build_object('attempts', 0, 'report', (${previous}->'report') ||
+    then ${previous} || jsonb_build_object('attempts', 0, 'report', ((${previous}->'report') - 'diagnostic') ||
       ${JSON.stringify({ status: 'running', error: null, updatedAt: now.toISOString() })}::jsonb)
     else excluded.config end`;
   await db.insert(integrationSettings).values({ key: auditKey(), config, updatedAt: now })
@@ -298,9 +328,10 @@ export async function tickOriginalAudit(db: Db): Promise<OriginalAuditStatus> {
   const report: OriginalAuditStatus = {
     ...totals(result), status: result.complete ? 'verified' : result.error && !retry ? 'failed' : 'running',
     startedAt: state.report.startedAt, updatedAt: now.toISOString(), error: result.error,
+    ...(interrupted && cooldown.stage ? { diagnostic: cooldown.stage } : {}),
   };
   const config: Checkpoint = { report, cursor: interrupted ? state.cursor : result.next,
-    attempts: retry ? state.attempts + 1 : 0, ...cooldown };
+    attempts: retry ? state.attempts + 1 : 0, until: cooldown.until };
   const saved = await db.update(integrationSettings).set({ config, updatedAt: now })
     .where(and(eq(integrationSettings.key, key), sql`${integrationSettings.config}->>'claim' = ${claim}`))
     .returning({ key: integrationSettings.key });

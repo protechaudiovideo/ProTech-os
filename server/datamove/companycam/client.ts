@@ -275,7 +275,7 @@ export class CompanyCamClient {
       throw new CompanyCamError('CompanyCam sent an image link that is not a web address.');
     }
     if (u.protocol !== 'https:') throw new CompanyCamError('CompanyCam sent an image link that is not https.');
-    if (this.opts.strictOriginals && (u.hostname !== 'static.companycam.com' || u.port || u.username || u.password)) {
+    if (this.opts.strictOriginals && (!['static.companycam.com', 'img.companycam.com'].includes(u.hostname) || u.port || u.username || u.password)) {
       throw new CompanyCamError('CompanyCam returned an unexpected image host.');
     }
     return u.toString();
