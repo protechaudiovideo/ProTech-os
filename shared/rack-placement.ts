@@ -1,0 +1,279 @@
+// A plan consists of indivisible groups. Each member has an offset measured from
+// the lowest rail hole in its group, so a rear unit never consumes its vents twice.
+import type { ArrangeResult, DeviceSpec, Placement, RackDoc, RackSettings } from './rackbuilder-rules';
+
+export const RACK_GROUPS = ['router', 'switch', 'sources', 'nvr', 'audio'] as const;
+export const PROTECH_SETTINGS: Required<RackSettings> = {
+  ventGapU: 1, heavyThresholdLb: 30, spacingU: 1,
+  reservePercent: 10, reserveMinU: 2, receiverShelfU: 2,
+  brandPanel: true, wattBoxDisplay: true, groupOrder: [...RACK_GROUPS],
+};
+
+export function placementSettings(input: RackSettings) {
+  const result = { ...PROTECH_SETTINGS, ...input };
+  if (result.groupOrder.length !== RACK_GROUPS.length || !RACK_GROUPS.every(g => result.groupOrder.includes(g))) {
+    result.groupOrder = [...RACK_GROUPS];
+  }
+  return result;
+}
+
+// Reserved model ids are independent of the editable library. They describe proposed
+// hardware, not purchases. Use matching pieces from the job first.
+function part(n: number, manufacturer: string, model: string, ru: number, depthIn: number | null = null, weightLb: number | null = null): DeviceSpec {
+  return {
+    id: '7261636b-0000-4000-8000-' + String(n).padStart(12, '0'), manufacturer, model, ru, depthIn, weightLb,
+    width: 'full', category: 'accessories', watts: manufacturer === 'WattBox' ? null : 0,
+    btuOverride: null, poeDrawW: null, poeBudgetW: null, networkPorts: null, outletCount: null,
+  };
+}
+
+// Snap One specifications: Strong Fixed Rack Shelf, full depth (SR-SHELF-FIXED),
+// WattBox WB-800-FP. The ProTech panel is a 1U design allowance.
+const parts = {
+  vent1: part(1, 'Strong', 'SR-VENT-1U', 1),
+  vent2: part(2, 'Strong', 'SR-VENT-2U', 2),
+  shelf1: part(3, 'Strong', 'SR-SHELF-FIXED-1U', 1, 14.75, 5.1),
+  shelf2: part(4, 'Strong', 'SR-SHELF-FIXED-2U', 2, 14.75, 5.5),
+  panel: part(5, 'ProTech', 'Branded panel', 1),
+  faceplate: part(6, 'WattBox', 'WB-800-FP', 1, 3.2),
+};
+type Part = keyof typeof parts;
+export const BUILTIN_ACCESSORIES = Object.values(parts);
+const builtins = new Map(BUILTIN_ACCESSORIES.map(d => [d.id, d]));
+export const placementSpec = (specs: Map<string, DeviceSpec>, id: string) => specs.get(id) ?? builtins.get(id);
+
+const text = (d: DeviceSpec) => [d.manufacturer, d.model, d.category].join(' ');
+export const isAmp = (d: DeviceSpec) => /amplif|\bamp\b/i.test(text(d));
+export const isFiller = (d: DeviceSpec) => /\b(blank|vent|filler)/i.test(text(d));
+export const isShelf = (d: DeviceSpec) => /\bshel(f|ves)\b/i.test(text(d));
+export const isUps = (d: DeviceSpec) => /\bups\b|batter(y|ies)|uninterruptible/i.test(text(d));
+export const isFaceplate = (d: DeviceSpec) => /face\s*plate|\bWB-\w+-FP\b|rack display/i.test(text(d));
+export const isRearPower = (d: DeviceSpec) => /watt\s*box|\bWB-\d/i.test(text(d)) &&
+  !isFaceplate(d) && !isUps(d) && !/power cord|cable/i.test(text(d));
+export const supportsDisplay = (d: DeviceSpec) => /\bWB-800-IPVM-(6|12)\b/i.test(d.model);
+export const receiver = (d: DeviceSpec) => /\bAVR\b|\bAVR[- ]?[SX]\d|denon\s+[SX]\d{3,4}|\b(?:AV|A\/V|Denon|Yamaha|Marantz)\s+receiver/i.test(text(d));
+const loose = (d: DeviceSpec) => /apple\s*tv|MN893LL|sonos\s+(port|amp)|\bCORE[- ]?(1|3|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
+  !/rack (kit|mount)|\bRMK\b/i.test(text(d));
+
+export function shelfCapacity(d: DeviceSpec): number | null {
+  if (!/strong/i.test(d.manufacturer ?? '')) return null;
+  if (/^SR-SHELF-FIXED-[12]U-9D$/i.test(d.model)) return 35;
+  if (/^SR-SHELF-FIXED-1U$/i.test(d.model)) return 36;
+  if (/^SR-SHELF-(?:FIXED-)?2U$/i.test(d.model)) return 51;
+  return null;
+}
+
+function accessory(d: DeviceSpec): Part | undefined {
+  if (isFiller(d) && /vent/i.test(text(d))) return d.ru === 1 ? 'vent1' : d.ru === 2 ? 'vent2' : undefined;
+  if (isShelf(d)) return d.ru === 1 ? 'shelf1' : d.ru === 2 ? 'shelf2' : undefined;
+  if (isFaceplate(d) && d.ru === 1 && /WB-800-FP|WattBox/i.test(text(d))) return 'faceplate';
+  if (/protech/i.test(text(d)) && /panel|blank/i.test(text(d)) && d.ru === 1) return 'panel';
+  return undefined;
+}
+
+export const placeableRu = (d: DeviceSpec) => d.ru != null && Number.isInteger(d.ru) && d.ru >= 1 ? d.ru : null;
+
+type Item = { p: Placement; d: DeviceSpec; ru: number };
+type Block = { height: number; items: Placement[]; amp: boolean; ups: boolean; low: boolean; active: boolean };
+const identifier = (a: Placement, b: Placement) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+function group(d: DeviceSpec, settings: Required<RackSettings>) {
+  const t = text(d);
+  const order = settings.groupOrder;
+  if (isUps(d)) return order.length + 1;
+  if (isRearPower(d) || /\bpdu\b|surge|conditioner/i.test(t)) return order.indexOf('audio') - 0.5;
+  if (receiver(d) || isAmp(d) || (d.weightLb ?? 0) >= settings.heavyThresholdLb) return order.indexOf('audio');
+  if (/router|gateway|firewall|dream machine|\bUDM\b|\bRT\b/i.test(t)) return order.indexOf('router');
+  if (/NVR|DVR|recorder/i.test(t)) return order.indexOf('nvr');
+  if (/switch|network|patch|\bSW\b/i.test(t)) return order.indexOf('switch');
+  return order.indexOf('sources');
+}
+
+// Keep equipment above the expansion space, except a UPS which sits at the base.
+// Heavy assemblies start no higher than mid-rack when that can be achieved.
+export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input: RackSettings,
+  opts: { blank?: DeviceSpec; newId?: (n: number) => string }): ArrangeResult {
+  const settings = placementSettings(input);
+  const { heightU, depthIn } = doc.rack;
+  const devices: Placement[] = [];
+  const unplaced: ArrangeResult['unplaced'] = [];
+  const gear: Item[] = [], stock: Item[] = [];
+  const usedIds = new Set<string>();
+  for (const p of doc.devices) {
+    const d = placementSpec(specs, p.modelId);
+    // Generated parts are rebuilt on every pass. Job parts keep their own ids.
+    if (!p.sourceKey && builtins.has(p.modelId) && p.id.startsWith('accessory-')) continue;
+    usedIds.add(p.id);
+    if (!d) { unplaced.push({ placement: p, reason: 'Not in the device list' }); continue; }
+    const ru = placeableRu(d);
+    if (!ru) { unplaced.push({ placement: p, reason: 'Rack units not set' }); continue; }
+    if (d.depthIn != null && d.depthIn > depthIn) { unplaced.push({ placement: p, reason: 'Too deep for this rack' }); continue; }
+    const pool = accessory(d) || isFiller(d) ? stock : gear;
+    pool.push({ p, d, ru });
+  }
+  gear.sort((a, b) => group(a.d, settings) - group(b.d, settings) ||
+    Number(receiver(a.d)) - Number(receiver(b.d)) ||
+    (a.d.weightLb ?? 0) - (b.d.weightLb ?? 0) || identifier(a.p, b.p));
+  stock.sort((a, b) => identifier(a.p, b.p));
+  const clean = (p: Placement, offset = 0): Placement => {
+    const { side, face, groupId, shelfId, ...rest } = p;
+    return { ...rest, uBottom: offset };
+  };
+  let seq = 0;
+  const take = (key: Part, offset = 0, minDepth = 0): Placement => {
+    const index = stock.findIndex(it => accessory(it.d) === key && (!it.d.depthIn || it.d.depthIn >= minDepth));
+    if (index >= 0) return clean(stock.splice(index, 1)[0].p, offset);
+    const d = parts[key];
+    let id: string;
+    do { id = 'accessory-' + key + '-' + ++seq; } while (usedIds.has(id));
+    return { id, modelId: d.id, name: d.manufacturer + ' ' + d.model, uBottom: offset };
+  };
+  const blocks: Block[] = [];
+  for (let i = 0; i < gear.length; i++) {
+    const { p, d, ru } = gear[i];
+    const block: Block = {
+      items: [], height: ru, amp: isAmp(d) || receiver(d), ups: isUps(d),
+      low: (d.weightLb ?? 0) >= settings.heavyThresholdLb || receiver(d) || isAmp(d), active: true,
+    };
+    if (isRearPower(d)) {
+      // 2U conditioner centered behind two 2U panels, with the control head above.
+      block.items.push({ ...clean(p, 1), face: 'rear', groupId: p.id });
+      block.height = ru + 2;
+      for (let n = 0; n < block.height; n += 2) {
+        block.items.push({ ...take(n + 1 < block.height ? 'vent2' : 'vent1', n), groupId: p.id });
+      }
+      if (supportsDisplay(d) && (settings.wattBoxDisplay || stock.some(it => accessory(it.d) === 'faceplate'))) {
+        block.items.push({ ...take('faceplate', block.height++), groupId: p.id });
+      }
+      block.active = false;
+    } else {
+      const needsShelf = receiver(d) || loose(d);
+      const buddy = gear[i + 1];
+      const pair = d.width === 'half' && buddy?.d.width === 'half' && !isRearPower(buddy.d) &&
+        group(d, settings) === group(buddy.d, settings) && ru === buddy.ru &&
+        receiver(d) === receiver(buddy.d) && loose(d) === loose(buddy.d);
+      let shelf: Placement | undefined;
+      if (needsShelf) {
+        const size = receiver(d) ? settings.receiverShelfU : 1;
+        const minDepth = Math.max(d.depthIn ?? 0, pair ? buddy.d.depthIn ?? 0 : 0);
+        shelf = take(size === 2 ? 'shelf2' : 'shelf1', 0, minDepth);
+        block.height = Math.max(ru, size);
+        block.items.push({ ...shelf, groupId: shelf.id });
+      }
+      const members = pair ? [gear[i], buddy] : [gear[i]];
+      if (pair) i++;
+      members.forEach(({ p: item, d: spec }, index) => {
+        block.items.push({
+          ...clean(item), ...(spec.width === 'half' ? { side: index ? 'right' : 'left' } : {}),
+          ...(shelf ? { shelfId: shelf.id, groupId: shelf.id } : {}),
+        });
+        block.amp ||= receiver(spec) || isAmp(spec);
+        block.low ||= (spec.weightLb ?? 0) >= settings.heavyThresholdLb;
+      });
+    }
+    blocks.push(block);
+  }
+  const reject = (p: Placement, reason = 'No room left in the rack') => {
+    const original = doc.devices.find(item => item.id === p.id);
+    if (original && (!builtins.has(p.modelId) || original.sourceKey || !original.id.startsWith('accessory-'))) {
+      unplaced.push({ placement: original, reason });
+    }
+  };
+
+  // Keep the UPS low. An assembly that does not fit stays entirely off the rack.
+  let free = heightU;
+  const kept: Block[] = [];
+  for (const b of [...blocks].sort((a, b) => Number(b.ups) - Number(a.ups))) {
+    const required = b.height + (b.amp ? settings.ventGapU : 0);
+    const tooDeep = b.items.some(p => (placementSpec(specs, p.modelId)?.depthIn ?? 0) > depthIn);
+    if (tooDeep || required > free) {
+      for (const p of b.items) reject(p, tooDeep ? 'Shelf or accessories too deep for this rack' : undefined);
+      continue;
+    }
+    kept.push(b);
+    free -= required;
+  }
+  kept.sort((a, b) => Number(a.ups) - Number(b.ups));
+
+  const includePanel = stock.some(it => accessory(it.d) === 'panel') || (settings.brandPanel && kept.length > 0);
+  const panel = includePanel ? take('panel') : null;
+  // Prefer real accessories already included in the project over optional spacing.
+  const stockHeight = stock.reduce((sum, item) => sum + (accessory(item.d) === 'vent1' || isFaceplate(item.d) ? 0 : item.ru), 0);
+  const addPanel = panel && free > stockHeight;
+  if (addPanel) free--;
+  else if (panel) reject(panel);
+  const gaps = kept.map((block, i) => {
+    const required = block.amp ? settings.ventGapU : 0;
+    const desired = block.active && kept[i - 1]?.active ? settings.spacingU : 0;
+    const extra = Math.min(Math.max(free - stockHeight, 0), Math.max(desired - required, 0));
+    free -= extra;
+    return required + extra;
+  });
+  let lowReserve = Math.min(free, Math.max(settings.reserveMinU, Math.ceil(heightU * settings.reservePercent / 100)));
+  const starts = kept.map(() => 0);
+  let cursor = heightU;
+  // Spend excess room above the first heavy unit only as needed to keep it low.
+  // The remaining room stays at the bottom, immediately above a UPS if present.
+  kept.forEach((b, i) => {
+    const rear = b.items.find(p => p.face === 'rear');
+    const offset = rear ? b.height - rear.uBottom - placementSpec(specs, rear.modelId)!.ru! : 0;
+    const needed = Math.max(0, cursor - offset - gaps[i] - Math.ceil(heightU / 2));
+    const heavy = b.items.some(p => (placementSpec(specs, p.modelId)?.weightLb ?? 0) >= settings.heavyThresholdLb);
+    const lower = b.ups ? free : b.low ? Math.min(heavy ? free : free - lowReserve, needed) : 0;
+    lowReserve = Math.min(lowReserve, free - lower);
+    free -= lower;
+    cursor -= lower + gaps[i] + b.height;
+    starts[i] = cursor + 1;
+  });
+  if (panel && addPanel) {
+    // One U is still unallocated. Move the suffix down by one U at a boundary
+    // nearest the midpoint, never cutting through a shelf, vents or controller.
+    const mid = (heightU + 1) / 2;
+    let best = kept.at(-1)?.ups ? -Infinity : Math.min(Math.ceil(mid), cursor);
+    let index = kept.length;
+    for (let i = 0; i < kept.length; i++) {
+      const below = starts[i] + kept[i].height + gaps[i] - 1;
+      const above = i === 0 ? heightU : starts[i - 1] - 1;
+      const at = Math.max(below, Math.min(above, Math.ceil(mid)));
+      if (at <= above && Math.abs(at - mid) < Math.abs(best - mid)) { best = at; index = i; }
+    }
+    for (let i = index; i < starts.length; i++) starts[i]--;
+    devices.push({ ...panel, uBottom: best });
+  }
+  kept.forEach((b, i) => {
+    const start = starts[i];
+    for (const p of b.items) devices.push({ ...p, uBottom: p.uBottom + start });
+    for (let n = 0; n < gaps[i]; n++) devices.push(take('vent1', start + b.height + n));
+  });
+  const occupied = new Set<number>();
+  const mark = (p: Placement, ru: number) => {
+    for (let u = p.uBottom; u < p.uBottom + ru; u++) occupied.add(u);
+  };
+  devices.forEach(p => mark(p, placementSpec(specs, p.modelId)?.ru ?? 1));
+  for (const { p, d, ru } of stock) {
+    if (isFaceplate(d)) {
+      reject(p, 'No matching WattBox for this display');
+      continue;
+    }
+    let run = 0;
+    for (let u = 1; u <= heightU; u++) {
+      run = occupied.has(u) ? 0 : run + 1;
+      if (run === ru) {
+        const next = clean(p, u - ru + 1);
+        devices.push(next);
+        mark(next, ru);
+        break;
+      }
+    }
+    if (run < ru) reject(p);
+  }
+  if (opts.blank?.ru === 1) {
+    let n = 0;
+    for (let u = 1; u <= heightU; u++) {
+      if (occupied.has(u)) continue;
+      const d = opts.blank;
+      devices.push({ id: opts.newId?.(n++) ?? 'blank-' + u, modelId: d.id, name: [d.manufacturer, d.model].join(' ').trim(), uBottom: u });
+    }
+  }
+  devices.sort((a, b) => a.uBottom - b.uBottom || (a.side ?? '').localeCompare(b.side ?? '') || a.id.localeCompare(b.id));
+  return { devices, unplaced };
+}

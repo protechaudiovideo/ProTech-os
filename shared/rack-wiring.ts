@@ -1,0 +1,352 @@
+// One versioned set of assignments for the technician view, printed maps and cable labels.
+import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
+
+export interface RackEndpoint {
+  sourceKey: string;
+  name: string;
+  location: string | null;
+  manufacturer: string | null;
+  model: string;
+  category: string | null;
+  poeDrawW: number | null;
+  system?: string | null;
+}
+export interface WiringSocket {
+  number: number;
+  label: string;
+  /** The project item and unit (or placement for rack-only additions). Absent for spares and uplinks. */
+  sourceKey?: string;
+  reserved?: boolean;
+  poeMaxW?: number;
+  watts?: number;
+  estimate?: boolean;
+}
+export interface WiringPanel {
+  deviceId: string;
+  sourceKey: string;
+  name: string;
+  kind: 'power' | 'network';
+  layout: 'wb12' | 'wb6' | 'wb8' | 'linear' | 'paired' | 'schematic';
+  sockets: WiringSocket[];
+  budgetW: number | null;
+  usedW: number;
+  cameraOnly?: boolean;
+  faceplate?: string;
+  sfp?: number;
+  face?: 'Front' | 'Rear';
+}
+export interface WiringPlan { panels: WiringPanel[]; warnings: string[] }
+
+// WB-800-FP quick start guide p. 4. ACC is a control cable, not an Ethernet connection.
+// The 12-outlet PDU has an extra unprotected accessory receptacle on the opposite face.
+export function faceplateNote(p: WiringPanel) {
+  if (!p.faceplate) return '';
+  return p.faceplate + ' · ACC to green PDU jack' + (p.layout === 'wb12' ? ' · AC from dedicated accessory outlet (unprotected)' : '');
+}
+
+export function loadSummary(panel: WiringPanel) {
+  const power = panel.kind === 'power';
+  const estimate = panel.sockets.some(s => s.estimate);
+  const value = Math.round(panel.usedW * 10) / 10;
+  // Incomplete AC ratings are a lower bound, never an estimate of zero.
+  const load = power && estimate ? value ? value + ' W known' : 'load unknown'
+    : (estimate ? '≈ ' : '') + value + ' W';
+  return (power ? 'AC ' : 'PoE ') + load + (panel.budgetW != null ? ' / ' + panel.budgetW + ' W' : '');
+}
+
+export function socketName(panel: WiringPanel, socket: WiringSocket) {
+  return (panel.kind === 'power' ? 'Outlet ' : 'Port ') + socket.number;
+}
+
+// Ordered by vertical rows for the phone and PDF. Keep the schedule in ascending numeric order.
+export function socketRows(panel: WiringPanel): WiringSocket[][] {
+  const { sockets, layout } = panel;
+  if (layout === 'wb8') return [[...sockets].reverse()];
+  if (layout === 'linear') return [sockets];
+  if (layout === 'paired') return [sockets.filter(s => s.number % 2), sockets.filter(s => !(s.number % 2))];
+  const width = layout === 'wb12' || layout === 'wb6' ? 6 : panel.kind === 'power' ? 8 : 12;
+  return Array.from({ length: Math.ceil(sockets.length / width) }, (_, i) => sockets.slice(i * width, (i + 1) * width));
+}
+
+type Unit = {
+  sourceKey: string; label: string; text: string; location: string | null;
+  endpoint?: RackEndpoint; spec?: DeviceSpec; deviceId?: string; u?: number;
+};
+const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+const camera = /\b(?:cam(?:era)?s?|turret|bullet|dome|ptz)\b/i;
+const accessPoint = /\b(?:access points?|wap|u[67][ -](?:pro|lite|long range|lr|mesh|outdoor|in.wall))\b/i;
+const recorder = /\b(?:nvr|network video recorder|unvr|dvr)\b/i;
+const router = /\b(?:router|dream machine|cloud gateway|udm|an-\d+-rt)\b/i;
+const tv = /\b(?:tvs?|televisions?|oled|qled|smarttv)\b/i;
+const accessory = /\b(?:mounts?|brackets?|back ?box|junction box|housings?|remotes?|trim|adapters?|cords?|cables?|connectors?|injectors?|patch panels?|keystones?|shel(?:f|ves)|vent(?:ed)?|blanks?|fillers?|rack kit|rack screws|brand(?:ed)? panel|wall plates?|faceplates?|drivers?|software|weather shields?|dust covers?|skins?|trim kits?)\b|\bWB-800-FP\b|\bSR-(SHELF|VENT)/i;
+const isSwitch = (t: string) => /\b(?:switch(?:es)?|an-\d+-sw|usw|network switch|tl-sg\d+)\b/i.test(t) && !/\b(?:lighting|lutron|hdmi|matrix|dimmer|selector|toggle)\b/i.test(t);
+const isBattery = (t: string) => /\b(?:ups|battery (?:backup|pack))\b/i.test(t);
+const isPdu = (t: string) => /\b(?:pdu|power strip|power conditioner|power distribution|surge protect(?:or|ion)|wattbox|wb-\d+)\b/i.test(t) && !isBattery(t);
+const isPassive = (t: string) => accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) || /\b(?:rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t);
+
+function readableName(text: string, vendor: string | null, name: string, location: string | null) {
+  const brand = clean(vendor).replace(/\s+(networks|electronics|surveillance)$/i, '') ||
+    text.match(/\b(?:Araknis|Samsung|Sony|Hisense|LG|TCL|Luma|UniFi)\b/i)?.[0] || '';
+  const branded = (kind: string) => brand ? brand + ' ' + kind : kind;
+  if (recorder.test(text)) return branded('NVR');
+  if (/\bapple[ -]tv\b/i.test(text)) return 'Apple TV';
+  if (camera.test(text)) return 'Camera';
+  if (accessPoint.test(text)) return 'Access Point';
+  if (tv.test(text)) return branded('TV');
+  if (isSwitch(text) && !isPdu(text)) return branded('Switch');
+  if (router.test(text)) return branded('Router');
+  if (isBattery(text)) return branded('UPS');
+  if (/\b(?:wattbox|wb-\d+)\b/i.test(text)) return 'WattBox';
+  const core = text.match(/\b(?:c4-)?core[ -]?(1|3|5|lite)\b/i);
+  if (core) return 'Control4 CORE ' + core[1].toUpperCase();
+  const base = clean(name).replace(/[–—]/g, '-');
+  if (location && base.toLowerCase().endsWith(' - ' + location.toLowerCase())) return base.slice(0, -location.length - 3);
+  return brand && !base.toLowerCase().includes(brand.toLowerCase()) ? branded(base) : base;
+}
+
+function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[]) {
+  const byKey = new Map(endpoints.map(e => [e.sourceKey, e]));
+  const units: Unit[] = [];
+  const add = (sourceKey: string, endpoint?: RackEndpoint, spec?: DeviceSpec, deviceId?: string, u?: number, fallback?: string) => {
+    const namedArea = endpoint?.name.match(/^(?:cam(?:era)?|(?:[a-z]+ )?tv|access point) +[-–—] +(.+)$/i)?.[1];
+    const location = clean(endpoint?.location) || clean(namedArea) || (deviceId ? doc.rack.name : null);
+    const text = [spec?.manufacturer, spec?.category, spec?.model, endpoint?.manufacturer, endpoint?.model, endpoint?.category, endpoint?.name, fallback].filter(Boolean).join(' ');
+    const name = clean(endpoint?.name) || clean(spec?.model) || clean(endpoint?.model) || fallback || 'Device';
+    const title = readableName(text, endpoint?.manufacturer || spec?.manufacturer || null, name, location);
+    units.push({ sourceKey, label: title + ' – ' + (location || 'Location needed'), text, location, endpoint, spec, deviceId, u });
+  };
+  for (const d of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom || a.id.localeCompare(b.id))) {
+    const key = d.sourceKey || 'placement:' + d.id;
+    add(key, byKey.get(key), specs.get(d.modelId), d.id, d.uBottom, d.name);
+    byKey.delete(key);
+  }
+  for (const e of byKey.values()) add(e.sourceKey, e);
+  const groups = new Map<string, Unit[]>();
+  for (const u of units) {
+    const group = groups.get(u.label) ?? [];
+    groups.set(u.label, group);
+    group.push(u);
+  }
+  for (const group of groups.values()) if (group.length > 1) {
+    group.sort((a, b) => a.sourceKey.localeCompare(b.sourceKey, 'en', { numeric: true }))
+      .forEach((u, i) => { u.label += ' ' + (i + 1); });
+  }
+  return units;
+}
+
+interface Profile {
+  count: number;
+  budget: number | null;
+  limit?: (n: number) => number;
+  layout?: WiringPanel['layout'];
+  sfp?: number;
+  cameraOnly?: boolean;
+  face?: WiringPanel['face'];
+}
+
+// Source diagrams: WattBox WB-800-IPVM-12 and -6 quick start guides (p. 2).
+// Araknis AN-x20 Installation and Software Guide (pp. 7, 13) and 220 switch cutsheet.
+// UniFi USW-16-POE / USW-Pro-24-POE quick start guides, Luma x20 PoE Specs & Planning.
+// Channel count alone is never treated as the number of physical camera ports.
+function knownProfile(text: string): Profile | undefined {
+  const wb = text.match(/\bWB-800-IPVM-(12|6)\b/i);
+  if (wb) return { count: +wb[1], budget: 1440, layout: wb[1] === '12' ? 'wb12' : 'wb6', face: 'Rear' };
+  if (/\bWB-100-RSW-8\b/i.test(text)) return { count: 8, budget: null, layout: 'wb8', face: 'Rear' };
+  if (/\bWB-250-IPW-2\b/i.test(text)) return { count: 2, budget: null };
+  if (/\bWB-200-CE-4\b/i.test(text)) return { count: 4, budget: null };
+  const multiGig = text.match(/\bAN-620-SW-R-(8|24)-POE\b/i);
+  if (multiGig) return { count: +multiGig[1], budget: multiGig[1] === '8' ? 240 : 720, limit: () => 60, sfp: 2, face: 'Rear' };
+  const an = text.match(/\bAN-220-SW-([RF])-(8|16|24)-POE\b/i);
+  if (an) return { count: +an[2], budget: an[2] === '8' ? 64 : an[2] === '16' ? 130 : 190, limit: () => 30, layout: 'paired', sfp: 2, face: an[1].toUpperCase() === 'R' ? 'Rear' : 'Front' };
+  const legacy = text.match(/\bAN-210-SW-R-(8|16|24)-POE\b/i);
+  if (legacy) return { count: +legacy[1], budget: legacy[1] === '8' ? 65 : legacy[1] === '16' ? 130 : 190, limit: () => 30, face: 'Rear' };
+  const plain = text.match(/\bAN-110-SW-R-(8|16|24)\b/i);
+  if (plain) return { count: +plain[1], budget: 0, limit: () => 0, face: 'Rear' };
+  // UniFi PoE switch data sheet + USW-Pro quick starts. For Pro Max,
+  // use the common PoE+ limit until the exact PoE++ bank is confirmed.
+  const usw = text.match(/\bUSW-(?:(PRO-MAX|PRO)-)?(16|24|48)-POE\b/i);
+  if (usw) {
+    const count = +usw[2], family = usw[1]?.toUpperCase();
+    const ports = { count, sfp: count === 48 ? 4 : 2, face: 'Front' as const };
+    if (family === 'PRO-MAX' && count !== 16) return { ...ports, layout: count === 24 ? 'linear' : 'schematic', budget: count === 24 ? 400 : 720, limit: () => 30 };
+    if (family === 'PRO' && count !== 16) return { ...ports, layout: count === 24 ? 'paired' : 'schematic', budget: count === 24 ? 400 : 600, limit: n => n > count - 8 ? 60 : 30 };
+    if (!family) return { ...ports, layout: count === 16 ? 'paired' : 'schematic', budget: count === 16 ? 42 : count === 24 ? 95 : 195, limit: n => n <= (count === 16 ? 8 : count === 24 ? 16 : 32) ? 30 : 0 };
+  }
+  if (/\bLUM-221-NVR-8CH\b/i.test(text)) return { count: 8, budget: 120, limit: () => 15, cameraOnly: true, face: 'Rear' };
+  return undefined;
+}
+
+function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
+  const { spec, text, sourceKey, deviceId } = unit;
+  if (!deviceId || !spec || isPassive(text) || isBattery(text)) return null;
+  const profile = knownProfile(text);
+  const power = isPdu(text) || (spec.outletCount ?? 0) > 0;
+  if (!power && !isSwitch(text) && !profile?.cameraOnly && !((spec.networkPorts ?? 0) > 1 && /networking/i.test(text) && !router.test(text) && !recorder.test(text))) return null;
+  const brand = spec.manufacturer?.replace(/ Networks$/i, '');
+  const name = 'U' + unit.u + ' · ' + (brand && !spec.model.toLowerCase().startsWith(brand.toLowerCase()) ? brand + ' ' : '') + spec.model;
+  const configured = power ? spec.outletCount : spec.networkPorts;
+  const inferred = power
+    ? text.match(/\b(\d{1,3})[ -]+(?:individually controlled (?:& metered )?)?outlets?\b/i)
+    : text.match(/\b(\d{1,3})(?:\s*\+\s*\d+)?[ -]+(?:(?:rear|front) )?ports?\b/i);
+  const count = profile?.count ?? configured ?? (inferred ? +inferred[1] : 0);
+  if (profile && configured && configured !== profile.count) warnings.add(name + ' — catalog count differs from the model. Verify the installed unit.');
+  if (!Number.isInteger(count) || count < 1 || count > 128) {
+    warnings.add(name + ' — set the ' + (power ? 'outlet' : 'port') + ' count in Devices.');
+    return null;
+  }
+  const configuredBudget = power ? spec.powerCapacityW : spec.poeBudgetW;
+  const budgetW = profile?.budget != null && configuredBudget != null ? Math.min(profile.budget, configuredBudget) : profile?.budget ?? configuredBudget ?? null;
+  const supportsPoe = (budgetW ?? 0) > 0 || (budgetW === null && /\bpoe\b/i.test(text) && !/\bnon[- ]?poe\b/i.test(text));
+  if (!profile && !power && supportsPoe) warnings.add(name + ' — confirm PoE port numbers, limits and total budget against the installed switch.');
+  if (!profile && !configured) warnings.add(name + ' — confirm the inferred socket count.');
+  const sockets: WiringSocket[] = Array.from({ length: count }, (_, i) => {
+    const number = i + 1;
+    const poeMaxW = profile?.limit?.(number) ?? (supportsPoe ? 15 : 0);
+    return { number, label: 'Spare', ...(!power && poeMaxW > 0 ? { poeMaxW } : {}) };
+  });
+  if (!power && !profile?.cameraOnly) {
+    // Reserve the last copper port for a conventional router/uplink. Fiber requires verified optics.
+    Object.assign(sockets[count - 1], { reserved: true, label: 'Reserved uplink' });
+  }
+  return {
+    deviceId, sourceKey, name, kind: power ? 'power' : 'network', layout: profile?.layout ?? 'schematic',
+    cameraOnly: profile?.cameraOnly, face: profile?.face, sfp: profile?.sfp, sockets, budgetW, usedW: 0,
+  };
+}
+
+interface Request {
+  unit: Unit;
+  poe?: boolean;
+  camera?: boolean;
+  watts?: number;
+}
+function networkRequest(unit: Unit): Request | null {
+  const { text, spec, endpoint } = unit;
+  if (isPassive(text) || isBattery(text) || isSwitch(text) || router.test(text)) return null;
+  // Ethernet surge pass-through does not represent a network endpoint.
+  if (isPdu(text) && !/\b(?:ipvm|ipw|ip power|ip surge|managed|ovrc)\b/i.test(text) && !spec?.networkPorts) return null;
+  const ap = accessPoint.test(text);
+  const cam = !recorder.test(text) && camera.test(text);
+  const draw = endpoint?.poeDrawW ?? spec?.poeDrawW;
+  const wired = /\b(?:wired|ethernet|poe|hardwired|lan|ipvm|ip camera)\b/i.test(text);
+  if (!wired && !draw && /\b(?:doorbell|floodlight)\b/i.test(text)) return null;
+  if (!ap && !wired && !draw && /\b(?:wi[ -]?fi|wireless|battery|wire[ -]?free|analog|coax|balun|cctv)\b/i.test(text)) return null;
+  const poe = !!draw || (draw == null && (cam || ap || /\bpoe\b/i.test(text)));
+  const supported = ap || cam || poe || wired || /\b(?:ipw|cp4|core 110f|smart hub|ea-rsp)\b/i.test(text) || tv.test(text) || recorder.test(text) ||
+    /\b(?:airplay|streamer|roku|sonos|avr|denon|wb-800-ipvm|core[ -]?(?:1|3|5|lite)|touch[ -]?screen|network player)\b/i.test(text) ||
+    (!!unit.deviceId && (spec?.networkPorts ?? 0) > 0);
+  if (!supported) return null;
+  return { unit, poe, camera: cam, watts: poe && draw ? draw : undefined };
+}
+
+// Allocate the previous physical connection first, then fill gaps. Unverified PoE
+// estimates are clearly marked, so a blank specification cannot imply a zero load.
+function allocate(panels: WiringPanel[], requests: Request[], kind: WiringPanel['kind'], warnings: Set<string>, previous?: WiringPlan) {
+  if (requests.length && !panels.length) {
+    warnings.add(kind === 'power' ? 'No PDU with a known outlet count for rack power.' : 'No switch with a known port count for wired devices.');
+    return;
+  }
+  const old = new Map<string, { key: string; number: number }>();
+  for (const p of previous?.panels ?? []) if (p.kind === kind) {
+    for (const s of p.sockets) if (s.sourceKey && !s.reserved) old.set(s.sourceKey, { key: p.sourceKey, number: s.number });
+  }
+  const pending: Request[] = [];
+  function connect(r: Request, p: WiringPanel, n?: number) {
+    if (p.cameraOnly && !r.camera) return false;
+    const load = r.watts ?? (r.poe ? 15 : 0);
+    if (p.budgetW != null && p.usedW + load > p.budgetW + 1e-6) return false;
+    const s = p.sockets.find(s => (!n || s.number === n) && !s.sourceKey && !s.reserved && (!r.poe || (s.poeMaxW ?? 0) >= load));
+    if (!s) return false;
+    s.sourceKey = r.unit.sourceKey;
+    s.label = r.unit.label;
+    if (r.poe || kind === 'power') {
+      s.watts = load;
+      if (r.watts == null) s.estimate = true;
+    }
+    p.usedW = Math.round((p.usedW + load) * 1000) / 1000;
+    if (!r.unit.location) warnings.add(s.label + ' — add the room or area.');
+    return true;
+  }
+  for (const r of requests) {
+    const saved = old.get(r.unit.sourceKey);
+    const p = saved && panels.find(p => p.sourceKey === saved.key);
+    if (saved && p && connect(r, p, saved.number)) continue;
+    if (saved) warnings.add(r.unit.label + ' — previous connection unavailable. Check the new assignment.');
+    pending.push(r);
+  }
+  // Satisfy constrained loads first. Preserve project order for equivalent loads.
+  if (kind === 'network') pending.sort((a, b) => Number(!!b.poe) - Number(!!a.poe) || (b.watts ?? 0) - (a.watts ?? 0));
+  for (const r of pending) {
+    if (!panels.some(p => connect(r, p))) {
+      const problem = kind === 'power' ? 'no available outlet within load limits' : r.poe ? 'no available PoE port within budget' : 'no available network port';
+      warnings.add(r.unit.label + ' — ' + problem + '.');
+    }
+  }
+  for (const p of panels) {
+    if (kind === 'power' && p.budgetW == null) warnings.add(p.name + ' — confirm the maximum power rating.');
+    if (p.sockets.some(s => s.estimate)) warnings.add(p.name + (kind === 'power'
+      ? ' — some AC loads are unknown. Verify total draw before installation.'
+      : ' — check PoE requirements. Unknown draws reserve 15 W each.'));
+  }
+}
+
+export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[], previous?: WiringPlan): WiringPlan {
+  const units = inventory(doc, specs, endpoints);
+  const warnings = new Set<string>();
+  const panels = units.map(u => buildPanel(u, warnings)).filter((p): p is WiringPanel => !!p);
+  const network = panels.filter(p => p.kind === 'network').sort((a, b) => Number(!!b.cameraOnly) - Number(!!a.cameraOnly));
+  const power = panels.filter(p => p.kind === 'power');
+  const gateway = units.find(u => u.deviceId && router.test(u.text) && !isPassive(u.text));
+  const firstSwitch = network.find(p => !p.cameraOnly);
+  const uplink = firstSwitch?.sockets.find(s => s.reserved);
+  if (gateway && uplink) {
+    uplink.label = 'Uplink · ' + gateway.label;
+    uplink.sourceKey = gateway.sourceKey;
+  }
+  const data: Request[] = [], loads: Request[] = [];
+  const sources = new Set(panels.filter(p => !p.cameraOnly).map(p => p.sourceKey));
+  for (const unit of units) {
+    if (unit.deviceId && /\bWB-800-FP\b/i.test(unit.text)) {
+      const group = doc.devices.find(d => d.id === unit.deviceId)?.groupId;
+      const compatible = power.filter(p => !p.faceplate && (p.layout === 'wb12' || p.layout === 'wb6'));
+      const pdu = group ? compatible.find(p => p.deviceId === group) : compatible.length === 1 ? compatible[0] : undefined;
+      if (!pdu) warnings.add('U' + unit.u + ' WattBox faceplate — confirm its AC feed and dedicated accessory cable.');
+      else {
+        pdu.faceplate = 'WattBox faceplate · U' + unit.u;
+        if (pdu.layout === 'wb6') {
+          const port = pdu.sockets[pdu.sockets.length - 1];
+          Object.assign(port, { reserved: true, sourceKey: unit.sourceKey, label: pdu.faceplate, estimate: true, watts: 0 });
+          warnings.add(pdu.name + ' — set outlet ' + port.number + ' mode to Disabled in OvrC to keep the faceplate on during resets.');
+        }
+      }
+    }
+    if (isPassive(unit.text) || isBattery(unit.text)) continue;
+    const r = networkRequest(unit);
+    if (r && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
+    if (unit.deviceId && unit.spec && !isPdu(unit.text) && !power.some(p => p.deviceId === unit.deviceId)
+        && !r?.poe && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
+      loads.push({ unit, watts: unit.spec.watts ?? undefined });
+    }
+  }
+  allocate(network, data, 'network', warnings, previous);
+  if (power.length && network.some(p => p.usedW > 0)) {
+    warnings.add('Check that switch and recorder AC ratings include their PoE loads.');
+  }
+  allocate(power, loads, 'power', warnings, previous);
+  return { panels, warnings: [...warnings] };
+}
+
+export interface WiringSwap { deviceId: string; from: number; to: number }
+/** Validate both directions against physical constraints, including a move to a spare. */
+export function swapWiring(plan: WiringPlan, { deviceId, from, to }: WiringSwap): WiringPlan | null {
+  const p = plan.panels.find(panel => panel.deviceId === deviceId);
+  const a = p?.sockets.find(s => s.number === from);
+  const b = p?.sockets.find(s => s.number === to);
+  if (!p || !a || !b || a === b || (!a.sourceKey && !b.sourceKey) || a.reserved || b.reserved) return null;
+  if (p.kind === 'network' && ((a.watts ?? 0) > (b.poeMaxW ?? 0) || (b.watts ?? 0) > (a.poeMaxW ?? 0))) return null;
+  const sockets = p.sockets.map(s => {
+    const load = s === a ? b : s === b ? a : null;
+    return load ? { ...s, sourceKey: load.sourceKey, label: load.label, watts: load.watts, estimate: load.estimate } : s;
+  });
+  return { ...plan, panels: plan.panels.map(panel => panel === p ? { ...p, sockets } : panel) };
+}

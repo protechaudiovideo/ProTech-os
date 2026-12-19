@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowLeftRight, CheckCircle2, ChevronLeft, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Search, Settings2,
+  Cable, Tags, AlertTriangle, ArrowLeftRight, CheckCircle2, ChevronLeft, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Search, Settings2,
   Sparkles, Star, Trash2, Undo2, Unlock, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,16 +20,20 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  autoArrange, firstFree, isFiller, isFree, placeableRu, rackChecks, rackTotals,
+  autoArrange, BUILTIN_ACCESSORIES, isFiller, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
   API, categoryLabel, categoryTone, dateTime, deviceName, newId, rackSize, useRackAccess, type Device, type RackView, type VersionRow,
 } from './api';
 import { DeviceHeightDialog, type HeightDevice, LockBadge, RackSizeFields } from './common';
+import { RulesDialog } from './DevicesPage';
+import { Wiring } from './Wiring';
+import { reconcileInventory } from '@shared/rack-inventory';
+import type { WiringSwap } from '@shared/rack-wiring';
 import { DRAG_TYPE, Elevation, type DragPayload } from './Elevation';
 
-type Armed = { kind: 'new'; deviceId: string } | { kind: 'move'; id: string } | null;
+type Armed = { kind: 'new'; deviceId: string; sourceKey?: string } | { kind: 'move'; id: string } | null;
 type SaveState = 'saved' | 'pending' | 'saving' | 'error';
 
 export default function BuilderPage({ rackId }: { rackId: string }) {
@@ -47,6 +51,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [listOpen, setListOpen] = useState(false);
+  const [face, setFace] = useState<'front' | 'rear'>('front');
+  const [labels, setLabels] = useState(false);
+  const [wiringId, setWiringId] = useState<string | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [dialog, setDialog] = useState<null | 'history' | 'size' | 'arrange' | 'print'>(null);
   const version = useRef(0);
@@ -129,18 +137,28 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const devices = devicesQ.data ?? [];
   const specs = useMemo(() => {
     const m = new Map<string, DeviceSpec & { artworkUrl?: string | null }>();
-    for (const d of devices) m.set(d.id, d);
+    for (const d of [...devices, ...BUILTIN_ACCESSORIES]) m.set(d.id, d);
+    for (const l of server?.equipment?.lines ?? []) if (l.product) m.set(l.product.id, l.product);
     // A locked rack keeps the facts it was locked with; devices no longer in the list come from the saved version.
     for (const s of server?.specs ?? []) if (!s.missing && (server?.locked || !m.has(s.id))) m.set(s.id, s);
     return m;
   }, [devices, server]);
   const settings = server?.settings ?? { ventGapU: 1, heavyThresholdLb: 30 };
-  const totals = useMemo(() => (doc ? rackTotals(doc, specs) : null), [doc, specs]);
+  const totals = useMemo(() => (doc ? rackTotals(doc, specs, server?.wiring) : null), [doc, specs, server?.wiring]);
   const checks = useMemo(() => (doc ? rackChecks(doc, specs, settings) : []), [doc, specs, settings]);
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
+  const swapConnection = useMutation({
+    mutationFn: async (swap: WiringSwap) => {
+      await flush();
+      if (pending.current) throw new Error('Save the rack before changing connections.');
+      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, swap });
+    },
+    onSuccess: adopt,
+    onError: (e: Error) => toast({ title: 'Could not move connection', description: e.message, variant: 'destructive' }),
+  });
   const lock = useMutation({
-    mutationFn: async () => { await flush(); return post<RackView>(`${API}/racks/${rackId}/lock`, { expectedVersion: version.current }); },
+    mutationFn: async () => { await flush(); if (pending.current) throw new Error('Save the rack before locking.'); return post<RackView>(`${API}/racks/${rackId}/lock`, { expectedVersion: version.current }); },
     onSuccess: (v) => { adopt(v); setArmed(null); setSelected(null); toast({ title: 'Locked for install' }); },
     onError: (e: Error) => toast({ title: 'Could not lock', description: e.message, variant: 'destructive' }),
   });
@@ -169,29 +187,50 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     const d = specs.get(deviceId);
     const ru = d ? placeableRu(d) : null;
     if (!d || ru == null) { toast({ title: 'Set this device’s rack units first', description: 'Edit it under Devices.' }); return false; }
-    const half = d.width === 'half';
-    const s = half ? side ?? (isFree(doc, specs, u, ru, 'left') ? 'left' : 'right') : undefined;
-    const at = isFree(doc, specs, u, ru, s) ? u : isFree(doc, specs, u - ru + 1, ru, s) ? u - ru + 1 : null;
-    if (at == null) { toast({ title: `Doesn’t fit at U${u}`, description: `${nameOf(d)} needs ${ru}U${half ? ' (half width)' : ''} of free space.` }); return false; }
-    const p = { id: newId(), modelId: d.id, name: nameOf(d), uBottom: at, ...(s ? { side: s } : {}) };
-    change({ ...doc, devices: [...doc.devices, p] });
+    const sourceKey = armed?.kind === 'new' ? armed.sourceKey : undefined;
+    const p = { id: newId(), modelId: d.id, name: nameOf(d).slice(0, 200), sourceKey, uBottom: u, side };
+    const next = placeGroup(doc, specs, p, settings) ?? placeGroup(doc, specs, { ...p, uBottom: u - ru + 1 }, settings);
+    if (!next) { toast({ title: 'No room here', description: nameOf(d) + ' needs space for the device and its mounting hardware.' }); return false; }
+    change({ ...doc, devices: next });
+    setFace(next.find(it => it.id === p.id)?.face ?? 'front');
     setSelected(p.id);
     return true;
   };
   const move = (id: string, u: number, side?: Side) => {
-    const p = doc.devices.find((x) => x.id === id);
-    const d = p ? specs.get(p.modelId) : undefined;
-    const ru = (d ? placeableRu(d) : null) ?? 1;
+    const p = doc.devices.find(x => x.id === id);
     if (!p) return false;
-    const half = d?.width === 'half';
-    const s = half ? side ?? p.side ?? 'left' : undefined;
-    const at = isFree(doc, specs, u, ru, s, id) ? u : isFree(doc, specs, u - ru + 1, ru, s, id) ? u - ru + 1 : null;
-    if (at == null) { toast({ title: `Doesn’t fit at U${u}` }); return false; }
-    change({ ...doc, devices: doc.devices.map((x) => (x.id === id ? { ...x, uBottom: at, ...(s ? { side: s } : {}) } : x)) });
+    const next = placeGroup(doc, specs, { ...p, uBottom: u, side: side ?? p.side }, settings);
+    if (!next) { toast({ title: 'The assembly does not fit at U' + u }); return false; }
+    change({ ...doc, devices: next });
     return true;
   };
-  const remove = (id: string) => { change({ ...doc, devices: doc.devices.filter((x) => x.id !== id) }); setSelected(null); setArmed(null); };
-  const flip = (id: string) => change({ ...doc, devices: doc.devices.map((x) => (x.id === id ? { ...x, side: x.side === 'left' ? 'right' : 'left' } : x)) });
+  const remove = (id: string) => {
+    const target = doc.devices.find(p => p.id === id);
+    if (!target) return;
+    const shared = target.shelfId && doc.devices.some(p => p.shelfId === target.shelfId && p.id !== id);
+    const remaining = doc.devices.filter(p => {
+      if (p.id === id) return false;
+      if (shared || !target.groupId || p.groupId !== target.groupId) return true;
+      return p.id === target.shelfId && !p.id.startsWith('accessory-');
+    });
+    change({ ...doc, devices: remaining });
+    setSelected(null); setArmed(null);
+  };
+  const flip = (id: string) => {
+    const target = doc.devices.find(p => p.id === id);
+    if (!target) return;
+    const next = doc.devices.map(p => {
+      if (p.id !== id && !(p.side && p.uBottom === target.uBottom && p.face === target.face)) return p;
+      return { ...p, side: (p.side === 'left' ? 'right' : 'left') as Side };
+    });
+    const affected = new Set(next.filter((p, i) => p !== doc.devices[i]).map(p => p.id));
+    const swapped = { ...doc, devices: next };
+    if (rackChecks(swapped, specs, settings)[0].problems.some(issue => issue.placementIds.some(key => affected.has(key)))) {
+      toast({ title: 'No room on the other side' });
+      return;
+    }
+    change(swapped);
+  };
 
   const onSlot = (u: number, side?: Side) => {
     if (readOnly) return;
@@ -204,67 +243,83 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     else move(payload.id, u, side);
     setArmed(null);
   };
-  const arm = (deviceId: string) => {
+  const arm = (deviceId: string, sourceKey?: string) => {
     if (readOnly) return;
-    setArmed({ kind: 'new', deviceId });
+    setArmed({ kind: 'new', deviceId, sourceKey });
     setSelected(null);
     setListOpen(false);
   };
 
   const lines = server.equipment?.lines ?? [];
-  const placedCount = (deviceId: string) => doc.devices.filter((p) => p.modelId === deviceId).length;
+  const inventory = reconcileInventory(lines, doc.devices);
+  const placedCount = (id: string) => (lines.find(line => line.itemId === id)?.qty ?? 0) - (inventory.remaining.get(id)?.length ?? 0);
   const addAll = () => {
-    let next: RackDoc = { ...doc, devices: [...doc.devices] };
-    let added = 0;
-    const missed: string[] = [];
-    const needsHeight = new Set<string>();
-    for (const l of lines) {
-      const d = l.device ? specs.get(l.device.id) : undefined;
-      for (let i = l.device ? next.devices.filter((p) => p.modelId === l.device!.id).length : 0; i < l.qty; i++) {
-        if (d && !placeableRu(d)) { needsHeight.add(nameOf(d)); break; }
-        const spot = d ? firstFree(next, specs, d) : null;
-        if (!d || !spot) { missed.push(l.name); continue; }
-        next = { ...next, devices: [...next.devices, { id: newId(), modelId: d.id, name: nameOf(d), uBottom: spot.uBottom, ...(spot.side ? { side: spot.side } : {}) }] };
-        added++;
+    const missing = lines.flatMap(l => {
+      const d = l.device && specs.get(l.device.id);
+      if (!d) return [];
+      return (inventory.remaining.get(l.itemId) ?? []).map(sourceKey => ({
+        id: newId(), modelId: d.id, name: nameOf(d).slice(0, 200), sourceKey, uBottom: 1,
+      }));
+    });
+    const next = { ...doc, devices: [...inventory.placements] };
+    if (!next.devices.length) {
+      next.devices = autoArrange({ ...next, devices: missing }, specs, settings).devices;
+    } else {
+      // Fill holes without moving existing assemblies or manual placements.
+      for (const p of missing) {
+        for (let u = 1; u <= doc.rack.heightU; u++) {
+          const added = placeGroup(next, specs, { ...p, uBottom: u }, settings);
+          if (added) { next.devices = added; break; }
+        }
       }
     }
-    if (added) change(next);
-    if (!needsHeight.size) setListOpen(false);
-    toast({
-      title: added ? `Added ${added} ${added === 1 ? 'device' : 'devices'} from the job` : 'Nothing new to add',
-      description: [
-        needsHeight.size ? `Set height first for ${[...needsHeight].join(', ')}.` : '',
-        missed.length ? `Could not place ${[...new Set(missed)].join(', ')}.` : '',
-      ].filter(Boolean).join(' ') || (added ? 'Tap Auto-arrange to put them in order.' : undefined),
-    });
+    const missed = missing.filter(p => !next.devices.some(x => x.id === p.id));
+    if (missed.length < missing.length) change(next);
+    if (!missed.some(p => !specs.get(p.modelId)?.ru)) setListOpen(false);
+    if (missed.length) toast({ title: 'Review remaining equipment', description: [...new Set(missed.map(p => p.name +
+      (specs.get(p.modelId)?.ru ? ' needs more room' : ' needs a height')))].join(', ') });
   };
   const blankPanel = devices.find((d) => isFiller(d) && placeableRu(d) === 1);
   const arrange = (fill: boolean) => {
     const res = autoArrange(doc, specs, settings, { blank: fill ? blankPanel : undefined, newId: () => newId() });
+    if (res.unplaced.length) {
+      const size = recommendRackSize(doc, specs, settings);
+      toast({ title: 'Layout kept', description: res.unplaced[0]!.placement.name + ' · ' + res.unplaced[0]!.reason +
+        (size ? '. Try a ' + size.label + ' rack.' : '. Check the rack size and equipment.') });
+      setDialog(null);
+      return;
+    }
     change({ ...doc, devices: res.devices });
     setSelected(null);
     setArmed(null);
     setDialog(null);
-    toast({
-      title: 'Arranged',
-      description: res.unplaced.length ? `Left out (did not fit): ${res.unplaced.map((u) => `${u.placement.name} (${u.reason.toLowerCase()})`).join(', ')}. Tap Undo to go back.` : 'Power at the bottom, amps with a vent above, network at the top.',
-    });
   };
 
   const selectedPlacement = doc.devices.find((p) => p.id === selected) ?? null;
   const selectedSpec = selectedPlacement ? specs.get(selectedPlacement.modelId) : undefined;
   const armedDevice = armed?.kind === 'new' ? specs.get(armed.deviceId) : armed?.kind === 'move' ? specs.get(doc.devices.find((p) => p.id === armed.id)?.modelId ?? '') : undefined;
-  const failed = checks.filter((c) => !c.ok).length;
+  const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length;
+  const showWiring = (id = '') => { setWiringId(id); void flush(); };
+  const choose = (id: string) => {
+    if (armed) { if (armed.kind === 'move' && armed.id === id) setArmed(null); return; }
+    const item = doc.devices.find(p => p.id === id);
+    const panel = server.wiring.panels.find(p => p.deviceId === id || p.deviceId === item?.groupId);
+    setSelected(selected === id ? null : id);
+    if (panel) showWiring(panel.deviceId);
+  };
   const back = server.job ? `/jobs/${server.job.id}` : '/';
 
   const devicePanel = (
     <DevicePanel devices={devices} lines={lines} unmatched={server.equipment?.unmatched ?? 0} placedCount={placedCount} readOnly={readOnly}
-      armedId={armed?.kind === 'new' ? armed.deviceId : null} onArm={arm} onAddAll={addAll} />
+      armedId={armed?.kind === 'new' ? armed.deviceId : null} onArm={(id, itemId) => arm(id, itemId ? inventory.remaining.get(itemId)?.[0] : undefined)} onAddAll={addAll} />
   );
   const summary = (
     <div className="space-y-4">
       <TotalsGrid totals={totals} />
-      <ChecksList checks={checks} onPick={(id) => { setSelected(id); setSummaryOpen(false); }} />
+      <ChecksList checks={checks} onPick={(id) => { setFace(doc.devices.find(x => x.id === id)?.face ?? 'front'); setSelected(id); setSummaryOpen(false); }} />
+      {server.wiring.warnings.length > 0 && <button className="flex items-center gap-2 text-left text-sm text-amber-800 dark:text-amber-300" onClick={() => showWiring()}>
+        <AlertTriangle className="size-4 shrink-0" /> Review wiring and equipment ({server.wiring.warnings.length})
+      </button>}
     </div>
   );
 
@@ -307,6 +362,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuItem onClick={() => setDialog('history')} data-testid="menu-history"><History /> Version history</DropdownMenuItem>
               {!readOnly && <DropdownMenuItem onClick={() => setDialog('size')} data-testid="menu-rack-size"><Settings2 /> Rack name and size</DropdownMenuItem>}
+              {canManage && <DropdownMenuItem onClick={() => setRulesOpen(true)} data-testid="menu-rack-settings"><Settings2 /> Rack settings</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={choosePrint}><Printer /> Print rack</DropdownMenuItem>
             </DropdownMenuContent>
@@ -336,13 +392,23 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className="hidden lg:block"><Card className="sticky top-2 max-h-[calc(100dvh-8rem)] overflow-y-auto p-3">{devicePanel}</Card></aside>
         <main className="min-w-0">
-          <Elevation doc={doc} specs={specs} selectedId={selected} problemIds={problemIds} armed={!!armed} halfArmed={armedDevice?.width === 'half'}
-            readOnly={readOnly} onSlot={onSlot} onDrop={onDrop}
-            onDevice={(id) => { if (armed?.kind === 'move' && armed.id === id) setArmed(null); else if (!armed) setSelected(selected === id ? null : id); }} />
+          <div className="mx-auto mb-2 flex max-w-[476px] items-center justify-between gap-1 text-sm font-medium">
+            <div className="flex rounded-xl bg-muted p-1" role="group" aria-label="Rack view">
+              {(['front','rear'] as const).map(side => <button key={side} type="button" data-testid={'rack-' + side}
+                aria-pressed={face === side} onClick={() => { setFace(side); setSelected(null); }}
+                className={cn('min-h-9 rounded-lg px-3 capitalize', face === side ? 'bg-background shadow-sm' : 'text-muted-foreground')}>{side}</button>)}
+            </div>
+            <Button variant={labels ? 'secondary' : 'ghost'} className="min-h-11 gap-1.5 px-2" aria-pressed={labels}
+              data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags /> Labels</Button>
+            <Button className="min-h-11 gap-1.5 px-3" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>
+          </div>
+          <Elevation doc={doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
+            armed={!!armed} halfArmed={armedDevice?.width === 'half'} readOnly={readOnly}
+            onSlot={onSlot} onDrop={onDrop} onDevice={choose} />
           {selectedPlacement && (
             <Card className="mx-auto mt-3 hidden max-w-[460px] p-3 lg:block" data-testid="panel-selected">
               <SelectedActions name={selectedSpec ? nameOf(selectedSpec) : selectedPlacement.name} spec={selectedSpec} uBottom={selectedPlacement.uBottom}
-                half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
+                assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
                 onFlip={() => flip(selectedPlacement.id)} onRemove={() => remove(selectedPlacement.id)} onClose={() => setSelected(null)} />
             </Card>
           )}
@@ -354,7 +420,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <div data-phone-tools="" className="fixed inset-x-0 bottom-[var(--shell-bottom-bar)] z-30 border-t bg-background/95 px-3 pb-[calc(0.5rem+var(--shell-bottom-safe))] pt-2 backdrop-blur lg:hidden">
         {selectedPlacement ? (
           <SelectedActions name={selectedSpec ? nameOf(selectedSpec) : selectedPlacement.name} spec={selectedSpec} uBottom={selectedPlacement.uBottom}
-            half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
+            assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
             onFlip={() => flip(selectedPlacement.id)} onRemove={() => remove(selectedPlacement.id)} onClose={() => setSelected(null)} />
         ) : (
           <div className="flex gap-2">
@@ -364,6 +430,19 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           </div>
         )}
       </div>
+
+      {canManage && <RulesDialog open={rulesOpen} onOpenChange={setRulesOpen} />}
+      <Sheet open={wiringId !== null} onOpenChange={open => { if (!open) setWiringId(null); }}>
+        <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <SheetHeader className="mb-3 text-left">
+            <SheetTitle>Wiring</SheetTitle>
+            <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
+          </SheetHeader>
+          {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
+            onSwap={readOnly || swapConnection.isPending ? undefined : swap => swapConnection.mutate(swap)} />
+            : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={listOpen} onOpenChange={setListOpen}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-xl p-4">
@@ -413,8 +492,8 @@ function SaveStatus({ state, readOnly, locked, onRetry }: { state: SaveState; re
   return <span data-testid="text-save-state" data-state={state}>{state === 'saved' ? 'Saved' : 'Saving…'}</span>;
 }
 
-function SelectedActions({ name, spec, uBottom, half, readOnly, onMove, onFlip, onRemove, onClose }: {
-  name: string; spec?: DeviceSpec; uBottom: number; half: boolean; readOnly: boolean;
+function SelectedActions({ name, spec, uBottom, half, assembly, readOnly, onMove, onFlip, onRemove, onClose }: {
+  name: string; spec?: DeviceSpec; uBottom: number; half: boolean; assembly: boolean; readOnly: boolean;
   onMove: () => void; onFlip: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const ru = spec ? placeableRu(spec) ?? 1 : 1;
@@ -433,7 +512,7 @@ function SelectedActions({ name, spec, uBottom, half, readOnly, onMove, onFlip, 
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onMove} data-testid="button-move"><Move /> Move</Button>
           {half && <Button variant="outline" className="flex-1" onClick={onFlip} data-testid="button-flip"><ArrowLeftRight /> Other side</Button>}
-          <Button variant="outline" className="flex-1 text-destructive" onClick={onRemove} aria-label={`Remove ${name} from rack`} data-testid="button-remove"><Trash2 /> Remove</Button>
+          <Button variant="outline" className="flex-1 text-destructive" onClick={onRemove} aria-label={`Remove ${name} from rack`} data-testid="button-remove"><Trash2 /> {assembly ? 'Remove group' : 'Remove'}</Button>
         </div>
       )}
     </div>
@@ -442,13 +521,13 @@ function SelectedActions({ name, spec, uBottom, half, readOnly, onMove, onFlip, 
 
 function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId, onArm, onAddAll }: {
   devices: Device[]; lines: NonNullable<RackView['equipment']>['lines']; unmatched: number; placedCount: (id: string) => number; readOnly: boolean;
-  armedId: string | null; onArm: (id: string) => void; onAddAll: () => void;
+  armedId: string | null; onArm: (id: string, itemId?: string) => void; onAddAll: () => void;
 }) {
   const [heightDevice, setHeightDevice] = useState<HeightDevice | null>(null);
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
   const shown = devices.filter((d) => !term || `${d.manufacturer} ${d.model} ${d.category} ${d.aliases.join(' ')}`.toLowerCase().includes(term));
-  const remaining = lines.reduce((n, l) => n + Math.max(0, l.qty - (l.device ? placedCount(l.device.id) : 0)), 0);
+  const remaining = lines.reduce((n, l) => n + Math.max(0, l.qty - (l.device ? placedCount(l.itemId) : 0)), 0);
   return (
     <div className="space-y-4">
       {lines.length > 0 && (
@@ -461,12 +540,12 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
             {lines.map((l) => {
               if (!l.device) return null;
               const d = devices.find((device) => device.id === l.device!.id) ?? l.device;
-              const placed = placedCount(d.id);
+              const placed = placedCount(l.itemId);
               return (
                 <li key={l.itemId}>
-                  <DeviceButton label={deviceName(d)} sub={`${placed} of ${l.qty} placed`} category={d.category}
+                  <DeviceButton label={deviceName(d)} sub={[l.location, `${placed} of ${l.qty} placed`].filter(Boolean).join(' · ')} category={d.category}
                     done={placed >= l.qty} disabled={readOnly} needsHeight={!d.ru} armed={armedId === d.id} deviceId={d.id}
-                    onClick={() => d.ru ? onArm(d.id) : setHeightDevice(d)} testId={`job-line-${l.itemId}`} />
+                    onClick={() => d.ru ? onArm(d.id, l.itemId) : setHeightDevice(d)} testId={`job-line-${l.itemId}`} />
                 </li>
               );
             })}
@@ -575,7 +654,7 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU }: {
         <DialogHeader>
           <DialogTitle>Auto-arrange</DialogTitle>
           <DialogDescription>
-            Power at the bottom, then heavy gear and amps (each with {ventGapU}U open above for air), then sources and control, with network and patch at the top. You can nudge anything afterwards, or Undo.
+            Apply the current rack rules, including shelves, rear power, cooling panels and {ventGapU}U above amplifiers. You can undo this change.
           </DialogDescription>
         </DialogHeader>
         <label className="flex items-start gap-2 text-sm">

@@ -1,0 +1,22 @@
+// Only expose the physical device fields. Do not send catalog prices to technicians.
+import { and, eq, inArray, or, gt } from 'drizzle-orm';
+import { products } from '@shared/schema';
+import { db } from '../db';
+import type { DeviceSpec } from '@shared/rackbuilder-rules';
+
+export async function catalogProducts(ids?: string[]) {
+  if (ids && !ids.length) return [];
+  const rows = await db.select({
+    id: products.id, manufacturer: products.brand, name: products.name, model: products.model, sku: products.partNumber,
+    category: products.category, ru: products.rackUnits, width: products.rackWidth, rackMountable: products.rackMountable,
+    depthIn: products.depthIn, weightLb: products.weightLb, watts: products.watts, btuOverride: products.btuOverride,
+    poeDrawW: products.poeDrawW, poeBudgetW: products.poeBudgetW, networkPorts: products.networkPorts, outletCount: products.outletCount,
+  }).from(products).where(ids ? inArray(products.id, ids) : and(eq(products.isActive, true),
+    or(gt(products.rackUnits, 0), eq(products.rackMountable, true), gt(products.poeDrawW, 0), gt(products.networkPorts, 0), gt(products.outletCount, 0))));
+  return rows.map(p => ({
+    ...p, manufacturer: p.manufacturer ?? '', model: p.sku || p.model || p.name, category: p.category ?? 'Equipment',
+    width: (p.width === 'half' ? 'half' : 'full') as DeviceSpec['width'],
+    aliases: [p.name, p.model, p.sku].filter((s): s is string => !!s), archived: false,
+    rackMountable: p.rackMountable ?? !!p.ru,
+  }));
+}

@@ -7,6 +7,7 @@
 //                         that failed after an acceptance.
 // Each rule checks its own switch; everything is idempotent, so a repeated run does nothing new.
 import { registerJob, type JobContext } from '../platform/jobs';
+import { retryRackDrafts } from '../rackbuilder/lib/acceptance';
 import { retryFailedAcceptances } from './acceptance';
 import { sendQueuedPushes } from './grokbot';
 import { sendQueuedReturnPushes } from './grokbot-returns';
@@ -18,6 +19,7 @@ async function frequent({ db }: JobContext): Promise<string> {
   const labor = await runLaborWarnings(db);
   const pushes = await sendQueuedPushes(db);
   const retried = await retryFailedAcceptances(db);
+  await retryRackDrafts();
   // Requested returns (purchasing): the GrokBot push outbox, and Ben told once when a label is late.
   const returnPushes = await sendQueuedReturnPushes(db);
   const lateLabels = await checkWaitingReturns(db);

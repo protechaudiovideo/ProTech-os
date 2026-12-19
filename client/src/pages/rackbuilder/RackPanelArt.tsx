@@ -1,0 +1,346 @@
+// Scalable metalwork and socket patterns. The technician's numbered map lives in Wiring.
+import { useId, type ReactNode } from 'react';
+import { ProTechPanel } from './ProTechPanel';
+import type { ArtDevice } from './EquipmentArt';
+
+function Panel({ children, tall = false, silver = false, shelf = false, wrap = false }: {
+  children?: ReactNode; tall?: boolean; silver?: boolean; shelf?: boolean; wrap?: boolean;
+}) {
+  const key = useId();
+  const height = tall ? 180 : 90;
+  const paint = (name: string) => 'url(#' + key + name + ')';
+  return <svg aria-hidden="true" width="100%" height="100%" className="pointer-events-none block"
+    viewBox={'0 0 1000 ' + height} preserveAspectRatio="none" fontFamily="Arial, sans-serif" fill="#d3d7df">
+    <defs>
+      <linearGradient id={key + 'metal'} x2="0.1" y2="1">
+        <stop stopColor={silver ? '#f9fafb' : '#41434a'} />
+        <stop offset=".12" stopColor={silver ? '#e4e6e9' : '#26272b'} />
+        <stop offset=".56" stopColor={silver ? '#c4c8ce' : '#18191c'} />
+        <stop offset="1" stopColor={silver ? '#d4d8dc' : '#0d0f10'} />
+      </linearGradient>
+      <radialGradient id={key + 'bolt'} cx=".35" cy=".27" r=".72">
+        <stop stopColor="#bbc0c5" /><stop offset=".53" stopColor="#686c72" /><stop offset=".92" stopColor="#101114" />
+      </radialGradient>
+      <pattern id={key + 'grain'} width="4" height="4" patternUnits="userSpaceOnUse">
+        <path d="M0 1H4" stroke="#fff" opacity=".045" />
+      </pattern>
+    </defs>
+    <rect x="1" y="1" width="998" height={height-2} rx="5" fill={shelf ? '#090a0c' : paint('metal')} stroke={silver ? '#aaa' : '#55565a'} strokeWidth="2" />
+    {!shelf && <rect width="1000" height={height} fill={paint('grain')} />}
+    {children}
+    {[0, 955].map(x => <g key={x} transform={'translate(' + x + ',0)'}>
+      {!wrap && <rect x="1" y="2" width="43" height={height-4} rx="4" fill={paint('metal')} stroke="#090909" strokeOpacity=".45" strokeWidth="2" />}
+      {[17, height - 17].map(y => <g key={y} transform={'translate(22,' + y + ')'}>
+        <rect x="-16" y="-11" rx="10" width="32" height="22" stroke="#646569" fill="#08080a" />
+        <circle r="10" fill={paint('bolt')} />
+        <path d="M-5 -3L5 3M3 -5L-3 5" stroke="#070808" strokeWidth="3" />
+      </g>)}
+    </g>)}
+  </svg>;
+}
+
+function Vent({ rows }: { rows: number }) {
+  const slots = useId();
+  return <Panel tall={rows > 1}>
+    <defs>
+      <pattern id={slots} patternUnits="userSpaceOnUse" width="25" height="90">
+        <rect x="6" y="12" width="13" height="69" rx="6" fill="#616168" />
+        <rect x="6" y="10" width="13" height="68" rx="6" fill="#050607" />
+      </pattern>
+    </defs>
+    <rect x="75" width="850" height={90 * rows} fill={'url(#' + slots + ')'} />
+  </Panel>;
+}
+
+function Shelf({ tall }: { tall: boolean }) {
+  const h = tall ? 180 : 90;
+  return <Panel tall={tall} shelf>
+    <path d={'M45 ' + (h-5) + 'l38 -' + (h*.24) + 'H917L955 ' + (h-5) + 'Z'} fill="#292b2e" />
+    <path d={'M86 ' + (h-11) + 'h828'} stroke="#080909" strokeDasharray="22 12" strokeWidth="6" />
+    <rect x="42" y={h*.92} width="916" height={h*.08} fill="#24262a" stroke="#606168" strokeWidth="1.5" />
+  </Panel>;
+}
+
+function Port({ x, y, flip = false }: { x: number; y: number; flip?: boolean }) {
+  return <g data-jack="ethernet" transform={'translate(' + x + ',' + y + ')' + (flip ? ' rotate(180)' : '')}>
+    <rect x="-15" y="-13" width="30" height="26" fill="#8a8987" stroke="#d2d4d7" />
+    <path d="M-13 -10H-6V-12H6V-10H13V8H6V11H-6V8H-13Z" fill="#07080a" />
+    <path d="M-8 -7H9" stroke="#d9b574" strokeWidth="5" strokeDasharray="1.3 1" />
+    <path d="M-14 10H-10M10 10H14" stroke="#abe76a" strokeWidth="2" />
+  </g>;
+}
+
+const each = (n: number, render: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => render(i));
+
+function WattBox({ count }: { count: 6 | 12 }) {
+  const pair = count === 12;
+  const amber = useId();
+  return <Panel tall={pair}>
+    <defs><linearGradient id={amber} x2="1" y2=".2"><stop stopColor="#ffa603" /><stop offset=".5" stopColor="#ffcc32" /><stop offset="1" stopColor="#ffa707" /></linearGradient></defs>
+    <rect x={pair ? 49 : 467} y="5" width="484" height={pair ? 170 : 80} rx="3" fill="#151515" stroke="#898b8e" />
+    {each(count, i => <g key={i} transform={'translate(' + ((pair ? 90 : 508) + (i % 6) * 80) + ',' + (i < 6 ? 39 : 129) + ')'}>
+      <g transform={'rotate(' + (pair ? [180, -90, 90, 0][Math.floor(i/3)] : i < 3 ? 0 : 90) + ')'}>
+        <rect x="-29" y="-29" width="58" height="58" rx="4" stroke="#080808" strokeWidth="3" fill={'url(#' + amber + ')'} />
+        <path d="M-15 -18h5V-3h-5zM10 -16h5V-3h-5zM-5 15V10a5 5 0 0 1 10 0v5z" fill="#15110e" />
+      </g>
+      <text y="41" fontSize="8" textAnchor="middle">CONTROLLED {i+1}</text>
+      <circle cx="33" cy="27" r="2.5" fill="#b4f89a" />
+    </g>)}
+    <g transform={pair ? 'translate(585,19)' : 'translate(148,12)'}>
+      <text y="19" fontSize="24" fontWeight="900" letterSpacing="-1" fontStyle="italic" fill="white">WATT<tspan fill="#ffae18">BOX</tspan></text>
+      <text y="33" fontSize="9" letterSpacing="1.5">800 SERIES</text>
+      <text y="58" fontSize="18" fontWeight="bold">OvrC</text>
+      {each(3, i => <Port key={i} x={(pair ? 25 : 173) + i*45} y={pair ? 124 : 45} />)}
+      {each(5, i => <circle key={i} cx={pair ? 252 : 168+i*22} cy={pair ? 30+i*17 : 15} r="4.4" fill="#89e5aa" />)}
+    </g>
+    <g transform={pair ? 'translate(900,138)' : 'translate(89,43)'}>
+      <rect x="-26" y="-20" width="52" height="40" rx="7" fill="#030303" stroke="#515254" strokeWidth="2" />
+      <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#c0bfbb" strokeWidth="4" />
+    </g>
+    {pair && <><circle cx="900" cy="38" r="19" fill="#0a0b0c" stroke="#3d3d3f" strokeWidth="4" /><circle cx="900" cy="85" r="11" fill="#e7c37b" stroke="#75562e" strokeWidth="3" /></>}
+  </Panel>;
+}
+
+function Switch({ count, leds, silver, name }: { count: number; leds: boolean; silver: boolean; name: string }) {
+  const pairs = !silver || count > 24 || !/MAX/i.test(name);
+  const sfp = !/^AN-110-/i.test(name);
+  const columns = pairs ? Math.ceil(count / 2) : count;
+  return <Panel silver={silver}>
+    {silver ? <Display /> : leds ? <>
+      <text x="60" y="31" fill="#fff" fontSize="27" letterSpacing="-1">araknis</text>
+      <text x="83" y="41" fontSize="7" letterSpacing="2">NETWORKS</text>
+      <path d="M60 54h100" stroke="#396cff" strokeWidth="4" />
+      <text x="60" y="79" fontWeight="bold" fontSize="14">OvrC</text>
+      <text x="939" y="77" textAnchor="end" fontSize="13">{name}</text>
+    </> : null}
+    {leds ? each(count + (sfp ? 2 : 0), i => <g key={i} transform={'translate(' + (500 + (i - (count + 1)/2) * Math.min(14, 500 / (count+2))) + ',0)'}>
+      <text y="31" fontSize="8" textAnchor="middle">{i+1}</text>
+      {[43,61].map(y => <g key={y}><circle cy={y} r="6" fill="#1633e7" opacity=".64" /><circle cy={y} r="3.1" fill="#8bc6ff" /></g>)}
+    </g>) : <>
+      {!silver && count <= 24 && <g transform="translate(158,46)">
+        <rect x="-30" y="-20" width="60" height="40" fill="#040506" rx="8" stroke="#878990" strokeWidth="2" />
+        <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#b5b8be" strokeWidth="4" />
+        <circle cx="-45" r="6" fill="#08090a" stroke="#82868b" /><circle cx="45" r="6" fill="#08090a" stroke="#82868b" />
+      </g>}
+      {each(count, i => <Port key={i} x={840 - 31 * (columns - 1 - (pairs ? Math.floor(i/2) : i))} y={pairs ? (i%2 ? 60 : 30) : 53} flip={pairs && i%2 === 0} />)}
+      {sfp && each(2, i => <rect key={i} x={silver && pairs ? 897 : 870+i*35} y={silver && pairs ? 19+i*28 : 37}
+        width="30" height="23" stroke="#9297a0" fill="#191919" strokeWidth="3" />)}
+    </>}
+  </Panel>;
+}
+
+function Display() {
+  return <g>
+    <rect x="52" y="19" width="46" height="49" rx="6" fill="#16171a" />
+    <circle cx="75" cy="44" r="13" stroke="#3255d1" strokeWidth="5" fill="#0b235f" />
+    <circle cx="75" cy="44" r="6" fill="#b9e3ff" />
+    <path d="M120 8H915" stroke="#72787f" strokeDasharray="122 6" strokeWidth="2" />
+  </g>;
+}
+
+function Gateway() {
+  return <Panel silver>
+    <Display />
+    <rect x="435" y="16" width="219" height="58" fill="#eae9e7" stroke="#aaadb3" strokeWidth="3" />
+    <circle cx="638" cy="44" r="2" fill="#93969b" />
+    {each(8, i => <Port key={i} x={704 + 32 * (i%4)} y={i<4 ? 30 : 60} flip={i<4} />)}
+    <Port x={866} y={60} />
+    <rect x="895" y="18" width="30" height="53" stroke="#838790" strokeWidth="3" fill="#222328" />
+    <path d="M895 45h30" stroke="#838790" strokeWidth="3" />
+  </Panel>;
+}
+
+function Amplifier({ name, channels, episode }: { name: string; channels: number; episode: boolean }) {
+  return <Panel tall>
+    <path d="M48 4Q240 228 930 124V4Z" fill="#fff" opacity=".09" />
+    {episode && <path d="M65 49Q76 23 84 47T101 48" fill="none" stroke="#ed484a" strokeWidth="5" />}
+    <text x={episode ? 110 : 80} y="54" fontSize="26" letterSpacing="2">{episode ? 'episode' : name}</text>
+    <path d="M66 92h105" stroke="#467fff" strokeWidth="5" />
+    {each(channels, i => <g key={i} transform={'translate(' + (842-(channels-1-i)*24) + ',0)'}>
+      <circle cy="47" r="5" fill="#335bfc" /><circle cy="47" r="2.3" fill="#c3dcff" />
+      <text y="63" textAnchor="middle" fontSize="9">{i+1}</text>
+    </g>)}
+    <circle cx="884" cy="94" r="16" stroke="#52565b" strokeWidth="2" fill="#060709" />
+    <path d="M880 87a8 8 0 1 0 8 0M884 83V94" stroke="#5178ff" strokeWidth="3" fill="none" />
+  </Panel>;
+}
+
+function Inlet({ x, y }: { x: number; y: number }) {
+  return <g transform={'translate(' + x + ',' + y + ')'}>
+    <rect x="-30" y="-20" width="60" height="40" fill="#040506" rx="8" stroke="#878990" strokeWidth="2" />
+    <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#b5b8be" strokeWidth="4" />
+  </g>;
+}
+
+function EpisodeRear({ zones }: { zones: number }) {
+  return <Panel tall>
+    <Inlet x={95} y={103} />
+    <rect x="73" y="32" width="44" height="29" fill="black" stroke="#535459" />
+    {each(6, i => <g key={i}>
+      <circle cx={149+i*26} cy="31" r="9" fill="#151519" stroke="#e6e8ea" strokeWidth="5" />
+      <circle cx={149+i*26} cy="61" r="9" fill="#151519" stroke="#c8403c" strokeWidth="5" />
+    </g>)}
+    {each(zones, i => <g key={i} transform={'translate(' + (zones === 8 ? 324 + 82*i : 345 + 103*i) + ',0)'}>
+      <circle cx="6" cy="31" r="9" stroke="#e6e8ea" strokeWidth="5" />
+      <circle cx="6" cy="61" r="9" fill="#151519" stroke="#c8403c" strokeWidth="5" />
+      <circle cx="36" cy="61" r="9" fill="#151519" stroke="#929495" strokeWidth="5" />
+      <text x="25" y="28" fontSize="10">ZONE {i+1}</text>
+      <rect x="1" y="94" width="36" height="14" stroke="#73777e" fill="black" />
+      <rect x="-7" y="129" width="61" height="32" rx="4" fill="#437654" />
+      <path d="M1 145H50" stroke="#122719" strokeWidth="19" strokeDasharray="7 7" />
+    </g>)}
+  </Panel>;
+}
+
+function ReceiverRear({ name }: { name: string }) {
+  const xSeries = /X2800H/i.test(name);
+  return <svg viewBox="0 0 1000 370" width="100%" height="100%" aria-hidden preserveAspectRatio="none">
+    <rect width="1000" height="332" fill="#242529" stroke="#494a4f" strokeWidth="4" rx="9" />
+    <path d="M45 350H166M837 350H958" stroke="#151617" strokeWidth="35" />
+    <text x="853" y="99" fill="#d6d6d6" fontSize="28" fontWeight="bold">DENON</text>
+    {[55,943].map(x => <circle key={x} cx={x} cy="34" r="11" stroke="#dad2b8" strokeWidth="4" fill="#ad864b" />)}
+    <Port x={346} y={66} />
+    {each(8, i => <g key={i} transform={'translate(' + (402+i*55) + ',0)'}>
+      <rect x="-25" y="31" width="52" height="66" fill={i === 6 ? '#ecece7' : '#151518'} stroke="#484858" />
+      <path d="M-19 59H19V71L14 76H-14L-19 71Z" stroke="#b8bbbe" strokeWidth="3" fill="#07070a" />
+    </g>)}
+    <rect x="109" y="154" width="203" height="74" fill="#363739" />
+    {each(6, i => <g key={i}>
+      <circle cx={126+34*i} cy="175" r="10" stroke="#f5f6f6" strokeWidth="6" />
+      <circle cx={126+34*i} cy="209" r="10" stroke="#d24142" strokeWidth="6" />
+    </g>)}
+    {each(14, i => <g key={i} transform={'translate(' + (133+43*i) + ',276)'}>
+      <rect x="-21" y="-46" width="43" height="89" fill={i<10 ? '#101113' : '#88898e'} />
+      <rect x="-21" y="-46" width="43" height="8" fill={['#c64037','#e4e4df','#4c9f61','#698aaf','#5695c9','#b48c63','#b48c63'][Math.floor(i/2)]} />
+      <circle r="18" stroke="#393839" strokeWidth="2" fill={i%2 ? '#1e1e1f' : '#c12a24'} />
+      <circle r="7" stroke="#b99b67" strokeWidth="4" fill="#141515" />
+    </g>)}
+    {xSeries ? <Inlet x={908} y={189} /> : <circle cx="890" cy="36" r="12" fill="#0a0a0c" stroke="#434448" strokeWidth="6" />}
+  </svg>;
+}
+
+export function RouterMount({ children }: { children: ReactNode }) {
+  return <span className="relative block h-full w-full">
+    <Panel />
+    <span className="absolute bottom-[13%] left-[5%] top-[13%] w-[36%] rounded-sm bg-black p-px">{children}</span>
+  </span>;
+}
+
+export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front' | 'rear' }) {
+  const name = [device.manufacturer, device.model].filter(Boolean).join(' ');
+  const text = name + ' ' + (device.category ?? '');
+  const tall = (device.ru ?? 1) > 1;
+  if (/protech/i.test(text) && /panel|blank/i.test(text)) return <Panel wrap={face === 'front'}>
+    {face === 'front' && <ProTechPanel />}
+  </Panel>;
+  if (/\bvent(?:ed)?\b/i.test(text)) return <Vent rows={tall ? 2 : 1} />;
+  if (/\bshel(?:f|ves)\b/i.test(text)) return <Shelf tall={tall} />;
+  if (/\bblank|filler/i.test(text)) return <Panel tall={tall} />;
+  if (/WB-100-RSW-8/i.test(name)) return <Panel>
+    <rect x="66" y="9" width="651" height="72" fill="#17171a" stroke="#6b6a68" strokeWidth="1.5" />
+    {each(8, i => <g key={i} transform={'translate(' + (77+81*i) + ',15)'}>
+      <rect width="60" height="60" rx="4" fill="#333439" stroke="#62636b" strokeWidth="2" />
+      <path d="M30 16h15M30 44h15M10 30h11" stroke="#040404" strokeWidth="6" />
+      <text x="64" y="58" fontSize="10">{8-i}</text>
+    </g>)}
+    <circle cx="890" cy="44" r="19" stroke="#505152" strokeWidth="6" fill="#070809" />
+  </Panel>;
+  const wb = name.match(/\bWB-800-IPVM-(12|6)\b/i);
+  if (wb) return <WattBox count={wb[1] === '12' ? 12 : 6} />;
+  const araknis = name.match(/\bAN-\d+-SW-([FR])-(8|16|24|48)\b/i);
+  if (araknis) return <Switch count={Number(araknis[2])} leds={(face === 'front') === (araknis[1]!.toUpperCase() === 'R')} name={device.model} silver={false} />;
+  if (face === 'rear') {
+    if (/\b(?:apple\s*tv|MN893LL\/A)\b/i.test(name) && !/mount|remote/i.test(name)) {
+      const ethernet = /MN893LL\/A|ethernet|128 ?GB/i.test(name) || (device.networkPorts ?? 0) > 0;
+      return <svg viewBox="0 0 202 68" width="100%" height="100%" className="block" aria-hidden>
+        <rect x="1" y="1" width="200" height="65" rx="9" stroke="#525155" strokeWidth="2" fill="#191a1c" />
+        <rect x="32" y="23" width="35" height="21" rx="10" fill="#353539" />
+        {[41,58].map(x => <circle key={x} cx={x} cy="33" r="4" fill="#111" stroke="#aaa7a0" strokeWidth="2.5" />)}
+        {ethernet && <Port x={101} y={33} flip />}
+        <path d="M136 27h31v9l-4 4h-23l-4 -4Z" stroke="#626468" strokeWidth="2" fill="#08080b" />
+      </svg>;
+    }
+    if (/\bAVR[- ]?(?:X2800H|S9[78]0H)\b/i.test(name)) return <ReceiverRear name={name} />;
+    if (/\bWB-800-FP\b/i.test(name)) return <Panel>
+      <Inlet x={136} y={51} />
+      <rect x="613" y="19" width="138" height="52" rx="5" fill="#39805c" />
+      <rect x="758" y="19" width="93" height="52" rx="5" fill="#75777b" />
+      {each(5, i => <Port key={i} x={637 + i*45 + (i>2 ? 10 : 0)} y={45} />)}
+      <path d="M875 31v28M904 31v28" stroke="#a7a7a8" strokeWidth="14" />
+      <path d="M875 33v24M904 33v24" stroke="#151517" strokeWidth="8" />
+    </Panel>;
+    if (/WB-OVRC-UPS-(?:1100|1500)-1/i.test(name)) return <Panel tall>
+      <Inlet x={130} y={130} />
+      <circle cx="130" cy="53" r="18" stroke="#8f9297" strokeWidth="4" fill="#08090a" />
+      {each(12, i => <path key={i} d={'M' + (231+i*14) + ' 16v150'} stroke="#010102" strokeWidth="10" strokeDasharray="9 4" />)}
+      <rect x="582" y="52" width="67" height="106" stroke="#646569" fill="#24262a" />
+      <Port x={518} y={118} />
+      <rect x="507" y="40" width="22" height="22" fill="#040407" stroke="#959899" strokeWidth="3" />
+      <rect x="691" y="57" width="59" height="59" fill="#373738" stroke="#98999c" strokeWidth="2" />
+      <path d="M707 68v17M734 68v16M720 94v11" stroke="#090909" strokeWidth="7" />
+    </Panel>;
+    const episode = name.match(/EA-DYN-(8|12|16)D/i);
+    if (episode) return <EpisodeRear zones={Number(episode[1]) / 2} />;
+    if (/\bAN-220-RT\b/i.test(name)) return <Panel>
+      <rect x="591" y="9" width="361" height="72" rx="6" fill="#202123" stroke="#040506" strokeWidth="4" />
+      <circle cx="616" cy="46" r="11" fill="#060708" stroke="#b0b5b9" strokeWidth="3" />
+      <text x="740" y="23" fontSize="10">LAN</text><text x="804" y="23" fontSize="10">WAN</text>
+      <Port x={750} y={46} /><Port x={816} y={46} />
+      <rect x="871" y="48" width="20" height="9" rx="3" fill="#070707" stroke="#9da0a4" strokeWidth="2" />
+      <circle cx="918" cy="49" r="5" fill="#040405" stroke="#999" strokeWidth="1.5" />
+    </Panel>;
+    if (/\bCORE[- ]?3\b/i.test(name)) return <svg viewBox="0 0 535 90" width="100%" height="100%" aria-hidden>
+      <rect width="535" height="90" fill="#28292e" stroke="#59595b" strokeWidth="3" rx="5" />
+      <path d="M46 47h35v26H37V56Z" stroke="#858685" strokeWidth="2" fill="#09090b" />
+      <rect x="95" y="35" width="32" height="40" fill="#74a465" />
+      <path d="M100 38v35m10 -35v35m10 -35v35" stroke="#101512" strokeWidth="6" strokeDasharray="6 6" />
+      {each(6, i => <circle key={i} cx={141+i*20} cy="38" r="7" fill="#151516" stroke="#909495" strokeWidth="3" />)}
+      {each(6, i => <circle key={i} cx={143+i*26} cy="63" r="9" fill={i%2 ? '#b43031' : '#17181a'} stroke="#d2d2d4" strokeWidth="3" />)}
+      <path d="M293 43v29m28 -11h31" stroke="#acaead" strokeWidth="10" />
+      <circle cx="394" cy="62" r="6" fill="#06070b" stroke="#b8b8bd" />
+      <Port x={432} y={59} /><Port x={470} y={59} />
+      <circle cx="512" cy="58" r="7" fill="#c8ad69" />
+    </svg>;
+    if (/LUM-221-NVR-8CH/i.test(name)) return <Panel>
+      <path d="M70 14h243M70 32h237M70 50h220M70 68h241" stroke="#090a0b" strokeWidth="12" strokeDasharray="7 5" />
+      <rect x="373" y="19" width="108" height="53" rx="3" fill="#6fa563" />
+      <path d="M376 31h100M376 58h100" stroke="#0c1b11" strokeWidth="16" strokeDasharray="9 6" />
+      {each(8, i => <Port key={i} x={508 + 32 * (i%4)} y={i<4 ? 30 : 60} flip={i<4} />)}
+      <circle cx="649" cy="30" r="10" fill="#922c27" stroke="#dadada" strokeWidth="4" />
+      <circle cx="649" cy="60" r="10" fill="#0b0c0d" stroke="#dadada" strokeWidth="4" />
+      <rect x="681" y="23" width="83" height="18" rx="4" stroke="#999" strokeWidth="4" fill="#131314" />
+      <rect x="712" y="55" width="50" height="13" rx="3" fill="#316aa5" />
+      <rect x="812" y="38" width="36" height="29" fill="#010203" stroke="#999" strokeWidth="3" />
+      <Port x={891} y={54} />
+    </Panel>;
+    return <Panel tall={tall}>
+      {each(2, i => <path key={i} d={'M' + (i ? 802 : 78) + ' ' + (tall ? 90 : 45) + 'h120'} stroke="#060709" strokeWidth={tall ? 115 : 56} strokeDasharray="7 6" />)}
+      <rect x="229" y={tall ? 54 : 19} width="543" height={tall ? 72 : 52} fill="#34373a" stroke="#55585e" />
+      <text x="500" y={tall ? 98 : 53} textAnchor="middle" fontSize={name.length > 33 ? 16 : 22}>{name.slice(0,56)}</text>
+    </Panel>;
+  }
+  if (/\bCORE[- ]?110f\b/i.test(name)) return <Panel>
+    <text x="121" y="35" fontSize="26" fontWeight="900" fontStyle="italic">QSC</text>
+    <text x="121" y="49" fontSize="10" fontWeight="bold" letterSpacing="2">Q-SYS</text>
+    <text x="121" y="65" fontSize="15" fontWeight="bold">CORE 110f</text>
+    <rect x="867" y="25" width="26" height="12" fill="#6ed3ff" />
+    <circle cx="900" cy="56" r="11" stroke="#55565a" strokeWidth="3" fill="#202022" />
+  </Panel>;
+  if (/\bUDM\b|Dream Machine/i.test(name)) return <Gateway />;
+  const unifi = name.match(/\bUSW(?:-PRO)?(?:-MAX)?-(8|16|24|48)\b/i);
+  if (unifi) return <Switch count={Number(unifi[1])} leds={false} name={device.model} silver />;
+  if (/\bSonos[- ](?:Amp|Port)\b/i.test(name)) return <svg width="100%" height="100%" viewBox="0 0 360 100" aria-hidden>
+    <rect x="2" y="2" width="356" height="96" rx="10" fill="#202123" stroke="#414347" strokeWidth="3" />
+    <path d="M180 2v15" stroke="#fcfdff" strokeWidth="3" />
+    {/amp/i.test(name) && <text x="180" y="62" textAnchor="middle" fontSize="18" fill="#d7d7d7">∷　　 ▶Ⅱ　　 ∷</text>}
+  </svg>;
+  const amp = text.match(/\bEA-(DYN|RSP)-(\d+)D/i);
+  if (amp || /\bamp(?:lifier|lification)?\b/i.test(text)) {
+    const n = amp ? Number(amp[2]) / (amp[1]!.toUpperCase() === 'DYN' ? 2 : 1) : 0;
+    return <Amplifier name={name.slice(0,24)} channels={Math.min(16,n)} episode={!!amp || /episode/i.test(name)} />;
+  }
+  // Don't invent a connection layout when we only know a brand or category.
+  return <Panel tall={tall}>
+    <text x="500" y={tall ? 100 : 55} textAnchor="middle" fontSize={name.length > 33 ? 20 : 27} fill="#e0e3e6">{name.slice(0,59)}</text>
+  </Panel>;
+}

@@ -48,13 +48,13 @@ router.get('/racks/:id', requireRole('view'), async (req, res) => {
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);
   await autoLinkProjects();
   const view = await getRack(id(req.params.id), version);
-  // "From this job" for the builder: the job's rack-mountable lines matched to the device list.
-  const equipment = view.job ? await jobEquipment(view.job.id) : { lines: [], unmatched: 0 };
-  res.json({ ...view, equipment });
+  res.json(view);
 });
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
-  const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema }).strict(), req.body);
-  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req)));
+  const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
+    swap: z.object({ deviceId: z.string().min(1).max(100), from: z.number().int().positive(), to: z.number().int().positive() }).strict().optional(),
+  }).strict(), req.body);
+  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap));
 });
 router.get('/racks/:id/versions', requireRole('view'), async (req, res) => {
   res.json(await versions(id(req.params.id)));
@@ -97,7 +97,7 @@ router.get('/racks/:id/print.pdf', requireRole('view'), async (req, res) => {
     prices = new Map(rows.map((r) => [r.id, r.msrp]));
   }
   const bytes = await renderRackPdf({
-    doc: view.doc, specs: view.specs, totals: view.totals, checks: view.checks, job: view.job, clientName: view.project.clientName,
+    doc: view.doc, specs: view.specs, wiring: view.wiring, totals: view.totals, checks: view.checks, job: view.job, clientName: view.project.clientName,
     locked: view.viewingVersion === view.version ? view.locked : null, version: view.viewingVersion, printedAt: new Date(), copy, prices,
     qrUrl: `${base(req)}/rack-builder/${view.job ? `jobs/${view.job.id}` : `racks/${view.id}`}`,
   });

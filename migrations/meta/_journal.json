@@ -449,6 +449,13 @@
       "when": 1797541500063,
       "tag": "0063_promotional_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797541500064,
+      "tag": "0064_rack_planning",
+      "breakpoints": true
     }
   ]
 }

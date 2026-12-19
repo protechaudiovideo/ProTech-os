@@ -23,6 +23,7 @@ import { sealingConfigured } from '../lib/seal';
 import { currentPrincipal, hasScope, requireModule } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
+import { lifecycleRackEvent } from '../rackbuilder/lib/acceptance';
 import { addTimeline } from '../crm/timeline';
 import { getJobSummary } from '../spine/summary';
 import { requestChangeOrderApproval } from './approvals';
@@ -88,6 +89,7 @@ export function lifecycleRoutes(db: Db) {
     const { before, after } = await updateLifecycle(db, job.id, p.userId, (row) => ({
       stageConfirmations: { ...row.stageConfirmations, [key]: { at: new Date().toISOString(), byId: p.userId, byName: p.name, ...(note ? { note } : {}) } },
     }));
+    if (key === 'accepted' && !before.stageConfirmations.accepted?.at) await lifecycleRackEvent(job, 'confirm');
     await audit(db, req, { module: 'crm', action: 'job.stage_confirmed', entity: 'job', entityId: job.id, before: before.stageConfirmations[key] ?? null, after: { stage: key, note } });
     if (job.customerId) {
       await addTimeline(db, { customerId: job.customerId, projectId: job.id, kind: 'project', module: 'lifecycle', sourceRef: `stage:${job.id}:${key}:${after.updatedAt.getTime()}`, title: `${job.name}: ${stageLabel(key)}`, body: note ?? null, actorUserId: p.userId });
@@ -106,6 +108,7 @@ export function lifecycleRoutes(db: Db) {
       delete next[key];
       return { stageConfirmations: next };
     });
+    if (key === 'accepted' && before.stageConfirmations.accepted?.at) await lifecycleRackEvent(job, 'undo');
     await audit(db, req, { module: 'crm', action: 'job.stage_unconfirmed', entity: 'job', entityId: job.id, before: before.stageConfirmations[key] ?? null, after: { stage: key } });
     res.json(await computeLifecycle(db, job.id, p));
   });
@@ -136,6 +139,7 @@ export function lifecycleRoutes(db: Db) {
     const job = await jobParam(db, req);
     const body = parseBody(z.object({ stage: z.enum(PROJECT_STAGES) }), req);
     await db.update(projects).set({ dtoolsStage: body.stage, updatedAt: new Date() }).where(eq(projects.id, job.id));
+    if (job.dtoolsStage !== body.stage) await lifecycleRackEvent(job, 'move');
     await audit(db, req, { module: 'crm', action: 'job.stage_changed', entity: 'job', entityId: job.id, before: { stage: job.dtoolsStage }, after: { stage: body.stage } });
     if (job.customerId && job.dtoolsStage !== body.stage) {
       await addTimeline(db, { customerId: job.customerId, kind: 'project', occurredAt: new Date(), module: 'crm', projectId: job.id, sourceRef: `job-stage:${job.id}:${body.stage}:${Date.now()}`, title: `${job.name}: ${body.stage}` }).catch(() => undefined);

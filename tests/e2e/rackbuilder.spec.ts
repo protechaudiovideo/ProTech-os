@@ -75,17 +75,18 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   taps++;
   await page.getByTestId('button-add-all').filter({ visible: true }).click();
   const placed = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
-  await expect(placed).toHaveCount(4);
+  await expect(placed).toHaveCount(8);
   await tap(phone() ? 'button-auto-arrange' : 'button-auto-arrange-desktop');
   await tap('button-arrange-confirm');
-  // Power at the bottom, amps above with a vent gap, network at the top.
+  // The rear power group sits behind two vents on the front.
   const devices = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
-  await expect(devices.filter({ hasText: `WB-800-${t}` })).toHaveAttribute('data-u', '1');
+  await expect(devices.filter({ hasText: 'SR-VENT-2U' })).toHaveCount(2);
+  await expect(devices.filter({ hasText: `WB-800-${t}` })).toHaveCount(0);
   await expect(devices.filter({ hasText: `SW-${t}` })).toHaveAttribute('data-u', '24');
   await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
   if (phone()) await page.getByTestId('button-summary').click();
   for (const c of ['fits', 'vent', 'heavy']) await expect(page.getByTestId(`check-${c}`).filter({ visible: true })).toHaveAttribute('data-ok', 'true');
-  await expect(page.getByTestId('total-ru').filter({ visible: true })).toHaveText('7U of 24U');
+  await expect(page.getByTestId('total-ru').filter({ visible: true })).toHaveText('12U of 24U');
 
   await tap('button-lock');
   await expect(page.getByTestId('badge-locked')).toContainText('Locked for install · Pat Manager');
@@ -99,7 +100,14 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   const pdf = await page.request.get(`${API}/racks/${rackId}/print.pdf`);
   expect(pdf.status()).toBe(200);
   const { pages, text } = await pdfPages(Buffer.from(await pdf.body()));
-  expect(pages).toBe(3);
+  expect(pages).toBeGreaterThanOrEqual(5);
+  expect(text).toContain('Power wiring');
+  await page.getByTestId('rack-rear').click();
+  await page.getByTestId('rack-labels').click();
+  await devices.filter({ hasText: `WB-800-${t}` }).click();
+  await expect(page.getByTestId('wiring-panel')).toBeVisible();
+  await expect(page.getByTestId('connection-12')).toBeVisible();
+  await page.keyboard.press('Escape');
   expect(text).toContain('Locked for install by Pat Manager');
   expect(text).toContain(`Theater ${t}`);
   expect(text).not.toMatch(/\$/);
