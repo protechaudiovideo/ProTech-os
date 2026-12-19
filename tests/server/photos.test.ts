@@ -475,6 +475,14 @@ describe('Original projects under Unassigned', () => {
     ]));
     expect(JSON.stringify(list.body)).not.toMatch(/https|private|signed|internal-message/);
     expect((await s.val.get('/api/photos/facets?noJob=1')).body.originalProjects).toBeUndefined();
+    const directory = await s.val.get('/api/photos/projects?q=Kitchen').expect(200);
+    expect(directory.body.projects).toEqual(expect.arrayContaining([
+      expect.objectContaining({key:'archive-123',name:'Kitchen',count:2}),
+      expect.objectContaining({key:'archive-456',name:'Kitchen',count:1}),
+    ]));
+    expect((await s.val.get('/api/photos/projects/archive-123').expect(200)).body.count).toBe(2);
+    expect((await s.val.get('/api/photos/projects/archive-link').expect(200)).body.name).toBe('Unnamed project');
+    await s.val.get('/api/photos/projects/archive-invalid').expect(404);
     const selected = await s.val.get(facets + '&originalProjectId=123');
     expect(selected.body.tags).toEqual([{ tag: 'rack', count: 2 }]);
     expect(selected.body.originalProjects).toEqual(list.body.originalProjects);

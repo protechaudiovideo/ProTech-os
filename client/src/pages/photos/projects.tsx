@@ -152,7 +152,7 @@ function Cover({ p, className }: { p: PhotoProject; className?: string }) {
 }
 
 function ProjectRow({ p, index }: { p: PhotoProject; index: number }) {
-  const sub = p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? (p.address ? `${p.address} · no job` : 'Customer photos, no job') : 'Not on a job or customer';
+  const sub = p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? (p.address ? `${p.address} · no job` : 'Customer photos, no job') : 'Not on a job or customer';
   return (
     <li data-alpha-index={index} className="border-b border-line last:border-b-0">
       <Link href={projectHref(p)} className="flex items-center gap-3 px-3 py-2.5 active:bg-surface-sunk" data-testid={`project-${p.key}`}>
@@ -174,7 +174,7 @@ function ProjectCard({ p, index }: { p: PhotoProject; index: number }) {
       <Link href={projectHref(p)} className="group block" data-testid={`project-card-${p.key}`}>
         <Cover p={p} className="aspect-square w-full rounded-xl transition-opacity group-hover:opacity-90" />
         <span className="mt-1.5 line-clamp-2 block text-[14px] font-semibold leading-[18px] text-ink">{p.name}</span>
-        <span className="block truncate text-[12px] leading-4 text-ink-muted">{p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? 'No job' : 'Unassigned'}</span>
+        <span className="block truncate text-[12px] leading-4 text-ink-muted">{p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? 'No job' : 'Unassigned'}</span>
         <span className="block text-[12px] leading-4 text-ink-muted">{countText(p.count)}{p.lastAt ? ` · ${shortWhen(p.lastAt)}` : ''}</span>
       </Link>
     </li>
@@ -245,7 +245,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const [album, setAlbum] = useState<string>('');
   const [original, setOriginal] = useState<OriginalProject | null>(null);
   // Preserve an empty selection after a move rather than unexpectedly showing all unassigned photos.
-  const scope = p ? { ...projectParams(p), originalProjectId: p.kind === 'none' ? original?.id : undefined } : null;
+  const scope = p ? { ...projectParams(p), originalProjectId: p.kind === 'archive' ? p.id ?? undefined : p.kind === 'none' ? original?.id : undefined } : null;
   const { data: facets } = useFacets(scope ?? undefined);
   useEffect(() => { setAlbum(''); setOriginal(null); }, [projectKey]);
   if (isLoading) return <div className="space-y-3"><div className="h-6 w-1/2 animate-pulse rounded bg-surface-sunk" /><div className="h-4 w-1/3 animate-pulse rounded bg-surface-sunk" /></div>;
@@ -254,7 +254,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const current = original && facets?.originalProjects?.find(o => o.id === original.id);
   const zip = p.kind === 'job' ? `/api/photos/zip?jobId=${p.id}` : null;
   const target = p.kind === 'job' ? { jobId: p.id, customerId: p.customerId, label: p.name } : p.kind === 'customer' ? { jobId: null, customerId: p.id, label: p.name } : null;
-  const meta = [p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'No job' : null, p.number].filter(Boolean).join(' · ');
+  const meta = [p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'No job' : null, p.number].filter(Boolean).join(' · ');
   return (
     <div data-testid="photo-project-page" data-project={p.key}>
       <Link href="/photos" className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-[14px] font-medium text-brand" data-testid="link-back-projects"><ChevronLeft className="size-[18px]" /> Projects</Link>

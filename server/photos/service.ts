@@ -59,7 +59,11 @@ export function filterConditions(f: PhotoFilters): SQL[] {
   if (f.originalProjectId) {
     // A stale picker must never pull back a photo that was moved or deleted. Enforce on the
     // server even when the caller did not supply noJob/noCustomer or requests the trash.
-    c.push(isNull(photos.deletedAt), isNull(photos.jobId), isNull(photos.customerId), eq(photos.source, 'companycam'),
+    c.push(isNull(photos.deletedAt), isNull(photos.jobId), eq(photos.source, 'companycam'),
+      f.customerId && f.noJob && !f.noCustomer
+        ? sql`exists (select 1 from datamove.companycam_projects a where a.cc_id=${f.originalProjectId}
+            and a.customer_id=${f.customerId} and a.job_id is null and a.note='Assigned in Photos after recovery.')`
+        : isNull(photos.customerId),
       sql`${photos.extra}->'companycam'->>'projectId' = ${f.originalProjectId}`);
   }
   if (f.tag) c.push(sql`${photos.tags} @> array[${f.tag}]::text[]`);
@@ -249,7 +253,7 @@ export async function countPhotos(db: Db, f: { jobId?: string; customerId?: stri
 // (CompanyCam projects the importer could only match to a customer land there), and the rare photo with neither is
 // "Unassigned". Each has its cover (newest photo), name, customer, address, photo count and last photo time.
 
-export type PhotoProjectKind = 'job' | 'customer' | 'none';
+export type PhotoProjectKind = 'job' | 'customer' | 'none' | 'archive';
 export interface PhotoProject {
   key: string; kind: PhotoProjectKind; id: string | null;
   jobId: string | null; customerId: string | null;
@@ -269,6 +273,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
   if (o.only) {
     if (o.only.kind === 'job') conds.push(sql`r.job_id = ${o.only.id}::uuid`);
     else if (o.only.kind === 'customer') conds.push(sql`r.kind = 'customer' and r.cust_id = ${o.only.id}::uuid`);
+    else if (o.only.kind === 'archive') conds.push(sql`r.archive_id = ${o.only.id}`);
     else conds.push(sql`r.kind = 'none'`);
   }
   if (o.q) {
@@ -280,20 +285,35 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
   const offset = Math.max(o.offset ?? 0, 0);
   const res = await db.execute(sql`
     with g as (
-      select job_id, case when job_id is null then customer_id end as cust_id, count(*)::int as n, max(taken_at) as last_at,
-        (array_agg(id order by taken_at desc, id desc))[1] as cover_id
-      from core.photos where deleted_at is null group by 1, 2
+      select ph.job_id, case when ph.job_id is null then ph.customer_id end as cust_id,
+        case when ${!o.only || o.only.kind === 'archive'} and ph.job_id is null and ph.source='companycam'
+            and ph.extra->'companycam'->>'projectId' ~ '^[a-zA-Z0-9_-]{1,100}$'
+            and (ph.customer_id is null or (a.customer_id=ph.customer_id and a.job_id is null and a.note='Assigned in Photos after recovery.'))
+          then ph.extra->'companycam'->>'projectId' end as archive_id,
+        max(nullif(btrim(ph.extra->'companycam'->>'projectName'),'')) as source_name,
+        count(*)::int as n, max(taken_at) as last_at,
+        (array_agg(ph.id order by taken_at desc, ph.id desc))[1] as cover_id
+      from core.photos ph
+      left join datamove.companycam_projects a on a.cc_id=ph.extra->'companycam'->>'projectId'
+      where ph.deleted_at is null group by 1, 2, 3
     ), r as (
       select g.*,
-        case when g.job_id is not null then 'job' when g.cust_id is not null then 'customer' else 'none' end as kind,
-        coalesce(pj.name, c.display_name, 'Unassigned') as name, pj.number, pj.status,
+        case when g.archive_id is not null then 'archive' when g.job_id is not null then 'job' when g.cust_id is not null then 'customer' else 'none' end as kind,
+        case when g.archive_id is not null then
+          case when coalesce(nullif(btrim(a.name),''),g.source_name) !~* '(https?:|www[.]|//)'
+            then left(coalesce(nullif(btrim(a.name),''),g.source_name),300) else 'Unnamed project' end
+          else coalesce(pj.name, c.display_name, 'Unassigned') end as name, pj.number, pj.status,
         coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
-        coalesce(
+        case when g.archive_id is not null then
+          case when a.address::text !~* '(https?:|www[.]|//)' then
+            concat_ws(', ',nullif(a.address->>'street_address_1',''),nullif(a.address->>'street_address_2',''),nullif(a.address->>'city',''),nullif(a.address->>'state','')) end
+        else coalesce(
           (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),
           (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id)
              order by pr.is_billing, pr.created_at limit 1)
-        ) as address
+        ) end as address
       from g
+      left join datamove.companycam_projects a on a.cc_id=g.archive_id
       left join core.projects pj on pj.id = g.job_id
       left join core.customers pc on pc.id = pj.customer_id
       left join core.customers c on c.id = g.cust_id
@@ -301,7 +321,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
     select r.*, count(*) over () as total, ph.thumb_file_id, ph.display_file_id, ph.original_file_id
     from r left join core.photos ph on ph.id = r.cover_id
     ${conds.length ? sql`where ${sql.join(conds, sql` and `)}` : sql``}
-    order by ${order}
+    order by ${order}, r.archive_id, r.cover_id
     limit ${limit} offset ${offset}`);
   const rows = res.rows as Array<Record<string, unknown>>;
   const total = rows.length ? Number(rows[0]!.total) : 0;
@@ -310,7 +330,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
 
 function projectRow(r: Record<string, unknown>): PhotoProject {
   const kind = r.kind as PhotoProjectKind;
-  const id = kind === 'job' ? String(r.job_id) : kind === 'customer' ? String(r.cust_id) : null;
+  const id = kind === 'archive' ? String(r.archive_id) : kind === 'job' ? String(r.job_id) : kind === 'customer' ? String(r.cust_id) : null;
   const coverId = (r.cover_id as string | null) ?? null;
   const file = (r.thumb_file_id ?? r.display_file_id ?? r.original_file_id) as string | null;
   const last = r.last_at as Date | string | null;
@@ -328,6 +348,7 @@ function projectRow(r: Record<string, unknown>): PhotoProject {
 export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind, id: string | null): Promise<PhotoProject> {
   const { projects: [found] } = await photoProjects(db, p, { only: { kind, id }, limit: 1 });
   if (found) return found;
+  if (kind === 'archive') throw notFound('That project was not found.');
   if (kind === 'job' && id) {
     const res = await db.execute(sql`select pj.id, pj.name, pj.number, pj.status, pj.customer_id, c.display_name as customer_name,
         coalesce((select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),

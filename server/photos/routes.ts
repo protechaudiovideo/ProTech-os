@@ -127,6 +127,11 @@ export function photosRoutes(db: Db) {
 
   // One project's header: `job-<id>`, `customer-<id>` (that customer's photos with no job) or `none` (unassigned).
   r.get('/projects/:key', async (req, res) => {
+    const archive = /^archive-([a-zA-Z0-9_-]{1,100})$/.exec(String(req.params.key));
+    if (archive) {
+      res.json(await photoProject(db, currentPrincipal(req), 'archive', archive[1]!));
+      return;
+    }
     const m = /^(job|customer)-([0-9a-f-]{36})$|^(none)$/i.exec(String(req.params.key));
     if (!m || (m[2] && !uuidParam.safeParse(m[2]).success)) throw notFound('That project was not found.');
     const kind = (m[1] ?? m[3])!.toLowerCase() as 'job' | 'customer' | 'none';
