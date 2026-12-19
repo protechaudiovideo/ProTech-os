@@ -163,3 +163,43 @@ test('the web test needs confirmation and runs separately from proposal research
   await expect(panel).toContainText('Web search returned cited findings');
   expect(calls).toBe(1);
 });
+
+test('a failed research test requires a separate approval to retry', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const settings = {
+    keyConfigured: true,
+    keySource: 'sales',
+    enabled: false,
+    monthlyLimit: 0,
+    used: 0,
+    auto: false,
+    notionSource: 'proposals',
+  };
+  let calls = 0;
+  const sample = {
+    status: 'failed',
+    startedAt: new Date().toISOString(),
+    searches: 4,
+    sources: 42,
+    inputCount: 38242,
+    outputCount: 2251,
+    citations: [],
+    retryOf: '31dfb2ff-105f-4a23-a657-614347ca466f',
+  };
+  await page.route('**/api/proposals/os/engineering/reviews', (r) => r.fulfill({ json: { reviews: [], settings, sample } }));
+  await page.route('**/api/proposals/os/engineering/connections/sample', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ confirm: 'paid-web-test', retryOf: sample.retryOf });
+    calls++;
+    return r.fulfill({ json: { ...sample, retryOf: undefined, status: 'uncited' } });
+  });
+  await page.goto('/proposals/engineering');
+  const panel = page.locator('details.eng-settings');
+  await panel.locator('summary').first().click();
+  await panel.getByText('Review paid retest').click();
+  expect(calls).toBe(0);
+  await panel.getByText('Run one paid test').click();
+  await expect(panel).toContainText('Search completed without usable exact-model evidence');
+  await expect(panel.getByText('Review paid retest')).toHaveCount(0);
+  await expect(panel.locator('summary').first()).toContainText('Off · 0 of 0');
+  expect(calls).toBe(1);
+});

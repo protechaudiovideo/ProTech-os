@@ -121,6 +121,8 @@ export interface ProductLesson {
 
 // Admin diagnostic. Only the fixed public example can populate this result.
 export interface EngineeringSample {
+  retryOf?: string;
+  primarySources?: string[];
   startedAt: string;
   status: 'started' | 'cited' | 'uncited' | 'failed';
   http?: number;
