@@ -13,7 +13,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ItemPicker } from "./item-picker";
 
 interface LocationComboboxProps {
   projectId: string;
@@ -79,8 +79,11 @@ export function LocationCombobox({ projectId, value, onValueChange, "data-testid
   );
 
   return (
-    <Popover modal open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
-      <PopoverTrigger asChild>
+    <ItemPicker
+      title="Location"
+      open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}
+      popoverClassName="w-(--radix-popover-trigger-width) min-w-[240px] p-0" align="start"
+      trigger={
         <Button
           type="button"
           variant="outline"
@@ -94,64 +97,63 @@ export function LocationCombobox({ projectId, value, onValueChange, "data-testid
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-[240px] p-0" align="start">
-        <Command>
-          <CommandInput
-            placeholder="Search or type a new room..."
-            value={search}
-            onValueChange={setSearch}
-            onKeyDown={(event) => {
-              // Enter with no highlighted match adds the typed room directly.
-              if (event.key === "Enter" && typed && !typedExists) {
-                event.preventDefault();
-                choose(typed);
-              }
-            }}
-            data-testid="input-location-search"
-          />
-          <CommandList>
-            {typed && !typedExists && (
+      }
+    >
+      <Command>
+        <CommandInput
+          placeholder="Search or type a new room..."
+          value={search}
+          onValueChange={setSearch}
+          onKeyDown={(event) => {
+            // Enter with no highlighted match adds the typed room directly.
+            if (event.key === "Enter" && typed && !typedExists) {
+              event.preventDefault();
+              choose(typed);
+            }
+          }}
+          data-testid="input-location-search"
+        />
+        <CommandList>
+          {typed && !typedExists && (
+            <CommandGroup>
+              <CommandItem
+                value={`__add__ ${typed}`}
+                onSelect={() => choose(typed)}
+                data-testid="button-add-location"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add "{typed}"
+              </CommandItem>
+            </CommandGroup>
+          )}
+          <CommandEmpty>No rooms found.</CommandEmpty>
+          {projectRooms.length > 0 && (
+            <CommandGroup heading="This project">
+              {projectRooms.map(renderOption)}
+            </CommandGroup>
+          )}
+          {otherRooms.length > 0 && (
+            <CommandGroup heading="Other rooms">
+              {otherRooms.map(renderOption)}
+            </CommandGroup>
+          )}
+          {value && (
+            <>
+              <CommandSeparator />
               <CommandGroup>
                 <CommandItem
-                  value={`__add__ ${typed}`}
-                  onSelect={() => choose(typed)}
-                  data-testid="button-add-location"
+                  value="__clear__"
+                  onSelect={() => choose("")}
+                  className="text-muted-foreground"
+                  data-testid="button-clear-location"
                 >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add "{typed}"
+                  Clear location
                 </CommandItem>
               </CommandGroup>
-            )}
-            <CommandEmpty>No rooms found.</CommandEmpty>
-            {projectRooms.length > 0 && (
-              <CommandGroup heading="This project">
-                {projectRooms.map(renderOption)}
-              </CommandGroup>
-            )}
-            {otherRooms.length > 0 && (
-              <CommandGroup heading="Other rooms">
-                {otherRooms.map(renderOption)}
-              </CommandGroup>
-            )}
-            {value && (
-              <>
-                <CommandSeparator />
-                <CommandGroup>
-                  <CommandItem
-                    value="__clear__"
-                    onSelect={() => choose("")}
-                    className="text-muted-foreground"
-                    data-testid="button-clear-location"
-                  >
-                    Clear location
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+            </>
+          )}
+        </CommandList>
+      </Command>
+    </ItemPicker>
   );
 }
