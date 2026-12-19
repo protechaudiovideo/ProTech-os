@@ -145,7 +145,7 @@ test('phone drawer omits client search without CRM access', async ({ page }) => 
   await expect(page.getByTestId('button-crm-search')).toHaveCount(0);
 });
 
-test('sidebar search and account settings work in the drawer and the collapsed rail', async ({ page }) => {
+test('sidebar search and account settings work in the drawer and the collapsed rail', async ({ page, hasTouch }) => {
   const user = { id: 'review', name: 'Example Reviewer With A Long Name', role: 'tech', access: { crm: 'view' } };
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
@@ -209,6 +209,14 @@ test('sidebar search and account settings work in the drawer and the collapsed r
 
   await page.setViewportSize({ width: 1100, height: 750 });
   const sidebar = page.getByTestId('sidebar');
+  if (hasTouch) {
+    await expect(sidebar).toHaveCount(0);
+    await toggle.click();
+    await expect(drawer.getByTestId('nav-settings-hub')).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await page.setViewportSize({ width: 1536, height: 900 });
+  }
   await expect(sidebar.getByTestId('nav-settings-hub')).toHaveAttribute('aria-current', 'page');
   await expect(sidebar.getByTestId('input-search')).toBeVisible();
   await toggle.click();

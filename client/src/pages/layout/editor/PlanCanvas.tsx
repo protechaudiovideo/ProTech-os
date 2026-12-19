@@ -3,6 +3,7 @@
 // H, Space and middle/right drag also pan. Wheel and pinch zoom, Fit, place, move, rotate and draw.
 // Read-only (view access): pan, zoom and tap a device to see its details.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EDGE_SWIPE_ZONE } from '@/shell/AppsPanel';
 import { Check, Undo2, X } from 'lucide-react';
 import { DEVICE_MAP, baseIconPt, shapeSize } from '@shared/layout/devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
@@ -49,7 +50,7 @@ function roomLabel(points: Pt[], name: string, want: number, s: number): { size:
 
 export function zoomPlan(f: number) { window.dispatchEvent(new CustomEvent('layout-zoom', { detail: f })); }
 
-export default function PlanCanvas({ floor }: { floor: Floor }) {
+export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor: Floor; reserveDrawerEdge?: boolean }) {
   const doc = useEditor((s) => s.doc)!;
   const planId = useEditor((s) => s.planId);
   const planName = useEditor((s) => s.planName);
@@ -276,6 +277,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   }
 
   function onPointerDown(e: React.PointerEvent) {
+    // An edge pull belongs to the app drawer, even when the plan is zoomed in.
+    if (reserveDrawerEdge && !pointers.current.size && e.pointerType === 'touch' && e.clientX <= EDGE_SWIPE_ZONE) return;
     const svg = svgRef.current!;
     svg.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });

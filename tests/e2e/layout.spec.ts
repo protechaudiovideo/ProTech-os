@@ -240,6 +240,87 @@ test('tapping a floor on a phone selects it, and only Rename floor edits the nam
   await expect(page.getByRole('button', { name: 'Show Guest Suite' })).toBeVisible();
 });
 
+test('iPad keeps the canvas full width, with optional panels and an edge drawer', async ({ page, hasTouch, browserName }) => {
+  test.skip(!hasTouch, 'The mouse layout keeps the desktop sidebar.');
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const j = await job(tag());
+  await login(page, 'pm@e2e.test');
+  const byId = (id: string) => page.getByTestId(id);
+  await expect(byId('sidebar')).toHaveCount(0);
+  await byId('button-sidebar-toggle').tap();
+  await expect(byId('apps-panel')).toHaveAttribute('data-state', 'open');
+  await page.keyboard.press('Escape');
+  await expect(byId('apps-panel')).toBeHidden();
+  await page.goto(`/layout/jobs/${j.id}`);
+  await byId('button-job-new-plan').tap();
+  await byId('input-plan-pdf-empty').setInputFiles({ name: 'House.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
+  const canvas = byId('plan-canvas');
+  await expect(canvas).toBeVisible();
+  await saved(page);
+  for (const size of [{ width: 768, height: 1024 }, { width: 1366, height: 1024 }, { width: 1194, height: 834 }]) {
+    await page.setViewportSize(size);
+    await expect(page.locator('[data-shell-header], [data-shell-bar]')).toHaveCount(0);
+    await expect(byId('sidebar')).toHaveCount(0);
+    await expect(byId('tablet-toolbar')).toBeInViewport({ ratio: 1 });
+    await expect(byId('button-tablet-more')).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(size.width);
+  }
+  const floors = byId('button-toggle-floors');
+  await expect(byId('link-editor-back')).toHaveCount(0);
+  await floors.tap();
+  await page.getByRole('button', { name: 'Show Second Floor' }).tap();
+  await expect(floors).toContainText('Second Floor');
+  await expect(byId('floors-panel')).toBeHidden();
+  const before = await canvas.boundingBox();
+  await byId('button-toggle-details').tap();
+  await expect(byId('input-plan-name')).toBeVisible();
+  await byId('button-toggle-details').tap();
+  await expect(byId('tablet-panel')).toBeHidden();
+  await byId('button-tablet-add').tap();
+  expect(await canvas.boundingBox()).toEqual(before);
+  await byId('palette-ceiling_speaker').tap();
+  await expect(byId('tablet-panel')).toBeHidden();
+  await tapPlan(page, 0.45, 0.5);
+  await expect(byId('plan-device')).toHaveCount(1);
+  await byId('bar-placing').getByRole('button', { name: 'Done' }).tap();
+  await saved(page);
+
+  await byId('button-fullscreen').tap();
+  await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  await expect(byId('tablet-toolbar')).toBeHidden();
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page);
+    const drawing = canvas.locator('g').first();
+    // ResizeObserver fits the PDF to the new viewport after the toolbar disappears.
+    await expect.poll(async () => {
+      const paper = (await canvas.locator('image').first().boundingBox())!;
+      return Math.round(paper.y + paper.height / 2);
+    }).toBe(417);
+    const transform = await drawing.getAttribute('transform');
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 390 }] });
+    for (const x of [40, 90, 155, 230]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 390 }] });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(byId('apps-panel')).toHaveAttribute('data-state', 'open');
+    await expect(drawing).toHaveAttribute('transform', transform!);
+    await page.keyboard.press('Escape');
+    await expect(byId('apps-panel')).toBeHidden();
+    await session.detach();
+  }
+  await byId('button-show-tools').tap();
+  await byId('button-tablet-more').tap();
+  await byId('link-editor-back').tap();
+  await expect(page).toHaveURL(new RegExp(`/layout/jobs/${j.id}$`));
+  await expect(page.locator('[data-shell-header]')).toHaveCount(0);
+  await byId('button-sidebar-toggle').tap();
+  await expect(byId('apps-panel')).toHaveAttribute('data-state', 'open');
+  await byId('apps-panel').getByRole('link', { name: 'ProTech home' }).tap();
+  await expect(page.locator('[data-shell-header]')).toBeVisible();
+  await expect(byId('sidebar')).toHaveCount(0);
+});
+
 test('technicians open plans read-only; virtual assistants have no Layout', async ({ page, browser }) => {
   const t = tag();
   const j = await job(t);

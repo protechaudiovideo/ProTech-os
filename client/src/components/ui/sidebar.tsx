@@ -19,7 +19,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { cva, VariantProps } from 'class-variance-authority';
 import { PanelLeftIcon } from 'lucide-react';
@@ -53,6 +52,7 @@ function useSidebar() {
 }
 
 function SidebarProvider({
+  isMobile,
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
@@ -61,11 +61,11 @@ function SidebarProvider({
   children,
   ...props
 }: React.ComponentProps<'div'> & {
+  isMobile: boolean;
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
 
   // This is the internal state of the sidebar.

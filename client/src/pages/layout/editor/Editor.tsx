@@ -6,9 +6,11 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
   ChevronDown, ChevronLeft, Download, Eye, Hand, Layers as LayersIcon, Minus, MousePointer2, MoreHorizontal, PanelLeft, PanelRight, PenLine, Plus, Redo2,
-  RotateCw, Ruler, Scan, Spline, SquareDashed, Trash2, Undo2, Copy, Info,
+  RotateCw, Ruler, Scan, Spline, SquareDashed, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useTouchTablet } from '@/hooks/use-touch-tablet';
+import { useSidebar } from '@/components/ui/sidebar';
 import { NoGlass } from '@/components/ui/glass';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -57,6 +59,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
   const landscapePhone = useMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px) and (max-width: 1023px)');
+  const tablet = useTouchTablet();
+  const [fullScreen, setFullScreen] = useState(false);
   const phone = useIsPhone() || landscapePhone;
   const wide = useMedia('(min-width: 1280px)'); // both panels docked
   const mid = useMedia('(min-width: 1024px)'); // the right panel docked
@@ -67,6 +71,16 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   const [sheet, setSheet] = useState<null | 'floors' | 'add' | 'details'>(null);
 
   useKeyboard();
+  useEffect(() => {
+    if (!tablet || (!fullScreen && !sheet)) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || (event.target as Element)?.closest('[role="dialog"],[role="menu"],[role="listbox"]')) return;
+      setSheet(null);
+      setFullScreen(false);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [tablet, fullScreen, sheet]);
 
   if (!doc) return null;
   const floor = doc.floors.find((f) => f.id === floorId) || null;
@@ -122,7 +136,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
         <main className="relative min-h-0 flex-1">
           {floor ? <PlanCanvas key={floor.id} floor={floor} /> : <EmptyPlan readOnly={readOnly} />}
-          {tool.kind !== 'place' && <PhoneSelectionCard onDetails={() => setSheet('details')} />}
+          {tool.kind !== 'place' && <SelectionCard onDetails={() => setSheet('details')} />}
         </main>
         <PhoneToolbar onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
         <NoGlass>
@@ -142,7 +156,106 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     );
   }
 
-  // ------------------------------------------------------------ tablet and desktop
+  // A tablet keeps the drawing mounted at full width. Neither panel resizes it.
+  if (tablet) {
+    const close = () => setSheet(null);
+    const drawing = ['room', 'cable', 'calibrate'].includes(tool.kind);
+    const button = 'inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-sunk active:bg-brand-soft disabled:opacity-35';
+    const right = sheet === 'add' || sheet === 'details';
+    return (
+      <div className="relative flex h-full min-w-0 flex-col bg-surface-sunk" data-testid="layout-editor" data-layout="tablet">
+        {!fullScreen && (
+          <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-surface px-3" data-glass-off="" data-testid="tablet-toolbar">
+            <button type="button" className="flex h-11 max-w-[25%] shrink-0 items-center gap-2 rounded-xl bg-brand-soft px-3 text-left text-brand-ink"
+              aria-expanded={sheet === 'floors'} onClick={() => setSheet(sheet === 'floors' ? null : 'floors')} data-testid="button-toggle-floors">
+              <LayersIcon className="size-5 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-label leading-4">Floors</span>
+                <span className="block truncate text-[15px] font-semibold leading-5">{floor?.name ?? 'Add a floor'}</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0" />
+            </button>
+            <div className="min-w-0 flex-1 pl-2">
+              <div className="truncate text-[14px] font-semibold text-ink" data-testid="text-plan-name">{planName}</div>
+              <SaveBadge state={saveState} readOnly={readOnly} />
+            </div>
+            <nav className="flex shrink-0 items-center gap-0.5 [&>button]:size-11 [&>button>svg]:size-5" aria-label="Plan tools">
+              {!readOnly && <>
+                <IconBtn label="Select" icon={MousePointer2} active={tool.kind === 'select'} onClick={() => set({ kind: 'select' })} testId="tool-select" />
+                <IconBtn label="Pan" icon={Hand} active={tool.kind === 'pan'} onClick={() => set({ kind: 'pan' })} testId="tool-pan" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger className={cn(button, drawing && 'bg-brand-soft text-brand-ink')} aria-label="Draw" data-testid="button-tablet-draw">
+                    <PenLine className="size-5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="center" className="min-w-44">
+                    <DrawItems />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <div className="mx-1 h-5 w-px bg-line" />
+                <IconBtn label="Undo" icon={Undo2} disabled={!canUndo} onClick={() => ed.undo()} testId="button-undo" />
+                <IconBtn label="Redo" icon={Redo2} disabled={!canRedo} onClick={() => ed.redo()} testId="button-redo" />
+                <div className="mx-1 h-5 w-px bg-line" />
+              </>}
+              <IconBtn label="Fit the plan" icon={Scan} onClick={fitPlan} testId="button-fit" />
+              {layersMenu(<button type="button" className={button} aria-label="Layers" data-testid="button-layers"><Eye className="size-5" /></button>)}
+              <IconBtn label="Details and devices" icon={PanelRight} active={right} onClick={() => setSheet(right ? null : 'details')} testId="button-toggle-details" />
+              <IconBtn label="Full screen" icon={Maximize2} onClick={() => { close(); setFullScreen(true); }} testId="button-fullscreen" />
+              <TabletMore backHref={backHref} onExport={() => { close(); setExportOpen(true); }} canExport={!!floor} />
+            </nav>
+          </header>
+        )}
+        {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
+        <main className="relative min-h-0 flex-1" data-glass-off="">
+          {floor ? <PlanCanvas key={floor.id} floor={floor} reserveDrawerEdge /> : <EmptyPlan readOnly={readOnly} />}
+          {fullScreen ? (
+            <button type="button" className={cn(button, 'absolute right-3 top-3 z-20 border border-line bg-surface shadow-sheet')}
+              aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools">
+              <Minimize2 className="size-5" />
+            </button>
+          ) : (
+            <>
+              {sheet === 'floors' && (
+                <>
+                  <button type="button" aria-label="Close floors" className="absolute inset-0 z-10" onClick={close} />
+                  <aside aria-label="Floors and rooms" className="absolute left-3 top-2 z-20 max-h-[calc(100%-1rem)] w-80 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface px-4 shadow-sheet">
+                    <FloorsPanel phone onPicked={close} />
+                  </aside>
+                </>
+              )}
+              {right && (
+                <aside aria-label="Details and devices" className="absolute inset-y-2 right-2 z-20 flex w-80 flex-col rounded-2xl border border-line bg-surface shadow-sheet" data-testid="tablet-panel">
+                  <div className="flex items-center gap-1 border-b border-line p-2">
+                    {!readOnly && <button type="button" className={cn(button, 'flex-1 text-sm font-semibold', sheet === 'add' && 'bg-brand-soft text-brand-ink')}
+                      aria-pressed={sheet === 'add'} onClick={() => setSheet('add')}>Devices</button>}
+                    <button type="button" className={cn(button, 'flex-1 text-sm font-semibold', sheet === 'details' && 'bg-brand-soft text-brand-ink')}
+                      aria-pressed={sheet === 'details'} onClick={() => setSheet('details')}>Details</button>
+                    <button type="button" className={button} aria-label="Close panel" onClick={close}><X className="size-5" /></button>
+                  </div>
+                  <div key={sheet} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-2xl [&_input]:text-base! [&_textarea]:text-base!">
+                    {sheet === 'add' ? <div className="p-2"><Palette onGenerate={openGenerator} onPicked={close} /></div> : <Inspector />}
+                  </div>
+                </aside>
+              )}
+              {!sheet && !readOnly && floor && (
+                <button type="button" className="absolute bottom-5 right-5 z-10 inline-flex h-12 items-center gap-1.5 rounded-full bg-brand px-5 text-[15px] font-semibold text-on-brand shadow-sheet active:scale-95"
+                  aria-label="Add a device" onClick={() => setSheet('add')} data-testid="button-tablet-add">
+                  <Plus className="size-5" /> Add
+                </button>
+              )}
+              {!sheet && tool.kind !== 'place' && !drawing && <SelectionCard onDetails={() => setSheet('details')} />}
+            </>
+          )}
+          {!sheet && tool.kind === 'place' && (
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2"><PlacementBar /></div>
+          )}
+        </main>
+        {generator}
+        {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------ desktop
   return (
     <div className="flex h-full flex-col" data-testid="layout-editor" data-layout={leftDocked ? 'desktop' : 'tablet'}>
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-surface px-2" data-glass-off="">
@@ -216,6 +329,25 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   );
 }
 
+function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExport: () => void; canExport: boolean }) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="inline-flex size-11 items-center justify-center rounded-xl text-ink hover:bg-surface-sunk" aria-label="More" data-testid="button-tablet-more">
+        <MoreHorizontal className="size-5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuItem disabled={!canExport} onSelect={onExport} data-testid="button-export"><Download /> Export PDF</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => zoomPlan(1.25)}><Plus /> Zoom in</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => zoomPlan(1 / 1.25)}><Minus /> Zoom out</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setOpenMobile(true)}><Grid2X2 /> Open apps</DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href={backHref} data-testid="link-editor-back"><ChevronLeft /> Back to plans</Link></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function LayerItems() {
   const layers = useEditor((s) => s.layers);
   return (
@@ -286,21 +418,37 @@ function EmptyPlan({ readOnly }: { readOnly: boolean }) {
 
 // ------------------------------------------------------------ phone pieces
 
+function PlacementBar() {
+  const tool = useEditor((s) => s.tool);
+  const placing = tool.kind === 'place' ? DEVICE_MAP[tool.type] : null;
+  if (!placing) return null;
+  return (
+    <div className="flex max-w-full items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
+      <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap a blank spot</span>
+      <Button size="sm" variant="outline" onClick={() => ed.setTool({ kind: 'select' })}>Done</Button>
+    </div>
+  );
+}
+
+function DrawItems() {
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'room' })}><SquareDashed /> Room outline</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'cable' })}><Spline /> Cable run</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'calibrate' })}><Ruler /> Scale</DropdownMenuItem>
+    </>
+  );
+}
+
 function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; onAdd: () => void; onDetails: () => void }) {
   const tool = useEditor((s) => s.tool);
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
-  const placing = tool.kind === 'place' ? DEVICE_MAP[tool.type] : null;
   const btn = 'inline-flex h-11 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-medium leading-3 text-ink active:bg-surface-sunk disabled:opacity-35';
   return (
     <div data-phone-tools="" className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
-      {placing && (
-        <div className="flex max-w-full items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
-          <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap a blank spot</span>
-          <Button size="sm" variant="outline" onClick={() => ed.setTool({ kind: 'select' })}>Done</Button>
-        </div>
-      )}
+      <PlacementBar />
       <div role="group" aria-label="Plan tools" className={cn('grid w-full gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sheet', readOnly ? 'max-w-48 grid-cols-3' : 'max-w-sm grid-cols-6')} data-testid="phone-toolbar">
         <button type="button" className={btn} onClick={onFloors} data-testid="button-phone-floors"><PanelLeft className="size-5" />Floors</button>
         {!readOnly && <button type="button" className={btn} onClick={onAdd} data-testid="button-phone-add"><Plus className="size-5" />Add</button>}
@@ -310,9 +458,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
               <PenLine className="size-5" />Draw
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="center">
-              <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'room' })}><SquareDashed /> Room outline</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'cable' })}><Spline /> Cable run</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => ed.setTool({ kind: 'calibrate' })}><Ruler /> Scale</DropdownMenuItem>
+              <DrawItems />
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -334,7 +480,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
 }
 
 /** What is selected, with the quick actions a thumb needs; Details opens everything else. */
-function PhoneSelectionCard({ onDetails }: { onDetails: () => void }) {
+function SelectionCard({ onDetails }: { onDetails: () => void }) {
   const doc = useEditor((s) => s.doc)!;
   const sel = useEditor((s) => s.sel);
   const readOnly = useEditor((s) => s.readOnly);
