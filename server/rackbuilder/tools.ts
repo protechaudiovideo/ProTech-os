@@ -9,6 +9,7 @@ import { db, devices } from './db';
 import { autoLinkProjects, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { createRackFromJob, getRack, racksForJob } from './lib/racks';
 import { InputError } from './lib/proposal-common';
+import { seedStarterDevices } from './lib/seed';
 import { users } from '@shared/schema';
 
 async function resolveJob(job: string) {
@@ -89,6 +90,8 @@ registerTool({
   async handler({ job, size, depthIn, name }, ctx) {
     const j = await resolveJob(job);
     const s = RACK_SIZES.find((x) => x.key === size)!;
+    // MCP requests bypass the Rack Builder router's starter-library middleware.
+    await seedStarterDevices();
     const { rack, notPlaced } = await createRackFromJob(j.id, { name, heightU: s.heightU, depthIn: depthIn ?? s.depthIn, type: s.type }, await actorFor(ctx));
     const equipment = await jobEquipment(j.id);
     return { rack: await rackOut(rack.id), notPlaced, jobLinesNotInDeviceList: equipment.unmatched,

@@ -66,6 +66,7 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
             const pos = ru > 1 ? 'U' + p.uBottom + '–' + (p.uBottom + ru - 1) : 'U' + p.uBottom;
             const shelf = d && isShelf(d);
             const supporting = shelf && mounted.some(x => x.shelfId === p.id);
+            const upperRow = supporting && mounted.some(x => x.shelfId === p.id && x.uBottom > p.uBottom);
             const hidden = rear && p.face !== 'rear' && mounted.some(x => x.face === 'rear' &&
               x.uBottom < p.uBottom + ru && x.uBottom + (specs.get(x.modelId)?.ru || 1) > p.uBottom);
             if (hidden) return null;
@@ -81,6 +82,7 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
                 style={{ bottom: (p.uBottom - 1) * 100 / heightU + '%', height: ru * 100 / heightU + '%',
                   left: half && p.side === slot(true) ? '50%' : 0, width: half ? '50%' : '100%' }}>
                 {d && <EquipmentArt device={d} face={face} />}
+                {upperRow && <span aria-hidden className="absolute inset-x-[4.5%] top-1/2 h-[6%] border-y border-zinc-600 bg-zinc-800 shadow" />}
                 <span className={cn((labels || !d) && !supporting
                   ? 'absolute inset-x-2 top-1/2 mx-auto w-fit max-w-[94%] -translate-y-1/2 truncate rounded bg-black/85 px-2 py-0.5 font-medium text-white'
                   : 'sr-only')}>{name}</span>

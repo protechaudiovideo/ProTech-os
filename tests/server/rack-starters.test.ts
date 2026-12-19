@@ -36,6 +36,10 @@ describe('rack starter library', () => {
     await resetDb();
     await seedStarterDevices();
     const rows = await db.select().from(devices);
+    const lookup = (name: string) => matchDevice({ brand: 'AVPro Edge', name, model: null }, rows)?.model;
+    expect(lookup('AVPro Edge AC-MX-42 HDMI matrix')).toBe('AC-MX-42');
+    expect(lookup('AC-MX-42-P HDMI matrix')).toBeUndefined();
+    expect(lookup('Bracket for AC-MX-42')).toBeUndefined();
     const specs = new Map(rows.map(d => [d.id, d]));
     const names = ['AN-220-RT', 'Araknis 220 Series 24-Port PoE+ Switch', 'C4-CORE3', 'MN893LL/A',
       'LUM-221-NVR-8CH-4T', 'WB-800-IPVM-12', 'Strong 2U Standard Shelf', 'DEN-AVR-X2800H', 'WB-OVRC-UPS-1100-1'];

@@ -1,6 +1,6 @@
 // Shared by the builder, version checks, printed plans and automated jobs.
 import {
-  arrangeRack, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate,
+  arrangeRack, compactShelfDevice, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate,
 } from './rack-placement';
 export {
   BUILTIN_ACCESSORIES, PROTECH_SETTINGS, RACK_GROUPS, isAmp, isFiller, isRearPower, isShelf, placeableRu, placementSettings,
@@ -79,6 +79,7 @@ export const RACK_SIZES = [
   { key: '6-wall', label: '6U wall', heightU: 6, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
   { key: '12-wall', label: '12U wall', heightU: 12, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
   { key: '15-floor', label: '15U floor', heightU: 15, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
+  { key: '18-wall', label: '18U wall', heightU: 18, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
   { key: '18-swing', label: '18U swing', heightU: 18, type: 'swing', depthIn: 22 },
   { key: '21-floor', label: '21U floor', heightU: 21, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
   { key: '24-floor', label: '24U floor', heightU: 24, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
@@ -170,7 +171,8 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
     if (p.shelfId) {
       const shelf = byId.get(p.shelfId);
       const support = shelf && placementSpec(specs, shelf.modelId);
-      if (!shelf || !support || !isShelf(support) || isShelf(d) || shelf.uBottom !== p.uBottom || p.face === 'rear' || shelf.face === 'rear') {
+      const upperRow = shelf && support?.ru === 2 && compactShelfDevice(d) && p.uBottom === shelf.uBottom + 1;
+      if (!shelf || !support || !isShelf(support) || isShelf(d) || (shelf.uBottom !== p.uBottom && !upperRow) || p.face === 'rear' || shelf.face === 'rear') {
         fits.push({ placementIds: [p.id], message: `${name} needs its shelf at the same front position` });
       }
     }

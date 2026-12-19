@@ -70,7 +70,7 @@ export function socketRows(panel: WiringPanel): WiringSocket[][] {
 
 type Unit = {
   sourceKey: string; label: string; text: string; location: string | null;
-  endpoint?: RackEndpoint; spec?: DeviceSpec; deviceId?: string; u?: number;
+  endpoint?: RackEndpoint; spec?: DeviceSpec; deviceId?: string; u?: number; connection?: Connection;
 };
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const camera = /\b(?:cam(?:era)?s?|turret|bullet|dome|ptz)\b/i;
@@ -78,11 +78,51 @@ const accessPoint = /\b(?:access points?|wap|u[67][ -](?:pro|lite|long range|lr|
 const recorder = /\b(?:nvr|network video recorder|unvr|dvr)\b/i;
 const router = /\b(?:router|dream machine|cloud gateway|udm|an-\d+-rt)\b/i;
 const tv = /\b(?:tvs?|televisions?|oled|qled|smarttv)\b/i;
-const accessory = /\b(?:mounts?|brackets?|back ?box|junction box|housings?|remotes?|trim|adapters?|cords?|cables?|connectors?|injectors?|patch panels?|keystones?|shel(?:f|ves)|vent(?:ed)?|blanks?|fillers?|rack kit|rack screws|brand(?:ed)? panel|wall plates?|faceplates?|drivers?|software|weather shields?|dust covers?|skins?|trim kits?)\b|\bWB-800-FP\b|\bSR-(SHELF|VENT)/i;
+const accessory = /\b(?:mounts?|brackets?|stands?|tsc-710t-g3|lacing (?:l )?bars?|custom panels?|tv frames?|back ?box|junction box|housings?|remotes?|trim|adapters?|cords?|cables?|connectors?|injectors?|patch panels?|keystones?|shel(?:f|ves)|vent(?:ed)?|blanks?|fillers?|rack kit|rack screws|brand(?:ed)? panel|wall plates?|faceplates?|drivers?|software|weather shields?|dust covers?|skins?|trim kits?)\b|\bWB-800-FP\b|\bSR-(SHELF|VENT)/i;
 const isSwitch = (t: string) => /\b(?:switch(?:es)?|an-\d+-sw|usw|network switch|tl-sg\d+)\b/i.test(t) && !/\b(?:lighting|lutron|hdmi|matrix|dimmer|selector|toggle)\b/i.test(t);
 const isBattery = (t: string) => /\b(?:ups|battery (?:backup|pack))\b/i.test(t);
 const isPdu = (t: string) => /\b(?:pdu|power strip|power conditioner|power distribution|surge protect(?:or|ion)|wattbox|wb-\d+)\b/i.test(t) && !isBattery(t);
 const isPassive = (t: string) => accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) || /\b(?:rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t);
+
+// A named conferencing device can be a LAN client even if it has two jacks
+// (redundancy on a Core Nano) or calls itself a switch (an HDMI matrix).
+interface Connection {
+  label: string;
+  poe?: boolean;
+  poeW?: number;
+  acW?: number;
+  review?: string;
+  skipLan?: boolean;
+}
+
+function connectionFor(t: string): Connection | undefined {
+  // Q-SYS NC-110 FAQ and Shure MXA710 user guide list maximum input draw.
+  // Reserve the PSE class allowance where Q-SYS only publishes the PoE class.
+  if (/\bNC-110\b/i.test(t)) return { label: 'QSC Conference Camera', poeW: 6.5 };
+  if (/\bMXA710\b/i.test(t)) return { label: 'Shure Array Microphone', poeW: 10 };
+  if (/\bTSC-70-G3\b/i.test(t)) return { label: 'QSC 7" Touchscreen', poeW: 15.4 };
+  if (/\b(?:TSC-101-G3|FG-901373-00)\b/i.test(t)) return { label: 'QSC 10" Touchscreen', poeW: 30 };
+  if (/\bcore[ -]nano\b/i.test(t)) return { label: 'QSC Core Nano' };
+  if (/\bAC-MX-42\b/i.test(t)) return { label: 'AVPro Edge HDMI Matrix' };
+  if (/\bPROA250\.1\b/i.test(t)) return { label: 'Origin PROA250.1 Amplifier' };
+  if (/\bIP2IR\b/i.test(t)) return { label: 'Global Caché IR Converter', poe: /\bIP2IR-P\b/i.test(t) };
+  if (/\bClickShare C-10\b/i.test(t)) return { label: 'Barco ClickShare C-10', acW: 24 };
+  if (/\b(?:mini[ -]?pc|nuc13anhi5)\b/i.test(t)) return {
+    label: 'Mini PC',
+    review: /\b(?:g5s|nuc13anhi5|ethernet|wired|lan)\b/i.test(t) ? undefined : 'confirm this model has Ethernet.',
+  };
+  // A product supporting both Wi-Fi and Ethernet does not confirm the cable run.
+  if (/\bWB-250-IPW-2\b/i.test(t)) return {
+    label: 'WattBox 250', skipLan: true, review: 'confirm device location and Wi-Fi or wired service. No port assigned.',
+  };
+  if (/\bXfinity\b/i.test(t) && /\bX1\b/i.test(t)) return {
+    label: 'Xfinity X1 TV Box', skipLan: true, review: 'confirm the box model and service connection. No port assigned.',
+  };
+  // HDBaseT uses a direct cable and one power adapter at either end.
+  if (/\bB-540-EXT-70-SLIM\b/i.test(t)) return {
+    label: 'Binary HDBaseT Extender', skipLan: true, review: 'confirm which end supplies power.',
+  };
+}
 
 function readableName(text: string, vendor: string | null, name: string, location: string | null) {
   const brand = clean(vendor).replace(/\s+(networks|electronics|surveillance)$/i, '') ||
@@ -112,10 +152,12 @@ function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: Rack
     const location = clean(endpoint?.location) || clean(namedArea) || (deviceId ? doc.rack.name : null);
     const text = [spec?.manufacturer, spec?.category, spec?.model, endpoint?.manufacturer, endpoint?.model, endpoint?.category, endpoint?.name, fallback].filter(Boolean).join(' ');
     const name = clean(endpoint?.name) || clean(spec?.model) || clean(endpoint?.model) || fallback || 'Device';
-    const title = readableName(text, endpoint?.manufacturer || spec?.manufacturer || null, name, location);
-    units.push({ sourceKey, label: title + ' – ' + (location || 'Location needed'), text, location, endpoint, spec, deviceId, u });
+    const connection = isPassive(text) ? undefined : connectionFor(text);
+    const title = connection?.label ?? readableName(text, endpoint?.manufacturer || spec?.manufacturer || null, name, location);
+    units.push({ sourceKey, connection, label: title + ' – ' + (location || 'Location needed'), text, location, endpoint, spec, deviceId, u });
   };
-  for (const d of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom || a.id.localeCompare(b.id))) {
+  for (const d of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom ||
+    (a.side ?? '').localeCompare(b.side ?? '') || (a.sourceKey ?? a.id).localeCompare(b.sourceKey ?? b.id))) {
     const key = d.sourceKey || 'placement:' + d.id;
     add(key, byKey.get(key), specs.get(d.modelId), d.id, d.uBottom, d.name);
     byKey.delete(key);
@@ -123,6 +165,7 @@ function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: Rack
   for (const e of byKey.values()) add(e.sourceKey, e);
   const groups = new Map<string, Unit[]>();
   for (const u of units) {
+    if (isPassive(u.text)) continue;
     const group = groups.get(u.label) ?? [];
     groups.set(u.label, group);
     group.push(u);
@@ -178,7 +221,7 @@ function knownProfile(text: string): Profile | undefined {
 
 function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
   const { spec, text, sourceKey, deviceId } = unit;
-  if (!deviceId || !spec || isPassive(text) || isBattery(text)) return null;
+  if (!deviceId || !spec || isPassive(text) || isBattery(text) || (unit.connection && !isPdu(text))) return null;
   const profile = knownProfile(text);
   const power = isPdu(text) || (spec.outletCount ?? 0) > 0;
   if (!power && !isSwitch(text) && !profile?.cameraOnly && !((spec.networkPorts ?? 0) > 1 && /networking/i.test(text) && !router.test(text) && !recorder.test(text))) return null;
@@ -221,7 +264,13 @@ interface Request {
   watts?: number;
 }
 function networkRequest(unit: Unit): Request | null {
-  const { text, spec, endpoint } = unit;
+  const { text, spec, endpoint, connection } = unit;
+  if (connection) {
+    if (connection.skipLan) return null;
+    const watts = endpoint?.poeDrawW || spec?.poeDrawW || connection.poeW;
+    // Conference cameras connect to the AV network, never to a security recorder.
+    return { unit, poe: connection.poe || !!watts, watts };
+  }
   if (isPassive(text) || isBattery(text) || isSwitch(text) || router.test(text)) return null;
   // Ethernet surge pass-through does not represent a network endpoint.
   if (isPdu(text) && !/\b(?:ipvm|ipw|ip power|ip surge|managed|ovrc)\b/i.test(text) && !spec?.networkPorts) return null;
@@ -321,11 +370,12 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
       }
     }
     if (isPassive(unit.text) || isBattery(unit.text)) continue;
+    if (unit.connection?.review) warnings.add(unit.label + ' — ' + unit.connection.review);
     const r = networkRequest(unit);
     if (r && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
     if (unit.deviceId && unit.spec && !isPdu(unit.text) && !power.some(p => p.deviceId === unit.deviceId)
         && !r?.poe && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
-      loads.push({ unit, watts: unit.spec.watts ?? undefined });
+      loads.push({ unit, watts: unit.spec.watts ?? unit.connection?.acW });
     }
   }
   allocate(network, data, 'network', warnings, previous);

@@ -477,6 +477,48 @@ describe('New job rack drafts', () => {
     await createUser({ email: 'manager@e2e.test', role: 'project_manager' });
     pm = await loggedIn('manager@e2e.test');
   });
+  it('uses the specified wall rack and both short shelves for a conference system even with spare vents', async () => {
+    const j = await job();
+    const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();
+    const entries: [string, string, string?, number?][] = [
+      ['Strong', 'Wall Mount Rack System | 18U', 'SR-WMS-18U'],
+      ['Araknis', 'Router', 'AN-220-RT'], ['Araknis', 'Switch', 'AN-220-SW-R-16-POE'],
+      ['QSC', 'QSC Core Nano'], ['Origin Acoustics', 'Amplifier', 'PROA250.1'],
+      ['Elite Core Audio', 'Elite Core Audio 1U Custom Panel'], ['AVPro Edge', 'HDMI Matrix', 'AC-MX-42'],
+      ['Barco Commercial', 'Barco Commercial ClickShare C-10'], ['', 'Mini PC'],
+      ['Global Caché ', 'Global Caché IP2IR iTach TCP/IP to IR Converter'], ['Xfinity', 'Xfinity X1 TV Box'],
+      ['Strong', 'Strong Fixed Rack Shelf - Half Depth | 2U'], ['Strong', 'Shelf', 'SR-SHELF-FIXED-1U-9D'],
+      ['Strong', 'Vent', 'SR-VENT-1U', 5], ['Strong', 'Vent', 'SR-VENT-2U', 3],
+      ['WattBox', 'Conditioner', 'WB-800-IPVM-12'], ['WattBox', 'Wi-Fi Surge Protector', 'WB-250-IPW-2'],
+      ['QSC', 'Table Top Stand for Touchscreen Controller', 'QSC-TSC-710T-G3'],
+    ];
+    await db.insert(jobItems).values(entries.map(([brand, itemName, modelPartSku, qtyRequired = 1]) => ({
+      projectId: list!.id, itemName, brand, modelPartSku, qtyRequired, location: 'Conference Room', itemType: 'Equipment',
+    })));
+    await queueRackDraft(list!.id, j.id);
+    const page = (await pm.get(API + '/jobs/' + j.id)).body;
+    const draft = (await pm.get(API + '/racks/' + page.racks[0].id)).body;
+    const doc: RackDoc = draft.doc;
+    expect(doc.rack).toMatchObject({ heightU: 18, depthIn: 14, type: 'wall' });
+    expect(draft.checks.every((c: any) => c.ok)).toBe(true);
+    expect(doc.devices.map(d => d.name)).toEqual(expect.arrayContaining([
+      'QSC Core Nano', 'Origin Acoustics PROA250.1', 'AVPro Edge AC-MX-42', 'Global Caché IP2IR',
+      'Barco ClickShare C-10', 'Xfinity X1 TV Box', 'Generic Mini PC',
+    ]));
+    expect(doc.devices.filter(p => /Branded panel/.test(p.name))).toMatchObject([{ sourceKey: expect.any(String) }]);
+    expect(doc.devices.filter(p => p.face === 'rear').map(p => p.name)).toEqual(['WattBox WB-800-IPVM-12']);
+    const shelves = doc.devices.filter(p => /SHELF/.test(p.name));
+    expect(shelves).toHaveLength(2);
+    for (const shelf of shelves) {
+      const load = doc.devices.filter(d => d.shelfId === shelf.id);
+      expect(load).toHaveLength(shelf.name.includes('2U') ? 4 : 1);
+      expect(load.every(d => d.groupId === shelf.id && d.sourceKey)).toBe(true);
+    }
+    expect(draft.wiring.warnings.join(' ')).toContain('independent support');
+    expect(draft.wiring.warnings.filter((w: string) => w.includes('not placed'))).toEqual(['1 × Vent – Conference Room not placed']);
+    const specs = new Map<string, DeviceSpec>(draft.specs.map((s: DeviceSpec) => [s.id, s]));
+    expect(autoArrange(doc, specs).devices).toEqual(doc.devices);
+  });
   it.each(['offline_acceptance', 'e_signature'] as const)('creates one draft after %s and preserves locked wiring', async method => {
     const j = await job();
     const [list] = await db.insert(fieldJobs).values({ name: j.name, coreProjectId: j.id }).returning();

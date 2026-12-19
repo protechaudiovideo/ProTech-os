@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { ProTechPanel } from './ProTechPanel';
 import type { ArtDevice } from './EquipmentArt';
 
-function Panel({ children, tall = false, silver = false, shelf = false, wrap = false }: {
+export function Panel({ children, tall = false, silver = false, shelf = false, wrap = false }: {
   children?: ReactNode; tall?: boolean; silver?: boolean; shelf?: boolean; wrap?: boolean;
 }) {
   const key = useId();

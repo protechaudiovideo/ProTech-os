@@ -11,7 +11,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { users } from '@shared/schema';
 import {
-  autoArrange, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
+  autoArrange, isFiller, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
 import { planWiring, swapWiring, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
@@ -285,6 +285,10 @@ function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipm
   const missing = new Set([...remaining.values()].flat());
   const plan = planWiring({ ...doc, devices: placements }, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous ?? undefined);
   const review = [...(job?.review ?? [])];
+  const positions = new Map(placements.map(p => [p.id, p.uBottom]));
+  for (const p of placements) if (p.shelfId && positions.get(p.shelfId) !== p.uBottom) {
+    review.push('U' + p.uBottom + ' – verify independent support and cooling for upper shelf devices before installation.');
+  }
   const accessories = new Map<string, number>();
   for (const p of placements) if (!p.sourceKey && p.id.startsWith('accessory-'))
     accessories.set(p.name, (accessories.get(p.name) ?? 0) + 1);
@@ -500,7 +504,13 @@ async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof new
   const specified = equipment.enclosures[0];
   const recommended = recommendRackSize({ ...doc, devices: items.filter(it => specs.get(it.modelId)?.ru) }, specs, settings);
   const requested = specified && { type: specified.type, heightU: specified.heightU, depthIn: specified.type === 'wall' ? 14 : 18.25 };
-  const size = input ?? (requested && !autoArrange({ ...doc, rack: { ...doc.rack, ...requested } }, specs, settings).unplaced.length
+  // Spare filler panels do not justify replacing a specified enclosure.
+  const fitsRequested = requested && autoArrange({ ...doc, rack: { ...doc.rack, ...requested } }, specs, settings)
+    .unplaced.every(({ placement }) => {
+      const spec = specs.get(placement.modelId);
+      return spec && isFiller(spec);
+    });
+  const size = input ?? (fitsRequested
     ? requested : recommended ?? requested ?? RACK_SIZES[RACK_SIZES.length - 1]!);
   const rack = { heightU: size.heightU, type: size.type, depthIn: size.depthIn, name: input?.name ?? 'Main rack' };
   const result = autoArrange({ ...doc, rack: { ...doc.rack, ...rack } }, specs, settings);
