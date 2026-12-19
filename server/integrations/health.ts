@@ -19,7 +19,7 @@ import { notFound } from '../lib/http';
 import { unseal } from '../lib/seal';
 import { canRead } from './calendar/connection';
 import { CALENDAR_SETTINGS_PATH } from './calendar/service';
-import { INTEGRATIONS, missingEnv } from './settings';
+import { INTEGRATIONS, missingCredentials } from './settings';
 
 export interface ConnectionHealth {
   id: string;
@@ -184,16 +184,16 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
     }
     const plaud = keys.find(k => k.key === 'plaud_webhook_secret');
     const entries = {
-      justcall: ['Clients', 'Add the JustCall webhook secret.', 'Incoming call and text events.'],
+      justcall: ['Clients', 'Add the JustCall webhook secret.', 'Incoming calls and voicemails.'],
       fireflies: ['Clients', 'Add the Fireflies key and webhook secret.', 'Incoming meeting notes.'],
       slack: ['Notifications', 'Add the Slack bot token.', held ? 'External delivery is held.' : 'Verify each destination channel.'],
       plaud: ['Consultations', 'Configure the Plaud webhook.', claude.ready && !claude.error ? 'Check the consultation worker before drafting.' : 'Webhook setup only. Claude is still needed for drafts.'],
     };
     const [app, need, detail] = entries[key];
     add(key, name, app, {
-      ready: key === 'plaud' ? !!plaud?.hashed : !missingEnv(key).length,
+      ready: key === 'plaud' ? !!plaud?.hashed : (key === 'slack' && !enabled) || !(await missingCredentials(db, key)).length,
       link: settings, enabled: enabled && !(key === 'slack' && held), last: log?.success,
-      error: key === 'plaud' && plaud?.sealed && !readable(plaud.sealed) ? invalid : error, need, detail: enabled ? detail : 'The integration switch is off.',
+      error: key === 'slack' && !enabled ? null : key === 'plaud' && plaud?.sealed && !readable(plaud.sealed) ? invalid : error, need, detail: enabled ? detail : 'The integration switch is off.',
     });
   }
   add('claude', 'Claude', 'Consultations', { ...claude, link: settings, need: 'Set up the drafting key.', detail: 'Drafting credentials are stored. Model access needs a separate check.' });

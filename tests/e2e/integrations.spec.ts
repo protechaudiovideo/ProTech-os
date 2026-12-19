@@ -12,6 +12,7 @@ test.beforeEach(async () => {
   await c.connect();
   try {
     await c.query('delete from core.integration_settings');
+    await c.query("delete from proposals.consultation_secrets where key in ('justcall_webhook_secret','fireflies_api_key','fireflies_webhook_secret')");
     await c.query("delete from core.integration_events where integration = 'slack'");
   } finally {
     await c.end();
@@ -37,7 +38,7 @@ test('admin sees each connection, switches Slack on and holds a test message', a
   await expect(page.getByText('Channels saved').first()).toBeVisible();
   await page.getByTestId('button-test-slack').click();
   await expect(page.getByText('Held: sending (OUTBOUND_ENABLED) is off, so nothing was sent.').first()).toBeVisible();
-  await expect(slack.getByTestId('text-last-event-slack')).toContainText('Order shipped → #orders (held');
+  await expect(slack.getByTestId('text-last-event-slack')).toContainText('Order shipped → #orders (delivery held)');
 
   // The page fits a phone: no sideways scrolling.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -67,4 +68,25 @@ test('non-admins cannot open Integrations', async ({ page }) => {
   await page.goto('/admin/integrations');
   await expect(page.getByTestId('text-not-found')).toBeVisible();
   expect((await page.request.get('/api/admin/integrations')).status()).toBe(403);
+});
+
+test('admin can save signing credentials without revealing them on reload', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/admin/integrations');
+  await page.getByRole('button', { name: 'Create JustCall address' }).click();
+  await expect(page.getByTestId('justcall-address')).toContainText('/api/webhooks/justcall/');
+  await page.getByRole('button', { name: 'Hide address' }).click();
+  const card = page.getByTestId('card-integration-fireflies');
+  for (const label of ['Fireflies API key', 'Signing secret']) {
+    await card.getByLabel(label, { exact: true }).fill('isolated-credential-for-tests-only');
+    const saved = page.waitForResponse(r => r.url().includes('/fireflies/keys/') && r.request().method() === 'PUT');
+    await card.getByRole('button', { name: 'Save ' + label }).click();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(card.getByText(label + ' · Configured')).toBeVisible();
+  }
+  await page.reload();
+  await expect(card.getByText('Signing secret · Configured')).toBeVisible();
+  await expect(page.getByTestId('justcall-address')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create JustCall address' })).toHaveCount(0);
+  expect(await page.content()).not.toContain('isolated-credential-for-tests-only');
 });

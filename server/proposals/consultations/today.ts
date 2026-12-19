@@ -1,6 +1,7 @@
 // Today card "Consultations" (CNS-061): drafts waiting for Ben's review (the proposal is still Open) and
 // consultations that need him (pick the customer, add a key, a failed run), from the last 30 days.
-import { and, desc, gt, inArray } from 'drizzle-orm';
+import { NOTES_ONLY } from '@shared/consultations';
+import { and, desc, gt, inArray, sql } from 'drizzle-orm';
 import type { TodayCardItem } from '@shared/today';
 import { consultations } from '@shared/schema/consultations';
 import { registerTodayProvider } from '../../today/registry';
@@ -17,7 +18,8 @@ registerTodayProvider({
     const recent = await db
       .select({ id: consultations.id })
       .from(consultations)
-      .where(and(inArray(consultations.status, ['draft_ready', 'needs_person', 'failed']), gt(consultations.updatedAt, since)))
+      .where(and(inArray(consultations.status, ['draft_ready', 'needs_person', 'failed']), gt(consultations.updatedAt, since),
+        sql`${consultations.statusReason} is distinct from ${NOTES_ONLY}`))
       .orderBy(desc(consultations.updatedAt))
       .limit(50);
     if (!recent.length) return null;

@@ -216,16 +216,29 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     expect((await request(app).post(`/api/webhooks/plaud/${next}`).send({ id: 'r2', title: 'Other', transcript: TRANSCRIPT })).status).toBe(201);
   });
 
+  it('keeps ordinary Plaud recordings out of transcription and drafting even after later transcript delivery', async () => {
+    const secret = await enablePlaud(await admin());
+    const withoutId = () => request(app).post(`/api/webhooks/plaud/${secret}`).send({ title: 'Weekly review', transcript: TRANSCRIPT });
+    await withoutId().expect(201);
+    expect((await withoutId()).body.status).toBe('duplicate');
+    const post = (data: object) => request(app).post(`/api/webhooks/plaud/${secret}`).send({ id: 'notes-1', ...data });
+    await post({ title: 'Team meeting', audio_url: 'https://example.invalid/audio' }).expect(201);
+    expect((await runConsultationWorker(db, 60_000)).processed).toBe(0);
+    await post({ title: '[Sales] Changed later', transcript: TRANSCRIPT }).expect(200);
+    expect((await runConsultationWorker(db, 60_000)).processed).toBe(0);
+    expect(await db.select().from(consultations).where(eq(consultations.externalId, 'plaud:notes-1'))).toMatchObject([{ status: 'needs_person', draft: null, title: 'Team meeting', transcript: expect.any(String) }]);
+  });
+
   it('a "recording completed" event without a transcript waits; the later transcript event fills it in', async () => {
     const a = await admin();
     const secret = await enablePlaud(a);
-    await request(app).post(`/api/webhooks/plaud/${secret}`).send({ event: 'device.recording_completed', data: { file_id: 'p-7', file_name: 'Den walkthrough' } });
+    await request(app).post(`/api/webhooks/plaud/${secret}`).send({ event: 'device.recording_completed', data: { file_id: 'p-7', file_name: '[Sales] Den walkthrough' } });
     const [first] = await db.select().from(consultations);
     expect(await processConsultation(db, first!.id)).toMatchObject({ status: 'needs_person' });
     const filled = await request(app).post(`/api/webhooks/plaud/${secret}`).send({ event: 'transcription.completed', data: { file_id: 'p-7', transcript: 'Speaker 1: Two speakers in the den please, the in-ceiling kind.' } });
     expect(filled.body.status).toBe('updated');
     const [row] = await db.select().from(consultations);
-    expect(row).toMatchObject({ status: 'received', title: 'Den walkthrough' });
+    expect(row).toMatchObject({ status: 'received', title: '[Sales] Den walkthrough' });
     expect(row!.segments[0]!.text).toContain('Two speakers');
   });
 
@@ -323,7 +336,7 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     setConsultationDeps({ claude: () => scriptedClaude(calls), fetch: noNetwork });
     const a = await admin();
     const secret = await enablePlaud(a);
-    await request(app).post(`/api/webhooks/plaud/${secret}`).send({ id: 'rec-1', title: 'Smith consultation', start_time: '2026-12-10T15:00:00Z', transcript: TRANSCRIPT });
+    await request(app).post(`/api/webhooks/plaud/${secret}`).send({ id: 'rec-1', title: '[Sales] Smith consultation', start_time: '2026-12-10T15:00:00Z', transcript: TRANSCRIPT });
     const [filed] = await db.select().from(consultations);
 
     const run = await runConsultationWorker(db, 60_000);

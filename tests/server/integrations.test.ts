@@ -123,13 +123,61 @@ describe('JustCall webhook', () => {
     expect(tl[0]!.body).toContain('Recording: https://recordings.justcall.io/abc.mp3');
     expect(tl[0]!.occurredAt.toISOString()).toBe('2026-12-10T15:04:00.000Z');
 
-    await post({ type: 'sms.received', data: { id: 'SM9', contact_number: '2675550100', sms_info: { body: 'Running 10 min late', direction: 'Incoming' } } });
-    const texts = (await timeline(c.id)).filter((e) => e.kind === 'text');
-    expect(texts).toHaveLength(1);
-    expect(texts[0]!.body).toBe('Running 10 min late');
-    const [ev] = await db.select().from(integrationEvents).where(eq(integrationEvents.externalId, 'text:SM9'));
-    expect(ev!.status).toBe('filed');
-    expect(ev!.summary).not.toContain('Running'); // message bodies stay off the Integrations page
+    const report = { ...call({ justcall_ai: { call_summary: 'Confirm site visit.', transcript: 'Private transcript' } }), type: 'jc.call_ai_generated' };
+    expect((await post(report)).body.status).toBe('filed');
+    expect((await post(report)).body.status).toBe('duplicate');
+    const updated = await timeline(c.id);
+    expect(updated).toHaveLength(1);
+    expect(updated[0]!.body).toContain('JustCall AI summary:\nConfirm site visit.');
+    expect(updated[0]!.body).not.toContain('Private transcript');
+    expect(JSON.stringify(await db.select().from(integrationEvents))).not.toContain('Confirm site visit.');
+  });
+
+  it('ignores SMS, other unrelated events and unfinished calls before claiming an ID', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    for (const type of ['sms.received', 'sms.sent', 'call.incoming', 'call.answered', 'call.enters_queue', 'call.updated', 'unknown']) {
+      expect((await post({ ...call(), type })).body.status).toBe('ignored');
+    }
+    expect((await post(call({ sms_info: { body: 'Private text' } }))).body.status).toBe('ignored');
+    expect((await post({ id:'SM9', contact_number:'2675550100', body:'Private' })).body.status).toBe('ignored');
+    expect(await db.select().from(integrationEvents)).toHaveLength(0);
+    expect(await db.select().from(matchReviews)).toHaveLength(0);
+    expect(await db.select().from(timelineEvents)).toHaveLength(0);
+  });
+
+  it('keeps a single voicemail and summary in review even when reports arrive first', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const report = { ...call({ justcall_ai: { call_summary: 'Callback requested' }, call_info: {} }), type: 'jc.call_ai_generated' };
+    expect((await post(report)).body.status).toBe('review');
+    const voicemail = { ...call({ call_info: {
+      type: 'voicemail', recording: 'https://recordings.justcall.io/abc.mp3',
+      voicemail_transcription: 'Please call back', notes: 'Ask for Jane',
+    } }), type: 'call.voicemail' };
+    expect((await post(voicemail)).body.status).toBe('review');
+    expect((await post(call())).body.status).toBe('duplicate');
+    const [row] = await db.select().from(matchReviews);
+    expect(row!.payload).toMatchObject({ events: [{ title:'Voicemail from (267) 555-0100', body:expect.stringContaining('Callback requested') }] });
+    expect(JSON.stringify(row!.payload)).toContain('https://recordings.justcall.io/abc.mp3');
+    expect(JSON.stringify(row!.payload)).toContain('Voicemail transcript: Please call back');
+    expect(JSON.stringify(row!.payload)).toContain('Call notes: Ask for Jane');
+  });
+
+  it('accepts URL validation without filing, retries failures and deduplicates concurrent callbacks', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const probe = await post({ webhook_url: 'https://example.invalid/webhook', type: 'call.completed' });
+    expect(probe.status).toBe(200);
+    expect(probe.body.status).toBe('ignored');
+    await db.insert(integrationEvents).values({
+      integration: 'justcall', kind: 'call', externalId: 'call:CA1', status: 'error', summary: 'Prior failure',
+    });
+    const results = await Promise.all([post(call()), post(call()), post(call({ call_sid: 'CA2' }))]);
+    expect(results.map(r => r.body.status).sort()).toEqual(['duplicate', 'review', 'review']);
+    expect(await db.select().from(integrationEvents)).toHaveLength(2);
+    const [row] = await db.select().from(matchReviews);
+    expect((row!.payload as { events: unknown[] }).events).toHaveLength(2);
   });
 
   it('sends unknown numbers to the review list, one item per number; once resolved, later calls go straight there (INTG-013)', async () => {

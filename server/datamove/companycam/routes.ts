@@ -2,14 +2,15 @@
 // not a bot). The token is accepted here once, tested, sealed, and never sent back. Starts, stops and review
 // decisions are in the audit log (without the token).
 import { Router } from 'express';
-import { and, asc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { companycamPhotos, companycamProjects, customers, projects as coreProjects, properties } from '@shared/schema';
 import type { Db } from '../../db';
 import { currentPrincipal, requireAdmin } from '../../access/middleware';
 import { parseBody } from '../../lib/http';
 import { audit } from '../../core/audit';
-import { connect, connectionState, disconnect } from './connection';
+import { companyCamToken, connect, connectionState, disconnect } from './connection';
+import { CompanyCamClient, CompanyCamRateLimited, PER_PAGE, tuning } from './client';
 import { overview, PAGE_BUDGET_MS, resolveProject, startRun, stopRun, tickWithLease } from './move';
 
 const VIEWS = ['review', 'matched', 'skipped', 'all'] as const;
@@ -20,6 +21,60 @@ export function companyCamMoveRoutes(db: Db) {
 
   r.get('/', async (_req, res) => {
     res.json(await overview(db));
+  });
+
+  // Source metadata only. This must never invoke the move's verification phase,
+  // which can repair missing originals and ignores unfinished or skipped projects.
+  r.get('/source-counts', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const sourceQuery = z.strictObject({
+      view: z.enum(['all', 'unresolved', 'skipped']).default('all'),
+      after: z.coerce.number().int().min(0).max(2147483647).default(0),
+      page: z.coerce.number().int().min(1).max(1000000).default(1),
+    }).safeParse(req.query);
+    if (!sourceQuery.success) return res.status(400).json({ error: 'invalid_page' });
+    const { after, page, view } = sourceQuery.data;
+    const scope = 'ledger-projects-only';
+    const filter = view === 'all' ? undefined : eq(companycamProjects.decision, view === 'unresolved' ? 'needs_review' : 'skipped');
+    const [project, more] = await db.select({
+      id: companycamProjects.id, cc: companycamProjects.ccId, archived: companycamProjects.archived,
+    }).from(companycamProjects).where(and(gt(companycamProjects.id, after), filter)).orderBy(asc(companycamProjects.id)).limit(2);
+    if (!project) return res.json({ scope, view, ledgerProjectId: null, sourcePhotos: 0, pages: 0, next: null });
+    const token = await companyCamToken(db);
+    if (!token) return res.status(409).json({ scope, error: 'not_connected' });
+    const deadline = tuning.now() + 12000;
+    const client = new CompanyCamClient(token, { deadline });
+    const seen = new Set<string>();
+    let pages = 0, sourcePhotos = 0, complete = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Source timeout')), 15000);
+    });
+    try {
+      if (!/^[a-zA-Z0-9_-]+$/.test(project.cc)) throw Error();
+      // Use the API's offset pagination so no provider cursor ever leaves the server.
+      do {
+        const path = `/projects/${project.cc}/photos?per_page=${PER_PAGE}&page=${page + pages}`;
+        const { data, headers } = await Promise.race([client.get<unknown>(path), timeout]);
+        if (!Array.isArray(data) || data.length > PER_PAGE) throw Error();
+        for (const photo of data) {
+          if (!photo?.id || seen.has(String(photo.id)) ||
+              (photo.project_id != null && String(photo.project_id) !== project.cc)) throw Error();
+          seen.add(String(photo.id));
+          if (photo.status !== 'deleted') sourcePhotos++;
+        }
+        pages++;
+        const hasNext = headers.get('x-has-next');
+        if (hasNext === 'true' && !data.length) throw Error();
+        complete = hasNext === 'false' || (hasNext == null && !headers.get('x-next-cursor') && data.length < PER_PAGE);
+      } while (!complete && pages < 5 && tuning.now() < deadline);
+    } catch (err) {
+      return res.status(err instanceof CompanyCamRateLimited ? 429 : 502).json({ scope, error: 'source_unavailable' });
+    } finally {
+      clearTimeout(timer);
+    }
+    const next = !complete ? { view, after, page: page + pages } : more ? { view, after: project.id, page: 1 } : null;
+    res.json({ scope, view, ledgerProjectId: project.id, archived: project.archived, page, pages, sourcePhotos, complete, next });
   });
 
   // ---- the connection (Integrations card) ----

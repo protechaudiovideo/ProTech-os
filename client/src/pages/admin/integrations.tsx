@@ -178,17 +178,14 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
         {item.status.sendingHeld && item.key !== 'google_calendar' && (
           <p className="text-muted-foreground" data-testid={`text-held-${item.key}`}>Outbound sending is off. ProTech OS holds outgoing messages.</p>
         )}
-        {item.webhookPath && (
-          <div>
-            <div className="text-xs text-muted-foreground">Webhook address to paste in {item.name}</div>
-            <code className="block break-all rounded bg-muted px-2 py-1 text-xs">{`${typeof window !== 'undefined' ? window.location.origin : ''}${item.webhookPath}`}</code>
-          </div>
-        )}
-        {item.key === 'justcall' && (
-          <p className="text-muted-foreground">Calls and texts from numbers no customer has wait on the <Link href="/crm/review" className="underline">review list</Link>. Business texts are sent only through <Link href="/auto-sms" className="underline">Auto SMS</Link>.</p>
-        )}
+        {item.key === 'justcall' && <CallSetup missing={item.status.missing.length > 0} />}
         {item.key === 'fireflies' && (
-          <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/review" className="underline">review list</Link>. ProTech OS also posts meeting action items to the <Link href="/inbox" className="underline">Inbox</Link> for review.</p>
+          <>
+            <p className="text-muted-foreground">Choose Meeting Summarized in Fireflies. Unmatched meetings go to <Link href="/crm/review" className="underline">review</Link> and action items go to the <Link href="/inbox" className="underline">Inbox</Link>.</p>
+            {item.webhookPath && <CopyLine value={window.location.origin + item.webhookPath} />}
+            <MeetingKey which="api" missing={item.status.missing.includes('FIREFLIES_API_KEY')} />
+            <MeetingKey which="webhook" missing={item.status.missing.includes('FIREFLIES_WEBHOOK_SECRET')} />
+          </>
         )}
         {item.key === 'google_calendar' && item.connection && <GoogleCalendarConnectionSection connection={item.connection} />}
         {item.key === 'google_calendar' && <CalendarSection key={JSON.stringify([item.connection?.connectedAt, item.connection?.calendarIds])} item={item} />}
@@ -325,12 +322,62 @@ function CalendarSection({ item }: { item: Integration }) {
 
 // ---------- Plaud recorder (consultations, docs/features/consultations.md CNS-001..CNS-006) ----------
 
+function CallSetup({ missing }: { missing: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [url, setUrl] = useState('');
+  const make = useMutation({
+    mutationFn: () => post<{ secret: string }>(`${KEY}/justcall/secret`),
+    onSuccess: ({ secret }) => {
+      setUrl(`${window.location.origin}/api/webhooks/justcall/${secret}`);
+      void qc.invalidateQueries({ queryKey: [KEY] });
+    },
+    onError: (err) => toast({ title: 'Address unavailable', description: errorText(err), variant: 'destructive' }),
+  });
+  return <>
+    <p className="text-muted-foreground">Choose completed calls, missed calls, voicemail and AI reports. Unknown numbers go to <Link href="/crm/review" className="underline">review</Link>.</p>
+    {url ? <>
+      <CopyLine value={url} testId="justcall-address" />
+      <p className="text-xs text-muted-foreground">Copy this private address now. It appears only once.</p>
+      <Button size="sm" variant="outline" onClick={() => { setUrl(''); make.reset(); }}>Hide address</Button>
+    </> : missing && <Button size="sm" variant="outline" disabled={make.isPending} onClick={() => make.mutate()}>Create JustCall address</Button>}
+  </>;
+}
+
+function MeetingKey({ which, missing }: { which: 'api' | 'webhook'; missing: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [value, setValue] = useState('');
+  const label = which === 'api' ? 'Fireflies API key' : 'Signing secret';
+  const save = useMutation({
+    mutationFn: () => put(`${KEY}/fireflies/keys/${which}`, { key: value.trim() }),
+    onSuccess: () => { setValue(''); void qc.invalidateQueries({ queryKey: [KEY] }); toast({ title: label + ' saved' }); },
+    onError: (err) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }),
+  });
+  const generate = async () => {
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+    try {
+      await navigator.clipboard.writeText(key);
+      setValue(key);
+      toast({ title: 'Copied. Paste into Fireflies and save on both sides.' });
+    } catch { toast({ title: 'Copy unavailable. Paste a shared secret into both services.', variant: 'destructive' }); }
+  };
+  return <details open={missing} className="space-y-2">
+    <summary className="cursor-pointer text-sm font-medium">{label}{missing ? '' : ' · Configured'}</summary>
+    <div className="flex items-center gap-2">
+      <Input aria-label={label} type="password" autoComplete="off" className="min-w-0 flex-1" placeholder={missing ? 'Paste here' : 'Enter a replacement'} value={value} onChange={e => setValue(e.target.value)} />
+      <Button size="sm" variant="outline" aria-label={'Save ' + label} disabled={save.isPending || !value.trim()} onClick={() => save.mutate()}>Save</Button>
+    </div>
+    {which === 'webhook' && missing && <Button size="sm" variant="secondary" disabled={save.isPending || !!value} onClick={() => void generate()}>Generate and copy secret</Button>}
+  </details>;
+}
+
 function CopyLine({ value, testId }: { value: string; testId?: string }) {
   const { toast } = useToast();
   return (
     <div className="flex items-start gap-2">
       <code className="block min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 text-xs" data-testid={testId}>{value}</code>
-      <Button size="sm" variant="outline" className="shrink-0 gap-1" onClick={() => { void navigator.clipboard?.writeText(value); toast({ title: 'Copied' }); }}>
+      <Button size="sm" variant="outline" className="shrink-0 gap-1" onClick={async () => { try { await navigator.clipboard.writeText(value); toast({ title: 'Copied' }); } catch { toast({ title: 'Select the address to copy it manually.' }); } }}>
         <Copy className="size-3" /> Copy
       </Button>
     </div>
@@ -383,7 +430,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
       <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
       <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking Tickets as well as consultations.</p>
       <KeyRow which="claude" label="Shared Claude key" envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
-      <p className="text-muted-foreground">Drafts appear in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link> and in your inbox. Nothing is sent to a client.</p>
+      <p className="text-muted-foreground">Start a recording title with [Sales] for a proposal draft. Other recordings stay as notes. Find both in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
     </div>
   );
 }
