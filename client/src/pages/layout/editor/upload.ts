@@ -5,6 +5,7 @@ import { del, post } from '@/lib/api';
 import { defaultLegendPos } from '@shared/layout/geometry';
 import type { Floor, LayoutUploadPlan, PlanFileInfo } from '@shared/layout/types';
 import { API, newId } from '../api';
+import { explicitFloorName, floorNames } from './floorInfo';
 import { openPdfFromBytes, pageInfo, primeBytes } from './pdf';
 
 function sendThroughServer(url: string, file: File, onProgress: (fraction: number) => void) {
@@ -26,7 +27,7 @@ function sendThroughServer(url: string, file: File, onProgress: (fraction: numbe
 }
 
 /** Uploads one plan PDF to a plan and returns its file record plus one floor per page. */
-export async function uploadPlanPdf(planId: string, file: File, onStatus: (s: string) => void): Promise<{ file: PlanFileInfo; floors: Floor[] }> {
+export async function uploadPlanPdf(planId: string, file: File, onStatus: (s: string) => void, existing: Floor[] = []): Promise<{ file: PlanFileInfo; floors: Floor[] }> {
   if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new Error(`${file.name} is not a PDF.`);
   onStatus(`Reading ${file.name}…`);
   const bytes = await file.arrayBuffer();
@@ -58,10 +59,12 @@ export async function uploadPlanPdf(planId: string, file: File, onStatus: (s: st
     throw err;
   }
   primeBytes(info.id, bytes);
-  const base = file.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
+  // A filename can describe one sheet, never an entire multi-page set.
+  const fallback = pages.length === 1 ? explicitFloorName(file.name.replace(/\.pdf$/i, '')) : undefined;
+  const names = floorNames(pages.map(pg => pg.title ?? fallback), existing);
   const floors: Floor[] = pages.map((pg, i) => ({
     id: newId(),
-    name: pages.length === 1 ? base : `${base} – page ${i + 1}`,
+    name: names[i]!,
     fileId: info.id,
     pageIndex: i,
     widthPt: pg.widthPt,

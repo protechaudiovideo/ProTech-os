@@ -196,3 +196,30 @@ test('Shift-drag selects and dragging a device still moves only that device', as
   expect(await position(pdf)).toEqual(start);
   await expect(page.getByTestId('button-undo')).toBeEnabled();
 });
+
+test('Add a device scrolls vertically without resizing the phone toolbar', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch);
+  const toolbar = page.getByTestId('phone-toolbar');
+  const sheet = page.getByTestId('sheet-add');
+  const search = page.getByTestId('input-device-search');
+  for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(size);
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    const before = await toolbar.boundingBox();
+    await page.getByTestId('button-phone-add').tap();
+    await expect(search).toBeInViewport();
+    await expect(page.getByTestId('device-palette')).toHaveCSS('touch-action', 'pan-y');
+    await expect.poll(() => sheet.evaluate(root =>
+      [root, ...root.querySelectorAll('div, section')].filter(el => el.scrollWidth > el.clientWidth + 1).length,
+    )).toBe(0);
+    await search.tap();
+    expect(await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    await search.fill('speaker');
+    await page.getByTestId('palette-ceiling_speaker').tap();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByTestId('bar-placing')).toBeInViewport();
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    await expect.poll(() => toolbar.boundingBox()).toEqual(before);
+    await page.getByTestId('bar-placing').getByRole('button', { name: 'Done' }).tap();
+  }
+});

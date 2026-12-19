@@ -36,7 +36,7 @@ async function planPdf() {
     const page = rotate ? pdf.addPage([1728, 2592]) : pdf.addPage([2592, 1728]);
     page.drawRectangle({ x: 200, y: 200, width: page.getWidth() - 400, height: page.getHeight() - 400, borderWidth: 6 });
     page.drawLine({ start: { x: 1200, y: 200 }, end: { x: 1200, y: 1500 }, thickness: 4 });
-    page.drawText('FIRST FLOOR PLAN', { x: 260, y: 260, size: 48 });
+    page.drawText(rotate ? 'SECOND FLOOR PLAN' : 'FIRST FLOOR PLAN', { x: 260, y: 260, size: 48 });
     if (rotate) page.setRotation(degrees(rotate));
   }
   return Buffer.from(await pdf.save());
@@ -96,11 +96,11 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   const planId = await newPlanFor(page, j);
 
   // Upload: two pages → two floors (LAY-02), the rotated one shown upright (LAY-04).
-  await page.getByTestId('input-plan-pdf-empty').setInputFiles({ name: 'First_Floor_Plan.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
+  await page.getByTestId('input-plan-pdf-empty').setInputFiles({ name: 'Residence_Labeled_Floor.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
   await expect(page.getByTestId('plan-canvas')).toBeVisible({ timeout: 20_000 });
   await saved(page);
   const view = await (await page.request.get(`${API}/plans/${planId}`)).json();
-  expect(view.doc.floors).toHaveLength(2);
+  expect(view.doc.floors.map((f: { name: string }) => f.name)).toEqual(['First Floor', 'Second Floor']);
   expect(view.doc.floors.map((f: { widthPt: number; heightPt: number; rotation: number }) => [f.widthPt, f.heightPt, f.rotation])).toEqual([[2592, 1728, 0], [2592, 1728, 90]]);
   expect(view.doc.address).toBe('12 Oak Street, Bryn Mawr, PA');
 
@@ -206,6 +206,38 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   await page.goto('/layout');
   await expect(page.getByTestId(`group-job-${j.id}`)).toContainText('Design plan');
   await expect(page.getByTestId(`link-plan-${planId}`)).toContainText('2 floors · 3 devices');
+});
+
+test('tapping a floor on a phone selects it, and only Rename floor edits the name', async ({ page }) => {
+  test.skip(!phone());
+  const j = await job(tag());
+  await login(page, 'pm@e2e.test');
+  await newPlanFor(page, j);
+  await page.getByTestId('input-plan-pdf-empty').setInputFiles({ name: 'Residence.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
+  const title = page.getByTestId('button-phone-floor');
+  await expect(title).toContainText('First Floor');
+  await title.tap();
+  await expect(page.getByLabel('Floor name')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Second Floor' }).tap();
+  await expect(page.getByTestId('sheet-floors')).toBeHidden();
+  await expect(title).toContainText('Second Floor');
+
+  await page.getByTestId('button-phone-floors').tap();
+  const rename = async () => {
+    await page.getByTestId('button-floor-menu-1').tap();
+    await page.getByRole('menuitem', { name: 'Rename floor' }).tap();
+    await page.getByLabel('Floor name').fill('Guest Suite');
+  };
+  await rename();
+  await page.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(title).toContainText('Second Floor');
+  await rename();
+  await page.getByTestId('button-save-floor-name').tap();
+  await expect(title).toContainText('Guest Suite');
+  await saved(page);
+  await page.reload();
+  await title.tap();
+  await expect(page.getByRole('button', { name: 'Show Guest Suite' })).toBeVisible();
 });
 
 test('technicians open plans read-only; virtual assistants have no Layout', async ({ page, browser }) => {
