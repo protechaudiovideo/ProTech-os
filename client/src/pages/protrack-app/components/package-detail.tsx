@@ -409,6 +409,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     queryKey: ["/api/packages", pkg.id, "labels"],
     enabled: !!pkg.id,
     initialData: pkg.labels || [],
+    staleTime: 0,
   });
 
   // Fetch processor user info if package was processed
@@ -726,8 +727,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </div>
             )}
             <div className="flex min-h-11 items-center justify-between gap-3 py-1">
-              <h3 className="text-muted-foreground">Labels</h3>
-              <div className="min-w-0 [&>div>div:first-child]:justify-end">
+              <h3 className="text-muted-foreground">Label</h3>
+              <div className="min-w-0">
                 <PackageLabelSelector
                   packageId={pkg.id}
                   packageLabels={packageLabels}

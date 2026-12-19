@@ -1,3 +1,4 @@
+import type { Label } from '@shared/schema/protrack';
 import { storage } from './storage';
 
 interface VendorPackageCandidate {
@@ -12,20 +13,26 @@ interface VendorPackageCandidate {
 export function getVendorLabelNames(candidate: VendorPackageCandidate): string[] {
   const name = candidate.itemName || candidate.name || '';
   const subject = candidate.emailSubject || '';
-  const labels: string[] = [];
+  // Prefer the shipment source over brands mentioned in the product name.
+  if (candidate.isBhPhoto || /\bB(?:&|&amp;)H\s+Photo\b/i.test(subject)) return ['B&H Photo'];
+  if (candidate.isUniFi) return ['UniFi'];
+  if (candidate.isOriginAcoustics || /\borigin acoustics\b/i.test(`${subject} ${name}`)) return ['Origin Acoustics'];
+  return [];
+}
 
-  if (candidate.isUniFi && !candidate.isBhPhoto) labels.push('UniFi');
-  if (candidate.isOriginAcoustics || /\borigin acoustics\b/i.test(`${subject} ${name}`)) {
-    labels.push('Origin Acoustics');
-  }
-  if (
-    candidate.isBhPhoto
-    || /\bB(?:&|&amp;)H\s+Photo\b/i.test(subject)
-  ) {
-    labels.push('B&H Photo');
-  }
-
-  return labels;
+// Skip known assignments cheaply. The transaction checks again under lock, including
+// for the historical correction of inferred UniFi labels on shipments from B&H.
+export async function applyVendorLabel(
+  packageId: string, label: Label | undefined, mappings: Record<string, string[]>, unifiLabel: Label | undefined,
+) {
+  if (!label) return;
+  const current = mappings[packageId]?.[0];
+  const repairFrom = label.name === 'B&H Photo' ? unifiLabel?.id : undefined;
+  if (current && current !== repairFrom) return;
+  const link = await storage.changePackageLabel(packageId, label.id, { kind: 'automatic', repairFrom });
+  if (!link) return;
+  mappings[packageId] = [link.labelId];
+  return current ? 'repaired' : 'added';
 }
 
 /** A timed-out pass returns null. Already-applied changes are safe to revisit. */
@@ -38,7 +45,7 @@ export async function backfillVendorLabels(deadline = Infinity): Promise<{ added
 
   const labels = await storage.getLabels();
   let originLabel = labels.find(label => label.name === 'Origin Acoustics');
-  let unifiLabel = labels.find(label => label.name === 'UniFi');
+  const unifiLabel = labels.find(label => label.name === 'UniFi');
   let bhPhotoLabel = labels.find(label => label.name === 'B&H Photo');
 
   originLabel ||= await storage.createLabel({
@@ -62,29 +69,11 @@ export async function backfillVendorLabels(deadline = Infinity): Promise<{ added
 
   for (const pkg of await storage.getPackages()) {
     if (Date.now() >= deadline) return null;
-    const assignedIds = new Set(mappings[pkg.id] || []);
-    const vendorLabelNames = getVendorLabelNames(pkg);
-
-    // B&H is the shipment source even when the product itself is made by
-    // Ubiquiti. Remove labels previously inferred from product names.
-    if (
-      vendorLabelNames.includes('B&H Photo')
-      && unifiLabel
-      && assignedIds.has(unifiLabel.id)
-    ) {
-      await storage.removeLabelFromPackage(pkg.id, unifiLabel.id);
-      assignedIds.delete(unifiLabel.id);
-      removed++;
-    }
-
-    for (const labelName of vendorLabelNames) {
-      const label = labelByName.get(labelName);
-      if (label && !assignedIds.has(label.id)) {
-        await storage.addLabelToPackage(pkg.id, label.id);
-        assignedIds.add(label.id);
-        added++;
-      }
-    }
+    const [name] = getVendorLabelNames(pkg);
+    if (!name) continue;
+    const result = await applyVendorLabel(pkg.id, labelByName.get(name), mappings, unifiLabel);
+    if (result) added++;
+    if (result === 'repaired') removed++;
   }
 
   return { added, removed };

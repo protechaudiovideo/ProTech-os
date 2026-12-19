@@ -18,7 +18,7 @@
 // completed scan only (TRK-092).
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
-import { scanState, type Carrier, type PackageStatus, type User } from "@shared/schema/protrack";
+import { scanState, type Carrier, type Label, type Package, type PackageStatus, type User } from "@shared/schema/protrack";
 import { db } from "./db";
 import { BUSINESS_MAILBOX, ledgerFeedStatus, mailEvidence, recordMailEvidence } from "../purchasing/ledger-mail";
 import { loadDeliveryLocator } from './delivery-location';
@@ -34,7 +34,7 @@ import { amazonCredentials } from './amazon-connection';
 import { AmazonReportError, fetchAmazonShipments } from './amazon-reports';
 import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carrierUpdate } from "./tracking";
 import { sendPackageStatusNotification, sendNewPackageNotification } from "./notify";
-import { getVendorLabelNames } from "./vendor-labels";
+import { applyVendorLabel, getVendorLabelNames } from "./vendor-labels";
 import { isScanProtectedStatus, shouldRefreshStoredPackage, wasCancelledInScan } from "./package-reconciliation";
 import { privateConsole as console } from "./log";
 
@@ -219,37 +219,6 @@ export async function reconcileScanResults(
     console.log('[email] Created "B&H Photo" label for auto-tagging');
   }
 
-  const packageLabelMappings = await storage.getAllPackageLabelMappings();
-  const applyVendorLabels = async (packageId: string, extracted: any) => {
-    if (extracted.isUniFi && !unifiLabel) {
-      unifiLabel = await storage.createLabel({userId,name:'UniFi',color:'#006FFF'});
-    }
-    const assignedIds = new Set(packageLabelMappings[packageId] || []);
-    const vendorLabelNames = getVendorLabelNames(extracted);
-
-    if (vendorLabelNames.includes('B&H Photo') && unifiLabel && assignedIds.has(unifiLabel.id)) {
-      await storage.removeLabelFromPackage(packageId, unifiLabel.id);
-      assignedIds.delete(unifiLabel.id);
-    }
-    if (vendorLabelNames.includes('Origin Acoustics') && originAcousticsLabel && !assignedIds.has(originAcousticsLabel.id)) {
-      await storage.addLabelToPackage(packageId, originAcousticsLabel.id);
-      assignedIds.add(originAcousticsLabel.id);
-    }
-    if (vendorLabelNames.includes('UniFi') && unifiLabel && !assignedIds.has(unifiLabel.id)) {
-      await storage.addLabelToPackage(packageId, unifiLabel.id);
-      assignedIds.add(unifiLabel.id);
-    }
-    if (vendorLabelNames.includes('B&H Photo') && bhPhotoLabel && !assignedIds.has(bhPhotoLabel.id)) {
-      await storage.addLabelToPackage(packageId, bhPhotoLabel.id);
-      assignedIds.add(bhPhotoLabel.id);
-    }
-    packageLabelMappings[packageId] = Array.from(assignedIds);
-  };
-
-  for (const storedPackage of await storage.getPackages()) {
-    await applyVendorLabels(storedPackage.id, storedPackage);
-  }
-  
   // Get or create "ADI" label for auto-tagging ADI Global packages
   let adiLabel = existingLabels.find(l => l.name === 'ADI');
   
@@ -262,6 +231,22 @@ export async function reconcileScanResults(
     console.log('[email] Created "ADI" label for auto-tagging');
   }
   
+  const packageLabelMappings = await storage.getAllPackageLabelMappings();
+  const labelPackage = async (packageId: string, candidate: ExtractedPackage | Package, source?: Label) => {
+    const [name] = getVendorLabelNames(candidate);
+    if (!source && name === 'UniFi' && !unifiLabel) {
+      unifiLabel = await storage.createLabel({ userId, name: 'UniFi', color: '#006FFF' });
+    }
+    const label = source ?? (name === 'B&H Photo' ? bhPhotoLabel
+      : name === 'UniFi' ? unifiLabel
+      : name === 'Origin Acoustics' ? originAcousticsLabel : undefined);
+    await applyVendorLabel(packageId, label, packageLabelMappings, unifiLabel);
+  };
+
+  for (const storedPackage of await storage.getPackages()) {
+    await labelPackage(storedPackage.id, storedPackage);
+  }
+
   // Skip deleted parcels before carrier calls or Amazon sibling matching. The
   // database also guards every insert if a deletion races this scan.
   const identities = extractedPackages.map((p, i) => ({
@@ -281,6 +266,10 @@ export async function reconcileScanResults(
     }
 
     const isAmazonPackage = !!extracted.amazonOrderRef || extracted.carrier === 'amazon';
+    const source = isAmazonPackage ? amazonLabel
+      : extracted.isHomeDepot ? homeDepotLabel
+      : extracted.isSnapOne ? snapAVLabel
+      : extracted.isADI ? adiLabel : undefined;
     // Never flood the team with stale alerts on initial catch-up or a delayed retry.
     const fresh = !extracted.amazonReport && extracted.emailDate.getTime() >= Date.now() - 24 * 60 * 60_000;
     const emailStatus = mapExtractedStatus(extracted.status);
@@ -318,7 +307,7 @@ export async function reconcileScanResults(
           poNumber: extracted.poNumber || undefined,
         });
         if (!pkg) continue;
-        await applyVendorLabels(pkg.id, extracted);
+        await labelPackage(pkg.id, extracted, source);
         
         // Add tracking events from API if available
         if (trackingData?.events) {
@@ -332,36 +321,6 @@ export async function reconcileScanResults(
               longitude: event.longitude,
               timestamp: event.timestamp,
             });
-          }
-        }
-        
-        // Auto-label Home Depot packages
-        if (extracted.isHomeDepot && homeDepotLabel) {
-          try {
-            await storage.addLabelToPackage(pkg.id, homeDepotLabel.id);
-            console.log(`[email] Auto-labeled UPS package ${pkg.trackingNumber} as "Home Depot"`);
-          } catch (labelErr) {
-            console.error('[email] Failed to auto-label Home Depot package:', labelErr);
-          }
-        }
-        
-        // Auto-label Snap One packages as "Snap AV"
-        if (extracted.isSnapOne && snapAVLabel) {
-          try {
-            await storage.addLabelToPackage(pkg.id, snapAVLabel.id);
-            console.log(`[email] Auto-labeled UPS package ${pkg.trackingNumber} as "Snap AV"`);
-          } catch (labelErr) {
-            console.error('[email] Failed to auto-label Snap AV package:', labelErr);
-          }
-        }
-        
-        // Auto-label ADI packages
-        if (extracted.isADI && adiLabel) {
-          try {
-            await storage.addLabelToPackage(pkg.id, adiLabel.id);
-            console.log(`[email] Auto-labeled UPS package ${pkg.trackingNumber} as "ADI"`);
-          } catch (labelErr) {
-            console.error('[email] Failed to auto-label ADI package:', labelErr);
           }
         }
         
@@ -410,7 +369,7 @@ export async function reconcileScanResults(
             poNumber: extracted.poNumber || undefined,
           });
           if (!pkg) continue;
-          await applyVendorLabels(pkg.id, extracted);
+          await labelPackage(pkg.id, extracted, source);
           
           // Add tracking events from API
           for (const event of trackingData.events || []) {
@@ -423,36 +382,6 @@ export async function reconcileScanResults(
               longitude: event.longitude,
               timestamp: event.timestamp,
             });
-          }
-          
-          // Auto-label Home Depot packages
-          if (extracted.isHomeDepot && homeDepotLabel) {
-            try {
-              await storage.addLabelToPackage(pkg.id, homeDepotLabel.id);
-              console.log(`[email] Auto-labeled FedEx package ${pkg.trackingNumber} as "Home Depot"`);
-            } catch (labelErr) {
-              console.error('[email] Failed to auto-label Home Depot package:', labelErr);
-            }
-          }
-          
-          // Auto-label Snap One packages as "Snap AV"
-          if (extracted.isSnapOne && snapAVLabel) {
-            try {
-              await storage.addLabelToPackage(pkg.id, snapAVLabel.id);
-              console.log(`[email] Auto-labeled FedEx package ${pkg.trackingNumber} as "Snap AV"`);
-            } catch (labelErr) {
-              console.error('[email] Failed to auto-label Snap AV package:', labelErr);
-            }
-          }
-          
-          // Auto-label ADI packages
-          if (extracted.isADI && adiLabel) {
-            try {
-              await storage.addLabelToPackage(pkg.id, adiLabel.id);
-              console.log(`[email] Auto-labeled FedEx package ${pkg.trackingNumber} as "ADI"`);
-            } catch (labelErr) {
-              console.error('[email] Failed to auto-label ADI package:', labelErr);
-            }
           }
           
           console.log(`[email] Created valid FedEx package ${pkg.trackingNumber} with status: ${trackingData.status}${isFedExDelivered ? ' (archived)' : ''}`);
@@ -501,7 +430,7 @@ export async function reconcileScanResults(
         poNumber: extracted.poNumber, // P.O. number from Amazon Business emails
       });
       if (!pkg) continue;
-      await applyVendorLabels(pkg.id, extracted);
+      await labelPackage(pkg.id, extracted, source);
       
       // Record only the event we observed. Never invent an order or shipping date.
       if (isAmazonPackage) {
@@ -523,36 +452,6 @@ export async function reconcileScanResults(
         });
       }
       
-      // Auto-label Amazon packages
-      if (isAmazonPackage && amazonLabel) {
-        try {
-          await storage.addLabelToPackage(pkg.id, amazonLabel.id);
-          console.log(`[email] Auto-labeled package ${pkg.trackingNumber} as "Amazon"`);
-        } catch (labelErr) {
-          console.error('[email] Failed to auto-label Amazon package:', labelErr);
-        }
-      }
-      
-      // Auto-label Home Depot packages
-      if (extracted.isHomeDepot && homeDepotLabel) {
-        try {
-          await storage.addLabelToPackage(pkg.id, homeDepotLabel.id);
-          console.log(`[email] Auto-labeled package ${pkg.trackingNumber} as "Home Depot"`);
-        } catch (labelErr) {
-          console.error('[email] Failed to auto-label Home Depot package:', labelErr);
-        }
-      }
-      
-      // Auto-label Snap One packages as "Snap AV"
-      if (extracted.isSnapOne && snapAVLabel) {
-        try {
-          await storage.addLabelToPackage(pkg.id, snapAVLabel.id);
-          console.log(`[email] Auto-labeled package ${pkg.trackingNumber} as "Snap AV"`);
-        } catch (labelErr) {
-          console.error('[email] Failed to auto-label Snap AV package:', labelErr);
-        }
-      }
-      
       if (fresh) await sendPackageStatusNotification(userId, pkg);
       if (fresh && !pkg.isReturn) await sendNewPackageNotification({
         packageName: pkg.name || 'Unnamed Package',
@@ -566,14 +465,11 @@ export async function reconcileScanResults(
       
       packagesFound++;
     } else if (isAmazonPackage && extracted.status) {
-      await applyVendorLabels(existing.id, extracted);
       // Processed and canceled are user-controlled terminal states.
       if (isScanProtectedStatus(existing.status) || existing.status === 'picked_up') {
         continue;
       }
-      if (amazonLabel && !(packageLabelMappings[existing.id] || []).includes(amazonLabel.id)) {
-        await storage.addLabelToPackage(existing.id, amazonLabel.id);
-      }
+      await labelPackage(existing.id, extracted, source);
 
       // Update existing Amazon package if newer status is available
       const newStatus = mapExtractedStatus(extracted.status);
@@ -649,13 +545,13 @@ export async function reconcileScanResults(
         }
       }
     } else if (!isAmazonPackage && existing) {
-      await applyVendorLabels(existing.id, extracted);
       // Update existing non-Amazon package (Home Depot, FedEx, UPS, etc.) with new info
       // Processed and canceled are user-controlled terminal states.
       if (isScanProtectedStatus(existing.status)) {
         continue;
       }
       
+      await labelPackage(existing.id, extracted, source);
       const updates: Record<string, any> = { ...fillLocation };
       let hasUpdates = !!fillLocation.deliveryLocation;
 

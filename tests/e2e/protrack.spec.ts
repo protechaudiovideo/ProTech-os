@@ -252,6 +252,16 @@ test('labels: add one from a card; an unnamed package takes the label name (TRK-
   await expect.poll(async () => (await api(page, 'GET', `/packages/${id}`)).body.name).toBe(`ADI ${info.project.name} Package`);
   const labels = (await api(page, 'GET', `/packages/${id}/labels`)).body;
   expect(labels.map((l: { name: string }) => l.name)).toEqual([`ADI ${info.project.name}`]);
+  await expect(addLabel).toHaveCount(0);
+  await page.getByTestId(`text-package-name-${id}`).click();
+  const detail = page.getByTestId('package-detail-summary');
+  await expect(detail.getByTestId('button-add-label')).toHaveCount(0);
+  await detail.getByTestId(`button-remove-label-${labels[0].id}`).click();
+  await detail.getByTestId('button-add-label').click();
+  await page.getByTestId(`button-select-label-${labels[0].id}`).click();
+  await expect(detail.getByTestId(`badge-label-${labels[0].id}`)).toBeVisible();
+  await expect(detail.getByTestId('button-add-label')).toHaveCount(0);
+  await expect(addLabel).toHaveCount(0);
 });
 
 test('CSV export escapes quotes and formula starts (TRK-018, A-TRK-18)', async ({ page }, info) => {
