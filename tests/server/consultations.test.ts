@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as policy from '../../server/proposals/anthropic-policy';
 import { NOTES_ONLY } from '@shared/consultations';
-import { checkSalesKey, salesKey, resolveKey } from '../../server/proposals/consultations/settings';
+import { currentSalesRules, checkSalesKey, salesKey, resolveKey } from '../../server/proposals/consultations/settings';
 import request from 'supertest';
 import { createHmac, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -278,6 +278,40 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row).toMatchObject({ statusReason: NOTES_ONLY, draft: null, quoteId: null });
     expect(await db.select().from(consultationRuns)).toHaveLength(0);
+  });
+
+  it('checks a private Notion page before saving, reads changes at draft time and keeps a good connection on failure', async () => {
+    const a = await admin();
+    const url = '/api/admin/integrations/plaud/preferences';
+    const pageId = '1234567890abcdef1234567890abcdef';
+    const token = 'ntn_local_mock_only_12345';
+    const network = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', network);
+    function block(type: string, content: string) {
+      return { object: 'block', type, parent: { type: 'page_id', page_id: pageId }, in_trash: false, has_children: false,
+        [type]: { rich_text: [{ type: 'text', plain_text: content, href: null, text: { content, link: null } }] } };
+    }
+    const page = (sku: string) => Response.json({ object: 'list', has_more: false, next_cursor: null, results: [
+      block('heading_2', 'ProTech OS approved proposal rules'),
+      block('bulleted_list_item', 'Preferred product: ceiling speaker = Origin Acoustics | ' + sku),
+    ] });
+    try {
+      network.mockResolvedValueOnce(page('D85')).mockResolvedValueOnce(page('D65')).mockResolvedValueOnce(new Response(null, { status: 403 }))
+        .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(page('D85'));
+      await a.put(url).send({ token, pageId: '../' }).expect(400);
+      expect(network).not.toHaveBeenCalled();
+      await a.put(url).send({ token, pageId }).expect(200);
+      const dashboard = (await a.get('/api/admin/integrations')).text;
+      expect(dashboard).toContain(pageId);
+      expect(dashboard).not.toContain(token);
+      expect(await currentSalesRules(db, 'Test')).toContain('D65');
+      await a.put(url).send({ token: token + 'new', pageId }).expect(400);
+      await expect(currentSalesRules(db, 'Test')).rejects.toThrow('Check the approved');
+      expect(await currentSalesRules(db, 'Test')).toContain('D85');
+      expect(network.mock.calls.at(-1)?.[1]?.headers).toMatchObject({ Authorization: 'Bearer ' + token });
+      await a.delete(url).expect(200);
+      expect(await currentSalesRules(db, 'Test')).toBe('Test');
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('only a tested key allows new sales calls to draft, once, without repricing or sending', async () => {

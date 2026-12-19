@@ -24,7 +24,7 @@ import { getIntegrationSetting, recordEvent } from '../../integrations/settings'
 import { fileRecording, httpsUrl, MAX_TRANSCRIPT_CHARS, normalizePlaudPayload, segmentsFromText } from './intake';
 import { processConsultation, requeue, setCustomer } from './process';
 import { sampleDraft, OpenAIDraftError } from './openai-draft';
-import { checkSalesKey, eligibleRecording, salesKey, generateWebhookSecret, pasteKey, removePastedKey, webhookSecretForSignature, webhookSecretMatches } from './settings';
+import { saveRulesSource, checkSalesKey, eligibleRecording, salesKey, generateWebhookSecret, pasteKey, removePastedKey, webhookSecretForSignature, webhookSecretMatches } from './settings';
 import { consultationDetail, consultationForQuote, getConsultationRow, listConsultations } from './views';
 
 export const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/webm', 'audio/ogg', 'audio/flac', 'audio/x-flac'];
@@ -177,6 +177,24 @@ export function plaudAdminRoutes(db: Db) {
       if (err instanceof OpenAIDraftError) throw badRequest(err.message);
       throw err;
     }
+  }));
+
+  r.put('/preferences', wrap(async (req, res) => {
+    const user = currentPrincipal(req).userId;
+    await rateLimit(db, 'sales-preferences:' + user, 5, 60_000);
+    const source = parseBody(z.object({
+      pageId: z.string().trim().regex(/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i),
+      token: z.string().trim().min(16).max(512),
+    }), req);
+    await saveRulesSource(db, source, user);
+    await audit(db, req, { module: 'core', action: 'integration.sales_rules_saved', entity: 'integration', entityId: 'plaud' });
+    res.json({ ok: true });
+  }));
+
+  r.delete('/preferences', wrap(async (req, res) => {
+    await saveRulesSource(db, null, currentPrincipal(req).userId);
+    await audit(db, req, { module: 'core', action: 'integration.sales_rules_removed', entity: 'integration', entityId: 'plaud' });
+    res.json({ ok: true });
   }));
 
   r.put('/keys/:which', wrap(async (req, res) => {

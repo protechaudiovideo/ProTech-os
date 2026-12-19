@@ -26,6 +26,7 @@ interface PlaudDetails {
   deepgram: KeyState;
   salesDrafts?: boolean;
   openai?: KeyState;
+  preferences?: { source: 'settings' | 'pasted' | 'unavailable' | null; pageId?: string };
   pastingEnabled: boolean;
 }
 interface Integration {
@@ -430,10 +431,49 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         <p className="text-xs text-muted-foreground">After a successful sample test, OpenAI drafts proposals for new Plaud or Zapier transcripts whose titles start with <strong>[Sales]</strong>. <strong>[Client]</strong> recordings stay as notes.</p>
         <KeyRow which="openai" label="OpenAI API key" state={details.openai ?? { source: null, hint: null }} pastingEnabled={details.pastingEnabled} />
         <p className="text-xs font-medium">{details.salesDrafts ? 'Sales drafts enabled' : 'Automatic drafting off'}</p>
+        <ProposalPreferences details={details} />
         <DraftSample key={details.openai?.hint} enabled={details.openai?.source === 'pasted'} />
       </div>
       <p className="text-muted-foreground">Review drafts and notes in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
     </div>
+  );
+}
+
+function ProposalPreferences({ details }: { details: PlaudDetails }) {
+  const qc = useQueryClient();
+  const [token, setToken] = useState('');
+  const [pageId, setPageId] = useState('');
+  const prefs = details.preferences;
+  const path = KEY + '/plaud/preferences';
+  const change = useMutation({
+    mutationFn: async (remove: boolean) => {
+      if (remove) await del(path);
+      else await put(path, { token, pageId });
+    },
+    onSuccess: () => {
+      setToken('');
+      setPageId('');
+      void qc.invalidateQueries({ queryKey: [KEY] });
+    },
+    retry: false,
+  });
+  return (
+    <details className="space-y-2 border-t border-line pt-2 text-xs">
+      <summary className="cursor-pointer font-medium">Product preferences · {prefs?.source === 'unavailable' ? 'Check connection' : prefs?.source ? 'Notion' : 'Built-in'}</summary>
+      {prefs?.pageId && <a className="inline-block text-primary underline" href={'https://app.notion.com/p/' + prefs.pageId.replaceAll('-', '')} target="_blank" rel="noreferrer">Open product preferences in Notion</a>}
+      <p className="text-muted-foreground">Each draft checks the approved product rules against the catalog. Share only the rules page with a read-only Notion connection.</p>
+      {prefs?.source !== 'settings' && details.pastingEnabled && (
+        <form className="grid min-w-0 gap-2" onSubmit={e => { e.preventDefault(); change.mutate(false); }}>
+          <Input autoComplete="off" aria-label="Notion page ID" placeholder="Notion page ID" value={pageId} onChange={e => setPageId(e.target.value)} />
+          <Input type="password" autoComplete="off" aria-label="Notion connection token" placeholder="Notion connection token" value={token} onChange={e => setToken(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" disabled={!pageId.trim() || !token.trim() || change.isPending}>Verify and save</Button>
+            {prefs?.source && <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate(true)}>Use built-in rules</Button>}
+          </div>
+          {change.isError && <p role="alert" className="text-destructive">{errorText(change.error)}</p>}
+        </form>
+      )}
+    </details>
   );
 }
 

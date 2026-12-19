@@ -1,3 +1,4 @@
+import { salesRules, type RulesSource } from './sales-rules';
 import { anthropicEnabled } from '../anthropic-policy';
 // Consultation keys and settings (CNS-001..CNS-006). Ben does not want to touch Vercel, so an admin can generate the
 // Plaud webhook secret and paste the Deepgram key on Admin → Integrations → Plaud recorder:
@@ -17,7 +18,7 @@ export const DEFAULT_DRAFT_MODEL = 'claude-opus-5-5';
 export const DRAFT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type DraftEffort = (typeof DRAFT_EFFORTS)[number];
 
-export type SecretKey = 'plaud_webhook_secret' | 'deepgram_api_key' | 'anthropic_api_key' | 'openai_sales_key';
+export type SecretKey = 'plaud_webhook_secret' | 'deepgram_api_key' | 'anthropic_api_key' | 'openai_sales_key' | 'sales_rules_notion';
 export type PastedKey = 'deepgram' | 'claude' | 'openai';
 const PASTED: Record<PastedKey, SecretKey> = { deepgram: 'deepgram_api_key', claude: 'anthropic_api_key', openai: 'openai_sales_key' };
 
@@ -111,6 +112,42 @@ export async function keyState(db: Db, which: PastedKey) {
   return { source: null, hint: null };
 }
 
+function managedRules() {
+  return Boolean(process.env.PROPOSAL_RULES_NOTION_TOKEN?.trim() || process.env.PROPOSAL_RULES_NOTION_PAGE_ID?.trim());
+}
+
+export async function saveRulesSource(db: Db, source: RulesSource | null, userId: string | null) {
+  if (managedRules()) throw badRequest('The server manages proposal preferences.');
+  if (source) {
+    if (!sealingConfigured()) throw badRequest('Secure storage is required.');
+    if (!source.token.startsWith('ntn_')) throw badRequest('Use a dedicated Notion connection token.');
+    try { await salesRules('', source); }
+    catch { throw badRequest('Check the page ID, read access and approved product rules in Notion.'); }
+  }
+  await put(db, 'sales_rules_notion', { hash: null, sealed: source ? seal(source) : null, hint: null }, userId);
+}
+
+async function rulesSource(db: Db) {
+  if (managedRules()) return undefined;
+  const r = await row(db, 'sales_rules_notion');
+  if (!r?.sealed) return undefined;
+  const source = unseal<RulesSource | null>(r.sealed, null);
+  if (!source?.pageId || !source.token) throw new Error('Proposal preferences unavailable.');
+  return source;
+}
+
+export async function currentSalesRules(db: Db, snapshot: string) {
+  return salesRules(snapshot, await rulesSource(db));
+}
+
+async function rulesState(db: Db) {
+  if (managedRules()) return { source: 'settings' as const };
+  try {
+    const source = await rulesSource(db);
+    return source ? { source: 'pasted' as const, pageId: source.pageId } : { source: null };
+  } catch { return { source: 'unavailable' as const }; }
+}
+
 export function eligibleRecording(c: { title: string; source: string }) {
   return c.source === 'paste' || c.source === 'upload' ||
     ((c.source === 'plaud' || c.source === 'zapier') && /^\[sales\](?:\s|$)/i.test(c.title.trim()));
@@ -155,6 +192,7 @@ export async function plaudCardDetails(db: Db) {
     deepgram,
     openai,
     salesDrafts: Boolean(enabled),
+    preferences: await rulesState(db),
     claude,
     model: draftModel(),
     effort: draftEffort(),
