@@ -148,3 +148,31 @@ test('a scrolled material stays in place through Edit and Done', async ({ page }
     expect(Math.abs((await measure(row)).middle - anchor)).toBeLessThanOrEqual(1);
   }
 });
+
+test('materials show the current room and system during scrolling', async ({ page }) => {
+  const groups = [['Kitchen','Audio'], ['Kitchen','Network'], ['Office','Network']];
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json:
+    groups.flatMap(([location, system], group) => Array.from({length: 24}, (_, i) => ({
+      id: group+'-'+i, projectId:'qa', location, system,
+      itemName: ['Ceiling speaker','Wi-Fi access point','Network switch'][group]+' '+String(i+1).padStart(2,'0'),
+      qtyRequired:1, qtyOrdered:1, installed:'No', lastUpdatedStatus1:'Stock',
+    }))),
+  }));
+  await page.goto('/jobs/projects/qa');
+  const bar = page.getByTestId('materials-path');
+  const row = (group:number) => page.getByTestId('row-item-'+group+'-12').filter({visible:true});
+  await row(0).waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  await expect(bar).toBeHidden();
+  for (const index of [1,2,0]) {
+    await row(index).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await expect(bar).toHaveText(groups[index].join(''));
+    const header = await page.locator('[data-shell-header]').boundingBox();
+    const pinned = await bar.boundingBox();
+    expect(pinned!.y).toBeCloseTo(header!.y + header!.height, 0);
+    expect(pinned!.x).toBeCloseTo(header!.x, 0);
+    expect(pinned!.width).toBeCloseTo(header!.width, 0);
+  }
+  await page.getByTestId('project-header').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+  await expect(bar).toBeHidden();
+});

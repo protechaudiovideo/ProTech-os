@@ -73,6 +73,7 @@ import {
 import type { Project, Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
 import { JobInventoryLink } from "@/pages/inventory-app/components/reservations";
 import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
+import { MaterialsPath } from "../components/materials-path";
 import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
 import { DeviceSummaryList } from "@/pages/projects-app/components/device-summary";
 import { ProjectDocuments } from "@/pages/projects-app/components/project-documents";
@@ -1207,6 +1208,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             </Card>
           ) : (
             <div className="space-y-5">
+              {itemView === "system" && <MaterialsPath />}
               {!isMobile && selectAllItems}
               {itemView === "devices" ? (
                 <DeviceSummaryList summaries={deviceSummaries} />
@@ -1224,7 +1226,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   sum + groupedByLocationAndSystem[location][sys].length, 0);
                 
                 return (
-                  <div key={location} className="space-y-2">
+                  <div key={location} data-material-room={location} className="space-y-2">
                     {/* Location header */}
                     <div className="flex items-center gap-2 px-1 max-md:min-h-9 max-md:pr-3">
                       {isEditMode && (
@@ -1304,14 +1306,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                         return (
                           <Collapsible
                             key={groupKey}
+                            data-material-system={toTitleCase(system)}
                             open={expandedGroups.has(groupKey)}
                             onOpenChange={() => toggleGroup(groupKey)}
                           >
                             <Card className="overflow-visible rounded-xl border-0 shadow-none">
-                              {/* z-20: above the item rows but under the phone bar (z-30) and its floating buttons (D-51). */}
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40 max-md:py-1"
+                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl bg-card transition-colors hover:bg-muted/40 max-md:py-1"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
                                   <div className="flex items-center justify-between max-md:min-h-9">
