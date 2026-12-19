@@ -291,6 +291,8 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
             and (ph.customer_id is null or (a.customer_id=ph.customer_id and a.job_id is null and a.note='Assigned in Photos after recovery.'))
           then ph.extra->'companycam'->>'projectId' end as archive_id,
         max(nullif(btrim(ph.extra->'companycam'->>'projectName'),'')) as source_name,
+        min(a.cc_id) filter (where ph.source='companycam' and a.job_id=ph.job_id and a.customer_id=ph.customer_id) as first_site,
+        max(a.cc_id) filter (where ph.source='companycam' and a.job_id=ph.job_id and a.customer_id=ph.customer_id) as last_site,
         count(*)::int as n, max(taken_at) as last_at,
         (array_agg(ph.id order by taken_at desc, ph.id desc))[1] as cover_id
       from core.photos ph
@@ -304,17 +306,20 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
             then left(coalesce(nullif(btrim(a.name),''),g.source_name),300) else 'Unnamed project' end
           else coalesce(pj.name, c.display_name, 'Unassigned') end as name, pj.number, pj.status,
         coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
-        case when g.archive_id is not null then
+        case when pj.property_id is not null then
+          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id=pj.property_id)
+        when g.archive_id is not null or g.first_site is not null then
           case when a.address::text !~* '(https?:|www[.]|//)' then
             concat_ws(', ',nullif(a.address->>'street_address_1',''),nullif(a.address->>'street_address_2',''),nullif(a.address->>'city',''),nullif(a.address->>'state','')) end
-        else coalesce(
-          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),
-          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id)
+        else (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id)
              order by pr.is_billing, pr.created_at limit 1)
-        ) end as address
+        end as address
       from g
-      left join datamove.companycam_projects a on a.cc_id=g.archive_id
       left join core.projects pj on pj.id = g.job_id
+      -- A recovered site outranks a billing address. Never pick between two sites or follow a moved photo.
+      left join datamove.companycam_projects a on a.cc_id=coalesce(g.archive_id,
+        case when g.first_site=g.last_site then g.first_site end)
+        and (g.archive_id is not null or pj.customer_id=a.customer_id)
       left join core.customers pc on pc.id = pj.customer_id
       left join core.customers c on c.id = g.cust_id
     )

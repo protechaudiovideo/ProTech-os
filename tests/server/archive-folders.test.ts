@@ -206,3 +206,18 @@ it('shows separate original sites for one client and keeps stale album links sco
   }
   expect((await admin.get('/api/photos/projects/customer-'+move.customerId)).body.count).toBe(4);
 });
+
+it('uses the original job site ahead of a client billing address until a job property is specified', async () => {
+  const {move}=await fixture('320','River Office','25 River Street',false);
+  const [billing]=await db.insert(properties).values({
+    customerId:move.customerId,address1:'16 Hill Road',city:'Chadds Ford',isBilling:true,
+  }).returning();
+  const [job]=await db.insert(projects).values({customerId:move.customerId,name:'Site visit',number:'J-320'}).returning();
+  const {body}=await admin.get(url).expect(200);
+  await admin.post(url).send({moves:[{...move,jobId:job.id,revision:body.groups[0].revision}]}).expect(200);
+  const path='/api/photos/projects/job-'+job.id;
+  expect((await admin.get(path).expect(200)).body.address).toContain('25 River Street');
+  expect((await admin.get('/api/photos/projects?q=River%20Street').expect(200)).body.total).toBe(1);
+  await db.update(projects).set({propertyId:billing.id}).where(eq(projects.id,job.id));
+  expect((await admin.get(path).expect(200)).body.address).toContain('16 Hill Road');
+});
