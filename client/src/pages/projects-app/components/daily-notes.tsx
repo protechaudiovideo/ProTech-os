@@ -1,10 +1,9 @@
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Link2, Loader2, X } from "lucide-react";
+import { Camera, ExternalLink, ImagePlus, Images, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { COMPANY_CAM_URL_MESSAGE, isCompanyCamUrl } from "@shared/projects/company-cam";
+import { isCompanyCamUrl } from "@shared/projects/company-cam";
 import type { Comment } from "@shared/projects/daily-checklist";
 import { useAuth } from "../hooks/use-auth";
 import { useFeatureSettings } from "../hooks/use-feature-settings";
@@ -12,6 +11,7 @@ import { projectsFetch, queryClient } from "../lib/queryClient";
 
 type Props = {
   projectId: string;
+  photoJobId: string | null;
   text: string;
   comments: Comment[];
   canEdit: boolean;
@@ -50,22 +50,19 @@ async function uploadPhoto(projectId: string, file: File): Promise<string> {
   return savedPhoto.id;
 }
 
-export function DailyNotes({ projectId, text, comments, canEdit, onPost, onClose }: Props) {
+export function DailyNotes({ projectId, photoJobId, text, comments, canEdit, onPost, onClose }: Props) {
   const { user } = useAuth();
   const { features } = useFeatureSettings();
   const canUpload = features?.project_documents && ["admin", "manager"].includes(user?.role?.toLowerCase() ?? "");
   const [body, setBody] = useState("");
-  const [link, setLink] = useState<string | null>(null);
   const [file, setFile] = useState<File>();
   const uploaded = useRef<string | undefined>(undefined);
   const posting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const url = link?.trim();
 
   async function post() {
-    if (posting.current || !canEdit || (!body.trim() && !url && !file)) return;
-    if (url && !isCompanyCamUrl(url)) return setError(COMPANY_CAM_URL_MESSAGE);
+    if (posting.current || !canEdit || (!body.trim() && !file)) return;
     posting.current = true;
     setBusy(true);
     setError("");
@@ -74,14 +71,13 @@ export function DailyNotes({ projectId, text, comments, canEdit, onPost, onClose
       if (file && !uploaded.current) uploaded.current = await uploadPhoto(projectId, file);
       const saved = await onPost({
         id: crypto.randomUUID(), author: user?.firstName || "Technician", at: new Date().toISOString(),
-        text: body.trim(), link: url || undefined, documentId: uploaded.current,
+        text: body.trim(), documentId: uploaded.current,
       });
       if (!saved) {
         setError("Comment not posted. Review the latest checklist and try again.");
         return;
       }
       setBody("");
-      setLink(null);
       setFile(undefined);
       uploaded.current = undefined;
     } catch {
@@ -100,6 +96,18 @@ export function DailyNotes({ projectId, text, comments, canEdit, onPost, onClose
         <DialogHeader>
           <DialogTitle>Comments</DialogTitle>
           <DialogDescription className="break-words">{text}</DialogDescription>
+          {photoJobId && (
+            <a
+              href={`/photos/job-${encodeURIComponent(photoJobId)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center gap-2 self-start text-sm font-medium text-primary hover:underline"
+              data-testid="daily-note-photos"
+            >
+              <Images className="size-4" aria-hidden /> Project photos
+              <ExternalLink className="size-3.5" aria-hidden />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          )}
         </DialogHeader>
         <div aria-live="polite" className="max-h-[38dvh] divide-y overflow-y-auto overscroll-contain text-sm">
           {!comments.length && <p className="text-muted-foreground">No comments yet</p>}
@@ -117,14 +125,13 @@ export function DailyNotes({ projectId, text, comments, canEdit, onPost, onClose
                   <img className="max-h-44 rounded-lg object-contain" loading="lazy" alt="Open attached photo" src={`/api/projects/project-documents/${encodeURIComponent(note.documentId)}/file`} />
                 </a>
               )}
-              {note.link && isCompanyCamUrl(note.link) && <a href={note.link} target="_blank" rel="noopener noreferrer" className="text-primary underline">View in CompanyCam</a>}
+              {note.link && isCompanyCamUrl(note.link) && <a href={note.link} target="_blank" rel="noopener noreferrer" className="text-primary underline">Legacy photo reference</a>}
             </article>
           ))}
         </div>
-        {(canEdit || busy || body || file || link !== null) && (
+        {(canEdit || busy || body || file) && (
           <fieldset disabled={busy || !canEdit} className="min-w-0 space-y-2">
             <Textarea aria-label="Add a comment" placeholder="Add a comment…" value={body} maxLength={4000} onChange={e => setBody(e.target.value)} />
-            {link !== null && <Input autoFocus type="url" aria-label="CompanyCam link" placeholder="https://app.companycam.com/…" value={link} maxLength={2000} onChange={e => setLink(e.target.value)} />}
             {file && <div className="flex items-center gap-1 text-xs">
               <span className="min-w-0 truncate">{file.name}</span>
               <Button type="button" variant="ghost" size="icon" aria-label="Remove photo" onClick={() => { setFile(undefined); uploaded.current = undefined; }}><X className="size-4" /></Button>
@@ -146,10 +153,7 @@ export function DailyNotes({ projectId, text, comments, canEdit, onPost, onClose
                   }} />
                 </label>
               ))}
-              <Button variant="outline" type="button" size="sm" aria-pressed={link !== null} onClick={() => setLink(link === null ? "" : null)}>
-                <Link2 className="size-4" /> CompanyCam
-              </Button>
-              <Button type="button" className="ml-auto" onClick={post} disabled={busy || (!body.trim() && !file && !url)}>
+              <Button type="button" className="ml-auto" onClick={post} disabled={busy || (!body.trim() && !file)}>
                 {busy && <Loader2 className="size-4 animate-spin" />} Post
               </Button>
             </div>

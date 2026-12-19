@@ -537,7 +537,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
         <span aria-hidden className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full bg-ink-muted/35 md:hidden" />
         <div className="min-w-0 flex-1 pt-1.5">
           <div className="truncate text-[15px] font-semibold" data-testid="text-photo-when">{when(photo.takenAt)}</div>
-          <div className="truncate text-[12px] text-ink-muted">{[photo.takenByName, photo.source === 'companycam' ? 'from CompanyCam' : null].filter(Boolean).join(' · ') || 'Photo'}</div>
+          <div className="truncate text-[12px] text-ink-muted">{[photo.takenByName, photo.source === 'companycam' ? 'Imported' : null].filter(Boolean).join(' · ') || 'Photo'}</div>
         </div>
         <button onClick={onClose} onPointerDown={(e) => e.stopPropagation()} className="mt-1 inline-flex size-7 items-center justify-center rounded-full bg-surface-sunk text-ink-muted hover:text-ink" aria-label="Close details" data-testid="button-close-info"><X className="size-4" /></button>
       </div>
@@ -581,7 +581,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
         </div>
         {comments.length > 0 && (
           <div data-testid="photo-comments">
-            <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink-muted"><MessageSquare className="size-3.5" /> Comments from CompanyCam</div>
+            <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink-muted"><MessageSquare className="size-3.5" /> Imported comments</div>
             <ul className="space-y-1.5">
               {comments.map((c, i) => (
                 <li key={i} className="rounded-xl bg-surface-sunk/70 px-3 py-2 text-[13px]">

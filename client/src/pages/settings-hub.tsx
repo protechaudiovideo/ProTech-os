@@ -71,7 +71,6 @@ export function settingsGroups(user: Me): Group[] {
       ['Design System', 'Preview the components used across ProTech OS', '/design', admin, 'UI'],
       ['Projects audit history', 'Review changes to project records', '/jobs/admin/audit', manages('projects'), 'log'],
       ['Data move', 'Review legacy transfers and verification', '/admin/data-move', admin, 'migration imports'],
-      ['CompanyCam connection', 'CompanyCam to Photos · transfer tools and connection status', '/admin/integrations?section=companycam', admin, 'Photos migration'],
     ] },
   ];
   return groups.map(g => ({ ...g, rows: g.rows.filter(r => r[3]) })).filter(g => g.rows.length);

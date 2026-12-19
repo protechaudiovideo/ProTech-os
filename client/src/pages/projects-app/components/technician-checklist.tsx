@@ -89,10 +89,12 @@ function summary(project: string, day: Day) {
 export function TechnicianChecklist({
   projectId,
   projectName,
+  photoJobId,
   scopeOfWork,
 }: {
   projectId: string;
   projectName: string;
+  photoJobId: string | null;
   scopeOfWork?: string | null;
 }) {
   const { toast } = useToast();
@@ -677,6 +679,7 @@ export function TechnicianChecklist({
                 <DailyNotes
                   key={thread.id}
                   projectId={projectId}
+                  photoJobId={photoJobId}
                   text={thread.text}
                   comments={thread.comments}
                   canEdit={canEdit}

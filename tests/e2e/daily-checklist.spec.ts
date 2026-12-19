@@ -7,16 +7,25 @@ const name =
   "Wireless access point with mounting bracket and power supply for the third floor";
 const pickup = "Warehouse — counter next to the loading dock";
 
+const jobId = "614f4952-0672-4f6c-9e98-b9c0177dcb19";
+const jobLink = {
+  module: "projects",
+  recordId: "qa",
+  coreProjectId: jobId,
+  job: { id: jobId, name: "Oak Lane", number: "J-1", customerName: "Test" },
+  canEdit: false,
+};
+const modules = MODULES.map((m) => ({ ...m, level: "manage" }));
+const user = {
+  id: "qa",
+  name: "Tester",
+  email: "tester@example.invalid",
+  role: "admin",
+  isAdmin: true,
+  access: Object.fromEntries(modules.map((m) => [m.key, m.level])),
+};
+
 test.beforeEach(async ({ page, baseURL }) => {
-  const modules = MODULES.map((m) => ({ ...m, level: "manage" }));
-  const user = {
-    id: "qa",
-    name: "Tester",
-    email: "tester@example.invalid",
-    role: "admin",
-    isAdmin: true,
-    access: Object.fromEntries(modules.map((m) => [m.key, m.level])),
-  };
   const project = {
     id: "qa",
     name: "Oak Lane",
@@ -49,6 +58,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     "/api/projects/settings/features": {
       features: { ai_checklist: true, project_documents: true },
     },
+    "/api/jobs/links/projects/qa": jobLink,
     "/api/projects/projects": [project],
     "/api/projects/projects/qa": project,
     "/api/projects/projects/qa/items": [
@@ -136,14 +146,16 @@ test("Daily plans keep the original, track work, comments, and separate dates", 
   await btn("Save").click();
   await btn("Notes for Test the audio").click();
   await page.getByLabel("Add a comment").fill("Ready for calibration");
-  await btn("CompanyCam").click();
-  await page
-    .getByLabel("CompanyCam link")
-    .fill("https://app.companycam.com/projects/12345");
+  await expect(id("daily-note-photos")).toHaveAttribute("href", `/photos/job-${jobId}`);
+  await expect(id("daily-note-photos")).toHaveAttribute("target", "_blank");
+  await expect(btn("CompanyCam")).toHaveCount(0);
+  await expect(page.getByLabel("Photo library")).toBeAttached();
+  const save = page.waitForRequest((request) =>
+    request.method() === "PUT" && request.url().endsWith("/qa/daily-checklist"),
+  );
   await btn("Post").click();
-  await expect(
-    page.getByRole("link", { name: "View in CompanyCam" }),
-  ).toBeVisible();
+  expect((await save).postData()).not.toContain('"link":');
+  await expect(page.getByRole("link", { name: "Legacy photo reference" })).toHaveCount(0);
   await expect(
     page.getByText("Ready for calibration", { exact: true }),
   ).toBeVisible();
@@ -174,3 +186,38 @@ test("Daily plans keep the original, track work, comments, and separate dates", 
     page.getByText("Ready for calibration", { exact: true }),
   ).toBeVisible();
 });
+
+for (const reason of ["mismatched job", "no linked job", "no Photos access"]) {
+  test(`Daily notes preserve legacy references without a Photos shortcut for ${reason}`, async ({ page }) => {
+    if (reason === "no Photos access") {
+      await page.route("**/api/auth/state", (route) => route.fulfill({
+        json: { user: { ...user, access: { ...user.access, photos: "none" } } },
+      }));
+    } else {
+      const link = reason === "no linked job"
+        ? { ...jobLink, coreProjectId: null, job: null }
+        : { ...jobLink, recordId: "another-project" };
+      await page.route("**/api/jobs/links/projects/qa", (route) => route.fulfill({ json: link }));
+    }
+    const link = "https://app.companycam.com/projects/12345";
+    const note = { id: "n", at: "2026-01-01", author: "Alex", text: "See photos", link };
+    const task = {
+      id: "audio", text: "Test the audio", done: false, steps: [], warning: "",
+      comments: [note, { ...note, id: "bad", link: "https://companycam.com.invalid/" }],
+    };
+    const day = {
+      date: "2027-02-04", revision: 1, intent: "", critical: "",
+      crew: [{ id: "t", name: "Alex", summary: "", tasks: [task] }],
+    };
+    await page.route("**/api/projects/projects/qa/daily-checklist", (route) =>
+      route.fulfill({ json: { days: [day], technicians: ["Alex"] } }),
+    );
+    await page.goto("/jobs/projects/qa");
+    await expect(page.getByTestId("job-link-projects")).toBeVisible();
+    await expect(page.getByTestId("link-project-photos")).toHaveCount(0);
+    await page.getByTestId("button-toggle-technician-checklist").click();
+    await page.getByRole("button", { name: "Notes for Test the audio" }).click();
+    await expect(page.getByRole("link", { name: "Legacy photo reference" })).toHaveAttribute("href", link);
+    await expect(page.getByTestId("daily-note-photos")).toHaveCount(0);
+  });
+}

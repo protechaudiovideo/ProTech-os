@@ -40,7 +40,7 @@ const titles: Record<string,string> = {
   'purchasing-daily':'Purchasing · Daily review','purchasing-payment-run':'Purchasing · Payment run',
   'inbox-reminders':'Inbox · Reminders','module-alerts':'Notifications · App alerts','money-daily':'Invoices · Daily billing',
   'money-qbo-sync':'Invoices · QuickBooks sync','timeclock-open-clocks':'Time Clock · Open shifts',
-  'consultations-worker':'Proposals · Process consultations','companycam-move':'Photos · CompanyCam transfer',
+  'consultations-worker':'Proposals · Process consultations','companycam-move':'Photos · Archive transfer',
   'automations-daily':'Automations · Daily rules','automations-frequent':'Automations · Recurring rules',
   'accounting-qbo-sync':'Accounting · QuickBooks sync','drive-trash':'Files · Empty trash',
   'parking-tickets-daily':'Parking Tickets · Daily checks','parking-tickets-frequent':'Parking Tickets · Recurring checks',

@@ -375,7 +375,7 @@ function Practical({ data, url }: { data: StepData; url: string }) {
         <div className="mt-3 space-y-3 rounded-xl bg-surface p-4 shadow-card">
           <label className="block text-body-strong" htmlFor="practical-body">What did you do?</label>
           <Textarea id="practical-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="text-base md:text-sm" placeholder="Where, what you did, anything you weren’t sure about" data-testid="input-practical-body" />
-          <label className="block text-small text-ink-muted" htmlFor="practical-link">Link to photos (CompanyCam or Projects), optional</label>
+          <label className="block text-small text-ink-muted" htmlFor="practical-link">Link to Photos or Projects (optional)</label>
           <Input id="practical-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://" className="h-10 text-base md:text-sm" data-testid="input-practical-link" />
           <Button onClick={() => send.mutate()} disabled={body.trim().length < 20 || send.isPending} data-testid="button-send-practical">Send to my mentor</Button>
         </div>

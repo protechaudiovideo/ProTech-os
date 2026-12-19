@@ -220,10 +220,29 @@ export const MODULE_APPS = new Set(Object.keys(MODULE_LINKS));
 
 /** Old assignments may still have a Launchpad default. Keep custom links and stay on the current OS origin. */
 export function onboardingWebUrl(key: string, webUrl: string | null) {
+  if (key === "companycam" && (webUrl === "https://app.companycam.com" || webUrl === "https://app.companycam.com/")) return "/photos";
   if (!MODULE_APPS.has(key)) return webUrl;
   const { path, oldHost } = MODULE_LINKS[key as keyof typeof MODULE_LINKS];
   const oldRoot = `https://${oldHost}`;
   return webUrl === oldRoot || webUrl === oldRoot + "/" ? path : webUrl;
+}
+
+
+// Keep the existing assignment key and allow managers to verify role access without
+// sending technicians to the retired photo service or modifying stored grants.
+export const photosTool = {
+  setup: `Open Photos in ProTech OS and find your assigned project. Check the client and address before uploading. Your ProTech OS role controls access.\n\n${NEVER_SHARE}`,
+  trouble: "If Photos or your project is missing, ask your manager to check your access.",
+  verify: "Confirm the technician can open the correct project in Photos.",
+};
+export function photoToolGuidance<T extends { key: string; setupInstructions: string | null; troubleshooting: string | null }>(tool: T) {
+  if (tool.key !== "companycam") return tool;
+  const oldSetup = `1. Accept the CompanyCam invitation.\n2. Install the mobile app and sign in.\n3. Find the training project (if shared) and check you can see it.\n\n${NEVER_SHARE}`;
+  return {
+    ...tool,
+    setupInstructions: tool.setupInstructions === oldSetup ? photosTool.setup : tool.setupInstructions,
+    troubleshooting: tool.troubleshooting === STD_TROUBLE ? photosTool.trouble : tool.troubleshooting,
+  };
 }
 
 const ALL_APPS: SeedApp[] = [
@@ -373,25 +392,25 @@ const ALL_APPS: SeedApp[] = [
   },
   {
     key: "companycam",
-    name: "CompanyCam",
+    name: "Photos",
     description: "Project photos. Every photo goes to the matching project; no customer codes, private household details, or unrelated images.",
     icon: "camera",
     category: "Field tools",
     requiredForTracks: ["junior", "experienced", "lead", "contractor"],
     blocksFirstDay: false,
-    webUrl: "https://app.companycam.com/",
-    webUrlVerified: false,
+    webUrl: "/photos",
+    webUrlVerified: true,
     iosUrl: null,
     androidUrl: null,
     adminSetupUrl: null,
     trainingUrl: null,
-    provisioningMethod: "manager_invitation",
-    permissionLevel: "Standard user",
+    provisioningMethod: "sso_assignment",
+    permissionLevel: "ProTech OS role",
     dependsOnAppKeys: ["google-workspace"],
-    setupInstructions: `1. Accept the CompanyCam invitation.\n2. Install the mobile app and sign in.\n3. Find the training project (if shared) and check you can see it.\n\n${NEVER_SHARE}`,
-    troubleshooting: STD_TROUBLE,
+    setupInstructions: photosTool.setup,
+    troubleshooting: photosTool.trouble,
     mfaNotes: null,
-    verificationMethod: "Manager sees the user in CompanyCam.",
+    verificationMethod: photosTool.verify,
     reviewIntervalDays: 365,
     adminNotes: null,
   },
@@ -967,7 +986,7 @@ A good daily summary answers four questions:
       text(`
 **Capture:** before/after of each work area, rack and wiring, labels, wall plates, mounting, and anything unexpected.
 
-**Upload to:** the **matching CompanyCam project**. Check the project name before uploading.
+In **Photos**, check the project name and address before uploading.
 
 **Never capture:** customer credentials, alarm/gate codes, private documents, family photos, or anything irrelevant to the work.
 `),
@@ -975,7 +994,7 @@ A good daily summary answers four questions:
         "info",
         "**Cadence — proposed, pending owner review.** Earlier business context describes weekly photo/video documentation as part of the technician role (not a bonus program). Your manager will confirm the expected cadence.",
       ),
-      checklist("photos", ["I check the CompanyCam project before uploading", "I never photograph codes, credentials, or private items"]),
+      checklist("photos", ["I check the project in Photos before uploading", "I never photograph codes, credentials, or private items"]),
     ],
   },
 ];
@@ -1059,18 +1078,18 @@ A search result is not proof that an uncommitted unit exists. A **reservation is
     kind: "lesson",
     topic: "Documentation",
     title: "Documents vs. photos: where things go",
-    summary: "Approved documents go to Projects; photos go to the matching CompanyCam project.",
+    summary: "Save documents in Projects and job photos in the matching project in Photos.",
     whyItMatters: "Files in the wrong place are effectively lost.",
     estimatedMinutes: 4,
     sources: [SRC.sharedOps, SRC.projects],
     blocks: [
       text(`
 - **Approved non-photo project documents** (manuals, signed sheets, drawings) → the correct **Projects document area**.
-- **Project photos** → the **matching CompanyCam project**.
+- **Project photos** → the matching project in **Photos**.
 - A legible **scan of a document is still a document**, even if the file is a JPG.
 - Never upload customer credentials, security codes, private household information, or irrelevant images.
 `),
-      checklist("docs", ["I know documents go to Projects and photos to CompanyCam", "I know a JPG scan of a document is a document"]),
+      checklist("docs", ["I save documents in Projects and job photos in Photos", "I know a JPG scan of a document is a document"]),
     ],
   },
   {
@@ -1278,7 +1297,7 @@ const QUIZZES: SeedContent[] = [
       { kind: "mcq", prompt: "Staged and Installed are…", options: opts("Status values", "Separate fields from the status", "The same thing"), correct: ["b"], explanation: "Staged and Installed are separate fields." },
       { kind: "mcq", prompt: "A tracking email says the receiver was delivered. What does that prove?", options: opts("It's installed", "It's staged in the locker", "Only that the carrier reported a delivery"), correct: ["c"], explanation: "A tracking email isn't proof of staging or installation." },
       { kind: "mcq", prompt: "Inventory search shows 2 of a model. What else do you check?", options: opts("Nothing — 2 are available", "Location and whether they're committed to another job"), correct: ["b"], explanation: "A search result isn't proof of an uncommitted unit." },
-      { kind: "mcq", prompt: "A legible scan of a signed equipment sheet is saved as a JPG. Where does it go?", options: opts("CompanyCam, because it's an image", "The Projects document area, because it's a document"), correct: ["b"], explanation: "A scan of a document is still a document." },
+      { kind: "mcq", prompt: "A legible scan of a signed equipment sheet is saved as a JPG. Where does it go?", options: opts("Photos, because it's an image", "The Projects document area, because it's a document"), correct: ["b"], explanation: "A scan of a document is still a document." },
       { kind: "mcq", prompt: "You and a partner were on site 8 hours. How many hours do you record?", options: opts("16", "8", "4"), correct: ["b"], explanation: "Each person records their own actual time." },
       { kind: "mcq", prompt: "May you change inventory counts to match what you see on the shelf?", options: opts("Yes, always", "Only if authorized — otherwise report the discrepancy"), correct: ["b"], explanation: "Report discrepancies; don't make unauthorized inventory changes.", critical: true },
     ],
@@ -1295,7 +1314,7 @@ const QUIZZES: SeedContent[] = [
     blocks: [text("Answer each question. You can retry.")],
     questions: [
       { kind: "mcq", prompt: "Which photo should NOT be uploaded?", options: opts("Finished rack, front and back", "The client's alarm keypad showing the code on a sticky note", "Wall plate labels"), correct: ["b"], explanation: "Never capture codes, credentials, or private details.", critical: true },
-      { kind: "mcq", prompt: "Before uploading photos, you should…", options: opts("Check the CompanyCam project matches the job", "Upload to the most recent project"), correct: ["a"], explanation: "Always confirm the matching project." },
+      { kind: "mcq", prompt: "Before uploading photos, you should…", options: opts("Check the project in Photos matches the job", "Upload to the most recent project"), correct: ["a"], explanation: "Always confirm the matching project." },
       { kind: "mcq", prompt: "The Team Bot suggests swapping to a different amplifier model. You…", options: opts("Swap it — the bot knows", "Follow the approved scope and ask the PM"), correct: ["b"], explanation: "An AI suggestion is not permission.", critical: true },
       { kind: "mcq", prompt: "What makes a good Team Bot question?", options: opts("\"What's the mount?\"", "\"Training Residence, living room: what TV mount model is scheduled?\""), correct: ["b"], explanation: "Include project and location context." },
     ],
@@ -1390,7 +1409,7 @@ const SCENARIOS: SeedContent[] = [
       },
       {
         kind: "scenario",
-        scenario: "You uploaded six rack photos and then notice they went into a different client's CompanyCam project.",
+        scenario: "You uploaded six rack photos to the wrong client’s project in Photos.",
         prompt: "What do you do?",
         options: opts("Leave them — photos are photos", "Tell your manager, and move/remove them per their direction so they're in the matching project"),
         correct: ["b"],
@@ -1500,9 +1519,9 @@ const SIMULATION: SeedContent = {
     {
       id: "s7",
       title: "7. Capture photos for the right project",
-      md: "You've photographed the TV mount and the kitchen speaker. CompanyCam's recent projects list shows \"Training Residence\" and \"Sample Office Suite\" (both TRAINING DATA).",
+      md: "You photographed the TV mount and the kitchen speaker. Photos lists \"Training Residence\" and \"Sample Office Suite\" (both TRAINING DATA).",
       question: { prompt: "Where do these photos go?", options: opts("Sample Office Suite", "Training Residence", "Your camera roll only") },
-      answerKey: { correctOptionIds: ["b"], explanation: "Photos go to the matching CompanyCam project." },
+      answerKey: { correctOptionIds: ["b"], explanation: "Open the matching project in Photos." },
     },
     {
       id: "s8",
@@ -1621,7 +1640,7 @@ const PRACTICALS: SeedContent[] = [
     estimatedMinutes: 30,
     blocks: [text("Document a real work area and update equipment fields you're authorized to change, with your mentor observing.")],
     rubric: [
-      { id: "r1", text: "Photos uploaded to the matching CompanyCam project", critical: true },
+      { id: "r1", text: "Job photos uploaded to the matching project in Photos", critical: true },
       { id: "r2", text: "No codes, credentials, or private items photographed", critical: true },
       { id: "r3", text: "Equipment status reflects physical location only" },
       { id: "r4", text: "Staged/Installed fields used correctly" },
@@ -1731,7 +1750,7 @@ const CORE_APPS: SeedItem[] = [
   { ...appItem("protech-projects", "Get access to Projects in ProTech OS", -3), prerequisiteKeys: ["app-google-workspace"] },
   { ...appItem("protech-time-track", "Get access to Time Clock in ProTech OS", -1), prerequisiteKeys: ["app-google-workspace"] },
   { ...appItem("protech-inventory", "Get access to Inventory in ProTech OS", 3), prerequisiteKeys: ["app-google-workspace"] },
-  { ...appItem("companycam", "Set up CompanyCam", 3), prerequisiteKeys: ["app-google-workspace"] },
+  { ...appItem("companycam", "Check Photos access", 3), prerequisiteKeys: ["app-google-workspace"] },
   { ...appItem("team-bot", "Get the Team Bot entry point", 7), prerequisiteKeys: ["app-slack"] },
 ];
 
@@ -1929,7 +1948,7 @@ const ALL_TEMPLATES: SeedTemplate[] = [
       lessonItem("asking-for-help", "A", "How to ask for help", { dueOffsetDays: -1 }),
       appItem("slack", "Join Slack (project channels only)", -2),
       appItem("protech-projects", "Get access to Projects in ProTech OS", -2),
-      appItem("companycam", "Set up CompanyCam", 1),
+      appItem("companycam", "Check Photos access", 1),
       ackItem("confidentiality-privacy", "Confidentiality and customer privacy", "A", 0),
       ackItem("safety-policy", "Field safety policy", "A", 0),
       ackItem("contractor-site-rules", "Contractor site rules", "A", 0),

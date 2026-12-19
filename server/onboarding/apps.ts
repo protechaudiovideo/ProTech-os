@@ -1,14 +1,18 @@
-// Outside tools (Google, Slack, CompanyCam, OvrC, UniFi, D-Tools, Notion, Dale…): every account is created by hand by
+// Outside tools (Google, Slack, OvrC, UniFi, D-Tools, Notion, Dale…): every account is created by hand by
 // a manager, so the state says honestly where it is. The technician can ask for access or say "I can log in"; only a
 // manager marks it verified, with how it was checked and the permission level actually given. Apps that became ProTech
-// OS modules are not here: access to those is the person's ProTech OS role.
+// OS modules generally have no setup. The Photos access check preserves assigned steps
+// without granting module permissions or provisioning a separate account.
 import { and, eq, sql } from 'drizzle-orm';
 import { onbAppAccess, onbAppAccessEvents, onbApps, onbPeople, users } from '@shared/schema';
 import { ACCESS_LABEL, type OnbAccessState } from '@shared/onboarding';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { assertManage, onbAudit, type Actor, type OnbNotice, type Tx } from './common';
-import { onboardingWebUrl } from './curriculum';
+import { onboardingWebUrl, photosTool, photoToolGuidance } from './curriculum';
+
+const appName = sql<string>`case when ${onbApps.key} = 'companycam' and ${onbApps.name} = 'CompanyCam'
+  then 'Photos' else ${onbApps.name} end`;
 
 const TECH_TRANSITIONS: Partial<Record<OnbAccessState, OnbAccessState[]>> = {
   not_requested: ['requested', 'user_reports_access'],
@@ -58,7 +62,7 @@ export async function myApps(db: Db, userId: string) {
   const rows = await db
     .select({
       accessId: onbAppAccess.id, state: onbAppAccess.state, blockedReason: onbAppAccess.blockedReason, verifiedAt: onbAppAccess.verifiedAt,
-      id: onbApps.id, key: onbApps.key, name: onbApps.name, description: onbApps.description, icon: onbApps.icon, category: onbApps.category,
+      id: onbApps.id, key: onbApps.key, name: appName, description: onbApps.description, icon: onbApps.icon, category: onbApps.category,
       webUrl: onbApps.webUrl, iosUrl: onbApps.iosUrl, androidUrl: onbApps.androidUrl, trainingUrl: onbApps.trainingUrl,
       setupInstructions: onbApps.setupInstructions, troubleshooting: onbApps.troubleshooting, mfaNotes: onbApps.mfaNotes, blocksFirstDay: onbApps.blocksFirstDay,
     })
@@ -66,7 +70,7 @@ export async function myApps(db: Db, userId: string) {
     .innerJoin(onbApps, eq(onbApps.id, onbAppAccess.appId))
     .where(and(eq(onbAppAccess.userId, userId), eq(onbApps.status, 'active'), eq(onbApps.technicianVisible, true)))
     .orderBy(onbApps.sortOrder, onbApps.name);
-  return rows.map(row => ({ ...row, webUrl: onboardingWebUrl(row.key, row.webUrl) }));
+  return rows.map(row => ({ ...photoToolGuidance(row), webUrl: onboardingWebUrl(row.key, row.webUrl) }));
 }
 
 export async function technicianAccessAction(db: Db, actor: Actor, accessId: string, action: 'request' | 'report_access', note?: string): Promise<OnbNotice[]> {
@@ -74,7 +78,7 @@ export async function technicianAccessAction(db: Db, actor: Actor, accessId: str
   if (!row || row.userId !== actor.userId) throw notFound('Tool not found.');
   const to: OnbAccessState = action === 'request' ? 'requested' : 'user_reports_access';
   if (!(TECH_TRANSITIONS[row.state as OnbAccessState] ?? []).includes(to)) throw conflict(`Can't do that while it is "${ACCESS_LABEL[row.state as OnbAccessState] ?? row.state}".`);
-  const [app] = await db.select({ name: onbApps.name }).from(onbApps).where(eq(onbApps.id, row.appId));
+  const [app] = await db.select({ name: appName }).from(onbApps).where(eq(onbApps.id, row.appId));
   await db.transaction((tx) => transition(tx, actor, row, to, action === 'request' ? 'technician_request' : 'self_report', { note: note?.slice(0, 500) ?? null }));
   const [p] = await db.select({ manager: onbPeople.managerId }).from(onbPeople).where(eq(onbPeople.userId, actor.userId));
   return [{
@@ -100,7 +104,7 @@ export async function managerAccessAction(
   if (input.to === 'invitation_sent') method = 'manager_recorded_invite';
   if (['blocked', 'not_required', 'revoked'].includes(input.to) && !input.note?.trim()) throw badRequest('A reason is needed.');
   await db.transaction((tx) => transition(tx, actor, row, input.to, method, { note: input.note?.trim() || null, grantedRole: input.grantedRole?.trim() || null, expectedVersion: input.expectedVersion }));
-  const [app] = await db.select({ name: onbApps.name }).from(onbApps).where(eq(onbApps.id, row.appId));
+  const [app] = await db.select({ name: appName }).from(onbApps).where(eq(onbApps.id, row.appId));
   const msg: Partial<Record<OnbAccessState, string>> = {
     invitation_sent: `${app!.name}: your invitation was sent. Check your inbox.`,
     verified: `${app!.name} access verified.`,
@@ -115,17 +119,21 @@ export async function appsForManager(db: Db, userId: string) {
   const rows = await db
     .select({
       accessId: onbAppAccess.id, state: onbAppAccess.state, version: onbAppAccess.version, grantedRole: onbAppAccess.grantedRole, verifiedByName: onbAppAccess.verifiedByName,
-      verifiedAt: onbAppAccess.verifiedAt, blockedReason: onbAppAccess.blockedReason, name: onbApps.name, adminSetupUrl: onbApps.adminSetupUrl,
+      verifiedAt: onbAppAccess.verifiedAt, blockedReason: onbAppAccess.blockedReason, key: onbApps.key, name: appName, adminSetupUrl: onbApps.adminSetupUrl,
       permissionLevel: onbApps.permissionLevel, verificationMethod: onbApps.verificationMethod, adminNotes: onbApps.adminNotes, blocksFirstDay: onbApps.blocksFirstDay,
     })
     .from(onbAppAccess).innerJoin(onbApps, eq(onbApps.id, onbAppAccess.appId)).where(eq(onbAppAccess.userId, userId)).orderBy(onbApps.sortOrder);
-  return rows.map((r) => ({ ...r, verifiedAt: r.verifiedAt?.toISOString() ?? null, moves: allowedManagerMoves(r.state) }));
+  return rows.map(({ key, ...r }) => ({
+    ...r, verifiedAt: r.verifiedAt?.toISOString() ?? null,
+    verificationMethod: key === 'companycam' && r.verificationMethod === 'Manager sees the user in CompanyCam.' ? photosTool.verify : r.verificationMethod,
+    moves: allowedManagerMoves(r.state).filter(move => key !== 'companycam' || move !== 'invitation_sent'),
+  }));
 }
 
 /** Everyone who said they can log in, or asked, and is waiting for a manager. */
 export async function accessWaiting(db: Db) {
   return db
-    .select({ accessId: onbAppAccess.id, state: onbAppAccess.state, userId: onbAppAccess.userId, person: users.name, app: onbApps.name, updatedAt: onbAppAccess.updatedAt })
+    .select({ accessId: onbAppAccess.id, state: onbAppAccess.state, userId: onbAppAccess.userId, person: users.name, app: appName, updatedAt: onbAppAccess.updatedAt })
     .from(onbAppAccess)
     .innerJoin(onbApps, eq(onbApps.id, onbAppAccess.appId))
     .innerJoin(users, eq(users.id, onbAppAccess.userId))

@@ -12,6 +12,7 @@ import { ApiError, del, put } from '@/lib/api';
 import { Tag } from '../clean-kit';
 
 export interface CompanyCamConnection {
+  retired?: boolean;
   connected: boolean; source: 'settings' | 'pasted' | null; companyName: string | null; userName: string | null; hint: string | null;
   checkedAt: string | null; connectedByName: string | null; pastingEnabled: boolean;
 }
@@ -36,7 +37,7 @@ export function CompanyCamCard() {
     mutationFn: () => del<CompanyCamConnection>(CONNECTION_KEY),
     onSuccess: (r) => { qc.setQueryData([CONNECTION_KEY], r); refresh(); toast({ title: 'CompanyCam disconnected' }); },
   });
-  if (!data) return null;
+  if (!data || data.retired) return null;
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 lg:col-span-2" data-testid="card-integration-companycam">
       <div className="px-4 pb-2 pt-3">

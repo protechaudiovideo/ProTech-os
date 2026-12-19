@@ -33,6 +33,7 @@ interface Run {
   error: string | null; ticks: number; startedByName: string | null; startedAt: string; finishedAt: string | null; updatedAt: string; waitingUntil: string | null;
 }
 interface Overview {
+  archive?: { verified: number; projects: number; checkedAt: string };
   connection: { connected: boolean; companyName: string | null; source: string | null };
   run: Run | null; lastImport: Run | null; lastDryRun: Run | null; lastVerify: Run | null;
   photos: { copied: number; skipped: number; failed: number; pending: number; withWarnings?: number; bytes: number };
@@ -112,6 +113,29 @@ export function CompanyCamMovePage() {
     onSuccess: () => { toast({ title: 'Stopped', description: 'Import again carries on where it stopped.' }); void refresh(); },
   });
 
+  if (data?.archive) {
+    const { verified, projects, checkedAt } = data.archive;
+    return (
+      <>
+        <AdminNav />
+        <div className="mx-auto max-w-6xl">
+          <DataMoveTabs />
+          <PageHeader title="Photo archive" description="The transfer is complete. The original service is disconnected." />
+          <section className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70" data-testid="photo-archive-receipt">
+            <h2 className="font-semibold">{n(verified)} originals matched across {n(projects)} projects</h2>
+            <p className="text-sm text-muted-foreground">Verified {when(checkedAt)}. This check covers the original photo files only.</p>
+            {!!data.photos.withWarnings && <p className="text-sm text-muted-foreground">
+              {n(data.photos.withWarnings)} with a warning about another version, a comment or a tag.
+            </p>}
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
+              <Link href="/photos">Open Photos</Link>
+              <Link href="/photos/none">Review unassigned photos</Link>
+            </div>
+          </section>
+        </div>
+      </>
+    );
+  }
   const blocked = !data?.connection.connected || running || start.isPending;
   return (
     <>
@@ -119,8 +143,8 @@ export function CompanyCamMovePage() {
       <div className="mx-auto max-w-6xl">
         <DataMoveTabs />
         <PageHeader
-          title="CompanyCam photo move"
-          description="Copy missing photos into Photos. CompanyCam stays read-only. Check the originals before disconnecting."
+          title={data ? "CompanyCam photo move" : "Photo archive"}
+          description={data ? "Copy missing photos into Photos. CompanyCam stays read-only. Check the originals before disconnecting." : undefined}
           actions={(data?.connection.connected || running) && (
             <>
               {running ? (

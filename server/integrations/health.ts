@@ -1,3 +1,4 @@
+import { photoArchiveReceipt } from '../datamove/companycam/original-audit';
 import { credentialStatus } from '../balances/credentials';
 import { SITE_NAMES } from '@shared/balances/types';
 import { amazonCredentials, canAuthorizeAmazon } from '../protrack/amazon-connection';
@@ -197,7 +198,7 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
   }
   add('claude', 'Claude', 'Shared services', { ready: true, enabled: false, need: '', detail: 'Disabled across ProTech OS. No key is required.' });
   add('deepgram', 'Deepgram', 'Consultations', { ...deepgram, link: settings, need: 'Optional for audio without a transcript.', detail: 'Transcription credentials are stored.' });
-  add('companycam', 'CompanyCam', 'Photos', {
+  if (!(await photoArchiveReceipt(db))) add('companycam', 'CompanyCam', 'Photos', {
     link: settings,
     ready: has(config.COMPANYCAM_ACCESS_TOKEN) || !!camera?.token,
     error: !has(config.COMPANYCAM_ACCESS_TOKEN) && camera?.token && !readable(camera.token) ? invalid : null,

@@ -10,7 +10,8 @@ import type { OnbBlocker, OnbEligibility, OnbTaskView } from '@shared/onboarding
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { assertCanSee, assertManage, canMentor, onbAudit, type Actor, type Conn, type OnbNotice } from './common';
-import { taskViewsFor } from './tasks';
+import { isDone, taskViewsFor } from './tasks';
+import { photoGuidance } from './photo-guidance';
 
 const blockerFor = (v: OnbTaskView): OnbBlocker => {
   const pending = v.status === 'pending_verification' || v.status === 'submitted';
@@ -101,7 +102,7 @@ export async function practicalContext(db: Conn, actor: Actor, taskId: string) {
   const [cv] = t.contentVersionId ? await db.select().from(onbContentVersions).where(eq(onbContentVersions.id, t.contentVersionId)) : [];
   const subs = await db.select().from(onbSubmissions).where(eq(onbSubmissions.taskId, t.id)).orderBy(desc(onbSubmissions.createdAt));
   const history = await db.select().from(onbPracticalAssessments).where(eq(onbPracticalAssessments.taskId, t.id)).orderBy(desc(onbPracticalAssessments.createdAt));
-  return { task: t, content: cv ?? null, submissions: subs, history };
+  return { task: t, content: cv && !isDone(t.status) ? photoGuidance(cv) : cv ?? null, submissions: subs, history };
 }
 
 /**

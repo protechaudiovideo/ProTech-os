@@ -1,7 +1,7 @@
 // Read-only, resumable verification of Photos originals. This deliberately never calls
 // the importer's "verify" phase, which can repair files and skips unresolved projects.
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { companycamConnection, companycamProjects, files, integrationSettings, photos } from '@shared/schema';
+import { and, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { companycamConnection, companycamProjects, companycamRuns, files, integrationSettings, photos } from '@shared/schema';
 import type { Db } from '../../db';
 import { env } from '../../env';
 import { randomToken, sha256 } from '../../lib/crypto';
@@ -288,6 +288,24 @@ export async function originalAuditStatus(db: Db): Promise<OriginalAuditStatus> 
   const [row] = await db.select({ report: sql<OriginalAuditStatus>`${integrationSettings.config}->'report'` })
     .from(integrationSettings).where(eq(integrationSettings.key, auditKey()));
   return row?.report ?? idle;
+}
+
+// A disconnected or unconfigured environment alone is not evidence of a finished archive.
+// Preserve the historical receipt even if the team later reassigns imported photos.
+export async function photoArchiveReceipt(db: Db) {
+  if (env().COMPANYCAM_ACCESS_TOKEN?.trim()) return null;
+  const audit = await originalAuditStatus(db);
+  if (audit.status !== 'verified' || !audit.startedAt || !audit.updatedAt ||
+      audit.failed !== 0 || !audit.verified || audit.verified !== audit.checked ||
+      audit.verified !== audit.storedPhotos || audit.verified !== audit.sourcePhotos) return null;
+  const [[connection], [later]] = await Promise.all([
+    db.select({ configured: sql<boolean>`${companycamConnection.sealedToken} IS NOT NULL` })
+      .from(companycamConnection).where(eq(companycamConnection.id, 'companycam')),
+    db.select({ id: companycamRuns.id }).from(companycamRuns)
+      .where(or(eq(companycamRuns.status, 'running'), gte(companycamRuns.updatedAt, new Date(audit.startedAt)))).limit(1),
+  ]);
+  if (connection?.configured || later) return null;
+  return { verified: audit.verified, projects: audit.projects, checkedAt: audit.updatedAt };
 }
 
 export async function startOriginalAudit(db: Db): Promise<OriginalAuditStatus> {

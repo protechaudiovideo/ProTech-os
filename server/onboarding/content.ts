@@ -13,7 +13,8 @@ import { badRequest, conflict, notFound } from '../lib/http';
 import { assertManage, onbAudit, safeHttpUrl, type Actor, type Conn } from './common';
 import { attachPublishedContent, reassignContent } from './enrollment';
 import { questionsForTrainee, attemptsFor } from './quiz';
-import { loadOwnTask } from './tasks';
+import { isDone, loadOwnTask } from './tasks';
+import { photoGuidance, photoLine, photoQuestions, starter } from './photo-guidance';
 
 const SENSITIVE = [
   /dealer\s+cost/i, /\bmargins?\b/i, /\bmark-?ups?\b/i, /\bprofit/i, /\bsalar(y|ies)\b/i, /\bpay\s*rates?\b/i, /\bwages?\b/i,
@@ -51,8 +52,8 @@ export async function stepForTrainee(db: Db, actor: Actor, taskId: string) {
     if (d) policy = { title: d.doc.title, body: d.v.placeholder ? null : d.v.body, version: d.v.version, placeholder: d.v.placeholder };
   }
   return {
-    content: cv ? publicVersion(cv) : null,
-    questions,
+    content: cv ? publicVersion(isDone(t.status) ? cv : photoGuidance(cv)) : null,
+    questions: cv && !isDone(t.status) && starter(cv) ? photoQuestions(questions) : questions,
     attempts: attempts.map((a) => ({ ...a, at: a.at.toISOString() })),
     progress: { data: t.progressData, version: t.version },
     policy,
@@ -62,13 +63,17 @@ export async function stepForTrainee(db: Db, actor: Actor, taskId: string) {
 export async function libraryItems(db: Db, q?: string) {
   const term = q?.trim().slice(0, 80);
   const rows = await db
-    .select({ itemId: onbContentItems.id, kind: onbContentItems.kind, topic: onbContentItems.topic, title: onbContentVersions.title, summary: onbContentVersions.summary, minutes: onbContentVersions.estimatedMinutes, ownerApproved: onbContentVersions.ownerApproved })
+    .select({ itemId: onbContentItems.id, kind: onbContentItems.kind, topic: onbContentItems.topic, title: onbContentVersions.title, summary: onbContentVersions.summary, minutes: onbContentVersions.estimatedMinutes, ownerApproved: onbContentVersions.ownerApproved,
+      version: onbContentVersions.version, publishedByName: onbContentVersions.publishedByName })
     .from(onbContentItems)
     .innerJoin(onbContentVersions, and(eq(onbContentVersions.contentItemId, onbContentItems.id), eq(onbContentVersions.status, 'published')))
     .where(and(eq(onbContentItems.inLibrary, true), inArray(onbContentItems.kind, ['lesson', 'scenario', 'quiz']),
       term ? or(ilike(onbContentVersions.title, `%${term}%`), ilike(onbContentVersions.summary, `%${term}%`), ilike(onbContentItems.topic, `%${term}%`)) : sql`true`))
     .orderBy(onbContentItems.topic, onbContentVersions.title);
-  return rows;
+  return rows.map(({ version, publishedByName, ...row }) => ({
+    ...row, summary: row.summary && starter({ version, publishedByName, ownerApproved: row.ownerApproved, status: 'published' })
+      ? photoLine(row.summary) : row.summary,
+  }));
 }
 
 export async function libraryItem(db: Db, itemId: string) {
@@ -76,7 +81,7 @@ export async function libraryItem(db: Db, itemId: string) {
     .innerJoin(onbContentVersions, and(eq(onbContentVersions.contentItemId, onbContentItems.id), eq(onbContentVersions.status, 'published')))
     .where(and(eq(onbContentItems.id, itemId), eq(onbContentItems.inLibrary, true)));
   if (!row) throw notFound();
-  return { kind: row.item.kind, topic: row.item.topic, ...publicVersion(row.v) };
+  return { kind: row.item.kind, topic: row.item.topic, ...publicVersion(photoGuidance(row.v)) };
 }
 
 // ---------------------------------------------------------------- managers
