@@ -52,7 +52,7 @@ for (const width of [320, 393, 412]) {
     const shortRow = page.getByTestId('row-item-ups').filter({ visible: true });
     const rowHeights = () => Promise.all([row, shortRow].map(card => card.evaluate(el => el.clientHeight)));
     const title = row.getByTestId('text-item-name-ap');
-    const required = row.getByText('12', { exact: true });
+    const requiredValue = row.getByText('12', { exact: true });
     await expect(title).toHaveText(name);
     await expect(shortRow).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -60,27 +60,31 @@ for (const width of [320, 393, 412]) {
     const heights = await rowHeights();
     expect(heights[0]).toBeLessThanOrEqual(137);
     expect(heights[0]).toBe(heights[1]);
-    const viewFields = [title, required, row.getByText('1', { exact: true }), row.getByText('—', { exact: true })];
+    const viewFields = [title, requiredValue, row.getByText('1', { exact: true }), row.getByText('—', { exact: true })];
     const before = await Promise.all(viewFields.map(measure));
 
     await page.getByTestId('button-toggle-edit-mode').click();
     const editTitle = row.getByTestId('input-item-name-ap');
+    const required = row.getByTestId('input-qty-required-ap');
     const ordered = row.getByTestId('input-qty-ordered-ap');
     const location = row.getByTestId('select-pickup-location-ap');
     await expect(editTitle).toHaveValue(name);
     await expect(location).toHaveValue('');
-    await expect(required).toBeVisible();
-    expect(await required.evaluate(el => el.matches('input, select, [contenteditable=true]'))).toBe(false);
+    await expect(required).toHaveValue('12');
+    await expect(required).toBeEditable();
     expect(await rowHeights()).toEqual(heights);
     const after = await Promise.all([editTitle, required, ordered, location].map(measure));
     expect(after.map(box => box.font)).toEqual(before.map(box => box.font));
 
+    const centers = before.slice(1).map(box => (box.left + box.right) / 2);
+    expect(Math.abs(centers[0] + centers[2] - 2 * centers[1])).toBeLessThan(1);
     for (const fields of [
       ['Required', 'Ordered', 'Pickup'].map(label => row.getByText(label, { exact: true })),
       [required, ordered, location],
     ]) {
       const boxes = await Promise.all(fields.map(measure));
       for (const [i, box] of boxes.entries()) {
+        expect(Math.abs((box.left + box.right) / 2 - centers[i])).toBeLessThan(1);
         expect(box.font).toEqual(boxes[0].font);
         expect(Math.abs(box.middle - boxes[0].middle)).toBeLessThanOrEqual(1);
         if (i) expect(box.left - boxes[i - 1].right).toBeGreaterThanOrEqual(4);
@@ -88,6 +92,9 @@ for (const width of [320, 393, 412]) {
     }
     const checkbox = row.getByTestId('checkbox-item-ap');
     const selectAll = page.getByTestId('checkbox-select-all-items');
+    for (const box of [selectAll, checkbox, page.getByTestId('checkbox-location-third-floor')]) {
+      await expect(box).toHaveCSS('width', '14px');
+    }
     await expect(selectAll).toBeInViewport();
     await selectAll.click();
     await expect(page.getByTestId('text-selected-count')).toHaveText('2');
@@ -100,7 +107,9 @@ for (const width of [320, 393, 412]) {
     const renameLocation = page.getByRole('button', { name: 'Rename location Third Floor' });
     const renameSystem = page.getByRole('button', { name: 'Rename system Network' });
     const buttons = await Promise.all([renameLocation, renameSystem].map(measure));
-    expect(Math.abs(buttons[0].right - buttons[1].right)).toBeLessThanOrEqual(1);
+    const system = await measure(page.getByTestId('header-system-network').getByText('Network', { exact: true }));
+    expect(buttons[1].left - system.right).toBeGreaterThanOrEqual(0);
+    expect(buttons[1].left - system.right).toBeLessThanOrEqual(10);
     for (const [index, field] of ['location', 'system'].entries()) {
       await [renameLocation, renameSystem][index].click();
       const input = page.getByTestId(`input-rename-${field}`);
@@ -114,13 +123,18 @@ for (const width of [320, 393, 412]) {
       response.url().endsWith('/api/projects/items/ap') && response.request().method() === 'PATCH' && response.ok());
     await editTitle.fill('Wireless AP');
     await Promise.all([saved(), editTitle.press('Enter')]);
+    await required.fill('-1');
+    await required.press('Enter');
+    await expect(required).toHaveValue('12');
+    await required.fill('15');
+    await Promise.all([saved(), required.press('Enter')]);
     await ordered.fill('7');
     await Promise.all([saved(), ordered.press('Enter')]);
     await Promise.all([saved(), location.selectOption(pickup)]);
     await page.reload();
     await expect(title).toHaveText('Wireless AP');
     await page.getByTestId('button-toggle-edit-mode').click();
-    await expect(required).toBeVisible();
+    await expect(required).toHaveValue('15');
     await expect(ordered).toHaveValue('7');
     await expect(location).toHaveValue(pickup);
     expect((await measure(location)).right).toBeLessThanOrEqual(width);
