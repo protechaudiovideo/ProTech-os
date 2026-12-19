@@ -1,4 +1,4 @@
-// The phone's side panel (D-51): every app (the same list as the Apps page, shell/AppDirectory.tsx) with account
+// The phone and tablet side panel (D-51): every app (the same list as the Apps page, shell/AppDirectory.tsx) with account
 // controls and search at the bottom, as a quick switcher from anywhere. Ben first asked for it from the right edge ("more accessible
 // for our thumbs"), then, once the grid button left the apps' bars: "make the sliding tray moved over to the left side
 // instead of the right" (D-51). It is the way from inside an app to the other apps, with the header's menu button.
@@ -12,7 +12,7 @@
 //  - Full screen height above everything else on a phone (the floating bar, an app's accessory, the + button), with
 //    the safe areas padded; the list scrolls; account controls and search stay pinned.
 //  - No slide with reduced motion (the panel still follows the finger while it is dragged).
-// Desktop keeps the left sidebar (AppShell.tsx); this is only mounted below md.
+// Desktop keeps the left sidebar (AppShell.tsx).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
@@ -312,7 +312,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   // backgrounds full height and lift only the controls above the keyboard.
   const keyboardInset = 'max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px))';
   return createPortal(
-    <div ref={rootRef} className="md:hidden" data-apps-panel-root="" inert={!open}>
+    <div ref={rootRef} className="md:relative md:z-[10000]" data-apps-panel-root="" inert={!open}>
       {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
           is pulling it in (the bar would otherwise sit over the panel's lower half mid-swipe). */}
       <div
@@ -365,7 +365,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         <div
           data-sidebar-search-area
           className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
-          style={{ paddingBottom: `max(var(--drawer-bottom-safe), 0.5rem + ${keyboardInset})` }}
+          style={{ paddingBottom: `max(var(--drawer-bottom-safe, env(safe-area-inset-bottom, 0px)), 0.5rem + ${keyboardInset})` }}
         >
           <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
             <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
@@ -382,7 +382,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           >
             <LogOut className="size-5" aria-hidden />
           </button>
-          <div className="drawer-credit pointer-events-none absolute inset-x-0 bottom-0 text-center text-ink-muted">
+          <div className="drawer-credit md:hidden pointer-events-none absolute inset-x-0 bottom-0 text-center text-ink-muted">
             <small>© 2026 ProTech Audio &amp; Video</small>
           </div>
         </div>

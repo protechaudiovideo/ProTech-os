@@ -2,7 +2,7 @@
 // search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
 // main way around and a page's + button floats above the bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an
 // app the bar shows the app's sections and the header names the app (D-50: app-bar.tsx). In place of the sidebar,
-// phones have the side panel: every app, the same list as the Apps page, swiped in from the left edge or opened with
+// phones and touch tablets have the side panel: every app, the same list as the Apps page, swiped in from the left edge or opened with
 // the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
 // (nav-model.ts).
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
@@ -46,9 +47,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [store] = useState(() => new AppBarStore());
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
+  const tablet = useTouchTablet();
+  const drawer = phone || tablet;
   // These modules keep their section links in the page and the bottom edge for local actions.
   const inlineSections = phone && /^\/(inventory|protrack|jobs|calculator|rack-builder)(?:\/|$)/.test(location);
   const layoutEditor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
+  const immersive = tablet && /^\/layout(?:\/|$)/.test(location);
   const showBar = tabs.length > 0 && !inlineSections && !layoutEditor;
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
@@ -91,11 +95,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <AppBarProvider value={bar}>
     <FabProvider>
-      <SidebarProvider>
+      <SidebarProvider isMobile={drawer}>
         <SearchShortcut />
         {phone && <BarSwitch location={location} app={osPage ? "os" : section} store={store} />}
-        <PhonePanel />
-        {!phone && <Sidebar collapsible="icon" data-testid="sidebar">
+        <AppDrawer />
+        {!drawer && <Sidebar collapsible="icon" data-testid="sidebar">
           <SidebarHeader data-sidebar-search-area>
             <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
               <BrandLogo className="h-8 group-data-[collapsible=icon]:hidden dark:group-data-[collapsible=icon]:hidden" />
@@ -132,20 +136,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Sidebar>}
         <WideModules location={location} />
         <CloseMenuOnNavigate location={location} />
-        <SidebarInset className="min-w-0">
-          <header data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
-            <SidebarTrigger data-testid="button-sidebar-toggle" />
-            {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
-            {app && (
-              <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
-                <span className="truncate">{app.label}</span>
-              </span>
-            )}
-            <div className="ml-auto flex items-center gap-1">
-              <ThemeMenu />
-              <NotificationBell />
-            </div>
-          </header>
+        <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
+          {!immersive && (
+            <header data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
+              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
+              {app && (
+                <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
+                  <span className="truncate">{app.label}</span>
+                </span>
+              )}
+              <div className="ml-auto flex items-center gap-1">
+                <ThemeMenu />
+                <NotificationBell />
+              </div>
+            </header>
+          )}
           <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
             {children}
           </main>
@@ -277,14 +283,14 @@ function UserMenu() {
 // width), Timeclock's Reports (side-by-side check, Dec 10) and Layout's plan editor (D-49). Proposals no longer folds it: its own left menu became
 // top tabs (plan 5.11).
 const WIDE_MODULES = ['/rack-builder', '/calculator/origin', '/timeclock/admin/reports', '/layout/plans'];
-/** Phones: the side panel stands in for the sidebar, opened by the header's menu button (the sidebar's mobile state). */
-function PhonePanel() {
+/** Phones and tablets use the same left-edge gesture, menu state and shortcuts. */
+function AppDrawer() {
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   if (!isMobile) return null;
   return <AppsPanel open={openMobile} onOpenChange={setOpenMobile} />;
 }
 
-/** On phones the side panel is over the page: close it once a link has taken you somewhere (Dec 10). */
+/** Close the drawer once a link has taken you somewhere. */
 function CloseMenuOnNavigate({ location }: { location: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
   useEffect(() => {
