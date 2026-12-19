@@ -213,10 +213,16 @@ test('mobile materials search follows the keyboard through filtering, panning an
 
   await expect(search).toBeVisible();
   const resting = await visibleBottom();
+  const appearance = () => search.evaluate(el => {
+    const { borderRadius, borderColor, backgroundColor } = getComputedStyle(el);
+    return { borderRadius, borderColor, backgroundColor };
+  });
+  const idle = await appearance();
   await search.focus();
   await viewport(502, 0, 'resize');
   await expect.poll(visibleBottom).toBe(494);
   await search.fill('UniFi');
+  expect(await appearance()).toEqual(idle);
   await expect(page.getByTestId('row-item-ap')).toHaveCount(0);
   await expect(search).toBeFocused();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
