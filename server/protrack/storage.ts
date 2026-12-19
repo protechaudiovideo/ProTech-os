@@ -48,6 +48,21 @@ export interface PackageStatusCounts {
   canceled: number;
 }
 
+// Legacy packages can have several links. Preserve the first in the previous
+// display order, and use the same choice for every list, detail and filter.
+function visiblePackageLabels(packageIds?: string[]) {
+  return db.selectDistinctOn([packageLabels.packageId], {
+    packageId: packageLabels.packageId,
+    labelId: packageLabels.labelId,
+  }).from(packageLabels)
+    .where(packageIds ? inArray(packageLabels.packageId, packageIds) : undefined)
+    .orderBy(asc(packageLabels.packageId), asc(packageLabels.id));
+}
+
+type PackageLabelChange =
+  | { kind: 'add' | 'remove'; userId: string; details: string; ipAddress?: string }
+  | { kind: 'automatic'; repairFrom?: string };
+
 /**
  * Returns going back to a vendor (packages.is_return, Ben Dec 13) are kept out of the receiving feed: the package
  * lists, counts and the Projects lookup below leave them out; ProTrack's Returns tab reads getReturnPackages().
@@ -152,10 +167,9 @@ export class DatabaseStorage {
     }
 
     if (filters.labelId) {
-      const packagesWithLabel = db
-        .select({ packageId: packageLabels.packageId })
-        .from(packageLabels)
-        .where(eq(packageLabels.labelId, filters.labelId));
+      const visible = visiblePackageLabels().as('visible');
+      const packagesWithLabel = db.select({ packageId: visible.packageId })
+        .from(visible).where(eq(visible.labelId, filters.labelId));
       conditions.push(inArray(packages.id, packagesWithLabel));
     }
 
@@ -326,62 +340,62 @@ export class DatabaseStorage {
 
   // Package-Label operations
   async getPackageLabels(packageId: string): Promise<Label[]> {
-    const result = await db
-      .select({ label: labels })
-      .from(packageLabels)
-      .innerJoin(labels, eq(packageLabels.labelId, labels.id))
-      .where(eq(packageLabels.packageId, packageId))
-      .orderBy(asc(packageLabels.id));
-    return result.map(r => r.label);
+    return (await this.getPackageLabelsMapForIds([packageId]))[packageId] ?? [];
   }
 
   async getAllPackageLabelsMap(): Promise<Record<string, Label[]>> {
-    const result = await db
-      .select({ packageId: packageLabels.packageId, label: labels })
-      .from(packageLabels)
-      .innerJoin(labels, eq(packageLabels.labelId, labels.id))
-      .orderBy(asc(packageLabels.id));
-    const map: Record<string, Label[]> = {};
-    for (const row of result) (map[row.packageId] ??= []).push(row.label);
-    return map;
+    return this.getPackageLabelsMapForIds();
   }
 
-  async getPackageLabelsMapForIds(packageIds: string[]): Promise<Record<string, Label[]>> {
-    if (packageIds.length === 0) return {};
-    const result = await db
-      .select({ packageId: packageLabels.packageId, label: labels })
-      .from(packageLabels)
-      .innerJoin(labels, eq(packageLabels.labelId, labels.id))
-      .where(inArray(packageLabels.packageId, packageIds))
-      .orderBy(asc(packageLabels.id));
-    const map: Record<string, Label[]> = {};
-    for (const row of result) (map[row.packageId] ??= []).push(row.label);
-    return map;
+  async getPackageLabelsMapForIds(packageIds?: string[]): Promise<Record<string, Label[]>> {
+    if (packageIds?.length === 0) return {};
+    const visible = visiblePackageLabels(packageIds).as('visible');
+    const rows = await db.select({ packageId: visible.packageId, label: labels })
+      .from(visible).innerJoin(labels, eq(visible.labelId, labels.id));
+    return Object.fromEntries(rows.map(row => [row.packageId, [row.label]]));
   }
 
   async getAllPackageLabelMappings(): Promise<Record<string, string[]>> {
-    const result = await db
-      .select({ packageId: packageLabels.packageId, labelId: packageLabels.labelId })
-      .from(packageLabels)
-      .orderBy(asc(packageLabels.id));
-    const mappings: Record<string, string[]> = {};
-    for (const row of result) (mappings[row.packageId] ??= []).push(row.labelId);
-    return mappings;
+    const rows = await visiblePackageLabels();
+    return Object.fromEntries(rows.map(row => [row.packageId, [row.labelId]]));
   }
 
-  async addLabelToPackage(packageId: string, labelId: string): Promise<PackageLabel> {
-    // A package carries a label once (audit A-TRK-07): adding it again returns the existing link.
-    const [created] = await db.insert(packageLabels).values({ packageId, labelId }).onConflictDoNothing().returning();
-    if (created) return created;
-    const [existing] = await db.select().from(packageLabels)
-      .where(and(eq(packageLabels.packageId, packageId), eq(packageLabels.labelId, labelId)));
-    return existing!;
-  }
+  async changePackageLabel(packageId: string, labelId: string, change: PackageLabelChange): Promise<PackageLabel | undefined> {
+    return db.transaction(async tx => {
+      // Lock the package itself so even two first assignments serialize across scans, UI and MCP.
+      const [pkg] = await tx.select({ id: packages.id }).from(packages).where(eq(packages.id, packageId)).for('update');
+      if (!pkg) return;
+      const links = eq(packageLabels.packageId, packageId);
+      const [current, extra] = await tx.select().from(packageLabels).where(links).orderBy(asc(packageLabels.id)).limit(2);
 
-  async removeLabelFromPackage(packageId: string, labelId: string): Promise<void> {
-    await db
-      .delete(packageLabels)
-      .where(and(eq(packageLabels.packageId, packageId), eq(packageLabels.labelId, labelId)));
+      if (change.kind === 'automatic') {
+        if (current && (current.labelId !== change.repairFrom || extra)) return;
+        // Respect an explicit choice, including a user who cleared the label.
+        const [edited] = await tx.select({ id: auditLogs.id }).from(auditLogs).where(and(
+          eq(auditLogs.entityType, 'package'), eq(auditLogs.entityId, packageId),
+          inArray(auditLogs.action, ['add_label', 'remove_label']),
+        )).limit(1);
+        if (edited) return;
+        if (current) {
+          const [repaired] = await tx.update(packageLabels).set({ labelId }).where(links).returning();
+          return repaired;
+        }
+      } else {
+        if (change.kind === 'add' && current) return current.labelId === labelId ? current : undefined;
+        if (change.kind === 'remove' && current?.labelId !== labelId) return;
+        await tx.insert(auditLogs).values({
+          userId: change.userId, action: change.kind === 'add' ? 'add_label' : 'remove_label',
+          entityType: 'package', entityId: packageId, details: change.details, ipAddress: change.ipAddress,
+        });
+        if (change.kind === 'remove') {
+          // Clearing the displayed label must not reveal a second legacy link.
+          await tx.delete(packageLabels).where(links);
+          return current;
+        }
+      }
+      const [created] = await tx.insert(packageLabels).values({ packageId, labelId }).returning();
+      return created;
+    });
   }
 
   // Unassigned photo operations

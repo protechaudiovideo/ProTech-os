@@ -79,7 +79,7 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["list_features", "read", "List implemented package, scanning, label and administration features.", {}],
   ["get_data_model", "read", "Describe business entities and relationships, never authentication records.", {}],
   ["list_packages", "read", "Paginated shared packages, without email content, provider links or photo URLs.", { ...page, status: z.enum(packageStatusEnum).optional(), archived: z.boolean().optional(), search: z.string().max(100).optional() }],
-  ["get_package", "read", "Read a shared package and its assigned labels; photo count only.", { id }],
+  ["get_package", "read", "Read a shared package, its optional label and its photo count.", { id }],
   ["list_tracking_events", "read", "Paginated tracking history for a package.", { id, ...page }],
   ["list_unassigned_photos", "read", "Paginated unassigned photo IDs and upload dates only; no image URLs, raw storage paths or notes.", page],
   ["list_package_photos", "read", "List opaque photo references for deletion, without disclosing storage paths or signed URLs.", { id }],
@@ -99,7 +99,7 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["create_label", "write", "Create a shared label as the issuing user.", { name: text, color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1") }],
   ["update_label", "write", "Edit only a label's name or color.", { id, changes: z.object({ name: text.optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }).strict().refine(nonempty) }],
   ["delete_label", "write", "Delete a shared label and its assignments. Confirmation must equal its ID.", { id, confirmId: id }],
-  ["assign_label", "write", "Assign an existing shared label to an existing package.", { packageId: id, labelId: id }],
+  ["assign_label", "write", "Assign a shared label to a package. Remove its current label before assigning another.", { packageId: id, labelId: id }],
   ["unassign_label", "write", "Remove a label assignment from a shared package.", { packageId: id, labelId: id }],
   ["get_settings", "read", "Read only notification/photo settings and the issuing user's scan preferences.", {}],
   ["update_settings", "admin", "Update only the global notification/photo requirements settings.", { changes: z.object(settingsFields).strict().refine(nonempty) }],
@@ -361,10 +361,11 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
     case "unassign_label": {
       await requirePackage(args.packageId);
       if (!await storage.getLabel(args.labelId)) throw new McpFailure("Label not found", 404);
-      if (tool === "assign_label") {
-        if (!(await storage.getPackageLabels(args.packageId)).some(l => l.id === args.labelId)) await storage.addLabelToPackage(args.packageId, args.labelId);
-      } else await storage.removeLabelFromPackage(args.packageId, args.labelId);
-      await audit(actor, "update", "package", args.packageId); return { success: true };
+      const link = await storage.changePackageLabel(args.packageId, args.labelId, {
+        kind: tool === "assign_label" ? "add" : "remove", userId: actor, details: "MCP operation",
+      });
+      if (tool === "assign_label" && !link) throw new McpFailure("Remove the current package label first.", 409);
+      return { success: true };
     }
     case "get_settings": {
       const user = await storage.getUser(actor);

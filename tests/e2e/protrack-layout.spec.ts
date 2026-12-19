@@ -36,6 +36,8 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await expect(dock.getByRole('button')).toHaveCount(1);
   const cards = page.locator('[data-package-card]');
   await expect(cards).toHaveCount(packages.length);
+  await expect(page.getByTestId('card-package-p2').locator('[data-testid^="badge-label-"]')).toHaveCount(1);
+  await expect(page.getByTestId('button-add-label-p2')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   for (const width of [393, 320, 768]) {
     await page.setViewportSize({ width, height: 852 });
@@ -125,7 +127,8 @@ test('Package Track separates reviews, cleans item names and filters incoming de
     expect(po!.x + po!.width).toBeLessThan(location!.x);
   }
   await expect(amazon.getByTestId('button-edit-name-wire').locator('svg')).toHaveCSS('width', '12px');
-  await amazon.getByTestId('button-add-label-wire').click();
+  await expect(amazon.getByTestId('button-add-label-wire')).toHaveCount(0);
+  await page.getByTestId('button-add-label-speaker').click();
   await expect(page.getByTestId('button-add-new-label')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Tracking review.*2/i }).click();
@@ -195,6 +198,19 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   const summary = page.getByTestId('package-detail-summary');
   await expect(summary).toContainText('Processed - stored in NextFab');
   await expect(summary).not.toContainText('Locker');
+  await expect(summary.getByTestId('button-add-label')).toHaveCount(0);
+  const remove = summary.getByRole('button', { name: 'Remove Amazon label' });
+  await remove.click({ trial: true }); // Wait for the sheet to finish scaling before measuring.
+  const spacing = await remove.evaluate(button => {
+    const icon = button.querySelector('svg')!.getBoundingClientRect();
+    const name = button.previousElementSibling!.getBoundingClientRect();
+    const badge = button.parentElement!.getBoundingClientRect();
+    return { gap: icon.left - name.right, padding: badge.right - icon.right, target: parseFloat(getComputedStyle(button).width) };
+  });
+  expect(spacing.gap).toBeGreaterThanOrEqual(4);
+  expect(spacing.gap).toBeLessThanOrEqual(8);
+  expect(spacing.padding).toBeLessThanOrEqual(10);
+  expect(spacing.target).toBeGreaterThanOrEqual(32);
   const scroll = page.getByTestId('detail-scroll');
   expect(await scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   const process = page.getByTestId(isMobile ? 'button-detail-process' : 'button-desktop-process');

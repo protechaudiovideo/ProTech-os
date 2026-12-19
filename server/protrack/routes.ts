@@ -1348,16 +1348,12 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Label not found" });
       }
 
-      const packageLabel = await storage.addLabelToPackage(req.params.packageId, req.params.labelId);
       const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
-      await logAudit(
-        req.user.id,
-        'add_label',
-        'package',
-        req.params.packageId,
-        `${pkg.name || `${carrierNames[pkg.carrier] || 'Unknown'} Package`}|${pkg.trackingNumber}|Tagged with label "${label.name}"`,
-        getClientIp(req),
-      );
+      const packageLabel = await storage.changePackageLabel(req.params.packageId, req.params.labelId, {
+        kind: 'add', userId: req.user.id, ipAddress: getClientIp(req),
+        details: `${pkg.name || `${carrierNames[pkg.carrier] || 'Unknown'} Package`}|${pkg.trackingNumber}|Tagged with label "${label.name}"`,
+      });
+      if (!packageLabel) return res.status(409).json({ message: "Remove the current package label first." });
       res.status(201).json(packageLabel);
     } catch (error) {
       console.error("Error adding label to package:", error);
@@ -1374,16 +1370,11 @@ export async function registerRoutes(
       }
 
       const removedLabel = await storage.getLabel(req.params.labelId);
-      await storage.removeLabelFromPackage(req.params.packageId, req.params.labelId);
       const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
-      await logAudit(
-        req.user.id,
-        'remove_label',
-        'package',
-        req.params.packageId,
-        `${pkg.name || `${carrierNames[pkg.carrier] || 'Unknown'} Package`}|${pkg.trackingNumber}|Removed label "${removedLabel?.name || 'unknown'}"`,
-        getClientIp(req),
-      );
+      await storage.changePackageLabel(req.params.packageId, req.params.labelId, {
+        kind: 'remove', userId: req.user.id, ipAddress: getClientIp(req),
+        details: `${pkg.name || `${carrierNames[pkg.carrier] || 'Unknown'} Package`}|${pkg.trackingNumber}|Removed label "${removedLabel?.name || 'unknown'}"`,
+      });
       res.status(204).send();
     } catch (error) {
       console.error("Error removing label from package:", error);

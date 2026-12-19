@@ -461,6 +461,44 @@ describe('Photos: private files behind login (TRK-043…049, A-TRK-03/23)', () =
 
 // =================================================================================================================
 describe('Labels (TRK-050/051)', () => {
+  it('serializes competing first assignments and lets a user remove and reassign the label', async () => {
+    const { tech } = await people();
+    const pkg = await newPackage(tech);
+    const a = (await tech.post(T('/labels')).send({ name: 'ADI' })).body;
+    const b = (await tech.post(T('/labels')).send({ name: 'Amazon' })).body;
+    const path = (id: string) => T(`/packages/${pkg.id}/labels/${id}`);
+    const attempts = await Promise.all([tech.post(path(a.id)), tech.post(path(b.id))]);
+    expect(attempts.map(r => r.status).sort()).toEqual([201, 409]);
+    const [winner, other] = attempts[0].status === 201 ? [a.id, b.id] : [b.id, a.id];
+    expect((await tech.post(path(winner))).status).toBe(201);
+    expect(await auditRows('add_label')).toHaveLength(1);
+    expect(await db.select().from(PT.packageLabels)).toHaveLength(1);
+    expect((await tech.delete(path(winner))).status).toBe(204);
+    expect((await tech.post(path(other))).status).toBe(201);
+    await tech.delete(path(winner)); // A stale removal cannot clear the replacement.
+    expect((await tech.get(T('/package-labels-map'))).body).toEqual({ [pkg.id]: [other] });
+  });
+
+  it('uses the same single legacy label for details, lists and filters, then clears it completely', async () => {
+    const { tech } = await people();
+    const pkg = await newPackage(tech);
+    const a = (await tech.post(T('/labels')).send({ name: 'ADI' })).body;
+    const b = (await tech.post(T('/labels')).send({ name: 'Amazon' })).body;
+    await db.insert(PT.packageLabels).values([
+      { id: 'b', packageId: pkg.id, labelId: b.id },
+      { id: 'a', packageId: pkg.id, labelId: a.id },
+    ]);
+    const path = T(`/packages/${pkg.id}/labels`);
+    expect((await tech.get(path)).body).toEqual([a]);
+    expect((await tech.get(T('/packages/active'))).body[0].labels).toEqual([a]);
+    expect((await tech.get(T('/package-labels-map'))).body).toEqual({ [pkg.id]: [a.id] });
+    await db.update(PT.packages).set({ status: 'processed' }).where(eq(PT.packages.id, pkg.id));
+    expect((await tech.get(T(`/packages/processed?label=${a.id}`))).body.packages[0].labels).toEqual([a]);
+    expect((await tech.get(T(`/packages/processed?label=${b.id}`))).body.total).toBe(0);
+    expect((await tech.delete(`${path}/${a.id}`)).status).toBe(204);
+    expect((await tech.get(path)).body).toEqual([]);
+  });
+
   it('shared labels: create, rename, recolor, tag once, untag, delete; audited tagging', async () => {
     const { tech } = await people();
     const pkg = await newPackage(tech);
@@ -982,6 +1020,13 @@ describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)'
     const [bh] = await db.insert(PT.packages).values({ userId: me.id, trackingNumber: '888888888888', carrier: 'fedex', name: 'U7 Pro', emailSubject: 'B&H Photo Order #1 Shipped' }).returning();
     const [unifi] = await db.insert(PT.labels).values({ userId: me.id, name: 'UniFi', color: '#000000' }).returning();
     await db.insert(PT.packageLabels).values({ packageId: bh!.id, labelId: unifi!.id });
+    const manual = await newPackage(tech);
+    const cleared = await newPackage(tech);
+    for (const pkg of [manual, cleared]) {
+      await db.update(PT.packages).set({ emailSubject: 'B&H Photo Order #2 Shipped' }).where(eq(PT.packages.id, pkg.id));
+      await tech.post(T(`/packages/${pkg.id}/labels/${unifi!.id}`));
+    }
+    await tech.delete(T(`/packages/${cleared.id}/labels/${unifi!.id}`));
     resetProtrackApp();
     const names = async (id: string) => (await tech.get(T(`/packages/${id}/labels`))).body.map((l: PT.Label) => l.name).sort();
     const history = vi.spyOn(storage, 'getPackages');
@@ -995,6 +1040,8 @@ describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)'
       expect((await runJob(db, 'protrack-email-checks')).status).toBe('ok');
       expect(await names(origin!.id)).toEqual(['Origin Acoustics']);
       expect(await names(bh!.id)).toEqual(['B&H Photo']);
+      expect(await names(manual.id)).toEqual(['UniFi']);
+      expect(await names(cleared.id)).toEqual([]);
       resetProtrackApp();
       expect((await runJob(db, 'protrack-email-checks')).status).toBe('ok');
       expect(history).toHaveBeenCalledTimes(1);

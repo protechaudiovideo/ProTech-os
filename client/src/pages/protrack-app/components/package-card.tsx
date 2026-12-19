@@ -175,11 +175,17 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   
   const displayName = packageTitle(pkg);
   const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
-  const packageLabels = pkg.labels || [];
+  const packageLabel = pkg.labels?.[0];
 
   const { data: allLabels = [] } = useQuery<Label[]>({
     queryKey: ["/api/labels"],
   });
+
+  const onLabelError = (error: Error) => {
+    setLabelPopoverOpen(false);
+    void queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+    toast({ title: "status" in error && error.status === 409 ? "This package already has a label" : "Failed to add label", variant: "destructive" });
+  };
 
   const addLabelMutation = useMutation({
     mutationFn: async ({ labelId, labelName }: { labelId: string; labelName: string }) => {
@@ -195,9 +201,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       queryClient.invalidateQueries({ queryKey: ["/api/package-labels-map"] });
       setLabelPopoverOpen(false);
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to add label", variant: "destructive" });
-    },
+    onError: onLabelError,
   });
 
   const createLabelMutation = useMutation({
@@ -220,13 +224,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       setShowNewLabelForm(false);
       setLabelPopoverOpen(false);
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to create label", variant: "destructive" });
-    },
+    onError: onLabelError,
   });
-
-  const packageLabelIds = packageLabels.map(l => l.id);
-  const availableLabels = allLabels.filter(l => !packageLabelIds.includes(l.id));
 
   // Inline update mutations
   const updateNameMutation = useMutation({
@@ -483,131 +482,117 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             )}
           </div>
           <div className="flex max-w-[48%] shrink-0 items-center gap-1">
-            <Popover open={labelPopoverOpen} onOpenChange={(open) => {
-              setLabelPopoverOpen(open);
-              if (!open) {
-                setShowNewLabelForm(false);
-                setNewLabelName("");
-              }
-            }}>
-              <PopoverTrigger asChild>
-                {packageLabels.length === 0 ? (
+            {packageLabel ? (
+              <LabelBadge label={packageLabel} size="sm" className="max-w-full" />
+            ) : (
+              <Popover open={labelPopoverOpen} onOpenChange={(open) => {
+                setLabelPopoverOpen(open);
+                if (!open) {
+                  setShowNewLabelForm(false);
+                  setNewLabelName("");
+                }
+              }}>
+                <PopoverTrigger asChild>
                   <Button
                     size="sm"
                     variant="ghost"
                     className={`${chipHit} text-muted-foreground`}
                     onClick={(e) => e.stopPropagation()}
+                    disabled={addLabelMutation.isPending || createLabelMutation.isPending}
                     data-testid={`button-add-label-${pkg.id}`}
                   >
                     <span className={chipPill}>Add Label <Plus className="h-3 w-3" /></span>
                   </Button>
-                ) : (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="-my-1 h-8 w-8 flex-shrink-0 text-muted-foreground"
-                    aria-label="Add label"
-                    onClick={(e) => e.stopPropagation()}
-                    data-testid={`button-add-label-${pkg.id}`}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
-                )}
-              </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2" align="end" onClick={(e) => e.stopPropagation()}>
-                        {showNewLabelForm ? (
-                          <div className="space-y-2">
-                            <Input
-                              placeholder="Label name"
-                              value={newLabelName}
-                              onChange={(e) => setNewLabelName(e.target.value)}
-                              className="h-8 text-sm"
-                              data-testid="input-new-label-name"
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                            <div className="flex flex-wrap gap-1">
-                              {LABEL_COLORS.map((color) => (
-                                <button
-                                  key={color}
-                                  type="button"
-                                  className={`h-5 w-5 rounded-full flex-shrink-0 ${newLabelColor === color ? 'ring-2 ring-offset-1 ring-foreground' : ''}`}
-                                  style={{ backgroundColor: color }}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setNewLabelColor(color);
-                                  }}
-                                  data-testid={`button-color-${color.replace('#', '')}`}
-                                />
-                              ))}
-                            </div>
-                            <div className="flex gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="flex-1"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setShowNewLabelForm(false);
-                                  setNewLabelName("");
-                                }}
-                                data-testid="button-cancel-new-label"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                size="sm"
-                                className="flex-1"
-                                disabled={!newLabelName.trim() || createLabelMutation.isPending}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  createLabelMutation.mutate();
-                                }}
-                                data-testid="button-create-label"
-                              >
-                                Create
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-1">
-                            {availableLabels.map((label) => (
-                              <button
-                                key={label.id}
-                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
-                                }}
-                                data-testid={`button-select-label-${label.id}`}
-                              >
-                                <div
-                                  className="h-3 w-3 rounded-full flex-shrink-0"
-                                  style={{ backgroundColor: label.color }}
-                                />
-                                <span className="text-sm truncate">{label.name}</span>
-                              </button>
-                            ))}
-                            <button
-                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left border-t border-border mt-1 pt-2"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowNewLabelForm(true);
-                              }}
-                              data-testid="button-add-new-label"
-                            >
-                              <Plus className="h-3 w-3 text-muted-foreground" />
-                              <span className="text-sm text-muted-foreground">Add new label</span>
-                            </button>
-                          </div>
-                        )}
-                      </PopoverContent>
-            </Popover>
-            {packageLabels.length > 0 && (
-              <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
-                {packageLabels.map((label) => (
-                  <LabelBadge key={label.id} label={label} size="sm" />
-                ))}
-              </div>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-2" align="end" onClick={(e) => e.stopPropagation()}>
+                  {showNewLabelForm ? (
+                    <div className="space-y-2">
+                      <Input
+                        placeholder="Label name"
+                        value={newLabelName}
+                        onChange={(e) => setNewLabelName(e.target.value)}
+                        className="h-8 text-sm"
+                        data-testid="input-new-label-name"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {LABEL_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            className={`h-5 w-5 rounded-full flex-shrink-0 ${newLabelColor === color ? 'ring-2 ring-offset-1 ring-foreground' : ''}`}
+                            style={{ backgroundColor: color }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setNewLabelColor(color);
+                            }}
+                            data-testid={`button-color-${color.replace('#', '')}`}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="flex-1"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowNewLabelForm(false);
+                            setNewLabelName("");
+                          }}
+                          data-testid="button-cancel-new-label"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          disabled={!newLabelName.trim() || createLabelMutation.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            createLabelMutation.mutate();
+                          }}
+                          data-testid="button-create-label"
+                        >
+                          Create
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {allLabels.map((label) => (
+                        <button
+                          key={label.id}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLabelPopoverOpen(false);
+                            addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
+                          }}
+                          data-testid={`button-select-label-${label.id}`}
+                        >
+                          <div
+                            className="h-3 w-3 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: label.color }}
+                          />
+                          <span className="text-sm truncate">{label.name}</span>
+                        </button>
+                      ))}
+                      <button
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left border-t border-border mt-1 pt-2"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowNewLabelForm(true);
+                        }}
+                        data-testid="button-add-new-label"
+                      >
+                        <Plus className="h-3 w-3 text-muted-foreground" />
+                        <span className="text-sm text-muted-foreground">Add new label</span>
+                      </button>
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
             )}
           </div>
         </div>

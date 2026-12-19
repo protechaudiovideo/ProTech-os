@@ -23,11 +23,13 @@ export function LabelBadge({ label, onRemove, size = "default", className = "" }
       <span className="truncate max-w-[100px]">{label.name}</span>
       {onRemove && (
         <button
+          type="button"
+          aria-label={`Remove ${label.name} label`}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
-          className="ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 p-0.5"
+          className="-mx-2 inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10"
           data-testid={`button-remove-label-${label.id}`}
         >
           <X className="h-3 w-3" />

@@ -273,6 +273,16 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
     return true;
   };
 
+  const labelConflict = (error: Error) => {
+    if (!("status" in error) || error.status !== 409) return false;
+    setPopoverOpen(false);
+    setShowInlineForm(false);
+    void queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/labels"] });
+    toast({ title: "This package already has a label", description: "Remove it before adding another." });
+    return true;
+  };
+
   const createAndAddLabelMutation = useMutation({
     mutationFn: async ({ name, color }: { name: string; color: string }) => {
       const res = await apiRequest("POST", "/api/labels", { name, color });
@@ -299,6 +309,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
       setPopoverOpen(false);
     },
     onError: (error: Error) => {
+      if (labelConflict(error)) return;
       if (isUnauthorizedError(error)) {
         window.location.href = "/login";
         return;
@@ -327,6 +338,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
       }
     },
     onError: (error: Error) => {
+      if (labelConflict(error)) return;
       if (isUnauthorizedError(error)) {
         window.location.href = "/login";
         return;
@@ -341,6 +353,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
     },
     onSuccess: () => {
       onLabelsChange();
+      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
       queryClient.invalidateQueries({ queryKey: ["/api/package-labels-map"] });
     },
     onError: (error: Error) => {
@@ -352,31 +365,24 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
     },
   });
 
-  const packageLabelIds = packageLabels.map(l => l.id);
-  const availableLabels = allLabels.filter(l => !packageLabelIds.includes(l.id));
+  const label = packageLabels[0];
+  if (label) {
+    return <LabelBadge label={label} size="sm" onRemove={() => removeLabelMutation.mutate(label.id)} />;
+  }
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2 items-center">
-        {packageLabels.map((label) => (
-          <LabelBadge 
-            key={label.id} 
-            label={label} 
-            size="sm"
-            onRemove={() => removeLabelMutation.mutate(label.id)}
-          />
-        ))}
-        
+      <div className="flex justify-end">
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-6 px-2" data-testid="button-add-label">
+            <Button variant="outline" size="sm" className="h-6 px-2" disabled={addLabelMutation.isPending || createAndAddLabelMutation.isPending} data-testid="button-add-label">
               <Plus className="h-3 w-3 mr-1" />
               Add
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-56 p-2 z-[150]" align="start">
             <div className="space-y-1">
-              {availableLabels.map((label) => (
+              {allLabels.map((label) => (
                 <button
                   key={label.id}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"

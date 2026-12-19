@@ -77,7 +77,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
     setEditedName(pkg.name || "");
   }, [pkg.id]);
 
-  const packageLabels = pkg.labels || [];
+  const packageLabel = pkg.labels?.[0];
 
   const { data: allLabels = [] } = useQuery<Label[]>({
     queryKey: ["/api/labels"],
@@ -93,8 +93,10 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
       queryClient.invalidateQueries({ queryKey: ["/api/package-labels-map"] });
       setLabelPopoverOpen(false);
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to add label", variant: "destructive" });
+    onError: (error) => {
+      setLabelPopoverOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      toast({ title: "status" in error && error.status === 409 ? "This package already has a label" : "Failed to add label", variant: "destructive" });
     },
   });
 
@@ -357,15 +359,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
         </div>
 
         <div className="hidden @min-[46rem]:flex items-center justify-center flex-shrink-0 w-[140px]">
-          {packageLabels.length > 0 ? (
-            <div className="flex items-center justify-center gap-1 w-full">
-              {packageLabels.slice(0, 1).map((label) => (
-                <LabelBadge key={label.id} label={label} size="sm" className="w-full justify-center" />
-              ))}
-              {packageLabels.length > 1 && (
-                <span className="text-xs text-muted-foreground flex-shrink-0">+{packageLabels.length - 1}</span>
-              )}
-            </div>
+          {packageLabel ? (
+            <LabelBadge label={packageLabel} size="sm" className="w-full justify-center" />
           ) : (
             <Popover open={labelPopoverOpen} onOpenChange={setLabelPopoverOpen}>
               <PopoverTrigger asChild>
@@ -374,6 +369,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   variant="ghost"
                   className="h-5 px-1.5 text-xs text-muted-foreground"
                   onClick={(e) => e.stopPropagation()}
+                  disabled={addLabelMutation.isPending}
                   data-testid={`button-add-label-list-${pkg.id}`}
                 >
                   <Plus className="h-3 w-3 mr-0.5" />
