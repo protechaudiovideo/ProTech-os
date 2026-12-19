@@ -12,11 +12,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { ItemPicker } from "./item-picker";
 import {
   Dialog,
   DialogContent,
@@ -90,8 +86,11 @@ export function ComboboxWithAdd({
 
   return (
     <>
-      <Popover modal open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+      <ItemPicker
+        title={optionType === "pickup_location" ? "Pickup location" : "Delivery status"}
+        open={open} onOpenChange={setOpen}
+        popoverClassName="w-[200px] p-0"
+        trigger={
           <Button
             variant="outline"
             role="combobox"
@@ -102,50 +101,49 @@ export function ComboboxWithAdd({
             <span className="truncate">{selectedOption ? selectedOption.value : placeholder}</span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[200px] p-0">
-          <Command>
-            <CommandInput placeholder="Search..." />
-            <CommandList>
-              <CommandEmpty>No options found.</CommandEmpty>
-              <CommandGroup>
-                {options.map((opt) => (
-                  <CommandItem
-                    key={opt.id}
-                    value={opt.value}
-                    onSelect={() => {
-                      onValueChange(opt.value);
-                      setOpen(false);
-                    }}
-                    data-testid={`option-${opt.value.toLowerCase().replace(/\s+/g, "-")}`}
-                  >
-                    <Check
-                      className={cn(
-                        "mr-2 h-4 w-4",
-                        value === opt.value ? "opacity-100" : "opacity-0"
-                      )}
-                    />
-                    {opt.value}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-              <CommandSeparator />
-              <CommandGroup>
+        }
+      >
+        <Command>
+          <CommandInput placeholder="Search..." />
+          <CommandList>
+            <CommandEmpty>No options found.</CommandEmpty>
+            <CommandGroup>
+              {options.map((opt) => (
                 <CommandItem
+                  key={opt.id}
+                  value={opt.value}
                   onSelect={() => {
+                    onValueChange(opt.value);
                     setOpen(false);
-                    setDialogOpen(true);
                   }}
-                  data-testid="button-add-new-option"
+                  data-testid={`option-${opt.value.toLowerCase().replace(/\s+/g, "-")}`}
                 >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add new option
+                  <Check
+                    className={cn(
+                      "mr-2 h-4 w-4",
+                      value === opt.value ? "opacity-100" : "opacity-0"
+                    )}
+                  />
+                  {opt.value}
                 </CommandItem>
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup>
+              <CommandItem
+                onSelect={() => {
+                  setOpen(false);
+                  setDialogOpen(true);
+                }}
+                data-testid="button-add-new-option"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add new option
+              </CommandItem>
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </ItemPicker>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[350px]">

@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     '/api/projects/projects/qa/comment-counts': {},
     '/api/projects/projects/qa/technician-checklist': { items: [] },
     '/api/projects/items/ap': item,
-    '/api/projects/item-locations': ['Kitchen'],
+    '/api/projects/item-locations': ['Kitchen', ...Array.from({ length: 20 }, (_, i) => `Room ${i + 1}`)],
     '/api/projects/dropdown-options': [
       { id: 'dock', type: 'pickup_location', isActive: true, value: pickup },
       { id: 'ready', type: 'status', isActive: true, value: 'Ready' },
@@ -244,6 +244,10 @@ test('mobile materials search follows the keyboard through filtering, panning an
 test('Item Details accepts and saves room, pickup and delivery menu taps', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Touch interaction in the phone editor');
   await page.goto('/jobs/projects/qa');
+  const resize = (height: number) => page.evaluate(h => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: h });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  }, height);
   await page.getByTestId('button-view-ap').filter({ visible: true }).tap();
   for (const [id, value] of [
     ['input-location', 'Kitchen'],
@@ -253,12 +257,24 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
     const trigger = page.getByTestId(id);
     await trigger.tap();
     const search = page.locator('[cmdk-input]');
+    await expect(search).toBeVisible();
+    await expect(search).not.toBeFocused();
     await search.tap();
     await expect(search).toBeFocused();
+    await resize(370);
+    const list = page.locator('[cmdk-list]');
+    await expect.poll(() => list.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(358);
+    await expect.poll(() => search.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(200);
+    if (id === 'input-location') {
+      await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await expect(search).toBeInViewport();
+    }
     await search.fill(value.slice(0, 3));
     await page.getByRole('option', { name: value, exact: true }).tap();
     await expect(trigger).toContainText(value);
     await expect(search).toHaveCount(0);
+    await resize(852);
   }
   const saved = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/api/projects/items/ap'));
   await page.getByTestId('button-save-item').tap();
