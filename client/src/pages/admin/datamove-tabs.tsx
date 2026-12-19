@@ -9,7 +9,7 @@ export function DataMoveTabs() {
       label="Data move"
       tabs={[
         { href: '/admin/data-move', label: 'Replit apps', icon: DatabaseZap, active: 'exact', testId: 'tab-datamove-replit' },
-        { href: '/admin/data-move/companycam', label: 'CompanyCam', icon: Camera, testId: 'tab-datamove-companycam' },
+        { href: '/admin/data-move/companycam', label: 'Photo archive', icon: Camera, testId: 'tab-datamove-companycam' },
       ]}
     />
   );

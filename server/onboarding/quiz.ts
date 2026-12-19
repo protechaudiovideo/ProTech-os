@@ -7,6 +7,7 @@ import type { Db } from '../db';
 import { badRequest, conflict } from '../lib/http';
 import { onbAudit, type Actor, type Conn } from './common';
 import { loadOwnTask } from './tasks';
+import { photoGuidance } from './photo-guidance';
 
 /** What the person taking the quiz may see: never the answer key or the explanation. */
 export async function questionsForTrainee(db: Conn, contentVersionId: string) {
@@ -100,7 +101,7 @@ export async function submitSimulation(db: Db, actor: Actor, taskId: string, ans
   const feedback: { stepId: string; correct: boolean | null; explanation: string | null; problem?: string }[] = [];
   let decisions = 0;
   let right = 0;
-  for (const s of cv!.steps) {
+  for (const s of photoGuidance(cv!).steps) {
     if (s.answerKey) {
       decisions++;
       const ok = s.answerKey.correctOptionIds.includes(answers?.[s.id] ?? '');

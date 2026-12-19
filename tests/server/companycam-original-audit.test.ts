@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { companycamProjects, companycamRuns, files, photos } from '@shared/schema';
-import { auditOriginals, originalAuditStatus, startOriginalAudit, tickOriginalAudit } from '../../server/datamove/companycam/original-audit';
+import { companycamConnection, companycamProjects, companycamRuns, files, photos } from '@shared/schema';
+import { photoArchiveReceipt, auditOriginals, originalAuditStatus, startOriginalAudit, tickOriginalAudit } from '../../server/datamove/companycam/original-audit';
 import { setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
 import { demoData, FAKE_TOKEN, FakeCompanyCam, imageBytes } from '../../server/datamove/companycam/fake';
 import { savePhoto } from '../../server/photos/api';
@@ -199,4 +199,28 @@ it('retains the last complete page through an outage and resumes without skippin
   expect((await tickOriginalAudit(db)).status).toBe('verified');
   expect(cc.calls.filter(c => c.endsWith('/photo-00/original.jpg'))).toHaveLength(1);
   expect(cc.calls.filter(c => c.endsWith('/photo-21/original.jpg'))).toHaveLength(4);
+});
+
+it('shows the archive receipt only after verification and disconnection, until a new transfer', async () => {
+  vi.stubEnv('COMPANYCAM_ACCESS_TOKEN', undefined);
+  resetEnvCache();
+  expect(await photoArchiveReceipt(db)).toBeNull();
+  vi.stubEnv('COMPANYCAM_ACCESS_TOKEN', FAKE_TOKEN);
+  resetEnvCache();
+  await add('one');
+  await startOriginalAudit(db);
+  await tickOriginalAudit(db);
+  const last = await tickOriginalAudit(db);
+  expect(last.status).toBe('verified');
+  expect(await photoArchiveReceipt(db)).toBeNull();
+  vi.stubEnv('COMPANYCAM_ACCESS_TOKEN', undefined);
+  resetEnvCache();
+  await db.insert(companycamConnection).values({ id: 'companycam', sealedToken: 'unreadable' });
+  expect(await photoArchiveReceipt(db)).toBeNull();
+  await db.update(companycamConnection).set({ sealedToken: null });
+  expect(await photoArchiveReceipt(db)).toEqual({ verified: 1, projects: 1, checkedAt: last.updatedAt });
+  await db.insert(companycamRuns).values({ mode: 'import' });
+  expect(await photoArchiveReceipt(db)).toBeNull();
+  await db.update(companycamRuns).set({ status: 'done', updatedAt: new Date(Date.now() + 1000) });
+  expect(await photoArchiveReceipt(db)).toBeNull();
 });

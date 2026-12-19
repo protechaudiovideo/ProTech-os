@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { grade } from '../../server/onboarding/quiz';
 import { validateDependencies } from '../../server/onboarding/enrollment';
-import { APPS, CONTENT, MODULE_APPS, onboardingWebUrl, TEMPLATES, validateCurriculum } from '../../server/onboarding/curriculum';
+import { photoGuidance, photoQuestions } from '../../server/onboarding/photo-guidance';
+import { APPS, CONTENT, MODULE_APPS, onboardingWebUrl, photosTool, photoToolGuidance, TEMPLATES, validateCurriculum } from '../../server/onboarding/curriculum';
 import { looksSecret, safeHttpUrl } from '../../server/onboarding/common';
 import { sensitiveHits } from '../../server/onboarding/content';
 
@@ -33,6 +34,52 @@ describe('onboarding rules', () => {
     for (const t of TEMPLATES) for (const i of t.items) expect(i.appKey && MODULE_APPS.has(i.appKey)).toBeFalsy();
     for (const c of CONTENT) expect(sensitiveHits(c.title)).toEqual([]);
     expect(JSON.stringify(CONTENT)).not.toMatch(/replit\.app|Launchpad badge/);
+  });
+
+  it('keeps the legacy Photos access key and uses the internal route for new and default assignments only', () => {
+    const tool = APPS.find(a => a.key === 'companycam');
+    expect(tool).toMatchObject({ name: 'Photos', webUrl: '/photos', setupInstructions: photosTool.setup });
+    expect(JSON.stringify(CONTENT)).not.toMatch(/companycam/i);
+    const checks = TEMPLATES.flatMap(t => t.items).filter(i => i.appKey === 'companycam');
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.every(i => i.key === 'app-companycam' && i.title === 'Check Photos access')).toBe(true);
+    const root = 'https://app.companycam.com';
+    expect(onboardingWebUrl('companycam', root)).toBe('/photos');
+    expect(onboardingWebUrl('companycam', root + '/')).toBe('/photos');
+    expect(onboardingWebUrl('other', root)).toBe(root);
+    expect(onboardingWebUrl('companycam', root + '/training')).toBe(root + '/training');
+    const custom = { key: 'companycam', setupInstructions: 'My instructions', troubleshooting: 'Ask the office' };
+    expect(photoToolGuidance(custom)).toEqual(custom);
+    const oldSetup = '1. Accept the CompanyCam invitation.\n2. Install the mobile app and sign in.\n3. Find the training project (if shared) and check you can see it.';
+    const stored = { ...custom, setupInstructions: oldSetup + '\n\n' + photosTool.setup.split('\n\n')[1] };
+    expect(photoToolGuidance(stored)).toEqual({ ...custom, setupInstructions: photosTool.setup });
+    expect(stored.setupInstructions).toContain(oldSetup);
+  });
+
+  it('updates only exact unreviewed starter guidance, keeping stored content, IDs and custom guidance intact', () => {
+    const oldLine = 'I check the CompanyCam project before uploading';
+    const custom = 'Keep the original CompanyCam audit records';
+    const base: Parameters<typeof photoGuidance>[0] = {
+      id: 'starter', contentItemId: 'lesson', title: 'Job photos', estimatedMinutes: 5, passMark: 80, sources: [],
+      summary: null, whyItMatters: null, reviewedAt: null, reviewedByName: null, changeNote: null,
+      publishedAt: new Date(), retiredAt: null, createdAt: new Date(), updatedAt: new Date(),
+      version: 1, status: 'published', publishedByName: 'Launchpad starter curriculum', ownerApproved: false,
+      blocks: [{ type: 'checklist', items: [{ id: 'check', text: oldLine }, { id: 'custom', text: custom }] }],
+      steps: [], rubric: [],
+    };
+    expect(photoGuidance(base).blocks).toEqual([{ type: 'checklist', items: [
+      { id: 'check', text: 'I check the project in Photos before uploading' }, { id: 'custom', text: custom },
+    ] }]);
+    expect(JSON.stringify(base.blocks)).toContain(oldLine);
+    for (const change of [{ version: 2 }, { status: 'retired' }, { publishedByName: 'Manager' }, { ownerApproved: true }]) {
+      const managed = { ...base, ...change };
+      expect(photoGuidance(managed)).toBe(managed);
+    }
+    const options = [{ id: 'a', text: 'Check the CompanyCam project matches the job' }];
+    expect(photoQuestions([{ id: 'q', scenario: null, options }])).toEqual([
+      { id: 'q', scenario: null, options: [{ id: 'a', text: 'Check the project in Photos matches the job' }] },
+    ]);
+    expect(options[0].text).toContain('CompanyCam');
   });
 
   it.each([

@@ -13,7 +13,7 @@ import { companyCamToken, connect, connectionState, disconnect } from './connect
 import { CompanyCamClient, CompanyCamRateLimited, PER_PAGE, tuning } from './client';
 import { overview, PAGE_BUDGET_MS, resolveProject, startRun, stopRun, tickWithLease } from './move';
 
-import { originalAuditStatus, startOriginalAudit, tickOriginalAudit } from './original-audit';
+import { photoArchiveReceipt, originalAuditStatus, startOriginalAudit, tickOriginalAudit } from './original-audit';
 
 const VIEWS = ['review', 'matched', 'skipped', 'all'] as const;
 
@@ -22,7 +22,9 @@ export function companyCamMoveRoutes(db: Db) {
   r.use(requireAdmin);
 
   r.get('/', async (_req, res) => {
-    res.json(await overview(db));
+    const overviewData = await overview(db);
+    const archive = overviewData.connection.connected ? null : await photoArchiveReceipt(db);
+    res.json(archive ? { ...overviewData, archive } : overviewData);
   });
 
   // Source metadata only. This must never invoke the move's verification phase,
@@ -80,8 +82,13 @@ export function companyCamMoveRoutes(db: Db) {
   });
 
   // ---- the connection (Integrations card) ----
+  async function connectionCard() {
+    const state = await connectionState(db);
+    if (!state.connected && await photoArchiveReceipt(db)) return { ...state, retired: true };
+    return state;
+  }
   r.get('/connection', async (_req, res) => {
-    res.json(await connectionState(db));
+    res.json(await connectionCard());
   });
   r.put('/connection', async (req, res) => {
     const { token } = parseBody(z.object({ token: z.string().min(1).max(600) }), req);
@@ -94,7 +101,7 @@ export function companyCamMoveRoutes(db: Db) {
     const p = currentPrincipal(req);
     await disconnect(db, { id: p.userId, name: p.name });
     await audit(db, req, { module: 'admin', action: 'companycam.disconnected', entity: 'integration', entityId: 'companycam' });
-    res.json(await connectionState(db));
+    res.json(await connectionCard());
   });
 
   r.get('/original-audit', async (_req, res) => {

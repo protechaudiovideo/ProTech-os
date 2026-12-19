@@ -162,3 +162,22 @@ test('non-admins cannot open the CompanyCam move', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('card-integration-companycam')).toHaveCount(0);
 });
+
+test('verified archive shows a receipt instead of prompting admins to reconnect', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.route('**/api/admin/datamove/companycam/connection', r => r.fulfill({ json: { connected: false, retired: true } }));
+  await page.goto('/admin/integrations');
+  await expect(page.getByTestId('card-integration-plaud')).toBeVisible();
+  await expect(page.getByTestId('card-integration-companycam')).toHaveCount(0);
+  await page.route('**/api/admin/datamove/companycam', r => r.fulfill({ json: {
+    connection: { connected: false }, run: null, photos: { withWarnings: 1 },
+    archive: { verified: 42, projects: 3, checkedAt: '2026-11-15T12:00:00Z' },
+  } }));
+  await page.goto('/admin/data-move/companycam');
+  const receipt = page.getByTestId('photo-archive-receipt');
+  await expect(receipt).toContainText('42 originals matched across 3 projects');
+  await expect(receipt).toContainText('1 with a warning');
+  await expect(receipt.getByRole('link', { name: 'Review unassigned photos' })).toHaveAttribute('href', '/photos/none');
+  await expect(page.getByTestId('button-companycam-import')).toHaveCount(0);
+  await noSidewaysScroll(page);
+});

@@ -33,6 +33,7 @@ export async function taskViewsFor(db: Conn, userId: string): Promise<OnbTaskVie
     : [];
   const docMap = new Map(docVersions.map((d) => [d.documentId, d]));
   const guide = await guideUrl(db);
+  const title = (t: TaskRow) => t.itemKey === 'app-companycam' && t.title === 'Set up CompanyCam' ? 'Check Photos access' : t.title;
   const byKey = new Map(tasks.map((t) => [t.itemKey, t]));
   const today = todayNY();
 
@@ -53,7 +54,8 @@ export async function taskViewsFor(db: Conn, userId: string): Promise<OnbTaskVie
         status = 'in_progress';
         if (accessState === 'requested') {
           waitingOn = 'manager';
-          waitingReason = 'Access requested. Waiting for your manager to send the invitation.';
+          waitingReason = t.itemKey === 'app-companycam' ? 'Waiting for your manager to check Photos access.'
+            : 'Access requested. Waiting for your manager to send the invitation.';
         }
       } else if (accessState === 'blocked') {
         waitingOn = 'manager';
@@ -69,7 +71,7 @@ export async function taskViewsFor(db: Conn, userId: string): Promise<OnbTaskVie
       });
       if (unmet.length) {
         waitingOn = 'prerequisite';
-        waitingReason = `Finish first: ${unmet.map((k) => byKey.get(k)!.title).join(', ')}`;
+        waitingReason = `Finish first: ${unmet.map((k) => title(byKey.get(k)!)).join(', ')}`;
       } else if (['lesson', 'quiz', 'scenario', 'simulation', 'practical', 'guide'].includes(t.kind) && !t.contentVersionId) {
         waitingOn = 'owner_content';
         waitingReason = 'This hasn\'t been published yet.';
@@ -95,7 +97,7 @@ export async function taskViewsFor(db: Conn, userId: string): Promise<OnbTaskVie
     }
 
     return {
-      id: t.id, itemKey: t.itemKey, phase: t.phase, kind: t.kind as OnbTaskView['kind'], title: t.title, description: t.description, required: t.required,
+      id: t.id, itemKey: t.itemKey, phase: t.phase, kind: t.kind as OnbTaskView['kind'], title: title(t), description: t.description, required: t.required,
       status: status as OnbTaskView['status'], done, actionable: !done && waitingOn === null, waitingOn, waitingReason, dueDate: t.dueDate,
       overdue: !done && !!t.dueDate && t.dueDate < today && waitingOn === null, estimatedMinutes: t.estimatedMinutes, helperLabel: t.helperLabel,
       appId: t.appId, accessState, notApplicableReason: t.notApplicableReason, completedAt: t.completedAt?.toISOString() ?? null,
