@@ -410,8 +410,7 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 html, body { overflow-x: clip; }
 /* Behind anything that does not cover the screen (overscroll, the strip under the home indicator). */
 html { background: hsl(var(--background)); }
-/* Home Screen app: the status bar draws over the page with white text (index.html black-translucent), so in light
-   mode its strip gets the dark header colour to keep the time and battery readable. */
+/* Older Home Screen installs can still draw white status icons over the page. */
 @media (display-mode: standalone) {
   :root:not(.dark) body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #1e1e1e; z-index: 100; pointer-events: none; }
 }
@@ -427,7 +426,12 @@ html { background: hsl(var(--background)); }
   .app-main pre { max-width: 100%; overflow-x: auto; }
   /* Centred dialogs fit the visible screen (keyboard open). Not what covers the whole height: side sheets, the side
      panel and full-screen viewers (D-51: this cut the phone's side panel and the photo viewer short of the bottom). */
-  [role="dialog"]:not([data-full-height]):not([class*="inset-y-0"]) { max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  [role="dialog"]:not([data-full-height]):not([class*="inset-y-0"]):not(.inset-0[data-covers-bar]) { max-height: calc(var(--dialog-space) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  /* A full-screen dialog backdrop stays edge-to-edge. Its card fits between the safe edges. */
+  [role="dialog"][data-covers-bar].inset-0.items-center {
+    padding-block: calc(var(--control-top) + 1rem) calc(env(safe-area-inset-bottom) + 1rem);
+  }
+  [role="dialog"][data-covers-bar].inset-0.items-center > .overflow-y-auto { max-height: min(90dvh, 100%); }
   .page-title { font-size: 23px; }
 }
 @media (pointer: coarse) {
@@ -508,8 +512,8 @@ html { background: hsl(var(--background)); }
    (--vv-height/--vv-top from main.tsx), and scrollable inside, so their buttons stay reachable while typing. */
 @media (max-width: 767px) {
   :is([role="dialog"], [role="alertdialog"]).top-\[50\%\], .fl-root .dialog.dialog {
-    top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) / 2);
-    max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    top: var(--dialog-center);
+    max-height: calc(var(--dialog-space) - 24px);
     overflow-y: auto; overscroll-behavior: contain;
   }
 }
@@ -533,14 +537,17 @@ html { background: hsl(var(--background)); }
   }
 }
 
-/* UI-034 The iPhone status bar fade can reach below its safe area. Give controls
-   extra room only when the device reports a top inset. Keep the status strip itself
-   at its native height and derive sticky offsets from the full header. */
+/* UI-034 Only devices drawing behind the status bar need extra clearance.
+   Keep sticky rows and jumps to headings aligned with the actual navigation bar. */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
-  --control-top: calc(var(--safe-top) + min(24px, var(--safe-top) / 2));
+  --control-top: calc(var(--safe-top) + min(8px, var(--safe-top) / 2));
   --shell-header-height: calc(3.5rem + var(--control-top));
+  --dialog-space: calc(var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom, 0px));
+  --dialog-center: calc(var(--vv-top, 0px) + var(--control-top) + var(--dialog-space) / 2);
 }
+:root:has([data-shell-header], [data-portal-header]) { scroll-padding-top: var(--shell-header-height); }
+[data-testid="refresh-progress"] { top: var(--control-top); }
 [data-shell-header] { padding-top: var(--control-top); height: var(--shell-header-height); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
 [data-shell-main] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 @media (min-width: 640px) {
@@ -703,7 +710,7 @@ html { background: hsl(var(--background)); }
 }
 
 /* A–Z jumps clear the sticky OS header. The rail belongs below any open overlay. */
-[data-indexed-list] [data-alpha-index] { scroll-margin-top: calc(var(--shell-header-height) + 0.5rem); }
+[data-indexed-list] [data-alpha-index] { scroll-margin-top: 0.5rem; }
 :root:has([data-covers-bar], .phone-more[data-state="open"]) [data-alphabet-index] { visibility: hidden; }
 [data-alphabet-index] {
   --rail-top: max(calc(var(--shell-header-height) + 0.5rem), var(--list-top, 0px));

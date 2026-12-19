@@ -320,7 +320,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       )}
 
       {data.canSign && (
-        <Card id="accept" tabIndex={-1} className="scroll-mt-20" data-testid="card-accept">
+        <Card id="accept" tabIndex={-1} className="scroll-mt-6" data-testid="card-accept">
           <CardHeader className="pb-2"><CardTitle className="text-base">Accept and sign</CardTitle></CardHeader>
           <CardContent>
             <AcceptAndSign

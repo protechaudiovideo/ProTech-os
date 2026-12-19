@@ -37,7 +37,6 @@ export function ItemPicker({ title, trigger, children, popoverClassName, align, 
           event.preventDefault();
           heading.current?.focus({ preventScroll: true });
         }}
-        style={{ top: "calc(var(--vv-top, 0px) + (var(--vv-height, 100dvh) + env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2)" }}
         className="flex flex-col gap-0 overflow-hidden! p-3 pt-0
           [&_[cmdk-root]]:h-auto [&_[cmdk-root]]:min-h-0 [&_[cmdk-root]]:bg-transparent
           [&_[cmdk-input-wrapper]]:mx-1 [&_[cmdk-input-wrapper]]:my-1 [&_[cmdk-input-wrapper]]:shrink-0

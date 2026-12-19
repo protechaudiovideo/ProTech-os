@@ -110,7 +110,7 @@ export function PortalHome({ token }: { token: string }) {
         </Card>
       )}
 
-      <Card id="portal-invoices" tabIndex={-1} className="scroll-mt-20" data-testid="card-portal-invoices">
+      <Card id="portal-invoices" tabIndex={-1} className="scroll-mt-6" data-testid="card-portal-invoices">
         <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Receipt className="size-4" /> Invoices</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {!data.invoices.length && <p className="text-muted-foreground">No invoices yet.</p>}

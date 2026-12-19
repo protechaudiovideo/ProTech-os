@@ -283,7 +283,7 @@ function CalendarSection({ item }: { item: Integration }) {
   return (
     <div className="space-y-2">
       {item.calendars && item.calendars.length > 0 && !item.connection?.connected && <p className="text-xs text-muted-foreground">Calendars checked: {item.calendars.join(', ')}</p>}
-      <details className="scroll-mt-20 rounded-lg bg-surface-sunk/60 px-3 py-2 [&_input]:scroll-mb-32 [&_textarea]:scroll-mb-32" onToggle={e => {
+      <details className="scroll-mt-6 rounded-lg bg-surface-sunk/60 px-3 py-2 [&_input]:scroll-mb-32 [&_textarea]:scroll-mb-32" onToggle={e => {
         if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' });
       }}>
         <summary className="flex cursor-pointer items-center gap-2 font-medium"><CalendarCheck className="size-4" /> Check an event against the rules</summary>

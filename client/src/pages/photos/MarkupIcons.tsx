@@ -21,7 +21,7 @@ export function MarkupIconPicker({ onPick, onClose }: { onPick: (key: string) =>
       <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/60" />
       <Dialog.Content aria-describedby={undefined} data-testid="markup-icon-picker"
         className="fixed left-1/2 z-[121] flex w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-white/15 bg-[#1c1c1e] text-white shadow-2xl"
-        style={{ top: 'calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) / 2)', height: 'min(620px, var(--vv-height, 100dvh) - 32px)' }}>
+        style={{ top: 'var(--dialog-center)', height: 'min(620px, var(--dialog-space) - 32px)' }}>
         <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-2">
           <div className="mb-2 flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">Floor plan icons</Dialog.Title>

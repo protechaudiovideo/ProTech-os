@@ -142,7 +142,7 @@ export function PhoneSections<T extends string>({ label, tabs, current, choose, 
             aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
             {active?.label ?? 'More'}
           </summary>
-          <div className="col-span-3 grid grid-cols-2 gap-1 rounded-lg border p-1" onClick={e => {
+          <div className="col-span-3 hidden grid-cols-2 gap-1 rounded-lg border p-1 group-open:grid" onClick={e => {
             if (!(e.target as HTMLElement).closest('button')) return;
             const panel = e.currentTarget.closest('details');
             if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }

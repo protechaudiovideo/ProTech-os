@@ -60,7 +60,7 @@ export function RolesPage() {
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-role"><Plus /> New role</Button>}
       />
       {phone && selected && (
-        <div className="sticky top-0 z-10 flex items-center gap-3 bg-background py-2">
+        <div className="sticky top-[var(--shell-header-height)] z-10 flex items-center gap-3 bg-background py-2">
           <Label htmlFor="role-filter">Role</Label>
           <Select value={selected.id} onValueChange={selectRole}>
             <SelectTrigger id="role-filter" className="min-w-0 flex-1" data-testid="role-filter"><SelectValue /></SelectTrigger>

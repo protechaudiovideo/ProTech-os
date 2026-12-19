@@ -998,7 +998,7 @@ export default function Home() {
                 ref={results}
                 data-package-results={effectiveViewMode}
                 className={cn(
-                  "pt-results-enter scroll-mt-16",
+                  "pt-results-enter scroll-mt-2",
                   filteredPackages.length > 0 && (effectiveViewMode === "list"
                     ? "bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
                     : "grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3")
@@ -1222,7 +1222,8 @@ export default function Home() {
                   onChange={event => {
                     setSearch(event.target.value);
                     // A search from deep in the list should show the first matches.
-                    if (results.current && results.current.getBoundingClientRect().top < 0) {
+                    const headerBottom = document.querySelector('[data-shell-header]')?.getBoundingClientRect().bottom ?? 0;
+                    if (results.current && results.current.getBoundingClientRect().top < headerBottom) {
                       results.current.scrollIntoView({ block: "start" });
                     }
                   }}
