@@ -37,11 +37,11 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
   const [testing, setTesting] = useState(false);
   const [confirm, setConfirm] = useState(false);
   async function runSample() {
-    if (testing || sample || !confirm) return;
+    if (testing || (sample && !sample.retryOf) || !confirm) return;
     setTesting(true);
     setError('');
     try {
-      const result = await osFetch<EngineeringSample>('/engineering/connections/sample', { body: {confirm: 'paid-web-test'} });
+      const result = await osFetch<EngineeringSample>('/engineering/connections/sample', { body: {confirm: 'paid-web-test', retryOf: sample?.retryOf} });
       client.setQueryData<Reviews>(['engineering', 'reviews'], current => current && { ...current, sample: result });
     } catch (err) {
       setError(errorMessage(err));
@@ -126,8 +126,8 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
             {check.notionWarning && ' Check the page permissions and approved sections.'}</p>
         </div>}
         {(settings.keyConfigured || sample) && <div className="stack small">
-          <strong>One-time web test · Episode Lynk</strong>
-          {sample ? <div role="status" style={{overflowWrap:'anywhere'}}>
+          <strong>Web test · Episode Lynk</strong>
+          {sample && <div role="status" style={{overflowWrap:'anywhere'}}>
             <p>{sample.status === 'started' ? 'Test started. Refresh for the result. The request will not be repeated.' :
               sample.status === 'cited' ? 'Web search returned cited findings. Confirm the passages before relying on them.' :
                 sample.status === 'uncited' ? 'Search completed without usable exact-model evidence.' : 'Research test failed.'}</p>
@@ -143,14 +143,20 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
                 <a href={item.url} target="_blank" rel="noopener noreferrer">Source {index + 1} · {new URL(item.url).hostname}</a>
               </div>)}
             </details>}
-          </div> : <>
+              {!!sample.primarySources?.length && <details>
+                <summary>Manufacturer links from search</summary>
+                <p>These links are leads. Check the model and passage before relying on them.</p>
+                {sample.primarySources.map(url => <p key={url}><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>)}
+              </details>}
+          </div>}
+          {settings.keyConfigured && (!sample || sample.retryOf) && <>
             <p>Can the EA-300-LYNK play the same Control4 audio wirelessly in another room?</p>
             {confirm && <p>Uses the saved OpenAI key for one paid request with up to four web searches. No client data is sent. This separate test leaves monthly reviews and automation unchanged.</p>}
             <div className="row">
               {confirm ? <>
                 <Button type="button" size="s" pending={testing} onClick={runSample}>Run one paid test</Button>
                 <Button type="button" size="s" disabled={testing} onClick={() => setConfirm(false)}>Cancel</Button>
-              </> : <Button type="button" size="s" disabled={pending || checking || testing} onClick={() => setConfirm(true)}>Review paid test</Button>}
+              </> : <Button type="button" size="s" disabled={pending || checking || testing} onClick={() => setConfirm(true)}>{sample ? 'Review paid retest' : 'Review paid test'}</Button>}
             </div>
           </>}
         </div>}

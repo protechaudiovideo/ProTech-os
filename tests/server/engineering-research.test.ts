@@ -166,3 +166,37 @@ describe('Research provider boundaries', () => {
     await expect(research(scenario(), opts)).rejects.toThrow('Engineering research failed (HTTP 429).');
   });
 });
+
+describe('Web results with multiple response phases', () => {
+  const say = (phase:string|null,text:string)=>({
+    type:'message',status:'completed',phase,content:[{type:'output_text',text}],
+  });
+  const final=say('final_answer',JSON.stringify({findings:[claim]}));
+  const tool={type:'web_search_call',status:'completed',action:{sources:[{type:'url',url:cited},{type:'api',name:'feed'}]}};
+  const run=(output:unknown[],status='completed')=>research(context([item('Sony','T1','TV')]),{
+    signal:new AbortController().signal,apiKey:'fake',
+    fetch:async()=>Response.json({status,output,usage:{input_tokens:38242,output_tokens:2251}}),
+  });
+
+  it('uses only the final JSON after four searches and ignores commentary and unrelated null fields',async()=>{
+    const urls=Array.from({length:41},(_,i)=>({url:'https://example.com/ref-'+i}));
+    const result=await run([
+      {type:'reasoning',content:null,status:null},
+      say('commentary','Checking equipment'),tool,
+      say(null,'Progress'),{...tool,action:{sources:urls}},tool,tool,
+      say('commentary','This is not a finding.'),final,
+    ]);
+    expect(result).toMatchObject({searches:4,inputTokens:38242,outputTokens:2251});
+    expect(result.findings.flatMap(f=>f.evidence.map(e=>e.url).filter(Boolean))).toEqual([cited]);
+  });
+  it('preserves a strict final answer and complete search evidence boundary',async()=>{
+    await expect(run([tool,say('commentary',JSON.stringify({findings:[claim]}))])).rejects.toThrow('unambiguous');
+    await expect(run([tool,final,final])).rejects.toThrow('unambiguous');
+    await expect(run([tool,final],'incomplete')).rejects.toThrow('did not complete');
+    await expect(run([{...tool,status:'failed'},final])).rejects.toThrow('incomplete');
+    await expect(run([tool,say('final_answer','private provider error')])).rejects.toThrow('not valid JSON');
+    await expect(run([tool,say('final_answer','{"findings":[{}]}')])).rejects.toThrow('required fields');
+    const result=await run([{...tool,action:{sources:null}},final]);
+    expect(result.findings.some(f=>f.evidence.some(e=>e.url))).toBe(false);
+  });
+});

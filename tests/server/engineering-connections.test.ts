@@ -246,3 +246,67 @@ it('keeps failed tests consumed, shows the provider status and discards the erro
   await admin.post(samplePath).send(approval).expect(409);
   expect(fake).toHaveBeenCalledTimes(1);
 });
+
+it('authorizes each retest separately and stops after a successful cited answer', async () => {
+  const admin = await sampleAdmin();
+  const url = 'https://docs.control4.com/guide';
+  const fake = vi.fn(async () =>
+    Response.json({
+      status: 'completed',
+      usage: { input_tokens: 22, output_tokens: 42 },
+      output: [
+        {
+          type: 'web_search_call',
+          status: 'completed',
+          action: { sources: [{ url }, { url: 'https://docs.control4.com.example.org/bad' }] },
+        },
+        { type: 'message', phase: 'commentary', content: [{ type: 'output_text', text: 'Looking at product documentation.' }] },
+        {
+          type: 'message',
+          phase: 'final_answer',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({
+                findings: [
+                  {
+                    part: 0,
+                    title: 'Test audio',
+                    url,
+                    excerpt: 'EA-300-LYNK supports local casting.',
+                    detail: 'Check Control4 input.',
+                    result: 'needs_test',
+                    nextStep: 'Test wireless grouping.',
+                    alternatives: [],
+                  },
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  fake.mockImplementationOnce(async () =>
+    Response.json({ status: 'completed', usage: { input_tokens: 24, output_tokens: 5 }, output: [] }),
+  );
+  vi.stubGlobal('fetch', fake);
+  await admin
+    .post(samplePath)
+    .send({ ...approval, retryOf: randomUUID() })
+    .expect(409);
+  const { body: failed } = await admin.post(samplePath).send(approval).expect(200);
+  expect(failed.status).toBe('failed');
+  expect(failed.diagnostic).toContain('search activity');
+  expect(failed.retryOf).toBeTruthy();
+  const retry = { ...approval, retryOf: failed.retryOf };
+  const results = await Promise.all([admin.post(samplePath).send(retry), admin.post(samplePath).send(retry)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const report = results.find((r) => r.status === 200)?.body;
+  expect(report).toMatchObject({ status: 'cited', sources: 2, primarySources: [url] });
+  expect(report.retryOf).toBeUndefined();
+  await admin.post(samplePath).send(retry).expect(409);
+  await admin.post(samplePath).send(approval).expect(409);
+  expect(fake).toHaveBeenCalledTimes(2);
+  expect((await admin.get('/api/proposals/os/engineering/reviews')).body.sample).toEqual(report);
+});

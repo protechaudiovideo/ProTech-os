@@ -37,8 +37,8 @@ export function engineeringRoutes(db: Db) {
     res.json({ reviews: await listReviews(db, p), settings: p.isAdmin ? await publicSettings(db) : undefined, sample: p.isAdmin ? await lastSample(db) : undefined });
   });
   r.post('/connections/sample', requireAdmin, async (req, res) => {
-    parseBody(z.object({ confirm: z.literal('paid-web-test') }).strict(), req);
-    res.json(await paidSample(db, req));
+    const {retryOf}=parseBody(z.object({ confirm: z.literal('paid-web-test'),retryOf:z.string().uuid().optional() }).strict(), req);
+    res.json(await paidSample(db, req, retryOf));
   });
   r.post('/connections/check', requireAdmin, async (req, res) => {
     await rateLimit(db, 'engineering-connections:' + currentPrincipal(req).userId, 6, 60000);
