@@ -132,3 +132,69 @@ it('uses the full recovery roster, including status-only archives beyond a short
   expect((await auditOriginals(db, second.next)).complete).toBe(true);
   expect(cc.calls.some(c => c.includes('status=active'))).toBe(false);
 });
+
+it('keeps four workers busy when one original lags without exceeding four concurrent downloads', async () => {
+  for (let i = 0; i < 7; i++) await add('photo-' + i);
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  let active = 0, peak = 0, starts = 0, overlapped = false;
+  const fallback = setTimeout(release, 2000);
+  setCompanyCamFetch(async (url, init) => {
+    if (new URL(url).hostname !== 'static.companycam.com') return cc.fetch(url, init);
+    peak = Math.max(peak, ++active);
+    try {
+      if (++starts === 1) await slow;
+      else if (starts === 5) {
+        overlapped = active > 1;
+        release();
+      }
+      return await cc.fetch(url, init);
+    } finally { active--; }
+  });
+  try {
+    expect((await auditOriginals(db)).verified).toBe(7);
+    expect(peak).toBe(4);
+    expect(overlapped).toBe(true);
+  } finally { clearTimeout(fallback); release(); }
+});
+
+it.each(['api', 'image'])('honors %s Retry-After across ticks without advancing the page', async kind => {
+  await add('cooldown');
+  let now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  let calls = 0, limited = false;
+  setCompanyCamFetch(async (url, init) => {
+    calls++;
+    if (!limited && (kind === 'api' || url.endsWith('original.jpg'))) {
+      limited = true;
+      return new Response(null, { status: 429, headers: { 'Retry-After': '90' } });
+    }
+    return cc.fetch(url, init);
+  });
+  await startOriginalAudit(db);
+  const delayed = await tickOriginalAudit(db);
+  expect(delayed).toMatchObject({ status: 'running', error: 'source_unavailable', checked: 0 });
+  const attempts = calls;
+  now += 89_000;
+  expect(await tickOriginalAudit(db)).toEqual(delayed);
+  expect(calls).toBe(attempts);
+  now += 2000;
+  expect(await tickOriginalAudit(db)).toMatchObject({ verified: 1, checked: 1, error: null });
+  expect((await tickOriginalAudit(db)).status).toBe('verified');
+});
+
+it('retains the last complete page through an outage and resumes without skipping interrupted originals', async () => {
+  for (let i = 0; i < 22; i++) await add('photo-' + String(i).padStart(2, '0'));
+  await startOriginalAudit(db);
+  const first = await tickOriginalAudit(db);
+  expect(first.verified).toBe(20);
+  cc.brokenOriginals.set('photo-21', 403);
+  for (let attempt = 0; attempt < 3; attempt++) await tickOriginalAudit(db);
+  expect(await originalAuditStatus(db)).toMatchObject({ status: 'failed', verified: 20, checked: 20 });
+  cc.brokenOriginals.clear();
+  expect(await startOriginalAudit(db)).toMatchObject({ status: 'running', startedAt: first.startedAt, verified: 20 });
+  expect(await tickOriginalAudit(db)).toMatchObject({ checked: 22, verified: 22, failed: 0 });
+  expect((await tickOriginalAudit(db)).status).toBe('verified');
+  expect(cc.calls.filter(c => c.endsWith('/photo-00/original.jpg'))).toHaveLength(1);
+  expect(cc.calls.filter(c => c.endsWith('/photo-21/original.jpg'))).toHaveLength(4);
+});

@@ -441,6 +441,66 @@ describe('PHO-100..105 projects (the Photos home)', () => {
   });
 });
 
+describe('Original projects under Unassigned', () => {
+  it('groups by original ID, filters before pagination, and excludes moved, deleted, and unrelated photos', async () => {
+    const s = await setup();
+    const original = { data: await jpeg(32, 24), contentType: 'image/jpeg' };
+    let seq = 0;
+    const save = async (projectId: string, tag: string, projectName = 'Kitchen', source: 'companycam' | 'app' = 'companycam') => {
+      const { photoId } = await savePhoto(db, {
+        jobId: null, customerId: null, source, sourceRef: source + ':photo:' + randomUUID(),
+        original, takenAt: new Date(1700000000000 + ++seq * 1000), tags: [tag],
+        extra: { companycam: { projectId, projectName, originalUrl: 'https://private.example/signed', internal: 'internal-message' } },
+      });
+      return photoId;
+    };
+    const first = await save('123', 'rack');
+    const second = await save('123', 'rack');
+    await save('456', 'speaker');
+    await save('789', 'blank', ' ');
+    await save('link', 'other', 'https://private.example/signed');
+    await save('123', 'unrelated', 'Kitchen', 'app');
+    const deleted = await save('123', 'deleted');
+    const assigned = await save('123', 'assigned');
+    await db.update(photos).set({ customerId: s.customer.id }).where(eq(photos.id, assigned));
+    await db.update(photos).set({ deletedAt: new Date() }).where(eq(photos.id, deleted));
+
+    const facets = '/api/photos/facets?noJob=1&noCustomer=1';
+    const list = await s.val.get(facets);
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    expect(list.body.originalProjects).toHaveLength(4);
+    expect(list.body.originalProjects).toEqual(expect.arrayContaining([
+      { id: '123', name: 'Kitchen', count: 2 }, { id: '456', name: 'Kitchen', count: 1 },
+      { id: '789', name: 'Unnamed project', count: 1 }, { id: 'link', name: 'Unnamed project', count: 1 },
+    ]));
+    expect(JSON.stringify(list.body)).not.toMatch(/https|private|signed|internal-message/);
+    expect((await s.val.get('/api/photos/facets?noJob=1')).body.originalProjects).toBeUndefined();
+    const selected = await s.val.get(facets + '&originalProjectId=123');
+    expect(selected.body.tags).toEqual([{ tag: 'rack', count: 2 }]);
+    expect(selected.body.originalProjects).toEqual(list.body.originalProjects);
+
+    const url = '/api/photos?originalProjectId=123';
+    const newest = await s.val.get(url + '&limit=1');
+    expect(newest.body.total).toBe(2);
+    expect(newest.body.photos).toMatchObject([{ id: second }]);
+    expect((await s.val.get(url + '&offset=1&limit=1')).body.photos).toMatchObject([{ id: first }]);
+    expect((await s.val.get(url + '&tag=speaker')).body.total).toBe(0);
+    expect((await s.ben.get(url + '&deleted=1')).body.total).toBe(0);
+    expect((await s.val.get('/api/photos?originalProjectId=bad%20id')).status).toBe(400);
+    expect((await s.val.get(facets + '&originalProjectId=bad%20id')).status).toBe(400);
+    expect((await request(app).get(facets)).status).toBe(401);
+    await db.insert(userPermissionOverrides).values({ userId: s.tech.id, module: 'crm', level: 'none' });
+    expect((await s.jules.get(facets)).status).toBe(403);
+    expect((await s.jules.get(url)).status).toBe(403);
+
+    // A stale selection must become empty, never fall back to other unassigned photos.
+    await db.update(photos).set({ jobId: s.job.id, customerId: s.customer.id }).where(eq(photos.id, first));
+    await db.update(photos).set({ jobId: s.job.id, customerId: s.customer.id }).where(eq(photos.id, second));
+    expect((await s.val.get(url)).body.photos).toEqual([]);
+    expect((await s.val.get(facets)).body.originalProjects.map((p: { id: string }) => p.id)).not.toContain('123');
+  });
+});
+
 describe('PHO-050..062 timeline, filters, zip and move', () => {
   it('filters by job, customer, tag, person, date and caption; streams a zip; moves photos between jobs', async () => {
     const s = await setup();

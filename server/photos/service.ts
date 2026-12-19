@@ -44,7 +44,7 @@ export async function loadEditable(db: Db, p: Principal, id: string): Promise<Ph
 
 export interface PhotoFilters {
   jobId?: string; customerId?: string; noJob?: boolean; noCustomer?: boolean; tag?: string; takenById?: string;
-  from?: string; to?: string; q?: string; deleted?: boolean; ids?: string[];
+  from?: string; to?: string; q?: string; deleted?: boolean; ids?: string[]; originalProjectId?: string;
 }
 
 const TZ = 'America/New_York';
@@ -56,6 +56,12 @@ export function filterConditions(f: PhotoFilters): SQL[] {
   if (f.customerId) c.push(eq(photos.customerId, f.customerId));
   if (f.noJob) c.push(isNull(photos.jobId));
   if (f.noCustomer) c.push(isNull(photos.customerId));
+  if (f.originalProjectId) {
+    // A stale picker must never pull back a photo that was moved or deleted. Enforce on the
+    // server even when the caller did not supply noJob/noCustomer or requests the trash.
+    c.push(isNull(photos.deletedAt), isNull(photos.jobId), isNull(photos.customerId), eq(photos.source, 'companycam'),
+      sql`${photos.extra}->'companycam'->>'projectId' = ${f.originalProjectId}`);
+  }
   if (f.tag) c.push(sql`${photos.tags} @> array[${f.tag}]::text[]`);
   if (f.takenById) c.push(eq(photos.takenById, f.takenById));
   // Days are ProTech's local days.
@@ -155,23 +161,38 @@ export function fileFor(r: PhotoRow, variant: 'thumb' | 'display' | 'original' |
 
 // ---------- Filters' choices ----------
 
-export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId' | 'jobId' | 'noJob' | 'noCustomer'> = {}) {
+// Only expose a source name, ID and live count on Unassigned. Do not serialize the
+// importer metadata, which also holds signed URLs, or match a folder by name.
+async function originalProjects(db: Db) {
+  const groups = await db.execute<{ id: string; name: string | null; count: number }>(sql`
+    select extra->'companycam'->>'projectId' as id,
+      max(nullif(btrim(extra->'companycam'->>'projectName'), '')) as name, count(*)::int as count
+    from core.photos
+    where deleted_at is null and job_id is null and customer_id is null and source = 'companycam'
+      and extra->'companycam'->>'projectId' ~ '^[a-zA-Z0-9_-]{1,100}$'
+    group by 1 order by 2, 1`);
+  return groups.rows.map(({ id, name, count }) => ({
+    id, name: name && !/(?:https?:|www\.|\/\/)/i.test(name) ? name.slice(0, 300) : 'Unnamed project', count,
+  }));
+}
+
+export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId' | 'jobId' | 'noJob' | 'noCustomer' | 'originalProjectId'> = {}) {
   assertSee(p);
-  const scope = and(...filterConditions({ customerId: f.customerId, jobId: f.jobId, noJob: f.noJob, noCustomer: f.noCustomer }));
-  const [jobs, custs, tags, people] = await Promise.all([
+  const scope = and(...filterConditions(f));
+  const [jobs, custs, tags, people, originals] = await Promise.all([
     db.select({ id: projects.id, name: projects.name, customerName: customers.displayName, count: sql<number>`count(*)::int`, last: sql<Date>`max(${photos.takenAt})` })
       .from(photos).innerJoin(projects, eq(projects.id, photos.jobId)).leftJoin(customers, eq(customers.id, projects.customerId))
       .where(scope).groupBy(projects.id, projects.name, customers.displayName).orderBy(sql`max(${photos.takenAt}) desc`).limit(300),
     db.select({ id: customers.id, name: customers.displayName, count: sql<number>`count(*)::int` })
       .from(photos).innerJoin(customers, eq(customers.id, photos.customerId)).where(scope).groupBy(customers.id, customers.displayName).orderBy(asc(customers.displayName)).limit(300),
-    db.execute(sql`select t as tag, count(*)::int as count from core.photos, unnest(tags) t where deleted_at is null
-      ${f.customerId ? sql`and customer_id = ${f.customerId}` : sql``} ${f.jobId ? sql`and job_id = ${f.jobId}` : sql``}
-      ${f.noJob ? sql`and job_id is null` : sql``} ${f.noCustomer ? sql`and customer_id is null` : sql``}
+    db.execute(sql`select t as tag, count(*)::int as count from core.photos, unnest(tags) t where ${scope}
       group by t order by count(*) desc, t limit 200`),
     db.select({ id: photos.takenById, name: sql<string>`max(${photos.takenByName})`, count: sql<number>`count(*)::int` })
       .from(photos).where(and(scope, isNotNull(photos.takenById))).groupBy(photos.takenById).orderBy(sql`max(${photos.takenByName})`),
+    f.noJob && f.noCustomer && !f.customerId && !f.jobId ? originalProjects(db) : undefined,
   ]);
   return {
+    ...(originals && { originalProjects: originals }),
     jobs: jobs.map((j) => ({ id: j.id, name: j.name, customerName: j.customerName, count: Number(j.count) })),
     customers: custs.map((c) => ({ id: c.id, name: c.name, count: Number(c.count) })),
     tags: (tags.rows as Array<{ tag: string; count: number }>).map((t) => ({ tag: t.tag, count: Number(t.count) })),
