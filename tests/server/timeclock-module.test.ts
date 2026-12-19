@@ -236,7 +236,7 @@ describe('Timeclock module', () => {
     expect((await admin.get(path).query({ locations: '1' })).status).toBe(400);
     expect(provider).not.toHaveBeenCalled();
     const report = await admin.get(path).query(query);
-    expect(report.body).toEqual({ [start.body.id]: { address: project.address, status: 'near' } });
+    expect(report.body).toEqual({ [start.body.id]: { address: project.address, status: 'near', detectedAddress: fix.address, distanceMiles: expect.any(Number) } });
     expect((await admin.get(path)).body[0]).toMatchObject(fix);
   });
 
