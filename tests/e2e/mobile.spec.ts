@@ -55,12 +55,15 @@ async function check(page: Page, path: string, ready: () => Promise<void>) {
   await test.step(path, async () => {
     await page.goto(path);
     await ready();
-    await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('data-iphone-app', '');
+      document.documentElement.style.setProperty('--safe-top', '59px');
+    });
     const header = page.locator('[data-shell-header]');
-    await expect(header).toHaveCSS('height', '129px');
+    await expect(header).toHaveCSS('height', '123px');
     await expect(header).toHaveCSS('backdrop-filter', 'none');
     const toggle = (await page.getByTestId('button-sidebar-toggle').boundingBox())!;
-    expect(toggle.y + toggle.height / 2, path).toBe(105);
+    expect(toggle.y + toggle.height / 2, path).toBe(99);
     await page.waitForLoadState('networkidle').catch(() => {});
     const r = await measure(page);
     const small = r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)));
@@ -222,17 +225,47 @@ test('phone navigation keeps sticky controls and scroll targets below the status
   const picker = page.getByTestId('role-filter');
   await expect(picker).toBeVisible();
   await page.evaluate(() => {
+    document.documentElement.setAttribute('data-iphone-app', '');
     document.documentElement.style.setProperty('--safe-top', '62px');
     window.scrollTo(0, 530);
   });
-  await expect(header).toHaveCSS('height', '132px');
+  await expect(header).toHaveCSS('height', '126px');
   await expect(header).toHaveCSS('backdrop-filter', 'none');
-  await expect(page.locator('html')).toHaveCSS('scroll-padding-top', '132px');
+  await expect(page.locator('html')).toHaveCSS('scroll-padding-top', '126px');
   const row = picker.locator('..');
-  await expect.poll(async () => (await row.boundingBox())!.y).toBe(132);
+  await expect.poll(async () => (await row.boundingBox())!.y).toBe(126);
   await picker.click();
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'));
   await expect.poll(async () => (await row.boundingBox())!.y).toBe(56);
+});
+
+test('tablet and phone safe areas follow the device and installation mode, even in Split View', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await login(page, 'admin@e2e.test');
+  // Exercise the real pre-paint device check, including desktop-mode iPadOS.
+  await page.addInitScript(() => {
+    const params = new URLSearchParams(location.search);
+    Object.defineProperty(navigator, 'standalone', { value: params.has('installed') });
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (' + params.get('platform') + ') AppleWebKit/605.1.15' });
+  });
+  for (const [platform, installed, width, inset, extra] of [
+    ['Macintosh', true, 834, 24, 0],
+    ['iPad', true, 390, 24, 0],
+    ['iPhone', false, 390, 59, 0],
+    ['iPhone', true, 390, 59, 8],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/jobs?platform=' + platform + (installed ? '&installed' : ''));
+    const header = page.locator('[data-shell-header]');
+    await expect(header).toBeVisible();
+    await page.evaluate(px => document.documentElement.style.setProperty('--safe-top', px + 'px'), inset);
+    await expect(header).toHaveCSS('height', (inset + 56 + extra) + 'px');
+    await expect(header).toHaveCSS('backdrop-filter', 'none');
+    const tint = await page.evaluate(() => getComputedStyle(document.body, '::before').content !== 'none');
+    expect(tint).toBe(extra > 0);
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'));
+    await expect(header).toHaveCSS('height', '56px');
+  }
 });
