@@ -1,6 +1,6 @@
 import { AppOpening } from '@/shell/AppOpening';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
+import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -30,6 +30,7 @@ const TABS: ModuleTab[] = [
 const MORE: ModuleTab[] = [
   { href: '/clients', label: 'Clients', icon: Users, group: 'Work' },
   { href: '/consultations', label: 'Consultations', icon: AudioLines, group: 'Work' },
+  { href: '/engineering', label: 'Engineering', icon: ClipboardCheck, group: 'Work' },
   { href: '/studio', label: 'Studio', icon: Mic, group: 'Work' },
   { href: '/catalog', label: 'Catalog', icon: BookOpen, group: 'Library' },
   { href: '/library', label: 'Rates, payments & plans', icon: Library, group: 'Library' },
@@ -120,7 +121,7 @@ export function AppShell() {
   const canConsult = useCanConsult();
   const phone = useIsPhone();
   const compactOpps = phone && location.pathname.replace(/\/$/, '') === '/opportunities';
-  const more = MORE.filter(t => canConsult || t.href !== '/consultations');
+  const more = MORE.filter(t => canConsult || !['/consultations', '/engineering'].includes(t.href));
   const section = /^\/quotes(?:\/|$)/.test(location.pathname) ? '/opportunities' : location.pathname;
 
   // A failed background refresh still has the last workspace. Keep the editor mounted

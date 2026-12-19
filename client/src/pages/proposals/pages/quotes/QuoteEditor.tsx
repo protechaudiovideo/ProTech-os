@@ -18,7 +18,7 @@ import {
   Printer,
   GitBranchPlus,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
@@ -35,8 +35,11 @@ import { ProTechTab } from './editor/ProTechTab';
 import { useQuoteDraft } from './editor/useQuoteDraft';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { ConsultationBanner } from '../consultations/ConsultationBanner';
+import { useCanConsult } from '../consultations/api';
 
-type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech';
+const EngineeringTab = lazy(() => import('../engineering/EngineeringTab'));
+
+type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech' | 'engineering';
 const TABS: { id: TabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'quoting', label: 'Quoting' },
@@ -45,6 +48,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'review', label: 'Review' },
   // ProTech OS (plan 5.9): pricing rules, the job and racks, and the client's page.
   { id: 'protech', label: 'Pricing & client' },
+  { id: 'engineering', label: 'Engineering' },
 ];
 
 export default function QuoteEditor() {
@@ -83,7 +87,9 @@ function Editor({ quoteId }: { quoteId: string }) {
   const qc = useQueryClient();
   const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'quoting') as TabId;
+  const canEngineer = useCanConsult();
+  const tabs = canEngineer ? TABS : TABS.filter(t => t.id !== 'engineering');
+  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'quoting';
   const setTab = (t: TabId) => setParams((p) => {
     const n = new URLSearchParams(p);
     n.set('tab', t);
@@ -271,9 +277,10 @@ function Editor({ quoteId }: { quoteId: string }) {
         <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
       )}
 
-      <Tabs tabs={TABS.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
+      <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
+        {tab === 'engineering' && <EngineeringTab quote={quote} dirty={dirty || saving || conflict} />}
         {tab === 'overview' && <OverviewSection draft={draft} setDraft={setDraft} totals={totals} disabled={locked} client={client} opportunity={opportunity} />}
         {tab === 'quoting' && (
           <div className="qe-quoting">

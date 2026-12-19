@@ -65,6 +65,9 @@
 .fl-root .qe-panel {
   min-width: 0;
 }
+@media (max-width: 767px) {
+  .fl-root .qe #tab-engineering { grid-column: 1 / -1; min-height: 44px; }
+}
 .fl-root .qe-panel:focus {
   outline: none;
 }

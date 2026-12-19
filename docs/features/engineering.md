@@ -1,0 +1,23 @@
+# ProTech Engineering
+
+## Review a design
+
+Open a saved ProTech proposal and choose **Engineering**. The preview is local. Choose **Edit intent** to record constraints or paste relevant text from an external draft. Save the proposal first, then use **Check design** or **Save and check**. **Proposals → More → Engineering** lists saved reviews. Only signed-in staff with proposal editing access can review. Other module permissions determine which sources they can see. Staff with different sets of source permissions have separate reviews.
+
+Use the room filter to review the most consequential open findings first. Inspect the cited source or answer a question with text or supported browser dictation. Customer communications are leads. Ambiguous calls are withheld. The app uses linked records already in ProTech OS. A GrokBot draft needs an existing saved proposal or relevant text supplied by the designer. There is no GrokBot import, live transcript retrieval or historical scan.
+
+A matched dimension only verifies that dimension against the recorded specifications. For example, a matching VESA pattern leaves hardware and clearance open. A Control4 integration label cannot establish transport or synchronized playback. Evidence from web search requires inspection. No engineering action edits or publishes a proposal, blocks a sale, contacts a vendor, places an order, dispatches a technician or creates an installation inspection.
+
+## Research pilot
+
+An administrator can open **Research settings** in the review list. Paid checks start disabled. Set a dedicated OpenAI project key, a monthly limit of 1–500 runs shared across staff, and **Enable online research**. The encrypted key and budget are environment-specific. Enable automatic checks separately if desired. Only initiated reviews are eligible. Disable online research to pause further reservations. This does not cancel calls already sent. Local checks stay available.
+
+The cap counts attempts per UTC month, including interrupted runs. It is not a dollar limit. Monitor provider billing separately. Each run uses at most two Responses requests at High effort, 10,000 combined output tokens and four web tool calls. The private step uses filtered design excerpts and may include limited text from matching stored PDF manuals. It has no search tools. Excerpts can still contain personal information. The separate web step receives allowlisted catalog identities and fixed questions. Custom items and unsupported brands need manual confirmation. Check cited passages and variants. A timeout or invalid response leaves local results in place. Retry explicitly after checking the connection.
+
+Optional Notion technical references use a read-only integration scoped to the intended pages. Set ENGINEERING_NOTION_TOKEN and ENGINEERING_NOTION_PAGE_IDS (up to four comma-separated page IDs). Put approved paragraphs or list items under the heading **ProTech OS approved engineering rules**. Keep this section flat and short. Nested, incomplete or inaccessible references produce a warning. Existing approved sales preferences remain context only.
+
+## Operations
+
+Migration 0065 adds separate reviews, settings, usage reservations and product lessons. Saved reviews refresh on relevant editor saves. The engineering-review job runs every five minutes and handles one queued or due review per invocation, subject to job controls. Reads invalidate changed designs and results over 30 days old. Product records show recent catalog-linked comparisons and public research leads. Earlier mismatches on the same pair require a fresh check. Customer notes and transcript excerpts stay out of product lessons.
+
+For regression checks run the engineering server suites and the Engineering and proposals-to-job Playwright specs with isolated test databases. Use synthetic cases and mocked providers. Verify that disabling the pilot, exhausting reservations, concurrent edits and revoking permissions never turn missing evidence into a pass.

@@ -11,6 +11,7 @@ import { errorMessage, ApiError } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
 import { CatalogManuals } from './CatalogManuals';
+import { EquipmentIntelligence } from '../../pages/engineering/EquipmentIntelligence';
 import { ImageUpload } from './ImageUpload';
 
 interface FormState {
@@ -298,6 +299,7 @@ export function ProductForm({
         <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
         <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
         {product && <CatalogManuals product={product} />}
+        {product && <EquipmentIntelligence key={product.id} productId={product.id} />}
         {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}
         <button type="submit" hidden />
       </form>
