@@ -79,7 +79,7 @@ export function LocationCombobox({ projectId, value, onValueChange, "data-testid
   );
 
   return (
-    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
+    <Popover modal open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
       <PopoverTrigger asChild>
         <Button
           type="button"
