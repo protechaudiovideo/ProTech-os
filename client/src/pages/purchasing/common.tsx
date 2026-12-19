@@ -30,6 +30,7 @@ export interface Request {
 export interface Timing { installDate: string | null; orderBy: string | null; courierBy: string | null; recheckOn: string | null; state: string; label: string; courier: boolean }
 
 export interface JobBlock {
+  customerId: string | null; depositRecorded: boolean;
   projectId: string; name: string; jobName: string; coreProjectId: string | null; customerName: string | null; installDate: string | null; timing: Timing;
   gates: Array<{ key: string; ok: boolean; label: string }>; blocked: string[]; accepted: boolean; depositCleared: boolean; fromDTools: boolean; reconciled: boolean | null;
   requests: Request[]; fromInventory: Array<{ itemName: string; quantity: number; freeStock: number; note: string | null }>;

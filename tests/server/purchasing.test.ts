@@ -8,7 +8,7 @@ import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import {
-  balanceSites, customers, notifications, projects as coreProjects, properties, purchaseOrders, purchaseRequests, purchaseShipments, vendorEmails,
+  balanceSites, customers, jobLifecycle, notifications, projects as coreProjects, properties, purchaseOrders, purchaseRequests, purchaseShipments, vendorEmails,
 } from '@shared/schema';
 import * as P from '@shared/schema/projects';
 import { packages } from '@shared/schema/protrack';
@@ -60,7 +60,7 @@ async function toolNames(t: string) {
 async function job(opts: { installInDays?: number; reconciled?: boolean } = {}) {
   const [c] = await db.insert(customers).values({ displayName: 'Emil Smith', firstName: 'Emil', email: 'emil@example.com' }).returning();
   await db.insert(properties).values({ customerId: c!.id, address1: '12 Elm St', city: 'Philadelphia', state: 'PA', postalCode: '19103' });
-  const [core] = await db.insert(coreProjects).values({ customerId: c!.id, name: 'Kitchen and theater', number: 'P-68', dtoolsId: 'dt-68' }).returning();
+  const [core] = await db.insert(coreProjects).values({ customerId: c!.id, name: 'Kitchen and theater', number: 'P-68', dtoolsId: 'dt-68', dtoolsStage: 'Accepted' }).returning();
   const install = addDays(todayLocal(), opts.installInDays ?? 20);
   const [list] = await db.insert(P.projects).values({ name: 'Smith materials', dtoolsProjectId: 'dt-68', coreProjectId: core!.id, projectDate: install, clientName: 'Emil Smith' }).returning();
   await db.insert(P.dtoolsDiffReports).values({ projectId: list!.id, trigger: 'import', summary: {}, lines: [], signature: 'x', reconciledAt: opts.reconciled === false ? null : new Date() });
@@ -134,6 +134,46 @@ describe('PUR-010..016 vendor routing, PO name, ship-to, payment note, timing', 
 });
 
 describe('PUR-020..027 shortages, requests and gates', () => {
+  it('requires acceptance, recognizes recorded deposits and rechecks closure before preparation', async () => {
+    const { asBen } = await people();
+    const { core, list } = await job();
+    const queue = async () => (await asBen.get('/api/purchasing/to-order')).body.jobs;
+    const stage = (dtoolsStage: string) => db.update(coreProjects).set({ dtoolsStage }).where(eq(coreProjects.id, core.id));
+    await stage('Proposal');
+    expect(await queue()).toEqual([]);
+    expect((await asBen.get('/api/purchasing/jobs')).body).toEqual([]);
+    expect(await db.select().from(purchaseRequests)).toHaveLength(0);
+    await stage('Prewire');
+    expect((await queue())[0].depositCleared).toBe(false);
+    await stage('Deposit Paid');
+    const [paid] = await queue();
+    expect(paid).toMatchObject({ accepted: true, depositCleared: true, blocked: [] });
+    await stage('Completed');
+    expect(await queue()).toEqual([]);
+    expect((await asBen.get('/api/purchasing/to-order/' + list.id)).status).toBe(404);
+    expect((await asBen.post('/api/purchasing/orders/prepare').send({ requestIds: [paid.requests[0].id] })).status).toBe(409);
+    await stage('Accepted');
+    expect((await queue())[0].depositCleared).toBe(false);
+    await db.insert(jobLifecycle).values({ jobId: core.id, stageConfirmations: {
+      deposit_cleared: { at: new Date().toISOString(), byName: 'Invoicing', byId: null },
+    } });
+    expect((await queue())[0].blocked).toEqual([]);
+    await db.update(coreProjects).set({ completedAt: new Date() }).where(eq(coreProjects.id, core.id));
+    expect(await queue()).toEqual([]);
+  });
+
+  it('removes installed items and extra parts allowances even from previously synced requests', async () => {
+    const { asBen } = await people();
+    const { list, lines } = await job();
+    await asBen.get('/api/purchasing/to-order');
+    await db.update(P.items).set({ installed: 'Yes' }).where(eq(P.items.id, lines.switch.id));
+    await db.update(P.items).set({ itemName: 'Extra Parts & Materials' }).where(eq(P.items.id, lines.ap.id));
+    await db.insert(P.items).values({ projectId: list.id, itemName: 'Extra  parts AND materials', qtyRequired: 1 });
+    const [block] = (await asBen.get('/api/purchasing/to-order')).body.jobs;
+    expect(block.requests.map((r: { itemName: string }) => r.itemName).sort()).toEqual(['Sanus VLT7', 'Wire ties']);
+    expect((await asBen.post('/api/purchasing/requests').send({ itemName: 'Extra Parts & Materials', quantity: 1 })).status).toBe(400);
+  });
+
   it('computes shortages: required − ordered − locker − on order − free stock; skips covered, client-supplied and inventory-only lines', async () => {
     const { asMike } = await people();
     const j = await job();
