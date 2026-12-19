@@ -181,3 +181,40 @@ test('verified archive shows a receipt instead of prompting admins to reconnect'
   await expect(page.getByTestId('button-companycam-import')).toHaveCount(0);
   await noSidewaysScroll(page);
 });
+
+test('organize a reviewed archive group without selecting weaker suggestions', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const path = '**/api/admin/datamove/companycam';
+  await page.route(path, r => r.fulfill({ json: { connection: { connected: false }, run: null, photos: { withWarnings: 0 },
+    archive: { verified: 6, projects: 3, checkedAt: '2026-12-19T08:00:00Z' } } }));
+  let moved = false;
+  await page.route(path + '/folders', r => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON().moves).toEqual([{ id: 1, revision:'one', customerId: 'a', jobId: null }]);
+      moved = true;
+      return r.fulfill({ json:{ moved: 3, projects: 1 } });
+    }
+    const groups = [
+      { id:1, name:'Oak Lane', address:'14 Oak Lane', count:3, revision:'one', suggestions:[
+        { customerId:'a', jobId:null, label:'Oak Lane', address:'14 Oak Lane', reason:'Name and address' }] },
+      { id:2, name:'Studio', address:'', count:2, revision:'two', suggestions:[
+        { customerId:'b', jobId:null, label:'Studio', address:'', reason:'Name' }] },
+    ];
+    return r.fulfill({ json:{ total:moved?2:5, assigned:moved?4:1, groups:moved?groups.slice(1):groups } });
+  });
+  await page.goto('/admin/data-move/companycam');
+  const apply = page.getByTestId('archive-folder-apply');
+  await expect(apply).toBeDisabled();
+  await noSidewaysScroll(page);
+  if (process.env.FOLDER_SCREEN && page.viewportSize()?.width === 412) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: process.env.FOLDER_SCREEN, animations:'disabled' });
+  }
+  await page.getByTestId('archive-folder-exact').click();
+  await expect(apply).toHaveText('Move 3 photos');
+  await expect(page.getByTestId('archive-folder-check-2')).not.toBeChecked();
+  await apply.click();
+  await expect(page.getByTestId('archive-folder-result')).toContainText('3 across 1 project');
+  await expect(page.getByTestId('archive-folder-totals')).toContainText('4 photos linked');
+});
