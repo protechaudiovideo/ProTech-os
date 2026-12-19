@@ -21,7 +21,12 @@ test.beforeEach(async ({ page, baseURL }) => {
     '/api/projects/projects/qa/items': [item, { ...item, id: 'ups', itemName: 'UniFi UPS 2U' }],
     '/api/projects/projects/qa/comment-counts': {},
     '/api/projects/projects/qa/technician-checklist': { items: [] },
-    '/api/projects/dropdown-options': [{ id: 'dock', type: 'pickup_location', isActive: true, value: pickup }],
+    '/api/projects/items/ap': item,
+    '/api/projects/item-locations': ['Kitchen'],
+    '/api/projects/dropdown-options': [
+      { id: 'dock', type: 'pickup_location', isActive: true, value: pickup },
+      { id: 'ready', type: 'status', isActive: true, value: 'Ready' },
+    ],
   };
   await page.route('**/*', route => {
     const request = route.request();
@@ -228,4 +233,30 @@ test('mobile materials search follows the keyboard through filtering, panning an
   await expect.poll(visibleBottom).toBe(resting);
   await viewport(852, 0, 'resize');
   await expect.poll(visibleBottom).toBe(resting);
+});
+
+test('Item Details accepts and saves room, pickup and delivery menu taps', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Touch interaction in the phone editor');
+  await page.goto('/jobs/projects/qa');
+  await page.getByTestId('button-view-ap').filter({ visible: true }).tap();
+  for (const [id, value] of [
+    ['input-location', 'Kitchen'],
+    ['select-pickup-location-1', pickup],
+    ['select-status-1', 'Ready'],
+  ]) {
+    const trigger = page.getByTestId(id);
+    await trigger.tap();
+    const search = page.locator('[cmdk-input]');
+    await search.tap();
+    await expect(search).toBeFocused();
+    await search.fill(value.slice(0, 3));
+    await page.getByRole('option', { name: value, exact: true }).tap();
+    await expect(trigger).toContainText(value);
+    await expect(search).toHaveCount(0);
+  }
+  const saved = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/api/projects/items/ap'));
+  await page.getByTestId('button-save-item').tap();
+  expect((await saved).postDataJSON()).toMatchObject({
+    location: 'Kitchen', pickupLocation1: pickup, lastUpdatedStatus1: 'Ready',
+  });
 });
