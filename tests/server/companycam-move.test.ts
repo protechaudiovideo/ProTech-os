@@ -8,7 +8,7 @@ import { apiTokens, auditLog, companycamPhotos, companycamProjects, companycamRu
 import { resetEnvCache } from '../../server/env';
 import { sha256 } from '../../server/lib/crypto';
 import { runJob } from '../../server/platform/jobs';
-import { setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
+import { CompanyCamClient, setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
 import { FAKE_TOKEN, FakeCompanyCam, imageBytes, type FakeData, type FakePhoto } from '../../server/datamove/companycam/fake';
 import { captionText, startRun, stopRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
 import { continueCompanyCamMove, logCompanyCamCheck } from '../../server/datamove/companycam/build-check';
@@ -112,13 +112,13 @@ async function connectFake() {
 }
 
 /** Starts a run through the page and keeps ticking (as the page or the job would) until it is done. */
-async function runAll(mode: 'dry_run' | 'import' | 'verify', opts: { budgetMs?: number; concurrency?: number; comments?: boolean } = {}) {
+async function runAll(mode: 'dry_run' | 'import' | 'verify', opts: { budgetMs?: number; concurrency?: number; comments?: boolean; archiveUnmatched?: boolean } = {}) {
   let runId: number;
   if (opts.budgetMs !== undefined) {
     // Small budgets from the first call on (the page's start makes a 20 s call).
-    runId = (await startRun(db, mode, { id: benId, name: 'Ben' }, { concurrency: opts.concurrency, comments: opts.comments })).id;
+    runId = (await startRun(db, mode, { id: benId, name: 'Ben' }, { concurrency: opts.concurrency, comments: opts.comments, archiveUnmatched: opts.archiveUnmatched })).id;
   } else {
-    const start = await ben.post('/api/admin/datamove/companycam/start').send({ mode, concurrency: opts.concurrency, comments: opts.comments });
+    const start = await ben.post('/api/admin/datamove/companycam/start').send({ mode, concurrency: opts.concurrency, comments: opts.comments, archiveUnmatched: opts.archiveUnmatched });
     expect(start.status).toBe(201);
     runId = start.body.run.id;
   }
@@ -223,6 +223,89 @@ describe('CCM-010..029 dry run, matching and review', () => {
     // The picker finds customers by name or address, with their jobs.
     const found = await ben.get('/api/admin/datamove/companycam/customers?q=orchard');
     expect(found.body.items).toEqual([expect.objectContaining({ name: 'Dana Hartley', jobs: [expect.objectContaining({ name: 'J-100 Whole-home audio' })] })]);
+  });
+});
+
+describe('CompanyCam recovery', () => {
+  it('archives unmatched projects by source ID, never rematches them or creates clients, and preserves skips and existing assignments', async () => {
+    await connectFake();
+    await runAll('import');
+    const before = await decisions();
+    const skip = await ben.post(`/api/admin/datamove/companycam/projects/${before['p-two']!.id}/resolve`).send({ action: 'skip' });
+    expect(skip.status).toBe(200);
+    // Now even the unresolved project would be a match by name. Recovery must not use it.
+    await db.insert(customers).values({ displayName: 'Mystery shed' });
+    fake.data.projects.push({ id: 'elsewhere', name: 'Lakeview Dental', status: 'archived' }, { id: 'trash', name: 'Trash', status: 'deleted' });
+    fake.data.photos.push(...photos('elsewhere', 1), ...photos('trash', 1), ...photos('p-addr', 1));
+    store.failOnce.add('companycam:photo:x1');
+    const run = await runAll('import', { budgetMs: 10, archiveUnmatched: true });
+    expect(run.status).toBe('done');
+    expect(run.counts.retried).toBe(1);
+    const after = await decisions();
+    expect(after['p-addr']).toMatchObject({ customerId: before['p-addr']!.customerId, jobId: before['p-addr']!.jobId });
+    expect(store.photos.get('companycam:photo:p-addr-ph1')).toMatchObject({ customerId: before['p-addr']!.customerId, jobId: before['p-addr']!.jobId });
+    expect(after['p-none']).toMatchObject({ decision: 'unassigned', archived: true, verifiedCcCount: 1, verifiedLocalCount: 1 });
+    expect(after.elsewhere).toMatchObject({ decision: 'unassigned', archived: true, customerId: null, jobId: null });
+    expect(after.trash).toBeUndefined();
+    expect(after['p-two']!.decision).toBe('skipped');
+    expect(store.photos.has('companycam:photo:d1')).toBe(false);
+    expect(store.photos.get('companycam:photo:x1')).toMatchObject({
+      jobId: null, customerId: null, extra: { companycam: { projectId: 'p-none', projectName: 'Mystery shed', projectArchived: true } },
+    });
+    expect(store.photos.get('companycam:photo:elsewhere-ph1')).toMatchObject({ jobId: null, customerId: null });
+    expect(await db.select().from(customers)).toHaveLength(5);
+    expect(await db.select().from(coreProjects)).toHaveLength(3);
+    // A regular import does not extend recovery. An explicit rerun catches new photos without duplicates.
+    fake.data.photos.push(...photos('p-none', 1));
+    await runAll('import');
+    expect((await decisions())['p-none']!.decision).toBe('unassigned');
+    expect(store.photos.has('companycam:photo:p-none-ph1')).toBe(false);
+    const again = await runAll('import', { archiveUnmatched: true });
+    expect(again.counts.copied).toBe(1);
+    expect(store.photos.get('companycam:photo:p-none-ph1')).toMatchObject({ jobId: null, customerId: null });
+  });
+
+  it('refuses automatic starts and opt-in outside import', async () => {
+    await connectFake();
+    await expect(startRun(db, 'import', { id: null, name: 'Build' }, { archiveUnmatched: true })).rejects.toThrow(/explicit admin import/);
+    await expect(startRun(db, 'verify', { id: benId, name: 'Ben' }, { archiveUnmatched: true })).rejects.toThrow(/explicit admin import/);
+    expect(await db.select().from(companycamRuns)).toHaveLength(0);
+  });
+
+  it('continues past capped short project pages, and fails safely on repeated pages', async () => {
+    await connectFake();
+    let repeat = false;
+    setCompanyCamFetch((raw, req) => {
+      const url = new URL(raw);
+      if (url.pathname === '/v2/projects') {
+        url.searchParams.set('per_page', '2');
+        if (repeat) url.searchParams.set('page', '1');
+      }
+      return fake.fetch(url.href, req);
+    });
+    expect((await runAll('dry_run')).report!.projects).toBe(4);
+    repeat = true;
+    const run = await runAll('import', { archiveUnmatched: true, budgetMs: 5 });
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/repeated/);
+    expect(store.saves).toBe(0);
+  });
+
+  it('limits strict original checks to known image hosts without redirects or credentials', async () => {
+    const cdn = 'https://static.companycam.com';
+    const fetch = vi.fn(async (_url: string, req?: RequestInit) => {
+      expect(req?.redirect).toBe('error');
+      expect(new Headers(req?.headers).has('authorization')).toBe(false);
+      return new Response('original');
+    });
+    setCompanyCamFetch(fetch);
+    const client = new CompanyCamClient(FAKE_TOKEN, { strictOriginals: true });
+    for (const url of [cdn + '.example.org/file', cdn + ':123/file', 'https://name@static.companycam.com/file']) {
+      await expect(client.download(url)).rejects.toThrow(/unexpected image host/);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    await client.download(cdn + '/file');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

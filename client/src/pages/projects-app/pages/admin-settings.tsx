@@ -55,7 +55,7 @@ const featureGroups: Record<Exclude<Section, "lists">, VisibleFeature[]> = {
 const descriptions: Record<VisibleFeature, [string, string]> = {
   calendar_sync: ["Look up clients in Calendar", "Read contact details from events in the company’s selected calendars."],
   ai_scope_formatting: ["Format scope of work", "Apply formatting rules while preserving the original wording."],
-  ai_checklist: ["AI technician checklists", "Use Claude to turn the scope of work into a checklist."],
+  ai_checklist: ["AI technician checklists", "Automatic checklist generation is disabled. You can still edit checklists manually."],
   inventory_app: ["Inventory connection", "Show reservation notes on project items and allow stock deductions."],
   inventory_webhook: ["Automatic stock deductions", "Deduct stock when an Inventory item moves to Van or Onsite, or is marked installed. Returning it to Inventory can restore stock."],
   package_tracker_app: ["Package Track connection", "Allow package lookups and links from project items."],
@@ -65,7 +65,7 @@ const descriptions: Record<VisibleFeature, [string, string]> = {
   manuals: ["Product manuals", "Open the manual library and linked manuals on items."],
   manual_uploads: ["Manage manuals", "Allow authorized users to upload, edit and remove manuals."],
   manual_matching: ["Match manuals to items", "Match imported items automatically and manage manual links."],
-  ai_manual_matching: ["AI manual matching", "Identify and name manuals with Claude. Requires the D-Tools product library."],
+  ai_manual_matching: ["AI manual matching", "AI matching is disabled. Standard manual matching is unchanged."],
   reports: ["Reports", "Show the project cost and status reports page."],
   exports: ["Exports", "Download project data as Excel or CSV files."],
 };
@@ -137,7 +137,7 @@ export default function AdminSettings() {
   );
 }
 
-type ProviderInfo = { items: Array<{ key: string; calendars?: string[]; plaud?: { claude?: { source: string | null } } }> };
+type ProviderInfo = { items: Array<{ key: string; calendars?: string[] }> };
 
 function ProjectFeatures({ section, canManage, osAdmin }: {
   section: Exclude<Section, "lists">; canManage: boolean; osAdmin: boolean;
@@ -147,7 +147,6 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
   const { data: providers } = useQuery<ProviderInfo>({
     queryKey: ["/api/admin/integrations"], staleTime: 0, enabled: osAdmin && section !== "materials",
   }, osClient);
-  const claude = osAdmin ? providers?.items?.find(i => i.key === "plaud")?.plaud?.claude : undefined;
   const calendars = osAdmin ? providers?.items?.find(i => i.key === "google_calendar")?.calendars : undefined;
   if (isLoading) return <Skeleton className="h-36 rounded-xl" />;
   if (isError || !data?.features) return (
@@ -167,11 +166,9 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
           const requested = data.requestedFeatures?.[id] ?? data.features[id] ?? false;
           const usesClaude = id === "ai_manual_matching" || id === "ai_checklist";
           const blocked = parentOff && dependency ? descriptions[dependency][0]
-            : id === "ai_manual_matching" && !data.features.dtools ? "D-Tools product library"
-            : usesClaude && claude && !claude.source ? "Claude key"
             : id === "calendar_sync" && calendars?.length === 0 ? "Calendar selection" : null;
-          const unverified = (usesClaude && !claude) || (id === "calendar_sync" && calendars === undefined) || id === "ai_manual_matching";
-          const state = !requested ? "Off" : blocked || !data.features[id] ? "Saved on · Paused" : unverified ? "Saved on" : "On";
+          const unverified = id === "calendar_sync" && calendars === undefined;
+          const state = usesClaude ? "Disabled" : !requested ? "Off" : blocked || !data.features[id] ? "Saved on · Paused" : unverified ? "Saved on" : "On";
           const pending = mutation.isPending && mutation.variables?.id === id;
           return (
             <div key={id}>
@@ -181,21 +178,20 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
               <div className="min-w-0 flex-1 space-y-1">
                 <Label htmlFor={`feature-toggle-${id}`} className="text-sm font-medium">{label}</Label>
                 <p className="text-xs leading-4 text-muted-foreground">{description}</p>
-                {usesClaude && <p className="text-xs text-muted-foreground">{!claude ? "Claude configuration unverified." : claude.source ? "Claude key configured." : "Claude key missing."}</p>}
                 {id === "calendar_sync" && <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
                   {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} shared with Projects.` : "Calendar connection unverified."}
                 </p>}
-                {osAdmin && (usesClaude || id === "calendar_sync") && (
-                  <Link href={id === "calendar_sync" ? "~/admin/integrations?section=google_calendar" : "~/admin/integrations"} className="inline-flex items-center text-xs font-medium text-primary underline">
-                    {id === "calendar_sync" ? "Manage shared calendars" : "OS integrations"}
+                {osAdmin && id === "calendar_sync" && (
+                  <Link href="~/admin/integrations?section=google_calendar" className="inline-flex items-center text-xs font-medium text-primary underline">
+                    Manage shared calendars
                   </Link>
                 )}
               </div>
               <div className="flex max-w-24 flex-col items-end gap-1 pt-0.5 text-right text-xs text-muted-foreground">
-                {canManage && <Switch id={`feature-toggle-${id}`} checked={requested} aria-label={label}
+                {canManage && <Switch id={`feature-toggle-${id}`} checked={!usesClaude && requested} aria-label={label}
                   aria-describedby={`feature-state-${id}`} data-testid={`switch-feature-${id}`}
                   onCheckedChange={enabled => mutation.mutate({ id, enabled })}
-                  disabled={mutation.isPending || !!parentOff} />}
+                  disabled={usesClaude || mutation.isPending || !!parentOff} />}
                 <span id={`feature-state-${id}`} aria-live="polite">{pending ? "Saving…" : state}
                   {blocked && <span className="block text-amber-800 dark:text-amber-300">Requires {blocked}.</span>}
                 </span>

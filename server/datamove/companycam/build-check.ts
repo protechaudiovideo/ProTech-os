@@ -4,7 +4,7 @@
 // is written anywhere. Counts only: no project, customer or people names.
 import { sql } from 'drizzle-orm';
 import type { Db } from '../../db';
-import { CompanyCamClient, PER_PAGE, tuning } from './client';
+import { CompanyCamClient, tuning } from './client';
 import { companyCamToken } from './connection';
 import { MatchIndex } from './match';
 
@@ -21,7 +21,7 @@ export async function logCompanyCamCheck(db: Db, opts: { budgetMs?: number; log?
   for (let page = 1; page < 100; page++) {
     const list = await client.users(page);
     users += list.length;
-    if (list.length < PER_PAGE) break;
+    if (!list.length) break;
   }
   for (let page = 1; page < 1000; page++) {
     const list = await client.projects(page);
@@ -42,7 +42,7 @@ export async function logCompanyCamCheck(db: Db, opts: { budgetMs?: number; log?
       } else if (m.status === 'several') counts.several++;
       else counts.none++;
     }
-    if (list.length < PER_PAGE || Date.now() > end) break;
+    if (!list.length || Date.now() > end) break;
   }
   log(`${counts.projects} project(s) (${counts.archived} archived), ${users} user(s).`);
   log(`matching: ${counts.matchedAddress} by address, ${counts.matchedName} by name, ${counts.matchedContact} by contact (${counts.withJob} with a job); ${counts.several} with several possible customers, ${counts.none} with none.`);

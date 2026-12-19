@@ -56,7 +56,7 @@ function ListPage() {
       <ParkingTabs />
       <PageHeader
         title="Parking Tickets"
-        description={a.manage ? 'Every ticket: read by Claude, approved by Ben, paid by Penny on the PPA site.' : 'Your tickets and where each one stands.'}
+        description={a.manage ? 'Review parking tickets, approvals and payments.' : 'Your tickets and where each one stands.'}
         actions={
           <>
             {a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" data-testid="button-new-ticket"><Camera /> Parking ticket</Link></Button>}
@@ -160,7 +160,7 @@ function SettingsPage() {
           <Pad>
             <p className="mb-2 text-sm font-medium">{on ? 'Current limit · ' + dollars(data.autoPayLimitCents) : 'Every ticket requires approval.'}</p>
             <label className="flex min-h-10 items-center justify-between gap-3">
-              <span>Pay automatically up to a limit <span className="block text-xs text-muted-foreground">Off: every ticket waits for Ben’s yes in the inbox. Tickets Claude was unsure of, that a person changed, or not from the PPA always wait for Ben.</span></span>
+              <span>Pay automatically up to a limit <span className="block text-xs text-muted-foreground">Off: every ticket waits for Ben’s yes in the inbox. Unverified, edited and non-PPA tickets always wait for Ben.</span></span>
               <Toggle
                 checked={on} disabled={!data.canEditLimit || save.isPending} data-testid="switch-autopay"
                 onCheckedChange={(v) => save.mutate({ autoPayLimitCents: v ? Math.max(100, limitCents || 5000) : null })}
@@ -178,7 +178,7 @@ function SettingsPage() {
             <p className="text-xs text-muted-foreground">Telling Penny right away: Admin → Automations → “Parking ticket ready: tell Penny” (off until Ben switches it on; sending also needs OUTBOUND_ENABLED). Penny can always see approved tickets with her tools.</p>
             <details className="mt-2">
               <summary className="cursor-pointer py-2 text-sm text-brand">Ticket reading setup</summary>
-              <p className="text-xs text-muted-foreground" data-testid="text-claude-ready">{data.claudeReady ? 'Claude reads ticket photos.' : 'No Claude key is set: tickets are saved as “needs reading” and typed in by hand. Add the key on Settings → Integrations.'}</p>
+              <p className="text-xs text-muted-foreground" data-testid="text-claude-ready">{data.claudeReady ? 'Claude reads ticket photos.' : 'Automatic reading is off. Enter ticket details by hand.'}</p>
             </details>
           </Pad>
         </Section>

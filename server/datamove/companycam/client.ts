@@ -132,7 +132,7 @@ export class CompanyCamClient {
   private readonly base: string;
   private readonly f: CcFetch;
 
-  constructor(private readonly token: string, private readonly opts: { base?: string; deadline?: number } = {}) {
+  constructor(private readonly token: string, private readonly opts: { base?: string; deadline?: number; strictOriginals?: boolean } = {}) {
     this.base = (opts.base ?? apiBase()).replace(/\/+$/, '');
     this.f = transport();
   }
@@ -154,15 +154,22 @@ export class CompanyCamClient {
     await tuning.sleep(waitMs);
   }
 
+  private timeout(maxMs: number) {
+    if (!this.opts.strictOriginals || this.opts.deadline == null) return AbortSignal.timeout(maxMs);
+    const remaining = this.opts.deadline - tuning.now();
+    if (remaining <= 0) throw new CompanyCamError('CompanyCam check ran out of time.');
+    return AbortSignal.timeout(Math.min(maxMs, remaining));
+  }
+
   private async request(path: string, attempt = 0): Promise<Response> {
     await this.pace();
     this.calls++;
     let res: Response;
     try {
       res = await this.f(`${this.base}${path}`, {
-        method: 'GET',
+        method: 'GET', redirect: 'error',
         headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json' },
-        signal: AbortSignal.timeout(tuning.apiTimeoutMs),
+        signal: this.timeout(tuning.apiTimeoutMs),
       });
     } catch (err) {
       if (attempt >= 3) throw new CompanyCamError(`CompanyCam could not be reached (${err instanceof Error ? err.name : 'network error'}).`);
@@ -226,8 +233,12 @@ export class CompanyCamClient {
   currentUser() { return this.get<CcUser>('/users/current').then((r) => r.data); }
   users(page: number) { return this.offsetPage<CcUser>('/users', page); }
   tags(page: number) { return this.offsetPage<CcTag>('/tags', page); }
-  /** Active projects (archived ones included; deleted ones not). Sorted by recent activity. */
-  projects(page: number) { return this.offsetPage<CcProject>('/projects', page, { status: 'active' }); }
+  /** v2 lists only active/deleted as filters. Recovery requests all statuses, then excludes deleted projects in the worker. */
+  async projects(page: number, allStatuses = false) {
+    const { data } = await this.get<CcProject[]>(`/projects${query({ status: allStatuses ? undefined : 'active', page, per_page: PER_PAGE })}`);
+    if (!Array.isArray(data)) throw new CompanyCamError('CompanyCam returned an invalid project list.');
+    return data;
+  }
   projectPhotos(projectId: string, cursor: string | null) { return this.cursorPage<CcPhoto>(`/projects/${encodeURIComponent(projectId)}/photos`, cursor); }
   photosWithTag(tagId: string, cursor: string | null) { return this.cursorPage<CcPhoto>('/photos', cursor, { tag_ids: [tagId] }); }
   photo(id: string) { return this.get<CcPhoto>(`/photos/${encodeURIComponent(id)}`).then((r) => r.data); }
@@ -264,6 +275,9 @@ export class CompanyCamClient {
       throw new CompanyCamError('CompanyCam sent an image link that is not a web address.');
     }
     if (u.protocol !== 'https:') throw new CompanyCamError('CompanyCam sent an image link that is not https.');
+    if (this.opts.strictOriginals && (u.hostname !== 'static.companycam.com' || u.port || u.username || u.password)) {
+      throw new CompanyCamError('CompanyCam returned an unexpected image host.');
+    }
     return u.toString();
   }
 
@@ -273,7 +287,7 @@ export class CompanyCamClient {
     this.downloads++;
     let res: Response;
     try {
-      res = await this.f(url, { method: 'GET', signal: AbortSignal.timeout(tuning.downloadTimeoutMs) });
+      res = await this.f(url, { method: 'GET', redirect: this.opts.strictOriginals ? 'error' : 'follow', signal: this.timeout(tuning.downloadTimeoutMs) });
     } catch (err) {
       if (attempt >= 2) throw new CompanyCamError(`The image could not be downloaded (${err instanceof Error ? err.name : 'network error'}).`);
       await this.backoff(1000 * 2 ** attempt);
@@ -286,6 +300,7 @@ export class CompanyCamClient {
       return this.download(raw, attempt + 1);
     }
     if (!res.ok) throw new CompanyCamError(`CompanyCam's image server answered ${res.status}.`, res.status);
+    if (this.opts.strictOriginals && (res.redirected || res.status !== 200)) throw new CompanyCamError('Expected a complete original without redirects.');
     const declared = res.headers.get('content-length') === null ? null : Number(res.headers.get('content-length'));
     if (declared !== null && declared > tuning.maxDownloadBytes) throw new CompanyCamError(`The image is ${Math.round(declared / 1048576)} MB, over the ${Math.round(tuning.maxDownloadBytes / 1048576)} MB limit.`);
     const data = await readCapped(res, tuning.maxDownloadBytes);
@@ -300,10 +315,10 @@ export class CompanyCamClient {
   async size(raw: string): Promise<number | null> {
     const url = this.imageUrl(raw);
     try {
-      const head = await this.f(url, { method: 'HEAD', signal: AbortSignal.timeout(tuning.apiTimeoutMs) });
+      const head = await this.f(url, { method: 'HEAD', signal: this.timeout(tuning.apiTimeoutMs) });
       const n = Number(head.headers.get('content-length'));
       if (head.ok && Number.isFinite(n) && n > 0) return n;
-      const range = await this.f(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(tuning.apiTimeoutMs) });
+      const range = await this.f(url, { method: 'GET', headers: { Range: 'bytes=0-0' }, signal: this.timeout(tuning.apiTimeoutMs) });
       const total = /\/(\d+)$/.exec(range.headers.get('content-range') ?? '')?.[1];
       await range.body?.cancel().catch(() => {});
       return total ? Number(total) : null;

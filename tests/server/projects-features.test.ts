@@ -4,7 +4,8 @@
 // database. Outside services are never called: fetch is replaced for the whole file and only answers
 // D-Tools (fixtures) and 127.0.0.1 (the Inventory module's private receiver); any other host throws. Claude
 // (the AI checklist and manual identification, cut list A11) is a fake client (setProjectsClaude). Google Calendar is not connected in ProTech OS, so it is never reached either.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../server/proposals/anthropic-policy', () => ({ anthropicEnabled: () => true }));
 import request from 'supertest';
 import fs from 'node:fs';
 import { promises as fsp } from 'node:fs';
@@ -423,7 +424,9 @@ describe('Technician checklist (fake Claude)', () => {
 
     // A pending row inside its 10-minute lease blocks a second run, even with force.
     const pending = await newProject(pm, { scopeOfWork: SCOPE });
-    await db.insert(S.technicianChecklists).values({ projectId: pending.id, sections: [], sourceScope: SCOPE, sourceHash: 'x', status: 'pending', generationVersion: 'v1' });
+    // Use the application clock for both lease fixtures. The database default for
+    // timestamp without time zone can differ by hours on a non-UTC test server.
+    await db.insert(S.technicianChecklists).values({ projectId: pending.id, sections: [], sourceScope: SCOPE, sourceHash: 'x', status: 'pending', generationVersion: 'v1', updatedAt: new Date() });
     const blocked = await pm.post(P(`/projects/${pending.id}/technician-checklist/generate`)).send({ force: true });
     expect(blocked.body).toMatchObject({ checklist: { status: 'pending' }, pendingExpired: false });
     expect(aiCalls).toHaveLength(1);

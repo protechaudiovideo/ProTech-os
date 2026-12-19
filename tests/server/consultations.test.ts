@@ -1,7 +1,10 @@
 // Consultations (wave 4B, D-43; docs/features/consultations.md CNS-xxx): a Plaud recording arrives (Zapier or
 // Plaud's signed webhook), gets a transcript (Deepgram fake), and a fake Claude client drafts a proposal by calling
 // the ProTech OS tools. No real network call is made: Deepgram and Claude are fakes injected with setConsultationDeps.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as policy from '../../server/proposals/anthropic-policy';
+import { NOTES_ONLY } from '@shared/consultations';
+import { resolveKey } from '../../server/proposals/consultations/settings';
 import request from 'supertest';
 import { createHmac, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -41,7 +44,7 @@ beforeEach(async () => {
   setEnv({ ANTHROPIC_API_KEY: undefined, DEEPGRAM_API_KEY: undefined, ANTHROPIC_PROPOSAL_MODEL: undefined, CONSULTATION_DRAFT_EFFORT: undefined });
   setConsultationDeps({ claude: () => noClaude, fetch: noNetwork });
 });
-afterEach(() => setConsultationDeps(null));
+afterEach(() => { vi.restoreAllMocks(); setConsultationDeps(null); });
 
 // ---------- fixtures ----------
 
@@ -234,11 +237,11 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     const secret = await enablePlaud(a);
     await request(app).post(`/api/webhooks/plaud/${secret}`).send({ event: 'device.recording_completed', data: { file_id: 'p-7', file_name: '[Sales] Den walkthrough' } });
     const [first] = await db.select().from(consultations);
-    expect(await processConsultation(db, first!.id)).toMatchObject({ status: 'needs_person' });
+    expect(await processConsultation(db, first!.id)).toBeNull();
     const filled = await request(app).post(`/api/webhooks/plaud/${secret}`).send({ event: 'transcription.completed', data: { file_id: 'p-7', transcript: 'Speaker 1: Two speakers in the den please, the in-ceiling kind.' } });
     expect(filled.body.status).toBe('updated');
     const [row] = await db.select().from(consultations);
-    expect(row).toMatchObject({ status: 'received', title: '[Sales] Den walkthrough' });
+    expect(row).toMatchObject({ status: 'needs_person', statusReason: NOTES_ONLY, title: '[Sales] Den walkthrough' });
     expect(row!.segments[0]!.text).toContain('Two speakers');
   });
 
@@ -256,18 +259,38 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     expect(row).toMatchObject({ source: 'plaud', externalId: 'plaud:s-1', title: 'Signed' });
   });
 
+  it('keeps both Plaud tags and manual transcripts as notes even when a legacy key exists', async () => {
+    const a = await admin();
+    const secret = await enablePlaud(a);
+    setEnv({ ANTHROPIC_API_KEY: 'legacy-test-key-not-a-secret' });
+    expect(await resolveKey(db, 'claude')).toBeNull();
+    await a.put('/api/admin/integrations/plaud/keys/claude').send({ key: 'test-key-not-a-secret' }).expect(400);
+    const card = (await a.get('/api/admin/integrations')).body.items.find((i: { key: string }) => i.key === 'plaud');
+    expect(card.plaud.claude.source).toBeNull();
+    for (const tag of ['[Sales]', '[Client]']) {
+      await request(app).post('/api/webhooks/plaud/' + secret).send({ id: tag, title: tag + ' Meeting', transcript: TRANSCRIPT }).expect(201);
+    }
+    expect((await runConsultationWorker(db, 60_000)).processed).toBe(0);
+    const submitted = await a.post('/api/proposals/os/consultations').send({ title: 'Manual', transcript: TRANSCRIPT });
+    expect(submitted.body).toMatchObject({ statusLabel: 'Notes only', ready: { claude: false } });
+    await a.post('/api/proposals/os/consultations/' + submitted.body.id + '/redraft').send({}).expect(400);
+    const rows = await db.select().from(consultations);
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toMatchObject({ statusReason: NOTES_ONLY, draft: null, quoteId: null });
+    expect(await db.select().from(consultationRuns)).toHaveLength(0);
+  });
+
   it('pasting keys needs DATA_ENCRYPTION_KEY; pasted keys are never returned; the environment wins', async () => {
     const a = await admin();
-    expect((await a.put('/api/admin/integrations/plaud/keys/claude').send({ key: 'short' })).status).toBe(400);
-    expect((await a.put('/api/admin/integrations/plaud/keys/claude').send({ key: 'sk-ant-test-0123456789abcdef' })).status).toBe(200);
+    expect((await a.put('/api/admin/integrations/plaud/keys/deepgram').send({ key: 'short' })).status).toBe(400);
+    expect((await a.put('/api/admin/integrations/plaud/keys/deepgram').send({ key: 'sk-ant-test-0123456789abcdef' })).status).toBe(200);
     let card = (await a.get('/api/admin/integrations')).body.items.find((i: { key: string }) => i.key === 'plaud');
-    expect(card.plaud.claude).toEqual({ source: 'pasted', hint: 'cdef' });
+    expect(card.plaud.deepgram).toEqual({ source: 'pasted', hint: 'cdef' });
     expect(JSON.stringify(card)).not.toContain('sk-ant-test');
-    setEnv({ ANTHROPIC_API_KEY: 'sk-from-settings-000000' });
+    setEnv({ DEEPGRAM_API_KEY: 'sk-from-settings-000000' });
     card = (await a.get('/api/admin/integrations')).body.items.find((i: { key: string }) => i.key === 'plaud');
-    expect(card.plaud.claude.source).toBe('settings');
-    expect(card.plaud.model).toBe('claude-opus-5-5');
-    expect((await a.delete('/api/admin/integrations/plaud/keys/claude')).status).toBe(200);
+    expect(card.plaud.deepgram.source).toBe('settings');
+    expect((await a.delete('/api/admin/integrations/plaud/keys/deepgram')).status).toBe(200);
     const key = process.env.DATA_ENCRYPTION_KEY;
     setEnv({ DATA_ENCRYPTION_KEY: undefined });
     const refused = await a.put('/api/admin/integrations/plaud/keys/deepgram').send({ key: 'dg-0123456789abcdef0123' });
@@ -282,7 +305,7 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
 // ---------- transcription ----------
 
 describe('CNS-020..022 Deepgram (fake)', () => {
-  it('transcribes a recording link with speaker labels, then waits for a Claude key', async () => {
+  it('transcribes a recording link with speaker labels, then saves the transcript as notes', async () => {
     setEnv({ DEEPGRAM_API_KEY: 'dg-test-key-0123456789' });
     const seen: Array<{ url: string; init?: RequestInit }> = [];
     setConsultationDeps({
@@ -299,7 +322,7 @@ describe('CNS-020..022 Deepgram (fake)', () => {
     const [row] = await db.insert(consultations).values({ source: 'zapier', title: 'Basement theater', audioUrl: 'https://cdn.example/rec.m4a' }).returning();
     const out = await processConsultation(db, row!.id);
     expect(out!.status).toBe('needs_person');
-    expect(out!.reason).toMatch(/Claude key/);
+    expect(out!.reason).toBe(NOTES_ONLY);
     expect(seen).toHaveLength(1);
     expect(seen[0]!.url).toBe('https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&diarize=true&punctuate=true&utterances=true');
     expect((seen[0]!.init!.headers as Record<string, string>).Authorization).toBe('Token dg-test-key-0123456789');
@@ -328,6 +351,7 @@ describe('CNS-020..022 Deepgram (fake)', () => {
 // ---------- drafting ----------
 
 describe('CNS-040..053 drafter with a fake Claude client', () => {
+  beforeEach(() => { vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true); });
   it('builds the draft only from catalog products, rejects a made-up id, records open questions, makes the proposal with the pricing rules, and posts one inbox item', async () => {
     setEnv({ ANTHROPIC_API_KEY: 'sk-ant-test-key-000000' });
     const { arc, ap } = await catalog();
@@ -335,8 +359,7 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     const calls: DrafterParams[] = [];
     setConsultationDeps({ claude: () => scriptedClaude(calls), fetch: noNetwork });
     const a = await admin();
-    const secret = await enablePlaud(a);
-    await request(app).post(`/api/webhooks/plaud/${secret}`).send({ id: 'rec-1', title: '[Sales] Smith consultation', start_time: '2026-12-10T15:00:00Z', transcript: TRANSCRIPT });
+    await db.insert(consultations).values({ source: 'zapier', title: 'Smith consultation', recordedAt: new Date('2026-12-10T15:00:00Z'), transcript: TRANSCRIPT, segments: segmentsFromText(TRANSCRIPT) });
     const [filed] = await db.select().from(consultations);
 
     const run = await runConsultationWorker(db, 60_000);
@@ -513,6 +536,9 @@ describe('CNS-062, 070..073 access and MCP tools', () => {
     await catalog();
     await janeSmith();
     setConsultationDeps({ claude: () => scriptedClaude([]), fetch: noNetwork });
+    const blocked = await call('consultations_draft', { title: 'Blocked', transcript: TRANSCRIPT });
+    expect(blocked.body.result?.error ?? blocked.body.error).toMatch(/disabled/);
+    vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true);
     const drafted = await call('consultations_draft', { title: 'From GrokBot', transcript: TRANSCRIPT });
     expect(drafted.status).toBe(200);
     expect(drafted.body.result).toMatchObject({ source: 'bot', status: 'draft_ready' });

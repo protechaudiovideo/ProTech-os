@@ -1,3 +1,4 @@
+import { anthropicEnabled } from "../proposals/anthropic-policy";
 import type { NextFunction, Request, RequestHandler, Response } from "express4";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -101,6 +102,11 @@ export async function getFeatureSettings(): Promise<FeatureSettingsResponse> {
     if (definition.parent) {
       features[definition.id] = requestedFeatures[definition.id] && features[definition.parent];
     }
+  }
+  // Leave saved preferences intact. Only the optional AI features are unavailable.
+  if (!anthropicEnabled()) {
+    features.ai_checklist = false;
+    features.ai_manual_matching = false;
   }
   return { features, requestedFeatures };
 }

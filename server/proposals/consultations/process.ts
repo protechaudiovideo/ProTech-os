@@ -1,3 +1,5 @@
+import { NOTES_ONLY } from '@shared/consultations';
+import { anthropicEnabled } from '../anthropic-policy';
 // The consultation pipeline (CNS-002, CNS-020..CNS-060): received → transcribing → drafting → draft ready, or
 // "needs a person" / "failed" with a plain reason. One consultation is worked on by one worker at a time (a
 // database lease), so the webhook's immediate start, the every-minute job and a person's "Retry" never collide.
@@ -150,7 +152,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         const t = await transcribeWithDeepgram(deps.fetch, key, source, Math.min(240_000, deadline - Date.now() - 20_000));
         await finishRun(db, run.id, { status: 'ok', startedAt: run.startedAt });
         c = await update(db, c.id, owner, { transcript: t.transcript, segments: t.segments, durationSeconds: c.durationSeconds ?? t.durationSeconds });
-        if (deadline - Date.now() < 90_000) {
+        if (anthropicEnabled() && deadline - Date.now() < 90_000) {
           // Not enough time left to draft well: the next run drafts (this does not count as a failed try).
           await release(db, c.id, owner, { status: 'received', statusReason: 'Transcribed; drafting next.', attempts: Math.max(0, c.attempts - 1) });
           return { status: 'received', reason: 'Transcribed; drafting next.' };
@@ -172,7 +174,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
     let plan = c.draft;
     if (!plan) {
       const apiKey = await resolveKey(db, 'claude');
-      if (!apiKey) return await needsPerson('The transcript is ready, but no Claude key is set (ANTHROPIC_API_KEY, or paste it on Admin → Integrations → Plaud recorder). Add it, then Retry.');
+      if (!apiKey) return await needsPerson(NOTES_ONLY);
       c = await update(db, c.id, owner, { status: 'drafting', statusReason: null });
       const model = draftModel();
       const run = await startRun(db, c.id, 'draft', model);

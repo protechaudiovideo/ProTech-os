@@ -38,14 +38,16 @@ async function customerNames(db: Db, ids: string[]): Promise<Map<string, string>
 }
 
 function item(c: Consultation, names: Map<string, string>, quotes: Map<string, QuoteRef>): ConsultationListItem {
+  // Retire the old key-setup instructions without changing saved transcripts or drafts.
+  const statusReason = c.statusReason?.includes('no Claude key is set') ? NOTES_ONLY : c.statusReason;
   return {
     id: c.id,
     title: c.title,
     source: c.source,
     sourceLabel: CONSULTATION_SOURCE_LABELS[c.source] ?? c.source,
     status: c.status,
-    statusLabel: c.statusReason === NOTES_ONLY ? 'Notes only' : CONSULTATION_STATUS_LABELS[c.status] ?? c.status,
-    statusReason: c.statusReason,
+    statusLabel: statusReason === NOTES_ONLY ? 'Notes only' : CONSULTATION_STATUS_LABELS[c.status] ?? c.status,
+    statusReason,
     recordedAt: c.recordedAt?.toISOString() ?? null,
     createdAt: c.createdAt.toISOString(),
     durationSeconds: c.durationSeconds,

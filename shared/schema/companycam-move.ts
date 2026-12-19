@@ -38,6 +38,7 @@ export interface CompanyCamRunOptions {
   concurrency: number;
   /** Read each photo's comments (one extra CompanyCam call per photo). */
   comments: boolean;
+  archiveUnmatched?: boolean;
 }
 
 /** Counts a run keeps (all optional; absent = 0). */
@@ -110,7 +111,7 @@ export const companycamRuns = datamove.table(
 
 /**
  * One CompanyCam project: where its photos go (a customer, and a job when one is clear) and how far its copy got.
- *   decision: matched | needs_review | resolved | new_customer | skipped
+ *   decision: matched | needs_review | resolved | new_customer | unassigned | skipped
  *   importState: pending | done (photos listed to the end; failures are retried by photo)
  */
 export const companycamProjects = datamove.table(

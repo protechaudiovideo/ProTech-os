@@ -38,7 +38,7 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
   {
     // Consultations (docs/features/consultations.md CNS-001): its keys are made or pasted on the card itself.
     key: 'plaud', name: 'Plaud recorder', sends: false, envNeeded: [],
-    description: 'Plaud recordings become notes by default. Start a title with [Sales] to request a proposal draft for review.',
+    description: 'Plaud recordings are saved as consultation notes. Neither [Client] nor [Sales] creates a proposal.',
   },
 ];
 

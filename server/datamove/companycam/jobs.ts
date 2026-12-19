@@ -8,12 +8,25 @@ import { registerFakeLoader } from './client';
 import { demoData, FakeCompanyCam } from './fake';
 import { overview, tickWithLease, TICK_BUDGET_MS } from './move';
 
+import { originalAuditStatus, tickOriginalAudit } from './original-audit';
+
 registerJob({
   name: 'companycam-move',
   schedule: '* * * * *',
   leaseSeconds: 180,
   async run({ db }) {
-    return (await tickWithLease(db, { budgetMs: TICK_BUDGET_MS })).message;
+    const started = Date.now();
+    const move = await tickWithLease(db, { budgetMs: TICK_BUDGET_MS });
+    if (move.run?.status === 'running' || Date.now() - started > 3000) return move.message;
+    // Only an explicit admin start can create a running check. Resume even after the tab closes.
+    let check = await originalAuditStatus(db);
+    while (check.status === 'running' && Date.now() - started < 20_000) {
+      const previous = check;
+      check = await tickOriginalAudit(db);
+      if (check.error || check.updatedAt === previous.updatedAt) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    return move.message;
   },
 });
 

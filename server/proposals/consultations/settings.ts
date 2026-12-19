@@ -1,9 +1,10 @@
+import { anthropicEnabled } from '../anthropic-policy';
 // Consultation keys and settings (CNS-001..CNS-006). Ben does not want to touch Vercel, so an admin can generate the
-// Plaud webhook secret and paste the Deepgram and Claude keys on Admin → Integrations → Plaud recorder:
+// Plaud webhook secret and paste the Deepgram key on Admin → Integrations → Plaud recorder:
 //  - the webhook secret is stored as a SHA-256 hash (for the secret in the address) and, when DATA_ENCRYPTION_KEY is
 //    set, also sealed (Plaud's developer webhooks sign the body with it, so the server needs the secret itself);
 //  - pasted keys are sealed with DATA_ENCRYPTION_KEY (pasting is refused without it) and never returned;
-//  - an environment value (DEEPGRAM_API_KEY, ANTHROPIC_API_KEY) wins over a pasted one.
+//  - an environment value (DEEPGRAM_API_KEY) wins over a pasted one.
 import { eq } from 'drizzle-orm';
 import { consultationSecrets } from '@shared/schema/consultations';
 import type { Db } from '../../db';
@@ -70,6 +71,7 @@ export async function webhookSecretForSignature(db: Db): Promise<string | null> 
 // ---------- Deepgram and Claude keys ----------
 
 export async function pasteKey(db: Db, which: PastedKey, value: string, userId: string | null) {
+  if (which === 'claude' && !anthropicEnabled()) throw badRequest('This provider is disabled.', 'provider_disabled');
   if (!sealingConfigured()) throw badRequest('Pasting keys needs DATA_ENCRYPTION_KEY to be set up first. Until then the key can only come from the settings.', 'not_configured');
   const v = value.trim();
   if (v.length < 16 || v.length > 400 || /\s/.test(v)) throw badRequest('That does not look like a key. Paste the whole key without spaces.', 'invalid_key');
@@ -87,6 +89,7 @@ const envKey = (which: PastedKey) => {
 
 /** The key to use: the environment's, else the pasted one. Never logged or returned by an API. */
 export async function resolveKey(db: Db, which: PastedKey): Promise<string | null> {
+  if (which === 'claude' && !anthropicEnabled()) return null;
   const fromEnv = envKey(which);
   if (fromEnv) return fromEnv;
   const r = await row(db, PASTED[which]);
@@ -99,6 +102,7 @@ export async function resolveKey(db: Db, which: PastedKey): Promise<string | nul
 }
 
 export async function keyState(db: Db, which: PastedKey) {
+  if (which === 'claude' && !anthropicEnabled()) return { source: null, hint: null };
   if (envKey(which)) return { source: 'settings' as const, hint: null as string | null };
   const r = await row(db, PASTED[which]);
   if (r?.sealed && sealingConfigured()) return { source: 'pasted' as const, hint: r.hint };
@@ -135,7 +139,6 @@ export function plaudStatus(d: Awaited<ReturnType<typeof plaudCardDetails>>, ena
   const state: 'needs_keys' | 'off' | 'connected' = !d.webhookSecret.set ? 'needs_keys' : enabled ? 'connected' : 'off';
   const label = state === 'needs_keys' ? 'Off — make the webhook address below to turn on'
     : state === 'off' ? 'Off — switch it on to start'
-      : !d.claude.source ? 'Connected — recordings are saved, but drafting waits for a Claude key'
-        : 'Connected';
+      : 'Connected — recordings are saved as notes';
   return { state, label, missing: state === 'needs_keys' ? ['webhook address'] : [], sendingHeld: false, outboundEnabled: false };
 }
