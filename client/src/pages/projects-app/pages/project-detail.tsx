@@ -579,6 +579,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             return next;
           });
         }}
+        className="max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
         aria-label="Select all filtered items"
         data-testid="checkbox-select-all-items"
       />
@@ -1247,6 +1248,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                             });
                             setSelectedItems(newSelected);
                           }}
+                          className="max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
                           aria-label={`Select all items in ${location}`}
                           data-testid={`checkbox-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
                         />
@@ -1352,7 +1354,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                             <Button
                                               size="sm"
                                               variant="ghost"
-                                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground max-md:order-last"
+                                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
                                               onClick={(e) => { e.stopPropagation(); startRename("system", system); }}
                                               aria-label={`Rename system ${system}`}
                                               data-testid={`button-rename-system-${system.toLowerCase().replace(/\s+/g, '-')}`}

@@ -24,7 +24,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MoreHorizontal, Info, CheckCircle2, XCircle, MessageSquare, Truck, Copy, AlertCircle } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Info, CheckCircle2, XCircle, MessageSquare, Truck, Copy, AlertCircle } from "lucide-react";
 import type { Item } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -35,7 +35,9 @@ import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 
 // Give display values and native editors the same space. The wrapper clips
 // only the unscaled layout box. Its inset focus ring stays visible.
-const itemField = "project-item-field px-2 font-medium tabular-nums";
+// Preserve the full touch area, with a compact 25px background around each value.
+const compactField = "relative block h-[35px] min-w-0 overflow-clip before:absolute before:inset-x-0 before:inset-y-[5px] before:rounded-md before:bg-muted/80 focus-within:before:ring-1 focus-within:before:ring-inset focus-within:before:ring-primary";
+const itemField = "project-item-field px-1 font-medium tabular-nums text-center";
 const itemValue = "block h-[35px] truncate text-sm font-medium leading-[35px] tabular-nums";
 const editor = "relative block h-[35px] min-w-0 overflow-clip rounded-lg bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
 
@@ -113,7 +115,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
   const renderPickupLocation = (item: Item, layout: "mobile" | "desktop") => {
     const mobile = layout === "mobile";
     const editable = mobile ? isEditMode : desktopEditable;
-    if (!editable) return <span className={`${itemValue} pl-2`}>{item.pickupLocation1 || "—"}</span>;
+    if (!editable) return <span className={`${itemValue} max-w-full`} title={item.pickupLocation1 || undefined}>{item.pickupLocation1 || "—"}</span>;
     const values = Array.from(new Set([
       ...locationOptions.map(option => option.value),
       "On-Site",
@@ -127,14 +129,20 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
         onChange={event => updateItemMutation.mutate({
           itemId: item.id, updates: { pickupLocation1: event.target.value },
         })}
-        className={mobile ? `${itemField} truncate` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
+        className={mobile ? `${itemField} opacity-0 cursor-pointer` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
         data-testid={`select-pickup-location-${item.id}`}
       >
         <option value="">Not set</option>
         {values.map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     );
-    return mobile ? <span className={editor}>{select}</span> : select;
+    return mobile ? (
+      <span className={`${compactField} w-full max-w-24`}>
+        <span aria-hidden className={`${itemValue} relative px-3.5`}>{item.pickupLocation1 || "Not set"}</span>
+        <ChevronDown aria-hidden className="absolute right-0.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
+        {select}
+      </span>
+    ) : select;
   };
 
   const updateItemMutation = useMutation({
@@ -363,7 +371,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                       checked={isSelected} 
                       onCheckedChange={() => onToggleSelect?.(item.id)}
                       onClick={(e) => e.stopPropagation()}
-                      className="relative after:absolute after:-inset-2"
+                      className="relative size-3.5 after:absolute after:-inset-3"
                       aria-label={`Select ${item.itemName || "item"}`}
                       data-testid={`checkbox-item-${item.id}`}
                     />
@@ -442,48 +450,52 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               {/* Details section */}
               <div className="px-3 pt-1 pb-0.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
-                <div className="grid grid-cols-[1fr_1fr_1.85fr] gap-2 text-label">
-                  <div className="flex min-w-0 flex-col text-center">
-                    <span className="text-muted-foreground">Required</span>
-                    <span className={itemValue}>
-                      {item.qtyRequired || 0}
-                    </span>
-                  </div>
-                  <div className="flex min-w-0 flex-col text-center">
-                    <span className="text-muted-foreground">Ordered</span>
-                    {isEditMode ? (
-                      <span className={editor}>
-                        <input
-                          type="number"
-                          min="0"
-                          defaultValue={item.qtyOrdered || 0}
-                          aria-label="Ordered"
-                          className={`${itemField} text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
-                          onClick={(e) => e.stopPropagation()}
-                          onBlur={(e) => {
-                            const newValue = parseInt(e.target.value) || 0;
-                            if (newValue !== (item.qtyOrdered || 0)) {
-                              updateQtyOrdered(item.id, newValue);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.currentTarget.blur();
-                            }
-                          }}
-                          data-testid={`input-qty-ordered-${item.id}`}
-                        />
-                      </span>
-                    ) : (
-                      <span className={itemValue}>{item.qtyOrdered || 0}</span>
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-col">
-                    <span className="pl-2 text-muted-foreground">Pickup</span>
+                <div className="grid grid-cols-3 gap-1 text-center text-label">
+                  {(["Required", "Ordered"] as const).map(label => {
+                    const field = label === "Required" ? "qtyRequired" : "qtyOrdered";
+                    const quantity = item[field] ?? 0;
+                    return (
+                      <div key={field} className="flex min-w-0 flex-col items-center">
+                        <span className="text-muted-foreground">{label}</span>
+                        {isEditMode ? (
+                          <span className={`${compactField} w-12 max-w-full`}>
+                            <input
+                              key={quantity}
+                              type="number"
+                              inputMode="numeric"
+                              min="0"
+                              max="2147483647"
+                              defaultValue={quantity}
+                              aria-label={label}
+                              className={`${itemField} [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                              onClick={e => e.stopPropagation()}
+                              onFocus={e => e.currentTarget.select()}
+                              onBlur={({ currentTarget: input }) => {
+                                const value = input.valueAsNumber;
+                                if (!input.validity.valid || !Number.isInteger(value)) {
+                                  input.value = String(quantity);
+                                  return;
+                                }
+                                input.value = String(value);
+                                if (value !== quantity) updateItemMutation.mutate({ itemId: item.id, updates: { [field]: value } });
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === "Escape") e.currentTarget.value = String(quantity);
+                                if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                              }}
+                              data-testid={`input-qty-${label.toLowerCase()}-${item.id}`}
+                            />
+                          </span>
+                        ) : <span className={itemValue}>{quantity}</span>}
+                      </div>
+                    );
+                  })}
+                  <div className="flex min-w-0 flex-col items-center">
+                    <span className="text-muted-foreground">Pickup</span>
                     {renderPickupLocation(item, "mobile")}
                   </div>
                 </div>
-                
+
                 {/* Status & Actions row - grid for consistent column alignment */}
                 <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
                     {/* Ready status - toggle cycle: No → Yes → Taken → No */}
