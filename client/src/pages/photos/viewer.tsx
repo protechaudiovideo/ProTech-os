@@ -105,7 +105,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             {current.videoType ? (
               <video key={current.id} controls playsInline preload="metadata" data-testid="video-photo-full"
                 className="absolute w-full object-contain" poster={current.urls.display} src={current.urls.original}
-                style={{ top: 'calc(var(--control-top) + 56px)', height: 'calc(100% - var(--control-top) - env(safe-area-inset-bottom) - 176px)' }} />
+                style={{ top: 'var(--shell-header-height)', height: 'calc(100% - var(--shell-header-height) - env(safe-area-inset-bottom) - 120px)' }} />
             ) : <Stage
               photos={photos} index={index} current={current} showOriginal={showOriginal} onGo={go} onClose={onClose}
               onTap={() => { if (sheet) setSheet(null); else setChrome((c) => !c); }}
@@ -116,9 +116,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             {/* Top bar: close, the date and where we are, share and download. */}
             <div
               className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent pb-6 transition-opacity duration-200', !chrome && 'opacity-0')}
-              style={{ paddingTop: 'var(--control-top)' }}
             >
-              <div className={cn('flex items-center gap-1 px-2 pt-1.5', chrome && 'pointer-events-auto')}>
+              <div className={cn('top-row flex gap-1 px-2', chrome && 'pointer-events-auto')}>
                 <button className={bar} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X className="size-[22px]" /></button>
                 <div className="min-w-0 flex-1 text-center leading-tight">
                   <div className="truncate text-[15px] font-semibold" data-testid="text-viewer-date">{taken.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</div>
