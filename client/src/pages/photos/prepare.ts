@@ -3,7 +3,7 @@
 // and GPS are read first, because canvas copies carry no EXIF. iPhone HEIC photos: Safari decodes them (and usually
 // hands the page a JPEG already); a browser that cannot decode one uploads the file as it is when it is small enough.
 import { type Markup, PHOTO_QUALITY, PHOTO_SIZES, PHOTO_UPLOAD_BUDGET, VIDEO_MAX_BYTES } from '@shared/photos';
-import { drawShapes } from './markupShapes';
+import { renderMarkup } from './markupRender';
 import { readExif } from './exif';
 
 export interface PreparedPhoto {
@@ -101,14 +101,15 @@ export async function preparePhoto(file: File, capture?: CaptureDetails): Promis
   let quality = PHOTO_QUALITY;
   let original: Blob;
   let annotated: Blob | undefined;
+  const render = capture?.markup ? document.createElement('canvas') : null;
   let oc: HTMLCanvasElement;
   for (;;) {
     oc = scaled(src, w, h, max);
     original = await toJpeg(oc, quality);
-    // Encode the untouched photo first. The text stays editable and has a separate rendered copy.
-    if (capture?.markup) {
-      drawShapes(oc.getContext('2d')!, capture.markup.shapes, oc.width, oc.height);
-      annotated = await toJpeg(oc, quality);
+    // Each size retry starts with the untouched image, including for crop-only edits.
+    if (render) {
+      renderMarkup(render, oc, capture?.markup);
+      annotated = await toJpeg(render, quality);
     }
     if (original.size + displayBlob.size + thumbBlob.size + (annotated?.size ?? 0) + 16_000 <= PHOTO_UPLOAD_BUDGET || max <= 900) break;
     if (quality > 0.7) quality -= 0.08; else { max = Math.round(max * 0.8); quality = PHOTO_QUALITY; }
