@@ -54,8 +54,8 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
           aria-label="Search CRM"
           className="fixed inset-x-0 bottom-auto mx-auto my-0 w-[calc(100%-1.5rem)] max-w-md overflow-hidden rounded-3xl border border-line bg-surface text-ink shadow-sheet backdrop:bg-black/55 backdrop:backdrop-blur-sm"
           style={{
-            top: 'calc(var(--vv-top, 0px) + env(safe-area-inset-top) + 16px)',
-            maxHeight: 'calc(var(--vv-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px)',
+            top: 'calc(var(--vv-top, 0px) + var(--control-top) + 16px)',
+            maxHeight: 'calc(var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 32px)',
           }}
           onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
           onKeyDown={e => {

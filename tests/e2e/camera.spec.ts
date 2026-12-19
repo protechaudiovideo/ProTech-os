@@ -87,6 +87,43 @@ async function startPhotoText(page: Page) {
   return editor;
 }
 
+test('navigation and full-screen photo controls clear the phone status bar fade', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Phone safe areas');
+  await devices(page);
+  await openCamera(page);
+  const inset = (px: number) => page.evaluate(value => {
+    document.documentElement.style.setProperty('--safe-top', value + 'px');
+  }, px);
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  const header = page.locator('[data-shell-header]');
+  // The camera is portaled outside the shell. Each surface needs the inset exactly once.
+  await inset(0);
+  const initial = await top('camera-close');
+  await expect(header).toHaveCSS('height', '56px');
+  await inset(20);
+  await expect(header).toHaveCSS('height', '86px');
+  await inset(62);
+  await expect(header).toHaveCSS('height', '142px');
+  expect(await top('button-sidebar-toggle')).toBeGreaterThanOrEqual(90);
+  expect(await top('camera-close')).toBe(initial + 86);
+  await page.getByTestId('camera-shutter').click();
+  await expect(page.getByTestId('camera-preview')).toBeVisible();
+  expect(await top('camera-save')).toBeGreaterThanOrEqual(90);
+  await page.getByTestId('camera-markup').click();
+  await expect(page.getByTestId('markup-canvas')).toBeVisible();
+  expect(await top('button-markup-save')).toBeGreaterThanOrEqual(90);
+  await page.getByTestId('tool-crop').click();
+  expect(await top('button-crop-done')).toBeGreaterThanOrEqual(90);
+  await page.getByTestId('button-crop-cancel').click();
+  await page.getByTestId('tool-text').click();
+  await page.getByTestId('markup-canvas').click();
+  await expect(page.getByTestId('input-markup-text')).toBeFocused();
+  expect(await top('button-markup-text-add')).toBeGreaterThanOrEqual(90);
+  await page.getByRole('button', { name: 'Cancel text' }).click();
+  await inset(0);
+  expect(await top('button-markup-save')).toBeLessThan(10);
+});
+
 test('take a photo, dictate a description and editable label, then record and play a clip', async ({ page, isMobile }) => {
   test.setTimeout(60_000);
   await devices(page);

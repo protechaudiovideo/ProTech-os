@@ -342,8 +342,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
-          // Give the wordmark extra clearance below the iPhone status bar fade.
-          paddingTop: 'calc(var(--drawer-top-safe) + min(14px, var(--drawer-top-safe)) + var(--vv-top, 0px))',
+          paddingTop: 'calc(var(--control-top) + var(--vv-top, 0px))',
           paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}

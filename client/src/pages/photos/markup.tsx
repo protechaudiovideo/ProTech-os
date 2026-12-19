@@ -381,7 +381,7 @@ export function MarkupEditor(props: EditorProps) {
   const textBtn = 'inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[15px] font-semibold disabled:opacity-40';
   return (
     <div ref={editor} data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col overflow-hidden bg-black text-white"
-      style={{ height: textAt?.height, top: textAt ? 'var(--vv-top, 0px)' : undefined, paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
+      style={{ height: textAt?.height, top: textAt ? 'var(--vv-top, 0px)' : undefined, paddingTop: 'var(--control-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
       {/* Top: Cancel, undo and redo, Save. While cropping: the crop's own Cancel and Done. */}
       <div className={cn("flex h-12 shrink-0 items-center gap-1 px-2", textAt && "invisible")}>
         {cropping ? (
@@ -490,13 +490,13 @@ export function MarkupEditor(props: EditorProps) {
       )}
       {/* Keep the stage at its pre-keyboard height. Focus near the visible top even for a tap at the bottom. */}
       {textAt && (
-        <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)' }}>
+        <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(var(--control-top) + 8px)' }}>
           <div className="mx-auto flex max-w-lg items-start gap-2 rounded-2xl border border-white/20 bg-[#1c1c1e] p-2 shadow-xl">
             <button className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></button>
             <textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
               aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
               className="min-w-0 flex-1 resize-none select-text rounded-xl bg-white/10 px-3 py-2 text-base text-white outline-none focus:ring-2 focus:ring-brand"
-              style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - env(safe-area-inset-top))' }} data-testid="input-markup-text" />
+              style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - var(--control-top))' }} data-testid="input-markup-text" />
             <Dictation value={text} onChange={setText} maxLength={200} onListeningChange={setListening} onStatus={setSpeechStatus} />
             <button className={cn(textBtn, 'bg-brand')} disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</button>
           </div>

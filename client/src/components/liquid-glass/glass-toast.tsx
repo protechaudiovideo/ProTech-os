@@ -393,7 +393,7 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
   const edge = `${Math.max(0, offset)}px`
   const place: Record<string, string | number> = {
     inset: 'auto',
-    [side]: side === 'top' ? `calc(env(safe-area-inset-top, 0px) + ${edge})` : `calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + ${edge})`,
+    [side]: side === 'top' ? `calc(var(--control-top) + ${edge})` : `calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + ${edge})`,
     ...(align === 'center' ? { left: '50%', translate: '-50% 0' } : align === 'start' ? { insetInlineStart: `calc(env(safe-area-inset-left, 0px) + ${edge})` } : { insetInlineEnd: `calc(env(safe-area-inset-right, 0px) + ${edge})` }),
     '--glass-toast-gap': `${GAP}px`,
     // A pile (0) or a list (1), the room the list's header takes, and whether the toasts behind the newest have their corner buttons.

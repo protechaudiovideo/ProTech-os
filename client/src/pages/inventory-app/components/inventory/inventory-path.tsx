@@ -94,7 +94,7 @@ export function InventoryPathLayer({ enabled, content, children }: {
     <ActivePath.Provider value={active}>
       {children}
       {enabled && createPortal(
-        <div ref={frame} className="fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-10 h-10 empty:pointer-events-none md:hidden" />,
+        <div ref={frame} className="fixed inset-x-0 top-[var(--shell-header-height)] z-10 h-10 empty:pointer-events-none md:hidden" />,
         document.body,
       )}
     </ActivePath.Provider>

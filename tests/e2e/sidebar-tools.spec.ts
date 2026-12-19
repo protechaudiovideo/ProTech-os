@@ -55,7 +55,7 @@ test('every app in the phone drawer has a tiny subtitle and an equal tap target'
   const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
   const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;
   expect(clients.y).toBeGreaterThan(top.y + top.height);
-  await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-top-safe', '59px'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
   const start = (await logo.boundingBox())!;
   expect(start.x).toBeCloseTo(top.x, 0);
   expect(start.y).toBeGreaterThanOrEqual(59 + 20);

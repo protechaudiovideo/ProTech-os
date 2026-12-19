@@ -178,7 +178,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
 
   return (
     <div>
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="sticky top-[var(--shell-header-height)] z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <Input value={draft.title} maxLength={200} onChange={(e) => update((d) => ({ ...d, title: e.target.value }))} className="h-10 min-w-[200px] flex-1 border-transparent bg-transparent px-2 text-lg font-medium shadow-none hover:border-border focus-visible:border-input" data-testid="input-draft-title" aria-label="Document title" />
           <span className="font-mono text-[11px] text-muted-foreground" data-testid="text-save-state">{saveM.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>

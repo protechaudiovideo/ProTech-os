@@ -220,7 +220,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     movie && !sound ? 'Video without sound' : '');
   return (
     <div className="flex size-full min-h-0 select-none flex-col bg-black text-white"
-      style={{ padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
+      style={{ padding: 'var(--control-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
       <header className="grid grid-cols-[44px_1fr_44px] items-center gap-3 px-4 py-2">
         <button type="button" className={icon} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></button>
         {recording
