@@ -129,6 +129,18 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
     await expect(page.getByTestId('button-redraft')).toHaveCount(0);
     await expect(page.getByTestId('list-transcript')).toContainText('in-ceiling speakers');
     await noSidewaysScroll(page);
+    // Browser fixture only. The server independently decides which transcripts can be drafted.
+    const id = new URL(page.url()).pathname.split('/').pop();
+    await page.route('**/api/proposals/os/consultations/' + id, async route => {
+      const response = await route.fetch();
+      const item = await response.json();
+      await route.fulfill({ response, json: { ...item, ready: { ...item.ready, openai: true } } });
+    });
+    await page.reload();
+    await page.getByTestId('button-redraft').click();
+    await expect(page.getByRole('dialog')).toContainText('OpenAI');
+    await expect(page.getByTestId('input-redraft-notes')).toHaveCount(0);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   });
 
   expect(errors).toEqual([]);
@@ -152,11 +164,32 @@ test('technicians see no consultations; the Plaud card makes its webhook address
   await expect(card.getByTestId('text-status-plaud')).toHaveText('Off — switch it on to start');
   await page.getByTestId('switch-plaud').click();
   await expect(card.getByTestId('badge-status')).toHaveText('Connected');
-  await expect(card.getByTestId('text-status-plaud')).toContainText('recordings are saved as notes');
+  await expect(card).toContainText('[Client] recordings stay as notes');
   await expect(card.getByTestId('text-plaud-key-claude')).toHaveCount(0);
   await expect(card.getByTestId('input-plaud-key-deepgram')).toBeVisible();
+  await expect(card.getByTestId('input-plaud-key-openai')).toHaveAttribute('type', 'password');
+  const sample = card.getByTestId('button-plaud-test-draft');
+  await expect(sample).toBeDisabled();
+  // Show an already configured card without saving a key or calling an AI provider.
+  await page.route('**/api/admin/integrations', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.items.find((item: { key: string }) => item.key === 'plaud').plaud.openai = { source: 'pasted', hint: 'demo' };
+    await route.fulfill({ response, json: body });
+  });
+  let calls = 0;
+  await page.route('**/api/admin/integrations/plaud/test-draft', async route => {
+    expect(route.request().method()).toBe('POST');
+    calls++;
+    await route.fulfill({ json: { ok: true, model: 'GPT-6.3 Astra', lines: 3, questions: 1, passed: true } });
+  });
   // Shown once: after a reload only the last characters are named.
   await page.reload();
+  await expect(sample).toBeEnabled();
+  expect(calls).toBe(0);
+  await sample.click();
+  await expect(card.getByTestId('result-plaud-test-draft')).toContainText('Sample passed · GPT-6.3 Astra · 3 line items · 1 question');
+  expect(calls).toBe(1);
   await expect(card.getByTestId('text-plaud-webhook-url')).toHaveCount(0);
   await expect(card.getByTestId('section-plaud-webhook')).toContainText(`ends in …${url.slice(-4)}`);
   await noSidewaysScroll(page);

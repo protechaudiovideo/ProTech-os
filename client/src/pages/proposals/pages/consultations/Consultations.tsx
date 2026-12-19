@@ -1,5 +1,5 @@
 // Proposals → Consultations (docs/features/consultations.md CNS-060): recordings from the Plaud pin (or uploaded /
-// pasted), their status, customer and the draft proposal Claude made from them. Phone-friendly: the table becomes
+// pasted), their status, customer and any draft proposal made from them. Phone-friendly: the table becomes
 // stacked rows on narrow screens.
 import { useQueryClient } from '@tanstack/react-query';
 import { FileAudio, Link2, Mic, Plus, Upload } from 'lucide-react';
@@ -26,7 +26,7 @@ export default function Consultations() {
     <div className="stack-l" data-testid="page-consultations">
       <PageHeader
         title="Consultations"
-        sub="Recordings and transcripts are saved as notes. Automatic proposal drafting is off."
+        sub="When OpenAI is connected, new [Sales] recordings from Plaud or Zapier become drafts for review. [Client] recordings stay as notes."
         actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
       />
       {list.isLoading ? (
@@ -118,7 +118,7 @@ function AddConsultationDialog({ onClose }: { onClose: () => void }) {
       wide
       onOpenChange={(o) => !o && !busy && onClose()}
       title="Add a consultation"
-      description="Save notes for your team. Audio recordings need Deepgram for transcription. Nothing is sent to the client."
+      description="Save notes for your team. Audio needs Deepgram for transcription. You can request a draft separately when available."
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>

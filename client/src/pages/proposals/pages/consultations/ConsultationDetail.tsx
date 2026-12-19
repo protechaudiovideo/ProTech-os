@@ -1,6 +1,6 @@
 // One consultation (CNS-060..CNS-064): the transcript by speaker, the recorder's summary, the customer (pick or
-// change), open questions, the draft Claude built (by room) and the proposal it became, Retry / Draft again with
-// notes, and each run's time and estimated cost.
+// change), open questions, the saved draft (by room) and the proposal it became, Retry / Draft again,
+// and each run's time and estimated cost.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FileText, HelpCircle, RefreshCw, Search, Sparkles, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router';
 import { formatCents } from '@shared/proposals/money';
 import { NOTES_ONLY } from '@shared/consultations';
 import type { ConsultationDetail as Detail } from '@shared/consultations';
-import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader, Textarea } from '../../components/ui';
+import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch, type CustomerHit } from '../../lib/osApi';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, useConsultation, when } from './api';
@@ -43,6 +43,7 @@ export default function ConsultationDetail() {
   if (q.isLoading) return <Loading rows={6} />;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="This consultation could not be loaded" />;
   const c = q.data;
+  const canDraft = Boolean(c.ready.openai && (c.transcript?.trim() || c.segments.length));
   const working = c.status === 'received' || c.status === 'transcribing' || c.status === 'drafting' || busy !== null;
 
   return (
@@ -64,7 +65,7 @@ export default function ConsultationDetail() {
       />
       {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
       {working && (
-        <Banner kind="info" title={c.status === 'transcribing' ? 'Transcribing the recording…' : 'Saving consultation…'}>
+        <Banner kind="info" title={c.status === 'transcribing' ? 'Transcribing the recording…' : c.status === 'drafting' || busy === 'redraft' ? 'Drafting the proposal…' : 'Saving consultation…'}>
           This usually takes a minute or two. The page updates by itself.
         </Banner>
       )}
@@ -90,7 +91,7 @@ export default function ConsultationDetail() {
               </ul>
             </section>
           )}
-          {(c.draft || c.ready.claude) && <DraftCard c={c} onRedraft={() => setRedrafting(true)} busy={busy} />}
+          {(c.draft || canDraft) && <DraftCard c={c} onRedraft={() => setRedrafting(true)} busy={busy} />}
           {c.runs.length > 0 && <RunsCard runs={c.runs} />}
         </div>
         <section className="card" aria-labelledby="cns-t">
@@ -123,12 +124,12 @@ export default function ConsultationDetail() {
           )}
         </section>
       </div>
-      {redrafting && c.ready.claude && (
+      {redrafting && canDraft && (
         <RedraftDialog
           pending={busy === 'redraft'}
-          initial={c.operatorNotes ?? ''}
+          again={Boolean(c.draft || c.quote)}
           onClose={() => setRedrafting(false)}
-          onSubmit={async (notes) => { if (await act('redraft', '/redraft', { notes })) setRedrafting(false); }}
+          onSubmit={async () => { if (await act('redraft', '/redraft', {})) setRedrafting(false); }}
         />
       )}
     </div>
@@ -205,14 +206,14 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
     <section className="card card-pad stack" aria-labelledby="cns-d" data-testid="card-draft">
       <div className="row cns-between">
         <h2 id="cns-d" className="cns-h"><Sparkles size={16} aria-hidden /> Draft</h2>
-        {c.ready.claude && (c.transcript !== null || c.segments.length) ? (
-          <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'redraft'} disabled={busy !== null || c.status === 'drafting' || c.status === 'transcribing'} onClick={onRedraft} data-testid="button-redraft">
+        {c.ready.openai && (c.transcript?.trim() || c.segments.length) ? (
+          <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'redraft'} disabled={busy !== null || c.status === 'received' || c.status === 'drafting' || c.status === 'transcribing'} onClick={onRedraft} data-testid="button-redraft">
             {d || c.quote ? 'Draft again' : 'Create draft'}
           </Button>
         ) : null}
       </div>
       {!d ? (
-        <p className="small muted">{c.quote ? 'A new draft is on its way.' : c.transcript || c.segments.length ? 'Use the transcript to create a draft.' : 'A transcript is needed before drafting.'}</p>
+        <p className="small muted">OpenAI can prepare a room-by-room draft and flag questions for review.</p>
       ) : (
         <>
           {d.summary && <p className="small">{d.summary}</p>}
@@ -271,24 +272,22 @@ function RunsCard({ runs }: { runs: Detail['runs'] }) {
   );
 }
 
-function RedraftDialog({ initial, pending, onClose, onSubmit }: { initial: string; pending: boolean; onClose: () => void; onSubmit: (notes: string) => Promise<void> }) {
-  const [notes, setNotes] = useState(initial);
+function RedraftDialog({ again, pending, onClose, onSubmit }: { again: boolean; pending: boolean; onClose: () => void; onSubmit: () => Promise<void> }) {
+  const label = again ? 'Draft again' : 'Create draft';
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && !pending && onClose()}
-      title="Draft again"
-      description="Claude drafts a new version of the proposal from the same transcript. Your notes are followed as your instructions (the earlier version stays)."
+      title={label}
+      description="Send this transcript to OpenAI to prepare a room-by-room proposal with questions for review."
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>Cancel</Button>
-          <Button variant="primary" pending={pending} onClick={() => void onSubmit(notes)} data-testid="button-confirm-redraft">{pending ? 'Drafting…' : 'Draft again'}</Button>
+          <Button variant="primary" pending={pending} onClick={() => void onSubmit()} data-testid="button-confirm-redraft">{pending ? 'Drafting…' : label}</Button>
         </>
       }
     >
-      <Field label="Notes for this draft (optional)" hint="For example “Use three access points upstairs” or “Leave out the outdoor speakers”.">
-        {(p) => <Textarea {...p} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} data-testid="input-redraft-notes" />}
-      </Field>
+      <p className="small muted">GPT-6.3 Astra uses your catalog. Check quantities, pricing and labor before sending. Nothing goes to the client automatically.</p>
     </Dialog>
   );
 }

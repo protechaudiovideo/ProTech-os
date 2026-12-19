@@ -4,6 +4,7 @@
 // value is treated as untrusted text. A recording id is filed once ("plaud:<id>"); a later event for the same
 // recording fills in what was missing (for example the transcript after "recording completed").
 import { createHash } from 'node:crypto';
+import { eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { consultations, type Consultation, type ConsultationSource, type TranscriptSegmentRow } from '@shared/schema/consultations';
@@ -264,8 +265,8 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   const externalId = rec.externalId ?? (webhook && (rec.transcript || rec.audioUrl)
     ? 'plaud-replay:' + createHash('sha256').update(JSON.stringify([rec.title, rec.recordedAt, rec.transcript || rec.audioUrl])).digest('hex')
     : null);
-  // Tags organize recordings. Neither [Client] nor [Sales] authorizes drafting.
-  const notesOnly = webhook;
+  // Only newly filed, tagged sales recordings with a tested project key enter the drafting queue.
+  const notesOnly = webhook && (!eligibleRecording({ source, title: rec.title }) || !(await salesKey(db)));
   const values = {
     source,
     externalId,
