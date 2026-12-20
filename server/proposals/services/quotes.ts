@@ -1,3 +1,8 @@
+import { drizzle } from 'drizzle-orm/node-postgres';
+import * as schema from '@shared/schema';
+import type { DB } from '../db';
+import { lockProtection, protection } from '../../engineering/protection';
+import { PROTECH_TENANT } from './tenants';
 import { calculateQuote, validateQuoteContent, type QuoteTotals } from '@shared/proposals/calc';
 import { LIMITS, QUOTE_DEFAULTS } from '@shared/proposals/constants';
 import { addDays, compareDateOnly } from '@shared/proposals/dates';
@@ -208,10 +213,23 @@ export async function createQuoteRecord(
   return quote;
 }
 
+/** Read and edit tools use the same rule. Writes join the existing proposal transaction. */
+export async function agentCanEdit(db: DB, tenantId: string, id: string, writing: boolean) {
+  if (tenantId !== PROTECH_TENANT) return true;
+  const inspect = writing ? lockProtection : protection;
+  const guard = await db.transaction(client => inspect(drizzle(client, { schema }), id));
+  return guard.status === 'internal';
+}
+
 /** Applies a validated patch to an Open quote. */
-export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: QuoteContentPatch & { expiresOn?: string }): Promise<Quote> {
+export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: QuoteContentPatch & { expiresOn?: string }, agentEdit = false): Promise<Quote> {
   if (quote.status !== 'open') {
     throw conflict(`${quote.number} is ${quote.status}. Only Open proposals can change; reopen it or create a new version.`, 'quote_locked');
+  }
+  // A bot using the existing editor must not bypass the same job history
+  // checks by editing an open copy instead of using a correction decision.
+  if ((agentEdit || env.principal.via === 'token') && !(await agentCanEdit(env.ctx.db, env.tenantId, quote.id, true))) {
+    throw conflict('This design needs owner review in Engineering.', 'quote_protected');
   }
   const opp = await requireOpenOpportunity(env, quote.opportunityId, 'editing this proposal');
   void opp;

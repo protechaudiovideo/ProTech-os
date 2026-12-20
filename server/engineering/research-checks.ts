@@ -13,8 +13,9 @@ export function key(parts: string[]) {
 }
 
 const identify = (line: Line) => [line.manufacturer, line.model || line.sku].filter(Boolean).join(' ') || line.name;
-const label = (l: Line) => [l.name, l.category, l.manufacturer, l.model].join(' ');
-const known = (l: Line) => !!l.manufacturer.trim() && !/^(?:|unknown|custom|generic|n\/?a|tbd|tbc|none|various|other)$/i.test((l.model || l.sku).trim());
+type Model = Pick<Line, 'manufacturer' | 'model' | 'sku' | 'category' | 'name' | 'description'>;
+const label = (l: Model) => [l.name, l.category, l.manufacturer, l.model].join(' ');
+const known = (l: Model) => !!l.manufacturer.trim() && !/^(?:|unknown|custom|generic|n\/?a|tbd|tbc|none|various|other)$/i.test((l.model || l.sku).trim());
 const audio = /\b(?:audio|speakers?|amplifiers?|amps?|sonos|episode l[iy]nk|streamer|receiver|soundbar|control\s?4 core)\b/i;
 const distribution = /\b(?:whole.house|distributed audio|synchroni[sz]\w*|episode l[iy]nk|group(?:ing|ed)? zones?|multi[- ]?room)\b/i;
 const wireless = /\b(?:wireless|unwired|without (?:\w+ ){0,5}(?:cables?|wiring|wires?)|no (?:\w+ ){0,3}(?:cables?|wiring|wires?))\b/i;
@@ -49,6 +50,25 @@ function weight(description: string, rating: boolean) {
   const matches = [...description.matchAll(/\b(\d+(?:\.\d+)?)\s*(lbs?|pounds?|kg)\b/gi)];
   if (matches.length !== 1 || !prefix.test(description.slice(0, matches[0].index))) return;
   return quantity(matches[0][1], matches[0][2].replace(/^pounds?$/i, 'lb'));
+}
+
+// Presentation checks compare hypothetical option pairs with these same
+// rules. Only an unambiguous measurement can establish an incompatibility.
+export function displayEquipment<T extends Model>(lines: T[]) {
+  const displays = lines.filter(l => tv.test(label(l)) && !mount.test(label(l)));
+  const mounts = lines.filter(l => mount.test(label(l)) && (tv.test(label(l)) ||
+    (displays.length > 0 && !/speaker|camera|soundbar|projector|rack|ceiling light/i.test(label(l)))));
+  return { displays, mounts };
+}
+
+export function displayComparison(display: Model, bracket: Model) {
+  const identified = known(display) && known(bracket);
+  return {
+    a: identified ? pattern(display.description) : undefined,
+    b: identified ? pattern(bracket.description) : undefined,
+    weightTV: identified ? weight(display.description, false) : undefined,
+    max: identified ? weight(bracket.description, true) : undefined,
+  };
 }
 
 // Require explicit measurement names and units. Do not estimate from a photo.
@@ -170,9 +190,7 @@ export function localReview(context: EngineeringContext): ReviewResult {
       return { add, answer, specs };
     }
 
-    const displays = lines.filter(l => tv.test(label(l)) && !mount.test(label(l)));
-    const mounts = lines.filter(l => mount.test(label(l)) && (tv.test(label(l)) ||
-      (displays.length > 0 && !/speaker|camera|soundbar|projector|rack|ceiling light/i.test(label(l)))));
+    const { displays, mounts } = displayEquipment(lines);
     if (displays.length || mounts.length) {
       const pair = [...displays, ...mounts];
       const { add, specs } = group(pair, 'Fit the display to the intended mounting location.', scoped.filter(s => tv.test(s.text) || mount.test(s.text)));
@@ -180,9 +198,7 @@ export function localReview(context: EngineeringContext): ReviewResult {
         add('Pair each TV with its mount', 'needs_information', 'The room does not identify a unique TV and mount combination in matching quantities.',
           'Match exact models and quantities, including existing or client-supplied equipment. Confirm whether mounting is required.');
       } else {
-        const d = displays[0].description, m = mounts[0].description;
-        const a = pattern(d), b = pattern(m);
-        const weightTV = weight(d, false), max = weight(m, true);
+        const { a, b, weightTV, max } = displayComparison(displays[0], mounts[0]);
         add('VESA pattern', a && b ? grade(a === b) : 'needs_information',
           'Display ' + (a || 'unknown') + ' · Mount ' + (b || 'unknown'),
           a && a === b ? 'Confirm hardware separately.' : 'Check the complete supported pattern list and adapters.',

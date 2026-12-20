@@ -10,6 +10,7 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { when } from '../consultations/api';
 import { EvidenceList, FindingBadge, reviewStatus, Source } from './Evidence';
+import { CorrectionDialog, DraftCorrections, TestNote, type OpenDecision } from './DraftCorrections';
 
 const priority: Record<FindingStatus, number> = { incompatible: 0, testing_required: 1, needs_information: 2, verified: 3 };
 const measurementHints = new Map([
@@ -42,13 +43,15 @@ function Equipment({ lines }: { lines: EngineeringLine[] }) {
   );
 }
 
-function FindingGroup({ findings, requirement, sources, lines, answers, onEdit }: {
+function FindingGroup({ findings, requirement, sources, lines, answers, onEdit, onTest, history }: {
   findings: Finding[];
   requirement?: Requirement;
   sources: Map<string, EngineeringSource>;
   lines: Map<string, EngineeringLine>;
   answers: Record<string, string>;
   onEdit?: (finding: Finding) => void;
+  onTest?: (finding: Finding) => void;
+  history?: NonNullable<EngineeringReview['corrections']>['history'];
 }) {
   const references = requirement?.sourceIds.map(id => sources.get(id)).filter(s => s !== undefined) ?? [];
   const related = [...new Set([...findings.flatMap(f => f.lineIds), ...(requirement?.lineIds ?? [])])]
@@ -77,9 +80,12 @@ function FindingGroup({ findings, requirement, sources, lines, answers, onEdit }
             {!sharedDetail && <p>{f.detail}</p>}
             {f.nextStep && <p className="eng-next">{f.nextStep}</p>}
             {answers[f.id] && <p className="small prewrap"><strong>Saved answer</strong> · {answers[f.id]}</p>}
+            {history && <TestNote history={history} findingId={f.id} />}
             <div className="eng-tools">
               {onEdit && !f.readOnly && (f.status === 'needs_information' || answers[f.id]) &&
                 <Button size="s" onClick={() => onEdit(f)}>{answers[f.id] ? 'Edit answer' : 'Answer'}</Button>}
+              {onTest && !f.readOnly && f.status !== 'verified' &&
+                <Button size="s" variant={f.status === 'testing_required' ? 'default' : 'ghost'} onClick={() => onTest(f)}>Record test</Button>}
               {f.evidence.length > 0 && <details className="eng-source">
                 <summary>Evidence ({f.evidence.length})</summary>
                 <EvidenceList items={f.evidence} sources={sources} />
@@ -111,6 +117,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
   const toast = useToast();
   const [room, setRoom] = useState('');
   const [edit, setEdit] = useState<Edit | null>(null);
+  const [decision, setDecision] = useState<OpenDecision>();
   const [listening, setListening] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('');
   const path = `/engineering/quotes/${encodeURIComponent(quote.id)}`;
@@ -147,10 +154,16 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
   if (query.isPending) return <Loading label="Checking the saved design…" />;
   if (query.isError) return <ErrorState error={query.error} title="Couldn’t open this review" onRetry={() => void query.refetch()} />;
   const review = query.data;
-  const { result, context, status, canEdit, researchEnabled } = review;
+  const { result, context, status, canEdit, researchEnabled, corrections } = review;
   const waiting = running(review);
   const editingDisabled = dirty || check.isPending || status === 'researching';
   const disabled = editingDisabled || waiting;
+  const outdated = context.quoteRevision !== undefined && context.quoteRevision !== quote.rev;
+  // A presentation can be recorded during research. The server supplies separate action rights.
+  const decisionBlocked = dirty || check.isPending || outdated;
+  const open = (choice: OpenDecision['decision']) => {
+    if (corrections) setDecision({ decision: choice, revision: review.revision, token: corrections.token });
+  };
   const { allowanceStatus, automatic, atLimit } = review;
   const requirements = new Map(result.requirements.map(r => [r.id, r]));
   const rooms = [...new Set(result.requirements.map(r => r.room).filter(Boolean))];
@@ -190,7 +203,9 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
     }
     return [...groups].map(([id, items]) => (
       <FindingGroup key={id} findings={items} requirement={requirements.get(id)} sources={sources} lines={lines}
-        answers={review.answers} onEdit={canEdit && !editingDisabled ? openEditor : undefined} />
+        answers={review.answers} onEdit={canEdit && !editingDisabled ? openEditor : undefined}
+        history={corrections?.history}
+        onTest={corrections?.canTest && !decisionBlocked ? finding => open({ kind: 'manual-test', finding }) : undefined} />
     ));
   };
   return (
@@ -229,6 +244,10 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       {waiting && <div role="status"><Banner title={status === 'queued' ? 'Research queued' : 'Research in progress'}>{status === 'queued' && automatic && 'Edits to saved reviews are grouped for at least two minutes. '}This page will update automatically. You can return later.</Banner></div>}
       {status === 'failed' && <Banner kind="warn">Research stopped. Treat any unconfirmed requirements as open.</Banner>}
       {check.isError && !edit && <Banner kind="danger">{errorMessage(check.error)}</Banner>}
+      {outdated && !dirty && <Banner kind="warn">The saved proposal changed. Reload the proposal before reviewing corrections.</Banner>}
+      {corrections && <DraftCorrections state={corrections} quote={quote} open={open} disabled={decisionBlocked} />}
+      {corrections && decision && <CorrectionDialog selected={decision} review={review} state={corrections}
+        disabled={decisionBlocked} close={() => setDecision(undefined)} />}
       <div className="eng-grid">
         <section className="card" aria-labelledby="eng-findings">
           <div className="card-head">

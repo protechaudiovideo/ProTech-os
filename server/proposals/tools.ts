@@ -3,6 +3,8 @@
 // Proposals view or edit. The tools themselves are Fieldline's, unchanged, with their own boundaries
 // (no presenting, approving, sending, charging or price changes).
 import { z, type ZodObject, type ZodRawShape } from 'zod';
+import { AppError } from './http/errors';
+import { conflict } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { AGENT_TOOLS, callAgentTool } from './services/agentTools';
 import { proposalsContext } from './index';
@@ -24,7 +26,12 @@ for (const tool of AGENT_TOOLS) {
       const ctx = proposalsContext();
       const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
       const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
-      return callAgentTool(ctx, principal, tool.name, args);
+      try {
+        return await callAgentTool(ctx, principal, tool.name, args);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'quote_protected') throw conflict(error.message, error.code);
+        throw error;
+      }
     },
   });
 }

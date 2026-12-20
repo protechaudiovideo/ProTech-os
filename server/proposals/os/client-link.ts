@@ -3,6 +3,7 @@
 // the client reads the snapshot, accepts it by signing with ProTech Sign, and sees the deposit instructions.
 // Stripe payment of the deposit is offered only when Stripe is set up AND "Client online payments" is on in
 // the business rules (off by default).
+import { unsafeOption } from '../../engineering/options';
 import type { Request } from 'express';
 import { eq } from 'drizzle-orm';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -78,6 +79,11 @@ async function stateOf(ctx: AppContext, tenantId: string, r: SharedRow): Promise
   const live = quote ? await liveDocument(ctx, tenantId, quote).catch(() => null) : null;
   if (!live || live.fingerprint !== r.fingerprint) return { state: 'replaced', canSign: false, reason: 'This copy was replaced by a newer version.' };
   if (isExpired({ expiresOn: r.expires_on }, todayIn(ctx.config.timeZone, ctx.clock.now()))) return { state: 'expired', canSign: false, reason: `This proposal expired on ${r.expires_on}. Ask ProTech for an updated one.` };
+  // Legacy shared copies can predate the option check. Never expose
+  // staff findings or allow a conflicting offer to start a new signature.
+  if (quote && unsafeOption(quote)) {
+    return { state: 'withdrawn', canSign: false, reason: 'ProTech needs to update the options. Please ask for a revised proposal.' };
+  }
   const sig = await ctx.db.prepare("SELECT status FROM signature_requests WHERE tenant_id = ? AND publication_id = ? AND status IN ('waiting','signed') LIMIT 1").get(tenantId, r.id) as Row | undefined;
   return { state: sig ? 'signing' : 'open', canSign: true, reason: null };
 }

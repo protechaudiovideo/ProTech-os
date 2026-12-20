@@ -39,9 +39,17 @@ function design(ctx: EngineeringContext) {
   return sha256(canonicalJson(inputs));
 }
 
-export async function readDesign(db: Db, id: string, p: Principal) {
+export async function readDesign(
+  db: Db,
+  id: string,
+  p: Principal,
+  refs?: Pick<EngineeringContext, 'sources' | 'warnings'>,
+) {
   const ctx = await loadContext(db, id, p);
-  await addReferences(db, ctx);
+  if (refs) {
+    ctx.sources.push(...refs.sources);
+    ctx.warnings.push(...refs.warnings);
+  } else await addReferences(db, ctx);
   const [row] = await db
     .select()
     .from(reviews)
@@ -126,10 +134,15 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
   const enabled = settings.enabled && settings.keyConfigured;
   if (edit.research && !enabled) throw conflict('Online research is paused or its monthly limit has been reached.');
   const changed =
-    !row || row.fingerprint !== fingerprint || row.notes !== notes || canonicalJson(row.answers) !== canonicalJson(answers);
+    !row ||
+    row.fingerprint !== fingerprint ||
+    row.notes !== notes ||
+    canonicalJson(row.answers) !== canonicalJson(answers);
   if (!changed) {
     const waiting =
-      row.allowanceStatus === 'pending' && row.allowanceEnvironment === environment() && row.allowanceMonth === utcMonth();
+      row.allowanceStatus === 'pending' &&
+      row.allowanceEnvironment === environment() &&
+      row.allowanceMonth === utcMonth();
     if (row.status === 'queued' || waiting) {
       if (edit.research) throw conflict('This review is already waiting.');
       return state;
@@ -152,7 +165,8 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
     for (const finding of row.result.findings.filter((f) => answers[f.id])) {
       if (result.findings.some((f) => f.id === finding.id)) continue;
       const requirement = row.result.requirements.find((r) => r.id === finding.requirementId);
-      if (requirement && !result.requirements.some((r) => r.id === requirement.id)) result.requirements.push(requirement);
+      if (requirement && !result.requirements.some((r) => r.id === requirement.id))
+        result.requirements.push(requirement);
       result.findings.push(finding);
     }
   }
@@ -217,7 +231,8 @@ export async function indexLessons(tx: Tx, row: Saved, ctx: EngineeringContext) 
     if (!parts.length || !parts.every((l) => !!l)) continue;
     const evidence = finding.evidence.filter((e) => !e.sourceId && e.url?.startsWith('https://'));
     const dimension =
-      ['VESA pattern', 'Display weight'].includes(finding.title) && ['verified', 'incompatible'].includes(finding.status);
+      ['VESA pattern', 'Display weight'].includes(finding.title) &&
+      ['verified', 'incompatible'].includes(finding.status);
     if (!evidence.length && !dimension) continue;
     const configuration = parts
       .map((l) => l.manufacturer + ' ' + (l.model || l.sku))

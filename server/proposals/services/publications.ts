@@ -1,3 +1,4 @@
+import { unsafeOption } from '../../engineering/options';
 import { z } from 'zod';
 import { LIMITS } from '@shared/proposals/constants';
 import { buildCustomerDocument, canonicalJson, type CustomerDocument } from '@shared/proposals/document';
@@ -283,6 +284,8 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown) {
       if (opp.stage === 'won' || opp.stage === 'lost') throw conflict(`This opportunity is ${opp.stage === 'won' ? 'Won' : 'Lost'}; it cannot be presented.`, 'opportunity_closed');
       if (document.includedItemCount === 0) throw invalid('Add at least one included line before presenting.');
       if (isExpired(quote, env.today)) throw invalid(`This proposal expired on ${quote.expiresOn}. Update the expiry date before presenting.`);
+      const problem = unsafeOption(quote);
+      if (problem) throw conflict(problem, 'unsafe_option');
     }
     let row = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND quote_id = ? AND fingerprint = ?').get(env.tenantId, quote.id, fingerprint) as
       | PublicationRow

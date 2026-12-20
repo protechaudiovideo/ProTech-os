@@ -21,7 +21,7 @@ import { searchCatalog } from './catalog';
 import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
 import { liveDocument } from './publications';
-import { createQuoteRecord, requireOpenOpportunity, requireQuote, saveQuoteContent } from './quotes';
+import { agentCanEdit, createQuoteRecord, requireOpenOpportunity, requireQuote, saveQuoteContent } from './quotes';
 import {
   contentOf,
   countRows,
@@ -268,7 +268,7 @@ const proposalTool = defineTool({
     return {
       revision: (await getTenant(ctx.db, p.tenantId)).revision,
       quote: q,
-      editable: q.status === 'open' && !!opp && opp.stage !== 'won' && opp.stage !== 'lost',
+      editable: q.status === 'open' && !!opp && opp.stage !== 'won' && opp.stage !== 'lost' && await agentCanEdit(ctx.db, p.tenantId, q.id, false),
       opportunity: opp ? { id: opp.id, name: opp.name, stage: opp.stage } : null,
       client: client ? { id: client.id, name: client.name, contact: client.contact } : null,
       totals,
@@ -456,7 +456,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits an Open proposal only. Can change text sections, support plans, payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
+    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, support plans, payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,
@@ -521,7 +521,7 @@ const editProposalTool = defineTool({
         ...(a.presentation !== undefined ? { presentation: a.presentation } : {}),
         lines,
       };
-      const next = await saveQuoteContent(env, quote, patch);
+      const next = await saveQuoteContent(env, quote, patch, true);
       await env.activity('agent.quote_edit', `Agent edited ${next.number} v${next.version} (draft)`, 'quote', next.id);
       return next.id;
     });

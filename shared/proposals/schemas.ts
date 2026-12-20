@@ -309,10 +309,20 @@ export const quoteContentSchema = z.object({
 });
 export type QuoteContent = z.infer<typeof quoteContentSchema>;
 
+// Optional wrappers in Zod 4 still apply nested defaults. A partial save must
+// merge only submitted fields. Full validation after the merge fills new lines.
+function patchFields<S extends z.ZodRawShape>(shape: S) {
+  const fields = Object.fromEntries(Object.entries(shape).map(([k, field]) =>
+    [k, field instanceof z.ZodDefault ? field.removeDefault() : field],
+  )) as { [K in keyof S]: S[K] extends z.ZodDefault<infer T> ? T : S[K] };
+  return z.object(fields).partial();
+}
+const linePatch = patchFields(quoteLineSchema.shape).extend({ id: idSchema });
+
 /** Quote content fields that may be patched by quote.save (all optional; omitted fields are preserved). */
 export const quoteContentPatchSchema = z.object({
   title: name().optional(),
-  lines: z.array(quoteLineSchema.partial().extend({ id: idSchema })).max(LIMITS.quoteLines).optional(),
+  lines: z.array(linePatch).max(LIMITS.quoteLines).optional(),
   discountBps: bpsDiscount.optional(),
   taxBps: bpsTax.optional(),
   laborTaxBps: bpsTax.optional(),
@@ -328,7 +338,7 @@ export const quoteContentPatchSchema = z.object({
   revisionNote: text(LIMITS.revisionNote).optional(),
   adjustments: z.array(adjustmentSchema).max(LIMITS.adjustments).optional(),
   paymentSchedule: z.array(milestoneSchema).min(1).max(LIMITS.milestones).optional(),
-  presentation: presentationSchema.partial().optional(),
+  presentation: patchFields(presentationSchema.shape).optional(),
   supportPlans: z.array(supportPlanSchema).max(LIMITS.supportPlans).optional(),
   coverImageUrl: imageUrlSchema.optional(),
   crew: z.enum(CREW_KEYS).optional(),

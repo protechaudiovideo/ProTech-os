@@ -29,7 +29,7 @@ export interface DB {
   prepare(sql: string): Statement;
   exec(sql: string): Promise<void>;
   /** Internal: run fn in a transaction. Use the exported tx() helper. */
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -144,8 +144,8 @@ function queryable(client: pg.Pool | pg.PoolClient): Queryable {
 /** Wraps a pg pool (ProTech OS's shared pool) as Fieldline's DB. */
 export function createDb(pool: pg.Pool): DB {
   const base = queryable(pool);
-  const als = new AsyncLocalStorage<Queryable>();
-  const current = () => als.getStore() ?? base;
+  const als = new AsyncLocalStorage<{ client: pg.PoolClient; q: Queryable }>();
+  const current = () => als.getStore()?.q ?? base;
   const exec = async (sql: string, params: unknown[]) => {
     const t = translateSql(sql);
     return current().query(t.text, bindParams(t, params));
@@ -168,14 +168,15 @@ export function createDb(pool: pg.Pool): DB {
     async exec(sql: string) {
       await current().query(translateSql(sql).text, []);
     },
-    async transaction<T>(fn: () => Promise<T>): Promise<T> {
-      if (als.getStore()) return fn(); // join the enclosing transaction
+    async transaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+      const active = als.getStore();
+      if (active) return fn(active.client); // join the enclosing transaction
       const client = await pool.connect();
       const q = queryable(client);
       try {
         await client.query('BEGIN');
         await client.query(`SELECT pg_advisory_xact_lock(${WRITE_LOCK_KEY})`);
-        const out = await als.run(q, fn);
+        const out = await als.run({ q, client }, () => fn(client));
         await client.query('COMMIT');
         return out;
       } catch (e) {
