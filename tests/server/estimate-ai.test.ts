@@ -100,6 +100,24 @@ describe('ProTech Estimating', () => {
     expect(fault.onUsage).not.toHaveBeenCalled();
   });
 
+  it('reports safe quota and throttle categories without retaining provider text or resubmitting', async () => {
+    for (const [code, message, expected] of [
+      ['insufficient_quota', 'private content', 'quota or billing limit'],
+      ['rate_limit_exceeded', 'private content tokens per minute', 'Token rate limit reached. Retry after 7 seconds.'],
+      ['unknown', 'private content', 'No specific limit'],
+    ]) {
+      const fault = fixture();
+      fault.fetch.mockResolvedValueOnce(Response.json({ error: { code, message } }, {
+        status: 429, headers: { 'retry-after': '7', 'x-request-id': 'private content' },
+      }));
+      const failure = estimateAI(fault);
+      await expect(failure).rejects.toThrow(expected);
+      await expect(failure).rejects.not.toThrow('private content');
+      expect(fault.fetch).toHaveBeenCalledOnce();
+      expect(fault.onUsage).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not call OpenAI for an empty catalog, missing transcript or pre-aborted run', async () => {
     for (const options of [fixture(draft, []), { ...fixture(), transcript: '' }, { ...fixture(), signal: AbortSignal.abort() }]) {
       await expect(estimateAI(options)).rejects.toBeTruthy();
