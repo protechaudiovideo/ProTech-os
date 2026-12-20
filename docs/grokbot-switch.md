@@ -28,6 +28,8 @@ The following interfaces require separate authorization beyond the pilot. Never 
 
 ## Module tool names
 
+Discover the current tools at the beginning of each run. Follow [automatic refresh](mcp.md#automatic-refresh) on persistent connections. The examples below are illustrative.
+
 The old name gets the module in front: Projects' `list_projects` becomes `projects_list_projects`, Inventory's
 `search_items` becomes `inventory_search_items`, and so on. Arguments and answers are the same as before. Tools marked
 * change data and need the module's `:write` scope.
@@ -38,7 +40,7 @@ The old name gets the module in front: Projects' `list_projects` becomes `projec
 | Projects (72) | `projects_…`: every tool the Projects app's MCP server had. Gavin's routines use these. |
 | Inventory (61) | `inventory_…`: every tool the Inventory app had except the user tools, plus `inventory_check_availability`. The voice, product-catalog (alias), SMS and `flush_alerts` tools were removed (cut list A1/A2/A3, Ben, Dec 14 2026). |
 | Timeclock (32) | `timeclock_…`: list/approve/reject requests*, time entries*, users*, leave*, payroll and overtime summaries. Payroll and user tools need an Admin user. |
-| ProTrack (31) | `protrack_…`: packages*, labels*, photos*, `protrack_scan_email`*, tracking refresh* |
+| ProTrack | `protrack_…`: packages*, labels*, photos*, `protrack_scan_email`*, tracking refresh*, private delivery test* |
 | CRM (new) | `crm_search_customers`, `crm_get_customer`, `crm_list_leads`, `crm_create_lead`*, `crm_move_lead`*, `crm_list_follow_ups`, `crm_add_follow_up`*, `crm_complete_follow_up`*, `crm_add_note`*, `crm_import_timeline`* |
 | Proposals (Fieldline) | `proposals_workspace`, `proposals_catalog`, `proposals_proposal`, `proposals_transcript`, `proposals_create_client`*, `proposals_create_opportunity`*, `proposals_draft_proposal`*, `proposals_edit_proposal`*, `proposals_new_version`*, `proposals_import_transcript`* |
 | KGEAR | `kgear_recommend`, `kgear_match` |

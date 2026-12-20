@@ -11,6 +11,7 @@ import type { Db } from '../db';
 import { badRequest, forbidden, notFound, unauthorized } from '../lib/http';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
+import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
 
 export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
@@ -95,10 +96,16 @@ async function callTool(db: Db, req: Request, name: string, rawArgs: unknown) {
 export function mcpRoutes(db: Db) {
   const r = Router();
 
+  r.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store').set('X-ProTech-Revision', revision);
+    next();
+  });
+
   // Stateless Streamable HTTP: a fresh server per request, filtered to the caller's tools.
   r.post('/', async (req, res) => {
     const p = req.principal;
     if (!p || p.via !== 'token') throw unauthorized('Use a ProTech OS bot token.');
+    if (req.body?.method === 'initialize') res.set('Mcp-Session-Id', newStreamId());
     const server = new McpServer({ name: 'protech-os', version: '0.1.0' });
     for (const t of visibleTools(p)) {
       server.registerTool(
@@ -126,7 +133,7 @@ export function mcpRoutes(db: Db) {
   const notAllowed = (_req: Request, res: import('express').Response) => {
     res.status(405).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null });
   };
-  r.get('/', notAllowed);
+  r.get('/', toolEvents());
   r.delete('/', notAllowed);
   return r;
 }
@@ -137,6 +144,7 @@ export function agentRestRoutes(db: Db) {
   r.get('/tools', (req, res) => {
     const p = req.principal;
     if (!p) throw unauthorized();
+    res.set('Cache-Control', 'private, no-store').set('X-ProTech-Revision', revision);
     res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(inputSchema(t), { io: 'input' }) })));
   });
   r.post('/tools/:name', async (req, res) => {
@@ -158,6 +166,7 @@ registerTool({
       user: { name: principal.name, email: principal.email, role: principal.roleName },
       token: principal.tokenName ?? null,
       scopes: principal.scopes ?? [],
+      revision,
       tools: visibleTools(principal).map((tool) => tool.name).sort(),
       modules: MODULES.filter((m) => principal.access[m.key] !== 'none').map((m) => ({ key: m.key, name: m.name, level: principal.access[m.key] })),
     };

@@ -14,3 +14,13 @@ Every release should keep agent workflows in step with the app. Consider lookup,
 Use the intended bot token for `tools/list` on `/mcp` or `GET /api/agent/tools`. With `core:read`, `core_whoami` reports current tool names for that caller. Compare with the client's available tools. Refresh or reconnect a client that cached an older list. Check permissions before changing scopes. Never broaden a token just to make a test pass.
 
 For a requested Package Track test, confirm who owns the token first. Call `protrack_send_test_delivery_notification` with `{}` using a token with `protrack:write` and at least Package Track edit access. It sends a fixed sample to the token owner's account and enabled devices only. It honors notification settings. A push service acceptance count cannot confirm lock screen display. Do not send a live alert just to check discovery.
+
+## Automatic refresh
+
+Each deployed build has an opaque revision. The public health check, MCP responses and REST tool list expose it as `X-ProTech-Revision`. The health response contains no tool or user data. For a token with core read access, `core_whoami` returns the revision alongside the permitted tool names.
+
+On initialization the server provides a unique `Mcp-Session-Id`. Keep using the stable production URL and bearer token. Listen on `GET /mcp` with `Accept: text/event-stream`. The server sends a short event stream with a 60-second retry interval. Reconnect with the session ID and latest `Last-Event-ID` so the request reaches the live deployment. When the revision differs, the server sends `notifications/tools/list_changed`. Discard cached names and schemas and run `tools/list` again. The event contains no data or executable instructions. Never replay a write to refresh discovery.
+
+Codex builds that support `mcp_tool_list_changed` can opt in with `codex features enable mcp_tool_list_changed`. It is a client-wide development feature. Connections that were already open before installation may need a one-time reconnect. A client that does not follow change events, including a scheduled Grok integration, should call `tools/list` at the start of each job. Existing scopes still determine visibility.
+
+Verify a release with read-only discovery. Compare the live revision and the client tool list. A fresh connection proves server availability. Verify a pre-existing thread separately before claiming it refreshed.
