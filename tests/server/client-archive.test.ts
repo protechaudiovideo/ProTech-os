@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { customers, properties, timelineEvents } from '@shared/schema';
+import { customers, files, photos, properties, timelineEvents } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { agent, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -47,6 +47,25 @@ afterEach(() => {
 });
 
 describe('CRM reference copies', () => {
+  it('uses saved QuickBooks invoices for Photos while live sync is off, without disclosing the copy', async () => {
+    await createUser({ email: 'field@example.com', role: 'project_manager' });
+    const field = await loggedIn('field@example.com');
+    const [file] = await db.insert(files).values({ module: 'photos', storageKey: 'test', filename: 'test.jpg',
+      contentType: 'image/jpeg', size: 1, sha256: '0'.repeat(64) }).returning();
+    await db.insert(photos).values({ originalFileId: file!.id, customerId: clientId, source: 'app', takenAt: new Date() });
+    const worked = '/api/photos/projects?scope=worked';
+    const consult = '/api/photos/projects?scope=consultations';
+    await admin.post(archive).send(batch([profile, { ...invoice, copy: { ...invoice.copy, totalCents: 0 } }])).expect(200);
+    expect((await field.get(worked).expect(200)).body.total).toBe(0);
+    expect((await field.get(consult).expect(200)).body.total).toBe(1);
+    await admin.post(archive).send(batch([invoice])).expect(200);
+    const matched = await field.get(worked).expect(200);
+    expect(matched.body.projects).toMatchObject([{ customerId: clientId }]);
+    expect(JSON.stringify(matched.body)).not.toMatch(/QB-115|inspection|invoice|cents|balance/i);
+    expect((await field.get(consult).expect(200)).body.total).toBe(0);
+    await field.get(copies(clientId)).expect(403);
+  });
+
   it('previews without writes, seals imports, reuses exact Notion references and updates in place', async () => {
     const uuid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
     await db.insert(timelineEvents).values({
