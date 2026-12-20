@@ -10,6 +10,14 @@ The sample uses a single verified catalog product and a fictional transcript. It
 
 The server sends filtered transcript excerpts, approved nonfinancial guidance and matching catalog identities to GPT-6.3 Astra. Spoken information can still contain personal details. Never include account credentials. The server rechecks product identifiers, availability, quantities and supporting quotations, then applies local selling prices and labor. Unresolved requests are questions. Confirm the client and review every proposal before sending.
 
+## ProTech Estimating
+
+A new untagged transcript delivered within seven days can also enter Sales if a single overlapping consultation has a matching spoken first name or phone. Other bracketed tags stay out. A recording arriving before its transcript can qualify when the transcript arrives. Match the visit against CRM contacts, including JustCall records. Conflicting identifiers need review. Only live intake can create a customer and property from a unique confirmed visit with a name, phone and full site.
+
+The worker makes one structured Sales request per estimate, then calculates prices and compares prior work locally. It considers up to 500 earlier accepted proposals, excludes the benchmark and related work, and shows up to five matches. A comparable same-SKU installation can fill a missing or placeholder labor allowance. The report shows the evidence, historical ranges and potential missing accessories. Admins can review linked costs, on-site person-hours, change orders and field records where available. Pricing and tax are preliminary. Engineering uses its own automatic research setting, usage ledger and monthly limit. A missing source or an unresolved question needs review.
+
+Proposals editors can open an imported PLAUD transcript in Studio and choose **Run replay**. Only the operation ID is submitted. The app uses the saved transcript and recorder timestamp and does its own contact lookup. It reads the original quote totals and products only after estimating. A replay saves an internal report, audit and usage records. It never files a contact, creates a proposal, sends anything to a client or orders equipment. Opening the same completed replay reuses the saved result. Check usage before retrying a failed run.
+
 ## Product preferences
 
 The pilot uses a curated snapshot of the ProTech proposal SOP. For live overrides, grant a dedicated read-only Notion integration access to one rules page and configure PROPOSAL_RULES_NOTION_TOKEN and PROPOSAL_RULES_NOTION_PAGE_ID together. Add the level-two heading **ProTech OS approved proposal rules** followed by one paragraph or bullet per preference, for example `Preferred product: ceiling speaker = Origin Acoustics | D85`. Exact verified catalog matches only. This section replaces the snapshot's product preferences. Invalid configuration or an unreadable page holds the draft for review.

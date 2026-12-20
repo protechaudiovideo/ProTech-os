@@ -10,6 +10,8 @@ import { Badge, Banner, Button, ConfirmDialog, EmptyState, ErrorState, IssueList
 import { apiFetch, errorMessage } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
 import { agentTaskForTranscript, SOURCE_LABELS, STATUS_LABELS, STUDIO_KEY, transcriptKey, useStudio, type TranscriptDetail as Detail } from './studioApi';
+import { useCanConsult } from '../consultations/api';
+import { Estimating } from '../consultations/Estimating';
 import './studio.css';
 
 export default function TranscriptDetail() {
@@ -17,6 +19,7 @@ export default function TranscriptDetail() {
   const [params] = useSearchParams();
   const qc = useQueryClient();
   const studio = useStudio();
+  const canEstimate = useCanConsult();
   const q = useQuery({
     queryKey: transcriptKey(transcriptId),
     queryFn: ({ signal }) => apiFetch<Detail>(`/api/proposal-assistant/${encodeURIComponent(transcriptId)}`, { signal }),
@@ -66,6 +69,9 @@ export default function TranscriptDetail() {
         <Banner kind="success" title={`Draft ${t.appliedQuoteNumber ?? ''} was created from this transcript`} action={<Link className="btn btn-s" to={`/quotes/${t.appliedQuoteId}`}><FileText aria-hidden /> Open draft</Link>}>
           Each transcript creates at most one linked draft. Edit quantities, rooms and products in the proposal editor.
         </Banner>
+      )}
+      {canEstimate && (t.sourceKind === 'plaud-mcp' || t.sourceKind === 'plaud-export') && (
+        <Estimating key={t.id} kind="studio" id={t.id} />
       )}
       <div className="tx-grid">
         <section className="card" aria-labelledby="seg-h">

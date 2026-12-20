@@ -1,3 +1,5 @@
+import { repriceRuleLines } from '@shared/proposals/pricing-rules';
+import { getBusinessRules } from '../../rules/store';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
 import type { DB } from '../db';
@@ -241,7 +243,16 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   void opp;
   const { expiresOn, ...contentPatch } = patch;
   const merged = mergeContentPatch(quote, contentPatch);
-  const { content, totals } = validateContentOrThrow(merged);
+  const checked = validateContentOrThrow(merged);
+  const previous = calculateQuote(quote);
+  const basisChanged = previous.equipmentCents !== checked.totals.equipmentCents ||
+    previous.laborCents !== checked.totals.laborCents || previous.laborHundredths !== checked.totals.laborHundredths;
+  const reprice = env.tenantId === PROTECH_TENANT && basisChanged &&
+    checked.content.lines.some(l => ['pm', 'mobilization', 'invisible_labor'].includes(l.ruleKey));
+  const { content, totals } = reprice
+    ? validateContentOrThrow(repriceRuleLines(checked.content,
+        await env.ctx.db.transaction(client => getBusinessRules(drizzle(client, { schema })))))
+    : checked;
   await assertProductRefs(env, content.lines, quote.lines);
   const next: Quote = { ...quote, ...content, expiresOn: expiresOn !== undefined && expiresOn !== '' ? expiresOn : quote.expiresOn };
   await writeQuote(env, next, totals);

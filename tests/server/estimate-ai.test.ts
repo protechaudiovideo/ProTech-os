@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import type { Db } from '../../server/db';
+import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
+
+vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
+
+const equipment = {
+  id: 'p1', name: 'Studio ceiling speaker', model: 'S-8', sku: 'S-8', manufacturer: 'Studio', category: 'Speakers',
+  priceCents: 38099, costCents: 19040, taxable: true, labor: 0.35, image: 'https://private.test/', unit: 'ea',
+  supplier: 'PrivateVendor', pricingStatus: 'verified', active: true, discontinued: false, description: 'internal notes',
+};
+const location = 'Two in the dining room.';
+const purpose = 'Use ceiling speakers.';
+const transcript = '[00:01:22.020] Speaker 3: ' + purpose + '\n[00:02:12.235] Speaker 1: ' + location +
+  ' Dealer margin is 40%. Call 222-333-4545 or email sales@example.com.';
+const item = { productId: 'p1', quantity: 2, room: 'Dining room', system: 'Music', basis: 'requested', citations: [purpose, location], reason: '' };
+const draft = {
+  title: 'Multi-room music', summary: 'Music for the dining room.', scope: 'Dining room — fit a pair of ceiling speakers.',
+  items: [item], questions: [] as string[], assumptions: [] as string[],
+};
+function fixture(output: unknown = draft, first = [equipment], second = first) {
+  const execute = vi.fn().mockResolvedValueOnce({ rows: first }).mockResolvedValueOnce({ rows: second });
+  const fetch = vi.fn(async (_url: string, _req?: RequestInit) => Response.json({
+    status: 'completed', output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(output) }] }],
+    usage: { input_tokens: 245, output_tokens: 53, input_tokens_details: { cached_tokens: 120 } },
+  }));
+  return { db: { execute } as unknown as Db, transcript, fetch, apiKey: 'fake', signal: AbortSignal.timeout(5000),
+    rulesText: 'Preferred product: ceiling speaker = Studio | S-8\nDealer markup 50%.', onUsage: vi.fn(async () => {}) };
+}
+
+describe('ProTech Estimating', () => {
+  it('connects split references with approved preferences and uses current local pricing', async () => {
+    const options = fixture(draft, [equipment], [{ ...equipment, priceCents: 42000 }]);
+    const { plan, evidence } = await estimateAI(options);
+    expect(plan.lines).toMatchObject([{ productId: 'p1', quantity: 2, room: 'Dining room', laborHoursPerUnit: 0.35, priceCents: 42000 }]);
+    expect(plan.scope).toEqual(draft.scope);
+    expect(evidence).toEqual([{ lineKey: 'L1', quote: purpose }]);
+    expect(options.onUsage).toHaveBeenCalledExactlyOnceWith({ inputTokens: 245, outputTokens: 53, cachedTokens: 120 });
+    expect(options.fetch).toHaveBeenCalledTimes(1);
+    const body = String(options.fetch.mock.calls[0][1]?.body);
+    expect(body).not.toMatch(/19040|38099|42000|PrivateVendor|222-333|example.com|Dealer markup|40%|https:\/\/private/);
+    const payload = JSON.parse(body);
+    expect(payload).toMatchObject({ store: false, text: { format: { type: 'json_schema', strict: true } } });
+    expect(payload.tools).toBeUndefined();
+    expect(JSON.parse(payload.input)).toMatchObject({ transcript: [purpose, location], products: [{ id: 'p1', preferredFor: ['ceiling speaker'] }] });
+  });
+
+  it('matches a catalog cable box with a thousands separator but never supplies a private vendor or price', async () => {
+    const wire = { ...equipment, manufacturer: 'Cable', model: 'C6BX', sku: 'C6BX', category: 'Data cables', name: 'Cat6 cable (1,000 ft)' };
+    const citation = 'Run data cables back to the office.';
+    const options = fixture({ ...draft, items: [{ ...item, room: 'Office', system: 'Data', quantity: 1, citations: [citation] }] }, [wire]);
+    options.transcript = citation;
+    const result = await estimateAI(options);
+    expect(result.plan.lines[0]?.sku).toBe('C6BX');
+    expect(String(options.fetch.mock.calls[0][1]?.body)).not.toMatch(/PrivateVendor|38099|19040/);
+  });
+
+  it('filters stale, invented, duplicate, ungrounded and miscounted requests and their associated scope', async () => {
+    for (const items of [
+      [item, item], [{ ...item, productId: 'not-in-catalog' }], [{ ...item, citations: ['I would really like a pool.'] }],
+      [{ ...item, quantity: 3 }], [{ ...item, citations: ['Two in the dining'] }],
+    ]) {
+      const options = fixture({ ...draft, items });
+      const { plan } = await estimateAI(options);
+      expect(plan.lines).toEqual([]);
+      expect(plan.openQuestions.length).toBeGreaterThan(0);
+      expect(plan.scope).not.toContain('ceiling speakers');
+    }
+    for (const overrides of [{ pricingStatus: 'sample' }, { discontinued: true }, { model: 'Z8' }, { priceCents: 0 }, { active: false }]) {
+      const { plan } = await estimateAI(fixture(draft, [equipment], [{ ...equipment, ...overrides }]));
+      expect(plan.lines).toEqual([]);
+    }
+  });
+
+  it('excludes explicitly negated equipment even if the quoted words omit the negation', async () => {
+    const options = fixture({ ...draft, items: [{ ...item, citations: ['two ceiling speakers'] }] });
+    options.transcript = 'Do not install two ceiling speakers in the dining room.';
+    expect((await estimateAI(options)).plan.lines).toEqual([]);
+  });
+
+  it('flags inferred dependencies for review and withholds unsafe prose', async () => {
+    const options = fixture({ ...draft, summary: 'Our margin is 50%.', items: [{
+      ...item, citations: [purpose], basis: 'recommendation', reason: 'Recommended stereo pair.',
+    }] });
+    const { plan } = await estimateAI(options);
+    expect(plan.openQuestions.join(' ')).toContain('Recommended stereo pair');
+    expect(plan.summary).not.toContain('margin');
+    expect(plan.finished).toBe(false);
+  });
+
+  it('meters malformed outputs and does not issue a second request', async () => {
+    const bad = fixture({ ...draft, markup: 38 });
+    await expect(estimateAI(bad)).rejects.toThrow('complete, valid estimate');
+    expect(bad.onUsage).toHaveBeenCalledOnce();
+    expect(bad.fetch).toHaveBeenCalledOnce();
+    const fault = fixture();
+    fault.fetch.mockResolvedValueOnce(new Response('private diagnostics', { status: 503 }));
+    await expect(estimateAI(fault)).rejects.toThrow('OpenAI estimate failed (HTTP 503).');
+    expect(fault.onUsage).not.toHaveBeenCalled();
+  });
+
+  it('does not call OpenAI for an empty catalog, missing transcript or pre-aborted run', async () => {
+    for (const options of [fixture(draft, []), { ...fixture(), transcript: '' }, { ...fixture(), signal: AbortSignal.abort() }]) {
+      await expect(estimateAI(options)).rejects.toBeTruthy();
+      expect(options.fetch).not.toHaveBeenCalled();
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineeringContext, EngineeringLine, EngineeringSource } from '@shared/engineering';
-import { MODEL, MAX_SEARCHES, localReview, research } from '../../server/engineering/research';
+import { catalogPart, MODEL, MAX_SEARCHES, localReview, research } from '../../server/engineering/research';
 
 function item(manufacturer: string, model: string, name: string, description = ''): EngineeringLine {
   return {
@@ -16,6 +16,15 @@ const source = (text: string): EngineeringSource => ({ kind: 'designer', text, i
 const status = (ctx: EngineeringContext, title: string) => localReview(ctx).findings.find(f => f.title === title)?.status;
 
 describe('Advisory equipment checks', () => {
+  it('uses a verified catalog SKU for descriptive models and ignores incidental brand words', () => {
+    const ap={...item('Araknis Networks','Wireless indoor access point','Access point'),sku:'AN-123-I'};
+    expect(catalogPart(ap)?.model).toBe(ap.sku);
+    expect(catalogPart({...ap,sku:'call 555-555-0100'})).toBeUndefined();
+    expect(catalogPart({...ap,productId:null})).toBeUndefined();
+    const accessory=item('Sample Audio','Panel','Sample Audio custom panel');
+    expect(status(context([accessory],[source('Whole house painting this weekend.')]),'Audio transport')).toBeUndefined();
+  });
+
   it('separates the five audio promises and never treats an integration label as proof', () => {
     const results = localReview(context([item('Episode', 'Link', 'Audio streamer', 'Control4 enabled')],
       [source('Existing Control4 downstairs, synchronized music upstairs without pulling cable.')]));

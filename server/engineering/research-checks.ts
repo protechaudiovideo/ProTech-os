@@ -17,7 +17,7 @@ type Model = Pick<Line, 'manufacturer' | 'model' | 'sku' | 'category' | 'name' |
 const label = (l: Model) => [l.name, l.category, l.manufacturer, l.model].join(' ');
 const known = (l: Model) => !!l.manufacturer.trim() && !/^(?:|unknown|custom|generic|n\/?a|tbd|tbc|none|various|other)$/i.test((l.model || l.sku).trim());
 const audio = /\b(?:audio|speakers?|amplifiers?|amps?|sonos|episode l[iy]nk|streamer|receiver|soundbar|control\s?4 core)\b/i;
-const distribution = /\b(?:whole.house|distributed audio|synchroni[sz]\w*|episode l[iy]nk|group(?:ing|ed)? zones?|multi[- ]?room)\b/i;
+const distribution = /\b(?:whole[ -](?:house|home) (?:music|sound|audio|speakers?)|distributed audio|synchroni[sz]\w*|episode l[iy]nk|group(?:ing|ed)? zones?|multi[- ]?room)\b/i;
 const wireless = /\b(?:wireless|unwired|without (?:\w+ ){0,5}(?:cables?|wiring|wires?)|no (?:\w+ ){0,3}(?:cables?|wiring|wires?))\b/i;
 const mount = /\b(?:mounts?|wall bracket|brackets?)\b/i;
 const tv = /\b(?:tv|television|display|oled|qled)s?\b/i;
@@ -157,7 +157,7 @@ export function localReview(context: EngineeringContext): ReviewResult {
   const byRoom = fragments.map(s => ({ s, rooms: rooms.filter(([, match]) => match.test(s.text)).map(([r]) => r) }));
   const isLynk = (l: Line) => /\bepisode l[iy]nk\b/i.test(label(l)) || (l.manufacturer.trim().toLowerCase() === 'episode' &&
     /^(?:l[iy]nk|ea-300-lynk)$/i.test((l.model || l.sku).trim()));
-  const componentsIn = (lines: Line[]) => lines.filter(l => audio.test(label(l)) || isLynk(l));
+  const componentsIn = (lines: Line[]) => lines.filter(l => audio.test([l.name.replace(l.manufacturer, ''), l.category, l.model].join(' ')) || isLynk(l));
   const audioRooms = rooms.filter(([room]) => componentsIn(groups.get(room)!).length > 0);
   for (const [room, lines] of groups) {
     const scoped = byRoom.filter(f => groups.size === 1 || f.rooms.includes(room)).map(f => f.s);

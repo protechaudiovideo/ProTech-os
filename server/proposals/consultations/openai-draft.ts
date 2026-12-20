@@ -60,7 +60,7 @@ Record missing equipment, uncertainties and work requiring labor estimates as qu
 // Drop whole sentences with financial details, contact information or internal instructions.
 // Keep original substrings so a quote can only be verified against actual words on the recording.
 const sensitive = /[$€£¥%]|\b(?:usd|dollars?|bucks?|cents?|price[ds]?|pricing|costs?|rates?|budget|margin|markup|discount|profit|msrp|retail|wholesale|dealer|deposit|payment|internal|confidential|private|off the record|password|passcode)\b|\b\d+[.,]\d{2,}\b|https?:|@|(?:\d[ ().+-]*){9}/i;
-function excerpts(text: string) {
+export function excerpts(text: string) {
   return text.split(/\r?\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s && !sensitive.test(s));
 }
 
@@ -69,10 +69,10 @@ type Row = {
   supplier: string; priceCents: number; costCents: number; labor: number; image: string; taxable: boolean;
   pricingStatus: 'verified'; unit: string; active: boolean; discontinued: boolean;
 };
-const identity = ({ id, name, manufacturer, sku, model, category }: Row) => ({ id, name, manufacturer, sku, model, category });
+export const identity = ({ id, name, manufacturer, sku, model, category }: Row) => ({ id, name, manufacturer, sku, model, category });
 
 // Only the reviewed Proposals catalog is eligible. Linked core products must also be active.
-async function catalog(db: Db, terms: string[], selected = false) {
+export async function catalog(db: Db, terms: string[], selected = false, estimating = false) {
   if (!terms.length) return new Map<string, Row>();
   const values = sql.join(terms.map(t => sql`${t}`), sql`, `);
   const match = selected ? sql`p.id in (${values})` : sql`p.search_text like any(array[${values}])`;
@@ -85,10 +85,11 @@ async function catalog(db: Db, terms: string[], selected = false) {
     from proposals.products p left join core.products c on c.id = p.core_product_id
     where p.tenant_id = ${PROTECH_TENANT} and p.pricing_status = 'verified'
       and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true and ${match}
-    order by ${rank} limit 120`);
+    order by ${rank} limit ${estimating && !selected ? 2500 : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
-    !Object.values(identity(p)).some(v => sensitive.test(v))).map(p => [p.id, p]));
+    // Thousands-separated lengths in cable names are measurements, not financial details.
+    !Object.values(identity(p)).some(v => sensitive.test(!estimating ? v : v.replace(/\b(\d+),(\d{3})(?=\s*(?:ft|feet|foot)\b)/ig, '$1$2')))).map(p => [p.id, p]));
 }
 
 const envelope = z.object({
@@ -131,7 +132,7 @@ const numbers = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 const disputed = /\b(?:no|not|never|maybe|or|instead|without|skip|remove|cancel|don.t|do not|might|possibly|existing|owned|optional|hypothetical|ignore|disregard|alternative|except|omit|defer)\b|\?|\d[.\/-]\d/i;
 // Only the approved rules argument can bind an otherwise generic request. No transcript,
 // catalog description or provider output may set a preference. Conflicts require a person.
-function preferences(rules: string) {
+export function preferences(rules: string) {
   const preferred = new Map<string, { key: string; sku: string } | null>();
   for (const line of excerpts(rules)) {
     const match = /^preferred product:\s*([^=|]{3,70})=([^=|]{1,80})\|([^=|]{1,100})$/i.exec(line);

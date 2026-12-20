@@ -29,6 +29,7 @@ export interface CustomerSuggestion {
 
 /** What Claude built (kept on the consultation so a draft can be made into a proposal once a customer is picked). */
 export interface DraftPlan {
+  estimateTaxBps?:number;
   title: string;
   summary: string;
   scope: string;

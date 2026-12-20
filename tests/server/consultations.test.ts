@@ -7,7 +7,7 @@ import { NOTES_ONLY } from '@shared/consultations';
 import { currentSalesRules, checkSalesKey, salesKey, resolveKey } from '../../server/proposals/consultations/settings';
 import request from 'supertest';
 import { createHmac, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { customers, inboxItems, integrationEvents, products } from '@shared/schema';
 import { consultationRuns, consultations } from '@shared/schema/consultations';
 import { setProposalsContext } from '../../server/proposals';
@@ -329,8 +329,11 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     await checkSalesKey(db, async () => ({ passed: true }));
     expect(await salesKey(db)).toBe(key);
     expect(JSON.stringify((await a.get('/api/admin/integrations')).body)).not.toContain(key);
-    const fetch = vi.fn(async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [
-      { type: 'output_text', text: JSON.stringify({ items: [], questions: ['Choose the speaker model.'], assumptions: [] }) },
+    await os();
+    await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,created_at,updated_at)
+      values ('spk','protech','Test speaker','Test','SPK1','spk1','verified','test speaker',5000,'2026-01-01','2026-01-01')`);
+    const fetch = vi.fn(async () => Response.json({ status: 'completed', usage:{input_tokens:150,output_tokens:55},output: [{ type: 'message', content: [
+      { type: 'output_text', text: JSON.stringify({title:'Sound',summary:'Den speakers',scope:'Den speakers',items: [], questions: ['Choose the speaker model.'], assumptions: [] }) },
     ] }] }));
     setConsultationDeps({ fetch });
     await record('old', '[Sales] Before').expect(200);

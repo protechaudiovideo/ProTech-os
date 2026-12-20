@@ -16,7 +16,7 @@ const pricedModel = 'gpt-6.3-astra';
 function validMeter(u: Meter) {
   return Object.values(u).every((n) => Number.isSafeInteger(n) && n >= 0) && u.cachedTokens <= u.inputTokens;
 }
-function micros(u: Meter) {
+export function micros(u: Meter) {
   const long = u.inputTokens > 272000;
   const input = (u.inputTokens - u.cachedTokens) * (long ? 16 : 8);
   const cached = u.cachedTokens * (long ? 0.8 : 0.4);

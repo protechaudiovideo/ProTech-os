@@ -100,7 +100,9 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
   if (!quoteId) quoteId = await command(tenantId, { type: 'quote.create', opportunityId }, req('new'));
   if (!quoteId) throw new MaterializeError('The proposal was not created.');
 
+  const estimated = plan.estimateTaxBps !== undefined;
   const patch: QuoteContentPatch = {
+    ...(estimated ? {taxBps:plan.estimateTaxBps,laborTaxBps:0,terms:'The deposit is due on acceptance. Equipment is ordered once the deposit clears. The remaining payments follow the schedule below.'} : {}),
     title: clip(plan.title || 'Consultation', 180),
     summary: clip(plan.summary, 3000),
     lines: linesFromPlan(plan),
@@ -108,6 +110,6 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
     assumptions: clip(plan.assumptions.map((a) => `• ${a}`).join('\n'), 10_000),
   };
   await command(tenantId, { type: 'quote.save', quoteId, patch }, req('save'));
-  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : { crew: 'with_alman', paymentTermsKey: 'standard' });
+  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : { crew: estimated?'standard':'with_alman', paymentTermsKey: 'standard' });
   return { quoteId, opportunityId, newVersion, changes: applied.changes };
 }
