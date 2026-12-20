@@ -606,8 +606,8 @@ describe('inside ProTech OS', () => {
     expect(list.status).toBe(200);
     const names = (list.body.result.tools as Array<{ name: string }>).map((t) => t.name).filter((n) => n.startsWith('proposals_')).sort();
     expect(names).toEqual([
-      'proposals_catalog', 'proposals_create_client', 'proposals_create_opportunity', 'proposals_draft_proposal', 'proposals_edit_proposal',
-      'proposals_import_transcript', 'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check', 'proposals_proposal', 'proposals_transcript', 'proposals_workspace',
+      'proposals_catalog', 'proposals_change_order_links', 'proposals_create_client', 'proposals_create_opportunity', 'proposals_draft_proposal', 'proposals_edit_proposal',
+      'proposals_handoff', 'proposals_history', 'proposals_import_transcript', 'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check', 'proposals_proposal', 'proposals_sharing_status', 'proposals_snapshot', 'proposals_transcript', 'proposals_workspace',
     ]);
     const call = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'proposals_workspace', arguments: {} } });
     expect(call.status).toBe(200);

@@ -157,6 +157,7 @@ export async function sendPrivateTestNotification(db: Db, p: Principal, kind: 'g
 export function notificationRoutes(db: Db) {
   const r = Router();
 
+  // @mcp core_notifications
   r.get('/', async (req, res) => {
     const p = currentPrincipal(req);
     const [items, counts] = await Promise.all([
@@ -182,6 +183,7 @@ export function notificationRoutes(db: Db) {
   });
 
   // Per-person choices for each kind of notification (TOD-031).
+  // @mcp core_notification_preferences
   r.get('/preferences', async (req, res) => {
     const p = currentPrincipal(req);
     res.json({ categories: await preferencesFor(db, p.userId, p.access) });

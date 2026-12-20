@@ -199,3 +199,12 @@ export async function handOffProject(
   ctx.log.info('proposals.handoff', { projectId, coreProjectId: result.coreProjectId, lines: result.equipmentLines });
   return result;
 }
+
+/** Inspect an existing handoff without creating the job, reconciling equipment or billing. */
+export async function readHandoff(ctx: AppContext, tenantId: string, projectId: string) {
+  const row = await ctx.db.prepare('SELECT core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get<Row>(tenantId, projectId);
+  return row ? {
+    coreProjectId: row.core_project_id, materialsProjectId: row.materials_project_id, equipmentLines: Number(row.equipment_lines),
+    milestones: JSON.parse(String(row.milestones)) as AcceptedMilestone[], method: row.method, signerName: row.signer_name, createdAt: row.created_at,
+  } : null;
+}

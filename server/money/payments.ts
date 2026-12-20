@@ -318,7 +318,7 @@ export async function refundPayment(db: Db, id: string, input: { amountCents: nu
 
 // ---------- the list ----------
 
-export interface PaymentFilters { from?: string; to?: string; status?: string; method?: string; q?: string; jobId?: string; customerId?: string; invoiceId?: string; limit?: number }
+export interface PaymentFilters { from?: string; to?: string; status?: string; method?: string; q?: string; jobId?: string; customerId?: string; invoiceId?: string; limit?: number; offset?: number }
 
 export interface PaymentRow {
   id: string; receivedAt: Date; settledAt: Date | null; status: string; statusLabel: string; method: string; methodLabel: string; methodDetail: string | null;
@@ -351,7 +351,7 @@ function where(f: PaymentFilters): SQL | undefined {
 }
 
 export async function listPayments(db: Db, f: PaymentFilters = {}): Promise<{ rows: PaymentRow[]; totals: { count: number; grossCents: number; feeCents: number; refundedCents: number; netCents: number; pendingCents: number } }> {
-  const rows = await db.select().from(payments).where(where(f)).orderBy(desc(payments.receivedAt)).limit(Math.min(f.limit ?? 500, 5000));
+  const rows = await db.select().from(payments).where(where(f)).orderBy(desc(payments.receivedAt), desc(payments.id)).limit(Math.min(f.limit ?? 500, 5000)).offset(f.offset ?? 0);
   const out = await toRows(db, rows);
   const live = rows.filter((r) => counts(r.status) && !r.voidedAt);
   const gross = live.reduce((t, r) => t + r.amountCents, 0);

@@ -13,6 +13,7 @@ import { finalMilestone } from './milestones';
 import './jobs';
 import './automation';
 import './today-cards';
+import './tools';
 
 const count = async (db: Db, q: SQL) => Number(((await db.execute(q)).rows[0] as { n?: number } | undefined)?.n ?? 0);
 

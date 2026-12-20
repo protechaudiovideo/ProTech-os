@@ -521,6 +521,7 @@ export async function registerRoutes(
   // Re-reads the scope from D-Tools for a linked project and writes only the
   // scope_of_work column. An empty D-Tools scope never overwrites the stored one.
   // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  // @mcp skip D-51 retired this integration. The endpoint returns 410 Gone.
   app.post("/api/projects/:id/refresh-scope-from-dtools", isAuthenticated, requireRole(["Admin", "Manager"]), dtoolsRemoved);
 
   // ============= TECHNICIAN CHECKLIST =============
@@ -1012,6 +1013,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_list_comment_counts
   app.get("/api/projects/:projectId/comment-counts", isAuthenticated, async (req, res) => {
     try {
       const counts = await storage.getCommentCountsByProject(req.params.projectId);
@@ -1363,6 +1365,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_list_item_locations
   app.get("/api/item-locations", isAuthenticated, async (_req, res) => {
     try {
       res.json(await storage.getDToolsItemLocations());
@@ -1446,6 +1449,7 @@ export async function registerRoutes(
 
   // SPN-040: adds the SOP statuses an install is missing, at the end of the list (existing options, their
   // order and colors are never changed, so package sync keeps its ranks). Admins only; safe to run again.
+  // @mcp projects_add_sop_statuses
   app.post("/api/dropdown-options/sop-statuses", isAuthenticated, requireRole(["Admin"]), async (_req, res) => {
     try {
       const existing = await storage.getDropdownOptionsByType("status");
@@ -1710,6 +1714,7 @@ export async function registerRoutes(
 
   // ============= PRODUCT MANUALS =============
 
+  // @mcp projects_list_manuals
   app.get("/api/manuals", isAuthenticated, requireFeature("manuals"), async (req, res) => {
     try {
       const category = typeof req.query.category === "string" ? req.query.category : undefined;
@@ -2017,6 +2022,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_link_catalog_manuals
   app.post("/api/manuals/link-catalog", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manuals"), requireFeature("manual_matching"), async (_req, res) => {
     try {
       const { getDb } = await import('../db');

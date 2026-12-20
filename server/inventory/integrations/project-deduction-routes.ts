@@ -44,6 +44,7 @@ export function registerProjectDeductionRoutes(app: Express, requireAuth: Reques
     }
   });
 
+  // @mcp inventory_project_reserved_notes
   app.get("/api/integrations/projects/reserved-notes", requireProjectsKey, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const ids = parseReservedNoteIds(req.query.itemIds);

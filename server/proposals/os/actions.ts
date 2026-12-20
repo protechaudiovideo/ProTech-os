@@ -90,7 +90,7 @@ export async function linkAllClients(db: Db) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** What the editor needs to show the rules: crews with rates, payment terms, plans, and the check for a proposal. */
-export async function rulesFor(db: Db, quoteId?: string) {
+export async function rulesFor(db: Db, quoteId?: string, source?: { ctx: AppContext; tenantId: string }) {
   const rules = await getBusinessRules(db);
   const base = {
     crews: (['standard', 'with_alman'] as const).map((k) => ({ key: k, label: CREW_LABELS[k], rateCents: k === 'standard' ? rules.laborRates.standardCents : rules.laborRates.withAlmanCents })),
@@ -100,14 +100,14 @@ export async function rulesFor(db: Db, quoteId?: string) {
     /** The sections the editor's live check needs (Proposals users see money sections anyway). */
     rules: { laborRates: rules.laborRates, paymentTerms: rules.paymentTerms, proposalPricing: rules.proposalPricing },
   };
-  if (!quoteId) return { ...base, issues: [] as RuleIssue[], minimumExpiry: null };
-  const { ctx, tenantId } = await os();
+  if (!quoteId) return { ...base, quoteStatus: null, issues: [] as RuleIssue[], minimumExpiry: null };
+  const { ctx, tenantId } = source ?? await os();
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal not found.');
   const today = todayIn(ctx.config.timeZone, ctx.clock.now());
   const content = contentOf(quote);
   const issues = quote.status === 'open' ? checkPricingRules(content, rules, { today, expiresOn: quote.expiresOn, totals: calculateQuote(content) }) : [];
-  return { ...base, issues, minimumExpiry: minimumExpiry(rules, today) };
+  return { ...base, quoteStatus: quote.status, issues, minimumExpiry: minimumExpiry(rules, today) };
 }
 
 /** Applies the pricing rules to an Open proposal and saves it (through Fieldline's own save, so every check holds). */
@@ -247,9 +247,9 @@ async function proposalUrl(ctx: AppContext, tenantId: string, kind: string, refI
 }
 
 /** Which lifecycle change orders of a job already have a proposal. */
-export async function changeOrderProposalLinks(jobId: string) {
-  const { ctx, tenantId } = await os();
-  const rows = await ctx.db.prepare('SELECT lifecycle_change_order_id, kind, ref_id FROM change_order_links WHERE core_project_id = ?').all<Row>(jobId);
+export async function changeOrderProposalLinks(jobId: string, source?: { ctx: AppContext; tenantId: string }) {
+  const { ctx, tenantId } = source ?? await os();
+  const rows = await ctx.db.prepare('SELECT lifecycle_change_order_id, kind, ref_id FROM change_order_links WHERE tenant_id = ? AND core_project_id = ?').all<Row>(tenantId, jobId);
   const out = [];
   for (const r of rows) out.push({ changeOrderId: String(r.lifecycle_change_order_id), kind: String(r.kind) as 'change_order' | 'quote', refId: String(r.ref_id), url: await proposalUrl(ctx, tenantId, String(r.kind), String(r.ref_id)) });
   return out;

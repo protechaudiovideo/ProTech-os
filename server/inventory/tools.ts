@@ -4,9 +4,11 @@
 // over: people are managed in ProTech OS (Admin → Users).
 import type { ZodObject, ZodRawShape } from "zod";
 import { registerTool } from "../platform/mcp";
-import { inventoryTools } from "./mcp/tools";
+import { canUseTool, inventoryTools } from "./mcp/tools";
 import { callInventoryTool } from "./mcp/bridge";
 import { asCaller } from "./index";
+import { roleFor } from "./protech-auth";
+import "./extra-tools";
 
 const DROPPED = new Set(["list_users", "create_user", "update_user", "delete_user"]);
 
@@ -17,6 +19,10 @@ for (const tool of inventoryTools) {
     module: "inventory",
     access: tool.readOnly ? "read" : "write",
     description: `${tool.description}${tool.admin ? " Requires Inventory manage." : ""}`,
+    // The Projects webhook checks its service key, not the caller's Inventory role.
+    // Apply the same admin policy at discovery and invocation before any bridge call.
+    permitted: principal => canUseTool(tool, roleFor(principal.access.inventory)),
+    strictInput: tool.name === "send_test_reserved_conflict_alert" || tool.name === "sync_project_item",
     input: (tool.schema as unknown as ZodObject<ZodRawShape>).shape,
     async handler(args, { principal }) {
       const parsed = tool.schema.parse(args) as Record<string, unknown>;

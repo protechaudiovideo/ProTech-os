@@ -31,6 +31,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
   // -------------------------------------------------------------------------
   // Fixed proposal snapshots and reported offline approval
   // -------------------------------------------------------------------------
+  // @mcp proposals_history
   app.get('/api/proposals', async (c) => {
     const p = requireOwner(c);
     const quoteId = c.req.query('quoteId');
@@ -45,11 +46,13 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     return c.json(result, result.created ? 201 : 200);
   });
 
+  // @mcp proposals_snapshot
   app.get('/api/proposals/:id', async (c) => {
     const p = requireOwner(c);
     return c.json(await getPublicationDetail(c.get('ctx'), p.tenantId, c.req.param('id')));
   });
 
+  // @mcp proposals_snapshot
   app.get('/api/proposals/:id/receipt', async (c) => {
     const p = requireOwner(c);
     const receipt = await auditReceipt(c.get('ctx'), p.tenantId, c.req.param('id'));

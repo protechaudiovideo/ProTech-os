@@ -61,6 +61,7 @@ export function paymentsRoutes(db: Db) {
 
   // ---------- invoices ----------
 
+  // @mcp money_invoices
   r.get('/invoices', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Invoices are office only.');
     const q = z.object({ status: z.string().max(30).optional(), q: z.string().max(100).optional() }).parse(req.query);
@@ -88,6 +89,7 @@ export function paymentsRoutes(db: Db) {
     res.status(201).json((await invoiceViews(db, [invoice]))[0]);
   });
 
+  // @mcp money_invoice_get
   r.get('/invoices/:id', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Invoices are office only.');
@@ -171,6 +173,7 @@ export function paymentsRoutes(db: Db) {
     res.json({ autoInvoice: row.autoInvoice, issued: ran?.issued.length ?? 0 });
   });
 
+  // @mcp money_invoices money_payments
   r.get('/jobs/:id/billing', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Invoices are office only.');
     const job = await jobOr404(db, uuidParam.parse(req.params.id));
@@ -178,6 +181,7 @@ export function paymentsRoutes(db: Db) {
     res.json({ ...(await billing(db, { jobId: job.id })), autoInvoice: s?.autoInvoice ?? null, customerId: job.customerId });
   });
 
+  // @mcp money_invoices money_payments
   r.get('/customers/:id/billing', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Invoices are office only.');
     res.json(await billing(db, { customerId: uuidParam.parse(req.params.id) }));
@@ -185,6 +189,7 @@ export function paymentsRoutes(db: Db) {
 
   // ---------- the ledger ----------
 
+  // @mcp money_payments
   r.get('/payments', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Payments are office only.');
@@ -231,6 +236,7 @@ export function paymentsRoutes(db: Db) {
     res.json({ settings: await getPaymentSettings(db), stripe: await stripeState(db) });
   });
 
+  // @mcp money_payment_get
   r.get('/payments/:id', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Payments are office only.');

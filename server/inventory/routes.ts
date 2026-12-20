@@ -1749,6 +1749,7 @@ export async function registerRoutes(
 
   // ProTech OS: the user list is read-only here (for names on the activity log); adding, changing and
   // removing users is ProTech OS Admin -> Users (D-07).
+  // @mcp inventory_audit_user_choices
   app.get("/api/users", requireAuth, requireAdmin, async (_req, res) => {
     res.json(await storage.getAllUsers());
   });

@@ -6,7 +6,7 @@
 //    Fireflies' x-hub-signature HMAC), compared in constant time, plus a per-address rate limit. Only the creator sees a newly generated JustCall secret once.
 import express, { Router, type Request } from 'express';
 import { createHmac } from 'node:crypto';
-import { and, asc, eq, gte, lt } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { calendarBookings, customers, CALENDAR_EVENT_TYPES, INTEGRATION_KEYS, SLACK_KINDS, type IntegrationKey } from '@shared/schema';
 import type { Db } from '../db';
@@ -20,7 +20,7 @@ import { audit } from '../core/audit';
 import { eventCounts, missingCredentials, getIntegrationSetting, INTEGRATIONS, recentEvents, recordEvent, setIntegrationSetting, statusFor } from './settings';
 import { handleJustCall } from './justcall';
 import { handleFireflies } from './fireflies';
-import { BookingRejected, checkSlot, readableCalendarIds, saveBooking, writeBlockedReason } from './google-calendar';
+import { BookingRejected, bookingOrder, bookingPeriod, checkSlot, readableCalendarIds, saveBooking, writeBlockedReason } from './google-calendar';
 import { calendarIntegrationStatus, connectionStatus } from './calendar';
 import { notifySlack, SLACK_KIND_LABELS } from './slack';
 import { plaudCardDetails, plaudStatus } from '../proposals/consultations/settings';
@@ -130,6 +130,7 @@ export function calendarRoutes(db: Db) {
   const view = requireModule('crm', 'view');
   const edit = requireModule('crm', 'edit');
 
+  // @mcp calendar_check_slot calendar_availability
   r.post('/check', view, async (req, res) => {
     const b = parseBody(checkBody, req);
     if (b.end.getTime() <= b.start.getTime()) throw badRequest('The end must be after the start.');
@@ -141,11 +142,12 @@ export function calendarRoutes(db: Db) {
     res.json(await checkSlot(db, { includeDetails: actor.via === 'session' && actor.isAdmin, start: b.start, end: b.end, ignoreId: b.ignoreId ?? null, event }));
   });
 
+  // @mcp calendar_list_bookings
   r.get('/bookings', view, async (req, res) => {
     const from = req.query.from ? new Date(String(req.query.from)) : new Date(Date.now() - 7 * 24 * 3600_000);
     const to = req.query.to ? new Date(String(req.query.to)) : new Date(from.getTime() + 60 * 24 * 3600_000);
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw badRequest('Invalid dates.');
-    const rows = await db.select().from(calendarBookings).where(and(gte(calendarBookings.endsAt, from), lt(calendarBookings.startsAt, to))).orderBy(asc(calendarBookings.startsAt)).limit(500);
+    const rows = await db.select().from(calendarBookings).where(bookingPeriod(from, to)).orderBy(...bookingOrder()).limit(500);
     res.json({ items: rows, writeBlocked: await writeBlockedReason(db) });
   });
 

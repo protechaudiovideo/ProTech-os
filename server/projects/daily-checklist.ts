@@ -18,6 +18,7 @@ const conflict = { message: "Another technician changed this day. Reload before 
 
 export function registerDailyChecklists(app: Express) {
   const path = "/api/projects/:id/daily-checklist";
+  // @mcp projects_list_daily_checklists
   app.get(path, isAuthenticated, async (req, res, next) => {
     try {
       const id = req.params.id;
@@ -32,6 +33,7 @@ export function registerDailyChecklists(app: Express) {
     } catch (error) { next(error); }
   });
 
+  // @mcp projects_set_daily_task
   app.put(path, isAuthenticated, requireRole(["Admin", "Manager"]), async (req, res, next) => {
     try {
       const projectId = req.params.id;

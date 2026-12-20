@@ -66,6 +66,7 @@ export function moneyRoutes(db: Db) {
 
   // ---------- Invoices on a job ----------
 
+  // @mcp money_milestones
   r.get('/jobs/:id/invoices', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && crmView(p), 'Invoices are office only.');
@@ -119,6 +120,7 @@ export function moneyRoutes(db: Db) {
     res.json(row);
   });
 
+  // @mcp money_milestone_check
   r.get('/milestones/:id/check', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Invoices are office only.');
@@ -235,6 +237,7 @@ export function moneyRoutes(db: Db) {
     });
   });
 
+  // @mcp money_reminder_settings
   r.get('/settings', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Office only.');
     res.json(await getMoneySettings(db));
@@ -250,6 +253,7 @@ export function moneyRoutes(db: Db) {
     res.json(body);
   });
 
+  // @mcp money_quickbooks_status
   r.get('/qbo/status', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Office only.');
     res.json(await qboStatus(db));
@@ -292,6 +296,7 @@ export function moneyRoutes(db: Db) {
 
   // ---------- Labor variance ----------
 
+  // @mcp money_job_labor
   r.get('/jobs/:id/labor', async (req, res) => {
     const p = currentPrincipal(req);
     need(crmView(p) && (runsJobs(p) || seesFinances(p)), 'Labor hours are for project managers and the office.');
@@ -311,6 +316,7 @@ export function moneyRoutes(db: Db) {
 
   // ---------- Closeout ----------
 
+  // @mcp money_job_closeout
   r.get('/jobs/:id/closeout', async (req, res) => {
     const p = currentPrincipal(req);
     need(crmView(p) && (runsJobs(p) || isFieldUser(p)), 'The closeout is for the field team and project managers.');

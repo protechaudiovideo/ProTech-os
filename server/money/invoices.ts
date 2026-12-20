@@ -357,7 +357,7 @@ export async function invoiceViews(db: Db, rows: Invoice[], today = localDate())
   });
 }
 
-export async function listInvoices(db: Db, f: { jobId?: string; customerId?: string; status?: string; q?: string; limit?: number } = {}) {
+export async function listInvoices(db: Db, f: { jobId?: string; customerId?: string; status?: string; q?: string; limit?: number; offset?: number } = {}) {
   const where = [];
   if (f.jobId) where.push(eq(invoices.jobId, f.jobId));
   if (f.customerId) where.push(eq(invoices.customerId, f.customerId));
@@ -367,7 +367,7 @@ export async function listInvoices(db: Db, f: { jobId?: string; customerId?: str
     const like = `%${f.q.replace(/[%_]/g, '')}%`;
     where.push(sql`(${invoices.number} ilike ${like} or ${invoices.label} ilike ${like} or exists (select 1 from core.customers c where c.id = ${invoices.customerId} and c.display_name ilike ${like}) or exists (select 1 from core.projects p where p.id = ${invoices.jobId} and p.name ilike ${like}))`);
   }
-  const rows = await db.select().from(invoices).where(where.length ? and(...where) : undefined).orderBy(desc(invoices.issuedAt)).limit(f.limit ?? 200);
+  const rows = await db.select().from(invoices).where(where.length ? and(...where) : undefined).orderBy(desc(invoices.issuedAt), desc(invoices.id)).limit(f.limit ?? 200).offset(f.offset ?? 0);
   return invoiceViews(db, rows);
 }
 

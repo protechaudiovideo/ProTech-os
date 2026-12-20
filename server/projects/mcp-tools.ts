@@ -6,6 +6,7 @@ import { insertProjectSchema, insertItemSchema, technicianChecklistSectionsSchem
 import { FEATURE_DEFINITIONS } from "@shared/projects/feature-settings";
 import { routeOperation, MCP_FILE_LIMIT } from "./mcp-route-adapter";
 import { uploadInput, validatedUpload, preflightFileOperation } from "./mcp-files";
+import { daySummary, readDays, setDailyTask } from "./mcp-daily";
 import { registerTool } from "../platform/mcp";
 import type { Principal } from "../access/permissions";
 
@@ -95,6 +96,13 @@ tool("duplicate_item", "POST", "/api/items/:id/duplicate", "write");
 tool("delete_item", "DELETE", "/api/items/:id", "delete");
 tool("rename_project_group", "PATCH", "/api/projects/:id/rename-group", "write", z.object({ field: z.enum(["system", "location"]), oldValue: short, newValue: short }).strict(), true);
 tool("list_item_activity", "GET", "/api/items/:id/activity", "read");
+tool("list_comment_counts", "GET", "/api/projects/:projectId/comment-counts", "read");
+tool("list_item_locations", "GET", "/api/item-locations", "read");
+tool("add_sop_statuses", "POST", "/api/dropdown-options/sop-statuses", "settings", empty, true);
+tool("list_daily_checklists", "GET", "/api/projects/:id/daily-checklist", "read");
+tool("set_daily_task", "PUT", "/api/projects/:id/daily-checklist", "write", z.object({
+  date: z.iso.date(), revision: z.number().int().min(1).max(2147483646), rowId: z.string().min(1).max(128), done: z.boolean(),
+}).strict());
 tool("list_item_comments", "GET", "/api/items/:id/comments", "read");
 tool("add_item_comment", "POST", "/api/items/:id/comments", "write", z.object({ content: z.string().min(1).max(10000) }).strict());
 tool("list_dropdown_options", "GET", "/api/dropdown-options", "read");
@@ -114,6 +122,10 @@ tool("unlink_package_item", "POST", "/api/internal/package-item-links/unlink", "
   z.object({ packageId: short, projectItemId: id }).strict());
 tool("list_package_item_links", "GET", "/api/internal/package-item-links", "read");
 tool("list_package_sync_log", "GET", "/api/internal/package-sync-log", "read");
+tool("link_catalog_manuals", "POST", "/api/manuals/link-catalog", "write", empty, true);
+tool("restore_manual", "PUT", "/api/manuals/:id/restore/content", "write", z.object({
+  projectId: id, documentId: id, expectedFileName: z.string().min(1).max(500),
+}).strict(), true);
 tool("list_manuals", "GET", "/api/manuals", "read");
 tool("add_manual_link", "POST", "/api/manuals/add-link", "write", z.object({
   name: short, url: z.string().max(1000).url().refine(value => {
@@ -143,6 +155,16 @@ tool("export_project_excel", "GET", "/api/projects/:id/export/excel", "read", em
 tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 
 export const MCP_TOOL_MANIFEST = definitions;
+const extraDescriptions: Record<string, string> = {
+  list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
+  list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
+  add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",
+  list_daily_checklists: "Read dated crew checklists for project id. Optionally filter by date. Use the revision and task or step id for projects_set_daily_task.",
+  set_daily_task: "Mark one existing daily checklist row done or undone. Supply project id and body with date, revision, rowId and done. Does not change equipment staging or installation status.",
+  list_manuals: "Find manual metadata by query or fileStatus (stored, missing or link). Missing files require a verified source before restoration.",
+  link_catalog_manuals: "Link stored catalog manuals to exact manufacturer and model matches across projects. Existing links remain. Confirm link_catalog_manuals:all.",
+  restore_manual: "Restore one missing manual by id from a stored Other project document PDF with matching filename and size, up to 4 MiB. Provide body.projectId, documentId and expectedFileName. Confirm restore_manual:<id>. Never overwrites a file.",
+};
 
 // Deliberate field allowlist: no authentication records, actor identities,
 // contact details, storage paths, signed URLs, integration errors or secrets.
@@ -220,12 +242,18 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
     }
     if (["list_package_item_links", "list_package_sync_log"].includes(def.name)) shape.projectId = id.optional();
     if (def.name === "list_package_sync_log") shape.decision = z.enum(["matched", "unmatched", "ambiguous", "applied", "skipped", "no_mapping"]).optional();
+    if (def.name === "list_daily_checklists") shape.date = z.iso.date().optional();
+    if (def.name === "list_manuals") {
+      shape.fileStatus = z.enum(["stored", "link", "missing"]).optional();
+      shape.query = z.string().trim().min(1).max(120).optional();
+    }
     if (def.confirm) shape.confirm = z.string().max(220).describe(`Exactly ${def.name}:<target id>, or ${def.name}:all when there is no target id.`);
     registerTool({
       name: `projects_${def.name}`,
       module: "projects",
       access: def.method === "GET" ? "read" : "write",
-      description: `${def.name.replace(/_/g, " ")}. Requires projects:${def.method === "GET" ? "read" : "write"}. Existing role checks and feature gates apply.${def.confirm ? " Explicit confirmation required; may overwrite or delete data." : ""}${def.upload ? " Supply fileName and canonical base64 data in file; maximum 5 MiB." : ""}${def.binary ? " Returns base64 content with MIME type and byteLength, maximum 5 MiB." : ""}${PROJECT_DETAIL_TOOLS.includes(def.name) ? " Result includes contact details and WiFi Details (wifiCurrentName, wifiCurrentPassword, wifiChangeRequested, wifiNewName, wifiNewPassword)." : def.name === "list_projects" ? " WiFi names and passwords are never listed; only wifiChangeRequested." : ""}`,
+      strictInput: !!extraDescriptions[def.name],
+      description: extraDescriptions[def.name] ?? `${def.name.replace(/_/g, " ")}. Requires projects:${def.method === "GET" ? "read" : "write"}. Existing role checks and feature gates apply.${def.confirm ? " Explicit confirmation required; may overwrite or delete data." : ""}${def.upload ? " Supply fileName and canonical base64 data in file; maximum 5 MiB." : ""}${def.binary ? " Returns base64 content with MIME type and byteLength, maximum 5 MiB." : ""}${PROJECT_DETAIL_TOOLS.includes(def.name) ? " Result includes contact details and WiFi Details (wifiCurrentName, wifiCurrentPassword, wifiChangeRequested, wifiNewName, wifiNewPassword)." : def.name === "list_projects" ? " WiFi names and passwords are never listed; only wifiChangeRequested." : ""}`,
       input: shape,
       async handler(raw, { principal }: { principal: Principal }) {
         // Strict validation avoids accidental unrecognized arguments.
@@ -234,6 +262,13 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
         if (def.confirm && args.confirm !== `${def.name}:${Object.values(params)[0] || "all"}`) {
           throw new Error("Explicit destructive confirmation does not match the operation and target");
         }
+        if (def.name === "list_daily_checklists") {
+          const days = (await readDays(await getApp(), principal, params.id)).filter(d => !args.date || d.date === args.date);
+          const data = days.slice(args.offset, args.offset + args.limit).map(daySummary);
+          if (JSON.stringify(data).length > 250000) throw new Error("Result too large. Request a single date.");
+          return { data, total: days.length, offset: args.offset, limit: args.limit };
+        }
+        if (def.name === "set_daily_task") return setDailyTask(await getApp(), principal, params.id, args.body);
         operation ??= routeOperation(await getApp(), def.method, def.path);
         const upload = def.upload ? validatedUpload(def.upload, args.file) : undefined;
         await preflightFileOperation(def.name, params, args.body || {});
@@ -245,6 +280,20 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
         }
         if (def.name === "list_admin_audit") result = (result as any[]).map(({ id, action, createdAt }) => ({ id, action, createdAt }));
         // These application routes wrap lists or key them by item id. Convert them to the same bounded, pageable shape.
+        if (def.name === "list_comment_counts") result = Object.entries(result as Record<string, number>)
+          .sort(([a], [b]) => a.localeCompare(b)).map(([itemId, count]) => ({ itemId, count }));
+        if (def.name === "list_manuals" && Array.isArray(result)) {
+          const term = args.query?.toLowerCase();
+          const rows = result.filter(m => (!args.fileStatus || args.fileStatus === m.fileStatus) &&
+            (!term || [m.name, m.fileName].some(v => String(v).toLowerCase().includes(term))));
+          const data = rows.slice(args.offset, args.offset + args.limit).map(m => ({
+            ...safeOutput(m) as Record<string, unknown>, fileStatus: m.fileStatus,
+          }));
+          if (JSON.stringify(data).length > 250000) throw new Error("Result too large. Request fewer records.");
+          return { data, total: rows.length, offset: args.offset, limit: args.limit };
+        }
+        if (def.name === "add_sop_statuses" || def.name === "link_catalog_manuals") return { added: (result as { added: string[] | number }).added };
+        if (def.name === "restore_manual") return { id: params.id, restored: true, size: (result as { size: number }).size };
         if (def.name === "list_project_manuals") result = Object.entries(result as Record<string, unknown>).map(([itemId, manuals]) => ({ itemId, manuals }));
         if (def.name === "list_item_activity" && Array.isArray(result)) {
           result = result.filter(row => !["serialMacIp", "backend", "updatedByUserId"].includes(row.fieldName));
