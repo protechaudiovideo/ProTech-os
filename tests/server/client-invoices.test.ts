@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { accountingLinks, customers, properties, qboConnection } from '@shared/schema';
+import { accountingLinks, customers, files, photos, properties, qboConnection } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { seal } from '../../server/lib/seal';
 import { setQboFetch } from '../../server/money/qbo';
+import { clientWorkHistory } from '../../server/crm/client-invoices';
 import { agent, createUser, db, loggedIn, resetDb } from './helpers';
 
 const parent = { Id: '101', DisplayName: 'Lane, Avery', PrimaryEmailAddr: { Address: 'avery@example.invalid' } };
@@ -67,6 +68,37 @@ afterEach(() => {
 });
 
 describe('Client QuickBooks invoice archive', () => {
+  it.each([['open', 98, 1], ['paid', 98, 0], ['void', 0, 0]] as const)(
+    'filters client photo folders using a verified nested QuickBooks job (%s) without exposing billing data',
+    async (_, total, balance) => {
+      invoices = [{ ...invoice, TotalAmt: total, Balance: balance }];
+      const [file] = await db.insert(files).values({ module: 'photos', storageKey: 'photo-test', filename: 'test.jpg',
+        contentType: 'image/jpeg', size: 1, sha256: '0'.repeat(64) }).returning();
+      await db.insert(photos).values({ originalFileId: file!.id, customerId: clientId, source: 'app', takenAt: new Date() });
+      await viewer.get('/api/photos/projects').expect(200);
+      expect(requested).toEqual([]);
+      const worked = await viewer.get('/api/photos/projects?scope=worked').expect(200);
+      const consult = await viewer.get('/api/photos/projects?scope=consultations').expect(200);
+      expect(worked.body).toMatchObject({ total: total ? 1 : 0, historyLimited: false });
+      expect(consult.body.total).toBe(total ? 0 : 1);
+      expect(JSON.stringify(worked.body)).not.toMatch(/Q-003|invoice|cents|balance|realm/i);
+      expect(requested).toHaveLength(2);
+    },
+  );
+
+  it('keeps uncertain clients out of both history filters and retries failed lookups', async () => {
+    const saved = people;
+    people = [...people, { ...parent, Id: '105' }];
+    await expect(clientWorkHistory(db, [clientId])).resolves.toMatchObject({ ambiguous: [clientId], invoiced: [] });
+    people = saved;
+    const [second] = await db.insert(customers).values({ displayName: 'Other' }).returning();
+    const clients = [clientId, second!.id];
+    invoices = [{ ...invoice, CustomerRef: { value: '999' } }];
+    await expect(clientWorkHistory(db, clients)).rejects.toMatchObject({ status: 503 });
+    invoices = [invoice];
+    await expect(clientWorkHistory(db, clients)).resolves.toMatchObject({ invoiced: [clientId], ambiguous: [] });
+  });
+
   it('includes historical, open and paid invoices for nested jobs, paginates and loads the original only on click', async () => {
     invoices.push(...Array.from({ length: 1000 }, (_, i) => ({
       ...invoice, Id: String(1000 + i), TxnDate: '2020-12-31', Balance: 0, CustomerRef: { value: '101' },

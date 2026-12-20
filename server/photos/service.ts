@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { atLeast } from '@shared/modules';
 import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
+import { clientWorkHistory } from '../crm/client-invoices';
 import { photoAddress } from './address';
 import { isVideoType, type PhotoView } from '@shared/photos';
 import type { Db } from '../db';
@@ -262,8 +263,40 @@ export interface PhotoProject {
   count: number; lastAt: string | null; coverId: string | null; cover: string | null;
 }
 export interface ProjectListOptions {
-  q?: string; sort?: 'recent' | 'name' | 'count'; scope?: 'all' | 'jobs' | 'nojob' | 'company' | 'clients';
+  q?: string; sort?: 'recent' | 'name' | 'count'; scope?: 'all' | 'worked' | 'consultations' | 'company' | 'clients';
   limit?: number; offset?: number; only?: { kind: PhotoProjectKind; id: string | null };
+}
+
+/** Classify the client once across all folders, including recovered sites. A local
+ * project alone says nothing about work. Check QuickBooks only for clients whose
+ * history isn't already established by D-Tools or a recorded external invoice. */
+async function workFilter(db: Db, worked: boolean) {
+  const { rows } = await db.execute<{ id: string; known: boolean }>(sql`
+    with owners as (
+      select distinct case when ph.job_id is null then ph.customer_id else pj.customer_id end as id
+      from core.photos ph left join core.projects pj on pj.id = ph.job_id
+      where ph.deleted_at is null
+    )
+    select o.id, exists (
+      select 1 from core.projects p where p.customer_id = o.id and (
+        (nullif(trim(p.dtools_id), '') is not null
+          and concat_ws(' ', p.status, p.dtools_stage_group, p.dtools_stage) !~* 'cancelled|canceled|lost|declined')
+        or exists (
+          select 1 from core.invoice_milestones m
+          where m.job_id = p.id and m.archived_at is null and m.invoiced_at is not null
+            and m.amount_cents > 0 and nullif(trim(m.invoice_number), '') is not null
+            and not exists (select 1 from core.invoices i where i.milestone_id = m.id and i.number = m.invoice_number)
+        )
+      )
+    ) as known
+    from owners o join core.customers c on c.id = o.id
+    where c.merged_into_id is null and c.removed_at is null order by o.id`);
+  const history = await clientWorkHistory(db, rows.filter(r => !r.known).map(r => r.id));
+  const billed = new Set(history.invoiced);
+  const unclear = new Set(history.ambiguous);
+  const ids = rows.filter(r => !unclear.has(r.id) && (r.known || billed.has(r.id)) === worked).map(r => r.id);
+  return { condition: sql`r.customer_id = any(${sql.param(ids)}::uuid[]) and not r.is_company`,
+    historyLimited: !history.available, ambiguousClients: unclear.size > 0 };
 }
 
 export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions = {}) {
@@ -271,8 +304,8 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
   const conds: SQL[] = [];
   if (o.scope === 'company') conds.push(sql`r.is_company`);
   if (o.scope === 'clients') conds.push(sql`(r.customer_id is not null or r.job_id is not null)`);
-  if (o.scope === 'jobs') conds.push(sql`r.kind = 'job'`);
-  if (o.scope === 'nojob') conds.push(sql`r.kind <> 'job'`);
+  const history = o.scope === 'worked' || o.scope === 'consultations' ? await workFilter(db, o.scope === 'worked') : null;
+  if (history) conds.push(history.condition);
   if (o.only) {
     if (o.only.kind === 'job') conds.push(sql`r.job_id = ${o.only.id}::uuid`);
     else if (o.only.kind === 'customer') conds.push(sql`r.kind = 'customer' and r.cust_id = ${o.only.id}::uuid`);
@@ -336,7 +369,9 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
     limit ${limit} offset ${offset}`);
   const rows = res.rows as Array<Record<string, unknown>>;
   const total = rows.length ? Number(rows[0]!.total) : 0;
-  return { projects: rows.map(projectRow), total };
+  return { projects: rows.map(projectRow), total, ...(history && {
+    historyLimited: history.historyLimited, ambiguousClients: history.ambiguousClients,
+  }) };
 }
 
 function projectRow(r: Record<string, unknown>): PhotoProject {
