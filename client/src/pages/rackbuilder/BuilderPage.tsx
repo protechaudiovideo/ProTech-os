@@ -29,6 +29,7 @@ import {
 import { DeviceHeightDialog, type HeightDevice, LockBadge, RackSizeFields } from './common';
 import { RulesDialog } from './DevicesPage';
 import { Wiring } from './Wiring';
+import { canAddDisplay } from '@shared/rack-placement';
 import { reconcileInventory } from '@shared/rack-inventory';
 import type { WiringSwap } from '@shared/rack-wiring';
 import { DRAG_TYPE, Elevation, type DragPayload } from './Elevation';
@@ -280,16 +281,20 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       (specs.get(p.modelId)?.ru ? ' needs more room' : ' needs a height')))].join(', ') });
   };
   const blankPanel = devices.find((d) => isFiller(d) && placeableRu(d) === 1);
-  const arrange = (fill: boolean) => {
-    const res = autoArrange(doc, specs, settings, { blank: fill ? blankPanel : undefined, newId: () => newId() });
+  const hasWattBoxDisplayOption = canAddDisplay(doc, specs);
+  const display = doc.rack.wattBoxDisplay ?? settings.wattBoxDisplay ?? true;
+  const arrange = (fill: boolean, addDisplay: boolean) => {
+    const plan = hasWattBoxDisplayOption && addDisplay !== display
+      ? { ...doc, rack: { ...doc.rack, wattBoxDisplay: addDisplay } } : doc;
+    const res = autoArrange(plan, specs, settings, { blank: fill ? blankPanel : undefined, newId: () => newId() });
     if (res.unplaced.length) {
-      const size = recommendRackSize(doc, specs, settings);
+      const size = recommendRackSize(plan, specs, settings);
       toast({ title: 'Layout kept', description: res.unplaced[0]!.placement.name + ' · ' + res.unplaced[0]!.reason +
         (size ? '. Try a ' + size.label + ' rack.' : '. Check the rack size and equipment.') });
       setDialog(null);
       return;
     }
-    change({ ...doc, devices: res.devices });
+    change({ ...plan, devices: res.devices });
     setSelected(null);
     setArmed(null);
     setDialog(null);
@@ -470,7 +475,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           </DialogContent>
         </Dialog>
       )}
-      <ArrangeDialog open={dialog === 'arrange'} onOpenChange={(o) => setDialog(o ? 'arrange' : null)} blank={blankPanel} onArrange={arrange} ventGapU={settings.ventGapU} />
+      <ArrangeDialog open={dialog === 'arrange'} onOpenChange={(o) => setDialog(o ? 'arrange' : null)} blank={blankPanel}
+        onArrange={arrange} ventGapU={settings.ventGapU} display={hasWattBoxDisplayOption ? display : undefined} />
       <SizeDialog open={dialog === 'size'} onOpenChange={(o) => setDialog(o ? 'size' : null)} doc={doc} onSave={(rack) => { change({ ...doc, rack }); setDialog(null); }} />
       <HistoryDialog open={dialog === 'history'} onOpenChange={(o) => setDialog(o ? 'history' : null)} rackId={rackId} canRestore={!readOnly}
         onRestore={async (v) => {
@@ -644,10 +650,12 @@ function ChecksList({ checks, onPick }: { checks: ReturnType<typeof rackChecks>;
   );
 }
 
-function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU }: {
-  open: boolean; onOpenChange: (o: boolean) => void; blank?: Device; onArrange: (fill: boolean) => void; ventGapU: number;
+function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU, display }: {
+  open: boolean; onOpenChange: (o: boolean) => void; blank?: Device; onArrange: (fill: boolean, addDisplay: boolean) => void; ventGapU: number; display?: boolean;
 }) {
   const [fill, setFill] = useState(false);
+  const [addDisplay, setAddDisplay] = useState(!!display);
+  useEffect(() => { if (open) setAddDisplay(!!display); }, [open, display]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -657,6 +665,12 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU }: {
             Apply the current rack rules, including shelves, rear power, cooling panels and {ventGapU}U above amplifiers. You can undo this change.
           </DialogDescription>
         </DialogHeader>
+        {display !== undefined && (
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <Checkbox checked={addDisplay} onCheckedChange={v => setAddDisplay(v === true)} data-testid="checkbox-rack-display" />
+            Auto-add a WattBox faceplate
+          </label>
+        )}
         <label className="flex items-start gap-2 text-sm">
           <Checkbox checked={fill} disabled={!blank} onCheckedChange={(v) => setFill(v === true)} data-testid="checkbox-fill-blanks" />
           <span>Fill empty spaces with blank panels{blank ? ` (${deviceName(blank)})` : ''}
@@ -664,7 +678,7 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU }: {
         </label>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => onArrange(fill)} data-testid="button-arrange-confirm"><Sparkles /> Arrange</Button>
+          <Button onClick={() => onArrange(fill, addDisplay)} data-testid="button-arrange-confirm"><Sparkles /> Arrange</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

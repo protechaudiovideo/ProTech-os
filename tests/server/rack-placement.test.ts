@@ -1,3 +1,4 @@
+import { canAddDisplay } from '@shared/rack-placement';
 import { describe, expect, it } from 'vitest';
 import {
   autoArrange, placeGroup, rackChecks, rackTotals, recommendRackSize, PROTECH_SETTINGS,
@@ -21,6 +22,67 @@ const power = item('WB-800-IPVM-12', 2, { manufacturer: 'WattBox', outletCount: 
 const receiver = item('AVR-X2800H', 4, { manufacturer: 'Denon', weightLb: 23 });
 
 describe('ProTech placement', () => {
+  it('uses the branded panel as one spacer and leaves the extra U free', () => {
+    const { doc, specs } = job(4, item('Router'), item('Switch'));
+    const result = autoArrange(doc, specs);
+    expect(result.devices.map(p => [p.uBottom, p.name])).toEqual([
+      [2, 'Switch'], [3, 'ProTech Branded panel'], [4, 'Router'],
+    ]);
+    expect(autoArrange({ ...doc, devices: result.devices }, specs)).toEqual(result);
+  });
+
+  it('keeps the supplied panel and both ordinary gaps in a tight 5U layout', () => {
+    const panel = item('Branded panel', 1, { manufacturer: 'ProTech' });
+    const { doc, specs } = job(5, item('Router'), item('Switch'), item('Core Nano'), panel);
+    doc.devices[3].sourceKey = 'job-panel:0';
+    const result = autoArrange(doc, specs);
+    expect(result.unplaced).toEqual([]);
+    expect(result.devices.filter(p => [1, 3, 5].includes(p.uBottom)).map(p => p.name)).toEqual(['Core Nano', 'Switch', 'Router']);
+    expect(result.devices.filter(p => p.sourceKey === 'job-panel:0')).toHaveLength(1);
+    expect(result.devices.filter(p => p.name.includes('VENT-1U'))).toHaveLength(1);
+  });
+
+  it('does not replace mandatory amplifier or WattBox ventilation with the logo', () => {
+    const { doc, specs } = job(9, item('Router'), item('Switch'), power, item('Amp'));
+    const settings = { ...PROTECH_SETTINGS, wattBoxDisplay: false };
+    const { devices } = autoArrange(doc, specs, settings);
+    expect(devices.find(p => p.name.includes('ProTech'))?.uBottom).toBe(8);
+    expect(devices.filter(p => p.name.includes('VENT-2U')).map(p => p.uBottom)).toEqual([3, 5]);
+    expect(devices.find(p => p.name.includes('VENT-1U'))?.uBottom).toBe(2);
+    expect(rackChecks({ ...doc, devices }, specs, settings).every(c => c.ok)).toBe(true);
+  });
+
+  it('still includes one panel without adding vents when ordinary spacing is off', () => {
+    const { doc, specs } = job(4, item('Router'), item('Switch'));
+    const { devices } = autoArrange(doc, specs, { ...PROTECH_SETTINGS, spacingU: 0 });
+    expect(devices.filter(p => p.name.includes('ProTech'))).toHaveLength(1);
+    expect(devices.some(p => p.name.includes('VENT'))).toBe(false);
+  });
+
+  it('honors a rack display override during arrangement and checks without changing other racks', () => {
+    const { doc, specs } = job(6, power);
+    const original = autoArrange(doc, specs);
+    expect(canAddDisplay({ ...doc, devices: original.devices }, specs)).toBe(true);
+    const rack = { ...doc.rack, wattBoxDisplay: false };
+    const result = autoArrange({ ...doc, rack, devices: original.devices }, specs);
+    expect(result.unplaced).toEqual([]);
+    expect(result.devices.some(p => p.name.includes('WB-800-FP'))).toBe(false);
+    const without = { ...doc, rack, devices: result.devices };
+    expect(rackChecks(without, specs).every(c => c.ok)).toBe(true);
+    expect(rackChecks({ ...without, rack: doc.rack }, specs).some(c => !c.ok)).toBe(true);
+    expect(autoArrange(doc, specs)).toEqual(original);
+    expect(autoArrange({ ...without, rack: { ...rack, wattBoxDisplay: true } }, specs,
+      { ...PROTECH_SETTINGS, wattBoxDisplay: false })).toEqual(original);
+  });
+
+  it('keeps a faceplate from the job even when automatic displays are off', () => {
+    const { doc, specs } = job(5, power, item('WB-800-FP'));
+    doc.rack.wattBoxDisplay = false;
+    doc.devices[1].sourceKey = 'job-display:0';
+    expect(canAddDisplay(doc, specs)).toBe(false);
+    expect(autoArrange(doc, specs).devices.find(p => p.sourceKey === 'job-display:0')?.uBottom).toBe(5);
+  });
+
   it('centers the rear WattBox behind front vents and reuses the specified faceplate and panels', () => {
     const { doc, specs } = job(5, power, item('WB-800-FP'), item('SR-VENT-2U', 2, { depthIn: null }));
     doc.devices.push({ ...placement('SR-VENT-2U', 'second'), sourceKey: 'jobline-2' });

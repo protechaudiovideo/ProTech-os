@@ -51,6 +51,7 @@ export const rackDocSchema = z.object({
   rack: z.object({
     location: z.string().trim().min(1).max(200).optional(),
     primary: z.boolean().optional(),
+    wattBoxDisplay: z.boolean().optional(),
     id: z.string().min(1).max(100),
     name: z.string().trim().min(1).max(200),
     heightU: z.number().int().min(1).max(100),
