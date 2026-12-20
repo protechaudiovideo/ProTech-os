@@ -47,12 +47,12 @@ function Shelf({ tall }: { tall: boolean }) {
   </Panel>;
 }
 
-function Port({ x, y, flip = false }: { x: number; y: number; flip?: boolean }) {
+function Port({ x, y, flip = false, indicator = '#abe76a' }: { x: number; y: number; flip?: boolean; indicator?: string }) {
   return <g data-jack="ethernet" transform={'translate(' + x + ',' + y + ')' + (flip ? ' rotate(180)' : '')}>
     <rect x="-15" y="-13" width="30" height="26" fill="#8a8987" stroke="#d2d4d7" />
     <path d="M-13 -10H-6V-12H6V-10H13V8H6V11H-6V8H-13Z" fill="#07080a" />
     <path d="M-8 -7H9" stroke="#d9b574" strokeWidth="5" strokeDasharray="1.3 1" />
-    <path d="M-14 10H-10M10 10H14" stroke="#abe76a" strokeWidth="2" />
+    <path d="M-14 10H-10M10 10H14" stroke={indicator} strokeWidth="2" />
   </g>;
 }
 
@@ -171,6 +171,95 @@ function WattBoxControls({ pair, compact }: { pair: boolean; compact: boolean })
   </>;
 }
 
+// The wiring view expands the jack bank, keeping the inlet, reset and optics
+// on the same sides as the rack drawing. One grid drives both SVG and hit areas.
+export interface AraknisLayout {
+  front: boolean;
+  sfp: number;
+  multiGig: boolean;
+}
+
+export function araknisGrid(count: number, { sfp, multiGig, front }: AraknisLayout, compact: boolean) {
+  // AN-620-SW-R-8 uses a single row of two four-port blocks.
+  const rows = multiGig && count === 8 ? 1 : 2;
+  const columns = count / rows;
+  const height = (compact ? 130 : 94) * rows;
+  const dense = count >= 24;
+  const left = columns === 4 ? (compact ? 292 : 476)
+    : dense ? (compact ? 132 : 202) : (compact ? 180 : 308);
+  const right = sfp ? (dense ? 838 : 808) : 950;
+  const gap = compact ? 12 : 10;
+  const width = (right - left - (columns / 4 - 1) * gap) / columns;
+  const fiberWidth = sfp ? (952 - right) / sfp : 0;
+  const cells = Array.from({ length: count + sfp }, (_, i) => {
+    const fiber = i >= count;
+    const col = Math.floor(i / rows);
+    return {
+      number: i + 1, fiber, width: fiber ? fiberWidth : width,
+      x: fiber ? right + (i - count + .5) * fiberWidth : left + (col + .5) * width + gap * Math.floor(col / 4),
+      y: height * (rows === 1 ? .5 : fiber || i % 2 ? .75 : .25),
+    };
+  });
+  const targets = cells.map(c => ({
+    number: c.number, x: c.x / 10, y: 100 * c.y / height, width: c.width / 10, height: 100 / rows,
+  }));
+  return { height, rowHeight: height / rows, cells, left, right, targets, front, multiGig };
+}
+
+function SwitchInlet() {
+  return <>
+    <rect x="-30" y="-20" width="60" height="40" fill="#040506" rx="8" stroke="#878990" strokeWidth="2" />
+    <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#b5b8be" strokeWidth="4" />
+    <circle cx="-45" r="6" fill="#08090a" stroke="#82868b" /><circle cx="45" r="6" fill="#08090a" stroke="#82868b" />
+  </>;
+}
+
+export function AraknisDiagram({ grid, ...state }: SocketState & {
+  grid: ReturnType<typeof araknisGrid>;
+}) {
+  const { height, rowHeight, cells, left, right, front, multiGig } = grid;
+  const center = (45 + left) / 2;
+  const logo = Math.min(left - 58, 132);
+  const font = rowHeight * .26;
+  return <Panel rowHeight={height}>
+    {front ? <>
+      <AraknisMark x={center - logo / 2} y={height * .22} width={logo} />
+      <path d={`M${center - logo / 2} ${height * .22 + logo * .39}h${logo}`} stroke="#518cff" strokeWidth="4" />
+    </> : <g transform={`translate(${center} ${height * .40}) scale(${Math.min(1.4, logo / 105)})`}>
+      <SwitchInlet />
+    </g>}
+    <circle cx={center} cy={height * .84} r="6" fill="#07090d" stroke="#81858b" strokeWidth="2" />
+    <text x={center} y={height * .84 - 10} fontSize="13" textAnchor="middle">RESET</text>
+    <rect x={left} width={right - left} height={height} fill="#11151b" />
+    {cells.map(({ number, x, y, width, fiber }) => {
+      const active = state.selected === number;
+      const color = fiber || state.reserved.includes(number) ? '#ffd064'
+        : state.assigned.includes(number) ? '#59e5b3' : '#97a1b1';
+      const top = height === rowHeight || number % 2 === 1;
+      const scale = Math.min(width / (fiber ? 42 : 35), rowHeight / 55);
+      const h = rowHeight - 8;
+      return <g key={number} transform={`translate(${x} ${y})`} data-port={number}>
+        {active && <rect x={3 - width / 2} y={-h / 2} width={width - 6} height={h} rx="9"
+          fill="#164ea3" stroke="#68afff" strokeWidth="4" />}
+        {fiber ? <>
+          <g transform={`translate(0 ${-rowHeight * .16}) scale(${scale})`}>
+            <rect x="-15" y="-11" width="30" height="22" fill="#080b0e" stroke="#a5a9ae" strokeWidth="2" />
+            <path d="M-10 6h20" stroke="#a99261" strokeWidth="2" strokeDasharray="1.4 1" />
+          </g>
+          <text y={rowHeight * .41} fontSize={font * .5} textAnchor="middle">{multiGig ? 'SFP+' : 'SFP'}</text>
+          <text y={rowHeight * .245} fontSize={font * .78} textAnchor="middle" fontWeight="bold" fill={color}>{number}</text>
+        </> : <>
+          <g transform={`translate(0 ${(top ? 1 : -1) * rowHeight * .148}) scale(${scale})`}>
+            <Port x={0} y={0} flip={top} indicator={color} />
+          </g>
+          <text y={(top ? -1 : 1) * rowHeight * .27 + font * .35} fontSize={font} fontWeight="bold"
+            textAnchor="middle" fill={active ? '#fff' : color}>{number}</text>
+        </>}
+      </g>;
+    })}
+  </Panel>;
+}
+
 function Switch({ count, leds, silver, name }: { count: number; leds: boolean; silver: boolean; name: string }) {
   const pairs = !silver || count > 24 || !/MAX/i.test(name);
   const sfp = !/^AN-110-/i.test(name);
@@ -189,9 +278,7 @@ function Switch({ count, leds, silver, name }: { count: number; leds: boolean; s
     </g>) : <>
       {frontPorts && <AraknisMark x={56} y={13} width={count > 24 ? 45 : 72} />}
       {!silver && !frontPorts && count <= 24 && <g transform="translate(158,46)">
-        <rect x="-30" y="-20" width="60" height="40" fill="#040506" rx="8" stroke="#878990" strokeWidth="2" />
-        <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#b5b8be" strokeWidth="4" />
-        <circle cx="-45" r="6" fill="#08090a" stroke="#82868b" /><circle cx="45" r="6" fill="#08090a" stroke="#82868b" />
+        <SwitchInlet />
       </g>}
       {each(count, i => <Port key={i} x={840 - 31 * (columns - 1 - (pairs ? Math.floor(i/2) : i))} y={pairs ? (i%2 ? 60 : 30) : 53} flip={pairs && i%2 === 0} />)}
       {sfp && each(2, i => <rect key={i} x={silver && pairs ? 897 : 870+i*35} y={silver && pairs ? 19+i*28 : 37}
