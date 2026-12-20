@@ -32,6 +32,7 @@ import {
 import { certificate, fileBytes, finalizePdf, MAX_UPLOAD, prepareFile, signatureFile, storeFile } from './files';
 import { issueLink, notifyAll, queueEmail } from './mail';
 import { signDocumentFinished } from './hooks';
+import './tools';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,6 +99,7 @@ export function signRoutes(db: Db) {
   const edit = requireModule('sign', 'edit');
 
   // SGN-053
+  // @mcp sign_dashboard
   r.get('/dashboard', read, async (_req, res) => {
     const docs = await db.select().from(signDocuments).where(isNull(signDocuments.deletedAt)).orderBy(desc(signDocuments.updatedAt));
     const counts = { total: docs.length, awaiting: 0, completed: 0, drafts: 0 };
@@ -168,11 +170,13 @@ export function signRoutes(db: Db) {
     res.status(201).json(view);
   });
 
+  // @mcp sign_list_documents
   r.get('/documents', read, async (_req, res) => {
     const docs = await db.select().from(signDocuments).where(isNull(signDocuments.deletedAt)).orderBy(desc(signDocuments.updatedAt));
     res.json(await documentViews(db, docs));
   });
 
+  // @mcp sign_get_document
   r.get('/documents/:id', read, async (req, res) => {
     res.json(await documentView(db, await loadDocument(db, String(req.params.id))));
   });
@@ -229,6 +233,7 @@ export function signRoutes(db: Db) {
     res.status(204).end();
   });
 
+  // @mcp sign_document_history
   r.get('/documents/:id/audit', read, async (req, res) => {
     const d = await loadDocument(db, String(req.params.id));
     res.json(await auditList(db, d.id));
@@ -354,6 +359,7 @@ export function signRoutes(db: Db) {
     const data = t.data as { recipients: unknown[]; fields: unknown[] };
     return { id: t.id, name: t.name, category: t.category, createdAt: t.createdAt.toISOString(), roleCount: data.recipients.length, fieldCount: data.fields.length };
   };
+  // @mcp sign_list_templates
   r.get('/templates', read, async (_req, res) => {
     res.json((await db.select().from(signTemplates).orderBy(desc(signTemplates.createdAt))).map(templateView));
   });
@@ -429,6 +435,7 @@ export function signRoutes(db: Db) {
   });
 
   // SGN-051 with A-SGN-13: filtered on the server.
+  // @mcp sign_email_events
   r.get('/email-events', read, async (req, res) => {
     const documentId = req.query.documentId ? uuidParam(req.query.documentId, 'documentId') : undefined;
     const rows = await db.select({

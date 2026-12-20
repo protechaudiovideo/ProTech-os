@@ -1,5 +1,6 @@
 // /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
 // served only through here (no public file URLs). Uploads arrive already resized by the browser.
+import { cancelVideo, clearMarkup, finishedUpload, videoRef } from './transfers';
 import { editMetadata, metadata, restorePhoto, trashPhotos } from './actions';
 import { moveBody, movePhotos, parseFolderKey } from './move';
 import { once } from 'node:events';
@@ -154,23 +155,18 @@ export function photosRoutes(db: Db) {
 
   // PHO-018: the phone asks which parts survived a lost connection, then
   // sends only the missing ones. A lost final response can also be retried.
-  const videoRef = (userId: string, clientId: string) => `app:video:${userId}:${clientId}`;
-  const finishedVideo = async (userId: string, clientId: string) => {
-    const [row] = await db.select().from(photos).where(and(eq(photos.source, 'app'),
-      eq(photos.sourceRef, videoRef(userId, clientId)), eq(photos.takenById, userId)));
-    if (row?.deletedAt) throw notFound('This video was deleted.');
-    return row;
-  };
+  // @mcp photos_upload_status
   r.get('/video/:clientId', async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
     const clientId = uuidParam.parse(req.params.clientId);
     res.setHeader('Cache-Control', 'private, no-store');
-    const done = await finishedVideo(p.userId, clientId);
+    const done = await finishedUpload(db, p.userId, clientId, true);
     if (done) return void res.json({ photo: await photoWithNames(db, p, done) });
     const parts = await videoParts(db, p.userId, clientId);
     res.json({ received: parts.map(part => Number(part.filename)) });
   });
+  // @mcp photos_upload_status
   r.put('/video/:clientId/:index', raw({ type: 'application/octet-stream', limit: VIDEO_PART_BYTES }), async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
@@ -178,15 +174,17 @@ export function photosRoutes(db: Db) {
     await storeVideoPart(db, p.userId, clientId, Number(req.params.index), req.body);
     res.status(204).end();
   });
+  // @mcp photos_cancel_video_upload
   r.delete('/video/:clientId', async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
-    await removeVideoParts(db, await videoParts(db, p.userId, uuidParam.parse(req.params.clientId)));
+    await cancelVideo(db, req, uuidParam.parse(req.params.clientId));
     res.status(204).end();
   });
 
   // PHO-010..015: one photo with all its copies, made in the browser. Idempotent per clientId, so a retry after the
   // signal drops never stores a photo twice.
+  // @mcp photos_upload_status
   r.post('/upload', frame, async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
@@ -200,7 +198,7 @@ export function photosRoutes(db: Db) {
       if (parts.original || !meta.durationMs || !isJpeg(parts.display) || !isJpeg(parts.thumbnail) || parts.annotated || meta.markup) {
         throw badRequest('The video details are invalid.', 'bad_video');
       }
-      const done = await finishedVideo(p.userId, meta.clientId);
+      const done = await finishedUpload(db, p.userId, meta.clientId, true);
       if (done) return void res.json({ created: false, photo: await photoWithNames(db, p, done) });
       staged = await videoParts(db, p.userId, meta.clientId);
       parts.original = { contentType: meta.video.type, data: await assembleVideo(db, staged, meta.video.size) };
@@ -357,6 +355,7 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-031..035: save the drawing (vector JSON) and its flattened render; the original is never changed.
+  // @mcp photos_markup_target
   r.put('/:id/markup', frame, async (req, res) => {
     const p = currentPrincipal(req);
     const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
@@ -374,15 +373,11 @@ export function photosRoutes(db: Db) {
     res.json(await photoWithNames(db, p, updated!));
   });
 
+  // @mcp photos_clear_markup
   r.delete('/:id/markup', async (req, res) => {
     const p = currentPrincipal(req);
-    const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
-    if (isVideoType(row.extra?.videoType)) throw badRequest('Videos cannot be marked up.', 'invalid_body');
-    const [updated] = await db.update(photos).set({ markup: null, annotatedFileId: null, markupUpdatedAt: new Date(), markupById: p.userId, updatedAt: new Date(), updatedById: p.userId })
-      .where(eq(photos.id, row.id)).returning();
-    await removeFiles(db, [row.annotatedFileId]);
-    await audit(db, req, { module: 'photos', action: 'photo.markup_cleared', entity: 'photo', entityId: row.id });
-    res.json(await photoWithNames(db, p, updated!));
+    const updated = await clearMarkup(db, req, uuidParam.parse(req.params.id));
+    res.json(await photoWithNames(db, p, updated));
   });
 
   // PHO-044: soft delete and restore, admins only.

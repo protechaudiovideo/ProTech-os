@@ -13,7 +13,7 @@ import { localDate } from './store';
 
 type Row = Record<string, unknown>;
 
-export async function myDay(db: Db, who: Who & { userId: string }, date = localDate()) {
+export async function myDay(db: Db, who: Who & { userId: string }, date = localDate(), includeLoginLabels = true) {
   const everyone = runsJobs(who);
   const rows = (await db.execute(sql`select p.id, l.install_start, l.install_end, l.crew_user_ids,
       (select min(b.starts_at) from core.calendar_bookings b where b.project_id = p.id and b.event_type in ('project', 'service_call') and b.status <> 'cancelled'
@@ -29,7 +29,7 @@ export async function myDay(db: Db, who: Who & { userId: string }, date = localD
   const jobs = [];
   for (const r of today) {
     const id = String(r.id);
-    const [s, readiness, logins, report] = await Promise.all([getJobSummary(db, id), computeReadiness(db, id), listLogins(db, id), myReport(db, id, who.userId, date)]);
+    const [s, readiness, logins, report] = await Promise.all([getJobSummary(db, id), computeReadiness(db, id), includeLoginLabels ? listLogins(db, id) : [], myReport(db, id, who.userId, date)]);
     if (!s) continue;
     jobs.push({
       id, name: s.name, customerName: s.customer?.name ?? null, customerPhone: s.customer?.phone ?? null, address: s.address,

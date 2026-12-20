@@ -764,3 +764,27 @@ it('guards metadata, trash, restore and export using the scoped mirror', async (
   await call('restore', { photoId, deletedAt }, admin).expect(200);
   expect((await call('get', { photoId }).expect(200)).body.result).toMatchObject({ deletedAt: null, tags: ['rack'] });
 });
+
+it('keeps transfer state scoped to the uploader and protects originals', async () => {
+  const s = await setup();
+  const mint = async (id: string, scope: string) => (await s.ben.post('/api/admin/tokens').send({ name: 'Transfer fixture', userId: id, scopes: [scope] }).expect(201)).body.token;
+  const owner = await mint(s.tech.id, 'photos:write'), other = await mint(s.tech2.id, 'photos:write'), read = await mint(s.tech.id, 'photos:read');
+  const call = (tool: string, args: object, t = owner) => request(app).post('/api/agent/tools/photos_' + tool).set('Authorization', 'Bearer ' + t).send(args);
+  const clientId = randomUUID(), state = { clientId, media: 'video' };
+  await call('upload_status', state, read).expect(403);
+  await s.jules.put('/api/photos/video/' + clientId + '/0').set('Content-Type', 'application/octet-stream').send(Buffer.from('test part')).expect(204);
+  expect((await call('upload_status', state, other).expect(200)).body.result.received).toEqual([]);
+  await call('cancel_video_upload', { clientId }, other).expect(200);
+  expect((await call('upload_status', state).expect(200)).body.result.received).toEqual([0]);
+  expect((await call('cancel_video_upload', { clientId }).expect(200)).body.result.remaining).toBe(0);
+  const { id: photoId } = (await upload(s.jules, { clientId, jobId: s.job.id })).body.photo;
+  expect((await call('upload_status', { clientId, media: 'photo' }).expect(200)).body.result).toMatchObject({ completed: true, photoId });
+  await call('markup_target', { photoId }, other).expect(403);
+  await db.update(photos).set({ markup: { shapes: [{ id: 'fixture' }] } }).where(eq(photos.id, photoId));
+  const target = (await call('markup_target', { photoId }).expect(200)).body.result;
+  const original = (await call('get', { photoId }).expect(200)).body.result.urls.original;
+  await call('clear_markup', { photoId, expectedUpdatedAt: new Date(0).toISOString() }).expect(409);
+  await call('clear_markup', { photoId, expectedUpdatedAt: target.updatedAt }, other).expect(403);
+  await call('clear_markup', { photoId, expectedUpdatedAt: target.updatedAt }).expect(200);
+  expect((await call('get', { photoId }).expect(200)).body.result).toMatchObject({ markup: null, urls: { original } });
+});

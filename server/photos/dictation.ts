@@ -34,10 +34,12 @@ export function dictationRoutes(db: Db) {
     next();
   });
 
+  // @mcp skip Dictation requires the signed-in user's microphone session and private provider authorization.
   r.get('/provider', async (_req, res) => {
     res.json({ mode: await resolveKey(db, 'deepgram') ? 'deepgram' : 'browser' });
   });
 
+  // @mcp skip Dictation requires the signed-in user's microphone session and private provider authorization.
   r.post('/session', async (req, res) => {
     await rateLimit(db, 'photos:speech:' + currentPrincipal(req).userId, 30, 60_000);
     const key = await resolveKey(db, 'deepgram');
@@ -57,6 +59,7 @@ export function dictationRoutes(db: Db) {
     res.json({ mode: 'recorded' });
   });
 
+  // @mcp skip Dictation requires the signed-in user's microphone session and private provider authorization.
   r.post('/audio', raw({ type: 'audio/wav', limit: 2_200_000, inflate: false }), async (req, res) => {
     if (!validAudio(req.body)) throw badRequest('A short microphone recording is required.');
     await rateLimit(db, 'photos:audio:' + currentPrincipal(req).userId, 15, 60_000);

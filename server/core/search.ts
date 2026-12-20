@@ -6,6 +6,7 @@ import { atLeast } from '@shared/modules';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { hasScope } from '../access/middleware';
+import { forbidden, HttpError } from '../lib/http';
 
 export interface SearchItem { id: string; title: string; subtitle: string | null; url: string }
 export interface SearchGroup { type: string; label: string; items: SearchItem[] }
@@ -95,14 +96,29 @@ const SOURCES: Source[] = [
 
 export const SEARCH_GROUPS = SOURCES.map((x) => ({ type: x.type, label: x.label, module: x.module }));
 
-export async function federatedSearch(db: Db, p: Principal, raw: string): Promise<SearchResult> {
+// Only reviewed groups are exposed to tokens. Sign and Intake search across CRM
+// customer names too. Proposals require tenant-aware lookup via proposals_workspace.
+export const agentSearchTypes = ['customer', 'job', 'package', 'inventory', 'rack', 'document', 'intake'] as const;
+type AgentSearchType = typeof agentSearchTypes[number];
+
+export async function federatedSearch(db: Db, p: Principal, raw: string, types?: readonly AgentSearchType[]): Promise<SearchResult> {
   const query = raw.trim().slice(0, 100);
   if (query.length < 2) return { query, groups: [], results: [] };
   const like = `%${query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
-  const groups = await Promise.all(SOURCES.filter((src) => canView(p, src.module)).map(async (src): Promise<SearchGroup> => {
+  const selected = SOURCES.filter(src => {
+    if (!canView(p, src.module)) return false;
+    if (!types && p.via !== 'token') return true;
+    if (!(types ?? agentSearchTypes).some(type => type === src.type)) return false;
+    return (src.type !== 'document' && src.type !== 'intake') || canView(p, 'crm');
+  });
+  // Do not run even the allowed sources when part of an explicit request is denied.
+  if (types?.some(type => !selected.some(src => src.type === type))) throw forbidden();
+  const groups = await Promise.all(selected.map(async (src): Promise<SearchGroup> => {
     try {
       return { type: src.type, label: src.label, items: await src.run(db, like) };
     } catch (err) {
+      // A partial response must never look like evidence of absence to an agent.
+      if (types) throw new HttpError(503, 'Search unavailable. Retry before relying on the result.');
       // One module's table missing or failing never breaks the whole search.
       console.error(`Search: ${src.type} failed`, err instanceof Error ? err.message.slice(0, 200) : err);
       return { type: src.type, label: src.label, items: [] };

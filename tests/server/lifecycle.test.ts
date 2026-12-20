@@ -6,7 +6,7 @@ import request from 'supertest';
 import { randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  auditLog, changeOrderItems, clientComms, customers, intakes, jobLogins, lifecyclePurchaseRequests, notifications, projects as coreProjects, properties,
+  auditLog, changeOrderItems, changeOrders, jobLifecycle, clientComms, customers, intakes, jobLogins, lifecyclePurchaseRequests, notifications, projects as coreProjects, properties,
   smsMessages, timelineEvents,
 } from '@shared/schema';
 import * as P from '@shared/schema/projects';
@@ -511,5 +511,64 @@ describe('LIF-090..093 My day', () => {
     expect((await mike.get('/api/lifecycle/my-day')).body.jobs).toHaveLength(1);
     expect((await (await loggedIn('val@example.com')).get('/api/lifecycle/my-day')).status).toBe(403);
     void sql;
+  });
+});
+
+describe('Lifecycle MCP reads', () => {
+  it('limits the day and daily reports to their intended callers and never exposes logins', async () => {
+    const { ben, tech, tech2, pm } = await people();
+    const { job: j, items } = await job([{ name: 'Rack amp', qty: 2, status: 'Locker' }]);
+    const date = localDate();
+    await db.insert(jobLifecycle).values({ jobId: j.id, installStart: date, crewUserIds: [tech.id] });
+    await db.insert(jobLogins).values({ jobId: j.id, label: 'Secret login label', sealed: 'test-only' });
+    const first = await token(ben, tech.id, ['crm:read']);
+    const other = await token(ben, tech2.id, ['crm:read']);
+    const manager = await token(ben, pm.id, ['crm:read']);
+    const office = await createUser({ email: 'dispatch@example.com', role: 'virtual_assistant' });
+    const nonField = await token(ben, office.id, ['crm:read']);
+    const ready = await mcpCall(first, 'job_readiness', { jobId: j.id });
+    expect(ready.json).toMatchObject({ jobId: j.id, hasMaterialsList: true, lines: [{ id: items[0]!.id, onHand: 2 }],
+      pullList: [{ from: 'Locker', items: [{ quantity: 2 }] }] });
+    const day = await mcpCall(first, 'job_my_day', { date });
+    expect(day.json.jobs).toMatchObject([{ id: j.id, assignedToMe: true, reportSubmitted: false }]);
+    expect(day.text).not.toMatch(/logins?|sealed|test-only|Cents|costPerUnit/i);
+    expect((await mcpCall(other, 'job_my_day', { date })).json.jobs).toEqual([]);
+    expect((await mcpCall(manager, 'job_my_day', { date })).json.jobs).toHaveLength(1);
+    expect((await mcpCall(first, 'job_my_day', { userId: pm.id })).isError).toBe(true);
+    expect((await mcpCall(first, 'job_my_day', { date: '2026-02-30' })).isError).toBe(true);
+    expect((await mcpCall(nonField, 'job_my_day')).isError).toBe(true);
+    expect((await mcpCall(nonField, 'daily_report_list', { jobId: j.id })).isError).toBe(true);
+    expect((await mcpCall(first, 'daily_report_missing')).isError).toBe(true);
+    expect((await mcpCall(manager, 'daily_report_missing', { date })).json.missing).toMatchObject([{ jobId: j.id }]);
+    expect(clicksendCalls).toBe(0);
+  });
+
+  it('reads back matching orders, blocks pricing and restricts the unsent queue even for read tokens', async () => {
+    const { ben, tech, admin } = await people();
+    const { job: j } = await job();
+    const [draft, sent] = await db.insert(changeOrders).values([
+      { jobId: j.id, seq: 1, status: 'draft', decisionNote: 'Private details', laborRateCents: 88888 },
+      { jobId: j.id, seq: 2, status: 'sent', sentAt: new Date() },
+    ]).returning();
+    const [line] = await db.insert(changeOrderItems).values([
+      { jobId: j.id, changeOrderId: draft!.id, kind: 'equipment', source: 'office', description: 'Patio TV', unitPriceCents: 99999, note: 'Private details' },
+      { jobId: j.id, changeOrderId: draft!.id, kind: 'credit', source: 'office', description: 'Credit $57', promiseNote: 'Private details', creditCents: 5700 },
+      { jobId: j.id, changeOrderId: sent!.id, kind: 'equipment', source: 'office', description: 'Switch' },
+    ]).returning();
+    const field = await token(ben, tech.id, ['crm:read']);
+    const office = await token(ben, admin.id, ['crm:read']);
+    const args = { jobId: j.id, lineId: line!.id, changeOrderId: draft!.id, q: 'patio', status: 'draft' };
+    for (const caller of [field, office]) {
+      const result = await mcpCall(caller, 'change_order_list', args);
+      expect(result.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, number: 1, status: 'draft' }] });
+      expect(result.text).not.toMatch(/Cents|:\s*(?:99999|88888)\b|Private details|\$57/);
+      expect((await mcpCall(caller, 'change_order_list', { jobId: j.id, q: '$57' })).json.total).toBe(0);
+      expect((await mcpCall(caller, 'change_order_list', { jobId: j.id, limit: 1, offset: 1 })).json.changeOrders[0].id).toBe(draft!.id);
+    }
+    expect((await mcpCall(field, 'change_order_unsent')).isError).toBe(true);
+    const queue = await mcpCall(office, 'change_order_unsent', { q: 'smith' });
+    expect(queue.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, jobId: j.id, lineCount: 2 }] });
+    expect(queue.text).not.toMatch(/Cents|:\s*(?:99999|88888)\b|Private details/);
+    expect(clicksendCalls).toBe(0);
   });
 });

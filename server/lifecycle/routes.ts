@@ -67,6 +67,7 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Stages, schedule, kickoff ----------
 
+  // @mcp job_lifecycle_get
   r.get('/jobs/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const job = await jobParam(db, req);
@@ -173,6 +174,7 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Readiness ----------
 
+  // @mcp job_readiness
   r.get('/jobs/:id/readiness', async (req, res) => {
     const job = await jobParam(db, req);
     res.json(await computeReadiness(db, job.id));
@@ -308,6 +310,7 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Change orders ----------
 
+  // @mcp change_order_list
   r.get('/jobs/:id/change-orders', async (req, res) => {
     const p = currentPrincipal(req);
     const job = await jobParam(db, req);
@@ -406,6 +409,7 @@ export function lifecycleRoutes(db: Db) {
   });
 
   /** For the Today page: change orders not yet sent to the client. */
+  // @mcp change_order_unsent
   r.get('/change-orders/unsent', async (req, res) => {
     need(seesMoney(currentPrincipal(req)));
     res.json({ changeOrders: await unsentChangeOrders(db) });
@@ -413,6 +417,7 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Daily reports ----------
 
+  // @mcp daily_report_list
   r.get('/jobs/:id/daily-reports', async (req, res) => {
     const p = currentPrincipal(req);
     need(isFieldUser(p) || runsJobs(p) || p.isAdmin);
@@ -434,6 +439,7 @@ export function lifecycleRoutes(db: Db) {
     res.status(201).json({ id: out.report.id, purchaseRequests: out.purchaseRequests, changeOrderLines: out.changeOrderLines });
   });
 
+  // @mcp daily_report_missing
   r.get('/daily-reports/missing', async (req, res) => {
     need(runsJobs(currentPrincipal(req)));
     const date = dateStr.optional().parse(req.query.date || undefined);
@@ -460,6 +466,7 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- My day ----------
 
+  // @mcp job_my_day
   r.get('/my-day', async (req, res) => {
     const p = currentPrincipal(req);
     need(isFieldUser(p) || runsJobs(p), 'My day is for the field team.');
