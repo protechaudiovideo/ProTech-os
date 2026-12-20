@@ -13,14 +13,22 @@ it.each([
 ])('shows only the item, destination and Eastern delivery time for %s', (deliveryLocation, expected) => {
   const event = deliveryTransition({ ...pkg, deliveryLocation }, 'in_transit')!;
   expect(deliveryMessage(event)).toEqual({
-    title: '📦 Delivered - Sonos Amp',
-    body: expected + '\nJul 18, 9:05 PM',
+    title: 'Package Tracking',
+    body: '📦 Delivered\nSonos Amp\n' + expected + '\nJul 18, 9:05 PM',
+  });
+});
+
+it('keeps a long item name intact below the delivery status', () => {
+  const name = 'HiLIFE Steamer for Clothes, Portable Handheld Clothing Steamer, 240ml Big Capacity, 700W';
+  const event = deliveryTransition({ ...pkg, name }, 'out_for_delivery')!;
+  expect(deliveryMessage(event)).toEqual({
+    title: 'Package Tracking', body: '📦 Delivered\n' + name + '\nNextFab\nJul 18, 9:05 PM',
   });
 });
 
 it('uses the same format in winter for the private test', () => {
   expect(sampleDelivery(new Date('2026-12-20T17:14:15Z'))).toEqual({
-    title: '📦 Delivered - [TEST] UniFi U7 Pro', body: 'NextFab\nDec 20, 12:14 PM',
+    title: 'Package Tracking', body: '📦 Delivered\n[TEST] UniFi U7 Pro Wi-Fi 7 Access Point with Ceiling Mount\nNextFab\nDec 20, 12:14 PM',
   });
 });
 
@@ -29,7 +37,7 @@ it('uses the report time and never substitutes a tracking number for a missing n
   try {
     vi.setSystemTime(new Date('2026-01-01T05:04:00Z'));
     const event = deliveryTransition({ ...pkg, name: pkg.trackingNumber, actualDelivery: null })!;
-    expect(deliveryMessage(event)).toEqual({ title: '📦 Delivered - Item name unavailable', body: 'NextFab\nJan 1, 12:04 AM' });
+    expect(deliveryMessage(event)).toEqual({ title: 'Package Tracking', body: '📦 Delivered\nItem name unavailable\nNextFab\nJan 1, 12:04 AM' });
   } finally {
     vi.useRealTimers();
   }
