@@ -53,7 +53,7 @@ it('delivers a synthetic in-transit package through Package Track and sends one 
   expect(await db.select().from(trackingEvents)).toMatchObject([{ packageId: pkg.id, status: 'delivered' }]);
   const feed = (await a.get('/api/notifications').expect(200)).body;
   expect(feed).toMatchObject({ unread: 1, items: [{
-    userId: owner.id, module: 'protrack', kind: 'delivered', title: 'Package Tracking - Delivered',
+    userId: owner.id, module: 'protrack', kind: 'delivered', title: '📦 Package Tracking - Delivered',
     url: '/protrack', pushedAt: expect.any(String), data: { packageId: pkg.id, trackingNumber, status: 'delivered' },
   }] });
   const [{ id, title, body, url }] = feed.items;

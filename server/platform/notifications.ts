@@ -15,6 +15,7 @@ import type { Db } from '../db';
 import { env } from '../env';
 import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
+import type { Principal } from '../access/permissions';
 
 export interface NotifyInput {
   userIds: string[];
@@ -133,6 +134,26 @@ async function pushOne(db: Db, n: typeof notifications.$inferSelect, report?: Pu
   if (delivered) await db.update(notifications).set({ pushedAt: new Date() }).where(eq(notifications.id, n.id));
 }
 
+/** Only the authenticated core account receives this fixed sample. Callers enforce transport and scope. */
+export async function sendPrivateTestNotification(db: Db, p: Principal, kind: 'general' | 'package') {
+  if (kind === 'package') {
+    if ((p.access.protrack ?? 'none') === 'none') throw forbidden();
+    const [settings] = await db.select().from(packageSettings).where(eq(packageSettings.id, 'default'));
+    if (settings?.slackNotificationsEnabled === false || settings?.slackDeliveredNotifications === false) {
+      throw conflict('Delivery alerts are off in Package Track settings.');
+    }
+  }
+  const report: PushReport = { accepted: 0, expired: 0, failed: 0 };
+  const created = await dispatch(db, {
+    userIds: [p.userId], kind: 'test',
+    ...(kind === 'package'
+      ? { module: 'protrack', ...sampleDelivery(new Date()), url: '/protrack' }
+      : { module: 'core', title: 'Test notification', body: 'Tap to open ProTech OS notifications.', url: '/notifications' }),
+  }, report);
+  if (!created) report.reason = 'Enable In the app and Phone for Everything else below.';
+  return { ok: !!created, pushed: report.accepted > 0, ...report };
+}
+
 export function notificationRoutes(db: Db) {
   const r = Router();
 
@@ -235,26 +256,12 @@ export function notificationRoutes(db: Db) {
   });
 
   // Use the real notification pipeline but never create a package or notify the team.
+  // @mcp protrack_send_test_delivery_notification
   r.post('/test', async (req, res) => {
     const p = currentPrincipal(req);
     if (p.via !== 'session') throw forbidden();
     const { kind } = parseBody(z.object({ kind: z.enum(['general', 'package']).default('general') }).strict(), req);
-    if (kind === 'package') {
-      if ((p.access.protrack ?? 'none') === 'none') throw forbidden();
-      const [settings] = await db.select().from(packageSettings).where(eq(packageSettings.id, 'default'));
-      if (settings?.slackNotificationsEnabled === false || settings?.slackDeliveredNotifications === false) {
-        throw conflict('Delivery alerts are off in Package Track settings.');
-      }
-    }
-    const report: PushReport = { accepted: 0, expired: 0, failed: 0 };
-    const created = await dispatch(db, {
-      userIds: [p.userId], kind: 'test',
-      ...(kind === 'package'
-        ? { module: 'protrack', ...sampleDelivery(new Date()), url: '/protrack' }
-        : { module: 'core', title: 'Test notification', body: 'Tap to open ProTech OS notifications.', url: '/notifications' }),
-    }, report);
-    if (!created) report.reason = 'Enable In the app and Phone for Everything else below.';
-    res.json({ ok: !!created, pushed: report.accepted > 0, ...report });
+    res.json(await sendPrivateTestNotification(db, p, kind));
   });
 
   return r;

@@ -19,6 +19,7 @@ import {
 } from "@shared/schema/protrack";
 import { registerTool, type ToolContext } from "../platform/mcp";
 import { HttpError, forbidden } from "../lib/http";
+import { sendPrivateTestNotification } from "../platform/notifications";
 import { db } from "./db";
 import { storage } from "./storage";
 import { carrierUpdate, fetchTrackingData } from "./tracking";
@@ -107,7 +108,8 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["list_audit_logs", "admin", "Paginated shared-team audit metadata only. Excludes free-text details, IP addresses, emails and payloads.", { ...page, entityId: id.optional() }],
   ["get_connection_status", "admin", "Read stored Gmail connection and scan metadata for the issuing user (or another existing ProTrack user). No network check, credential, session, email address or provider URL is returned.", { userId: id.optional() }],
 ];
-export const protrackToolNames = definitions.map(d => d[0]);
+const testDelivery = "send_test_delivery_notification";
+export const protrackToolNames = [...definitions.map(d => d[0]), testDelivery];
 
 // These are business-service calls, not an HTTP route proxy. No caller-supplied
 // path, query, SQL, credential, owner ID or arbitrary update object is accepted.
@@ -215,7 +217,7 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       permissions: "ProTech OS bot token scopes protrack:read / protrack:write and the token user's ProTrack level (settings, email schedule, audit and connection tools need ProTrack manage). Packages and labels are shared across the team.",
       excluded: ["account creation and user administration (ProTech OS Admin → Users)", "passwords and password resets", "bot token management", "provider credentials/sessions", "raw email", "photo upload/download and signed URLs", "filesystem, shell, SQL and environment access"],
     };
-    case "list_features": return { features: ["Package tracking and lifecycle", "Photo-gated pickup and configurable processing", "Email scanning via existing reconciliation pipeline", "Shared labels and assignment", "Notification/photo/scan settings"] };
+    case "list_features": return { features: ["Package tracking and lifecycle", "Photo-gated pickup and configurable processing", "Email scanning via existing reconciliation pipeline", "Shared labels and assignment", "Notification/photo/scan settings", "Private test delivery notification"] };
     case "get_data_model": return { entities: [
       { name: "packages", relations: ["creator user", "tracking events", "labels", "processor user"], shared: true },
       { name: "labels", relations: ["creator user", "packages"], shared: true },
@@ -427,3 +429,22 @@ for (const [name, scope, description, shape] of definitions) {
     handler: (args, ctx) => runTool(name, scope, args, ctx),
   });
 }
+
+// Push subscriptions belong to the core account. Do not provision or use a separate ProTrack actor.
+registerTool({
+  name: `protrack_${testDelivery}`,
+  module: "protrack",
+  access: "write",
+  description: "Send a fixed [TEST] delivery alert only to the token owner's account and enabled devices. Use only on request. No package changes or team alert. Counts reflect push service acceptance, not device receipt.",
+  input: {},
+  strictInput: true,
+  tokenOnly: true,
+  async handler(_args, { db, principal }) {
+    try {
+      return safeOutput(await sendPrivateTestNotification(db, principal, "package"));
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(500, "Unable to test delivery notifications.");
+    }
+  },
+});

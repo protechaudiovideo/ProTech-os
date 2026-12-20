@@ -18,3 +18,9 @@
 
 - Let the GitHub workflow `Demo to production` handle ordinary demo pushes. Wait for the Vercel demo check, the production candidate checks, the matching `Release verified demo <full demo SHA>` commit, and the live Vercel deployment. Avoid a second production push.
 - For changes to the release tooling itself, follow the same demo and verification sequence. When the workflow cannot publish its own files, release only the verified delta using `bash scripts/release-tree.sh <previous-demo-sha> <tested-demo-sha> <current-main-sha>`, compare the tree, then advance main without force with the same commit subject. Resolve overlapping files individually and retest. See docs/invite-launch.md.
+
+## MCP coverage for Grok and Codex
+
+- For every feature or behavior change, review what Grok and Codex should be able to find, read, submit or test. Update existing tools, descriptions, schemas and tests in the same change. Add a focused tool when useful and explain any deliberate gap. Review existing workflows even when the route path stays the same.
+- Use the shared registry and business logic, preserve permissions and audit writes. Keep test sends private and require explicit instructions for real sends. Prefer MCP or its authenticated API mirror for operations.
+- Follow `docs/mcp.md` for new routes. Run `npm run check` and relevant permission and behavior tests. After release verify live discovery with the intended credentials when available. Report tool changes and any client refresh or access gaps.
