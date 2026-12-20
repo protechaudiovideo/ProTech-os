@@ -46,17 +46,20 @@ export function consultationRoutes(db: Db) {
   r.use(requireModule('proposals', 'edit'));
   estimateRoutes(r,db);
 
+  // @mcp consultations_list
   r.get('/', wrap(async (req, res) => {
     const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;
     const [items, automation] = await Promise.all([listConsultations(db, { status }), consultationReadiness(db)]);
     res.set('Cache-Control','no-store').json({items,automation});
   }));
 
+  // @mcp consultations_for_quote
   r.get('/by-quote/:quoteId', wrap(async (req, res) => {
     const quoteId = z.string().min(1).max(100).regex(/^[A-Za-z0-9_\-:.]+$/).parse(req.params.quoteId);
     res.json({ consultation: await consultationForQuote(db, quoteId) });
   }));
 
+  // @mcp consultations_get
   r.get('/:id', wrap(async (req, res) => {
     res.json(await consultationDetail(db, await detailOrThrow(db, uuidParam.parse(req.params.id))));
   }));

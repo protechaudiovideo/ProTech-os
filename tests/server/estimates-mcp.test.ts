@@ -1,0 +1,65 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import request from 'supertest';
+import { beforeEach, expect, it } from 'vitest';
+import { consultationRuns, consultations } from '@shared/schema/consultations';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { os } from '../../server/proposals/os/context';
+
+beforeEach(resetDb);
+
+it('lets proposal editors find stored estimates and prior consultation links without exposing private data or starting runs', async () => {
+  await os();
+  const admin = await createUser({ email: 'receipt-admin@example.com', role: 'admin' });
+  const pm = await createUser({ email: 'receipt-pm@example.com', role: 'project_manager' });
+  const tech = await createUser({ email: 'receipt-tech@example.com', role: 'technician' });
+  const session = await loggedIn(admin.email);
+  const mint = async (userId: string, scope = 'proposals:write') => (await session.post('/api/admin/tokens')
+    .send({ userId, scopes: [scope], name: 'Estimate fixture' }).expect(201)).body.token as string;
+  const editor = await mint(pm.id), reader = await mint(admin.id, 'proposals:read'), denied = await mint(tech.id);
+  const list = 'proposals_list_estimates', result = 'proposals_estimate_result', link = 'consultations_for_quote';
+  const call = (name: string, body = {}, token = editor) => request(app).post('/api/agent/tools/' + name)
+    .set('Authorization', 'Bearer ' + token).send(body);
+  for (const name of [list, result, link]) {
+    for (const token of [reader, denied]) await call(name, {}, token).expect(403);
+    await call(name, { start: true }).expect(400);
+  }
+  const digest = 'b'.repeat(64);
+  await call('proposals_blind_result', { digest }).expect(403);
+  await call(result, { kind: 'studio', sourceId: 'blind:' + digest }).expect(400);
+  await call(list, { limit: 101 }).expect(400);
+  const secret = 'PRIVATE_TEXT';
+  const [c] = await db.insert(consultations).values({ source: 'paste', title: secret, transcript: secret,
+    audioUrl: secret, quoteId: 'new-quote', openQuestions: [secret] }).returning();
+  await db.insert(consultationRuns).values({ consultationId: c!.id, kind: 'draft', quoteId: 'old-quote' });
+  const report = {
+    version: 1, customer: secret, items: [{ evidence: secret }], questions: [secret], totalCents: 123456,
+    hours: 10, taxCents: secret, gaps: [{ critical: true, question: secret }],
+    engineering: { findings: [secret], sources: [{ url: secret }] }, previous: { costCents: 900, totalCents: 110000 },
+    history: { matches: [{ marginPercent: 59, purchasedCents: 6000, quoteId: secret }] },
+    completeness: { status: 'incomplete', blockers: [secret], wiring: { runs: 5, unresolved: 2, notes: secret } },
+  };
+  await db.execute(sql`insert into proposals.estimate_runs(tenant_id,kind,source_id,request_id,status,started_at,report,error)
+    values ('protech','studio','tr1',${randomUUID()},'failed',now()-interval '1 hour',null,${secret}),
+      ('protech','studio','tr1',${randomUUID()},'completed',now(),${JSON.stringify(report)}::jsonb,null),
+      ('protech','studio',${'blind:' + digest},${randomUUID()},'completed',now(),null,null),
+      ('protech','native',${c!.id},${randomUUID()},'running',now()-interval '10 minutes',null,${secret})`);
+  const safe = async (name: string, input: object) => {
+    const response = await call(name, input).expect(200);
+    expect(response.text).not.toMatch(/PRIVATE_TEXT|marginPercent|purchasedCents|costCents|blind:/);
+    return response.body.result;
+  };
+  expect(await safe(link, { quoteId: 'new-quote' })).toMatchObject({ consultation: { id: c!.id, latest: true, openQuestions: 1 } });
+  expect(await safe(link, { quoteId: 'old-quote' })).toMatchObject({ consultation: { id: c!.id, latest: false } });
+  expect(await safe(link, { quoteId: 'missing' })).toEqual({ consultation: null });
+  expect(await safe(list, { limit: 1 })).toMatchObject({ items: [{ sourceId: 'tr1' }], nextOffset: 1 });
+  expect(await safe(list, { offset: 1 })).toMatchObject({ items: [{ sourceId: c!.id }], nextOffset: null });
+  expect((await safe(list, { status: 'failed' })).items).toMatchObject([{ kind: 'native', sourceId: c!.id }]);
+  expect(await safe(result, { kind: 'native', sourceId: c!.id })).toMatchObject({ run: { status: 'failed', report: null } });
+  expect(await safe(result, { kind: 'studio', sourceId: 'none' })).toEqual({ run: null });
+  expect(await safe(result, { kind: 'studio', sourceId: 'tr1' })).toMatchObject({ run: {
+    status: 'completed', upgradeAvailable: true, report: { totalCents: 123456, hours: 10, taxCents: null, itemCount: 1,
+      criticalGaps: 1, previous: { totalCents: 110000 }, completeness: { blockers: 1, wiring: { unresolved: 2 } } },
+  } });
+  expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
+});

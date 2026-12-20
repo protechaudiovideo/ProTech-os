@@ -12,7 +12,7 @@ import { isCalendarConnected } from './calendar';
 import { clicksendConfigured } from './clicksend';
 import { eventById, getSettings, listTemplates, renderFor } from './core';
 import { excludedAppointment } from './exclusions';
-import { eventStats, eventTimeframe, isOptedOut, previewTemplate } from './reads';
+import { eventStats, eventTimeframe, isOptedOut, previewTemplate, waitingMessage } from './reads';
 import { now } from './scheduler';
 
 const id = z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -134,5 +134,26 @@ registerTool({
       address: '[address]', rawLocation: '[location]', notes: '[notes]',
     }, settings && { ...settings, companyName: '[company]', senderName: '[sender]' });
     return { eventId, templateId: template.id, body, masked: true, withheld: body === null };
+  },
+});
+
+registerTool({
+  name: 'autosms_delivery_check', module: 'autosms', access: 'read', strictInput: true,
+  description: 'Check one saved appointment for local delivery blockers, held or queued texts, and dry-run mode. Does not refresh the calendar, authorize a send, expose the phone or body, or run the scheduler.',
+  input: eventInput,
+  async handler({ eventId }, { db }) {
+    const e = await loadEvent(db, eventId);
+    const blockers: string[] = [];
+    if (excludedAppointment(e)) blockers.push('excluded');
+    if (!e.phoneNormalized) blockers.push('missing_phone');
+    else if (await isOptedOut(db, e.phoneNormalized).catch(() => { throw new Error('Opt-out status unavailable.'); })) blockers.push('opted_out');
+    if (e.calendarEventId && ['sent','confirmed'].includes(e.status)) blockers.push('already_sent');
+    const s = await getSettings(db);
+    const waiting = await waitingMessage(db, e);
+    if (waiting && waiting.phone !== e.phoneNormalized) blockers.push('stale_phone');
+    if (!waiting && !await previewTemplate(db, e)) blockers.push('missing_template');
+    const dryRun = !s?.globalSendEnabled || s.sendMode === 'dry_run';
+    if (!dryRun && (!clicksendConfigured() || !outboundEnabled())) blockers.push('delivery_disabled');
+    return { eventId, blockers, dryRun, waitingStatus: waiting?.status ?? null, needsCalendarCheck: !!e.calendarEventId };
   },
 });

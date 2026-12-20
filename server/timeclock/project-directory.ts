@@ -164,6 +164,24 @@ export async function selectableProject(id: string) {
   return (await projectDirectory(false)).find(p => p.id === id);
 }
 
+// Both review formats cover active rows and accepted jobs without an active directory entry.
+function missingJobs(rows: Row[], jobs: Candidate[]) {
+  return jobs.filter(j => !rows.some(p => p.coreProjectId === j.id && p.status === 'active'))
+    .map(job => ({ job, issue: job.issue || (rows.some(p => p.coreProjectId === job.id) ? 'Archived in Timeclock' : 'Not synced') }));
+}
+
+export async function directoryReview() {
+  const { rows, jobs } = await snapshot(true);
+  const missing = new Map<string, number>();
+  for (const { issue } of missingJobs(rows, jobs)) missing.set(issue, (missing.get(issue) ?? 0) + 1);
+  return {
+    projects: rows.filter(p => p.status === 'active').map(p => ({
+      projectId: p.id, selectable: p.selectable, issue: p.selectionIssue ?? null,
+    })),
+    jobsWithoutActiveProject: Array.from(missing, ([issue, count]) => ({ issue, count })),
+  };
+}
+
 export async function reviewCsv() {
   const { rows, jobs, directory, saved } = await snapshot(true);
   const lines = [['Timeclock ID','Saved name','Saved address','Status','Client or business','Client sites','Job','Project site']];
@@ -176,8 +194,8 @@ export async function reviewCsv() {
       found.map(c => c.name).join(' | '),found.flatMap(c => c.sites.map(s => s.address)).join(' | '),
       job?.number || job?.name || '',job?.addresses.join(' | ') || '']);
   }
-  for (const job of jobs.filter(j => !rows.some(p => p.coreProjectId === j.id && p.status === 'active'))) {
-    lines.push(['','','',job.issue || (rows.some(p => p.coreProjectId === job.id) ? 'Archived in Timeclock' : 'Not synced'),
+  for (const { job, issue } of missingJobs(rows, jobs)) {
+    lines.push(['','','',issue,
       job.client?.name || '',job.client?.sites.map(s => s.address).join(' | ') || '',job.number || job.name,job.addresses.join(' | ')]);
   }
   return lines.map(line => line.map(v => '"' + (/^\s*[=+@-]/.test(v) ? "'" : '') + v.replace(/"/g,'""') + '"').join(',')).join('\r\n');

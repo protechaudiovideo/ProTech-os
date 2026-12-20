@@ -13,7 +13,7 @@ export interface AuditEntry {
   after?: unknown;
 }
 
-const SECRET_KEYS = /password|token|secret|hash|p256dh|auth$|base64$|^(?:receipt|confirmation)(?:Text|Url)$|^attachmentName$/i;
+const SECRET_KEYS = /password|token|secret|hash|p256dh|auth$|base64$|^(?:receipt|confirmation)(?:Text|Url)$|^attachmentName$|^expectedRecipients$/i;
 
 /** Removes secret-looking fields so they never land in the audit log. */
 export function redact(value: unknown): unknown {

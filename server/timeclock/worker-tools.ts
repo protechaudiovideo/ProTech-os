@@ -4,7 +4,11 @@ import { mcpAuditEvents, type TimeEntry, type User } from "@shared/schema/timecl
 import { canWorkerLogin } from "@shared/timeclock/worker-policy";
 import { easternDateTime } from "@shared/timeclock/payroll-period";
 import { registerTool } from "../platform/mcp";
-import { forbidden } from "../lib/http";
+import { conflict, forbidden } from "../lib/http";
+import { hasScope } from "../access/middleware";
+import { canAdjustTimes } from "@shared/timeclock/permissions";
+import { directoryReview } from "./project-directory";
+import { previewFields, reportWorkerIds, ReportError, suggest } from "./report-tools";
 import { recordMcpAudit, redactForMcp } from "./admin-services";
 import { existingWorkerForPrincipal, effectiveRole } from "./protech-auth";
 import { getCompanySettings } from "./company-settings";
@@ -15,11 +19,14 @@ import { storage } from "./storage";
 import { db } from "./db";
 
 function workerRead<S extends ZodRawShape>(name: string, description: string, input: S,
-  read: (args: z.infer<z.ZodObject<S>>, worker: User) => Promise<unknown>, adminOnly = false) {
+  read: (args: z.infer<z.ZodObject<S>>, worker: User) => Promise<unknown>, policy: "worker" | "report" | "admin" | "adminPreview" = "worker") {
+  const adminOnly = policy === "admin" || policy === "adminPreview";
   registerTool({
     name: "timeclock_" + name, module: "timeclock", access: "read", input, strictInput: true,
     description: description + " Requires an active employee linked to the caller." + (adminOnly ? " Requires Timeclock manage." : ""),
-    permitted: p => !adminOnly || p.access.timeclock === "manage",
+    // The existing preview POST also requires an edit-capable token, even for a dry run.
+    permitted: p => (!adminOnly || p.access.timeclock === "manage") &&
+      (policy !== "adminPreview" || hasScope(p, "timeclock", "edit")),
     async handler(args, { principal: p }) {
       const serviceAccountId = p.via === "token" ? "token:" + (p.tokenId ?? p.tokenName ?? p.userId) : "user:" + p.userId;
       // Record access, never a copy of attendance, leave, or the audit trail itself.
@@ -28,7 +35,9 @@ function workerRead<S extends ZodRawShape>(name: string, description: string, in
       try {
         const worker = await existingWorkerForPrincipal(p);
         if (!worker || worker.coreUserId !== p.userId || !canWorkerLogin(worker)) throw forbidden("An active linked employee is required.");
-        if (adminOnly && effectiveRole(worker.role, p.access.timeclock) !== "admin") throw forbidden();
+        const role = effectiveRole(worker.role, p.access.timeclock);
+        if (adminOnly && role !== "admin") throw forbidden();
+        if (policy === "report" && !canAdjustTimes(role)) throw forbidden("Report access required.");
         value = redactForMcp(await read(args, worker));
       } catch (error) {
         await recordMcpAudit({ ...event, outcome: "error" });
@@ -110,4 +119,37 @@ workerRead("list_mcp_audits", "Read the most recent Timeclock MCP tool names, ou
   const a = mcpAuditEvents;
   return db.select({ toolName: a.toolName, outcome: a.outcome, createdAt: a.createdAt })
     .from(a).orderBy(desc(a.createdAt), desc(a.id)).limit(limit);
-}, true);
+}, "admin");
+
+workerRead("my_report_workers", "Read only your saved active report worker IDs. Null means no saved preference. Requires Timeclock admin or project manager report access.", {}, async (_, worker) => {
+  const saved = z.array(z.string().min(1).max(128)).max(200).nullable().parse(await reportWorkerIds(worker));
+  if (!saved) return { ids: null };
+  const active = new Set((await storage.getAllUsers()).map(person => person.id));
+  return { ids: [...new Set(saved)].filter(id => active.has(id)) };
+}, "report");
+
+workerRead("preview_invoice_hours", "Preview project and Eastern start suggestions for an active subcontractor userId. Provide rows with date, minutes and optional project. Existing time on that date sets conflict. No hours recorded. Requires timeclock:write.", previewFields, async input => {
+  try {
+    const proposed = await suggest(input);
+    return {
+      preview: true,
+      rows: proposed.map(({ projectId, start, conflict }, index) => ({
+        date: input.rows[index]!.date, minutes: input.rows[index]!.minutes, projectId, start, conflict,
+      })),
+    };
+  } catch (error) {
+    if (error instanceof ReportError) throw conflict(error.message);
+    throw error;
+  }
+}, "adminPreview");
+
+workerRead("directory_review", "Check active Timeclock project picker issues by project ID. Also counts accepted jobs missing an active entry, grouped by reason. No directory sync.", {
+  ...page, issuesOnly: z.boolean().default(true), projectId: z.string().trim().min(1).max(128).optional(),
+}, async ({ offset, limit, issuesOnly, projectId }) => {
+  const review = await directoryReview();
+  const projects = review.projects.filter(row => projectId ? row.projectId === projectId : !issuesOnly || !row.selectable);
+  return {
+    projects: projects.slice(offset, offset + limit), offset, total: projects.length,
+    jobsWithoutActiveProject: review.jobsWithoutActiveProject,
+  };
+}, "admin");

@@ -34,6 +34,7 @@ async function readUpload(c: C, maxBytes: number): Promise<{ name: string; bytes
 
 export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   /** GET /api/catalog?q=&category=&offset=&limit=&pricing=&pricedOnly=1 → { products, total, offset, limit, categories } */
+  // @mcp proposals_catalog
   app.get('/api/catalog', async (c) => {
     const p = requireOwner(c);
     const ctx = c.get('ctx');
@@ -52,6 +53,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   });
 
   /** GET /api/catalog/products/:id → owned product (deep links). */
+  // @mcp proposals_catalog_product
   app.get('/api/catalog/products/:id', async (c) => {
     const p = requireOwner(c);
     const product = await getProduct(c.get('ctx').db, p.tenantId, c.req.param('id'));
@@ -60,6 +62,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   });
 
   /** POST /api/catalog { products:[≤100], importName?, importId?, pricesReviewed?, final?, totalRows? } → { added, updated, products, importId } */
+  // @mcp proposals_catalog_import_preview
   app.post('/api/catalog', async (c) => {
     const p = requireOwner(c);
     const body = await readJson(c, undefined, 2_000_000);
@@ -67,18 +70,21 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   });
 
   /** POST /api/catalog/parse (multipart file) → { format, sheetName?, headers, rows, rowNumbers, rowCount, headerRow } */
+  // @mcp skip Bulk copy changes and external photo downloads require review in the catalog editor.
   app.post('/api/catalog/maintenance', async (c) => {
     const principal = requireOwner(c);
     const batch = await readJson(c, maintenanceBatch);
     return c.json(await applyMaintenance(c.get('ctx'), principal, batch));
   });
 
+  // @mcp skip Multipart price sheets stay on the authenticated file endpoint.
   app.post('/api/catalog/parse', async (c) => {
     requireOwner(c);
     const { name, bytes } = await readUpload(c, LIMITS.priceSheetBytes);
     return c.json(await parsePriceSheet(name, bytes));
   });
 
+  // @mcp proposals_catalog_export
   app.get('/api/catalog/export.csv', async (c) => {
     const p = requireOwner(c);
     const { csv, count } = await exportCatalogCsv(c.get('ctx'), p.tenantId);
@@ -89,6 +95,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     return c.body(csv);
   });
 
+  // @mcp proposals_catalog_imports
   app.get('/api/catalog/template.csv', (c) => {
     requireOwner(c);
     c.header('Content-Type', 'text/csv; charset=utf-8');
@@ -96,16 +103,19 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     return c.body(templateCsv());
   });
 
+  // @mcp proposals_catalog_imports
   app.get('/api/catalog/imports', async (c) => {
     const p = requireOwner(c);
     return c.json({ imports: await listImports(c.get('ctx'), p.tenantId) });
   });
 
+  // @mcp proposals_catalog_library
   app.get('/api/catalog/library', async (c) => {
     const p = requireOwner(c);
     return c.json({ entries: await listLibrary(c.get('ctx').db, p.tenantId) });
   });
 
+  // @mcp proposals_catalog_library_add
   app.post('/api/catalog/library/add', async (c) => {
     const p = requireOwner(c);
     const ctx = c.get('ctx');
@@ -117,12 +127,14 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   // -------------------------------------------------------------------------
   // Assets (authenticated image uploads)
   // -------------------------------------------------------------------------
+  // @mcp skip Keep image bytes on the authenticated multipart endpoint with size and content checks.
   app.post('/api/assets', async (c) => {
     const p = requireOwner(c);
     const { name, bytes } = await readUpload(c, LIMITS.assetBytes);
     return c.json(await saveAsset(c.get('ctx'), p, name, bytes), 201);
   });
 
+  // @mcp proposals_assets
   app.get('/api/assets/:id', async (c) => {
     const p = requireOwner(c);
     const asset = await readAsset(c.get('ctx'), p.tenantId, c.req.param('id'));

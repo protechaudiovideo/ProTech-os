@@ -37,11 +37,11 @@ async function run(ctx: AppContext, principal: Principal, command: Record<string
 // ---------------------------------------------------------------------------------------------------------------
 
 /** CRM customers to pick from when starting a proposal (only what the picker needs). */
-export async function searchCustomers(db: Db, q: string) {
+export async function searchCustomers(db: Db, q: string, activeOnly = false) {
   const term = `%${q.trim().replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
   const rows = (await db.execute(sql`select c.id, c.display_name, c.email, c.phone, c.mobile,
       (select concat_ws(', ', p.address1, p.city) from core.properties p where p.customer_id = c.id order by p.is_billing asc, p.created_at asc limit 1) as address
-    from core.customers c where c.merged_into_id is null and (${q.trim() === ''} or c.display_name ilike ${term} or c.email ilike ${term} or c.phone ilike ${term})
+    from core.customers c where c.merged_into_id is null and (${!activeOnly} or c.removed_at is null) and (${q.trim() === ''} or c.display_name ilike ${term} or c.email ilike ${term} or c.phone ilike ${term})
     order by c.display_name asc limit 20`)).rows as Row[];
   return rows.map((r) => ({ id: String(r.id), name: String(r.display_name), email: (r.email as string | null) ?? null, phone: ((r.mobile ?? r.phone) as string | null) ?? null, address: (r.address as string | null) || null }));
 }

@@ -39,32 +39,52 @@ async function createCustomer(db: Db, c: UnlinkedClient): Promise<string> {
   });
 }
 
+// The preview and the bulk action must both honor existing review decisions before matching.
+async function planClientLink(db: Db, c: UnlinkedClient) {
+  const [review] = await db.select().from(matchReviews).where(and(eq(matchReviews.source, SOURCE), eq(matchReviews.sourceRef, c.id)));
+  if (review) {
+    if (review.status === 'pending') return { status: 'pending' } as const;
+    return review.resolvedCustomerId
+      ? { status: 'matched', customerId: review.resolvedCustomerId, method: 'review' } as const
+      : { status: 'none' } as const;
+  }
+  return matchCustomer(db, { email: c.email, phone: c.phone, name: c.name, address1: splitAddress(c.address).street });
+}
+
+export async function previewClientLinks(ctx: AppContext, tenantId: string, db: Db, limit: number, after = '') {
+  const rows = await ctx.db.prepare(
+    'SELECT id, name, contact, email, phone, address FROM clients WHERE tenant_id = ? AND customer_id IS NULL AND id > ? ORDER BY id LIMIT ?',
+  ).all<UnlinkedClient>(tenantId, after, limit + 1);
+  const clients = [];
+  for (const client of rows.slice(0, limit)) {
+    const m = await planClientLink(db, client);
+    const action = m.status === 'matched' ? { action: 'link', customerId: m.customerId, method: m.method }
+      : m.status === 'several' ? { action: 'review', candidates: m.candidateIds.length, method: m.method }
+      : { action: m.status === 'pending' ? 'await_review' : 'create_customer' };
+    clients.push({ clientId: client.id, name: client.name, ...action });
+  }
+  return { clients, nextAfter: rows.length > limit ? rows[limit - 1]!.id : null };
+}
+
 /** Links every unlinked Fieldline client of the tenant. Safe to run repeatedly. */
 export async function linkClientsToCustomers(ctx: AppContext, tenantId: string, db: Db = getDb()): Promise<void> {
   const rows = await ctx.db
     .prepare('SELECT id, name, contact, email, phone, address FROM clients WHERE tenant_id = ? AND customer_id IS NULL')
     .all<UnlinkedClient>(tenantId);
   for (const c of rows) {
-    let customerId: string | null = null;
-    const [review] = await db.select().from(matchReviews).where(and(eq(matchReviews.source, SOURCE), eq(matchReviews.sourceRef, c.id)));
-    if (review) {
-      if (review.status === 'pending') continue; // waiting for Ben
-      customerId = review.resolvedCustomerId ?? (await createCustomer(db, c)); // "different people" → a new customer
-    } else {
-      const m = await matchCustomer(db, { email: c.email, phone: c.phone, name: c.name, address1: splitAddress(c.address).street });
-      if (m.status === 'matched') customerId = m.customerId;
-      else if (m.status === 'none') customerId = await createCustomer(db, c);
-      else {
-        await db
-          .insert(matchReviews)
-          .values({
-            source: SOURCE, sourceRef: c.id, label: `Proposals client: ${c.name}`, reason: 'several_matches',
-            details: { email: c.email, phone: c.phone, address: c.address, contact: c.contact, candidateIds: m.candidateIds, method: m.method },
-          })
-          .onConflictDoNothing();
-        continue;
-      }
+    const m = await planClientLink(db, c);
+    if (m.status === 'pending') continue;
+    if (m.status === 'several') {
+      await db
+        .insert(matchReviews)
+        .values({
+          source: SOURCE, sourceRef: c.id, label: `Proposals client: ${c.name}`, reason: 'several_matches',
+          details: { email: c.email, phone: c.phone, address: c.address, contact: c.contact, candidateIds: m.candidateIds, method: m.method },
+        })
+        .onConflictDoNothing();
+      continue;
     }
+    const customerId = m.status === 'matched' ? m.customerId : await createCustomer(db, c);
     await ctx.db.prepare('UPDATE clients SET customer_id = ? WHERE tenant_id = ? AND id = ? AND customer_id IS NULL').run(customerId, tenantId, c.id);
   }
   await addProposalTimeline(ctx, tenantId, db);

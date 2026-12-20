@@ -22,7 +22,7 @@ import {
   triggerTimeChangeAuditDelivery,
 } from "./time-change-audit";
 
-class ReportError extends Error {}
+export class ReportError extends Error {}
 const id = z.string().trim().min(1).max(128);
 const date = z.string().refine((value) => {
   try {
@@ -40,6 +40,12 @@ const line = z.object({
   project: z.string().max(300).optional(),
 });
 const preview = z.object({ userId: id, rows: z.array(line).min(1).max(62) });
+// The MCP preview accepts only the evidence needed to suggest a project and start.
+export const previewFields = { userId: id, rows: z.array(line.strict()).min(1).max(62) };
+const pref = (user: User) => "report-workers:" + user.id;
+export async function reportWorkerIds(user: User): Promise<unknown> {
+  return JSON.parse((await storage.getAppSetting(pref(user))) ?? "null");
+}
 const invoice = preview.extend({
   reference: z
     .string()
@@ -75,7 +81,7 @@ function minuteOfDay(time: Date) {
   return hour * 60 + minute;
 }
 
-async function suggest({ userId, rows }: z.infer<typeof preview>) {
+export async function suggest({ userId, rows }: z.infer<typeof preview>) {
   const people = await storage.getAllUsers();
   if (
     !people.some((p) => p.id === userId && p.employmentType === "subcontractor")
@@ -297,11 +303,11 @@ export function registerReportTools(
           });
       }
     };
-  const pref = (user: User) => "report-workers:" + user.id;
+  // @mcp timeclock_my_report_workers
   app.get(
     "/api/report-workers",
     handle(false, async (_, user) => ({
-      ids: JSON.parse((await storage.getAppSetting(pref(user))) ?? "null"),
+      ids: await reportWorkerIds(user),
     })),
   );
   app.put(
@@ -318,6 +324,7 @@ export function registerReportTools(
       return { ids };
     }),
   );
+  // @mcp timeclock_preview_invoice_hours
   app.post(
     "/api/admin/invoice-hours/preview",
     handle(true, async (body) => suggest(preview.parse(body))),

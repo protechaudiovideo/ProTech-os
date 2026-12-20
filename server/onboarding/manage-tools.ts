@@ -1,15 +1,15 @@
 // Mirror requireModule('onboarding', 'edit' / 'manage'): both require write scope,
 // even on GET. Never promote an administrator's token to a signed-in admin.
-import { and, eq, inArray, desc } from 'drizzle-orm';
+import { and, eq, inArray, desc, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { onbHelpRequests, onbPeople, onbTasks, users } from '@shared/schema';
+import { onbAuditEvents, onbHelpRequests, onbPeople, onbTasks, users } from '@shared/schema';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { conflict, forbidden, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { accessWaiting } from './apps';
 import { actorOf, canManage, canMentor, sendNotices } from './common';
-import { listContent, previewContent } from './content';
+import { checkRevision, listContent, listPolicies, previewContent, revisionCheckSchema } from './content';
 import { listTemplates, resolveTemplate } from './enrollment';
 import { updateHelp } from './help';
 import { assignPath, assignSchema, listPeople, markNotApplicable, personDetail, reopenTask, reviewsQueue } from './people';
@@ -176,5 +176,45 @@ registerTool({
       await updateHelp(tx, actorOf(principal), requestId, { status: 'in_progress' });
       return { requestId, status: 'in_progress' };
     });
+  },
+});
+
+registerTool({
+  ...manager, name: 'onboarding_policies',
+  description: 'Check policy availability, applicable group, published version and placeholder status. Missing or placeholder content cannot be acknowledged. No personnel records, policy text, author names or publication actions.',
+  input: { policyId: id.optional(), needsContentOnly: z.boolean().optional() },
+  async handler({ policyId, needsContentOnly }, { db }) {
+    const policies = (await listPolicies(db)).filter(p => (!policyId || p.id === policyId) && safeText(p.title));
+    if (policyId && !policies.length) throw notFound('Policy not found.');
+    return policies.filter(p => !needsContentOnly || p.placeholder).map(({ id, title, appliesTo, version, placeholder, publishedAt }) =>
+      ({ id, title, appliesTo, version, placeholder, publishedAt }));
+  },
+});
+
+const publicationActions = ['content.published', 'content.retired', 'content.reviewed', 'policy.published'] as const;
+registerTool({
+  ...manager, name: 'onboarding_publication_audit',
+  description: 'Inspect policy publications and training publication, review or retirement events from the latest 200 onboarding audit entries. Filter by action or versionId. Personnel events, actors, reasons and private data are excluded.',
+  input: { action: z.enum(publicationActions).optional(), versionId: id.optional() },
+  async handler({ action, versionId }, { db }) {
+    const a = onbAuditEvents;
+    // Apply the same window as the app before filtering. Keep names, audit reasons, notes,
+    // metadata and subject identifiers out of the selected fields.
+    const rows = await db.select({ id: a.id, action: a.action, entityType: a.entityType, entityId: a.entityId,
+      createdAt: a.createdAt, personal: sql<boolean>`${a.subjectUserId} is not null` })
+      .from(a).orderBy(desc(a.createdAt), desc(a.id)).limit(200);
+    return rows.filter(r => r.personal === false && publicationActions.some(key => key === r.action)
+      && r.entityType === (r.action === 'policy.published' ? 'document_version' : 'content_version')
+      && id.safeParse(r.entityId).success && (!action || action === r.action) && (!versionId || versionId === r.entityId))
+      .map(r => ({ eventId: r.id, action: r.action, versionId: r.entityId, createdAt: r.createdAt }));
+  },
+});
+
+registerTool({
+  ...manager, name: 'onboarding_revision_check',
+  description: 'Validate proposed training text, links and sensitive-term checks with the publication rules. Use itemId from onboarding_content_status. Returns a preflight summary only. Never saves, approves, publishes, retires, reassigns or sends.',
+  input: { itemId: id, ...revisionCheckSchema.shape },
+  async handler({ itemId, ...draft }, { db, principal }) {
+    return checkRevision(db, actorOf(principal), itemId, draft);
   },
 });

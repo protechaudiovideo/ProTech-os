@@ -73,3 +73,53 @@ it('checks and copies Sign documents privately, preserving permissions, idempote
   }
   expect(await db.select().from(signEmailJobs)).toHaveLength(0);
 });
+
+it('guards delivery by recipient list, draft version, both scopes and explicit consent with a simulated queue', async () => {
+  const { setEmailSender } = await import('../../server/platform/email');
+  const { resetEnvCache } = await import('../../server/env');
+  const { vi } = await import('vitest');
+  const { signSettings } = await import('@shared/schema');
+  const user = await createUser({ email: 'fixture@example.com', role: 'admin' });
+  const session = await loggedIn(user.email);
+  const mint = async (scopes: string[]) => (await session.post('/api/admin/tokens').send({ name: 'Fixture', userId: user.id, scopes }).expect(201)).body.token;
+  const writer = await mint(['sign:write','crm:write']);
+  const narrow = await mint(['sign:write']);
+  const email = 'fixture-recipient@example.invalid';
+  const key = 'sign/agreements/' + randomUUID() + '.pdf';
+  const bytes = Buffer.from('sample');
+  await getStorage().put(key, bytes, 'application/pdf');
+  const [doc] = await db.insert(signDocuments).values({ title: 'Sample', originalKey: key, originalHash: hash(bytes),
+    preparedKey: key, preparedHash: hash(bytes), pageCount: 1, sequential: false, message: '', expirationDays: 30 }).returning();
+  const id = randomUUID();
+  await db.insert(signRecipients).values({ id, documentId: doc!.id, name: 'Fixture', email, role: 'Reviewer' });
+  const fid = randomUUID();
+  await db.insert(signFields).values({ id: fid, documentId: doc!.id, recipientId: id, data: { id: fid, recipientId: id, required: true, type: 'signature' } });
+  await db.insert(signSettings).values({ id: 1, data: { senderEmail: 'fixture@example.invalid' } });
+  const args = { documentId: doc!.id, expectedVersion: doc!.version, expectedRecipients: [email], confirmSend: true };
+  const call = (patch: object, t = writer, action = 'send_document') => request(app).post('/api/agent/tools/sign_' + action)
+    .set('Authorization', 'Bearer ' + t).send({ ...args, ...patch });
+  try {
+    vi.stubEnv('DATA_ENCRYPTION_KEY', Buffer.alloc(32, 44).toString('base64'));
+    vi.stubEnv('APP_URL', 'https://example.invalid');
+    vi.stubEnv('VERCEL_ENV', undefined);
+    resetEnvCache();
+    setEmailSender({ send: async () => { throw Error('Unexpected send'); }, status: async () => ({ ok: false }) });
+    await call({}, narrow).expect(403);
+    await call({confirmSend: false}).expect(400);
+    await call({expectedVersion: 99}).expect(409);
+    await call({expectedRecipients: ['other@example.invalid']}).expect(409);
+    await call({confirmSend: false}, writer, 'review_delivery').expect(200);
+    expect(await db.select().from(signEmailJobs)).toHaveLength(0);
+    const response = await call({}).expect(200);
+    expect(response.text).not.toContain(email);
+    await call({}).expect(409);
+    expect(await db.select().from(signEmailJobs)).toHaveLength(1);
+    const logs = await db.select().from(auditLog).where(eq(auditLog.action, 'tool.sign_send_document'));
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs)).not.toContain(email);
+  } finally {
+    setEmailSender(undefined);
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  }
+});

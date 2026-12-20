@@ -262,6 +262,7 @@ export function onboardingRoutes(db: Db) {
     await markReviewed(db, actorOf(currentPrincipal(req)), id(req));
     res.json({ ok: true });
   });
+  // onboarding_revision_check validates proposed text only. Publication and reassignment stay with managers in the app.
   r.post('/content/:id/revision', manage, async (req, res) => {
     res.status(201).json(await publishRevision(db, actorOf(currentPrincipal(req)), id(req), parseBody(revisionSchema, req)));
   });
@@ -269,6 +270,7 @@ export function onboardingRoutes(db: Db) {
     await retireItem(db, actorOf(currentPrincipal(req)), id(req));
     res.json({ ok: true });
   });
+  // @mcp onboarding_policies
   r.get('/policies', manage, async (_req, res) => res.json(await listPolicies(db)));
   r.post('/policies/:id', manage, async (req, res) => {
     const b = parseBody(z.object({ body: z.string().max(50_000) }), req);
@@ -277,6 +279,7 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-095: the append-only trail.
+  // @mcp onboarding_publication_audit
   r.get('/audit', manage, async (_req, res) => {
     const rows = await db.select({ e: onbAuditEvents, subject: users.name }).from(onbAuditEvents).leftJoin(users, eq(users.id, onbAuditEvents.subjectUserId)).orderBy(desc(onbAuditEvents.createdAt)).limit(200);
     res.json(rows.map(({ e, subject }) => ({ id: e.id, action: e.action, actorName: e.actorName, subject, reason: e.reason, entityType: e.entityType, createdAt: e.createdAt.toISOString() })));

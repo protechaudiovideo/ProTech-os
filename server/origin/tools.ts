@@ -1,10 +1,11 @@
+import './spec-tools';
 import { and, desc, eq, ilike, sql } from 'drizzle-orm';
 import { auditLog, originDatasheets, originSavedConfigs as configs, type OriginSavedConfig } from '@shared/schema';
 import { audit } from '../core/audit';
 import { sha256 } from '../lib/crypto';
 import { getStorage } from '../platform/files';
 import { loadPdfParse } from '../platform/pdf-parse';
-import { insertConfig, ownedConfig, updateConfig } from './configs';
+import { configMetadata as metadata, revokeShare, insertConfig, ownedConfig, updateConfig } from './configs';
 import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
@@ -130,14 +131,6 @@ const filters = {
   offset: z.number().int().min(0).max(1_000_000).optional(),
   limit: z.number().int().min(1).max(50).optional(),
 };
-function metadata(row: OriginSavedConfig) {
-  return {
-    id: row.id, name: row.name, coreProjectId: row.coreProjectId,
-    shared: !!row.shareToken, updatedAt: row.updatedAt,
-    version: sha256(JSON.stringify([row.id, row.name, row.updatedAt, row.config, row.coreProjectId, !!row.shareToken])),
-  };
-}
-
 // Legacy UI projects can contain text-valued numbers and a cached calculation.
 // Expose only the builder inputs, never an arbitrary stored JSON object or a share token.
 const storedNumber = z.union([z.number(), z.string().max(30).regex(/^\d*(?:\.\d+)?$/)]).nullish();
@@ -151,7 +144,7 @@ const stored = z.object({ zones: z.array(z.object({
 
 registerTool({
   ...read, name: 'origin_configs',
-  description: 'List your own saved Origin designs by name, or use configId for exact zone inputs and version. Unsupported legacy data returns config=null. Shared designs must be duplicated before editing. No sharing tokens.',
+  description: 'List your own saved Origin designs by name, or use configId for exact zone inputs and version. Unsupported legacy data returns config=null. Includes shared status without access tokens. Duplicate shared designs before editing or use origin_revoke_share with explicit permission.',
   input: { ...filters, configId: configId.optional() },
   async handler({ configId, q, limit = 20, offset = 0 }, { db, principal }) {
     if (configId) {
@@ -277,5 +270,14 @@ registerTool({
         return { fileId, filename: file.filename, page, pageCount: result.total, text: text.slice(offset, next), nextOffset: next < text.length ? next : null };
       } finally { await parser.destroy(); }
     } catch { throw badRequest('Unable to read that PDF page. Verify the page number and file.'); }
+  },
+});
+
+registerTool({
+  ...write, name: 'origin_revoke_share',
+  description: 'Disable the current public link for your own design only when explicitly requested. Use the version from origin_configs. An already private design remains unchanged. Never returns a link.',
+  input: { configId, expectedVersion },
+  async handler({ configId, expectedVersion }, { db, req }) {
+    return revokeShare(db, req, configId, expectedVersion);
   },
 });
