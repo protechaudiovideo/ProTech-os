@@ -86,12 +86,7 @@ export interface PrepareInput {
   shipTo?: 'primary' | 'site';
 }
 
-/**
- * Builds one order per vendor (per job) from open requests, then runs the approval rules on each. Requests for
- * the job's own equipment lines are refused while the job is blocked (not accepted, deposit not cleared, or not
- * reconciled with D-Tools).
- */
-export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): Promise<PurchaseOrder[]> {
+export async function planOrders(db: Db, input: PrepareInput) {
   const ids = [...new Set(input.requestIds)];
   if (!ids.length) throw badRequest('Pick at least one item to order.');
   const reqs = await db.select().from(purchaseRequests).where(inArray(purchaseRequests.id, ids));
@@ -125,6 +120,16 @@ export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): 
     }
   }
 
+  return { groups, jobs, rules };
+}
+
+/**
+ * Builds one order per vendor (per job) from open requests, then runs the approval rules on each. Requests for
+ * the job's own equipment lines are refused while the job is blocked (not accepted, deposit not cleared, or not
+ * reconciled with D-Tools).
+ */
+export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): Promise<PurchaseOrder[]> {
+  const { groups, jobs, rules } = await planOrders(db, input);
   const created: PurchaseOrder[] = [];
   for (const [, list] of groups) {
     const job = list[0]!.projectId ? jobs.get(list[0]!.projectId)! : null;

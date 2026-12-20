@@ -56,6 +56,7 @@ export function driveRoutes(db: Db) {
     res.json({ hits: await searchDrive(db, currentPrincipal(req), q) });
   });
 
+  // @mcp drive_trash_list
   r.get('/trash', async (req, res) => {
     res.json({ entries: await listTrash(db, currentPrincipal(req)) });
   });
@@ -98,12 +99,14 @@ export function driveRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp drive_trash
   r.post('/folders/:id/trash', async (req, res) => {
     await trashFolder(db, currentPrincipal(req), idOf(req));
     await audit(db, req, { module: MODULE, action: 'drive.folder_trashed', entity: 'drive_folder', entityId: idOf(req) });
     res.json({ ok: true });
   });
 
+  // @mcp drive_restore
   r.post('/folders/:id/restore', async (req, res) => {
     await restoreFolder(db, currentPrincipal(req), idOf(req));
     await audit(db, req, { module: MODULE, action: 'drive.folder_restored', entity: 'drive_folder', entityId: idOf(req) });
@@ -118,6 +121,7 @@ export function driveRoutes(db: Db) {
 
   // ---------- Uploads ----------
 
+  // @mcp drive_upload_start
   r.post('/uploads', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(z.object({ at: z.string().max(80), name: z.string().min(1).max(300), size: z.number().int().min(0), contentType: z.string().max(200).catch('') }), req);
@@ -125,6 +129,7 @@ export function driveRoutes(db: Db) {
     res.status(201).json(await planUpload(db, p, place, body));
   });
 
+  // @mcp drive_upload_start drive_upload_status
   r.put('/uploads/:id/content', (req, res, next) => (getStorage().kind === 'local' ? localBody : smallBody)(req, res, next), async (req, res) => {
     const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const item = await receiveUpload(db, currentPrincipal(req), idOf(req), data);
@@ -167,12 +172,14 @@ export function driveRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp drive_trash
   r.post('/files/:id/trash', async (req, res) => {
     await trashFile(db, currentPrincipal(req), idOf(req));
     await audit(db, req, { module: MODULE, action: 'drive.file_trashed', entity: 'drive_item', entityId: idOf(req) });
     res.json({ ok: true });
   });
 
+  // @mcp drive_restore
   r.post('/files/:id/restore', async (req, res) => {
     await restoreFile(db, currentPrincipal(req), idOf(req));
     await audit(db, req, { module: MODULE, action: 'drive.file_restored', entity: 'drive_item', entityId: idOf(req) });

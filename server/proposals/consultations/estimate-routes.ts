@@ -39,6 +39,7 @@ const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 
 registerTool({
   name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
+  permitted: p => p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
   description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including scope blockers and provisional wiring. Never starts a paid run.',
   input: { digest: fingerprint },
   handler: async ({ digest }, { db, principal }) => {

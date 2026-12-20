@@ -1,13 +1,17 @@
 // Agent operations only organize visible Files entries. Never change permissions, move a
 // subtree or refile documents between customers, jobs or company areas.
-import { cleanName } from '@shared/drive';
+import { cleanName, DRIVE_SERVER_UPLOAD_BYTES } from '@shared/drive';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { hasScope } from '../access/middleware';
 import { audit } from '../core/audit';
 import { badRequest, conflict, forbidden } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
 import { breadcrumbs, isSessionAdmin, placeAllows, type Place } from './places';
-import { createFolder, driveArea, inspectEntry, moveFile, renameFile, resolvePlace, updateFolder } from './service';
+import {
+  createFolder, driveArea, inspectEntry, inspectTrash, listTrash, moveFile, planUpload, renameFile, resolvePlace,
+  restoreFile, restoreFolder, trashFile, trashFolder, updateFolder, uploadStatus,
+} from './service';
 
 const type = z.enum(['file', 'folder']);
 const id = z.string().uuid();
@@ -114,4 +118,95 @@ registerTool({
       return inspectEntry(tx, principal, 'file', args.id);
     }, { isolationLevel: 'serializable' });
   },
+});
+
+// Avoid moving any subtree, including hidden descendants and pending uploads.
+async function requireEmptyFolder(db: ToolContext['db'], folderId: string) {
+  const result = await db.execute(sql`select 1 where exists (select 1 from core.drive_items where folder_id = ${folderId})
+    or exists (select 1 from core.drive_folders where parent_id = ${folderId})`);
+  if (result.rows.length) throw conflict('Only empty folders can be changed through this tool.');
+}
+
+registerTool({
+  name: 'drive_trash_list', module: 'drive', access: 'read', strictInput: true,
+  permitted: p => hasScope(p, 'drive', 'edit'),
+  description: 'List restorable Files trash visible to the caller. Requires drive:write for restore eligibility. Searches the app’s latest 500 files and 500 folders. Use name, where and deletedAt with drive_restore. Folders must be empty for agent restore.',
+  input: { offset: z.number().int().min(0).max(1000).optional(), limit: z.number().int().min(1).max(100).optional() },
+  async handler({ offset = 0, limit = 50 }, { db, principal }) {
+    const rows = await listTrash(db, principal);
+    return { entries: rows.slice(offset, offset + limit), nextOffset: rows.length > offset + limit ? offset + limit : null };
+  },
+});
+
+registerTool({
+  name: 'drive_trash', module: 'drive', access: 'write', strictInput: true,
+  description: 'Move one regular file or empty user folder to Files trash only when explicitly requested. Auto-purged after 30 days. Supply name, parentAt, path and updatedAt from drive_inspect. Check drive_trash_list before retrying.',
+  input: { type, id, ...expected, expectedPath: z.string().min(1).max(16384), expectedUpdatedAt: z.iso.datetime() },
+  async handler(args, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const current = await inspectEntry(tx, principal, args.type, args.id);
+      if (!current.canEdit) throw forbidden();
+      if (current.name !== args.expectedName || current.parentAt !== args.expectedParentAt ||
+        current.path !== args.expectedPath || current.updatedAt !== args.expectedUpdatedAt) throw conflict('The entry changed. Inspect it again.');
+      if (args.type === 'folder') {
+        await requireEmptyFolder(tx, args.id);
+        await trashFolder(tx, principal, args.id);
+      } else await trashFile(tx, principal, args.id);
+      const result = await inspectTrash(tx, principal, args.type, args.id);
+      await audit(tx, req, { module: 'drive', action: 'drive.' + args.type + '_trashed', entity: args.type === 'folder' ? 'drive_folder' : 'drive_item',
+        entityId: args.id, after: { deletedAt: result.deletedAt, parentAt: current.parentAt } });
+      return result;
+    }, { isolationLevel: 'serializable' });
+  },
+});
+
+registerTool({
+  name: 'drive_restore', module: 'drive', access: 'write', strictInput: true,
+  description: 'Restore one regular file or empty folder to its original parent. Use the exact name, where and deletedAt from drive_trash_list. Rejects duplicate names and trashed parents. Verify with drive_inspect.',
+  input: { type, id, expectedName: expected.expectedName, expectedWhere: z.string().min(1).max(16384), expectedDeletedAt: z.iso.datetime() },
+  async handler(args, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const current = await inspectTrash(tx, principal, args.type, args.id);
+      if (current.name !== args.expectedName || current.where !== args.expectedWhere || current.deletedAt !== args.expectedDeletedAt) {
+        throw conflict('The entry changed. Check the trash again.');
+      }
+      const parent = await writablePlace(tx, principal, current.parentAt);
+      await checkName(tx, principal, parent, args.type, current.name);
+      if (args.type === 'folder') {
+        await requireEmptyFolder(tx, args.id);
+        await restoreFolder(tx, principal, args.id);
+      } else await restoreFile(tx, principal, args.id);
+      const result = await inspectEntry(tx, principal, args.type, args.id);
+      if (result.parentAt !== current.parentAt) throw conflict('The original location changed.');
+      await audit(tx, req, { module: 'drive', action: 'drive.' + args.type + '_restored', entity: args.type === 'folder' ? 'drive_folder' : 'drive_item',
+        entityId: args.id, after: { parentAt: result.parentAt } });
+      return result;
+    }, { isolationLevel: 'serializable' });
+  },
+});
+
+registerTool({
+  name: 'drive_upload_start', module: 'drive', access: 'write', strictInput: true,
+  description: 'Reserve one file up to 4 MiB using a new requestId UUID and the exact at and path from drive_list. PUT raw bytes as application/octet-stream to uploadPath on the same OS host with the same authorization. Never send bytes in MCP arguments. Check drive_upload_status by requestId before retrying.',
+  input: { requestId: id, at: location, expectedPath: z.string().min(1).max(16384), name, size: z.number().int().min(1).max(DRIVE_SERVER_UPLOAD_BYTES),
+    contentType: z.string().max(200).regex(/^[\w.+-]+\/[\w.+-]+$/) },
+  async handler(args, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const place = await writablePlace(tx, principal, args.at);
+      if (breadcrumbs(place, principal).map(c => c.label).join(' › ') !== args.expectedPath) throw conflict('The folder changed. List it again.');
+      await checkName(tx, principal, place, 'file', args.name);
+      const out = await planUpload(tx, principal, place, args, args.requestId);
+      if (out.mode !== 'server') throw conflict('Direct uploads require the signed-in app.');
+      await audit(tx, req, { module: 'drive', action: 'drive.upload_started', entity: 'drive_item', entityId: out.id,
+        after: { name: args.name, size: args.size, at: args.at } });
+      return uploadStatus(tx, principal, out.id);
+    }, { isolationLevel: 'serializable' });
+  },
+});
+
+registerTool({
+  name: 'drive_upload_status', module: 'drive', access: 'read', strictInput: true,
+  description: 'Check your own Files upload by ID (requestId from drive_upload_start). Returns uploading or ready, current location, size and a relative authenticated PUT path only while a small upload is pending and writable.',
+  input: { id },
+  async handler({ id }, { db, principal }) { return uploadStatus(db, principal, id); },
 });

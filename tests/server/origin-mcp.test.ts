@@ -30,7 +30,7 @@ it('discovers read-only Origin tools and reproduces the calculator without savin
   const session = await loggedIn(tech.email);
   const tools = (await rpc(reader, 'tools/list')).tools.filter((t: {name: string}) => t.name.startsWith('origin_'));
   expect(tools.map((t: {name: string}) => t.name).sort()).toEqual([
-    'origin_calculate_project', 'origin_catalog', 'origin_find_amplifier', 'origin_match',
+    'origin_calculate_project', 'origin_catalog', 'origin_configs', 'origin_datasheets', 'origin_find_amplifier', 'origin_match', 'origin_read_datasheet',
   ]);
   for (const tool of tools) expect(tool.annotations.readOnlyHint).toBe(true);
   const lookup = async (args: object) => (await call(reader, 'origin_catalog', args).expect(200)).body.result;

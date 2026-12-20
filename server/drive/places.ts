@@ -77,7 +77,7 @@ export function placeAllows(p: Principal, place: Place, what: 'see' | 'add') {
 // ---------- Folders ----------
 
 function toFolder(r: Row): DriveFolder {
-  const d = (v: unknown) => (v ? new Date(String(v)) : null);
+  const d = (v: unknown) => v instanceof Date ? v : (v ? new Date(String(v)) : null);
   return {
     id: String(r.id), kind: String(r.kind) as DriveFolder['kind'], parentId: (r.parent_id as string | null) ?? null,
     customerId: (r.customer_id as string | null) ?? null, jobId: (r.job_id as string | null) ?? null, name: String(r.name),

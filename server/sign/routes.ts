@@ -27,11 +27,12 @@ import { matchCustomer } from '../crm/matching';
 import { addTimeline } from '../crm/timeline';
 import {
   assertActive, audit, auditList, cancelQueued, documentView, documentViews, hash, isActive, loadDocument, newId, PLACEHOLDER, recipientView, settings, shownStatus,
-  verifyChain, type Conn, type Doc, type FieldData, type Tx,
+  type Conn, type Doc, type FieldData, type Tx,
 } from './core';
 import { certificate, fileBytes, finalizePdf, MAX_UPLOAD, prepareFile, signatureFile, storeFile } from './files';
 import { issueLink, notifyAll, queueEmail } from './mail';
 import { signDocumentFinished } from './hooks';
+import { duplicate, fromTemplate, verifyIntegrity } from './drafts';
 import './tools';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,32 +52,6 @@ function protect(_req: Request, res: Response, next: () => void) {
 }
 
 const tx = <T,>(db: Db, fn: (c: Tx) => Promise<T>) => db.transaction(fn);
-
-async function duplicate(c: Conn, d: Doc, actorUserId: string | null) {
-  const [copy] = await c.insert(signDocuments).values({
-    title: `${d.title} (copy)`.slice(0, 200), originalKey: d.originalKey, originalHash: d.originalHash, originalName: d.originalName, preparedKey: d.preparedKey, preparedHash: d.preparedHash,
-    pageCount: d.pageCount, sequential: d.sequential, message: d.message, expirationDays: d.expirationDays, customerId: d.customerId, createdById: actorUserId,
-  }).returning();
-  await copyRecipientsAndFields(c, d.id, copy!.id, (r) => ({ name: r.name, email: r.email }));
-  return copy!;
-}
-
-/** One copy routine for duplicates and templates (A-SGN-21). */
-async function copyRecipientsAndFields(c: Conn, fromId: string, toId: string, who: (r: { name: string; email: string }, newId: string) => { name: string; email: string }) {
-  const recipients = await c.select().from(signRecipients).where(eq(signRecipients.documentId, fromId));
-  const mapping = new Map<string, string>();
-  for (const r of recipients) {
-    const rid = newId();
-    mapping.set(r.id, rid);
-    await c.insert(signRecipients).values({ id: rid, documentId: toId, ...who(r, rid), role: r.role, signingOrder: r.signingOrder, requireCode: r.requireCode });
-  }
-  const fields = await c.select().from(signFields).where(eq(signFields.documentId, fromId));
-  for (const f of fields) {
-    const fid = newId();
-    const rid = mapping.get(f.recipientId)!;
-    await c.insert(signFields).values({ id: fid, documentId: toId, recipientId: rid, data: { ...(f.data as FieldData), id: fid, recipientId: rid } });
-  }
-}
 
 /** Plan §2: a signed agreement shows on its customer's timeline and customer link. */
 async function linkCustomer(c: Conn, d: Doc) {
@@ -264,6 +239,7 @@ export function signRoutes(db: Db) {
 
   // ---------- Actions: send, remind, link, void, duplicate, verify ----------
 
+  // @mcp sign_verify_document sign_duplicate_document
   r.post('/documents/:id/actions', edit, async (req, res) => {
     const input = parseBody(z.object({ action: z.enum(['send', 'remind', 'link', 'void', 'duplicate', 'verify']), recipientId: z.string().optional() }), req);
     const p = currentPrincipal(req);
@@ -276,10 +252,7 @@ export function signRoutes(db: Db) {
         return { message: 'New draft created.', documentId: copy.id };
       }
       if (input.action === 'verify') {
-        const actual = hash(await fileBytes(d.finalKey ?? d.preparedKey));
-        if ((d.finalHash ?? d.preparedHash) !== actual) throw new HttpError(409, 'Integrity verification failed.');
-        if (d.certificateKey && d.certificateHash && hash(await fileBytes(d.certificateKey)) !== d.certificateHash) throw new HttpError(409, 'Integrity verification failed.');
-        if (!(await verifyChain(c, d.id))) throw new HttpError(409, 'Audit history integrity verification failed.');
+        await verifyIntegrity(c, d);
         return { message: 'Stored PDF and audit event hash chain both pass integrity verification.' };
       }
       if (input.action === 'send') {
@@ -333,6 +306,7 @@ export function signRoutes(db: Db) {
 
   // ---------- Contacts (SGN-045) ----------
 
+  // @mcp sign_contact_summary
   r.get('/contacts', read, async (_req, res) => {
     res.json(await db.select().from(signContacts).orderBy(asc(signContacts.name)));
   });
@@ -379,26 +353,12 @@ export function signRoutes(db: Db) {
     });
     res.status(201).json(templateView(t));
   });
+  // @mcp sign_create_from_template
   r.post('/templates/:id/use', edit, async (req, res) => {
     const view = await tx(db, async (c) => {
       const [t] = await c.select().from(signTemplates).where(eq(signTemplates.id, uuidParam(req.params.id)));
       if (!t) throw notFound('Template not found.');
-      const data = t.data as { originalKey: string; preparedKey: string; originalHash: string; preparedHash: string; originalName?: string; pageCount: number; sequential: boolean; message: string; expirationDays: number; recipients: Array<{ id: string; role: string; order: number; requireCode: boolean }>; fields: Array<FieldData & { id: string; recipientId: string }> };
-      const [d] = await c.insert(signDocuments).values({
-        title: t.name, originalKey: data.originalKey, preparedKey: data.preparedKey, originalHash: data.originalHash, preparedHash: data.preparedHash, originalName: data.originalName ?? null,
-        pageCount: data.pageCount, sequential: data.sequential, message: data.message, expirationDays: data.expirationDays, createdById: currentPrincipal(req).userId,
-      }).returning();
-      const mapping = new Map<string, string>();
-      for (const x of data.recipients) {
-        const rid = newId();
-        mapping.set(x.id, rid);
-        await c.insert(signRecipients).values({ id: rid, documentId: d!.id, name: '', email: PLACEHOLDER(rid), role: x.role, signingOrder: x.order, requireCode: x.requireCode });
-      }
-      for (const f of data.fields) {
-        const fid = newId();
-        const rid = mapping.get(f.recipientId)!;
-        await c.insert(signFields).values({ id: fid, documentId: d!.id, recipientId: rid, data: { ...f, id: fid, recipientId: rid } });
-      }
+      const d = await fromTemplate(c, t, currentPrincipal(req).userId);
       await audit(c, d!, 'Draft created from template', staffName(req), req, t.name);
       return documentView(c, d!);
     });

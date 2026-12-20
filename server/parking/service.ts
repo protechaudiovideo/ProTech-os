@@ -700,9 +700,9 @@ function viewOf(p: Principal, t: ParkingTicket, x: { imgs: Array<typeof parkingT
 export interface ListFilters { status?: string; mine?: boolean; q?: string }
 
 /** The list: everyone's for managers, your own for everyone else. Newest first. */
-export async function listTickets(db: Db, p: Principal, f: ListFilters = {}): Promise<{ tickets: ParkingTicketView[]; rows: ParkingTicket[] }> {
+export async function ticketRows(db: Db, p: Principal, f: ListFilters = {}, offset = 0, limit = 500) {
   const manage = canManage(p);
-  if (!manage && !atLeast(level(p), 'view')) throw forbidden('You cannot see parking tickets.');
+  if (!manage && (!atLeast(level(p), 'view') || !hasScope(p, PARKING_MODULE, 'view'))) throw forbidden('You cannot see parking tickets.');
   const conds = [];
   if (!manage || f.mine) conds.push(eq(parkingTickets.takenById, p.userId));
   if (f.status === 'open') conds.push(inArray(parkingTickets.status, [...OPEN_STATUSES]));
@@ -711,7 +711,12 @@ export async function listTickets(db: Db, p: Principal, f: ListFilters = {}): Pr
     const like = `%${f.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     conds.push(sql`(${parkingTickets.citationNumber} ilike ${like} or ${parkingTickets.plate} ilike ${like} or ${parkingTickets.vehicle} ilike ${like} or ${parkingTickets.takenByName} ilike ${like} or ${parkingTickets.location} ilike ${like})`);
   }
-  const rows = await db.select().from(parkingTickets).where(conds.length ? and(...conds) : undefined).orderBy(desc(parkingTickets.createdAt)).limit(500);
+  return db.select().from(parkingTickets).where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(parkingTickets.createdAt), desc(parkingTickets.id)).limit(limit).offset(offset);
+}
+
+export async function listTickets(db: Db, p: Principal, f: ListFilters = {}): Promise<{ tickets: ParkingTicketView[]; rows: ParkingTicket[] }> {
+  const rows = await ticketRows(db, p, f);
   const ids = rows.map((r) => r.id);
   const [imgs, jobs, dups] = await Promise.all([
     ids.length ? db.select().from(parkingTicketImages).where(inArray(parkingTicketImages.ticketId, ids)).orderBy(asc(parkingTicketImages.position)) : [],
@@ -745,7 +750,18 @@ export function totalsOf(rows: ParkingTicket[]): ParkingTotals {
   };
 }
 
-const csvCell = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export async function exportTicketRows(db: Db, rows: ParkingTicket[]) {
+  const jobIds = [...new Set(rows.map(t => t.jobId).filter((id): id is string => !!id))];
+  const jobs = jobIds.length ? await db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, jobIds)) : [];
+  return ticketsCsv(rows, new Map(jobs.map(j => [j.id, j.name])));
+}
+
+// Quoting alone does not prevent spreadsheet evaluation of a captured field.
+const csvCell = (v: unknown) => {
+  const raw = String(v ?? '');
+  const s = /^\s*[=+\-@]/.test(raw) ? "'" + raw : raw;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 const money = (c: number | null) => (c == null ? '' : (c / 100).toFixed(2));
 
 export function ticketsCsv(rows: ParkingTicket[], jobNames: Map<string, string>): string {
