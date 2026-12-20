@@ -2,7 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customers, files, invoiceMilestones, projects, purchaseRequests } from '@shared/schema';
-import { db, resetDb, createUser, loggedIn } from './helpers';
+import request from 'supertest';
+import { seal } from '../../server/lib/seal';
+import { app, db, resetDb, createUser, loggedIn } from './helpers';
 import { resetEnvCache } from '../../server/env';
 import { setDToolsGet, type DToolsGet } from '../../server/integrations/dtools';
 import { setStorage } from '../../server/platform/files';
@@ -153,6 +155,48 @@ describe('D-Tools history reconciliation', () => {
     expect(limited.data.payments).toBeUndefined();
     expect(limited.data.purchaseOrders).toBeUndefined();
     await manager.get(quote.files[0].href).expect(403);
+  });
+
+  it('uses exact archived amounts only on permitted, published, ID-matched reads and keeps revisions intact', async () => {
+    const session = await loggedIn('admin@example.invalid');
+    await beginSnapshot(db, actor);
+    for (let i = 0; i < 3; i++) await nextBatch(db);
+    await publishHistory(db, actor, '9');
+    // Use a complete imported line set on both quotes for the agent workspace.
+    await db.execute(sql`update proposals.quotes set content=(select content from proposals.quotes where dtools_id='q2') where id='qt1'`);
+    const mint = async (scopes: string[]) => (await session.post('/api/admin/tokens')
+      .send({ name: 'Fixture', userId: actor, scopes }).expect(201)).body.token;
+    const token = await mint(['proposals:read', 'crm:read']);
+    const call = async (name: string, args: object, key = token) => (await request(app)
+      .post('/api/agent/tools/proposals_' + name).set('Authorization', 'Bearer ' + key).send(args).expect(200)).body.result;
+    const view = async () => (await session.get('/api/proposals/workspace').expect(200)).body.quotes
+      .find((q: { id: string }) => q.id === 'qt1');
+    const seed = async (price: number, id = 'q1', published = true) => {
+      const payload = seal({ id, version: 4, state: 'Accepted', price, secret: 'never disclose' });
+      await db.execute(sql`update proposals.dt_history set payload=${payload}, published=${published} where source_id='q1'`);
+    };
+    await db.execute(sql`update proposals.quotes set status='presented' where id='qt1'`);
+    await seed(42, 'other');
+    expect((await view()).original).toBeUndefined();
+    await seed(42, 'q1', false);
+    expect((await view()).original).toBeUndefined();
+    await seed(0);
+    expect((await view()).original.totalCents).toBe(0);
+    await seed(-19.53);
+    const original = { totalCents: -1953, localVersion: 1, localStatus: 'presented', sourceId: 'q1' };
+    expect(await view()).toMatchObject({ status: 'accepted', version: 4, original });
+    const ws = await call('workspace', {});
+    expect(JSON.stringify(ws)).not.toContain('never disclose');
+    expect(ws.proposals).toContainEqual(expect.objectContaining({ id: 'qt1', editable: false, original, totalCents: -1953 }));
+    const args = { quoteId: 'qt1' };
+    expect(await call('history', args)).toMatchObject({ quoteStatus: 'accepted', original });
+    expect(await call('proposal', args)).toMatchObject({ quote: { original }, totals: { totalCents: -1953 },
+      previewPath: '/history/quote/q1', customerDocument: null, recalculatedTotals: { totalCents: 15000 } });
+    const limited = await call('proposal', args, await mint(['proposals:read']));
+    expect(limited.quote.original).toBeUndefined();
+    expect(limited.quote).toMatchObject({ version: 1, status: 'presented' });
+    expect((await db.execute(sql`select version::int, status, total_cents::int from proposals.quotes where id='qt1'`)).rows)
+      .toEqual([{ version: 1, status: 'presented', total_cents: 500 }]);
   });
 
   it('rejects a truncated source directory before staging anything', async () => {

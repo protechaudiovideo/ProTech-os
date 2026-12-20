@@ -1,3 +1,4 @@
+import DToolsHistory from '../DToolsHistory';
 import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -89,8 +90,10 @@ function Editor({ quoteId }: { quoteId: string }) {
   const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const canEngineer = useCanConsult();
-  const tabs = canEngineer ? TABS : TABS.filter(t => t.id !== 'engineering');
-  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'quoting';
+  const allowedTabs = canEngineer ? TABS : TABS.filter(t => t.id !== 'engineering');
+  const tabs = quote.original ? allowedTabs.filter(t => ['overview', 'quoting', 'protech', 'engineering'].includes(t.id))
+    .map(t => ({ ...t, label: t.id === 'overview' ? 'Original' : t.id === 'quoting' ? 'Imported lines' : t.label })) : allowedTabs;
+  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? (quote.original ? 'overview' : 'quoting');
   const setTab = (t: TabId) => setParams((p) => {
     const n = new URLSearchParams(p);
     n.set('tab', t);
@@ -139,7 +142,7 @@ function Editor({ quoteId }: { quoteId: string }) {
     setTab('review');
   };
 
-  const saveState = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
+  const saveState = imported ? 'Read only' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
 
   return (
     <div className="qe">
@@ -215,8 +218,12 @@ function Editor({ quoteId }: { quoteId: string }) {
           <Menu
             trigger={<Button iconOnly aria-label="More proposal actions" icon={<MoreHorizontal aria-hidden />} />}
             items={[
-              { label: 'Preview saved quote', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
-              { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
+              ...(quote.original ? [
+                { label: 'View original record', icon: <Eye aria-hidden />, onSelect: () => navigate(`/history/quote/${quote.original!.sourceId}`) },
+              ] : [
+                { label: 'Preview saved quote', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
+                { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
+              ]),
               ...(phone && !locked ? [{ label: 'Create proposal', icon: <Sparkles aria-hidden />, onSelect: () => void createProposal(), disabled: saving, separatorBefore: true }] : []),
               ...(phone && opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
               ...(phone && (project || oppProject) ? [{ label: 'Open project', onSelect: () => navigate(`/projects/${(project ?? oppProject)!.id}`) }] : []),
@@ -236,11 +243,18 @@ function Editor({ quoteId }: { quoteId: string }) {
       <ConsultationBanner quoteId={quote.id} />
       {imported && (
         <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported quote</span>}>
+          {quote.original ? <>
+            <strong className="money">{formatCents(quote.original.totalCents)}</strong> · Original proposal total.
+            {opportunity?.stage === 'won' || opportunity?.stage === 'lost'
+              ? ' This opportunity is closed.'
+              : ' Revise creates a separate draft and recalculates its pricing.'}
+          </> : <>
           <HistoryLink quoteId={quote.id} />{' '}
           This is an imported quote kept as read-only history ({quote.status === 'accepted' ? 'accepted' : quote.status === 'declined' ? 'declined' : 'not accepted'}).
           {opportunity?.stage === 'won' || opportunity?.stage === 'lost'
             ? ' Its opportunity is closed; changes to a won job go through change orders.'
             : ' Revise makes a new ProTech OS version you can edit, with each line on its catalog product; lines that are not in the catalog are marked for you to check.'}
+          </>}
         </Banner>
       )}
       {locked && !imported && (
@@ -275,7 +289,7 @@ function Editor({ quoteId }: { quoteId: string }) {
           <IssueList error={saveError} />
         </Banner>
       )}
-      {expired && quote.status !== 'accepted' && (
+      {!imported && expired && quote.status !== 'accepted' && (
         <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
       )}
 
@@ -283,7 +297,8 @@ function Editor({ quoteId }: { quoteId: string }) {
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
         {tab === 'engineering' && <EngineeringTab quote={quote} dirty={dirty || saving || conflict} />}
-        {tab === 'overview' && <OverviewSection draft={draft} setDraft={setDraft} totals={totals} disabled={locked} client={client} opportunity={opportunity} />}
+        {tab === 'overview' && quote.original && <DToolsHistory quoteSourceId={quote.original.sourceId} />}
+        {tab === 'overview' && !quote.original && <OverviewSection draft={draft} setDraft={setDraft} totals={totals} disabled={locked} client={client} opportunity={opportunity} />}
         {tab === 'quoting' && (
           <div className="qe-quoting">
             <div style={{ minWidth: 0 }}>
@@ -310,7 +325,10 @@ function Editor({ quoteId }: { quoteId: string }) {
             </div>
             <aside className="qe-aside">
               <div className="card card-pad">
-                <TotalsPanel totals={totals} draft={draft} compact />
+                {quote.original ? <><span className="muted">Original proposal total</span>
+                  <h2 className="money">{formatCents(quote.original.totalCents)}</h2>
+                  <p>Imported lines may omit original adjustments. See Original for the full record.</p>
+                </> : <TotalsPanel totals={totals} draft={draft} compact />}
               </div>
             </aside>
           </div>
@@ -335,7 +353,7 @@ function Editor({ quoteId }: { quoteId: string }) {
       {/* Sticky footer total on narrow screens */}
       <div className="qe-mobilebar" data-floating-bar="">
         <span className="small muted" role="status" aria-live="polite">{saveState}</span>
-        <strong className="money">{totals ? formatCents(totals.totalCents) : '—'}</strong>
+        <strong className="money">{quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}</strong>
         {!locked && (
           <Button size="s" variant="primary" pending={saving} disabled={!dirty} onClick={() => void doSave()}>
             Save

@@ -1,3 +1,4 @@
+import { withOriginals } from '../os/originals';
 import type { Hono } from 'hono';
 import { LIMITS, QUOTE_STATUS_LABELS, STAGE_LABELS, PROJECT_STATUS_LABELS } from '@shared/proposals/constants';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -15,9 +16,10 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
   // -------------------------------------------------------------------------
   // Workspace snapshot + shared command endpoint
   // -------------------------------------------------------------------------
+  // @mcp proposals_workspace
   app.get('/api/workspace', async (c) => {
     const p = requireOwner(c);
-    return c.json(await loadWorkspace(c.get('ctx'), p.tenantId));
+    return c.json(await loadWorkspace(c.get('ctx'), p.tenantId, p.canReadHistory));
   });
 
   app.post('/api/workspace', async (c) => {
@@ -25,7 +27,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const ctx = c.get('ctx');
     const body = await readJson(c, undefined, LIMITS.workspaceBodyBytes);
     const outcome = await executeMutation(ctx, p, body);
-    return c.json({ ...outcome, workspace: await loadWorkspace(ctx, p.tenantId) });
+    return c.json({ ...outcome, workspace: await loadWorkspace(ctx, p.tenantId, p.canReadHistory) });
   });
 
   // -------------------------------------------------------------------------
@@ -36,7 +38,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const p = requireOwner(c);
     const quoteId = c.req.query('quoteId');
     if (!quoteId) throw badRequest('quoteId is required.');
-    return c.json(await listPublications(c.get('ctx'), p.tenantId, quoteId));
+    return c.json(await listPublications(c.get('ctx'), p.tenantId, quoteId, p.canReadHistory));
   });
 
   app.post('/api/proposals', async (c) => {
@@ -82,18 +84,19 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const oppById = new Map(opps.map((o) => [o.id, o]));
     const quotes = await listQuotes(ctx.db, p.tenantId);
     const projects = await listProjects(ctx.db, p.tenantId);
-    const proposals = quotes
+    const matches = quotes
       .filter((qt) => {
         const opp = oppById.get(qt.opportunityId);
         return has(qt.title, qt.number, opp ? clientName.get(opp.clientId) ?? '' : '');
       })
-      .slice(0, 10)
+      .slice(0, 10);
+    const proposals = (await withOriginals(ctx.db, p.tenantId, matches, p.canReadHistory))
       .map((qt) => {
         const opp = oppById.get(qt.opportunityId);
         return {
           id: qt.id,
           title: `${qt.number} v${qt.version} · ${qt.title}`,
-          subtitle: `${opp ? clientName.get(opp.clientId) ?? '' : ''} · ${QUOTE_STATUS_LABELS[qt.status]} · $${(calculateQuote(qt).totalCents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+          subtitle: `${opp ? clientName.get(opp.clientId) ?? '' : ''} · ${QUOTE_STATUS_LABELS[qt.status]} · $${((qt.original?.totalCents ?? calculateQuote(qt).totalCents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
           href: `/quotes/${qt.id}`,
         };
       });
@@ -142,7 +145,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const data = {
       clients: await listClients(ctx.db, p.tenantId),
       opportunities: await listOpportunities(ctx.db, p.tenantId),
-      quotes: await listQuotes(ctx.db, p.tenantId),
+      quotes: await withOriginals(ctx.db, p.tenantId, await listQuotes(ctx.db, p.tenantId), p.canReadHistory),
       templates: await listTemplates(ctx.db, p.tenantId),
       changeOrders: await listChangeOrders(ctx.db, p.tenantId),
       projects: await listProjects(ctx.db, p.tenantId),

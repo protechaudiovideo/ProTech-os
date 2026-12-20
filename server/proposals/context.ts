@@ -35,6 +35,7 @@ export interface Principal {
   via: 'session' | 'token';
   scopes: string[];
   tokenId?: string;
+  canReadHistory?: boolean;
 }
 
 export function nowIso(ctx: Pick<AppContext, 'clock'>): string {

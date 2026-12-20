@@ -39,9 +39,10 @@ import {
 import { quoteFromTranscript } from './transcripts';
 import { listProposalLibrary, retireLibraryItem, saveLibraryItem, withLibraryDefaults } from './proposalLibrary';
 import { getDb } from '../../db';
+import { withOriginals } from '../os/originals';
 import { revisedContentFromImport } from '../os/dtools-revise';
 
-export async function loadWorkspace(ctx: AppContext, tenantId: string): Promise<Workspace> {
+export async function loadWorkspace(ctx: AppContext, tenantId: string, canReadHistory = false): Promise<Workspace> {
   const t = await getTenant(ctx.db, tenantId);
   return {
     revision: t.revision,
@@ -49,7 +50,7 @@ export async function loadWorkspace(ctx: AppContext, tenantId: string): Promise<
     sampleData: t.sample_data === 1,
     clients: await listClients(ctx.db, tenantId),
     opportunities: await listOpportunities(ctx.db, tenantId),
-    quotes: await listQuotes(ctx.db, tenantId),
+    quotes: await withOriginals(ctx.db, tenantId, await listQuotes(ctx.db, tenantId), canReadHistory),
     templates: await listTemplates(ctx.db, tenantId),
     projects: await listProjects(ctx.db, tenantId),
     changeOrders: await listChangeOrders(ctx.db, tenantId),
