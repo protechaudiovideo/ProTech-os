@@ -9,7 +9,8 @@ import { RACK_SIZES } from '@shared/rackbuilder-rules';
 import { db, devices, favorites } from './db';
 import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { addFavorite } from './lib/products';
-import { home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
+import { lockNotice } from './lib/lock-notice';
+import { lockRack, unlockRack, home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
 import { InputError } from './lib/proposal-common';
 import { seedStarterDevices } from './lib/seed';
 import { users } from '@shared/schema';
@@ -42,7 +43,7 @@ const rackOut = (view: RackView, includeWiring = false) => {
   const specs = new Map(view.specs.map((s) => [s.id, s]));
   return {
     id: view.id, projectId: view.project.id, name: view.doc.rack.name, heightU: view.doc.rack.heightU, depthIn: view.doc.rack.depthIn, type: view.doc.rack.type,
-    version: view.version, viewingVersion: view.viewingVersion,
+    version: view.version, viewingVersion: view.viewingVersion, lockRevision: view.lockRevision,
     job: view.job ? { id: view.job.id, name: view.job.name, number: view.job.number, customer: view.job.customerName } : null,
     lockedForInstall: view.locked ? { at: view.locked.at, by: view.locked.byName } : null,
     devices: [...view.doc.devices].sort((a, b) => b.uBottom - a.uBottom).map((p) => {
@@ -81,7 +82,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -89,6 +90,40 @@ registerTool({
   },
   async handler({ rackId, version, includeWiring }) {
     return rackOut(await rackRequest(() => getRack(rackId, version)), includeWiring);
+  },
+});
+
+const lockInput = {
+  rackId: z.string().guid(),
+  expectedVersion: z.number().int().positive(),
+  expectedLockRevision: z.string().regex(/^[a-f0-9]{64}$/).describe('Current lockRevision from rackbuilder_rack_get. Read again on conflict.'),
+  confirmReviewed: z.literal(true).describe('Only after a person has reviewed this exact rack and requested the change.'),
+};
+
+registerTool({
+  name: 'rackbuilder_rack_lock', module: 'rackbuilder', access: 'write', strictInput: true,
+  description: 'Lock a reviewed rack for install only on explicit human instruction. Freezes the reviewed device facts, blocks edits and notifies other Rack Builder editors. Requires edit permission. Check current fit and wiring with rackbuilder_rack_get first.',
+  input: lockInput,
+  async handler({ rackId, expectedVersion, expectedLockRevision }, ctx) {
+    return rackRequest(async () => {
+      const view = await lockRack(rackId, expectedVersion, await actorFor(ctx), { expectedVersion, expectedLockRevision, req: ctx.req });
+      await lockNotice(ctx.req, view, true);
+      return rackOut(view, true);
+    });
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_rack_unlock', module: 'rackbuilder', access: 'write', strictInput: true,
+  permitted: p => p.access.rackbuilder === 'manage',
+  description: 'Reopen a locked rack for editing only on explicit manager instruction. Requires Rack Builder manage permission. Retains approval history and notifies other editors. Review rackbuilder_rack_get first.',
+  input: lockInput,
+  async handler({ rackId, expectedVersion, expectedLockRevision }, ctx) {
+    return rackRequest(async () => {
+      const view = await unlockRack(rackId, { expectedVersion, expectedLockRevision, req: ctx.req });
+      await lockNotice(ctx.req, view, false);
+      return rackOut(view, true);
+    });
   },
 });
 

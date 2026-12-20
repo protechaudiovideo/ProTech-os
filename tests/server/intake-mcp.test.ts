@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, expect, it } from 'vitest';
-import { auditLog, customers, intakeLinks, intakes, notifications, timelineEvents, userPermissionOverrides } from '@shared/schema';
+import { auditLog, customers, projects, intakeLinks, intakes, notifications, timelineEvents, userPermissionOverrides } from '@shared/schema';
 import { app, db, resetDb } from './helpers';
 import { botTokens, listTools } from './projects/bot-tools';
 
@@ -74,4 +74,21 @@ it('starts a private form once, finds and edits choices without returning or ove
   await call(token, 'update', { id, expectedVersion: 2, name: 'Do not share' }).expect(409);
   expect(await get()).toMatchObject({ shared: true, version: 2, name: 'Renamed' });
   expect(await db.select().from(notifications)).toEqual([]);
+});
+
+it('requires CRM on job intake, infers the customer, and never relinks an existing request', async () => {
+  const { mint } = await botTokens();
+  const writer = await mint(['intake:write', 'crm:read']);
+  const narrow = await mint(['intake:write']);
+  const [client] = await db.insert(customers).values({ displayName: 'Job fixture' }).returning();
+  const [job] = await db.insert(projects).values({ name: 'Job fixture', customerId: client!.id }).returning();
+  const input = { name: 'Site', requestId: randomUUID(), jobId: job!.id };
+  await call(narrow, 'create', input).expect(403);
+  await call(narrow, 'list', { jobId: job!.id }).expect(403);
+  await call(writer, 'create', { ...input, customerId: randomUUID() }).expect(409);
+  for (let n = 0; n < 2; n++) await call(writer, 'create', input).expect(200);
+  await call(writer, 'create', { name: 'Site', requestId: input.requestId, customerId: client!.id }).expect(409);
+  const result = await call(writer, 'list', { jobId: job!.id }).expect(200);
+  expect(result.body.result.items).toMatchObject([{ id: input.requestId, customerId: client!.id }]);
+  expect(await db.select().from(timelineEvents).where(eq(timelineEvents.projectId, job!.id))).toHaveLength(1);
 });

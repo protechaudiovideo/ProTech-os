@@ -1,4 +1,6 @@
 // Read-only projections. Never return a full payment, invoice, processor response or customer pay link.
+import { BILLING_PERIODS } from '@shared/service';
+import { serviceRateCents } from '../service/tickets';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
 import { isFieldUser, runsJobs } from '@shared/lifecycle';
@@ -153,4 +155,12 @@ registerTool({
     return { jobId, steps, installed: view.lines.filter(l => l.done).length, total: view.lines.length,
       outstanding: view.lines.filter(l => !l.done), openChangeOrders: view.openChangeOrders };
   },
+});
+
+registerTool({
+  ...office, name: 'money_service_rate',
+  permitted: p => finance(p) && reads(p, 'service'),
+  description: 'Read the office service rate in cents and supported plan billing periods. Requires finance access and both Balances and Service read scopes. Does not change rates.',
+  input: {},
+  handler: async (_, { db }) => ({ hourlyRateCents: await serviceRateCents(db), billingPeriods: BILLING_PERIODS }),
 });

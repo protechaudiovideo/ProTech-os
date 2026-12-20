@@ -40,7 +40,7 @@ it('requires both scope and role, with self-only training status and no paperwor
   expect(await discover(await token(va.id))).toEqual([]);
   expect(await discover(await token(tech.id, 'core:read'))).toEqual([]);
   expect(await discover(await token(tech.id, 'operations:read'))).toEqual([]);
-  expect((await discover(rw)).sort()).toEqual(['onboarding_library_get', 'onboarding_library_search', 'onboarding_my_help', 'onboarding_my_tools', 'onboarding_my_training']);
+  expect((await discover(ro)).sort()).toEqual(['onboarding_library_get', 'onboarding_library_search', 'onboarding_my_help', 'onboarding_my_tools', 'onboarding_my_training']);
   expect(await read(ro, 'my_training', { userId: owner.id })).toBeNull();
   expect(await read(ro, 'my_training')).toMatchObject({ steps: [] });
   expect(await db.select().from(onbTemplates)).toHaveLength(0);

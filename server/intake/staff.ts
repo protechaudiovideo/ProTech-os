@@ -1,12 +1,13 @@
 import type { Request } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { customers, intakes } from '@shared/schema';
+import { customers, intakes, projects } from '@shared/schema';
 import { QUESTIONS, SCHEMA_VERSION, SENSITIVE_IDS, type Answer, type Answers } from '@shared/intake/logic';
 import type { Db } from '../db';
-import { conflict, notFound } from '../lib/http';
+import { atLeast } from '@shared/modules';
+import { conflict, forbidden, notFound } from '../lib/http';
 import { seal, unseal } from '../lib/seal';
-import { currentPrincipal } from '../access/middleware';
+import { currentPrincipal, hasScope } from '../access/middleware';
 import { audit } from '../core/audit';
 import { addTimeline } from '../crm/timeline';
 import { visibleCustomer } from '../crm/visible';
@@ -55,30 +56,41 @@ export const summary = {
 };
 
 // An MCP create uses a fresh UUID as the intake ID. Never return another user's record on collision.
-export function createIntake(db: Db, req: Request, body: { name?: string; customerId?: string | null }, requestId?: string) {
+export function createIntake(db: Db, req: Request, body: { name?: string; customerId?: string | null; jobId?: string }, requestId?: string) {
   const p = currentPrincipal(req);
   const name = body.name?.trim() || 'untitled site';
-  const customerId = body.customerId ?? null;
+  const jobId = body.jobId ?? null;
   return db.transaction(async tx => {
+    let customerId = body.customerId ?? null;
+    if (jobId) {
+      if (!atLeast(p.access.crm ?? 'none', 'view') || !hasScope(p, 'crm', 'view')) throw forbidden('CRM access required.');
+      const [job] = await tx.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, jobId)).for('share');
+      if (!job) throw notFound('Job not found.');
+      if (customerId && customerId !== job.customerId) throw conflict('The customer does not match this job.');
+      customerId = job.customerId;
+    }
     if (requestId && customerId) {
       const [customer] = await tx.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.id, customerId), visibleCustomer())).for('share');
       if (!customer) throw notFound('Customer not found.');
     }
     const [row] = await tx.insert(intakes)
-      .values({ id: requestId, name, customerId, schemaVersion: SCHEMA_VERSION, createdById: p.userId, updatedById: p.userId })
+      .values({ id: requestId, name, customerId, coreProjectId: jobId, schemaVersion: SCHEMA_VERSION, createdById: p.userId, updatedById: p.userId })
       .onConflictDoNothing().returning(summary);
     if (!row) {
       if (requestId) {
-        const [prior] = await tx.select(summary).from(intakes)
+        const [prior] = await tx.select({ ...summary, jobId: intakes.coreProjectId }).from(intakes)
           .where(and(eq(intakes.id, requestId), eq(intakes.createdById, p.userId))).for('share');
-        if (prior?.name === name && prior.customerId === customerId) return prior;
+        if (prior?.name === name && prior.customerId === customerId && prior.jobId === jobId) {
+          const { jobId: _, ...existing } = prior;
+          return existing;
+        }
       }
       throw conflict('Request ID already used. Check intake_list before retrying.');
     }
-    if (row.customerId) await addTimeline(tx, { customerId: row.customerId, kind: 'document', title: 'Site intake started: ' + row.name,
+    if (row.customerId) await addTimeline(tx, { customerId: row.customerId, projectId: jobId, kind: 'document', title: 'Site intake started: ' + row.name,
       module: 'intake', sourceRef: `intake:${row.id}:started`, actorUserId: p.userId });
-    await audit(tx, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row.id, after: { name: row.name } });
+    await audit(tx, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row.id, after: { name: row.name, customerId, jobId } });
     return row;
   });
 }

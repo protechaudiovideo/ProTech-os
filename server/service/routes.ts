@@ -210,6 +210,7 @@ export function serviceRoutes(db: Db) {
 
   // ---------- Settings ----------
 
+  // @mcp money_service_rate
   r.get('/settings', async (req, res) => {
     const p = currentPrincipal(req);
     need(seesFinances(p), 'The service rate is office only.');

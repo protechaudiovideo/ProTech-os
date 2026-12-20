@@ -12,7 +12,8 @@ import { and, desc, eq, like, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
 import { matchReviews } from '@shared/schema';
-import { isJobLinkModule, JOB_LINK_REVIEW_PREFIX, type JobLinkModule } from '@shared/job-links';
+import { sha256 } from '../lib/crypto';
+import { jobLinkReviewSource, isJobLinkModule, JOB_LINK_REVIEW_PREFIX, type JobLinkModule } from '@shared/job-links';
 import { equipmentStatusLabel } from '@shared/projects/equipment-status';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
@@ -66,6 +67,30 @@ async function jobOr404(db: Db, req: Request) {
 
 const inList = (list: string[]) => sql.join(list.map((v) => sql`${v}`), sql`, `);
 
+export function designOwnerFilter(module: JobLinkModule, recordId: string | typeof matchReviews.sourceRef, userId: string) {
+  const owner = DESIGN_OWNERS[module];
+  return owner ? sql`(${owner}${recordId}) = ${userId}` : undefined;
+}
+
+export function reviewVersion(row: typeof matchReviews.$inferSelect) {
+  return sha256(JSON.stringify([row.id, row.source, row.sourceRef, row.status, row.label, row.reason, row.details]));
+}
+
+export async function dismissReview(db: Db, req: Request, id: string, check?: { module: JobLinkModule; expectedVersion: string }) {
+  const p = currentPrincipal(req);
+  const source = check ? eq(matchReviews.source, jobLinkReviewSource(check.module)) : like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`);
+  return db.transaction(async tx => {
+    const [row] = await tx.select().from(matchReviews).where(and(eq(matchReviews.id, id), source, eq(matchReviews.status, 'pending'),
+      check && designOwnerFilter(check.module, matchReviews.sourceRef, p.userId))).for('update');
+    if (!row) throw notFound();
+    if (check && reviewVersion(row) !== check.expectedVersion) throw conflict('Review changed. Read the candidates again.');
+    await tx.update(matchReviews).set({ status: 'dismissed', outcome: 'not_a_job', resolvedById: p.userId, resolvedAt: new Date() })
+      .where(eq(matchReviews.id, id));
+    await audit(tx, req, { module: 'crm', action: 'job_links.dismissed', entity: 'match_review', entityId: id });
+    return { ok: true };
+  });
+}
+
 export function spineRoutes(db: Db) {
   const r = Router();
   const crmView = requireModule('crm', 'view');
@@ -73,6 +98,7 @@ export function spineRoutes(db: Db) {
 
   // ---------- Link review (before /links/:module/:recordId) ----------
 
+  // @mcp crm_link_reviews
   r.get('/link-review/items', crmManage, async (req, res) => {
     const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
     const rows = await db.select().from(matchReviews)
@@ -97,6 +123,7 @@ export function spineRoutes(db: Db) {
     res.json(counts);
   });
 
+  // @mcp skip Choosing a job requires an authorized signed-in session.
   r.post('/link-review/:id/resolve', crmManage, async (req, res) => {
     const p = currentPrincipal(req);
     if (!canSetJobLinks(p)) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
@@ -112,18 +139,14 @@ export function spineRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp crm_dismiss_link_review
   r.post('/link-review/:id/dismiss', crmManage, async (req, res) => {
-    const p = currentPrincipal(req);
-    const id = uuidParam.parse(req.params.id);
-    const [row] = await db.update(matchReviews).set({ status: 'dismissed', outcome: 'not_a_job', resolvedById: p.userId, resolvedAt: new Date() })
-      .where(and(eq(matchReviews.id, id), eq(matchReviews.status, 'pending'), like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`))).returning();
-    if (!row) throw notFound();
-    await audit(db, req, { module: 'crm', action: 'job_links.dismissed', entity: 'match_review', entityId: id });
-    res.json({ ok: true });
+    res.json(await dismissReview(db, req, uuidParam.parse(req.params.id)));
   });
 
   // ---------- One record's job ----------
 
+  // @mcp crm_job_link
   r.get('/links/:module/:recordId', async (req, res) => {
     const p = currentPrincipal(req);
     const module = moduleParam(req);
@@ -133,6 +156,7 @@ export function spineRoutes(db: Db) {
     res.json({ ...link, canEdit: await canEditRecordLink(db, p, module, recordId) });
   });
 
+  // @mcp skip Setting or removing a job link requires an authorized signed-in session.
   r.put('/links/:module/:recordId', async (req, res) => {
     const p = currentPrincipal(req);
     const module = moduleParam(req);

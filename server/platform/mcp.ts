@@ -3,6 +3,7 @@
 // names under a module prefix (e.g. `projects_list_projects`), so GrokBot routines move over by
 // changing the URL and token.
 import { Router, type Request } from 'express';
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z, type ZodRawShape } from 'zod';
@@ -110,7 +111,14 @@ export function mcpRoutes(db: Db) {
     if (!p || p.via !== 'token') throw unauthorized('Use a ProTech OS bot token.');
     if (req.body?.method === 'initialize') res.set('Mcp-Session-Id', newStreamId());
     const server = new McpServer({ name: 'protech-os', version: '0.1.0' });
-    for (const t of visibleTools(p)) {
+    const visible = visibleTools(p);
+    // The SDK normally installs tools/list on first registration. A valid
+    // restricted token with no visible tools must still get a usable catalog.
+    if (visible.length === 0) {
+      server.server.registerCapabilities({ tools: {} });
+      server.server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [] }));
+    }
+    for (const t of visible) {
       server.registerTool(
         t.name,
         { description: t.description, inputSchema: inputSchema(t), annotations: { readOnlyHint: t.access === 'read' } },

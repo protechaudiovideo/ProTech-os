@@ -3,6 +3,8 @@
 // written until "Send to QuickBooks" is on and OUTBOUND_ENABLED=true. Exports the seams the payments engine wires.
 import { onInvoiceIssued, onPaymentChanged, onPaymentRecorded } from '../money/events';
 import { queueInvoiceIssued, queuePayment } from './queue';
+import './mcp-status';
+import '../balances/mcp-status';
 import './jobs';
 import './payments-ledger';
 
