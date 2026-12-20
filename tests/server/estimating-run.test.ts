@@ -82,6 +82,20 @@ afterEach(() => {
   resetEnvCache();
   setProposalsContext(undefined);
 });
+it('preserves an explicit notes-only visit without spending, creating a client or filing an estimate', async () => {
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  const data = normalizePlaudPayload({ id: 'notes', title: '[Sales] Visit', transcript: transcript + ' Notes only. No proposal.' });
+  data.recordedAt = at;
+  const { consultation } = await fileRecording(db, data, 'plaud');
+  const result = await processConsultation(db, consultation.id);
+  expect(result?.status).toBe('needs_person');
+  expect(result?.reason).toContain('notes or design only');
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await db.execute(sql`select * from proposals.estimate_runs`)).rows).toHaveLength(0);
+  expect((await db.execute(sql`select * from proposals.quotes`)).rows).toHaveLength(0);
+});
+
 it('matches a new untagged sales visit, files one priced internal proposal and reuses the client', async () => {
   const fetch = fake();
   vi.stubGlobal('fetch', fetch);
@@ -200,13 +214,14 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   const [row] = (await db.execute(sql`select report, input_tokens from proposals.estimate_runs where kind='native'`))
     .rows;
   expect(payloads).toHaveLength(2);
+  for (const payload of payloads) expect(JSON.parse(payload).instructions).toContain('ProTech design standards');
   const input = (i: number) => JSON.parse(JSON.parse(payloads[i]).input);
   expect(input(0).products.map((p: { id: string }) => p.id)).not.toContain('touch');
   expect(input(1).products.map((p: { id: string }) => p.id)).toEqual(['touch']);
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 5,
+    version: 6,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -296,7 +311,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 5,
+    version: 6,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -354,10 +369,12 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(5);
+  expect(run.report.version).toBe(6);
+  expect(run.report.standards.applications).toContainEqual(expect.objectContaining({topic: 'Speakers and amplification'}));
   expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
   expect(fetch.mock.calls[0][1]?.body).not.toContain('SECRET_V3');
+  expect(fetch.mock.calls[0][1]?.body).not.toContain('$295');
   const snapshots = (
     await db.execute(sql`select report from proposals.estimate_runs where source_id=${source} order by started_at`)
   ).rows;

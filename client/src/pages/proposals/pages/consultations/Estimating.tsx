@@ -270,6 +270,14 @@ function Report({ report: r }: { report: EstimateReport }) {
         {!issues.length && <p>No additional questions were recorded. Check the scope and engineering results before sharing.</p>}
       </Section>
       {!!r.completeness?.options.length && <Section title="Options excluded from pricing" value={count(r.completeness.options.length, 'option')}><Notes notes={r.completeness.options} /></Section>}
+      {!!r.standards?.applications.length && (
+        <Section title="Design standards" value={count(r.standards.applications.length, 'topic')}>
+          <p className="muted">Guidance used for this draft · Edition {r.standards.edition}. Check the priced lines and evidence to confirm what’s included.</p>
+          {r.standards.applications.map(({ topic, rule }) => (
+            <div key={topic}><strong>{topic}</strong><p>{rule}</p></div>
+          ))}
+        </Section>
+      )}
       <Corrections report={r} />
       <Section title="Scope and assumptions" value={r.title}>
         <p>{r.summary}</p>

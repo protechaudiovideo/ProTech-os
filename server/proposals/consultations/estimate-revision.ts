@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EstimateReport } from '@shared/estimating';
 import { estimateAI, type EstimateOptions, type EstimatePass } from './estimate-ai';
 import { checkDependencies, holdUnsupportedPromises } from './estimate-dependencies';
+import { standardsGaps } from './standards-checks';
 import { designFeedback, reviewEstimate } from './estimate-engineering';
 import { searchEstimateCatalog, searchPhrases } from './estimate-search';
 import { excerpts, OpenAIDraftError } from './openai-draft';
@@ -63,11 +64,15 @@ export function groupRequirements(raw: string[], questions: string[]) {
 
 export async function reviseEstimate(opts: EstimateOptions, id: string, deadline: number, first: EstimatePass) {
   let draft = first;
+  const review = () => [
+    ...checkDependencies(draft.plan, opts.transcript),
+    ...standardsGaps(draft.plan, opts.transcript),
+  ];
   const revisions: NonNullable<EstimateReport['revisions']> = [];
   const seen = new Set<string>();
   let stalled = false;
   async function repair(round: number, feedback: string[]) {
-    const dependencies = checkDependencies(draft.plan, opts.transcript);
+    const dependencies = review();
     const requested = searchPhrases(
       [
         ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
@@ -162,7 +167,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
           : [...new Set(['The revised design still needs verification.', ...updated.findings, ...unresolved])],
     };
   }
-  const gaps = checkDependencies(draft.plan, opts.transcript);
+  const gaps = review();
   draft.plan.openQuestions = groupRequirements(draft.searches, draft.plan.openQuestions);
   holdUnsupportedPromises(draft.plan, gaps);
   if (revisions.length === 2 && gaps.length)

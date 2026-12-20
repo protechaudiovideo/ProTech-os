@@ -238,7 +238,7 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const project = (await ws(pm)).projects.find((p: { quoteId: string }) => p.quoteId === quoteId);
     expect(project).toBeTruthy();
     const handoff = (await pm.get(`/api/proposals/os/projects/${project.id}/handoff`)).body.handoff;
-    expect(handoff).toMatchObject({ coreProjectId: jobId, equipmentLines: 2, method: 'e_signature', signerName: 'Jane Smith' });
+    expect(handoff).toMatchObject({ coreProjectId: jobId, equipmentLines: 2, equipmentReview: { status: 'incomplete' }, method: 'e_signature', signerName: 'Jane Smith' });
     const items = (await db.execute(sql`select item_name, qty_required, model_part_sku from projects.items where project_id = ${handoff.materialsProjectId} order by item_name`)).rows;
     expect(items).toEqual([
       { item_name: '75" TV', qty_required: 2, model_part_sku: 'XR75' },

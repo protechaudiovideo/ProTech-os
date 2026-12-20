@@ -609,7 +609,7 @@ describe('inside ProTech OS', () => {
       'proposals_assets', 'proposals_catalog', 'proposals_catalog_export',
       'proposals_catalog_import_preview', 'proposals_catalog_imports', 'proposals_catalog_library',
       'proposals_catalog_library_add', 'proposals_catalog_product', 'proposals_change_order_links',
-      'proposals_create_client', 'proposals_create_opportunity', 'proposals_draft_proposal',
+      'proposals_create_client', 'proposals_create_opportunity', 'proposals_design_standards', 'proposals_draft_proposal',
       'proposals_edit_proposal', 'proposals_estimate_result', 'proposals_handoff',
       'proposals_history', 'proposals_import_transcript', 'proposals_list_estimates',
       'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check',

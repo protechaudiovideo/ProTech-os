@@ -14,6 +14,7 @@ import { linesFromPlan } from './materialize';
 import { getQuote } from '../services/repo';
 import { os } from '../os/context';
 import { estimateAI, type EstimateOptions } from './estimate-ai';
+import { designStandards, selectStandards } from './standards-library';
 import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
 import { laborMix } from './labor-mix';
@@ -61,7 +62,9 @@ export async function estimate(
   let inputTokens = 0,
     outputTokens = 0,
     costMicros = 0;
+  const standards = selectStandards(transcript);
   const options: EstimateOptions = {
+    standards,
     blind: params.blind,
     db,
     apiKey,
@@ -146,6 +149,12 @@ export async function estimate(
     completeness,
     laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
+    standards: {
+      edition: designStandards.version,
+      applications: designStandards.applications
+        .filter(a => standards.topics.includes(a.topic))
+        .map(({ topic, rule }) => ({ topic, rule })),
+    },
     revisions,
     gaps: gaps.map(({ question, critical }) => ({ question, critical })),
     laborTasks,

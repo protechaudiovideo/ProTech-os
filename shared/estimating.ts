@@ -55,6 +55,8 @@ export interface EstimateReport {
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   version?: number;
+  /** Internal snapshot of the guidance selected at draft time, separate from scope evidence. */
+  standards?: { edition: string; applications: { topic: string; rule: string }[] };
   previous?: EstimateAmounts & { totalCents: number; hours: number; costCents: number | null; differences: string[] };
   laborTasks?: Array<{ task: string; hours: number; credit: number; basis: string; newRuns?: number }>;
   revisions?: Array<{ round: number; searches: number; added: string[]; notes: string[] }>;

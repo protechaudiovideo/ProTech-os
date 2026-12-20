@@ -1,4 +1,5 @@
 import { OpenAIDraftError } from './openai-draft';
+import { selectStandards } from './standards-library';
 import { eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
 import { anthropicEnabled } from '../anthropic-policy';
@@ -171,6 +172,13 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         if (e instanceof TranscriptionError) return await fail(e.message, e.retryable);
         throw e;
       }
+    }
+
+    // Only a proposal editor can restart an explicitly notes-only visit.
+    // Preserve the transcript and avoid paid design, client creation and a duplicate quote.
+    if (!requested && !c.draft && (c.source === 'plaud' || c.source === 'zapier') &&
+        selectStandards(c.transcript?.trim() || c.segments.map(s => s.text).join('\n')).hold) {
+      return await needsPerson('The recording suggests notes or design only. Confirm the visit purpose before requesting a proposal.');
     }
 
     // 2. The customer: one clear match links; otherwise suggestions for Ben.

@@ -110,7 +110,7 @@ export function proposalsOsRoutes(db: Db) {
   // @mcp proposals_handoff
   r.get('/projects/:id/handoff', view, wrap(async (req, res) => {
     const { ctx, tenantId } = await os();
-    res.json({ handoff: await readHandoff(ctx, tenantId, idParam(req.params.id)) });
+    res.json({ handoff: await readHandoff(ctx, tenantId, idParam(req.params.id), { db, principal: currentPrincipal(req) }) });
   }));
 
   /** For the invoicing tracker and the job hub: the accepted proposal's milestones for a job. */

@@ -1,6 +1,7 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
 import { bulkWire, networkCable as cable, prewireAllowance } from './prewire';
+import { isStandardsLaborItem } from './standards-checks';
 import { applyPrewireScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
 import { laborHundredths } from '@shared/proposals/money';
@@ -207,6 +208,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const unpriced = plan.lines.filter(
     (l) =>
       !covered.has(l) &&
+      !isStandardsLaborItem(l) &&
       l.laborHoursPerUnit <= 0.01 &&
       !bulkWire(l) &&
       !passive.test(l.name) &&

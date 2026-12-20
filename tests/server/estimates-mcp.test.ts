@@ -20,19 +20,37 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const list = 'proposals_list_estimates', result = 'proposals_estimate_result', link = 'consultations_for_quote';
   const call = (name: string, body = {}, token = editor) => request(app).post('/api/agent/tools/' + name)
     .set('Authorization', 'Bearer ' + token).send(body);
-  for (const name of [list, result, link]) {
+  const guide = 'proposals_design_standards';
+  for (const name of [list, result, link, guide]) {
     for (const token of [reader, denied]) await call(name, {}, token).expect(403);
     await call(name, { start: true }).expect(400);
   }
+  const index = (await call(guide).expect(200)).body.result;
+  expect(index.topics).toHaveLength(15);
+  expect(index).toMatchObject({ principles: 50, lessons: 41 });
+  const detail = (await call(guide, { topic: index.topics[1] }).expect(200)).body.result.application;
+  expect(detail.topic).toBe(index.topics[1]);
+  expect(detail.lessons.length).toBeGreaterThan(0);
+  await call(guide, { topic: 'unknown guide' }).expect(400);
   const digest = 'b'.repeat(64);
   await call('proposals_blind_result', { digest }).expect(403);
   await call(result, { kind: 'studio', sourceId: 'blind:' + digest }).expect(400);
   await call(list, { limit: 101 }).expect(400);
+  await db.execute(sql`
+    insert into proposals.clients (id,tenant_id,name,rev,created_at,updated_at)
+      values ('c','protech','Client',1,'today','today');
+    insert into proposals.opportunities (id,tenant_id,client_id,name,stage,rev,created_at,updated_at)
+      values ('o','protech','c','Room','discovery',1,'today','today');
+    insert into proposals.quotes (id,tenant_id,opportunity_id,number,version,status,expires_on,content,rev,created_at,updated_at)
+      values ('old-quote','protech','o','Q1',1,'open','','{}',1,'today','today'),
+             ('new-quote','protech','o','Q2',2,'open','','{}',2,'today','today');
+  `);
   const secret = 'PRIVATE_TEXT';
   const [c] = await db.insert(consultations).values({ source: 'paste', title: secret, transcript: secret,
     audioUrl: secret, quoteId: 'new-quote', openQuestions: [secret] }).returning();
   await db.insert(consultationRuns).values({ consultationId: c!.id, kind: 'draft', quoteId: 'old-quote' });
   const report = {
+    standards: { edition: index.edition, applications: [{ topic: index.topics[1], rule: secret }, { topic: secret }] },
     version: 1, customer: secret, items: [{ evidence: secret }], questions: [secret], totalCents: 123456,
     hours: 10, taxCents: secret, gaps: [{ critical: true, question: secret }],
     engineering: { findings: [secret], sources: [{ url: secret }] }, previous: { costCents: 900, totalCents: 110000 },
@@ -58,7 +76,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   expect(await safe(result, { kind: 'native', sourceId: c!.id })).toMatchObject({ run: { status: 'failed', report: null } });
   expect(await safe(result, { kind: 'studio', sourceId: 'none' })).toEqual({ run: null });
   expect(await safe(result, { kind: 'studio', sourceId: 'tr1' })).toMatchObject({ run: {
-    status: 'completed', upgradeAvailable: true, report: { totalCents: 123456, hours: 10, taxCents: null, itemCount: 1,
+    status: 'completed', upgradeAvailable: true, report: { standards: { edition: index.edition, topics: [index.topics[1]] }, totalCents: 123456, hours: 10, taxCents: null, itemCount: 1,
       criticalGaps: 1, previous: { totalCents: 110000 }, completeness: { blockers: 1, wiring: { unresolved: 2 } } },
   } });
   expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
