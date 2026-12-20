@@ -2,7 +2,7 @@
 import { and, count, eq, gt, gte, inArray, lt, notInArray } from 'drizzle-orm';
 import { smsEvents, smsOptOuts, smsRules, type SmsEvent } from '@shared/schema';
 import type { Db } from '../db';
-import { firstRuleFor, listTemplates, pickTemplate } from './core';
+import { firstRuleFor, listTemplates, messagesForEvent, pickTemplate } from './core';
 import { normalizePhone } from './parser';
 
 export async function isOptedOut(db: Db, phone: string | null | undefined) {
@@ -28,4 +28,9 @@ export async function eventStats(db: Db, at: Date) {
     confirmed: await n(eq(smsEvents.status, 'confirmed')),
     notSent: await n(and(lt(smsEvents.eventStart, at), notInArray(smsEvents.status, ['sent', 'confirmed', 'skipped']))),
   };
+}
+
+export async function waitingMessage(db: Db, event: SmsEvent) {
+  if (event.status !== 'scheduled') return undefined;
+  return (await messagesForEvent(db, event.id)).filter(m => m.direction === 'outbound' && (m.status === 'queued' || m.status === 'held')).pop();
 }

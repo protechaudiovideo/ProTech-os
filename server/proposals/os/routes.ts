@@ -49,19 +49,23 @@ export function proposalsOsRoutes(db: Db) {
   const view = requireModule('proposals', 'view');
   const edit = requireModule('proposals', 'edit');
 
+  // @mcp skip Historical D-Tools jobs require a signed-in session.
   r.get('/dtools-projects', view, wrap(async (req, res) => {
     res.set('Cache-Control', 'private, no-store').json(await dtoolsProjects(db, currentPrincipal(req)));
   }));
 
+  // @mcp proposals_customer_search
   r.get('/customers', view, wrap(async (req, res) => {
     res.json({ customers: await searchCustomers(db, String(req.query.q ?? '').slice(0, 100)) });
   }));
 
+  // @mcp skip Keep the agent draft workflow subject to revision and evidence checks.
   r.post('/proposals', edit, wrap(async (req, res) => {
     const input = parseBody(z.object({ customerId: z.string().uuid(), name: z.string().trim().min(1).max(120), crew, paymentTermsKey: terms }), req);
     res.status(201).json(await newProposalForCustomer(db, currentPrincipal(req), input));
   }));
 
+  // @mcp proposals_client_link_preview
   r.post('/clients/link-all', requireModule('proposals', 'manage'), wrap(async (_req, res) => {
     res.json(await linkAllClients(db));
   }));

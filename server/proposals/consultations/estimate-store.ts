@@ -10,7 +10,7 @@ const fields = sql`id, status, started_at as "startedAt",finished_at as "finishe
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
   const [run] = (
     await db.execute<EstimateRun & Record<string, unknown>>(sql`select ${fields} from proposals.estimate_runs
-    where tenant_id=${tenant} and kind=${kind} and source_id=${source} order by started_at desc limit 1`)
+    where tenant_id=${tenant} and kind=${kind} and source_id=${source} order by started_at desc, id desc limit 1`)
   ).rows;
   if (!run) return null;
   if (run.status === 'running' && Date.now() - Date.parse(run.startedAt) > 360000) {
@@ -20,10 +20,30 @@ export async function latestEstimate(db: Db, kind: Kind, source: string, admin: 
   if (kind === 'studio' && run.status === 'completed' && run.report)
     run.upgradeAvailable = (run.report.version ?? 1) < ESTIMATE_VERSION;
   if (run.report && !admin)
-    for (const m of run.report.history.matches) {
+    for (const m of run.report.history?.matches ?? []) {
       m.marginPercent = m.actualHours = m.elapsedCrewHours = m.purchasedCents = m.changeOrders = m.serviceCalls = m.fieldIssues = null;
     }
   return run;
+}
+
+// Only the latest non-calibration run per source. Keep the status filter outside
+// DISTINCT ON so an old failure cannot hide a subsequent successful run.
+export async function listEstimates(db: Db, kind: Kind | undefined, status: EstimateRun['status'] | undefined, offset: number, limit: number) {
+  const rows = (await db.execute<{
+    id: string; kind: Kind; sourceId: string; status: EstimateRun['status']; startedAt: string; finishedAt: string | null;
+  }>(sql`
+    select id, kind, source_id as "sourceId", status, started_at as "startedAt", finished_at as "finishedAt"
+    from (
+      select distinct on (kind,source_id) id,kind,source_id,started_at,finished_at,
+        case when status='running' and started_at < now() - interval '6 minutes' then 'failed' else status end as status
+      from proposals.estimate_runs
+      where tenant_id=${tenant} and source_id ~ '^[A-Za-z0-9_-]{1,100}$' ${kind ? sql`and kind=${kind}` : sql``}
+      order by kind, source_id, started_at desc, id desc
+    ) as latest
+    ${status ? sql`where status=${status}` : sql``}
+    order by started_at desc, id desc limit ${limit + 1} offset ${offset}
+  `)).rows;
+  return { items: rows.slice(0, limit), nextOffset: rows.length > limit ? offset + limit : null };
 }
 
 export async function claimEstimate(db: Db, kind: Kind, source: string, request: string) {

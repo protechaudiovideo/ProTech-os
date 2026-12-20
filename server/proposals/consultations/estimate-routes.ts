@@ -2,7 +2,10 @@ import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
-import { registerTool } from '../../platform/mcp';
+import { atLeast } from '@shared/modules';
+import type { EstimateReport } from '@shared/estimating';
+import { consultationForQuote } from './views';
+import { registerTool, type ToolDef } from '../../platform/mcp';
 import { currentPrincipal, requireModule, hasScope } from '../../access/middleware';
 import { badRequest, forbidden, parseBody } from '../../lib/http';
 import { audit } from '../../core/audit';
@@ -12,7 +15,7 @@ import { getTranscriptRow } from '../services/transcripts';
 import { guessCustomer } from './customer';
 import { salesKey } from './settings';
 import { estimate, attachComparison } from './estimate';
-import { latestEstimate, claimEstimate, finishEstimate } from './estimate-store';
+import { listEstimates, latestEstimate, claimEstimate, finishEstimate } from './estimate-store';
 import { consultationVisit, corroborates, matchVisit, recordingTime } from './estimate-match';
 import { OpenAIDraftError } from './openai-draft';
 
@@ -45,6 +48,77 @@ registerTool({
   handler: async ({ digest }, { db, principal }) => {
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
     return { run: await latestEstimate(db, 'studio', 'blind:' + digest, true) };
+  },
+});
+
+// The consultation router requires edit even for a read. Keep MCP readOnlyHint
+// accurate without admitting read-only tokens or broadening calibration access.
+const editor: NonNullable<ToolDef['permitted']> = p =>
+  atLeast(p.access.proposals ?? 'none', 'edit') && hasScope(p, 'proposals', 'edit');
+const read = { module: 'proposals', access: 'read', strictInput: true, permitted: editor } as const;
+const kind = z.enum(['studio', 'native']);
+
+registerTool({
+  ...read, name: 'consultations_for_quote', prefix: 'consultations',
+  description: 'Find the consultation behind a current or earlier proposal by quoteId. Returns its id, recorded date, open question count and whether this is the latest draft. Requires Proposals edit and proposals:write.',
+  input: { quoteId: z.string().regex(/^[A-Za-z0-9_:.-]{1,100}$/) },
+  async handler({ quoteId }, { db }) {
+    const row = await consultationForQuote(db, quoteId);
+    return { consultation: row ? {
+      id: row.id, recordedAt: row.recordedAt, latest: row.latest, openQuestions: row.openQuestions.length,
+    } : null };
+  },
+});
+
+registerTool({
+  ...read, name: 'proposals_list_estimates',
+  description: 'List latest stored estimate status per consultation (native) or Studio transcript, newest first. Excludes blind calibration. Use kind and sourceId with proposals_estimate_result. Requires Proposals edit and proposals:write. No paid runs.',
+  input: {
+    kind: kind.optional(), status: z.enum(['running', 'completed', 'failed']).optional(),
+    offset: z.number().int().min(0).max(2_000_000_000).optional(), limit: z.number().int().min(1).max(100).optional(),
+  },
+  async handler({ kind, status, offset = 0, limit = 25 }, { db }) {
+    return listEstimates(db, kind, status, offset, limit);
+  },
+});
+
+// Allowlist structured sell amounts and review counts only. Report text can contain
+// transcript excerpts, contact information, URLs, or provider error details.
+const numeric = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null;
+const count = (v: unknown) => Array.isArray(v) ? v.length : null;
+function reportSummary(report: EstimateReport) {
+  const c = report.completeness;
+  const w = c?.wiring;
+  return {
+    version: numeric(report.version), totalCents: numeric(report.totalCents), hours: numeric(report.hours),
+    equipmentCents: numeric(report.equipmentCents), laborCents: numeric(report.laborCents),
+    feesCents: numeric(report.feesCents), taxCents: numeric(report.taxCents), taxPercent: numeric(report.taxPercent),
+    itemCount: count(report.items), openQuestions: count(report.questions), engineeringFindings: count(report.engineering?.findings),
+    criticalGaps: Array.isArray(report.gaps) ? report.gaps.filter(g => g?.critical === true).length : null,
+    completeness: c ? {
+      status: c.status === 'incomplete' || c.status === 'review' ? c.status : null,
+      blockers: count(c.blockers), priorities: count(c.priorities), options: count(c.options), missingSystems: count(c.missingSystems),
+      wiring: w ? {
+        runs: numeric(w.runs), unresolved: numeric(w.unresolved), crewHours: numeric(w.crewHours),
+        bulkCable: typeof w.bulkCable === 'boolean' ? w.bulkCable : null,
+      } : null,
+    } : null,
+    previous: report.previous ? { totalCents: numeric(report.previous.totalCents), hours: numeric(report.previous.hours) } : null,
+    benchmark: report.benchmark ? { totalCents: numeric(report.benchmark.totalCents), hours: numeric(report.benchmark.hours) } : null,
+  };
+}
+
+registerTool({
+  ...read, name: 'proposals_estimate_result',
+  description: 'Read the latest stored sell totals, labor hours, wiring, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  input: { kind, sourceId: source },
+  async handler({ kind, sourceId }, { db }) {
+    const r = await latestEstimate(db, kind, sourceId, false);
+    return { run: r ? {
+      id: r.id, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt,
+      upgradeAvailable: r.upgradeAvailable ?? null,
+      report: r.status === 'completed' && r.report ? reportSummary(r.report) : null,
+    } : null };
   },
 });
 
@@ -120,6 +194,7 @@ export function estimateRoutes(r: Router, db: Db) {
     }),
   );
 
+  // @mcp proposals_estimate_result proposals_list_estimates
   r.get(
     '/estimates/:kind/:id',
     handler(async (req, res) => {
@@ -134,6 +209,7 @@ export function estimateRoutes(r: Router, db: Db) {
       });
     }),
   );
+  // @mcp skip Starts paid AI replay of a private transcript. Read stored results with proposals_estimate_result.
   r.post(
     '/estimates/studio/:id',
     handler(async (req, res) => {

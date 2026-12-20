@@ -1,10 +1,16 @@
 // Staff-only Sign. Never return recipient identities, field values, signed files,
 // delivery payloads, error messages, free-form audit details or signing credentials.
-import { and, desc, eq, ilike, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { ACTIVE_STATUSES, SIGN_STATUSES, signAudit, signContacts, signDocuments as docs, signEmailJobs, signRecipients, signTemplates } from '@shared/schema';
 import type { Db } from '../db';
 import { conflict, HttpError, notFound } from '../lib/http';
+import { atLeast } from '@shared/modules';
+import { hasScope } from '../access/middleware';
+import { env } from '../env';
+import { emailSender } from '../platform/email';
+import { mayDeliver } from '../platform/delivery-controls';
+import { checkDraft, sendDraft } from './delivery';
 import { registerTool } from '../platform/mcp';
 import { duplicate, fromTemplate, verifyIntegrity } from './drafts';
 import { audit, hash, loadDocument, type Tx, isActive, shownStatus } from './core';
@@ -238,3 +244,45 @@ registerTool({
     });
   },
 });
+
+const deliveryInput = {
+  documentId, expectedVersion: z.number().int().positive(),
+  expectedRecipients: z.array(z.string().trim().email().max(320)).min(1).max(100)
+    .describe('Exact full list of intended signer emails from the authorized instruction, including later sequential signers. Never guess.'),
+};
+
+async function reviewedDraft(c: Tx, args: { documentId: string; expectedVersion: number; expectedRecipients: string[] }) {
+  const d = await loadDocument(c, args.documentId, true);
+  if (d.status !== 'Draft' || d.version !== args.expectedVersion) throw conflict('Refresh the draft and confirm its current version.');
+  const recipients = await c.select().from(signRecipients).where(eq(signRecipients.documentId, d.id))
+    .orderBy(asc(signRecipients.signingOrder), asc(signRecipients.id));
+  const expected = [...args.expectedRecipients].sort();
+  const actual = recipients.map(r => r.email).sort();
+  if (expected.length !== actual.length || new Set(expected).size !== expected.length || expected.some((email, i) => email !== actual[i])) {
+    throw conflict('The recipient list does not match this draft.');
+  }
+  if (!env().APP_URL?.startsWith('https://')) throw conflict('Set the secure app address before queuing invitations.');
+  if (!emailSender()) throw conflict('Email delivery is disabled.');
+  for (const r of recipients) {
+    if (!await mayDeliver(c, 'sign', r.email)) throw conflict('Delivery controls do not allow this invitation.');
+  }
+  return { d, recipients };
+}
+
+for (const send of [false, true]) {
+  registerTool({
+    ...edit, name: send ? 'sign_send_document' : 'sign_review_delivery',
+    permitted: p => atLeast(p.access.crm ?? 'none', 'edit') && hasScope(p, 'crm', 'edit'),
+    description: send
+      ? 'Queue signature invitations for a reviewed draft ONLY when explicitly instructed to send this version to every listed recipient. Never use for a test. Requires Sign and CRM write. Recheck status with sign_get_document before retrying. No signing links returned.'
+      : 'Validate a draft version, exact signer email list, signature fields, PDF and delivery controls without queuing invitations. Requires Sign and CRM write. Does not authorize sending.',
+    input: { ...deliveryInput, confirmSend: send ? z.literal(true) : z.literal(false) },
+    handler: (args, { db, req }) => signAction(db, async c => {
+      const { d, recipients } = await reviewedDraft(c, args);
+      if (send) await sendDraft(c, d, recipients, req);
+      else await checkDraft(c, d, recipients);
+      return { documentId: d.id, version: d.version, recipientCount: recipients.length, sequential: d.sequential,
+        queued: send, initialInvitations: recipients.filter(r => !d.sequential || r.signingOrder === recipients[0]!.signingOrder).length };
+    }),
+  });
+}

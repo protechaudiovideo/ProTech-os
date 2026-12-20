@@ -19,7 +19,8 @@ import { getStorage } from '../platform/files';
 import { checkMatching, calculateProject, findAmplifier, lookupSpeaker, type ProjectZone } from './engine';
 import { datasheetFiles, loadCatalog, speakerDetails } from './catalog';
 import './tools';
-import { insertConfig, ownedConfig, updateConfig } from './configs';
+import { createSpeakerSpec, createAmplifierSpec, updateSpeakerSpec, updateAmplifierSpec } from './specs';
+import { revokeShare, insertConfig, ownedConfig, updateConfig } from './configs';
 import { jobRefs } from '../spine/links';
 
 /** The app answered errors as `{ error }` with its own status codes; HttpError keeps that shape. */
@@ -87,15 +88,6 @@ export function zonesForCalculation(zones: Array<{ name: string; speakerGroups: 
     })),
   })).filter((z) => z.speakerGroups.length > 0);
 }
-
-const SPEAKER_FIELDS = ['name', 'manufacturer', 'series', 'category', 'powerRaw', 'powerWatts', 'impedanceRaw', 'impedanceOhms', 'hasLowZ', 'hasHiZ', 'hiZTaps', 'isSubwoofer', 'sensitivity', 'frequencyResponse', 'notes'] as const;
-const AMP_FIELDS = [
-  'model', 'manufacturer', 'series', 'formFactor', 'channelsRaw',
-  'lowZChannels', 'hiZChannels', 'dante', 'price', 'danteBaseModel',
-  'outputPower2Ohm', 'outputPower4Ohm', 'outputPower8Ohm', 'outputPowerHiZ',
-  'wattsPerChannel2Ohm', 'wattsPerChannel4Ohm', 'wattsPerChannel8Ohm', 'wattsPerChannelHiZ',
-  'btlWatts4Ohm', 'btlWatts8Ohm', 'btlWattsHiZ70V', 'btlWattsHiZ100V', 'notes',
-] as const;
 
 const DATASHEET_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
 const upload = multer({
@@ -183,41 +175,19 @@ export function originRoutes(db: Db) {
   });
 
   // ---- Database page (ORG-049, ORG-050, ORG-051) ----
+  // @mcp origin_spec
   r.get('/specs/speakers', view, async (_req, res) => {
     res.json(await db.select().from(originSpeakerSpecs).orderBy(sql`${originSpeakerSpecs.name} collate "C"`));
   });
 
+  // @mcp origin_create_speaker
   r.post('/specs/speakers', manage, async (req, res) => {
-    const { name, manufacturer, series, category, powerRaw, powerWatts, impedanceRaw, impedanceOhms, hasLowZ, hasHiZ, hiZTaps, isSubwoofer, sensitivity, frequencyResponse, notes } = req.body ?? {};
-    if (!name || typeof name !== 'string' || name.trim().length === 0) throw fail(400, 'Name is required');
-    const [inserted] = await db.insert(originSpeakerSpecs).values({
-      name: name.trim(),
-      manufacturer: manufacturer || 'Origin Acoustics',
-      series: series || '',
-      category: category || '',
-      powerRaw: powerRaw || null,
-      powerWatts: powerWatts ?? null,
-      impedanceRaw: impedanceRaw || null,
-      impedanceOhms: impedanceOhms ?? null,
-      hasLowZ: hasLowZ ?? true,
-      hasHiZ: hasHiZ ?? false,
-      hiZTaps: hiZTaps || [],
-      isSubwoofer: isSubwoofer ?? false,
-      sensitivity: sensitivity || null,
-      frequencyResponse: frequencyResponse || null,
-      notes: notes || null,
-    }).returning();
-    res.status(201).json(inserted);
+    res.status(201).json(await createSpeakerSpec(db, req.body ?? {}));
   });
 
+  // @mcp origin_update_speaker
   r.put('/specs/speakers/:id', manage, async (req, res) => {
-    const id = intParam(req.params.id);
-    const b = req.body ?? {};
-    const updates: Record<string, unknown> = { updatedAt: new Date() };
-    for (const f of SPEAKER_FIELDS) if (b[f] !== undefined) updates[f] = b[f];
-    const [updated] = await db.update(originSpeakerSpecs).set(updates).where(eq(originSpeakerSpecs.id, id)).returning();
-    if (!updated) throw fail(404, 'Speaker spec not found');
-    res.json(updated);
+    res.json(await updateSpeakerSpec(db, intParam(req.params.id), req.body ?? {}));
   });
 
   r.delete('/specs/speakers/:id', manage, async (req, res) => {
@@ -227,50 +197,19 @@ export function originRoutes(db: Db) {
     res.json({ success: true });
   });
 
+  // @mcp origin_spec
   r.get('/specs/amplifiers', view, async (_req, res) => {
     res.json(await db.select().from(originAmplifierSpecs).orderBy(sql`${originAmplifierSpecs.model} collate "C"`));
   });
 
+  // @mcp origin_create_amplifier
   r.post('/specs/amplifiers', manage, async (req, res) => {
-    const b = req.body ?? {};
-    if (!b.model || typeof b.model !== 'string' || b.model.trim().length === 0) throw fail(400, 'Model is required');
-    const [inserted] = await db.insert(originAmplifierSpecs).values({
-      model: b.model.trim(),
-      manufacturer: b.manufacturer || 'Origin Acoustics',
-      series: b.series || '',
-      formFactor: b.formFactor || null,
-      channelsRaw: b.channelsRaw || null,
-      lowZChannels: b.lowZChannels ?? 0,
-      hiZChannels: b.hiZChannels ?? 0,
-      dante: b.dante ?? false,
-      price: b.price ?? null,
-      danteBaseModel: b.danteBaseModel || null,
-      outputPower2Ohm: b.outputPower2Ohm || null,
-      outputPower4Ohm: b.outputPower4Ohm || null,
-      outputPower8Ohm: b.outputPower8Ohm || null,
-      outputPowerHiZ: b.outputPowerHiZ || null,
-      wattsPerChannel2Ohm: b.wattsPerChannel2Ohm ?? null,
-      wattsPerChannel4Ohm: b.wattsPerChannel4Ohm ?? null,
-      wattsPerChannel8Ohm: b.wattsPerChannel8Ohm ?? null,
-      wattsPerChannelHiZ: b.wattsPerChannelHiZ ?? null,
-      btlWatts4Ohm: b.btlWatts4Ohm ?? null,
-      btlWatts8Ohm: b.btlWatts8Ohm ?? null,
-      btlWattsHiZ70V: b.btlWattsHiZ70V ?? null,
-      btlWattsHiZ100V: b.btlWattsHiZ100V ?? null,
-      notes: b.notes || null,
-    }).onConflictDoNothing().returning();
-    if (!inserted) throw fail(409, 'An amplifier with this model already exists');
-    res.status(201).json(inserted);
+    res.status(201).json(await createAmplifierSpec(db, req.body ?? {}));
   });
 
+  // @mcp origin_update_amplifier
   r.put('/specs/amplifiers/:id', manage, async (req, res) => {
-    const id = intParam(req.params.id);
-    const b = req.body ?? {};
-    const updates: Record<string, unknown> = { updatedAt: new Date() };
-    for (const f of AMP_FIELDS) if (b[f] !== undefined) updates[f] = b[f];
-    const [updated] = await db.update(originAmplifierSpecs).set(updates).where(eq(originAmplifierSpecs.id, id)).returning();
-    if (!updated) throw fail(404, 'Amplifier spec not found');
-    res.json(updated);
+    res.json(await updateAmplifierSpec(db, intParam(req.params.id), req.body ?? {}));
   });
 
   r.delete('/specs/amplifiers/:id', manage, async (req, res) => {
@@ -352,6 +291,7 @@ export function originRoutes(db: Db) {
     res.status(201).json(duplicate);
   });
 
+  // @mcp skip Public link issuance returns an access token. Use origin_configs for status and origin_revoke_share to disable it.
   r.post('/configs/:id/share', edit, async (req, res) => {
     const id = intParam(req.params.id, 'Invalid ID');
     const [existing] = await db.select().from(originSavedConfigs).where(own(req, id)).limit(1);
@@ -365,10 +305,10 @@ export function originRoutes(db: Db) {
     res.json({ shareToken: updated!.shareToken });
   });
 
+  // @mcp origin_revoke_share
   r.delete('/configs/:id/share', edit, async (req, res) => {
     const id = intParam(req.params.id, 'Invalid ID');
-    const [updated] = await db.update(originSavedConfigs).set({ shareToken: null }).where(own(req, id)).returning();
-    if (!updated) throw fail(404, 'Config not found');
+    await revokeShare(db, req, id);
     res.json({ success: true });
   });
 

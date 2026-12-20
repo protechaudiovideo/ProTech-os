@@ -11,10 +11,21 @@ import { proposalsContext } from './index';
 import { ensureTenant, PROTECH_TENANT } from './services/tenants';
 import type { Principal } from './context';
 import { getAcceptedPaymentSchedule } from './os/accepted';
-import { changeOrderProposalLinks, rulesFor } from './os/actions';
+import { changeOrderProposalLinks, rulesFor, searchCustomers } from './os/actions';
 import { getPublicationDetail, listPublications, type PublicationSummary } from './services/publications';
 import { readHandoff } from './os/handoff';
 import { storedSharingStatus } from './os/client-link';
+
+import { toCsv } from '@shared/proposals/csv';
+import { PRICING_STATUSES } from '@shared/proposals/constants';
+import { canRead } from '../crm/hub';
+import { hasScope } from '../access/middleware';
+import { previewClientLinks } from './customers';
+import { tx } from './db';
+import { listLibrary, addLibraryProducts, MANUFACTURER_LIBRARY } from './services/library';
+import { getProduct } from './services/repo';
+import { searchCatalog, findExisting } from './services/catalog';
+import { listImports, templateCsv } from './services/catalogImport';
 
 export const toolName = (fieldlineName: string) => fieldlineName.replace(/^fieldline_/, 'proposals_');
 
@@ -152,4 +163,119 @@ registerTool({
   handler: ({ jobId }) => readProposal(async () => ({
     jobId, links: (await changeOrderProposalLinks(jobId, source())).map(({ changeOrderId, kind, refId }) => ({ changeOrderId, kind, refId })),
   })),
+});
+
+registerTool({
+  ...read, name: 'proposals_customer_search',
+  permitted: p => canRead(p, 'crm'),
+  description: 'Find up to 20 active CRM customers for a proposal by name, email or phone. Returns names and IDs only. Requires Customers and Proposals view.',
+  input: { query: z.string().trim().min(2).max(100) },
+  handler: ({ query }, { db }) => readProposal(async () => ({
+    customers: (await searchCustomers(db, query, true)).map(({ id, name }) => ({ id, name })),
+  })),
+});
+
+registerTool({
+  ...read, name: 'proposals_client_link_preview',
+  permitted: p => p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage') && canRead(p, 'crm'),
+  description: 'Preview unlinked proposal clients in ID order using the CRM matcher and existing reviews. Requires Proposals manage with write scope and CRM view. No customers, links, reviews or timeline entries are written.',
+  input: { after: recordId.optional(), limit: z.int().min(1).max(20).default(10) },
+  handler: ({ after, limit }, { db }) => readProposal(() => previewClientLinks(proposalsContext(), PROTECH_TENANT, db, limit, after)),
+});
+
+registerTool({
+  ...read, name: 'proposals_catalog_library',
+  description: 'Browse curated manufacturer products and their matching catalog IDs. Missing products can be added unpriced with proposals_catalog_library_add.',
+  input: { query: z.string().trim().min(1).max(100).optional(), missingOnly: z.boolean().default(false) },
+  handler: ({ query, missingOnly }) => readProposal(async () => {
+    const entries = await listLibrary(proposalsContext().db, PROTECH_TENANT);
+    return { entries: entries.filter(e => (!missingOnly || !e.inCatalog)
+      && (!query || [e.name, e.manufacturer, e.model, e.sku, e.category].join(' ').toLowerCase().includes(query.toLowerCase())))
+      .map(({ id, name, sku, model, manufacturer, category, inCatalog, productId }) => ({ id, name, sku, model, manufacturer, category, inCatalog, productId })) };
+  }),
+});
+
+registerTool({
+  ...read, access: 'write', name: 'proposals_catalog_library_add',
+  description: 'Add selected curated library IDs as needs_price products. Existing products are skipped on retries. Never sets approved prices, changes quotes or adds sample pricing.',
+  input: { ids: z.array(z.enum(MANUFACTURER_LIBRARY.map(e => e.id))).min(1).max(50) },
+  async handler({ ids }) {
+    const ctx = proposalsContext();
+    const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
+    const result = await tx(ctx.db, () => addLibraryProducts(ctx.db, tenantId, ids, ctx.clock.now().toISOString()));
+    return { added: result.added.map(({ id, sku, pricingStatus }) => ({ productId: id, sku, pricingStatus })), skipped: result.skipped };
+  },
+});
+
+registerTool({
+  ...read, name: 'proposals_catalog_product',
+  description: 'Inspect one catalog product by ID including unpriced items, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  input: { productId: recordId },
+  handler: ({ productId }) => readProposal(async () => {
+    const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);
+    if (!p) throw new HttpError(404, 'Product not found.');
+    const { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt } = p;
+    const assetId = /^\/api\/assets\/([A-Za-z0-9_-]{1,100})$/.exec(p.imageUrl)?.[1] ?? null;
+    return { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt, assetId };
+  }),
+});
+
+registerTool({
+  ...read, name: 'proposals_catalog_export',
+  description: 'Export a CSV page of catalog identities, pricing status and update dates. Excludes costs, descriptions and URLs. Pass nextOffset as offset to continue.',
+  input: {
+    query: z.string().trim().min(1).max(200).optional(), pricingStatus: z.enum(PRICING_STATUSES).optional(),
+    offset: z.int().min(0).max(1_000_000).default(0), limit: z.int().min(1).max(50).default(25),
+  },
+  handler: ({ query, pricingStatus, offset, limit }) => readProposal(async () => {
+    const { total, products } = await searchCatalog(proposalsContext().db, PROTECH_TENANT, { q: query, pricingStatus, offset, limit });
+    const csv = toCsv([['Product ID', 'Manufacturer', 'Model', 'SKU', 'Name', 'Category', 'Pricing status', 'Updated'],
+      ...products.map(p => [p.id, p.manufacturer, p.model, p.sku, p.name, p.category, p.pricingStatus, p.updatedAt])]);
+    const end = offset + products.length;
+    return { total, count: products.length, csv, nextOffset: products.length && end < total ? end : null };
+  }),
+});
+
+registerTool({
+  ...read, name: 'proposals_catalog_imports',
+  description: 'Read recent catalog import counts, timestamps and status plus a blank CSV template. No filenames, source files or imported rows.',
+  input: { limit: z.int().min(1).max(50).default(10) },
+  handler: ({ limit }) => readProposal(async () => ({
+    templateCsv: templateCsv(),
+    imports: (await listImports(proposalsContext(), PROTECH_TENANT, limit))
+      .map(({ id, status, added, updated, batches, rowCount, createdAt, updatedAt }) => ({ id, status, added, updated, batches, rowCount, createdAt, updatedAt })),
+  })),
+});
+
+registerTool({
+  ...read, name: 'proposals_catalog_import_preview',
+  description: 'Match up to 25 proposed SKU/manufacturer rows against the current catalog. Returns one-based row numbers and matched IDs. Checks identity only. Does not validate prices, simulate within-batch changes or import anything.',
+  input: { rows: z.array(z.strictObject({ sku: z.string().trim().min(1).max(120), manufacturer: z.string().trim().min(1).max(180).optional() })).min(1).max(25) },
+  handler: ({ rows }) => readProposal(async () => {
+    const results = [];
+    for (const [index, input] of rows.entries()) {
+      const match = await findExisting(proposalsContext().db, PROTECH_TENANT, input);
+      results.push({ row: index + 1, status: !match ? 'new' : match === 'ambiguous' ? 'ambiguous' : 'existing',
+        productId: match && match !== 'ambiguous' ? match.id : null });
+    }
+    return { results };
+  }),
+});
+
+registerTool({
+  ...read, name: 'proposals_assets',
+  description: 'List private proposal image metadata or inspect an asset by ID. The relative path requires authenticated Proposals access. No image bytes, filenames, storage keys or public links.',
+  input: { assetId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(), offset: z.int().min(0).max(1_000_000).default(0), limit: z.int().min(1).max(50).default(20) },
+  handler: ({ assetId, offset, limit }) => readProposal(async () => {
+    const rows = await proposalsContext().db.prepare(
+      'SELECT id, content_type, size_bytes, created_at FROM assets WHERE tenant_id = ?' + (assetId ? ' AND id = ?' : '') +
+      ' ORDER BY created_at DESC, id LIMIT ? OFFSET ?',
+    ).all<{ id: string; content_type: string; size_bytes: number; created_at: string }>(
+      PROTECH_TENANT, ...(assetId ? [assetId] : []), limit + 1, assetId ? 0 : offset,
+    );
+    if (assetId && !rows.length) throw new HttpError(404, 'Image not found.');
+    return { assets: rows.slice(0, limit).map(a => ({ assetId: a.id, contentType: a.content_type, sizeBytes: a.size_bytes,
+      createdAt: a.created_at, authenticatedPath: '/api/proposals/assets/' + encodeURIComponent(a.id) })),
+      nextOffset: rows.length > limit ? offset + limit : null };
+  }),
 });

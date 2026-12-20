@@ -27,7 +27,7 @@ import { normalizePhone, parseEvent } from './parser';
 import { excludedAppointment } from './exclusions';
 import { claimAndSend, insertOnce, sendExisting } from './outbound';
 import { now, runScheduler } from './scheduler';
-import { eventStats, eventTimeframe, isOptedOut, previewTemplate } from './reads';
+import { eventStats, eventTimeframe, isOptedOut, previewTemplate, waitingMessage } from './reads';
 import './tools';
 
 const view = requireModule('autosms', 'view');
@@ -206,6 +206,7 @@ export function autosmsRoutes(db: Db) {
     res.json(event);
   });
 
+  // @mcp autosms_delivery_check
   r.post('/events/:id/send-now', edit, async (req, res) => {
     const event = await eventById(db, idParam(req));
     if (!event) throw notFound('Event not found');
@@ -222,9 +223,7 @@ export function autosmsRoutes(db: Db) {
     const isDryRun = !settings?.globalSendEnabled || settings?.sendMode === 'dry_run';
 
     // A-SMS-14: approving a Manual Approval (queued) or held text sends that text, not a second one.
-    const waiting = event.status === 'scheduled'
-      ? (await messagesForEvent(db, event.id)).filter((m) => m.direction === 'outbound' && (m.status === 'queued' || m.status === 'held')).pop()
-      : undefined;
+    const waiting = await waitingMessage(db, event);
     if (waiting) {
       if (waiting.phone !== event.phoneNormalized) throw conflict('The appointment phone has changed. Review this text again.', 'stale_phone');
       if (isDryRun) {

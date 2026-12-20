@@ -153,6 +153,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp timeclock_directory_review
   app.get("/api/projects/review.csv", async (req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     try {

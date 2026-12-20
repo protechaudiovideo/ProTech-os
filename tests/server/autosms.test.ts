@@ -1035,6 +1035,8 @@ describe('Auto SMS read-only agent diagnostics', () => {
     expect(await snapshot('event_status', { eventId })).toMatchObject({ optedOut: true, excluded: false });
     expect(await snapshot('event_status', { eventId: other!.id })).toMatchObject({ optedOut: null, excluded: true });
     expect((await snapshot('history', { eventId, status: 'held' })).messages).toMatchObject([{ eventId, status: 'held' }]);
+    expect((await snapshot('delivery_check', { eventId })).blockers).toContain('opted_out');
+    await call('delivery_check', { eventId, send: true }).expect(400);
     const preview = await snapshot('preview', { eventId });
     expect(preview.body).toContain('Hi [first name], see you on');
     expect(preview.body).toContain('[notes]');

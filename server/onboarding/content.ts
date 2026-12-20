@@ -149,12 +149,11 @@ export const revisionSchema = z.object({
   ownerApproved: z.boolean().default(false),
 });
 
-/**
- * Publish a text revision of an item (questions, rubric and practice-day steps carry over unchanged). Existing steps
- * keep the version they were assigned unless `reassign`: then active people get a fresh step and the old one keeps
- * its evidence.
- */
-export async function publishRevision(db: Db, actor: Actor, itemId: string, input: z.infer<typeof revisionSchema>) {
+export const revisionCheckSchema = revisionSchema.omit({ reassign: true, confirmSensitive: true, ownerApproved: true });
+
+// Both paths must validate the carried-forward questions and steps. Only publication
+// needs the underlying records, and no draft or answer material leaves the preflight.
+async function revisionContext(db: Db, actor: Actor, itemId: string, input: z.infer<typeof revisionCheckSchema>) {
   assertManage(actor);
   const [item] = await db.select().from(onbContentItems).where(eq(onbContentItems.id, itemId));
   if (!item) throw notFound();
@@ -165,6 +164,22 @@ export async function publishRevision(db: Db, actor: Actor, itemId: string, inpu
   const prevQs = prev ? await db.select().from(onbQuestions).where(eq(onbQuestions.contentVersionId, prev.id)).orderBy(onbQuestions.sortOrder) : [];
   const draft = { title: input.title, summary: input.summary, whyItMatters: input.whyItMatters, blocks: input.blocks, steps: prev?.steps ?? [] };
   const hits = sensitiveHits(versionText(draft, prevQs));
+  return { item, prev, prevQs, hits };
+}
+
+export async function checkRevision(db: Db, actor: Actor, itemId: string, input: z.infer<typeof revisionCheckSchema>) {
+  const { prev, hits } = await revisionContext(db, actor, itemId, input);
+  return { itemId, basedOnVersion: prev?.version ?? null, blockCount: input.blocks.length,
+    estimatedMinutes: input.estimatedMinutes, requiresSensitiveReview: hits.length > 0 };
+}
+
+/**
+ * Publish a text revision of an item (questions, rubric and practice-day steps carry over unchanged). Existing steps
+ * keep the version they were assigned unless `reassign`: then active people get a fresh step and the old one keeps
+ * its evidence.
+ */
+export async function publishRevision(db: Db, actor: Actor, itemId: string, input: z.infer<typeof revisionSchema>) {
+  const { item, prev, prevQs, hits } = await revisionContext(db, actor, itemId, input);
   if (hits.length && !input.confirmSensitive) throw conflict(`Possible financial or HR terms (${[...new Set(hits)].join(', ')}). Confirm this was written for technicians, or take them out.`, 'sensitive');
   return db.transaction(async (tx) => {
     const [v] = await tx.insert(onbContentVersions).values({
