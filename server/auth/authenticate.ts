@@ -38,8 +38,9 @@ export function authenticate(db: Db): RequestHandler {
         p.tokenName = t.name;
         p.tokenId = t.id;
         req.principal = p;
-        // Record use at most once a minute.
-        if (!t.lastUsedAt || Date.now() - t.lastUsedAt.getTime() > 60_000) {
+        // A passive MCP reconnect must not make an idle bot appear active.
+        const watching = req.baseUrl === '/mcp' && req.method === 'GET';
+        if (!watching && (!t.lastUsedAt || Date.now() - t.lastUsedAt.getTime() > 60_000)) {
           await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, t.id));
         }
         return next();
