@@ -14,7 +14,7 @@ import {
   autoArrange, isFiller, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
-import { planWiring, swapWiring, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
+import { editWiringLabel, planWiring, swapWiring, type WiringLabelEdit, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
 import { reconcileInventory } from '@shared/rack-inventory';
 import { catalogProducts } from './products';
 import { InputError } from './proposal-common';
@@ -372,7 +372,7 @@ async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', swap?: WiringSwap) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
@@ -384,8 +384,10 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
     if (isLocked(rack)) throw new InputError(LOCKED, 409);
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     const generated = wiringFor(doc, specMap(specs), equipment, v.wiring);
-    const wiring = swap ? swapWiring(generated, swap) : generated;
-    if (!wiring) throw new InputError('That connection cannot be moved to the selected socket.', 409);
+    const wiring = !change ? generated : 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
+    if (!wiring) throw new InputError(change && 'label' in change
+      ? 'That outlet or port is no longer available.'
+      : 'That connection cannot be moved to the selected socket.', 409);
     const sameSession = source === 'person' && v.source === 'person' && v.actorId === actor.id && !v.approvedAt &&
       Date.now() - v.createdAt.getTime() < SESSION_MS;
     if (sameSession) {

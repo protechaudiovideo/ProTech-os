@@ -31,7 +31,7 @@ import { RulesDialog } from './DevicesPage';
 import { Wiring } from './Wiring';
 import { canAddDisplay } from '@shared/rack-placement';
 import { reconcileInventory } from '@shared/rack-inventory';
-import type { WiringSwap } from '@shared/rack-wiring';
+import type { WiringLabelEdit, WiringSwap } from '@shared/rack-wiring';
 import { DRAG_TYPE, Elevation, type DragPayload } from './Elevation';
 
 type Armed = { kind: 'new'; deviceId: string; sourceKey?: string } | { kind: 'move'; id: string } | null;
@@ -149,14 +149,16 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const checks = useMemo(() => (doc ? rackChecks(doc, specs, settings) : []), [doc, specs, settings]);
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
-  const swapConnection = useMutation({
-    mutationFn: async (swap: WiringSwap) => {
+  const updateWiring = useMutation({
+    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit }) => {
       await flush();
       if (pending.current) throw new Error('Save the rack before changing connections.');
-      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, swap });
+      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit });
     },
     onSuccess: adopt,
-    onError: (e: Error) => toast({ title: 'Could not move connection', description: e.message, variant: 'destructive' }),
+    onError: async (e: Error) => {
+      if (e instanceof ApiError && e.status === 409) await reload();
+    },
   });
   const lock = useMutation({
     mutationFn: async () => { await flush(); if (pending.current) throw new Error('Save the rack before locking.'); return post<RackView>(`${API}/racks/${rackId}/lock`, { expectedVersion: version.current }); },
@@ -437,14 +439,14 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       </div>
 
       {canManage && <RulesDialog open={rulesOpen} onOpenChange={setRulesOpen} />}
-      <Sheet open={wiringId !== null} onOpenChange={open => { if (!open) setWiringId(null); }}>
+      <Sheet open={wiringId !== null} onOpenChange={open => { if (!open && !updateWiring.isPending) setWiringId(null); }}>
         <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
           </SheetHeader>
           {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
-            onSwap={readOnly || swapConnection.isPending ? undefined : swap => swapConnection.mutate(swap)} />
+            busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
         </SheetContent>
       </Sheet>

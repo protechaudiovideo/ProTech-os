@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { RackDoc, DeviceSpec } from '@shared/rackbuilder-rules';
-import { loadSummary, planWiring, socketRows, swapWiring, type RackEndpoint } from '@shared/rack-wiring';
+import { editWiringLabel, loadSummary, planWiring, socketRows, swapWiring, type RackEndpoint } from '@shared/rack-wiring';
 import { drawWiring, wiringLabels } from '../../server/rackbuilder/lib/wiring-print';
 
 function device(id: string, model: string, fields: Partial<DeviceSpec> = {}): DeviceSpec {
@@ -22,6 +22,47 @@ const cam1 = endpoint('west', 'West Side'), cam2 = endpoint('east', 'Driveway');
 const tv = { ...endpoint('tv', 'Living Room', '65" OLED TV', null), manufacturer: 'Samsung' };
 
 describe('rack wiring', () => {
+  it('keeps renamed power and network connections separate across swaps, reassignment and reset', () => {
+    const player = device('a', 'Apple TV');
+    const [doc, specs] = rack(sw, wb, player);
+    const initial = planWiring(doc, specs, []);
+    const network = initial.panels[0].sockets.find(s => s.sourceKey === 'a')!;
+    const power = initial.panels[1].sockets.find(s => s.sourceKey === 'a')!;
+    const edited = editWiringLabel(initial, { deviceId: sw.id, number: network.number, label: 'Theater LAN' })!;
+    const both = editWiringLabel(edited, { deviceId: wb.id, number: power.number, label: 'Theater AC' })!;
+    const moved = swapWiring(both, { deviceId: sw.id, from: network.number, to: 9 })!;
+    const rebuilt = planWiring(doc, specs, [], moved);
+    expect(rebuilt.panels[0].sockets[8]).toMatchObject({ sourceKey: 'a', label: 'Theater LAN', autoLabel: network.label });
+    expect(rebuilt.panels[0].sockets[network.number - 1]).not.toHaveProperty('autoLabel');
+    expect(rebuilt.panels[1].sockets[power.number - 1]).toMatchObject({ ...power, label: 'Theater AC', autoLabel: power.label });
+    expect(wiringLabels(rebuilt).map(l => l.lines[0])).toEqual(expect.arrayContaining(['Theater AC', 'Theater LAN']));
+    const [next, otherSpecs] = rack({ ...sw, id: 'new-switch' }, wb, player);
+    next.rack.name = 'Den';
+    const changed = planWiring(next, otherSpecs, [], rebuilt);
+    const reassigned = changed.panels[0].sockets.find(s => s.sourceKey === 'a')!;
+    expect(reassigned).toMatchObject({ label: 'Theater LAN', autoLabel: 'Apple TV – Den' });
+    const reset = editWiringLabel(changed, { deviceId: 'new-switch', number: reassigned.number, label: null })!;
+    const reloaded = planWiring(next, otherSpecs, [], reset);
+    expect(reloaded.panels[0].sockets[reassigned.number - 1].label).toBe('Apple TV – Den');
+    expect(reloaded.panels[0].sockets[reassigned.number - 1]).not.toHaveProperty('autoLabel');
+    expect(initial.panels[0].sockets[network.number - 1].label).toBe('Apple TV – Equipment Room');
+  });
+
+  it('does not turn a renamed spare or uplink into an assignment or relabel a new occupant', () => {
+    const [doc, specs] = rack(sw);
+    const initial = planWiring(doc, specs, []);
+    const spare = editWiringLabel(initial, { deviceId: sw.id, number: 1, label: 'Future AP' })!;
+    const reserved = editWiringLabel(spare, { deviceId: sw.id, number: 24, label: 'Gateway' })!;
+    const reloaded = planWiring(doc, specs, [], reserved);
+    expect(reloaded.panels[0].usedW).toBe(0);
+    expect(reloaded.panels[0].sockets[0]).toEqual({ number: 1, label: 'Future AP', autoLabel: 'Spare', poeMaxW: 30 });
+    expect(reloaded.panels[0].sockets[23]).toMatchObject({ reserved: true, label: 'Gateway', autoLabel: 'Reserved uplink' });
+    const filled = planWiring(doc, specs, [cam1], reloaded);
+    expect(filled.panels[0].sockets[0]).toMatchObject({ label: 'Camera – West Side', sourceKey: 'west', watts: 8 });
+    expect(filled.panels[0].sockets[0]).not.toHaveProperty('autoLabel');
+    expect(swapWiring(filled, { deviceId: sw.id, from: 1, to: 24 })).toBeNull();
+  });
+
   it('uses the physical socket order, distinguishes identical units by room and keeps field devices off rack AC', () => {
     const [doc, specs] = rack(sw, wb, device('r', 'AN-220-RT'), device('a', 'Apple TV'), device('v', 'SR-VENT-1U'),
       device('s', 'Strong Shelf'), device('b', 'ProTech branded panel'), device('u', 'UPS'));
@@ -157,6 +198,18 @@ describe('rack wiring', () => {
     expect(panels[1].sockets.find(s => s.sourceKey === 'ir')?.estimate).toBe(true);
     expect(panels[2].sockets.some(s => s.sourceKey === 'ir' || s.sourceKey === 'ts')).toBe(false);
   });
+  it('fits even a full-length custom name on a cable sticker', async () => {
+    const label = 'W'.repeat(120);
+    const initial = planWiring(...rack(sw), [cam1]);
+    const plan = editWiringLabel(initial, { deviceId: sw.id, number: 1, label })!;
+    const pdf = await PDFDocument.create();
+    const regular = await pdf.embedFont(StandardFonts.Helvetica);
+    const [sticker] = wiringLabels(plan, regular);
+    expect(sticker.lines.join('')).toBe(label);
+    expect(sticker.lines.length).toBeLessThanOrEqual(5);
+    expect(sticker.lines.every(s => regular.widthOfTextAtSize(s, 7) <= 175)).toBe(true);
+  });
+
   it('paginates long schedules and tolerates non-WinAnsi room names in printed diagrams', async () => {
     const plan = planWiring(...rack(device('48', '48-port Switch'), wb), [{ ...tv, location: 'Café • ทางเข้า' }]);
     const pdf = await PDFDocument.create();

@@ -3,13 +3,34 @@ import { faceplateNote, loadSummary, socketName, socketRows, type WiringPlan } f
 
 const printable = (s: string) => s.replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
 
-export function wiringLabels(plan: WiringPlan) {
+// Keep long custom names intact. Prefer word boundaries, breaking a long word
+// only when needed to fit the remaining lines in a fixed-size print label.
+function wrap(text: string, width: number, size: number, font: PDFFont, maxLines = Infinity) {
+  const lines: string[] = [];
+  let rest = text;
+  while (font.widthOfTextAtSize(rest, size) > width) {
+    let n = 1;
+    while (n < rest.length && font.widthOfTextAtSize(rest.slice(0, n + 1), size) <= width) n++;
+    const word = rest.lastIndexOf(' ', n);
+    const split = word >= Math.max(1, Math.ceil(rest.length / (maxLines - lines.length))) ? word : n;
+    lines.push(rest.slice(0, split));
+    rest = rest.slice(split).trimStart();
+  }
+  lines.push(rest);
+  return lines;
+}
+
+export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
   const labels = plan.panels.flatMap(p => p.sockets.flatMap(s => {
     if (!s.sourceKey) return [];
     // Keep the port and U number at the start, where the label cannot clip them.
     const text = printable(s.label);
     const split = text.length > 34 ? Math.max(text.lastIndexOf(' ', 34), 22) : text.length;
-    return [{ title: socketName(p, s) + '  |  ' + p.name, lines: [text.slice(0, split), text.slice(split).trim()].filter(Boolean), qr: false }];
+    const custom = s.autoLabel != null;
+    const lines = custom && regular
+      ? wrap(text, 175, 7, regular, 5)
+      : [text.slice(0, split), text.slice(split).trim()].filter(Boolean);
+    return [{ title: socketName(p, s) + '  |  ' + p.name, lines, qr: false, ...(custom ? { custom } : {}) }];
   }));
   for (const p of plan.panels) if (p.faceplate) {
     labels.push({ title: 'ACC  |  ' + p.name, lines: [p.faceplate, 'Green PDU jack'], qr: false });
@@ -88,12 +109,14 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     }
     y -= 8;
     for (const s of p.sockets) {
-      if (y < 62) start(true);
-      if (s.number % 2) page!.drawRectangle({ x: left, y: y - 17, width, height: 17, color: stripe });
+      const lines = s.autoLabel != null ? wrap(printable(s.label), 390, 9, regular) : [fit(s.label, 390, 9, regular)];
+      const height = 17 + (lines.length - 1) * 11;
+      if (y < 45 + height) start(true);
+      if (s.number % 2) page!.drawRectangle({ x: left, y: y - height, width, height, color: stripe });
       page!.drawText(socketName(p, s), { x: left + 6, y: y - 12, size: 9, font: bold, color: muted });
-      page!.drawText(fit(s.label, 390, 9, regular), { x: left + 76, y: y - 12, size: 9, font: regular, color: s.reserved ? amber : s.sourceKey ? dark : muted });
+      lines.forEach((line, i) => page.drawText(line, { x: left + 76, y: y - 12 - i * 11, size: 9, font: regular, color: s.reserved ? amber : s.sourceKey ? dark : muted }));
       if (s.watts != null) page!.drawText(s.estimate && power ? 'Check load' : (s.estimate ? '~' : '') + s.watts + ' W', { x: left + 470, y: y - 12, size: 8, font: regular, color: s.estimate ? amber : muted });
-      y -= 17;
+      y -= height;
     }
   }
   if (plan.warnings.length) {

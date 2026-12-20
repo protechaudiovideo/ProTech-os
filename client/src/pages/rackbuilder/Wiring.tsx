@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Cable, ChevronDown } from 'lucide-react';
+import { ArrowLeftRight, Cable, ChevronDown, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { faceplateNote, loadSummary, socketName, socketRows, swapWiring, type WiringPanel, type WiringPlan, type WiringSocket, type WiringSwap } from '@shared/rack-wiring';
+import { WattBoxDiagram, wattBoxTargets } from './RackPanelArt';
+import {
+  WIRING_LABEL_MAX, faceplateNote, loadSummary, socketName, socketRows, swapWiring,
+  type WiringLabelEdit, type WiringPanel, type WiringPlan, type WiringSocket, type WiringSwap,
+} from '@shared/rack-wiring';
 
 interface Props {
   plan: WiringPlan;
   initialDeviceId?: string;
-  onSwap?: (swap: WiringSwap) => void;
+  busy: boolean;
+  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit }) => Promise<unknown>;
 }
 
 function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
   const n = socket.number;
-  const rotation = panel.layout === 'wb8' ? 90 : panel.layout === 'wb12' || panel.layout === 'wb6' ? [180, -90, 90, 0][Math.floor((n - 1) / 3)] : 0;
   return panel.kind === 'power' ? (
-    <svg className="size-7" viewBox="0 0 32 32" style={{ transform: 'rotate(' + rotation + 'deg)' }} aria-hidden>
+    <svg className="size-7" viewBox="0 0 32 32" aria-hidden>
       <rect x="1" y="1" width="30" height="30" rx="5" fill="#14181f" stroke="currentColor" strokeWidth="1.5" />
       <path d="M8 6h3v11H8zm13 1h3v9h-3zm-8 17a3 3 0 1 1 6 0v3h-6z" fill="currentColor" />
     </svg>
@@ -26,7 +30,38 @@ function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
   );
 }
 
-function Panel({ panel, plan, onSwap }: Props & { panel: WiringPanel }) {
+function WattBoxMap({ panel, layout, selected, choose, disabled }: {
+  panel: WiringPanel; layout: 'wb12' | 'wb6' | 'wb8'; selected: number; choose: (n: number) => void; disabled: boolean;
+}) {
+  const board = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(true);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 500));
+    observer.observe(board.current!);
+    return () => observer.disconnect();
+  }, []);
+  const { height, targets } = wattBoxTargets(layout, compact);
+  return <div ref={board} className="relative w-full" data-testid="wattbox-map" style={{ aspectRatio: '1000 / ' + height }}>
+    <WattBoxDiagram layout={layout} compact={compact} selected={selected}
+      assigned={panel.sockets.filter(s => s.sourceKey).map(s => s.number)}
+      reserved={panel.sockets.filter(s => s.reserved).map(s => s.number)} />
+    {targets.map(t => {
+      const s = panel.sockets.find(item => item.number === t.number);
+      if (!s) return null;
+      return <button key={s.number} type="button" data-tap="inline" data-testid={'socket-' + s.number}
+        className="absolute rounded-md outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+        style={{ left: t.x - t.width / 2 + '%', top: t.y - t.height / 2 + '%', width: t.width + '%', height: t.height + '%' }}
+        aria-pressed={s.number === selected} aria-label={socketName(panel, s) + ', ' + s.label}
+        disabled={disabled} onClick={() => choose(s.number)} />;
+    })}
+  </div>;
+}
+
+function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
+  panel: WiringPanel; editing: boolean; setEditing: (value: boolean) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
   const [number, setNumber] = useState(1);
   const [moving, setMoving] = useState(false);
   const [destination, setDestination] = useState(0);
@@ -36,12 +71,25 @@ function Panel({ panel, plan, onSwap }: Props & { panel: WiringPanel }) {
   const power = panel.kind === 'power';
   const spares = panel.sockets.filter(s => !s.sourceKey && !s.reserved).length;
   const swap = { deviceId: panel.deviceId, from: socket.number, to: destination };
-  const canMove = !!onSwap && !!socket.sourceKey && !socket.reserved;
+  const name = socketName(panel, socket);
+  const layout = panel.layout;
+  const canMove = !!onUpdate && !!socket.sourceKey && !socket.reserved;
   const selecting = canMove && moving;
   const choose = (n: number) => {
+    setError('');
     setNumber(n);
     setMoving(false);
     setDestination(0);
+  };
+  const save = async (label: string | null) => {
+    if (!onUpdate || busy) return;
+    setError('');
+    try {
+      await onUpdate({ labelEdit: { deviceId: panel.deviceId, number: socket.number, label } });
+      setEditing(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
   useEffect(() => {
     const board = grid.current;
@@ -54,36 +102,71 @@ function Panel({ panel, plan, onSwap }: Props & { panel: WiringPanel }) {
         <span>{panel.layout === 'schematic' ? 'Number guide · verify layout' : (panel.face ?? '') + ' view'} · {spares} spare</span>
         <span>{loadSummary(panel)}</span>
       </div>
-      <div className={cn("rounded-xl bg-zinc-900 p-1.5 text-white shadow-sm", rows.length <= 4 && "sticky top-0 z-[1]")}>
-        <div ref={grid} className="relative overflow-x-auto rounded-lg">
+      <div className={cn("rounded-xl bg-zinc-900 p-1.5 text-white", rows.length <= 4 && "sticky top-0 z-[1]")}>
+        {layout === 'wb12' || layout === 'wb6' || layout === 'wb8'
+          ? <WattBoxMap panel={panel} layout={layout} selected={socket.number} choose={choose} disabled={editing || busy} />
+          : <div ref={grid} className="relative overflow-x-auto rounded-lg">
           <div className="grid w-full gap-y-1" style={{ gridTemplateColumns: 'repeat(' + rows[0].length + ', minmax(' + (power ? '37' : '26') + 'px, 1fr))' }}>
             {rows.flat().map(s =>
-              <button type="button" key={s.number} onClick={() => choose(s.number)} data-testid={'socket-' + s.number}
+              <button type="button" key={s.number} disabled={editing || busy} onClick={() => choose(s.number)} data-testid={'socket-' + s.number}
                 aria-pressed={s.number === socket.number} aria-label={socketName(panel, s) + ', ' + s.label}
                 className={cn('flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-xs font-semibold tabular-nums outline-offset-[-2px]',
                   s.number === socket.number ? 'bg-blue-500 text-white' : s.reserved ? 'text-amber-300' : s.sourceKey ? 'text-emerald-300' : 'text-zinc-400')}>
                 <Jack panel={panel} socket={s} />{s.number}
               </button>)}
           </div>
-        </div>
-        <div aria-live="polite" className="mt-1 flex min-h-9 items-center gap-2 border-t border-white/15 px-2 pt-1 text-[13px]">
-          <span className="shrink-0 font-medium text-zinc-300">{socketName(panel, socket)}</span>
-          <span className="min-w-0 flex-1 break-words font-semibold">{socket.label}</span>
-          {canMove && <button type="button" className="flex min-h-10 shrink-0 items-center gap-1 text-blue-200"
-            aria-expanded={selecting} onClick={() => { setMoving(!moving); setDestination(0); }}>
-            <ArrowLeftRight className="size-4" />{moving ? 'Cancel' : 'Move'}
-          </button>}
-        </div>
+        </div>}
+        {editing && onUpdate ? (
+          <form className="mt-2 space-y-2 border-t border-white/15 px-1 pt-2" onSubmit={e => {
+            e.preventDefault();
+            if (draft.trim() && draft.trim() !== socket.label) void save(draft.trim());
+          }}>
+            <label className="block text-xs font-semibold text-zinc-300" htmlFor="wiring-label">{name} label</label>
+            <input autoFocus id="wiring-label" data-testid="wiring-label" maxLength={WIRING_LABEL_MAX}
+              className="h-11 w-full rounded-lg border border-blue-400 bg-zinc-800 px-3 text-base text-white" enterKeyHint="done"
+              value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
+            <div className="flex items-center justify-end gap-2">
+              {socket.autoLabel != null && <button type="button" className="mr-auto min-h-10 px-1 text-sm text-blue-200"
+                disabled={busy} onClick={() => void save(null)}>Reset label</button>}
+              <button type="button" className="min-h-10 px-2 text-sm" disabled={busy}
+                onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
+              <Button type="submit" size="sm" className="min-h-10" disabled={busy || !draft.trim() || draft.trim() === socket.label}>
+                {busy ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="mt-1 border-t border-white/15 px-2 pt-1">
+            <div className="flex items-center gap-3 text-[13px]">
+              <span className="mr-auto font-semibold text-zinc-300">
+                {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
+              </span>
+              {onUpdate && !selecting && <button type="button" disabled={busy} data-testid="edit-wiring-label"
+                aria-label={'Edit label for ' + name} className="flex min-h-10 items-center gap-1 text-blue-200"
+                onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
+                <Pencil className="size-4" />Edit
+              </button>}
+              {canMove && <button type="button" disabled={busy} className="flex min-h-10 items-center gap-1 text-blue-200"
+                aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
+                <ArrowLeftRight className="size-4" />{moving ? 'Cancel' : 'Move'}
+              </button>}
+            </div>
+            <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>
+          </div>
+        )}
+        {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
         {selecting && <div className="flex gap-2 p-1">
-          <select className="min-h-10 min-w-0 flex-1 rounded-lg bg-zinc-800 px-2 text-base text-white" aria-label="Move to" value={destination}
+          <select className="min-h-10 min-w-0 flex-1 rounded-lg bg-zinc-800 px-2 text-base text-white" disabled={busy} aria-label="Move to" value={destination}
             onChange={e => setDestination(Number(e.target.value))}>
             <option value="0">Move or swap with…</option>
             {panel.sockets.map(s => s.number !== socket.number && !s.reserved &&
               <option key={s.number} value={s.number} disabled={!swapWiring(plan, { ...swap, to: s.number })}>{s.number} · {s.label}</option>)}
           </select>
-          <Button size="sm" disabled={!swapWiring(plan, swap)} onClick={() => {
-            onSwap?.(swap);
-            choose(destination);
+          <Button size="sm" disabled={busy || !swapWiring(plan, swap)} onClick={async () => {
+            try {
+              await onUpdate?.({ swap });
+              choose(destination);
+            } catch (e) { setError((e as Error).message); }
           }}>Apply</Button>
         </div>}
       </div>
@@ -93,7 +176,7 @@ function Panel({ panel, plan, onSwap }: Props & { panel: WiringPanel }) {
       <div className="mt-2 divide-y divide-border">
         {panel.sockets.map(s => (
           <button type="button" key={s.number} data-testid={'connection-' + s.number}
-            onClick={() => choose(s.number)} aria-pressed={s.number === socket.number}
+            disabled={editing || busy} onClick={() => choose(s.number)} aria-pressed={s.number === socket.number}
             className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm', s.number === socket.number && 'bg-primary/10')}>
             <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">{socketName(panel, s)}</span>
             <span className={cn('min-w-0 flex-1 break-words font-medium', !s.sourceKey && !s.reserved && 'text-muted-foreground')}>{s.label}</span>
@@ -104,14 +187,16 @@ function Panel({ panel, plan, onSwap }: Props & { panel: WiringPanel }) {
   );
 }
 
-export function Wiring({ plan, initialDeviceId, onSwap }: Props) {
+export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
+  const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
   const panel = plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
+  const editing = !!onUpdate && panel?.deviceId === editingPanel;
   return (
     <div data-testid="wiring" className="min-w-0 space-y-3">
       {plan.panels.length > 1 ? (
         <label className="relative block">
-          <select value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
+          <select disabled={editing || busy} value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
             className="h-11 w-full appearance-none truncate rounded-xl border border-border bg-background pl-3 pr-8 text-base font-medium">
             {(['network','power'] as const).map(kind => plan.panels.some(p => p.kind === kind) &&
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
@@ -130,7 +215,8 @@ export function Wiring({ plan, initialDeviceId, onSwap }: Props) {
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {panel && <Panel key={panel.deviceId} plan={plan} panel={panel} onSwap={onSwap} />}
+      {panel && <Panel key={panel.deviceId} plan={plan} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
+        setEditing={value => setEditingPanel(value ? panel.deviceId : null)} />}
     </div>
   );
 }

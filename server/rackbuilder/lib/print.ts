@@ -216,7 +216,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
   footer(page);
 
   // ---------- Page 3+: Avery 5160-style labels ----------
-  const labels: { title: string; lines: string[]; qr: boolean }[] = [];
+  const labels: { title: string; lines: string[]; qr: boolean; custom?: boolean }[] = [];
   const rackShort = doc.rack.name;
   for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
     const s = specs.get(p.modelId);
@@ -234,7 +234,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
   }
   if (input.wiring?.panels.length) {
     drawWiring(pdf, input.wiring, { regular, bold, header, footer });
-    labels.push(...wiringLabels(input.wiring));
+    labels.push(...wiringLabels(input.wiring, regular));
   }
   const perPage = 30, labelW = 189, labelH = 72, pitchX = 198, top = H - 36, leftEdge = 13.5;
   for (let start = 0; start < Math.max(labels.length, 1); start += perPage) {
@@ -249,7 +249,11 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
       if (l.qr) { drawQr(lp, input.qrUrl, x + 4, ly + 6, 60); tx = x + 68; }
       const tw = x + labelW - 6 - tx;
       lp.drawText(fit(bold, l.title, 9, tw), { x: tx, y: ly + labelH - 22, size: 9, font: bold, color: ink });
-      l.lines.forEach((t2, k) => lp.drawText(fit(regular, t2, 8, tw), { x: tx, y: ly + labelH - 36 - k * 12, size: 8, font: regular, color: ink }));
+      const compact = l.custom && (l.lines.length > 3 || l.lines.some(t => regular.widthOfTextAtSize(safe(t), 8) > tw));
+      const size = compact ? 7 : 8;
+      l.lines.forEach((t2, k) => lp.drawText(fit(regular, t2, size, tw), {
+        x: tx, y: ly + labelH - (compact ? 32 + k * 8 : 36 + k * 12), size, font: regular, color: ink,
+      }));
     });
   }
   const total = pdf.getPageCount();

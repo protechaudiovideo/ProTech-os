@@ -15,6 +15,7 @@ import {
 import { renderRackPdf } from '../lib/print';
 import { notifyRackLock } from '../../today/alerts';
 import { getDb } from '../../db';
+import { WIRING_LABEL_MAX } from '@shared/rack-wiring';
 import type { RackDoc } from '@shared/rackbuilder-rules';
 
 const router = Router();
@@ -53,8 +54,13 @@ router.get('/racks/:id', requireRole('view'), async (req, res) => {
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
     swap: z.object({ deviceId: z.string().min(1).max(100), from: z.number().int().positive(), to: z.number().int().positive() }).strict().optional(),
-  }).strict(), req.body);
-  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap));
+    labelEdit: z.object({
+      deviceId: z.string().min(1).max(100),
+      number: z.number().int().positive(),
+      label: z.string().trim().min(1).max(WIRING_LABEL_MAX).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, 'Use one line of text').nullable(),
+    }).strict().optional(),
+  }).strict().refine(b => !(b.swap && b.labelEdit), 'Move or rename one connection at a time'), req.body);
+  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit));
 });
 router.get('/racks/:id/versions', requireRole('view'), async (req, res) => {
   res.json(await versions(id(req.params.id)));

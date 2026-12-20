@@ -107,6 +107,7 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   await devices.filter({ hasText: `WB-800-${t}` }).click();
   await expect(page.getByTestId('wiring-panel')).toBeVisible();
   await expect(page.getByTestId('connection-12')).toBeVisible();
+  await expect(page.getByTestId('edit-wiring-label')).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect(text).toContain('Locked for install by Pat Manager');
   expect(text).toContain(`Theater ${t}`);
@@ -235,4 +236,70 @@ test('device list: 8-field form with a clear duplicate message; technicians look
   await expect(page.getByTestId(phone() ? 'button-print' : 'button-print-desktop')).toBeVisible();
   expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf`)).status()).toBe(200);
   expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf?copy=office`)).status()).toBe(403);
+});
+
+test('WattBox targets and switch port labels persist through a move, reload and reset', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const job = await jobWithLines(tag(), []);
+  const devices = await (await page.request.get(API + '/devices')).json() as { id: string; model: string }[];
+  const rack = await (await page.request.post(API + '/jobs/' + job + '/racks', {
+    data: { name: 'Media rack', heightU: 24, depthIn: 18, type: 'floor' },
+  })).json();
+  const items = ['AN-220-SW-R-16-POE', 'WB-800-IPVM-12', 'WB-800-IPVM-6', 'WB-100-RSW-8', 'Core Nano'];
+  const doc = { ...rack.doc, devices: items.map((model, i) => ({
+    id: model, modelId: devices.find(d => d.model === model)!.id, name: model, uBottom: 22 - 4 * i,
+    ...(model.startsWith('WB-') ? { face: 'rear' } : {}),
+  })) };
+  const put = await page.request.put(API + '/racks/' + rack.id, { data: { expectedVersion: rack.version, doc } });
+  expect(put.status()).toBe(200);
+  await page.goto('/rack-builder/racks/' + rack.id);
+  const wiring = page.getByTestId('rack-wiring');
+  await wiring.click();
+  const panel = page.getByLabel('Wiring device');
+  const map = page.getByTestId('wattbox-map');
+  const edit = page.getByTestId('edit-wiring-label');
+  const input = page.getByTestId('wiring-label');
+  const rename = async (label: string) => {
+    await edit.click();
+    await input.fill(label);
+    await input.press('Enter');
+    await expect(input).toBeHidden();
+  };
+  for (const [id, count] of [[items[2], 6], [items[3], 8], [items[1], 12]] as const) {
+    await panel.selectOption(id);
+    await expect(map.locator('button')).toHaveCount(count);
+    for (const n of [count, 1]) {
+      // Wait for the sliding sheet to settle before reading absolute coordinates.
+      await page.getByTestId('socket-' + n).click({ trial: true });
+      // Tap the picture at the socket itself, independent of button coordinates.
+      const box = (await map.locator('[data-outlet="' + n + '"]').boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByTestId('connection-' + n)).toHaveAttribute('aria-pressed', 'true');
+    }
+  }
+  const original = await page.getByTestId('socket-1').getAttribute('aria-label');
+  await edit.click();
+  await input.fill(' ');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByTestId('socket-1')).toHaveAttribute('aria-label', original!);
+  await rename('Switch – Theater');
+  await expect(page.getByTestId('connection-1')).toContainText('Switch – Theater');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByLabel('Move to').selectOption('12');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByTestId('connection-12')).toContainText('Switch – Theater');
+  await panel.selectOption(items[0]);
+  await page.getByTestId('connection-1').click();
+  await rename('Processor – Theater');
+  await page.reload();
+  await wiring.click();
+  await panel.selectOption(items[0]);
+  await expect(page.getByTestId('connection-1')).toContainText('Processor – Theater');
+  await panel.selectOption(items[1]);
+  await page.getByTestId('socket-12').click();
+  await expect(page.getByTestId('connection-12')).toContainText('Switch – Theater');
+  await edit.click();
+  await page.getByRole('button', { name: 'Reset label' }).click();
+  await expect(page.getByTestId('socket-12')).toHaveAttribute('aria-label', original!.replace('Outlet 1,', 'Outlet 12,'));
 });

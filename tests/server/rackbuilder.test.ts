@@ -346,6 +346,34 @@ describe('Rack Builder API', () => {
       expect(restored.body.doc.rack.name).toBe('Main rack');
       expect(restored.body.doc.devices[0].uBottom).toBe(5);
     });
+    it('validates port labels, persists across autosaves, and protects locked and older versions', async () => {
+      const j = await job();
+      const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 24, depthIn: 24, type: 'floor' })).body;
+      const url = `${API}/racks/${r.id}`;
+      const doc = { ...r.doc, devices: [{ id: 'sw', modelId: sw.id, name: 'Switch', uBottom: 20 }] };
+      const labelEdit = { deviceId: 'sw', number: 1, label: '  Future TV  ' };
+      const body = { expectedVersion: 1, doc, labelEdit };
+      expect((await tech.put(url).send(body)).status).toBe(403);
+      for (const label of [' ', 'x'.repeat(121), 'a\nb', 10]) {
+        expect((await pm.put(url).send({ ...body, labelEdit: { ...labelEdit, label } })).status).toBe(400);
+      }
+      expect((await pm.put(url).send({ ...body, swap: { deviceId: 'sw', from: 1, to: 3 } })).status).toBe(400);
+      expect((await pm.put(url).send({ ...body, labelEdit: { ...labelEdit, number: 25 } })).status).toBe(409);
+      expect((await pm.put(url).send(body)).status).toBe(200);
+      expect((await pm.put(url).send({ expectedVersion: 1, doc })).status).toBe(200);
+      const read = async (suffix = '') => (await tech.get(url + suffix)).body.wiring.panels[0].sockets[0];
+      expect(await read()).toMatchObject({ label: 'Future TV', autoLabel: 'Spare' });
+      expect((await pm.post(url + '/lock').send({ expectedVersion: 1 })).status).toBe(200);
+      const reset = { ...body, labelEdit: { ...labelEdit, label: null } };
+      expect((await pm.put(url).send(reset)).status).toBe(409);
+      expect((await admin.post(url + '/unlock').send({})).status).toBe(200);
+      expect((await pm.put(url).send(reset)).body.version).toBe(2);
+      expect((await read()).label).toBe('Spare');
+      expect(await read()).not.toHaveProperty('autoLabel');
+      expect((await read('?version=1')).label).toBe('Future TV');
+      expect((await pm.put(url).send(body)).status).toBe(409);
+    });
     it('lock for install records who and when, blocks changes, and only managers unlock', async () => {
       const j = await job();
       const d = await device({ manufacturer: 'Big', model: 'Box', ru: 30 });
@@ -427,7 +455,14 @@ describe('Rack Builder API', () => {
       expect(versions[0]).toMatchObject({ savedBy: 'GrokBot', byBot: true });
       expect((await call('rackbuilder_rack_list_for_job', { job: j.id })).body.result.racks.map((r: any) => r.name)).toEqual(['Main rack']);
       expect((await call('rackbuilder_rack_get', { rackId: rack.id })).body.result.totals.watts).toBe(1240);
-      await pm.post(`${API}/racks/${rack.id}/lock`).send({ expectedVersion: 1 });
+      const url = `${API}/racks/${rack.id}`;
+      const draft = (await pm.get(url)).body;
+      const panel = draft.wiring.panels.find((p: any) => p.kind === 'power');
+      const labelEdit = { deviceId: panel.deviceId, number: 1, label: 'Switch - Main rack' };
+      const edited = await pm.put(url).send({ expectedVersion: 1, doc: draft.doc, labelEdit });
+      expect(edited.status).toBe(200);
+      expect(edited.body.version).toBe(2);
+      expect((await pm.post(url + '/lock').send({ expectedVersion: 2 })).status).toBe(200);
 
       const techPdf = await tech.get(`${API}/racks/${rack.id}/print.pdf`).buffer(true).parse((res, cb) => {
         const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
@@ -437,6 +472,7 @@ describe('Rack Builder API', () => {
       const tPdf = await pdfText(techPdf.body);
       expect(tPdf.info.total).toBeGreaterThanOrEqual(5);
       expect(tPdf.body).toContain('Power wiring');
+      expect(tPdf.body.match(/Switch - Main rack/g)).toHaveLength(2); // schedule and cable label
       expect(tPdf.body).toContain('rear mounts');
       expect(tPdf.body).toMatch(/Rack elevation/);
       expect(tPdf.body).toMatch(/Main rack/);
