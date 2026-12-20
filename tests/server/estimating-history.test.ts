@@ -63,11 +63,22 @@ describe('local estimate history', () => {
     expect(result.eligible).toBe(2);
     expect(result.matches.map(m => m.quoteId)).toEqual(['a','b']);
     expect(result.accessories).toEqual([{ sku: 'P-1', count: 2 }]);
-    expect(result.adjustments).toMatchObject([{ sku: 'C-1', from: 0.01, to: 3.5, samples: 2 }]);
-    expect(plan.lines[1]).toMatchObject({ priceCents: 3900, laborHoursPerUnit: 3.5 });
-    expect(plan.finished).toBe(false);
+    expect(result.adjustments).toEqual([]);
+    expect(result.benchmarks?.find(b => b.sku === 'C-1')).toMatchObject({ median: 3.5, samples: 2 });
+    expect(plan.lines[1]).toMatchObject({ priceCents: 3900, laborHoursPerUnit: 0.01 });
+    expect(plan.finished).toBe(true);
     expect(JSON.stringify(result)).not.toMatch(/Private Name|Private Title|Private Job/);
     expect(result.matches[1].actualHours).toBeNull();
+  });
+  it('preserves the historical fill for missing device time without transferring hours per box', async () => {
+    await seed('a', 3);
+    await seed('b', 4);
+    const plan = draft();
+    plan.lines[0].laborHoursPerUnit = 0;
+    const result = await compareHistory(db, plan, { before });
+    expect(result.adjustments).toMatchObject([{ sku: 'A-1', from: 0, to: 0.5, samples: 2 }]);
+    expect(plan.lines[1].laborHoursPerUnit).toBe(0.01);
+    expect(plan.finished).toBe(false);
   });
   it('never overwrites reviewed allowances, mixes different construction or quantity, or trusts an outlier', async () => {
     await seed('new', 4, { scope: 'New construction' });
@@ -112,6 +123,6 @@ describe('local estimate history', () => {
     const plan = draft();
     const history = await compareHistory(db, plan, { before });
     expect(history.matches[0]).toMatchObject({ actualHours: 5, purchasedCents: 156000, changeOrders: 1, serviceCalls: 1, fieldIssues: 0 });
-    expect(plan.lines[1].laborHoursPerUnit).toBe(3);
+    expect(plan.lines[1].laborHoursPerUnit).toBe(0.01);
   });
 });

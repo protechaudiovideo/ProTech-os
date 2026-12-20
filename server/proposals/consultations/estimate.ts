@@ -11,6 +11,7 @@ import { os } from '../os/context';
 import { estimateAI, type EstimateOptions } from './estimate-ai';
 import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
+import { laborMix } from './labor-mix';
 import { estimateLabor } from './estimate-labor';
 import { ESTIMATE_VERSION, priorReplay, recordDraftUsage } from './estimate-store';
 import { currentSalesRules } from './settings';
@@ -111,7 +112,9 @@ export async function estimate(
     equipmentCents: totals.lines[base.lines[i].id]?.extendedCents ?? 0,
     evidence: evidence.find((e) => e.lineKey === l.key)?.quote ?? '',
   }));
+  const equipmentCents = totals.equipmentCents - totals.allowanceCents;
   const report: EstimateReport = {
+    laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find(t => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
     revisions,
     gaps,
@@ -131,7 +134,7 @@ export async function estimate(
     hours: totals.hours,
     rateCents: content.laborRateCents,
     taxPercent: taxBps / 100,
-    equipmentCents: totals.equipmentCents - totals.allowanceCents,
+    equipmentCents,
     laborCents: totals.laborCents,
     feesCents: totals.allowanceCents,
     taxCents: totals.taxCents,

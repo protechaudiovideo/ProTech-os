@@ -9,6 +9,7 @@ import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { catalog, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
+import { prewireRoutes, verifyPrewire } from './prewire-extraction';
 import type { FetchLike } from './transcribe';
 
 export const ESTIMATE_MODEL = 'gpt-6.3-astra';
@@ -140,8 +141,8 @@ const output = z.strictObject({
 });
 
 const searchList = z.array(z.string().trim().min(1).max(100)).max(20);
-const providerOutput = output.extend({ searches: searchList });
-const readOutput = output.extend({ searches: searchList.optional() });
+const providerOutput = output.extend({ searches: searchList, prewire: prewireRoutes });
+const readOutput = output.extend({ searches: searchList.optional(), prewire: prewireRoutes.optional() });
 type Candidate = Awaited<ReturnType<typeof shortlist>>[number];
 type Feedback = {
   existing: Array<{ sku: string; name: string; room: string; quantity: number }>;
@@ -156,6 +157,7 @@ First read the entire conversation including any design recap after the visit. R
 Design a complete working system. Use only provided productId values (catalog id). Prefer exact stated models, then stated brands, then approved preferredFor matches. Never silently substitute an incompatible or unavailable model. When the application is clear but a model was not specified, recommend a suitable catalog item and explain the choice. Treat a different solution from the client's initial suggestion as a recommendation requiring review.
 Never infer a standing brand preference from catalog availability alone. Apply compatible dependencies such as an alarm cellular communicator. When the client requested an alternative, describe any recommended change clearly as a proposal, never as a confirmed choice.
 Group one line per room and product. Use a concise system label. Split a total across the named rooms, never multiply it per room. Count enumerated locations and apply the last clear quantity. For installations include justified dependencies, such as signal and power paths, wiring, terminations, mounting, rack ventilation and cable management, communications modules and alarm cellular hardware. Allow one catalog parts and materials item where needed. Avoid double billing packed accessories. Keep hardware with its parent system and room. Check the unit or pack size. For uncertain specifications, quantities and site fit, state assumptions or ask a precise question. Do not add ungrounded optional extras.
+Return the full prewire list on every pass, including corrections. Use [] if wiring was not discussed. Group by room, endpoint and actual cable route. Separate new pulls by us, reuse, and work by others. Use unknown for undecided work. Give one contiguous verbatim transcript excerpt per route supporting the counts and conditions. Count endpoint locations separately from cables per location. Use null for unstated counts. Cable boxes and footage are not counts. Use the same short path identifier ONLY when cables explicitly share a pull, otherwise an empty string. Use attic or basement only for usable access, open for open framing, blocked for inaccessible routes. Mark transition only for a floor change or wall to ceiling, cuts only for stated access openings. Only for new pulls by us, describe pulling, terminations, labeling, testing and necessary access cuts. Patching and painting are excluded and left to the client. Offer only a separate estimate for requested repairs. Never include repair charges, promises or subcontracting.
 For each item use 1-4 exact short contiguous verbatim citations copied from the supplied transcript sentences. Cite the equipment or parent requirement, room and count across separate sentences as necessary. For inferred quantities, room assignments, product choices or dependencies, set basis to recommendation or dependency and give a brief concrete reason. Do not claim physical fit, product compatibility or performance has been verified.
 In searches list concise catalog search terms for every missing device or accessory required by the design. Use one phrase per product with brand, family, model, size or port count where known. Normalize spoken numbers and misspelled brands. Also search for dependencies that may be sold as modules under a related manufacturer. Never include customer, address or project details. Use [] if complete. Do not assume that an item absent from these candidates is absent from the full catalog. Do not ask a person to search the catalog.
 Write a short descriptive title, client-facing summary, and professional room-by-room scope in plain paragraphs. Describe the purpose, installation, configuration, testing and handover in natural language. Cover only included work. Mention important exclusions discussed and site assumptions explicitly. Never expose evidence, internal notes or opinions about the client. Include only client-safe assumptions. Put unresolved issues, separately supplied equipment labor, needed measurements and missing catalog items in questions for the estimator.`;
@@ -319,7 +321,11 @@ export async function estimateAI(
   const current = await catalog(opts.db, ids, true, true);
   const pricing = await getBusinessRule(opts.db, 'proposalPricing');
   const questions = new Set(draft.questions.filter((q) => !restricted.test(q)));
+  const routes = draft.prewire?.length
+    ? verifyPrewire(draft.prewire, transcript, restricted, questions)
+    : prior?.plan.prewire;
   const plan: DraftPlan = {
+    ...(routes?.length ? { prewire: routes } : {}),
     title: draft.title,
     summary: draft.summary,
     scope: draft.scope,

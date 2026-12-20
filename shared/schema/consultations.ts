@@ -27,8 +27,23 @@ export interface CustomerSuggestion {
   why: string;
 }
 
-/** What Claude built (kept on the consultation so a draft can be made into a proposal once a customer is picked). */
+/** Route evidence is internal to the consultation. Never include transcript quotes in the proposal. */
+export interface PrewireRoute {
+  room: string;
+  endpoint: 'ap' | 'camera' | 'display' | 'touchscreen' | 'speaker' | 'data' | 'other';
+  status: 'new' | 'reuse' | 'others' | 'unknown';
+  locations: number | null;
+  cablesPerLocation: number | null;
+  path: string;
+  access: 'open' | 'attic' | 'basement' | 'finished' | 'blocked' | 'unknown';
+  transition: boolean;
+  cuts: boolean;
+  evidence: string;
+}
+
+/** Kept on the consultation so a draft can be made into a proposal once a customer is picked. */
 export interface DraftPlan {
+  prewire?: PrewireRoute[];
   estimateTaxBps?:number;
   title: string;
   summary: string;

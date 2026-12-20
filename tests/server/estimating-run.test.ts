@@ -125,6 +125,7 @@ it('isolates Studio from customer, quote, opportunity and billing replay, and de
     .send({ requestId: randomUUID(), items: ['not allowed'] })
     .expect(400);
   const oldReport = {
+    version: 2,
     title: 'DONT_SEND_OLD',
     history: { matches: [] },
     totalCents: 2400,
@@ -149,9 +150,9 @@ it('isolates Studio from customer, quote, opportunity and billing replay, and de
   expect(initial.body.run.report.previous.differences.join(' ')).toContain('SECRET_SKU');
   expect(fetch.mock.calls[0][1]?.body).not.toMatch(/SECRET_SKU|DONT_SEND_OLD/);
   expect(
-    (await db.execute(sql`select report from proposals.estimate_runs where source_id='tr1' order by started_at`)).rows.map(
-      (x) => x.report,
-    )[0],
+    (
+      await db.execute(sql`select report from proposals.estimate_runs where source_id='tr1' order by started_at`)
+    ).rows.map((x) => x.report)[0],
   ).toEqual(oldReport);
   const again = await user.post(path).send({ requestId: randomUUID() }).expect(200);
   expect(again.body.run.id).toBe(initial.body.run.id);
@@ -196,7 +197,8 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
   expect((await processConsultation(db, consultation.id))?.status).toBe('draft_ready');
-  const [row] = (await db.execute(sql`select report, input_tokens from proposals.estimate_runs where kind='native'`)).rows;
+  const [row] = (await db.execute(sql`select report, input_tokens from proposals.estimate_runs where kind='native'`))
+    .rows;
   expect(payloads).toHaveLength(2);
   const input = (i: number) => JSON.parse(JSON.parse(payloads[i]).input);
   expect(input(0).products.map((p: { id: string }) => p.id)).not.toContain('touch');
@@ -204,7 +206,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 2,
+    version: 3,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -257,4 +259,56 @@ it('prices actual task labor in the saved proposal while retaining the original 
   expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([
     { quantity: 2.3, priceCents: 29_500, costCents: 6500 },
   ]);
+});
+
+it('carries shared prewire labor and repair boundaries into a draft without exposing internal comparisons', async () => {
+  const evidence = 'Pull two cables to each of two speakers together through the attic.';
+  const fetch = vi.fn(async () => {
+    const raw = await (await fake()('')).json();
+    const message = raw.output[0].content[0];
+    const out = JSON.parse(message.text);
+    out.title = 'Whole-home audio';
+    out.prewire = [
+      {
+        room: 'Den',
+        endpoint: 'speaker',
+        status: 'new',
+        locations: 2,
+        cablesPerLocation: 2,
+        path: 'shared',
+        access: 'attic',
+        transition: false,
+        cuts: false,
+        evidence,
+      },
+    ];
+    message.text = JSON.stringify(out);
+    return Response.json(raw);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const data = normalizePlaudPayload({
+    id: 'prewire',
+    title: 'Afternoon',
+    transcript: transcript + ' ' + evidence + ' Can you patch and paint?',
+  });
+  data.recordedAt = at;
+  const { consultation } = await fileRecording(db, data, 'plaud');
+  const r = await processConsultation(db, consultation.id);
+  expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
+  const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
+  expect(run.report).toMatchObject({
+    version: 3,
+    hours: 2.75,
+    laborCents: 81125,
+    laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
+  });
+  const [q] = (await db.execute(sql`select content from proposals.quotes`)).rows;
+  const quote = JSON.parse(String(q.content));
+  expect(quote.assumptions).toContain('separate estimate');
+  expect(quote.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([
+    { quantity: 1.75, priceCents: 29500 },
+  ]);
+  expect(String(q.content)).not.toContain('laborMix');
+  expect(String(q.content)).not.toContain(evidence);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
