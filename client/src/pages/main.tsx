@@ -108,21 +108,25 @@ export function NotificationsPage() {
       <PreferencesCard />
       <Group>
         {error ? <LoadError label="notifications" error={error} retry={() => void refetch()} /> : data && items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
-        {items.map((n) => (
-          <div key={n.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-notification-${n.id}`}>
-            <span className={`mt-[7px] size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-brand'}`} />
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-[15px] font-medium leading-[22px] text-ink">{n.title}</p>
-              {n.body && <p className="break-words text-small text-ink">{n.body}</p>}
-              <p className="mt-0.5 text-[12px] leading-4 text-ink-muted">{getModule(n.module)?.name ?? 'ProTech OS'} · {new Date(n.createdAt).toLocaleString()}</p>
+        {items.map((n) => {
+          // Compact delivery alerts already include the delivery time. Keep the sent time on older notices.
+          const delivery = n.module === 'protrack' && n.title.startsWith('📦 Delivered - ');
+          return (
+            <div key={n.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-notification-${n.id}`}>
+              <span className={`mt-[7px] size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-brand'}`} />
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-[15px] font-medium leading-[22px] text-ink">{n.title}</p>
+                {n.body && <p className={delivery ? 'whitespace-pre-line break-words text-small text-ink' : 'break-words text-small text-ink'}>{n.body}</p>}
+                {!delivery && <p className="mt-0.5 text-[12px] leading-4 text-ink-muted">{getModule(n.module)?.name ?? 'ProTech OS'} · {new Date(n.createdAt).toLocaleString()}</p>}
+              </div>
+              {n.url && (
+                <Button variant="ghost" size="sm" className="-mr-2 shrink-0 text-brand" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
+                  <Link href={n.url}>Open</Link>
+                </Button>
+              )}
             </div>
-            {n.url && (
-              <Button variant="ghost" size="sm" className="-mr-2 shrink-0 text-brand" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
-                <Link href={n.url}>Open</Link>
-              </Button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </Group>
     </div>
   );

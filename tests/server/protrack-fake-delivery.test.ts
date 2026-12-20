@@ -53,14 +53,12 @@ it('delivers a synthetic in-transit package through Package Track and sends one 
   expect(await db.select().from(trackingEvents)).toMatchObject([{ packageId: pkg.id, status: 'delivered' }]);
   const feed = (await a.get('/api/notifications').expect(200)).body;
   expect(feed).toMatchObject({ unread: 1, items: [{
-    userId: owner.id, module: 'protrack', kind: 'delivered', title: expect.stringContaining('Delivered - ' + name),
+    userId: owner.id, module: 'protrack', kind: 'delivered', title: '📦 Delivered - ' + name,
     url: '/protrack', pushedAt: expect.any(String), data: { packageId: pkg.id, trackingNumber, status: 'delivered' },
   }] });
   const [{ id, title, body, url }] = feed.items;
   expect({ title, body }).toEqual(sampleDelivery(new Date(first.body.actualDelivery)));
-  expect(body).toContain('P.O.: TEST-001');
-  expect(body).toContain('Tracking #: ' + trackingNumber);
-  expect(body).toMatch(/Carrier: UPS/i);
+  expect(body).toMatch(/^NextFab\n[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/);
   expect(push).toHaveBeenCalledTimes(1);
   const [subscription, payload] = push.mock.calls[0];
   expect(subscription.endpoint).toBe(endpoint);
