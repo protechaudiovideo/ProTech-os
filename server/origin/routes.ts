@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router, type Request } from 'express';
 import multer from 'multer';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { originAmplifierSpecs, originDatasheets, originSavedConfigs, originSpeakerSpecs, users } from '@shared/schema';
 import type { Db } from '../db';
 import { badRequest, HttpError } from '../lib/http';
@@ -19,6 +19,7 @@ import { getStorage } from '../platform/files';
 import { checkMatching, calculateProject, findAmplifier, lookupSpeaker, type ProjectZone } from './engine';
 import { datasheetFiles, loadCatalog, speakerDetails } from './catalog';
 import './tools';
+import { insertConfig, ownedConfig, updateConfig } from './configs';
 import { jobRefs } from '../spine/links';
 
 /** The app answered errors as `{ error }` with its own status codes; HttpError keeps that shape. */
@@ -122,6 +123,7 @@ export function originRoutes(db: Db) {
     })));
   });
 
+  // @mcp origin_read_datasheet
   r.get('/speakers/datasheet/:filename', view, async (req, res) => {
     const filename = String(req.params.filename ?? '');
     if (!filename || filename.includes('..') || !filename.endsWith('.pdf')) throw fail(400, 'Invalid filename');
@@ -291,6 +293,7 @@ export function originRoutes(db: Db) {
     res.json({ results });
   });
 
+  // @mcp origin_datasheets
   r.get('/datasheets', view, async (_req, res) => {
     res.json(await db.select().from(originDatasheets).orderBy(originDatasheets.createdAt));
   });
@@ -303,8 +306,9 @@ export function originRoutes(db: Db) {
   });
 
   // ---- saved projects, private to their owner (ORG-061..066) ----
-  const own = (req: Request, id: number) => and(eq(originSavedConfigs.id, id), eq(originSavedConfigs.userId, me(req)));
+  const own = (req: Request, id: number) => ownedConfig(me(req), id);
 
+  // @mcp origin_configs
   r.get('/configs', view, async (req, res) => {
     const rows = await db
       .select({
@@ -319,30 +323,32 @@ export function originRoutes(db: Db) {
     res.json(rows.map((c) => ({ ...c, job: c.coreProjectId ? jobs.get(c.coreProjectId) ?? null : null, ...computeSummary(c.config as Record<string, unknown>) })));
   });
 
+  // @mcp origin_save_config
   r.post('/configs', edit, async (req, res) => {
     const { name, config } = req.body ?? {};
     if (!name || typeof name !== 'string' || name.trim().length === 0) throw fail(400, 'Name is required');
     if (!config || typeof config !== 'object') throw fail(400, 'Config is required');
-    const [inserted] = await db.insert(originSavedConfigs).values({ name: name.trim(), config, userId: me(req) }).returning();
+    const inserted = await insertConfig(db, me(req), name.trim(), config);
     res.status(201).json(inserted);
   });
 
+  // @mcp origin_update_config
   r.put('/configs/:id', edit, async (req, res) => {
     const id = intParam(req.params.id, 'Invalid ID');
     const { name, config } = req.body ?? {};
-    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    const updates: { name?: string; config?: unknown } = {};
     if (name && typeof name === 'string') updates.name = name.trim();
     if (config && typeof config === 'object') updates.config = config;
-    const [updated] = await db.update(originSavedConfigs).set(updates).where(own(req, id)).returning();
-    if (!updated) throw fail(404, 'Config not found');
+    const updated = await updateConfig(db, me(req), id, updates);
     res.json(updated);
   });
 
+  // @mcp origin_duplicate_config
   r.post('/configs/:id/duplicate', edit, async (req, res) => {
     const id = intParam(req.params.id, 'Invalid ID');
     const [original] = await db.select().from(originSavedConfigs).where(own(req, id)).limit(1);
     if (!original) throw fail(404, 'Config not found');
-    const [duplicate] = await db.insert(originSavedConfigs).values({ name: `${original.name} (Copy)`, config: original.config, userId: me(req) }).returning();
+    const duplicate = await insertConfig(db, me(req), `${original.name} (Copy)`, original.config);
     res.status(201).json(duplicate);
   });
 

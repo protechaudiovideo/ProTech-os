@@ -8,6 +8,8 @@
 //    passwords are ProTech OS's. No user-admin tools beyond the worker records were added.
 //  - Dates come out as ISO strings (audit A-TCK-04).
 //  - get_payroll_hours_summary uses the one overtime rule (D-11, D-12).
+// Self-service reads have separate worker checks and log access without storing the result.
+import "./worker-tools";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";

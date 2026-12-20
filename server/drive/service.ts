@@ -10,7 +10,7 @@ import type { DriveItem } from '@shared/schema';
 import type { Db } from '../db';
 import { getStorage, storedSize, type FileStorage } from '../platform/files';
 import { randomToken, sha256 } from '../lib/crypto';
-import { badRequest, forbidden, HttpError, notFound } from '../lib/http';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/http';
 import type { Principal } from '../access/permissions';
 import {
   breadcrumbs, canAdd, canChange, canManage, canSee, folderInfo, folderInfos, isSessionAdmin, locationOf, placeAllows, placeName, resolvePlace,
@@ -19,7 +19,8 @@ import {
 import { linkedForCustomer, linkedForJob } from './linked';
 
 type Row = Record<string, unknown>;
-const iso = (v: unknown) => new Date(String(v)).toISOString();
+const time = (v: unknown) => v instanceof Date ? v : new Date(String(v));
+const iso = (v: unknown) => time(v).toISOString();
 const COMPANY: Space = { kind: 'company' };
 const DAY = 86_400_000;
 /** How long the browser has to send a big file once the server has handed it a token. */
@@ -30,8 +31,8 @@ function toItem(r: Row): DriveItem {
     id: String(r.id), folderId: (r.folder_id as string | null) ?? null, name: String(r.name), contentType: String(r.content_type), size: Number(r.size),
     sha256: (r.sha256 as string | null) ?? null, storageKey: String(r.storage_key), status: String(r.status) as DriveItem['status'],
     uploadedById: (r.uploaded_by_id as string | null) ?? null, uploadedByName: (r.uploaded_by_name as string | null) ?? null,
-    createdAt: new Date(String(r.created_at)), updatedAt: new Date(String(r.updated_at)),
-    deletedAt: r.deleted_at ? new Date(String(r.deleted_at)) : null, deletedById: (r.deleted_by_id as string | null) ?? null,
+    createdAt: time(r.created_at), updatedAt: time(r.updated_at),
+    deletedAt: r.deleted_at ? time(r.deleted_at) : null, deletedById: (r.deleted_by_id as string | null) ?? null,
   };
 }
 
@@ -259,6 +260,35 @@ export async function restoreFile(db: Db, p: Principal, id: string) {
   await db.execute(sql`update core.drive_items set deleted_at = null, deleted_by_id = null, folder_id = ${target === undefined ? item.folderId : target}, updated_at = now() where id = ${id}`);
 }
 
+// Agent restores never skip a missing or trashed parent. Resolve the actual location again
+// in the same transaction and reject changes rather than silently moving to a different folder.
+export async function inspectTrash(db: Db, p: Principal, type: 'file' | 'folder', id: string) {
+  if (type === 'folder') {
+    const info = await folderFor(db, p, id, 'change', { trashed: true });
+    if (info.chain.slice(1).some(f => f.deletedAt)) throw conflict('Restore the parent folder first.');
+    const crumbs = breadcrumbs({ kind: 'folder', info }, p);
+    return { type, id, name: info.folder.name, parentAt: crumbs.at(-2)!.at,
+      where: crumbs.slice(1, -1).map(c => c.label).join(' › ') || 'Files', deletedAt: info.folder.deletedAt!.toISOString() };
+  }
+  const { item, place } = await itemFor(db, p, id, 'change', { trashed: true });
+  if (trashedOf(place)) throw conflict('Restore the parent folder first.');
+  return { type, id, name: item.name, parentAt: breadcrumbs(place, p).at(-1)!.at, where: whereText(place, p),
+    deletedAt: item.deletedAt!.toISOString() };
+}
+
+export async function uploadStatus(db: Db, p: Principal, id: string) {
+  const [r] = (await db.execute(sql`select * from core.drive_items where id = ${id} and uploaded_by_id = ${p.userId}
+    and deleted_at is null and (status = 'ready' or (status = 'uploading' and created_at > now() - interval '1 day'))`)).rows as Row[];
+  if (!r) throw notFound('Upload not found.');
+  const item = toItem(r);
+  const place = await itemPlace(db, item);
+  if (!place || trashedOf(place) || !placeAllows(p, place, 'see')) throw notFound('Upload not found.');
+  return { id, status: item.status, name: item.name, size: item.size, contentType: item.contentType,
+    parentAt: breadcrumbs(place, p).at(-1)!.at, updatedAt: item.updatedAt.toISOString(),
+    ...(item.status === 'uploading' && item.size <= DRIVE_SERVER_UPLOAD_BYTES && placeAllows(p, place, 'add')
+      ? { uploadPath: `/api/drive/uploads/${id}/content` } : {}) };
+}
+
 export async function deleteFileForever(db: Db, p: Principal, id: string) {
   if (!canManage(p)) throw forbidden('Only Files managers can delete for good.');
   const { item } = await itemFor(db, p, id, 'see', { trashed: true });
@@ -278,7 +308,7 @@ function storageKeyFor(name: string) {
  * the bytes: through the server (up to 4 MB, Vercel's request limit), or straight to private Vercel Blob with a
  * token for this one file, its size and 30 minutes.
  */
-export async function planUpload(db: Db, p: Principal, place: Place, input: { name: string; size: number; contentType: string }): Promise<DriveUploadPlan> {
+export async function planUpload(db: Db, p: Principal, place: Place, input: { name: string; size: number; contentType: string }, requestId?: string): Promise<DriveUploadPlan> {
   if (place.kind === 'customers') throw badRequest('Open a customer’s folder first.');
   if (!placeAllows(p, place, 'add')) throw forbidden('You cannot add files here.');
   const name = cleanName(input.name);
@@ -291,9 +321,10 @@ export async function planUpload(db: Db, p: Principal, place: Place, input: { na
   if (input.size > DRIVE_SERVER_UPLOAD_BYTES && !direct && storage.kind === 'blob') throw new HttpError(413, 'Files over 4 MB need direct uploads.', 'too_large');
   const key = storageKeyFor(name);
   const folderId = place.kind === 'folder' ? place.info.folder.id : null;
-  const [row] = (await db.execute(sql`insert into core.drive_items (folder_id, name, content_type, size, storage_key, status, uploaded_by_id, uploaded_by_name)
-    values (${folderId}, ${name}, ${contentType}, ${input.size}, ${key}, 'uploading', ${p.userId}, ${p.name}) returning id`)).rows as Row[];
-  const id = String(row!.id);
+  const [row] = (await db.execute(sql`insert into core.drive_items (id, folder_id, name, content_type, size, storage_key, status, uploaded_by_id, uploaded_by_name)
+    values (coalesce(${requestId ?? null}::uuid,gen_random_uuid()), ${folderId}, ${name}, ${contentType}, ${input.size}, ${key}, 'uploading', ${p.userId}, ${p.name}) on conflict (id) do nothing returning id`)).rows as Row[];
+  if (!row) throw conflict('Upload ID already used. Check drive_upload_status before retrying.');
+  const id = String(row.id);
   if (direct) {
     const clientToken = await storage.grantUpload!(key, { maxBytes: input.size, validForMs: UPLOAD_WINDOW_MS });
     return { id, mode: 'direct', pathname: key, clientToken, completeUrl: `/api/drive/uploads/${id}/complete` };

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import request from 'supertest';
-import { projects, purchaseOrderLines, purchaseOrders, purchaseRequests, purchaseReturns } from '@shared/schema';
+import { vendorEmails, projects, purchaseOrderLines, purchaseOrders, purchaseRequests, purchaseReturns } from '@shared/schema';
 import * as lists from '@shared/schema/projects';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -26,12 +26,24 @@ it('reads demand, orders and vendor returns without writing, exposing private fi
   await call('queue', {}, other).expect(403);
   await call('returns_list', { includeMoney: true }).expect(400);
   await request(app).get('/api/purchasing/native-returns').set('Authorization', adminToken).expect(403);
+  const [mail] = await db.insert(vendorEmails).values({ contentHash: 'fixture', bodyText: 'private inbox text' }).returning();
+  const id = mail!.id;
+  await call('dismiss_email', { id, confirmDismiss: true }).expect(403);
+  await call('dismiss_email', { id }, adminToken).expect(400);
+  for (const changed of [true,false]) {
+    const action = await call('dismiss_email', { id, confirmDismiss: true }, adminToken).expect(200);
+    expect(action.body.result).toEqual({ id, status: 'dismissed', changed });
+  }
+  const after = await call('inbox', { id }).expect(200);
+  expect(after.body.result.items).toMatchObject([{ id, status: 'dismissed' }]);
+  expect(after.text).not.toContain('private inbox text');
   const [job] = await db.insert(projects).values({ name: 'Room', dtoolsStage: 'Accepted' }).returning();
   const [project] = await db.insert(lists.projects).values({ name: 'Room materials', coreProjectId: job!.id }).returning();
   const projectId = project!.id;
   await db.insert(lists.items).values({ projectId, itemName: 'Speaker fixture', qtyRequired: 4, costPerUnit: '150.00' });
   await db.insert(purchaseRequests).values({ source: 'manual', itemName: 'Test stand', quantity: 1, note: 'private note' });
   const before = await db.select().from(purchaseRequests);
+  await call('preview_orders', { requestIds: [before[0]!.id] }).expect(400);
   const demand = (await call('queue', { projectId }, adminToken).expect(200)).body.result;
   expect(demand.items[0]).toMatchObject({ projectId, requests: [], demand: [{ item: 'Speaker fixture', needed: 4 }] });
   const unassigned = (await call('queue', { unassignedOnly: true }).expect(200)).body.result;

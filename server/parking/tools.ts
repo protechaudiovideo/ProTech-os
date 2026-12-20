@@ -4,6 +4,7 @@
 // card in her own vault and reports back. No card data ever passes through these tools.
 // Her standing rules for Ben to paste: docs/features/parking-tickets.md, "For Penny".
 import { z } from 'zod';
+import './review-tools';
 import { payAmountCents, PARKING_STATUS_LABELS, type ParkingStatus } from '@shared/parking-tickets';
 import type { ParkingTicket } from '@shared/schema';
 import { and, asc, eq } from 'drizzle-orm';
@@ -63,7 +64,7 @@ const ticketId = z.string().uuid();
 const dollars = z.number().min(0).max(100_000);
 
 registerTool({
-  name: 'parking_tickets_ready', module: 'parkingtickets', prefix: 'parking', access: 'read',
+  name: 'parking_tickets_ready', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'read',
   description: 'Parking tickets Ben approved that nobody is paying yet (plus any this token already claimed, and claims that ran out). Each has the ticket number, plate and state, the amount to pay, the due date and photo links (open them with this token as a Bearer header). Claim one with parking_ticket_claim before paying it on the PPA site.',
   input: {},
   async handler(_args, { db, principal }) {
@@ -74,7 +75,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'parking_ticket_claim', module: 'parkingtickets', prefix: 'parking', access: 'write',
+  name: 'parking_ticket_claim', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'write',
   description: 'Lock a ready-to-pay parking ticket for this bot before paying it, so it is never paid twice. The claim lasts about an hour. Fails if the ticket is not ready to pay or another bot holds it.',
   input: { ticketId },
   async handler(args, { db, principal }) {
@@ -84,7 +85,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'parking_ticket_report_paid', module: 'parkingtickets', prefix: 'parking', access: 'write',
+  name: 'parking_ticket_report_paid', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'write',
   description: 'Report a claimed ticket as paid on the PPA site. Required: confirmationNumber (the PPA confirmation number), amountPaid (dollars charged), paidAt (ISO date and time) and a receipt: receiptText (paste it), receiptUrl, or an attachment (base64 PDF/PNG/JPEG/text under 3 MB). Never include card numbers.',
   input: {
     ticketId,
@@ -118,7 +119,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'parking_ticket_report_failed', module: 'parkingtickets', prefix: 'parking', access: 'write',
+  name: 'parking_ticket_report_failed', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'write',
   description: 'Report that a claimed ticket could not be paid (PPA site down, ticket not found, card declined…). Releases the claim; Ben is told and can send it again.',
   input: { ticketId, reason: z.string().trim().min(3).max(2000) },
   async handler(args, { db, principal }) {
@@ -129,7 +130,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'parking_ticket_report_changed', module: 'parkingtickets', prefix: 'parking', access: 'write',
+  name: 'parking_ticket_report_changed', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'write',
   description: 'The PPA site shows a different amount than the ticket (a penalty was added). Send the PPA amount (dollars) and what it says. Answers payNow: true when it is within what Ben approved (or within the auto-pay limit): then pay it. payNow: false means it went back to Ben and the claim was released: do NOT pay it.',
   input: { ticketId, ppaAmount: dollars, detail: z.string().trim().min(2).max(1000) },
   async handler(args, { db, principal }) {
@@ -140,7 +141,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'parking_ticket_get', module: 'parkingtickets', prefix: 'parking', access: 'read',
+  name: 'parking_ticket_get', module: 'parkingtickets', prefix: 'parking', permitted: canManage, strictInput: true, access: 'read',
   description: 'One parking ticket: number, plate, amount, due date, status and claim.',
   input: { ticketId },
   async handler(args, { db, principal }) {

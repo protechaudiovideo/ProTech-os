@@ -1,12 +1,13 @@
-// Staff-only Sign metadata. Never load recipient identities, field values, signed files,
+// Staff-only Sign. Never return recipient identities, field values, signed files,
 // delivery payloads, error messages, free-form audit details or signing credentials.
 import { and, desc, eq, ilike, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { ACTIVE_STATUSES, SIGN_STATUSES, signAudit, signDocuments as docs, signEmailJobs, signRecipients, signTemplates } from '@shared/schema';
+import { ACTIVE_STATUSES, SIGN_STATUSES, signAudit, signContacts, signDocuments as docs, signEmailJobs, signRecipients, signTemplates } from '@shared/schema';
 import type { Db } from '../db';
-import { notFound } from '../lib/http';
+import { conflict, HttpError, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
-import { isActive, shownStatus } from './core';
+import { duplicate, fromTemplate, verifyIntegrity } from './drafts';
+import { audit, hash, loadDocument, type Tx, isActive, shownStatus } from './core';
 
 const read = { module: 'sign', access: 'read', strictInput: true } as const;
 const documentId = z.string().uuid();
@@ -137,5 +138,103 @@ registerTool({
       fieldCount: sql<number>`jsonb_array_length(${signTemplates.data}->'fields')`,
     }).from(signTemplates).orderBy(desc(signTemplates.createdAt), desc(signTemplates.id)).limit(limit + 1).offset(offset);
     return page(rows, offset, limit);
+  },
+});
+
+registerTool({
+  ...read, name: 'sign_contact_summary',
+  description: 'Count Sign address book entries by role. With documentId, count how many recipients match a saved email without disclosing contact details.',
+  input: { documentId: documentId.optional() },
+  async handler({ documentId }, { db }) {
+    const [counts] = await db.select({
+      total: sql<number>`count(*)::int`,
+      clients: sql<number>`count(*) filter (where ${signContacts.role} = 'Client')::int`,
+      employees: sql<number>`count(*) filter (where ${signContacts.role} = 'Employee')::int`,
+      subcontractors: sql<number>`count(*) filter (where ${signContacts.role} = 'Subcontractor')::int`,
+    }).from(signContacts);
+    const summary = { ...counts, other: counts!.total - counts!.clients - counts!.employees - counts!.subcontractors };
+    if (!documentId) return summary;
+    await requireDocument(db, documentId);
+    const [coverage] = await db.select({
+      recipients: sql<number>`count(*)::int`,
+      saved: sql<number>`count(${signContacts.id})::int`,
+    }).from(signRecipients).leftJoin(signContacts, eq(signContacts.email, signRecipients.email))
+      .where(eq(signRecipients.documentId, documentId));
+    return { ...summary, coverage };
+  },
+});
+
+// Sign's verification action also requires edit permission. Never pass driver or storage errors to MCP.
+const edit = { ...read, access: 'write' } as const;
+async function signAction<T>(db: Db, action: (tx: Tx) => Promise<T>) {
+  try {
+    return await db.transaction(action);
+  } catch (error) {
+    if (error instanceof HttpError && error.status < 500) throw error;
+    throw new HttpError(500, 'Sign action failed.');
+  }
+}
+
+registerTool({
+  ...edit, name: 'sign_verify_document',
+  description: 'Check stored Sign PDF integrity, certificate when hashed, and audit chain. Requires Sign edit permission. Returns no files, hashes or links.',
+  input: { documentId },
+  async handler({ documentId }, { db }) {
+    return signAction(db, async c => {
+      const d = await loadDocument(c, documentId, true);
+      await verifyIntegrity(c, d);
+      return { documentId: d.id, version: d.version, pdf: d.finalKey ? 'final' : 'prepared',
+        certificateChecked: Boolean(d.certificateKey && d.certificateHash), verified: true };
+    });
+  },
+});
+
+// The source row lock serializes retries. A deleted or since-sent copy must never trigger a replacement.
+function draftId(operation: string, source: string, userId: string, requestId: string) {
+  const h = hash(['sign', operation, source, userId, requestId.toLowerCase()].join(':'));
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+async function alreadyCreated(c: Tx, id: string) {
+  const [row] = await c.select({ status: docs.status, deletedAt: docs.deletedAt }).from(docs).where(eq(docs.id, id));
+  if (row && (row.deletedAt || row.status !== 'Draft')) throw conflict('This request already created a document that is no longer a draft.');
+  return Boolean(row);
+}
+const requestId = z.string().uuid().describe('New UUID per intended draft. Reuse for retries of this operation on the same source.');
+
+registerTool({
+  ...edit, name: 'sign_duplicate_document',
+  description: 'Create one unsent draft from a Sign document, retaining recipients and field layout. Use the version from sign_get_document. No signatures, links or email are generated.',
+  input: { documentId, expectedVersion: z.number().int().positive(), requestId },
+  async handler({ documentId, expectedVersion, requestId }, { db, principal, req }) {
+    return signAction(db, async c => {
+      const source = await loadDocument(c, documentId, true);
+      const id = draftId('duplicate', source.id, principal.userId, requestId);
+      const reused = await alreadyCreated(c, id);
+      if (!reused) {
+        if (source.version !== expectedVersion) throw conflict('Document changed. Refresh before copying.');
+        const copy = await duplicate(c, source, principal.userId, id);
+        await audit(c, copy, 'Document duplicated', principal.email, req, source.id);
+      }
+      return { documentId: id, reused };
+    });
+  },
+});
+
+registerTool({
+  ...edit, name: 'sign_create_from_template',
+  description: 'Create an unsent Sign draft with unassigned recipients from a saved template id returned by sign_list_templates. No invitations or links are generated.',
+  input: { templateId: z.string().uuid(), requestId },
+  async handler({ templateId, requestId }, { db, principal, req }) {
+    return signAction(db, async c => {
+      const [t] = await c.select().from(signTemplates).where(eq(signTemplates.id, templateId)).for('update');
+      if (!t) throw notFound('Template not found.');
+      const id = draftId('template', t.id, principal.userId, requestId);
+      const reused = await alreadyCreated(c, id);
+      if (!reused) {
+        const draft = await fromTemplate(c, t, principal.userId, id);
+        await audit(c, draft, 'Draft created from template', principal.email, req, t.name);
+      }
+      return { documentId: id, reused };
+    });
   },
 });

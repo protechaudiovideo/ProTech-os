@@ -2,9 +2,9 @@
 // Parking tickets "edit" to take tickets and see your own, "manage" for everyone's (amounts, totals, CSV), a signed-in
 // admin for Ben's decisions and the auto-pay limit. Photos and receipts are served only through here.
 import { Router, raw, type Request } from 'express';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { files, parkingTicketImages, projects } from '@shared/schema';
+import { files, parkingTicketImages } from '@shared/schema';
 import { parkingSettingsSchema, ticketEditSchema, ticketUploadMetaSchema, TICKET_MAX_IMAGES, type ParkingListView } from '@shared/parking-tickets';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
@@ -13,7 +13,7 @@ import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/ht
 import { getStorage, MAX_UPLOAD_BYTES } from '../platform/files';
 import {
   actorOf, canCapture, canManage, confirmTicket, createTicket, decideTicket, editTicket, isSessionAdmin, listTickets, loadVisible, markPaidByHand,
-  pickerJobs, readTicket, retryTicket, saveSettings, settingsView, ticketsCsv, ticketView, totalsOf, voidTicket, canEditTicket, type CapturedImage,
+  pickerJobs, readTicket, retryTicket, saveSettings, settingsView, exportTicketRows, ticketRows, ticketView, totalsOf, voidTicket, canEditTicket, type CapturedImage,
 } from './service';
 import { settleApprovalItems } from './inbox';
 
@@ -35,6 +35,7 @@ export function parkingRoutes(db: Db) {
   const frame = raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
 
   // PKT-030: the list (your own, or everyone's for managers), with totals for managers.
+  // @mcp parking_tickets_list
   r.get('/', async (req, res) => {
     const q = z.object({ status: z.string().max(30).optional(), q: z.string().trim().max(100).optional(), mine: z.enum(['1', 'true']).optional() }).parse(req.query);
     const p = currentPrincipal(req);
@@ -44,6 +45,7 @@ export function parkingRoutes(db: Db) {
     res.json(out);
   });
 
+  // @mcp parking_settings_get
   r.get('/settings', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canCapture(p) && !canManage(p)) throw forbidden('You cannot see parking tickets.');
@@ -51,6 +53,7 @@ export function parkingRoutes(db: Db) {
   });
 
   // PKT-044: the auto-pay limit (admins) and the vehicle list (people who manage parking tickets).
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.put('/settings', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(parkingSettingsSchema.partial(), req);
@@ -62,6 +65,7 @@ export function parkingRoutes(db: Db) {
     res.json(await settingsView(db, p));
   });
 
+  // @mcp parking_jobs_list
   r.get('/jobs', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canCapture(p)) throw forbidden('You cannot add parking tickets.');
@@ -70,20 +74,20 @@ export function parkingRoutes(db: Db) {
   });
 
   // PKT-034: CSV for the bookkeeper (managers).
+  // @mcp parking_tickets_export
   r.get('/export.csv', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canManage(p)) throw forbidden('Only people who manage parking tickets can export them.');
-    const { rows } = await listTickets(db, p, { status: 'all' });
-    const jobIds = [...new Set(rows.map((t) => t.jobId).filter((x): x is string => !!x))];
-    const jobs = jobIds.length ? await db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, jobIds)) : [];
+    const rows = await ticketRows(db, p, { status: 'all' });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="parking-tickets.csv"');
     res.setHeader('Cache-Control', 'private, no-store');
     await audit(db, req, { module: 'parkingtickets', action: 'parking.exported', after: { count: rows.length } });
-    res.send(ticketsCsv(rows, new Map(jobs.map((j) => [j.id, j.name]))));
+    res.send(await exportTicketRows(db, rows));
   });
 
   // PKT-001..PKT-004: the photos (made smaller in the browser) and the vehicle and job. Idempotent per clientId.
+  // @mcp skip Use authenticated framed upload to keep photo bytes out of tool arguments and audit logs.
   r.post('/upload', frame, async (req, res) => {
     const p = currentPrincipal(req);
     if (!canCapture(p)) throw forbidden('You cannot add parking tickets.');
@@ -112,6 +116,7 @@ export function parkingRoutes(db: Db) {
     res.status(out.created ? 201 : 200).json({ created: out.created, ticket: await ticketView(db, p, out.ticket, { full: true }) });
   });
 
+  // @mcp parking_ticket_inspect parking_ticket_get
   r.get('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await loadVisible(db, p, uuidParam.parse(req.params.id));
@@ -119,6 +124,7 @@ export function parkingRoutes(db: Db) {
   });
 
   // PKT-020: correct what was read (before payment).
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.patch('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(ticketEditSchema, req);
@@ -128,6 +134,7 @@ export function parkingRoutes(db: Db) {
   });
 
   // PKT-010: read it with Claude (right after the upload, or "Read again").
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.post('/:id/read', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(z.object({ again: z.boolean().optional() }), req);
@@ -137,6 +144,7 @@ export function parkingRoutes(db: Db) {
     res.json(await ticketView(db, p, t, { full: true }));
   });
 
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.post('/:id/confirm', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await confirmTicket(db, p, uuidParam.parse(req.params.id));
@@ -145,6 +153,7 @@ export function parkingRoutes(db: Db) {
   });
 
   // PKT-041: Ben's decision on the ticket page (the same as the inbox item's buttons).
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.post('/:id/decide', async (req, res) => {
     const p = currentPrincipal(req);
     if (!isSessionAdmin(p)) throw forbidden('Only Ben (an admin) approves, disputes or drops a ticket.');
@@ -164,6 +173,7 @@ export function parkingRoutes(db: Db) {
     res.json(await ticketView(db, p, t, { full: true }));
   });
 
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.post('/:id/retry', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await retryTicket(db, p, uuidParam.parse(req.params.id));
@@ -171,6 +181,7 @@ export function parkingRoutes(db: Db) {
     res.json(await ticketView(db, p, t, { full: true }));
   });
 
+  // @mcp skip Requires a signed-in person under the existing Parking Tickets session policy.
   r.post('/:id/mark-paid', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(z.object({
@@ -185,6 +196,7 @@ export function parkingRoutes(db: Db) {
   });
 
   // The photos, through the server with the same checks (no public URLs). Penny opens them with her token.
+  // @mcp parking_ticket_inspect
   r.get('/:id/images/:imageId/:variant', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await loadVisible(db, p, uuidParam.parse(req.params.id));
@@ -195,6 +207,7 @@ export function parkingRoutes(db: Db) {
     await sendFile(db, res, fileId, false);
   });
 
+  // @mcp parking_ticket_inspect
   r.get('/:id/receipt', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await loadVisible(db, p, uuidParam.parse(req.params.id));

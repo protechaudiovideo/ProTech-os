@@ -2,11 +2,14 @@
 // even to admin-owned tokens. No mail, costs, proofs, labels, addresses, claims or private notes.
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { OPEN_RETURN_STATUSES, PURCHASE_ORDER_STATUSES, RETURN_STATUSES, purchaseOrders, purchaseReturns, type PurchaseRequest } from '@shared/schema';
+import { OPEN_RETURN_STATUSES, PURCHASE_ORDER_STATUSES, RETURN_STATUSES, purchaseOrders, purchaseReturns, vendorEmails, type PurchaseRequest } from '@shared/schema';
 import { registerTool } from '../platform/mcp';
 import { getBusinessRules } from '../rules/store';
 import { badRequest, notFound } from '../lib/http';
-import { loadJobs } from './context';
+import { actorOf, planOrders } from "./orders";
+import { dismissEmail } from "./inbox";
+import { audit } from "../core/audit";
+import { getPurchasingSettings, loadJobs } from './context';
 import { itemLabel } from './ledger-import';
 import { jobDemand, orderFilters, queuedRequests } from './queue-reads';
 import { searchOrdered } from './returns';
@@ -107,4 +110,56 @@ registerTool({
       partNumber: h.partNumber, openReturnId: h.openReturnId,
     }));
   },
+});
+
+registerTool({
+  name: 'purchasing_preview_orders', module: 'purchasing', access: 'read', strictInput: true,
+  description: 'Check open request IDs from purchasing_queue against actual preparation gates. Preview groups by project and vendor. No order, approval, notification or claim is created.',
+  input: { requestIds: z.array(z.string().uuid()).min(1).max(200) },
+  async handler({ requestIds }, { db }) {
+    const { groups } = await planOrders(db, { requestIds });
+    return Array.from(groups.values(), rows => ({
+      projectId: rows[0]!.projectId, vendor: rows[0]!.vendor, requests: rows.map(requestSummary),
+    }));
+  },
+});
+
+registerTool({
+  name: 'purchasing_settings', module: 'purchasing', access: 'read', strictInput: true,
+  description: 'Inspect claim duration and return label wait time. Administrator sessions control purchasing settings.',
+  input: {},
+  async handler(_, { db }) {
+    const { claimMinutes, returnLabelWaitMinutes } = await getPurchasingSettings(db);
+    return { claimMinutes, returnLabelWaitMinutes };
+  },
+});
+
+registerTool({
+  name: 'purchasing_inbox', module: 'purchasing', access: 'read', strictInput: true,
+  description: 'Review vendor email metadata by status (default unmatched), or supply an email id to verify its current state. No message text, addresses, attachments or totals.',
+  input: { id: z.string().uuid().optional(), status: z.enum(['unmatched','matched','dismissed']).optional(), ...page },
+  async handler({ id, status, limit = 25, offset = 0 }, { db }) {
+    if (id && (status || offset)) throw badRequest('Use id alone for current status.');
+    const e = vendorEmails;
+    const rows = await db.select({ id: e.id, kind: e.kind, vendor: e.vendor, receivedAt: e.receivedAt,
+      status: e.status, orderId: e.matchedOrderId }).from(e)
+      .where(id ? eq(e.id, id) : eq(e.status, status ?? 'unmatched'))
+      .orderBy(desc(e.receivedAt), desc(e.id)).limit(limit + 1).offset(offset);
+    return paged(rows, offset, limit);
+  },
+});
+
+registerTool({
+  name: 'purchasing_dismiss_email', module: 'purchasing', access: 'write', strictInput: true,
+  description: 'Dismiss one confirmed unmatched vendor email by id. Does not delete or send mail. Check purchasing_inbox first. A repeat returns unchanged.',
+  input: { id: z.string().uuid(), confirmDismiss: z.literal(true) },
+  handler: ({ id }, { db, principal, req }) => db.transaction(async tx => {
+    const [item] = await tx.select({ status: vendorEmails.status }).from(vendorEmails)
+      .where(eq(vendorEmails.id, id)).for('update');
+    if (item?.status === 'dismissed') return { id, status: item.status, changed: false };
+    if (item?.status !== 'unmatched') throw notFound('That email is not waiting for review.');
+    const row = await dismissEmail(tx, id, actorOf(principal));
+    await audit(tx, req, { module: 'purchasing', action: 'vendor_email.dismissed', entity: 'vendor_email', entityId: id });
+    return { id, status: row.status, changed: true };
+  }),
 });

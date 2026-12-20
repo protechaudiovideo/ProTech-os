@@ -1,3 +1,4 @@
+import { recentDecisions } from "./worker-reads";
 import { registerReportTools } from "./report-tools";
 import { checkProjectDistance } from "./project-distance";
 // The Replit app's routes (server/routes.ts), run in an Express 4 sub-app behind ProTech OS sign-in
@@ -241,6 +242,7 @@ export async function registerRoutes(
   }));
 
   // Time entries routes
+  // @mcp timeclock_my_time_entries
   app.get("/api/time-entries", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -255,6 +257,7 @@ export async function registerRoutes(
     res.json(entries);
   });
 
+  // @mcp timeclock_my_shift
   app.get("/api/time-entries/active", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -933,6 +936,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp timeclock_my_requests
   app.get("/api/clock-in-requests/pending", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -945,15 +949,11 @@ export async function registerRoutes(
   });
 
   // ProTech OS: the user's decided requests from the last 30 days, with the rejection reason (audit A-TCK-24).
+  // @mcp timeclock_my_requests
   app.get("/api/my-requests/recent", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
-    const since = Date.now() - 30 * 86_400_000;
-    const decided = (r: { status: string; reviewedAt: Date | null }) =>
-      (r.status === "approved" || r.status === "rejected") && !!r.reviewedAt && new Date(r.reviewedAt).getTime() >= since;
-    const clockIn = (await storage.getClockInRequestsForUser(user.id)).filter(decided).slice(0, 20);
-    const clockOut = (await storage.getClockOutRequestsForUser(user.id)).filter(decided).slice(0, 20);
-    res.json({ clockIn, clockOut });
+    res.json(await recentDecisions(user.id));
   });
 
   app.get("/api/admin/clock-in-requests", async (req, res) => {
@@ -1189,6 +1189,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp timeclock_my_requests
   app.get("/api/clock-out-requests/pending", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -1416,6 +1417,7 @@ export async function registerRoutes(
     res.status(409).json({ message: CONNECT_ELSEWHERE, url: CALENDAR_SETTINGS_PATH });
   });
 
+  // @mcp timeclock_calendar_status
   app.get("/api/calendar/status", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -1510,6 +1512,7 @@ export async function registerRoutes(
 
   // Reminder time settings
   // ProTech OS: company settings (audit A-TCK-09), not the signed-in admin's own row.
+  // @mcp timeclock_clock_settings
   app.get("/api/settings/reminder-times", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
@@ -1544,6 +1547,7 @@ export async function registerRoutes(
   });
 
   // Drive time allowance settings
+  // @mcp timeclock_clock_settings
   app.get("/api/settings/drive-time-allowance", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
@@ -1564,6 +1568,7 @@ export async function registerRoutes(
   });
 
   // Require a project on job clock-ins (on-site, service call, consultation): a company setting, default on (MNY-054).
+  // @mcp timeclock_clock_settings
   app.get("/api/settings/require-project", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
@@ -1601,6 +1606,7 @@ export async function registerRoutes(
   });
 
   // Notification preferences (the app's Slack switches; ProTech OS notifications now, D-16)
+  // @mcp timeclock_clock_settings
   app.get("/api/settings/notification-preferences", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
@@ -2096,6 +2102,7 @@ export async function registerRoutes(
   });
   app.post("/api/admin/mcp/accounts", botTokensMoved);
   app.post("/api/admin/mcp/accounts/:id/revoke", botTokensMoved);
+  // @mcp timeclock_list_mcp_audits
   app.get("/api/admin/mcp/audits", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user || user.role !== "admin") return res.status(403).json({ message: "Admin access required" });

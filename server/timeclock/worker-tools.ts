@@ -1,0 +1,113 @@
+import { desc } from "drizzle-orm";
+import { z, type ZodRawShape } from "zod";
+import { mcpAuditEvents, type TimeEntry, type User } from "@shared/schema/timeclock";
+import { canWorkerLogin } from "@shared/timeclock/worker-policy";
+import { easternDateTime } from "@shared/timeclock/payroll-period";
+import { registerTool } from "../platform/mcp";
+import { forbidden } from "../lib/http";
+import { recordMcpAudit, redactForMcp } from "./admin-services";
+import { existingWorkerForPrincipal, effectiveRole } from "./protech-auth";
+import { getCompanySettings } from "./company-settings";
+import { calendarStatus } from "./google-calendar";
+import { getPto } from "./pto";
+import { recentDecisions } from "./worker-reads";
+import { storage } from "./storage";
+import { db } from "./db";
+
+function workerRead<S extends ZodRawShape>(name: string, description: string, input: S,
+  read: (args: z.infer<z.ZodObject<S>>, worker: User) => Promise<unknown>, adminOnly = false) {
+  registerTool({
+    name: "timeclock_" + name, module: "timeclock", access: "read", input, strictInput: true,
+    description: description + " Requires an active employee linked to the caller." + (adminOnly ? " Requires Timeclock manage." : ""),
+    permitted: p => !adminOnly || p.access.timeclock === "manage",
+    async handler(args, { principal: p }) {
+      const serviceAccountId = p.via === "token" ? "token:" + (p.tokenId ?? p.tokenName ?? p.userId) : "user:" + p.userId;
+      // Record access, never a copy of attendance, leave, or the audit trail itself.
+      const event = { serviceAccountId, toolName: name, action: name, input: args };
+      let value: unknown;
+      try {
+        const worker = await existingWorkerForPrincipal(p);
+        if (!worker || worker.coreUserId !== p.userId || !canWorkerLogin(worker)) throw forbidden("An active linked employee is required.");
+        if (adminOnly && effectiveRole(worker.role, p.access.timeclock) !== "admin") throw forbidden();
+        value = redactForMcp(await read(args, worker));
+      } catch (error) {
+        await recordMcpAudit({ ...event, outcome: "error" });
+        throw error;
+      }
+      await recordMcpAudit({ ...event, outcome: "success" });
+      return value;
+    },
+  });
+}
+
+function entry({ id, projectId, locationType, clockInTime, clockOutTime, breakMinutes, breakStartTime, isManual }: TimeEntry) {
+  return { id, projectId, locationType, clockInTime, clockOutTime, breakMinutes, breakStartTime, isManual };
+}
+
+const page = { offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(50) };
+
+workerRead("my_shift", "Read your active shift and current break, or null when off the clock. No attendance changes.", {}, async (_, worker) => {
+  const row = await storage.getActiveShiftForUser(worker.id);
+  return { activeShift: row?.userId === worker.id ? entry(row) : null };
+});
+
+workerRead("my_time_entries", "Read your shifts starting in seven Eastern calendar days from weekStart (YYYY-MM-DD). Times are ISO instants.", {
+  weekStart: z.iso.date().min(10).refine(date => date >= "2000-01-01" && date <= "2100-12-31"), ...page,
+}, async ({ weekStart, offset, limit }, worker) => {
+  const rows = (await storage.getTimeEntriesForUser(worker.id, easternDateTime(weekStart, "00:00")))
+    .filter(row => row.userId === worker.id)
+    .sort((a, b) => b.clockInTime.getTime() - a.clockInTime.getTime() || a.id.localeCompare(b.id));
+  return { weekStart, total: rows.length, offset, data: rows.slice(offset, offset + limit).map(entry) };
+});
+
+workerRead("my_requests", "Read your pending clock corrections or up to 20 decisions per kind reviewed in the last 30 days. Omits notes and reviewer identities.", {
+  status: z.enum(["pending", "decided"]), ...page,
+}, async ({ status, offset, limit }, worker) => {
+  const rows = status === "decided" ? await recentDecisions(worker.id) : {
+    clockIn: (await storage.getClockInRequestsForUser(worker.id)).filter(r => r.status === "pending"),
+    clockOut: (await storage.getClockOutRequestsForUser(worker.id)).filter(r => r.status === "pending"),
+  };
+  const requests = [...rows.clockIn, ...rows.clockOut].filter(r => r.userId === worker.id)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id));
+  const data = requests.slice(offset, offset + limit).map(r => ({
+    id: r.id, timeEntryId: r.timeEntryId, status: r.status, createdAt: r.createdAt, reviewedAt: r.reviewedAt,
+    ...("requestedClockInTime" in r ? { kind: "clock_in", requestedClockInTime: r.requestedClockInTime } : { kind: "clock_out" }),
+    requestedClockOutTime: r.requestedClockOutTime,
+  }));
+  return { total: requests.length, offset, data };
+});
+
+workerRead("my_leave", "Read your annual PTO and sick balances in minutes and dated request statuses, including pending leave.", {
+  year: z.number().int().min(2000).max(2100), ...page,
+}, async ({ year, offset, limit }, worker) => {
+  // Even managers must take the single-worker branch of the shared leave query.
+  const rows = await getPto({ id: worker.id, role: "technician" }, year);
+  const balance = (values: typeof rows.balances) => values.map(({ allowedMinutes, approvedMinutes, pendingMinutes, remainingMinutes }) =>
+    ({ allowedMinutes, approvedMinutes, pendingMinutes, remainingMinutes }))[0] ?? null;
+  const data = rows.requests.slice(offset, offset + limit).map(({ id, date, minutes, leaveType, status, reviewedAt }) =>
+    ({ id, date, minutes, leaveType, status, reviewedAt }));
+  return { year, pto: balance(rows.balances), sick: balance(rows.sickBalances), offset, total: rows.requests.length, data };
+});
+
+workerRead("clock_settings", "Read company reminder times, notification switches, project requirement and default drive allowance in minutes. Individual overrides may differ.", {}, async () => {
+  const c = await getCompanySettings();
+  return {
+    clockInReminderTime: c.clockInReminderTime, clockOutReminderTime: c.clockOutReminderTime,
+    requireProject: c.requireProjectForJobs, driveTimeAllowance: c.driveTimeAllowance,
+    notifyClockEvents: c.notifyClockEvents, notifyReminders: c.notifyReminders, notifyApprovals: c.notifyApprovals,
+    notifyCalendarDigest: c.notifyCalendarDigest, notifyDriveAlerts: c.notifyDriveAlerts,
+  };
+});
+
+workerRead("calendar_status", "Check saved Calendar connection status without fetching events, account details or contacting Google.", {}, async () => {
+  const { connected, available } = await calendarStatus();
+  return { connected, available };
+});
+
+workerRead("list_mcp_audits", "Read the most recent Timeclock MCP tool names, outcomes and timestamps. Excludes actors, targets, arguments, results and provider evidence.", {
+  limit: z.number().int().min(1).max(100).default(25),
+}, async ({ limit }) => {
+  const a = mcpAuditEvents;
+  return db.select({ toolName: a.toolName, outcome: a.outcome, createdAt: a.createdAt })
+    .from(a).orderBy(desc(a.createdAt), desc(a.id)).limit(limit);
+}, true);

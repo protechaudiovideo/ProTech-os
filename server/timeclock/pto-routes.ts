@@ -21,6 +21,7 @@ export function registerPtoRoutes(app: Express, getUser: (req: Request) => Promi
         return res.status(500).json({ message: "PTO operation failed. Please try again." });
       }
     };
+  // @mcp timeclock_my_leave
   app.get("/api/pto", handle((req, user) => getPto(user,
     ptoYearSchema.parse(req.query.year ?? getPayrollDateKey(new Date()).slice(0, 4)))));
   app.put("/api/pto/allowances", handle(req => setPtoAllowance(allowanceSchema.parse(req.body)), true));
