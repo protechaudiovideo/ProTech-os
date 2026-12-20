@@ -346,6 +346,56 @@ describe('Rack Builder API', () => {
       expect(restored.body.doc.rack.name).toBe('Main rack');
       expect(restored.body.doc.devices[0].uBottom).toBe(5);
     });
+    it('the bot edits one reviewed port, protecting human autosaves, locks and version history', async () => {
+      const j = await job();
+      const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 24, depthIn: 24, type: 'floor' })).body;
+      const url = `${API}/racks/${r.id}`;
+      const doc = { ...r.doc, devices: [{ id: 'switch', modelId: sw.id, name: 'Switch', uBottom: 20 }] };
+      await pm.put(url).send({ expectedVersion: 1, doc }).expect(200);
+      const bot = await createUser({ email: 'rack@example.com', role: 'project_manager' });
+      const token = async (scope: string) => (await admin.post('/api/admin/tokens')
+        .send({ name: 'Rack ' + scope, userId: bot.id, scopes: [scope] }).expect(201)).body.token;
+      const reader = await token('rackbuilder:read'), writer = await token('rackbuilder:write');
+      const call = (name: string, body: object, key = writer) => request(app).post('/api/agent/tools/' + name)
+        .set('Authorization', 'Bearer ' + key).send(body);
+      const read = async () => (await call('rackbuilder_rack_get', { rackId: r.id, includeWiring: true }, reader).expect(200)).body.result;
+      const edit = 'rackbuilder_rack_edit_wiring';
+      const before = await read();
+      const { deviceId } = before.wiring.panels[0];
+      expect(deviceId).toBe('switch');
+      expect(JSON.stringify(before)).not.toMatch(/msrp|dealerCost|priceCents|costPerUnit/);
+      const change = { deviceId, number: 1, label: '  Future TV  ' };
+      const args = { rackId: r.id, expectedVersion: before.version, expectedWiringRevision: before.wiringRevision, change };
+      await call(edit, args, reader).expect(403);
+      await call(edit, { ...args, doc }).expect(400);
+      await call(edit, { ...args, change: { ...change, label: 'bad\nname' } }).expect(400);
+      await call(edit, { ...args, change: { deviceId, from: 1, to: 2 } }).expect(409);
+      await call(edit, { ...args, change: { ...change, number: 25 } }).expect(409);
+      const humanDoc = { ...doc, rack: { ...doc.rack, name: 'New room' } };
+      const human = (await pm.put(url).send({ expectedVersion: 1, doc: humanDoc }).expect(200)).body;
+      expect(human.version).toBe(before.version);
+      await call(edit, args).expect(409);
+      const current = await read();
+      args.expectedWiringRevision = current.wiringRevision;
+      const saved = (await call(edit, args).expect(200)).body.result;
+      expect(saved.version).toBe(2);
+      await call(edit, args).expect(409);
+      expect(await read()).toEqual(saved);
+      const expected = structuredClone(current.wiring);
+      Object.assign(expected.panels[0].sockets[0], { label: 'Future TV', autoLabel: 'Spare' });
+      expect(saved.wiring).toEqual(expected);
+      expect((await pm.get(url)).body.doc).toEqual(human.doc);
+      expect((await pm.get(url + '/versions')).body[0]).toMatchObject({ version: 2, byBot: true });
+      const audit = await db.execute(sql`select actor_user_id, actor_kind from core.audit_log where action = 'tool.rackbuilder_rack_edit_wiring'`);
+      expect(audit.rows).toEqual([{ actor_user_id: bot.id, actor_kind: 'bot' }]);
+      const reset = { ...args, expectedVersion: 2, expectedWiringRevision: saved.wiringRevision, change: { ...change, label: null } };
+      expect((await call(edit, reset).expect(200)).body.result.wiring).toEqual(current.wiring);
+      await pm.post(url + '/lock').send({ expectedVersion: 3 }).expect(200);
+      const locked = await read();
+      await call(edit, { ...args, expectedVersion: 3, expectedWiringRevision: locked.wiringRevision }).expect(409);
+      expect(await read()).toEqual(locked);
+    });
     it('validates port labels, persists across autosaves, and protects locked and older versions', async () => {
       const j = await job();
       const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });
@@ -499,9 +549,10 @@ describe('Rack Builder API', () => {
       expect((await call('rackbuilder_rack_list_for_job', { job: 'P-2001' })).status).toBe(200);
       expect((await call('rackbuilder_list_devices', { q: 'episode' })).body.result.map((d: any) => d.model)).toEqual(['EA-AMP-8D-70A']);
       expect((await call('rackbuilder_rack_create_from_job', { job: 'P-2001', size: '6-wall' })).status).toBe(403);
+      expect((await call('rackbuilder_rack_edit_wiring', {})).status).toBe(403);
       const names = visibleTools({ userId: 'x', name: 'x', email: 'x', roleId: 'x', roleName: 'x', isAdmin: false, via: 'session', access: { rackbuilder: 'edit' } })
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
-      expect(names.sort()).toEqual(['rackbuilder_list_devices', 'rackbuilder_rack_create_from_job', 'rackbuilder_rack_get', 'rackbuilder_rack_list_for_job']);
+      expect(names.sort()).toEqual(['rackbuilder_list_devices', 'rackbuilder_rack_create_from_job', 'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_list_for_job']);
     });
   });
 });

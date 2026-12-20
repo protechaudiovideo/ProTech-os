@@ -25,6 +25,8 @@ import {
   StaleSaveError,
 } from './service';
 
+import './tools';
+
 const MODULE = 'layout';
 /** Local and test storage have no request limit; on Vercel the server takes at most 4 MB (bigger PDFs go to Blob). */
 const LOCAL_UPLOAD_LIMIT = 256 * 1024 * 1024;
@@ -45,12 +47,15 @@ export function layoutRoutes(db: Db) {
   const r = Router();
   r.use(view);
 
+  // @mcp layout_list_plans
   r.get('/home', async (req, res) => {
     res.json(await home(db, query(req.query.q)));
   });
+  // @mcp layout_find_jobs
   r.get('/jobs', async (req, res) => {
     res.json(await searchJobs(query(req.query.q)));
   });
+  // @mcp layout_list_plans
   r.get('/jobs/:coreProjectId', async (req, res) => {
     res.json(await plansForJob(db, param(req, 'coreProjectId')));
   });
@@ -61,9 +66,11 @@ export function layoutRoutes(db: Db) {
     res.status(201).json(plan);
   });
 
+  // @mcp layout_get_plan
   r.get('/plans/:id', async (req, res) => {
     res.json(await openPlan(db, param(req, 'id')));
   });
+  // @mcp layout_edit_item
   r.put('/plans/:id', edit, async (req, res) => {
     const body = parseBody(z.object({ expectedVersion: z.number().int().min(1), doc: z.unknown() }).strict(), req);
     try {

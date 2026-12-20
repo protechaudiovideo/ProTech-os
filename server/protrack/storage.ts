@@ -143,6 +143,24 @@ export class DatabaseStorage {
       .orderBy(desc(packages.createdAt), asc(packages.id));
   }
 
+  /** Serialize retries and commit the classification and its package audit together.
+   * Changing the flag does not change carrier state or trigger the delivery listener. */
+  async setPackageReturn(id: string, isReturn: boolean, actor: string, source: { kind: 'mcp' } | { kind: 'app'; ipAddress?: string }): Promise<Package | undefined> {
+    return db.transaction(async tx => {
+      const [pkg] = await tx.select().from(packages).where(eq(packages.id, id)).for('update');
+      if (!pkg || pkg.isReturn === isReturn) return pkg;
+      const [updated] = await tx.update(packages).set({ isReturn, lastUpdated: new Date() })
+        .where(eq(packages.id, id)).returning();
+      const action = isReturn ? 'Marked as a return' : 'No longer a return';
+      await tx.insert(auditLogs).values({
+        userId: actor, action: 'update', entityType: 'package', entityId: id,
+        details: source.kind === 'app' ? `${action}: ${pkg.trackingNumber}` : `MCP: ${action}`,
+        ipAddress: source.kind === 'app' ? source.ipAddress : undefined,
+      });
+      return updated;
+    });
+  }
+
   /** ProTrack's Returns tab: every return package, newest first. */
   async getReturnPackages(): Promise<Package[]> {
     return db.select().from(packages).where(eq(packages.isReturn, true)).orderBy(desc(packages.createdAt), asc(packages.id));

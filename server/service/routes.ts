@@ -10,11 +10,11 @@ import { billingKey, renewalKey, settleMoneyItem } from '../inbox/money';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
-import { servicePlans, serviceSites, serviceTickets, serviceWorkLogs, siteEquipment } from '@shared/schema';
+import { servicePlans, serviceSites, serviceTickets, siteEquipment } from '@shared/schema';
 import { seesMoney } from '@shared/lifecycle';
 import { seesFinances } from '@shared/money';
 import {
-  BILLING_PERIODS, COVERAGE, enrollSchema, PLAN_TIERS, planPriceCents, runsService, TICKET_PRIORITIES, TICKET_STATUSES, ticketCreateSchema, WORK_KINDS, worksTickets,
+  BILLING_PERIODS, enrollSchema, PLAN_TIERS, planPriceCents, runsService, ticketCreateSchema, worksTickets,
 } from '@shared/service';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
@@ -29,7 +29,7 @@ import {
 } from './tickets';
 import { unifiHealth } from './unifi';
 import { stripeStatus } from '../money/qbo';
-import { localDate } from '../lifecycle/store';
+import { activeAssignees, logTicketWork, optUrl, ticketPatch, updateTicket, workBody } from './ticket-actions';
 
 const session = (p: Principal) => p.via === 'session';
 const canWrite = (p: Principal) => hasScope(p, 'service', 'edit');
@@ -37,7 +37,6 @@ function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
 }
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const optUrl = z.string().trim().max(1000).refine((v) => v === '' || /^https:\/\//i.test(v), 'Use an https:// link.').nullable().optional();
 
 export function servicePermissions(p: Principal) {
   return { works: worksTickets(p), runs: runsService(p), finances: seesFinances(p), prices: seesMoney(p), approve: p.isAdmin && session(p) };
@@ -60,10 +59,9 @@ export function serviceRoutes(db: Db) {
   });
 
   /** People a ticket can be assigned to (names only). */
+  // @mcp service_ticket_assignees
   r.get('/people', async (req, res) => {
-    need(worksTickets(currentPrincipal(req)));
-    const rows = (await db.execute(sql`select id, name from core.users where is_active order by name`)).rows as Array<{ id: string; name: string }>;
-    res.json(rows.map((u) => ({ id: String(u.id), name: String(u.name) })));
+    res.json(await activeAssignees(db, currentPrincipal(req)));
   });
 
   // ---------- Tickets ----------
@@ -88,52 +86,19 @@ export function serviceRoutes(db: Db) {
     res.json({ ...(await ticketView(db, t, seesFinances(p))), permissions: servicePermissions(p) });
   });
 
+  // @mcp service_ticket_update
   r.patch('/tickets/:id', async (req, res) => {
     const p = currentPrincipal(req);
-    need(worksTickets(p) && canWrite(p), 'You can view tickets but not change them.');
-    const t = await loadTicket(db, idOf(req));
-    const body = parseBody(z.object({
-      title: z.string().trim().min(3).max(200).optional(),
-      description: z.string().trim().max(5000).nullable().optional(),
-      status: z.enum(TICKET_STATUSES).optional(),
-      priority: z.enum(TICKET_PRIORITIES).optional(),
-      coverage: z.enum(COVERAGE).optional(),
-      customerId: z.string().uuid().nullable().optional(),
-      siteId: z.string().uuid().nullable().optional(),
-      jobId: z.string().uuid().nullable().optional(),
-      assignedUserId: z.string().uuid().nullable().optional(),
-      scheduledFor: dateStr.nullable().optional(),
-      timeclockProjectId: z.string().max(100).nullable().optional(),
-      rmaUrl: optUrl,
-      rmaNote: z.string().trim().max(1000).nullable().optional(),
-      resolution: z.string().trim().max(5000).nullable().optional(),
-    }), req);
-    if (body.coverage !== undefined && body.coverage !== t.coverage) {
-      need(runsService(p), 'Only a project manager or an admin can change whether a ticket is covered or billable.');
-      if (['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)) throw conflict('Billing is already prepared for this ticket.', 'billing_locked');
-    }
-    const patch: Partial<typeof serviceTickets.$inferInsert> = { ...body, rmaUrl: body.rmaUrl === '' ? null : body.rmaUrl, updatedAt: new Date() };
-    if (body.status && body.status !== t.status) {
-      if (['resolved', 'closed'].includes(body.status) && !t.resolvedAt) patch.resolvedAt = new Date();
-      if (body.status === 'closed') patch.closedAt = new Date();
-      if (!['resolved', 'closed'].includes(body.status)) { patch.resolvedAt = null; patch.closedAt = null; }
-    }
-    const [row] = await db.update(serviceTickets).set(patch).where(eq(serviceTickets.id, t.id)).returning();
-    await audit(db, req, { module: 'service', action: 'ticket.updated', entity: 'service_ticket', entityId: t.id, before: Object.fromEntries(Object.keys(body).map((k) => [k, (t as Record<string, unknown>)[k]])), after: body });
-    res.json({ ...(await ticketView(db, row!, seesFinances(p))), permissions: servicePermissions(p) });
+    const row = await updateTicket(db, req, idOf(req), parseBody(ticketPatch, req));
+    res.json({ ...(await ticketView(db, row, seesFinances(p))), permissions: servicePermissions(p) });
   });
 
+  // @mcp service_ticket_log_work
   r.post('/tickets/:id/logs', async (req, res) => {
     const p = currentPrincipal(req);
-    need(worksTickets(p) && canWrite(p), 'You can view tickets but not log work.');
-    const t = await loadTicket(db, idOf(req));
-    const body = parseBody(z.object({
-      kind: z.enum(WORK_KINDS).default('remote_fix'), minutes: z.number().int().min(1).max(24 * 60), free: z.boolean().default(false),
-      note: z.string().trim().max(2000).optional(), workedOn: dateStr.optional(),
-    }), req);
-    const [row] = await db.insert(serviceWorkLogs).values({ ticketId: t.id, userId: p.userId, userName: p.name, kind: body.kind, minutes: body.minutes, free: body.free, note: body.note ?? null, workedOn: body.workedOn ?? localDate() }).returning();
-    await audit(db, req, { module: 'service', action: 'ticket.work_logged', entity: 'service_ticket', entityId: t.id, after: { minutes: row!.minutes, kind: row!.kind, free: row!.free } });
-    res.status(201).json({ ...(await ticketView(db, await loadTicket(db, t.id), seesFinances(p))), permissions: servicePermissions(p) });
+    const id = idOf(req);
+    await logTicketWork(db, req, id, parseBody(workBody, req));
+    res.status(201).json({ ...(await ticketView(db, await loadTicket(db, id), seesFinances(p))), permissions: servicePermissions(p) });
   });
 
   r.post('/tickets/:id/billing/prepare', async (req, res) => {

@@ -6,7 +6,7 @@
 // version. Older versions are read-only history. "Locked for install" is the old approval: a rack is locked when its
 // approved version is its current version; the lock's who/when is that version's approved_at / approved_by_id, so
 // racks approved in the old app show as locked.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { users } from '@shared/schema';
@@ -14,7 +14,7 @@ import {
   autoArrange, isFiller, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
-import { editWiringLabel, planWiring, swapWiring, type WiringLabelEdit, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
+import { WIRING_LABEL_MAX, editWiringLabel, planWiring, swapWiring, type WiringLabelEdit, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
 import { reconcileInventory } from '@shared/rack-inventory';
 import { catalogProducts } from './products';
 import { InputError } from './proposal-common';
@@ -44,6 +44,19 @@ const LOCKED = 'This rack is locked for install. Ask a manager to unlock it befo
 const STALE = 'Someone else changed this rack. The latest version has been loaded.';
 const SESSION_MS = 30 * 60 * 1000;
 const missing = () => new InputError('Rack not found', 404);
+
+export const wiringSwapSchema = z.object({ deviceId: z.string().min(1).max(100), from: z.number().int().positive(), to: z.number().int().positive() }).strict();
+export const wiringLabelSchema = z.object({
+  deviceId: z.string().min(1).max(100),
+  number: z.number().int().positive(),
+  label: z.string().trim().min(1).max(WIRING_LABEL_MAX).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, 'Use one line of text').nullable(),
+}).strict();
+
+// A human autosave can change the document and connections without advancing the version.
+// Compare the reviewed wiring and rack under the same row lock used by the editor.
+export function wiringRevision(doc: RackDoc, wiring: WiringPlan) {
+  return createHash('sha256').update(JSON.stringify([doc, wiring.panels])).digest('hex');
+}
 
 export const rackDocSchema = z.object({
   version: z.literal(1),
@@ -372,7 +385,7 @@ async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit, expectedWiringRevision?: string) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
@@ -384,6 +397,10 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
     if (isLocked(rack)) throw new InputError(LOCKED, 409);
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     const generated = wiringFor(doc, specMap(specs), equipment, v.wiring);
+    if (expectedWiringRevision !== undefined &&
+        (JSON.stringify(v.doc) !== JSON.stringify(doc) || wiringRevision(doc, generated) !== expectedWiringRevision)) {
+      throw new InputError('The rack or wiring changed. Read the current wiring before editing.', 409);
+    }
     const wiring = !change ? generated : 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
     if (!wiring) throw new InputError(change && 'label' in change
       ? 'That outlet or port is no longer available.'

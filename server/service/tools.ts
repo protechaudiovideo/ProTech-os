@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { TICKET_CHANNELS, TICKET_PRIORITIES } from '@shared/service';
 import { registerTool } from '../platform/mcp';
+import { activeAssignees, logTicketWork, ticketPatch, updateTicket, workBody } from './ticket-actions';
 import { listSites, loadSite, siteEquipmentList } from './sites';
 import { createTicket, listTickets, loadTicket, ticketView } from './tickets';
 
@@ -46,7 +47,7 @@ registerTool({
   input: { ticketId: z.string().uuid() },
   async handler({ ticketId }, { db }) {
     const t = await ticketView(db, await loadTicket(db, ticketId), false);
-    const { sourceRef: _s, ...rest } = t;
+    const { sourceRef: _s, invoiceNumber: _n, invoiceUrl: _u, ...rest } = t;
     return rest;
   },
 });
@@ -60,5 +61,43 @@ registerTool({
     const site = await loadSite(db, siteId);
     const equipment = await siteEquipmentList(db, site.id);
     return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
+  },
+});
+
+registerTool({
+  name: 'service_ticket_assignees', module: 'service', access: 'read', strictInput: true,
+  description: 'Find active assignees by name and ID for service_ticket_update. Requires a user with Service edit access. Resolve duplicate names before assigning.',
+  input: {},
+  async handler(_, { db, principal }) {
+    return activeAssignees(db, principal);
+  },
+});
+
+registerTool({
+  name: 'service_ticket_update', module: 'service', access: 'write', strictInput: true,
+  description: 'Edit a service ticket using updatedAt from service_ticket_get. To schedule, set scheduledFor (YYYY-MM-DD) and status scheduled. Use service_ticket_assignees for assignedUserId. Null clears an optional value. Re-read after a conflict. No coverage, billing, plan or timeclock changes.',
+  input: {
+    ticketId: z.string().uuid(),
+    expectedUpdatedAt: z.iso.datetime(),
+    ...ticketPatch.pick({ title: true, description: true, priority: true, status: true, assignedUserId: true,
+      scheduledFor: true, resolution: true, rmaNote: true, rmaUrl: true }).shape,
+  },
+  async handler({ ticketId, expectedUpdatedAt, ...patch }, { db, req }) {
+    const ticket = await updateTicket(db, req, ticketId, patch, expectedUpdatedAt);
+    return { ticketId: ticket.id, updatedAt: ticket.updatedAt, status: ticket.status, priority: ticket.priority,
+      assignedUserId: ticket.assignedUserId, scheduledFor: ticket.scheduledFor };
+  },
+});
+
+registerTool({
+  name: 'service_ticket_log_work', module: 'service', access: 'write', strictInput: true,
+  description: 'Record work by the token owner on one service ticket. Choose a new UUID for each entry and reuse it with identical arguments on retries. Explicitly specify whether free, the kind, minutes and local work date. Verify logId in service_ticket_get logs. Does not create a Timeclock entry or invoice.',
+  input: {
+    ticketId: z.string().uuid(), requestId: z.string().uuid(),
+    kind: workBody.shape.kind.removeDefault(), minutes: workBody.shape.minutes, free: workBody.shape.free.removeDefault(),
+    workedOn: workBody.shape.workedOn.unwrap(), note: workBody.shape.note,
+  },
+  async handler({ ticketId, requestId, ...body }, { db, req }) {
+    return logTicketWork(db, req, ticketId, body, requestId);
   },
 });

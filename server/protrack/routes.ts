@@ -415,6 +415,7 @@ export async function registerRoutes(
   // ProTech OS (Ben, Dec 13): returns going back to vendors have their own tab instead of the receiving feed. Each
   // carries what the purchase return says (item, vendor, RMA, refund status, never an amount); only people with
   // Purchasing view get the link to open it.
+  // @mcp protrack_list_packages
   app.get('/api/packages/returns', isAuthenticated, async (req: any, res) => {
     try {
       const pkgs = await storage.getReturnPackages();
@@ -448,14 +449,12 @@ export async function registerRoutes(
   });
 
   // "This is a return" (or not) on a package, by hand: it moves between the receiving feed and the Returns tab.
+  // @mcp protrack_set_package_return
   app.post('/api/packages/:id/return', isAuthenticated, async (req: any, res) => {
     try {
       const body = z.object({ isReturn: z.boolean() }).parse(req.body ?? {});
-      const pkg = await storage.getPackage(req.params.id);
-      if (!pkg) return res.status(404).json({ message: "Package not found" });
-      if (pkg.isReturn === body.isReturn) return res.json(pkg);
-      const updated = await storage.updatePackage(pkg.id, { isReturn: body.isReturn });
-      await logAudit(req.user.id, 'update', 'package', pkg.id, body.isReturn ? `Marked as a return: ${pkg.trackingNumber}` : `No longer a return: ${pkg.trackingNumber}`, getClientIp(req));
+      const updated = await storage.setPackageReturn(req.params.id, body.isReturn, req.user.id, { kind: 'app', ipAddress: getClientIp(req) });
+      if (!updated) return res.status(404).json({ message: "Package not found" });
       res.json(updated);
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ message: "Say whether it is a return" });
@@ -1468,12 +1467,14 @@ export async function registerRoutes(
     res.set('Cache-Control','private, no-store');
     next();
   };
+  // @mcp skip Private Gmail reviews require the mailbox owner's signed-in manager session. Bot tokens cannot read them.
   app.get('/api/email/review', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
     try {
       res.json({ items:await reviewMail(req.user), alerts:await trackingAlerts(db) });
     } catch { res.status(500).json({message:'Could not read shipping mail reviews.'}); }
   });
   // Never save store session cookies, customer IDs or signed vendor URLs.
+  // @mcp skip The mailbox owner's manager session opens the private vendor portal. Keep provider URLs out of tools.
   app.get('/api/email/review/:id/store', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
     res.setHeader('Referrer-Policy','no-referrer');
     const fallback = 'https://store.ui.com/us/en/account';
@@ -1489,6 +1490,7 @@ export async function registerRoutes(
       return res.redirect(302,target || fallback);
     } catch { return res.redirect(302,fallback); }
   });
+  // @mcp skip Only the mailbox owner's signed-in manager session may link or dismiss a shipping review.
   app.post('/api/email/review/:id', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
     const body=z.union([
       z.object({trackingNumber:z.string().trim().min(1).max(120)}).strict(),
