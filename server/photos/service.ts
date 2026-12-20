@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { atLeast } from '@shared/modules';
 import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
+import { archivedInvoiceClients } from '../crm/client-profiles';
 import { clientWorkHistory } from '../crm/client-invoices';
 import { photoAddress } from './address';
 import { isVideoType, type PhotoView } from '@shared/photos';
@@ -291,9 +292,11 @@ async function workFilter(db: Db, worked: boolean) {
     ) as known
     from owners o join core.customers c on c.id = o.id
     where c.merged_into_id is null and c.removed_at is null order by o.id`);
-  const history = await clientWorkHistory(db, rows.filter(r => !r.known).map(r => r.id));
-  const billed = new Set(history.invoiced);
-  const unclear = new Set(history.ambiguous);
+  const candidates = rows.filter(r => !r.known).map(r => r.id);
+  const { billed, unreadable } = await archivedInvoiceClients(db, candidates);
+  const history = await clientWorkHistory(db, candidates.filter(id => !billed.has(id)));
+  for (const id of history.invoiced) billed.add(id);
+  const unclear = new Set([...history.ambiguous, ...unreadable].filter(id => !billed.has(id)));
   const ids = rows.filter(r => !unclear.has(r.id) && (r.known || billed.has(r.id)) === worked).map(r => r.id);
   return { condition: sql`r.customer_id = any(${sql.param(ids)}::uuid[]) and not r.is_company`,
     historyLimited: !history.available, ambiguousClients: unclear.size > 0 };

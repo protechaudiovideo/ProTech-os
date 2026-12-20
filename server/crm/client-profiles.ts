@@ -95,6 +95,30 @@ function decode(row: Stored) {
   return entry;
 }
 
+// Return only client IDs. Saved QuickBooks copies can establish past work even
+// without a live connection. Do not use profile notes, unlinked copies or voids.
+export async function archivedInvoiceClients(db: Db, clients: string[]) {
+  const billed = new Set<string>();
+  const unreadable = new Set<string>();
+  if (clients.length) {
+    const { rows } = await db.execute<Stored & { customer_id: string }>(sql`
+      select source_key, group_key, customer_id, kind, sealed_data from core.client_archive
+      where kind = 'invoice' and customer_id = any(${sql.param(clients)}::uuid[])
+      order by as_of desc`);
+    for (const row of rows) {
+      if (billed.has(row.customer_id)) continue;
+      try {
+        const entry = decode(row);
+        if (entry.kind === 'invoice' && entry.copy.totalCents > 0) billed.add(row.customer_id);
+      } catch {
+        // A damaged copy is not evidence of a consultation.
+        unreadable.add(row.customer_id);
+      }
+    }
+  }
+  return { billed, unreadable };
+}
+
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/);
 export function registerClientProfiles(r:Router, db:Db) {
   const view = requireModule('crm','view');
