@@ -37,3 +37,20 @@ may lack this snapshot. Only admins with management scope can read
 `proposals_handoff` includes a read-only comparison of accepted scope with the
 linked materials list when the caller also has Projects read access. An incomplete
 or unavailable comparison cannot confirm equipment coverage.
+
+### Estimating corrections and project readiness
+
+Use `proposals_estimate_result` for the wiring allowance (crew hours include
+existing labor credits). A positive `provisionalRuns` is part of the run count.
+Missing values in older reports are unknown. Confirm site conditions before
+presenting. Blind calibrations never consult customer history or preferences.
+
+A proposal manager with the write scope can read `proposals_feedback` with
+`{}` for suggestions from separate clients, or `{quoteId}` for recent human
+edits to a tracked draft. Only a signed-in manager can approve or dismiss in
+Consultations → Estimating preferences. Approval is advisory. Agents cannot
+approve their own suggestions or change a price through this workflow.
+
+The optional `planning` fields from `proposals_handoff` respect separate Projects,
+Rack Builder and Purchasing permissions. Check work release and deposit clearance
+again at execution. Draft plans and shortages do not authorize an order.

@@ -135,3 +135,27 @@ switch is used.
 - `@anthropic-ai/sdk` 1.20.0 was added to `package.json`/lockfile (run `npm install` after merging).
 - Claude is only called when a key is set; webhook-started work only when the Plaud switch is on. No email, text or
   client message is ever sent by this feature.
+
+### Review and learning in Estimating V7
+
+* New access points and wired network cameras can justify a provisional drop
+  when responsibility or existing cable is uncertain. Explicit reuse, exclusions,
+  third-party supply and verified routes take priority. Pull preparation is
+  shared, and an extra cable pulled together has a provisional 15-minute
+  allowance. Site access, pathway, transitions and openings still need review.
+  Cable boxes are materials. Finish patching and painting stay outside the base.
+* Historical comparisons use earlier accepted estimates. For administrators,
+  a separate Timeclock comparison requires two similar completed projects
+  with usable on-site shifts and no recorded changes, service calls or field
+  issues. It merges overlapping shifts and compares hours, independent of
+  changes in billing rates. Breaks without times cannot be placed precisely.
+  The comparison cannot adjust a price or prove full time entry coverage.
+* The app keeps the starting equipment and labor on newly generated proposals.
+  Each qualifying save records the human change. Current net corrections must
+  recur on two different clients before a manager can review them. Version
+  copies and repeated saves cannot provide extra votes. A preference stops
+  guiding drafts if it is dismissed, loses support, or fails catalog validation.
+  Future drafts still require project-specific evidence. This is local guidance,
+  with no model fine-tuning or automatic update of a presented proposal.
+* Installation and purchasing check deposit status after acceptance. A reversed
+  payment can put the job back on hold. The handoff does not place orders.

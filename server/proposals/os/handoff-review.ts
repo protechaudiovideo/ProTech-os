@@ -54,7 +54,7 @@ export function reviewHandoff(expected: Expected[], received: ReceivedEquipment[
     }
   }
   for (const item of received) {
-    // Native Projects stores model before SKU in this combined field. Only map a model
+    // Older handoffs stored model before SKU in this combined field. Only map a model
     // back to a SKU when the saved line confirms it or there is one possible SKU.
     const value = clean(item.modelPartSku);
     const linked = item.lineId ? byLine.get(item.lineId) : undefined;

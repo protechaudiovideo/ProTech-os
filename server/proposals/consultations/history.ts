@@ -12,7 +12,7 @@ import type { Db } from '../../db';
 import { PROTECH_TENANT } from '../services/tenants';
 
 export type HistoryReport = EstimateHistory;
-type Actuals = Pick<HistoryReport['matches'][number], 'actualHours' | 'elapsedCrewHours' | 'purchasedCents' | 'changeOrders' | 'serviceCalls' | 'fieldIssues'>;
+type Actuals = Pick<HistoryReport['matches'][number], 'actualHours' | 'elapsedCrewHours' | 'completedBeforeVisit' | 'purchasedCents' | 'changeOrders' | 'serviceCalls' | 'fieldIssues'>;
 interface Options {
   excludeCustomerId?: string | null;
   excludeQuoteId?: string | null;
@@ -209,6 +209,14 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
       from shifts group by id
     )
     select j.id, a.person as "actualHours",
+      exists(select 1 from core.projects p where p.id=j.job and p.completed_at<${cutoff}::timestamptz
+        and lower(p.status) not in ('cancelled','canceled','void','deleted')
+        and not exists (select 1 from timeclock.projects tp join timeclock.time_entries te on te.project_id=tp.id
+          where tp.core_project_id=j.job and te.location_type='on-site'
+            and te.clock_in_time<(${cutoff}::timestamptz at time zone 'UTC')
+            and (te.clock_out_time is null or te.clock_out_time>=(${cutoff}::timestamptz at time zone 'UTC')
+              or te.clock_out_time<=te.clock_in_time+coalesce(te.break_minutes,0)*interval '1 minute'
+              or coalesce(te.break_minutes,0)<0))) as "completedBeforeVisit",
       (select round(sum(extract(epoch from (upper(span)-lower(span))))/3600,2)::float8
        from unnest(a.onsite) as coverage(span)) as "elapsedCrewHours",
       (select case when count(*)=count(placed_total_cents) then sum(placed_total_cents)::float8 end
@@ -228,6 +236,17 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
     from jobs j left join attendance a on a.id=j.id`);
   for (const {id, ...metrics} of rows.rows) results.set(id, metrics);
   return results;
+}
+
+// Compare elapsed hours, never dollars or summed technician shifts. This is
+// a review signal only. A past overrun does not authorize a higher price.
+export function crewVariance(matches: EstimateHistory['matches']): EstimateHistory['crewVariance'] {
+  const ratios = matches.flatMap(m => m.completedBeforeVisit && m.score >= 55 &&
+    m.hours > 0 && m.elapsedCrewHours && m.elapsedCrewHours > 0 &&
+    m.changeOrders === 0 && m.serviceCalls === 0 && m.fieldIssues === 0
+      ? [m.elapsedCrewHours / m.hours] : []).sort((a, b) => a - b);
+  if (ratios.length < 2) return;
+  return { samples: ratios.length, medianRatio: median(ratios), lowRatio: ratios[0], highRatio: ratios.at(-1)! };
 }
 
 export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}): Promise<HistoryReport> {
@@ -274,6 +293,8 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
   try { actuals = await operations(db, matches, cutoff); }
   catch { report.notes.push('Operational history unavailable. Only accepted estimates were compared.'); }
   report.matches = matches.map(m => ({ ...m.match, ...(actuals.get(m.match.quoteId) ?? missing) }));
+  const variance = crewVariance(report.matches);
+  if (variance) report.crewVariance = variance;
   applyEvidence(plan, target, matches, report);
   report.notes.push('Scores compare equipment quantities, SKU overlap, room counts and construction type. Only accepted estimates inform allowances.');
   if (report.matches.some(m => m.actualHours !== null || m.purchasedCents !== null)) {

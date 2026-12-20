@@ -95,28 +95,34 @@ export function acceptedPlan(projectId: string, scope: string, bom: QuoteLine[])
 
 export const holdMessage = 'This plan is a draft. Task completion opens when the deposit clears.';
 
-// Read the existing clearance sources instead of copying payment state. A
-// refunded or partially paid invoicing milestone cannot authorize execution.
-// Manual clearance remains an explicit decision in Purchasing or Lifecycle.
-export async function workRelease(db: Db, projectId: string) {
-  const [record] = (
-    await db.execute(sql`
-    select p.core_project_id = h.core_project_id and (
-      (f.core_project_id = h.core_project_id and f.deposit_cleared_at is not null)
-      or (l.stage_confirmations->'deposit_cleared'->>'at' is not null and (
-        l.stage_confirmations->'deposit_cleared'->>'byName' is distinct from 'Invoicing'
+// SQL fragment shared by the checklist, purchasing queue and final order claim.
+// A handoff is authoritative even if the team already prepared a checklist before
+// acceptance. An orphaned generated plan stays held. Imported lists and unrelated
+// checklists with no native handoff retain the existing workflow (null).
+export function proposalRelease(listId: ReturnType<typeof sql>) {
+  return sql`(
+    select case when ap.core_project_id = ah.core_project_id and (
+      (af.core_project_id = ah.core_project_id and af.deposit_cleared_at is not null)
+      or (al.stage_confirmations->'deposit_cleared'->>'at' is not null and (
+        al.stage_confirmations->'deposit_cleared'->>'byName' is distinct from 'Invoicing'
         or (select bool_and(m.paid_at is not null and coalesce(m.paid_cents, 0) >= m.amount_cents)
-            from core.invoice_milestones m where m.job_id = h.core_project_id
+            from core.invoice_milestones m where m.job_id = ah.core_project_id
             and m.trigger = 'acceptance' and m.archived_at is null and m.amount_cents > 0)
       ))
-    ) as released
-    from projects.technician_checklists c join projects.projects p on p.id = c.project_id
-    left join proposals.job_handoffs h on h.materials_project_id = p.id
-    left join purchasing.job_flags f on f.project_id = p.id
-    left join core.job_lifecycle l on l.job_id = h.core_project_id
-    where c.project_id = ${projectId} and c.id like ${prefix + '%'}
-    order by h.created_at desc limit 1
-  `)
-  ).rows;
-  return !record ? null : record.released ? ('released' as const) : ('pending_deposit' as const);
+    ) then 'released' else 'pending_deposit' end
+    from projects.projects ap
+    left join projects.technician_checklists ac on ac.project_id = ap.id
+    left join proposals.job_handoffs ah on ah.materials_project_id = ap.id
+    left join purchasing.job_flags af on af.project_id = ap.id
+    left join core.job_lifecycle al on al.job_id = ah.core_project_id
+    where ap.id = ${listId} and (ah.project_id is not null or ac.id like ${prefix + '%'})
+    order by ah.created_at desc limit 1
+  )`;
+}
+
+export async function workRelease(db: Db, projectId: string) {
+  const [record] = (await db.execute<{ release: 'released' | 'pending_deposit' | null }>(
+    sql`select ${proposalRelease(sql`${projectId}`)} as release`,
+  )).rows;
+  return record?.release ?? null;
 }

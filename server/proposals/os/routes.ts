@@ -19,6 +19,7 @@ import { handOffProject, readHandoff } from './handoff';
 import { reviseImportedQuote } from './dtools-revise';
 import { os } from './context';
 import { dtoolsProjects } from './dtools-projects';
+import { feedbackRoutes } from '../feedback/routes';
 import { historyRoutes } from './history-routes';
 import './money-wiring';
 
@@ -44,6 +45,7 @@ function translate(err: unknown, _req: Request, _res: Response, next: NextFuncti
 
 export function proposalsOsRoutes(db: Db) {
   const r = Router();
+  r.use('/feedback', feedbackRoutes(db));
   r.use('/history', historyRoutes(db));
   r.use('/engineering', engineeringRoutes(db));
   const view = requireModule('proposals', 'view');

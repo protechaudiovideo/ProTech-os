@@ -14,6 +14,7 @@ import { linesFromPlan } from './materialize';
 import { getQuote } from '../services/repo';
 import { os } from '../os/context';
 import { estimateAI, type EstimateOptions } from './estimate-ai';
+import { approvedPreferences } from '../feedback/store';
 import { designStandards, selectStandards } from './standards-library';
 import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
@@ -63,6 +64,9 @@ export async function estimate(
     outputTokens = 0,
     costMicros = 0;
   const standards = selectStandards(transcript);
+  // Never use learned preferences during blind evaluation, even across clients.
+  const preferences = params.blind ? [] : await approvedPreferences(db, transcript, standards.skus);
+  if (preferences.length) standards.text += '\nManager-approved preferences for matching scope only. Do not override specific instructions, compatibility or current business rules.\n' + preferences.join('\n');
   const options: EstimateOptions = {
     standards,
     blind: params.blind,
@@ -151,6 +155,7 @@ export async function estimate(
     version: ESTIMATE_VERSION,
     standards: {
       edition: designStandards.version,
+      ...(preferences.length ? { preferences } : {}),
       applications: designStandards.applications
         .filter(a => standards.topics.includes(a.topic))
         .map(({ topic, rule }) => ({ topic, rule })),

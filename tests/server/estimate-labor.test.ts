@@ -221,3 +221,175 @@ describe('prewire routes', () => {
     });
   }
 });
+
+describe('provisional network allowances on new estimates', () => {
+  function network(rooms: string[]) {
+    const p = plan(rooms.map((room, i) => ({ ...part('Wireless access point', 1, 0.5), key: 'ap' + i, room })));
+    p.prewire = [];
+    return p;
+  }
+  const existing = {
+    room: 'Den',
+    endpoint: 'ap',
+    status: 'reuse',
+    locations: 1,
+    cablesPerLocation: 1,
+    path: '',
+    access: 'unknown',
+    transition: false,
+    cuts: false,
+    evidence: 'Reuse existing cable in the Den.',
+  } as const;
+  const unknown = {
+    ...existing,
+    status: 'unknown' as const,
+    evidence: 'Verify cable access.',
+    locations: null,
+    cablesPerLocation: null,
+  };
+  it('uses one assumed drop per uncovered access point, with a client disclosure and no mutation of evidence', () => {
+    const p = network(['Office', 'Living', 'Loft', 'Library']);
+    p.prewire = [
+      { ...unknown, room: 'Office' },
+      { ...unknown, room: 'Living' },
+    ];
+    p.scope = 'Install network and pull four Ethernet cables.';
+    const original = structuredClone(p.prewire);
+    const transcript = 'Four access points. This is a finished home.';
+    const tasks = estimateLabor(p, history, transcript);
+    expect(tasks[0]).toMatchObject({ newRuns: 4, provisionalRuns: 4, hours: 4.6, credit: 0 });
+    expect(p.assumptions.join(' ')).toMatch(/4 cables/);
+    expect(p.prewire).toEqual(original);
+    expect(p.scope).toContain('4 cable runs are provisional');
+    expect(p.labor[0].note).toContain('4 cable runs are provisional');
+    expect(p.finished).toBe(false);
+    const copy = structuredClone(p);
+    expect(estimateLabor(p, history, transcript)).toEqual(tasks);
+    expect(p).toEqual(copy);
+  });
+  it('avoids double counting a confirmed bundle, reuse, work by others and generic allocations', () => {
+    const p = network(['Den', 'Office', 'Room A', 'Room B', 'Loft']);
+    p.prewire = [
+      existing,
+      { ...existing, room: 'Office', status: 'others', evidence: 'Builder wires Office.' },
+      {
+        ...existing,
+        status: 'new',
+        room: 'Room A',
+        access: 'open',
+        cablesPerLocation: 2,
+        evidence: 'Pull two cables together to Room A.',
+      },
+      { ...existing, status: 'new', room: '', access: 'open', endpoint: 'data', evidence: 'Run an extra cable.' },
+    ];
+    const cable = estimateLabor(
+      p,
+      history,
+      'New construction. Reuse existing cable in the Den. Builder wires Office.',
+    )[0];
+    expect(cable).toMatchObject({ newRuns: 4, provisionalRuns: 1, hours: 2.05 });
+    expect(cable.basis).toContain('Loft');
+  });
+  it('can infer an uncertain pull while keeping a room-specific reuse decision', () => {
+    const p = network(['Den', 'Loft']);
+    const task = estimateLabor(
+      p,
+      history,
+      'Reuse existing wiring in the Den. We are unsure whether existing cables in the Loft can be used.',
+    )[0];
+    expect(task).toMatchObject({ newRuns: 1, provisionalRuns: 1, hours: 0.85 });
+    expect(task.basis).toContain('Loft');
+    expect(task.basis).not.toContain('Den');
+  });
+  it.each([
+    'Existing CAT6 is in place.',
+    'We already have wiring.',
+    'Use existing wiring.',
+    'No new cable runs.',
+    'Wiring by others.',
+    'The electrician will wire the access points.',
+    'Owner will pull the Cat6.',
+    'No new pulls.',
+    'All rooms are prewired.',
+    'Wireless backhaul.',
+    'Swap the old access points.',
+    'No installation.',
+    'Supply only.',
+  ])('does not assume uncovered work for %s', (text) => {
+    const p = network(['Loft', 'Hall']);
+    expect(estimateLabor(p, history, text).some((t) => t.newRuns)).toBe(false);
+    expect(p.labor).toEqual([]);
+  });
+  it('keeps labor separate from box counts and credits reviewed termination work once', () => {
+    const p = network(['Bath', 'Den']);
+    p.lines.push(part('CAT6 cable', 8, 0.01), part('CAT6 keystone', 2, 0.1));
+    p.labor.push({ description: 'Pull cable', key: 'manual', room: '', note: '', hours: 0.5 });
+    expect(estimateLabor(p, history, 'Open studs')[0]).toMatchObject({
+      hours: 0.5,
+      credit: 0.7,
+      newRuns: 2,
+      provisionalRuns: 2,
+    });
+  });
+  it('never charges for accessories, mesh nodes or battery cameras', () => {
+    const p = plan([
+      part('Mesh access point', 2, 0.5),
+      part('Wireless IP Camera', 1, 1),
+      part('Access point mount', 4),
+      part('Access point injector', 4),
+    ]);
+    p.prewire = [];
+    expect(estimateLabor(p, history, 'Install equipment.').some((t) => t.newRuns)).toBe(false);
+  });
+  it('does not use raw transcript snippets in the client-facing allowance', () => {
+    const p = network(['Hall']);
+    p.prewire = [{ ...unknown, room: 'Hall', access: 'blocked', evidence: 'Private client comment.' }];
+    expect(estimateLabor(p, history, 'Verify Hall.')[0]).toMatchObject({ newRuns: 1, provisionalRuns: 1, hours: 1.15 });
+    expect([p.summary, p.scope, ...p.assumptions, p.labor[0].note].join(' ')).not.toMatch(/Private client/);
+  });
+  it('removes unpriced wiring promises when the allowance is held for possible double billing', () => {
+    const p = network(['Office', 'Library']);
+    p.scope = 'Configure Wi-Fi. Pull new Cat 6 cable to the access points.';
+    p.labor.push({ key: 'manual', room: '', hours: 2, description: 'General installation', note: '' });
+    estimateLabor(p, history, 'Open studs');
+    expect(p.scope).toEqual('Configure Wi-Fi.');
+    expect(p.openQuestions.join(' ')).toContain('Reconcile unpriced wiring');
+    expect(p.assumptions.join(' ')).not.toContain('Provisional wiring allowance');
+    expect(p.labor).toHaveLength(1);
+  });
+});
+
+it('matches wired camera and AP product families without pulling for adjacent accessories', () => {
+  const p = plan([
+    part('UniFi U7 Pro', 1, 0.5),
+    part('UniFi G6 Pro Turret', 2, 0.75),
+    part('UniFi G6 Pro Turret Junction Box'),
+    part('UniFi U7 Pro cover'),
+  ]);
+  p.prewire = [];
+  expect(estimateLabor(p, history, 'New construction before drywall.')[0]).toMatchObject({
+    newRuns: 3,
+    provisionalRuns: 3,
+    hours: 1.8,
+  });
+});
+
+it('flags a higher scope count without turning model text into additional paid runs', () => {
+  const p = plan([{ ...part('Access point', 2, 0.5), room: 'Hall' }]);
+  p.prewire = [];
+  p.scope = 'Configure the network. Pull four new Cat 6 cables.';
+  const task = estimateLabor(p, history, 'Keep the existing cable box. Add two access points.')[0];
+  expect(task.newRuns).toBe(2);
+  expect(p.scope).not.toContain('four');
+  expect(p.scope).toContain('Configure the network');
+  expect(p.openQuestions.join(' ')).toContain('Reconcile unpriced wiring');
+});
+
+it('does not mistake the cable category for the number of runs', () => {
+  const p = plan([{ ...part('Access point', 1, 0.5), room: 'Loft' }]);
+  p.prewire = [];
+  p.scope = 'Route Cat 6 cable to the loft.';
+  estimateLabor(p, history, 'Add one access point.');
+  expect(p.scope).toContain('Route Cat 6 cable');
+  expect(p.openQuestions.join(' ')).not.toContain('Reconcile unpriced wiring');
+});

@@ -156,6 +156,15 @@ export function standardsGaps(plan: DraftPlan, transcript: string): EstimateGap[
     )
   )
     gap('modem', 'Verify the S33 cable modem has a separate cable service on this fiber installation.');
+  // Araknis rack and shelf corrections from the internal proposal review log.
+  const araknis = selected.some(l => /^(?:AN-\d{3}-|Araknis\b)/i.test(l.sku) || /^Araknis\b/i.test(l.manufacturer));
+  const panel = /\b(?:patch panels?|keystone(?:s| jacks?)?|patch (?:cords?|cables?))\b/i;
+  if (araknis && selected.some(l => matches(l, panel)) && !requested(panel))
+    gap('patch', 'Check whether this Araknis installation needs a patch field, jacks or patch cords. Confirm the termination method before including accessories.');
+  if (selected.some(l => /\bpatch.*blank|blank.*patch/i.test(l.sku + ' ' + l.name)) &&
+      !selected.some(l => matches(l, /\bkeystones?\b|\b(?:cat ?[56]a?|RJ45) (?:jacks?|couplers?)\b/i)) &&
+      !reuse(/\b(?:jacks?|keystones?|couplers?)\b/i))
+    gap('termination', 'The blank patch panel needs compatible inserts. Confirm the count and source or remove the panel from the design.', true);
   const generation = confirmed.filter((s) => /\b(?:need|require|want|install|use|include|upgrade to)\b/i.test(s));
   const wants7 = generation.some((s) => /\bwi[ -]?fi (?:7|seven)\b/i.test(s));
   const wants6 = generation.some((s) => /\bwi[ -]?fi (?:6|six)\b/i.test(s));

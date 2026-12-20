@@ -47,3 +47,9 @@
 @media (max-width: 20rem) {
   .fl-root .consultation-mode { grid-template-columns: 1fr; }
 }
+
+.fl-root .cns-preferences { overflow-wrap: anywhere; }
+.fl-root .cns-preferences summary { cursor: pointer; font-size: var(--fl-text-s); }
+.fl-root .cns-preferences > .stack { padding-top: 12px; }
+.fl-root .cns-preferences .row { flex-wrap: wrap; }
+.fl-root .cns-preferences .btn { white-space: normal; height: auto; }

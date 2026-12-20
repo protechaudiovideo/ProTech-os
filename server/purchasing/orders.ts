@@ -1,3 +1,4 @@
+import { proposalRelease } from '../projects/accepted-plan';
 import { activateMaterials } from '../engineering/bench-sync';
 // Prepared orders, approval and GrokBot's claim/report flow (plan 5.4 steps 3–5; D-37, D-39, D-41; PUR-030..PUR-062).
 // The app builds one order per vendor per job batch, applies the approval rules, and then waits: GrokBot claims an
@@ -330,13 +331,24 @@ export function claimantOf(p: Principal): Claimant {
   return { key: p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`, name: p.tokenName ?? p.name };
 }
 
+// Check again at claim time in the same UPDATE. A reversed deposit must
+// block an already approved quoted order. Separate manual purchases keep their
+// existing approval policy. Never block reporting a purchase already made.
+const depositAllowsClaim = () => sql`(
+  not exists(select 1 from purchasing.order_lines ol where ol.order_id = ${purchaseOrders.id} and ol.quoted)
+  or coalesce(
+    ${proposalRelease(sql`${purchaseOrders.projectId}`)} = 'released',
+    not exists(select 1 from proposals.job_handoffs h where h.materials_project_id = ${purchaseOrders.projectId})
+  )
+)`;
+
 /** Orders GrokBot may place now: approved, or claimed with the claim run out, or claimed by this caller. */
 export async function readyOrders(db: Db, claimant: Claimant): Promise<PurchaseOrder[]> {
   const now = new Date();
-  return db.select().from(purchaseOrders).where(or(
+  return db.select().from(purchaseOrders).where(and(depositAllowsClaim(), or(
     eq(purchaseOrders.status, 'approved'),
     and(eq(purchaseOrders.status, 'claimed'), or(lt(purchaseOrders.claimExpiresAt, now), eq(purchaseOrders.claimedBy, claimant.key))),
-  )).orderBy(asc(purchaseOrders.orderBy), asc(purchaseOrders.createdAt)).limit(50);
+  ))).orderBy(asc(purchaseOrders.orderBy), asc(purchaseOrders.createdAt)).limit(50);
 }
 
 /** Locks an approved order for one bot, so two bots never place it twice. */
@@ -345,12 +357,13 @@ export async function claimOrder(db: Db, orderId: string, claimant: Claimant): P
   const now = new Date();
   const [row] = await db.update(purchaseOrders).set({
     status: 'claimed', claimedBy: claimant.key, claimedByName: claimant.name, claimedAt: now, claimExpiresAt: new Date(now.getTime() + settings.claimMinutes * 60_000), updatedAt: now,
-  }).where(and(eq(purchaseOrders.id, orderId), or(
+  }).where(and(eq(purchaseOrders.id, orderId), depositAllowsClaim(), or(
     eq(purchaseOrders.status, 'approved'),
     and(eq(purchaseOrders.status, 'claimed'), or(lt(purchaseOrders.claimExpiresAt, now), eq(purchaseOrders.claimedBy, claimant.key))),
   ))).returning();
   if (!row) {
     const order = await getOrderRow(db, orderId);
+    if (order.status === 'approved') throw conflict('The project deposit must clear before claiming quoted equipment.', 'job_blocked');
     if (order.status === 'claimed') throw conflict(`Already claimed by ${order.claimedByName ?? 'another bot'} until ${order.claimExpiresAt?.toISOString()}.`, 'already_claimed');
     throw conflict(`This order can't be claimed: it is "${STATUS_LABELS[order.status] ?? order.status}". Only approved orders can be placed.`, 'not_approved');
   }

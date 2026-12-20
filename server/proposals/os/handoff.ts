@@ -16,6 +16,9 @@ import { sql } from 'drizzle-orm';
 import { isLineIncluded } from '@shared/proposals/calc';
 import { milestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Project, QuoteLine } from '@shared/proposals/schemas';
+import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
+import { draftRequests } from '@shared/schema/rackbuilder';
+import { readPlanning } from './handoff-planning';
 import { acceptedPlan } from '../../projects/accepted-plan';
 import { technicianChecklists } from '@shared/schema/projects';
 import { findHandoffManuals } from '../../projects/catalog-linking';
@@ -41,7 +44,7 @@ export interface HandoffResult {
   created: boolean;
 }
 
-const RULE_ONLY = new Set(['pm', 'mobilization', 'invisible_labor']);
+const RULE_ONLY = new Set(['pm', 'mobilization', 'invisible_labor', 'extra_parts']);
 
 /** The proposal lines that become the job's equipment list. */
 export function equipmentLinesOf(bom: QuoteLine[]): QuoteLine[] {
@@ -134,6 +137,14 @@ export async function handOffProject(
         }).returning({ id: materialLists.id });
         listId = list!.id;
       }
+      // Client-supplied hardware is still needed for installation and rack
+      // planning, but it must never become a shortage. A zero price alone
+      // cannot establish ownership. Require an explicit catalog designation.
+      const ids = [...new Set(equipment.flatMap(l => l.productId && !l.priceCents && !l.costCents ? [l.productId] : []))];
+      const clientItems = new Set(ids.length ? (await t.execute<{ id: string }>(sql`
+        select id from proposals.products where tenant_id = ${tenantId} and supplier = ${CLIENT_SUPPLIED}
+        and id in (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+      `)).rows.map(r => r.id) : []);
       const rows = equipment.map((l) => ({
         id: randomUUID(),
         projectId: listId!,
@@ -146,7 +157,9 @@ export async function handOffProject(
         qtyRequired: Math.max(1, Math.ceil(l.quantity)),
         brand: l.manufacturer || null,
         category: l.category || null,
-        modelPartSku: l.model || l.sku || null,
+        modelPartSku: l.sku || l.model || null,
+        ...(l.productId && clientItems.has(l.productId) && !l.priceCents && !l.costCents
+          ? { whoSuppliesItem: 'Client', lastUpdatedStatus1: 'Client Supplied', inBinReady: 'N/A' } : {}),
         costPerUnit: (l.costCents / 100).toFixed(2),
         comments: `From proposal ${label}`,
       }));
@@ -183,10 +196,21 @@ export async function handOffProject(
       });
       // 4. Purchasing: the project is accepted (the deposit still needs clearing by a person).
       await t.insert(jobFlags).values({ projectId: listId!, coreProjectId: jobId, acceptedAt: new Date(acceptedAt), acceptedByName: `Accepted proposal ${label}${signer ? ` (${signer})` : ''}` })
-        .onConflictDoUpdate({ target: jobFlags.projectId, set: { acceptedAt: new Date(acceptedAt), acceptedByName: `Accepted proposal ${label}${signer ? ` (${signer})` : ''}`, coreProjectId: jobId } });
+        .onConflictDoUpdate({ target: jobFlags.projectId, set: {
+          acceptedAt: new Date(acceptedAt), acceptedByName: `Accepted proposal ${label}${signer ? ` (${signer})` : ''}`,
+          // A reassigned list cannot carry its previous job's deposit.
+          depositClearedAt: sql`case when ${jobFlags.coreProjectId} = ${jobId} then ${jobFlags.depositClearedAt} end`,
+          depositClearedByName: sql`case when ${jobFlags.coreProjectId} = ${jobId} then ${jobFlags.depositClearedByName} end`,
+          coreProjectId: jobId,
+        } });
     } else {
       listId = String(lists[0]!.id);
     }
+
+    // The Purchasing trigger already schedules new flags. Persist the same
+    // request for an existing list or prior flag before the post-commit
+    // listener runs. A crash after commit must not lose the draft request.
+    await t.insert(draftRequests).values({ listId, jobId }).onConflictDoNothing();
 
     // An undated, unassigned draft belongs to the material list. Do not
     // replace an existing checklist, schedule a crew or generate an AI request.
@@ -250,7 +274,15 @@ export async function readHandoff(ctx: AppContext, tenantId: string, projectId: 
       ctx.log.warn('proposals.handoff.review_unavailable', { projectId });
       return { status: 'unavailable' };
     }) : undefined;
+  const planning = reader
+    ? await readPlanning(reader.db, reader.principal, row.core_project_id as string | null, row.materials_project_id as string | null)
+      .catch(() => {
+        ctx.log.warn('proposals.handoff.planning_unavailable', { projectId });
+        return undefined;
+      })
+    : undefined;
   return {
+    ...(planning && { planning }),
     ...(equipmentReview && { equipmentReview }),
     coreProjectId: row.core_project_id, materialsProjectId: row.materials_project_id, equipmentLines: Number(row.equipment_lines),
     milestones: JSON.parse(String(row.milestones)) as AcceptedMilestone[], method: row.method, signerName: row.signer_name, createdAt: row.created_at,

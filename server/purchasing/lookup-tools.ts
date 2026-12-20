@@ -29,7 +29,7 @@ function requestSummary(r: PurchaseRequest) {
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, order timing, current demand and saved open or flagged requests. Pages by job, including jobs with no shortage. Pass a projectId for one job or unassignedOnly for requests without a job. Does not sync, prepare or place orders. Demand and saved request quantities overlap and must not be added together.',
+  description: 'Inspect active accepted jobs, current deposit clearance, order timing, current demand and saved open or flagged requests. Pages by job, including jobs with no shortage. Pass a projectId for one job or unassignedOnly for requests without a job. Does not sync, prepare or place orders. Demand and saved request quantities overlap and must not be added together.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -47,7 +47,7 @@ registerTool({
       for (const job of result.items) {
         const { shortages, requests } = await jobDemand(tx, job, rules);
         items.push({
-          projectId: job.projectId, name: job.name, jobName: job.jobName, timing: timingFor(job.installDate, rules),
+          projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, timing: timingFor(job.installDate, rules),
           requests: requests.map(requestSummary),
           demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId }) => ({
             projectItemId: line.id, item: itemLabel(line.itemName, null), partNumber: line.partNumber,

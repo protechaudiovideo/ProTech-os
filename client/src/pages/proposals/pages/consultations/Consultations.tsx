@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { NOTES_ONLY, type ConsultationDetail } from '@shared/consultations';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, uploadRecording, useConsultations, when } from './api';
+import { EstimatingPreferences } from './EstimatingPreferences';
 import './consultations.css';
 
 export default function Consultations() {
@@ -49,6 +50,7 @@ export default function Consultations() {
           : !flow.openai ? 'Test the Sales key in Admin → Integrations to enable drafting.'
           : 'Waiting for a new Plaud transcript. Check the destination in your Plaud or Zapier automation.'}</p>}
       </section>}
+      <EstimatingPreferences />
       {list.isLoading ? (
         <Loading rows={4} />
       ) : list.isError ? (

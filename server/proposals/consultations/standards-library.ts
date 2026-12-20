@@ -3,7 +3,7 @@ import { applications, lessons, principles } from './standards-data';
 // Server-only, company-specific. Callers check workspace and sales permissions.
 // This is also the complete allowlist for the internal read-only tool.
 export const designStandards = {
-  version: '2026-12-20.2',
+  version: '2026-12-20.3',
   applications: Object.values(applications),
   principles,
   lessons,
@@ -221,7 +221,7 @@ export function selectStandards(transcript: string): { text: string; topics: str
       if (selected.has('wifi') && selected.has('cameras')) detail.add('D3');
     }
     if (key === 'lighting') detail.add('D4');
-    if (key === 'rack') detail.add('S19').add('W2').add('D13');
+    if (key === 'rack') detail.add('S19').add('S20').add('W2').add('D13');
     if (key === 'storage') {
       detail.add('N15');
       if (/ubiquiti|unifi|g6|turret/.test(input)) detail.add('D12');

@@ -153,3 +153,10 @@ it('does not look up an accessory after a later deferral or exclusion', () => {
   expect(gaps.map((g) => g.key)).toEqual(['standards.mount', 'standards.storage']);
   expect(gaps.flatMap((g) => g.searches)).toEqual([]);
 });
+
+it('checks blank patch panels and optional Araknis patching against the selected equipment', () => {
+  const router = item('AN-220-RT');
+  const panel = item('TEST', {name:'Blank patch panel'});
+  expect(keys(draft(router,panel))).toEqual(expect.arrayContaining(['standards.patch','standards.termination']));
+  expect(keys(draft(router,panel,item('JACK',{name:'Cat6 keystone jacks'})), 'Install a patch panel.')).not.toContain('standards.termination');
+});

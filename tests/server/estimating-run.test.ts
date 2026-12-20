@@ -117,6 +117,9 @@ it('matches a new untagged sales visit, files one priced internal proposal and r
   const quote = JSON.parse(String(rows[0].content));
   expect(quote).toMatchObject({ taxBps: 600, laborTaxBps: 0, crew: 'with_alman', laborRateCents: 29_500 });
   expect(quote.lines.filter((l: { ruleKey: string }) => l.ruleKey)).toHaveLength(2);
+  const tracked = await db.execute(sql`select lines from proposals.estimating_baselines where quote_id=${rec!.quoteId}`);
+  expect(tracked.rows).toMatchObject([{lines:[{sku:'SPK1',quantity:2}]}]);
+  expect(JSON.stringify(tracked.rows)).not.toContain('priceCents');
 });
 it('isolates Studio from customer, quote, opportunity and billing replay, and denies injected plans', async () => {
   await db.execute(
@@ -221,7 +224,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 6,
+    version: 7,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -234,7 +237,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   ).toEqual(['SPK1', 'T42']);
 });
 
-it('keeps the original equipment, holds uncounted pulls and reports incomplete scope when correction fails', async () => {
+it('keeps the original equipment, prices provisional pulls and reports incomplete scope when correction fails', async () => {
   const rec =
     'Install two wireless access points in the Loft. Pull new network cable through finished walls. Include a router.';
   await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
@@ -262,9 +265,9 @@ it('keeps the original equipment, holds uncounted pulls and reports incomplete s
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(requests).toBe(2);
   expect(run.report).toMatchObject({
-    hours: 1,
-    laborCents: 29_500,
-    completeness: { status: 'incomplete', wiring: { runs: 0, unresolved: 1, crewHours: 0 } },
+    hours: 3.3,
+    laborCents: 97_350,
+    completeness: { status: 'incomplete', wiring: { runs: 2, provisionalRuns: 2, unresolved: 1, crewHours: 2.3 } },
     items: [{ sku: 'AP8' }],
     revisions: [{ added: [], notes: [expect.stringContaining('HTTP 503')] }],
   });
@@ -272,7 +275,7 @@ it('keeps the original equipment, holds uncounted pulls and reports incomplete s
   const content = JSON.parse(String(q.content));
   const { calculateQuote } = await import('@shared/proposals/calc');
   expect(calculateQuote(content).totalCents).toBe((run.report as { totalCents: number }).totalCents);
-  expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toEqual([]);
+  expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([{ quantity: 2.3 }]);
 });
 
 it('carries shared prewire labor and repair boundaries into a draft without exposing internal comparisons', async () => {
@@ -311,7 +314,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 6,
+    version: 7,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -369,7 +372,7 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(6);
+  expect(run.report.version).toBe(7);
   expect(run.report.standards.applications).toContainEqual(expect.objectContaining({topic: 'Speakers and amplification'}));
   expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
