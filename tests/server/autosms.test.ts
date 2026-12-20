@@ -992,3 +992,63 @@ describe('scheduled job registration', () => {
     expect(crons).toContainEqual({ path: '/api/jobs/autosms-scheduler', schedule: '*/10 * * * *' });
   });
 });
+
+describe('Auto SMS read-only agent diagnostics', () => {
+  it('uses saved data with no seeding, sends or sync and keeps phone numbers, invitation text and credentials private', async () => {
+    const owner = await admin();
+    const reader = await createUser({ email: 'reader-sms@example.com', role: 'virtual_assistant' });
+    const denied = await createUser({ email: 'no-sms@example.com', role: 'technician' });
+    const key = async (userId: string, scope: string) => (await owner.post('/api/admin/tokens')
+      .send({ name: 'SMS fixture', userId, scopes: [scope] }).expect(201)).body.token;
+    const token = await key(reader.id, 'autosms:read');
+    const noRole = await key(denied.id, 'autosms:read');
+    const noScope = await key(reader.id, 'crm:read');
+    const call = (tool: string, args: object, bearer = token) => request(app).post('/api/agent/tools/autosms_' + tool)
+      .set('Authorization', 'Bearer ' + bearer).send(args);
+    texting(true);
+    setCalendarProvider(async () => null);
+    expect((await call('status', {}).expect(200)).body.result.settings).toBeNull();
+    expect(await db.select().from(smsSettings)).toHaveLength(0);
+    await db.insert(smsSettings).values({ calendarIds: ['private@example.com'], senderName: 'hidden sender', companyName: 'hidden company' });
+    const [tpl] = await db.insert(smsTemplates).values({
+      name: 'Private template name', eventType: 'meeting', body: 'Hi {first_name}, see you on {date} at {time}. {notes} {address} {location} {sender_name}',
+    }).returning();
+    const phone = '+12155550100';
+    const [event, other] = await db.insert(smsEvents).values([
+      { rawTitle: 'Private title', rawDescription: 'Private invitation', fullName: 'Jane Jones', eventType: 'meeting', eventStart: at(HOUR),
+        phone, phoneNormalized: phone, notes: 'Private notes', address: 'Private home', rawLocation: 'Private location', status: 'ready' },
+      { rawTitle: 'HBA virtual meeting', eventType: 'meeting', eventStart: at(2 * HOUR), status: 'skipped' },
+    ]).returning();
+    await db.insert(smsOptOuts).values({ phone, reason: 'Private reason' });
+    const { id: eventId } = event!;
+    await db.insert(smsMessages).values({ eventId, phone, direction: 'outbound', status: 'held', body: 'Private message',
+      providerMessageId: 'Private provider', errorDetails: 'Private error', dedupeKey: 'Private ' + phone });
+    const before = await msgs();
+    const snapshot = async (tool: string, args: object) => {
+      const { body } = await call(tool, args).expect(200);
+      expect(JSON.stringify(body)).not.toMatch(/215555|private|hidden sender|fake-key|test-webhook-secret|phoneNormalized|apiKey|fromNumber/i);
+      return body.result;
+    };
+    expect((await snapshot('status', {})).providerConfigured).toBe(true);
+    expect((await snapshot('events', { limit: 1 })).nextOffset).toBe(1);
+    expect((await snapshot('events', { q: 'jones' })).events).toMatchObject([{ eventId, name: 'Jane Jones' }]);
+    expect(await snapshot('event_status', { eventId })).toMatchObject({ optedOut: true, excluded: false });
+    expect(await snapshot('event_status', { eventId: other!.id })).toMatchObject({ optedOut: null, excluded: true });
+    expect((await snapshot('history', { eventId, status: 'held' })).messages).toMatchObject([{ eventId, status: 'held' }]);
+    const preview = await snapshot('preview', { eventId });
+    expect(preview.body).toContain('Hi [first name], see you on');
+    expect(preview.body).toContain('[notes]');
+    await db.update(smsTemplates).set({ body: 'Call (215) 555-0100' }).where(eq(smsTemplates.id, tpl!.id));
+    expect(await snapshot('preview', { eventId })).toMatchObject({ body: null, withheld: true });
+    for (const tool of ['events', 'event_status', 'preview', 'history', 'status']) {
+      await call(tool, {}, noRole).expect(403);
+      await call(tool, {}, noScope).expect(403);
+    }
+    await call('preview', { eventId, send: true }).expect(400);
+    await call('history', { from: at(HOUR).toISOString(), until: T0.toISOString() }).expect(400);
+    await call('event_status', { eventId: 'missing' }).expect(404);
+    expect(await msgs()).toEqual(before);
+    expect((await eventRow(eventId)).status).toBe('ready');
+    expect(sent).toHaveLength(0);
+  });
+});

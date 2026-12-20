@@ -398,14 +398,21 @@ export function moneyRoutes(db: Db) {
 
   // ---------- Today cards (for the lead's Today page; also handy for checks) ----------
 
+  // @mcp core_today
   r.get('/today', async (req, res) => {
     const p = currentPrincipal(req);
+    // Each card has separate role and scope requirements. A token never inherits
+    // the owner's finance or payroll access simply by reaching this aggregate.
     const service = p.access.service ?? 'none';
+    const scoped = (key: string) => p.via !== 'token' || hasScope(p, key, 'view');
+    const canReadClient = p.via !== 'token' || crmView(p);
+    const serviceAccess = canReadClient && scoped('service');
     res.json({
-      invoicesDue: seesFinances(p) ? await invoicesDueCard(db) : null,
-      openTickets: service !== 'none' ? await openTicketsCard(db) : null,
-      plansRenewing: p.isAdmin || service === 'manage' ? (await plansRenewingCard(db)).map((x) => (seesFinances(p) ? x : { ...x, priceCents: undefined })) : null,
-      openClocks: p.isAdmin || (p.access.timeclock ?? 'none') === 'manage' ? await openClocksCard(db) : null,
+      invoicesDue: canReadClient && finances(p) ? await invoicesDueCard(db) : null,
+      openTickets: serviceAccess && service !== 'none' ? await openTicketsCard(db) : null,
+      plansRenewing: serviceAccess && (p.isAdmin || service === 'manage')
+        ? (await plansRenewingCard(db)).map(x => finances(p) ? x : { ...x, priceCents: undefined }) : null,
+      openClocks: scoped('timeclock') && (p.isAdmin || (p.access.timeclock ?? 'none') === 'manage') ? await openClocksCard(db) : null,
     });
   });
 

@@ -71,3 +71,27 @@ it('creates, finds and corrects records once, scoped to a visible customer and t
   expect(actions).toContainEqual(expect.objectContaining({ action: 'property.updated', actorKind: 'bot', entityId: property.requestId }));
   expect(actions).toContainEqual(expect.objectContaining({ action: 'tool.crm_update_contact', actorKind: 'bot' }));
 });
+
+it('creates a customer once, edits selected fields and verifies the activity through scoped tools', async () => {
+  const { mint } = await botTokens('CRM fixture', 'virtual_assistant');
+  const rw = await mint(['crm:write']), ro = await mint(['crm:read']);
+  const customerId = randomUUID();
+  const data = { requestId: customerId, customer: { displayName: 'Fixture', kind: 'commercial', email: 'test@example.com' } };
+  await call(ro, 'create_customer', data).expect(403);
+  await call(rw, 'create_customer', { ...data, customer: { ...data.customer, notes: 'private' } }).expect(400);
+  const { updatedAt } = (await call(rw, 'create_customer', data).expect(200)).body.result;
+  await call(rw, 'create_customer', data).expect(409);
+  const change = { customerId, changes: { displayName: 'Fixture revised' }, expectedUpdatedAt: updatedAt };
+  await call(ro, 'update_customer', change).expect(403);
+  await call(rw, 'update_customer', change).expect(200);
+  await call(rw, 'update_customer', change).expect(409);
+  const saved = (await call(ro, 'get_customer', { customerId }).expect(200)).body.result.customer;
+  expect(saved).toMatchObject({ ...data.customer, displayName: 'Fixture revised' });
+  expect((await call(ro, 'timeline', { customerId }).expect(200)).body.result.items).toHaveLength(1);
+  expect((await call(ro, 'summary', {}).expect(200)).body.result.customers).toBe(1);
+  expect((await call(ro, 'projects', { customerId }).expect(200)).body.result.items).toEqual([]);
+  expect((await call(ro, 'products', { id: randomUUID() }).expect(200)).body.result.items).toEqual([]);
+  expect((await call(ro, 'assignees', {}).expect(200)).body.result.length).toBeGreaterThan(0);
+  expect((await db.select().from(auditLog).where(eq(auditLog.entityId, customerId))).map(r => r.action).sort())
+    .toEqual(['customer.created', 'customer.updated']);
+});

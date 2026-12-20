@@ -37,6 +37,7 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-001: my training (home).
+  // @mcp onboarding_my_training
   r.get('/me', async (req, res) => {
     const a = actorOf(currentPrincipal(req));
     const tasks = await taskViewsFor(db, a.userId);
@@ -63,6 +64,7 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-010..: a step and what the trainee does on it.
+  // @mcp onboarding_my_training
   r.get('/steps/:id', async (req, res) => {
     const a = actorOf(currentPrincipal(req));
     const taskId = id(req);
@@ -102,6 +104,7 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-030: outside tools.
+  // @mcp onboarding_my_tools
   r.get('/tools', async (req, res) => {
     const rows = await myApps(db, currentPrincipal(req).userId);
     res.json(rows.map((x) => ({ ...x, verifiedAt: x.verifiedAt?.toISOString() ?? null })));
@@ -113,16 +116,19 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-040: library and team.
+  // @mcp onboarding_library_search
   r.get('/library', async (req, res) => {
     const q = z.object({ q: z.string().max(100).optional() }).parse(req.query);
     res.json(await libraryItems(db, q.q));
   });
+  // @mcp onboarding_library_get
   r.get('/library/:id', async (req, res) => res.json(await libraryItem(db, id(req))));
   r.get('/team', async (_req, res) => {
     res.json(await db.select().from(onbTeam).where(eq(onbTeam.active, true)).orderBy(onbTeam.sortOrder));
   });
 
   // ONB-050: help.
+  // @mcp onboarding_my_help
   r.get('/help', async (req, res) => {
     const q = z.object({ scope: z.enum(['mine', 'queue']).default('mine') }).parse(req.query);
     res.json(await listHelp(db, actorOf(currentPrincipal(req)), q.scope));
@@ -132,6 +138,7 @@ export function onboardingRoutes(db: Db) {
     await sendNotices(db, out.notices);
     res.status(out.duplicate ? 200 : 201).json({ id: out.id, duplicate: out.duplicate });
   });
+  // @mcp onboarding_my_help
   r.get('/help/:id', async (req, res) => res.json(await helpDetail(db, actorOf(currentPrincipal(req)), id(req))));
   r.post('/help/:id/comments', async (req, res) => {
     const b = parseBody(z.object({ body: z.string().max(2000) }), req);

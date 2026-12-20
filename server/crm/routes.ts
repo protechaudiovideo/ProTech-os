@@ -23,17 +23,8 @@ const priceFor = (p: Parameters<typeof seesMoney>[0]) => <T extends { priceCents
 
 const PAGE = 50;
 
-export const customerInput = z.object({
-  kind: z.enum(['residential', 'commercial']).default('residential'),
-  displayName: z.string().trim().min(1).max(200),
-  companyName: opt(),
-  firstName: opt(100),
-  lastName: opt(100),
-  email: z.string().trim().toLowerCase().email().max(254).optional().nullable().or(z.literal('').transform(() => null)),
-  phone: opt(40),
-  mobile: opt(40),
-  notes: opt(5000),
-});
+import { customerInput, customerPatch, saveCustomer, createCustomer, crmSummary, crmAssignees } from './customer-actions';
+export { customerInput };
 
 // D-51: records copied from D-Tools are no longer locked: ProTech OS is the master, so every field can be changed
 // here (D-Tools is not read any more). dtoolsId / dtoolsKey stay on the rows as provenance.
@@ -45,6 +36,7 @@ export function crmRoutes(db: Db) {
 
   // ---------- Customers ----------
 
+  // @mcp crm_search_customers
   r.get('/customers', view, async (req, res) => {
     const q = z
       .object({
@@ -90,20 +82,13 @@ export function crmRoutes(db: Db) {
     res.json({ items, total: totals[0]?.total ?? 0, page: q.page, pageSize: PAGE });
   });
 
+  // @mcp crm_create_customer
   r.post('/customers', edit, async (req, res) => {
     const body = parseBody(customerInput.extend({ property: propertyInput.optional() }), req);
-    const p = currentPrincipal(req);
-    const { property, ...c } = body;
-    const created = await db.transaction(async (tx) => {
-      const [row] = await tx.insert(customers).values({ ...c, source: 'manual', createdById: p.userId, updatedById: p.userId }).returning();
-      if (property) await tx.insert(properties).values({ ...property, customerId: row!.id });
-      return row!;
-    });
-    await addTimeline(db, { customerId: created.id, kind: 'note', title: `Customer added by ${p.name}`, actorUserId: p.userId });
-    await audit(db, req, { module: 'crm', action: 'customer.created', entity: 'customer', entityId: created.id, after: body });
-    res.status(201).json(created);
+    res.status(201).json(await createCustomer(db, req, body));
   });
 
+  // @mcp crm_get_customer
   r.get('/customers/:id', view, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const [customer] = await db.select().from(customers).where(eq(customers.id, id));
@@ -121,16 +106,10 @@ export function crmRoutes(db: Db) {
     });
   });
 
+  // @mcp crm_update_customer
   r.patch('/customers/:id', edit, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    // No defaults on edit: only the fields actually sent are changed.
-    const body = parseBody(customerInput.extend({ kind: z.enum(['residential', 'commercial']) }).partial(), req);
-    const [before] = await db.select().from(customers).where(eq(customers.id, id));
-    if (!before) throw notFound();
-    const p = currentPrincipal(req);
-    const [after] = await db.update(customers).set({ ...body, updatedById: p.userId, updatedAt: new Date() }).where(eq(customers.id, id)).returning();
-    await audit(db, req, { module: 'crm', action: 'customer.updated', entity: 'customer', entityId: id, before, after });
-    res.json(after);
+    res.json(await saveCustomer(db, req, id, parseBody(customerPatch, req)));
   });
 
   // ---------- Properties and contacts ----------
@@ -183,6 +162,7 @@ export function crmRoutes(db: Db) {
 
   // ---------- Timeline ----------
 
+  // @mcp crm_timeline
   r.get('/customers/:id/timeline', view, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const before = z.string().datetime().optional().parse(req.query.before);
@@ -201,6 +181,7 @@ export function crmRoutes(db: Db) {
     res.json({ items: items.slice(0, 50).map((i) => ({ ...i.event, actorName: i.actorName, projectName: i.projectName })), hasMore: items.length > 50 });
   });
 
+  // @mcp crm_add_note
   r.post('/customers/:id/notes', edit, async (req, res) => {
     const customerId = uuidParam.parse(req.params.id);
     const body = parseBody(
@@ -217,6 +198,7 @@ export function crmRoutes(db: Db) {
 
   // ---------- Projects and products (read views; the modules own the details) ----------
 
+  // @mcp crm_projects
   r.get('/projects/:id', view, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const [row] = await db.select({ project: projects, customerName: customers.displayName }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(eq(projects.id, id));
@@ -224,6 +206,7 @@ export function crmRoutes(db: Db) {
     res.json({ ...priceFor(currentPrincipal(req))(row.project), customerName: row.customerName });
   });
 
+  // @mcp crm_projects
   r.get('/projects', view, async (req, res) => {
     const q = z.object({ q: z.string().trim().max(100).optional(), status: z.enum(['active', 'completed', 'archived', 'all']).default('active'), stage: z.string().trim().max(60).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
     const conds = [];
@@ -248,6 +231,7 @@ export function crmRoutes(db: Db) {
     res.json({ items: items.map(priceFor(currentPrincipal(req))), total, page: q.page, pageSize: PAGE, stageCounts });
   });
 
+  // @mcp crm_products
   r.get('/products', view, async (req, res) => {
     const q = z.object({ q: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).default(1), active: z.enum(['active', 'all']).default('active') }).parse(req.query);
     const conds = [];
@@ -266,20 +250,15 @@ export function crmRoutes(db: Db) {
   });
 
   // People who can be given leads and follow-ups.
+  // @mcp crm_assignees
   r.get('/assignees', view, async (_req, res) => {
-    res.json(await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.isActive, true)).orderBy(asc(users.name)));
+    res.json(await crmAssignees(db));
   });
 
   // Counts for the CRM home row.
+  // @mcp crm_summary
   r.get('/summary', view, async (req, res) => {
-    const p = currentPrincipal(req);
-    const today = new Date().toISOString().slice(0, 10);
-    const [[c], [l], [due]] = await Promise.all([
-      db.select({ n: sql<number>`count(*)::int` }).from(customers).where(and(eq(customers.isActive, true), visibleCustomer())),
-      db.select({ n: sql<number>`count(*)::int` }).from(leads).where(eq(leads.status, 'open')),
-      db.select({ n: sql<number>`count(*)::int` }).from(followUps).where(and(isNull(followUps.doneAt), sql`${followUps.dueOn} <= ${today}`, eq(followUps.assigneeUserId, p.userId))),
-    ]);
-    res.json({ customers: c?.n ?? 0, openLeads: l?.n ?? 0, myFollowUpsDue: due?.n ?? 0 });
+    res.json(await crmSummary(db, currentPrincipal(req).userId));
   });
 
   // The customer page as the hub (plan 5.11): Jobs, Proposals, Documents, Messages tabs.

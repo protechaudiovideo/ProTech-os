@@ -575,3 +575,13 @@ describe('SVC service desk', () => {
     expect((await ben.get('/api/money/today')).body.invoicesDue).toEqual([]);
   });
 });
+
+it('limits each Today card to the token scopes even when the token belongs to an admin', async () => {
+  const { admin, ben } = await people();
+  const limited = await token(ben, admin.id, ['crm:read']);
+  const response = await request(app).get('/api/money/today').set('Authorization', 'Bearer ' + limited).expect(200);
+  expect(response.body).toEqual({ invoicesDue: null, openTickets: null, plansRenewing: null, openClocks: null });
+  const service = await token(ben, admin.id, ['service:read', 'crm:read']);
+  const tickets = await request(app).get('/api/money/today').set('Authorization', 'Bearer ' + service).expect(200);
+  expect(tickets.body).toEqual({ invoicesDue: null, openTickets: [], plansRenewing: [], openClocks: null });
+});

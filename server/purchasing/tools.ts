@@ -2,6 +2,7 @@
 // token needs the purchasing:read / purchasing:write scopes and belongs to a person with Purchasing edit (Ben, or
 // Mike). The app prepared and approved the order; GrokBot only places it and reports back with proof. Docs for Ben
 // to paste into GrokBot's instructions: docs/features/purchasing.md, "How GrokBot places orders".
+import './lookup-tools';
 import { z } from 'zod';
 import { registerTool } from '../platform/mcp';
 import { saveFile } from '../platform/files';

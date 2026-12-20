@@ -1,5 +1,9 @@
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
 // token's user needs Customers view or edit like anyone else.
+import { createCustomer, saveCustomer, customerPatch, customerInput, crmAssignees, crmSummary } from './customer-actions';
+import { products } from '@shared/schema';
+import { notFound } from '../lib/http';
+
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { addCustomerRecord, editCustomerRecord, propertyInput, contactInput } from './customer-records';
 import { visibleCustomer } from './visible';
@@ -199,5 +203,87 @@ registerTool({
   input: { ...editKeys, contactId: z.string().uuid(), changes: contactFields.partial().refine(nonemptyPatch, 'Provide at least one change.') },
   async handler({ contactId, changes, ...guard }, { db, req }) {
     return receipt(await editCustomerRecord(db, req, contactId, { kind: 'contact', body: changes }, guard));
+  },
+});
+
+registerTool({
+  name: 'crm_create_customer', module: 'crm', access: 'write', strictInput: true,
+  description: 'Create a customer after checking crm_search_customers for duplicates. Supply a fresh UUID as requestId. Reuse it on retry and read that ID with crm_get_customer after a conflict. Add addresses separately with crm_create_property.',
+  input: { requestId: z.string().uuid(), customer: customerInput.omit({ notes: true }).strict() },
+  async handler({ requestId, customer }, { db, req }) {
+    const row = await createCustomer(db, req, { ...customer, notes: null }, requestId);
+    return { customerId: row.id, updatedAt: row.updatedAt };
+  },
+});
+
+registerTool({
+  name: 'crm_update_customer', module: 'crm', access: 'write', strictInput: true,
+  description: 'Correct specified customer identity or contact fields only. Use the customer.updatedAt from crm_get_customer and verify there. Does not merge, remove or message anyone.',
+  input: { ...editKeys, changes: customerPatch.omit({ notes: true }).strict().refine(nonemptyPatch, 'Provide a change.') },
+  async handler({ customerId, expectedUpdatedAt, changes }, { db, req }) {
+    const row = await saveCustomer(db, req, customerId, changes, expectedUpdatedAt);
+    return { customerId: row.id, updatedAt: row.updatedAt };
+  },
+});
+
+registerTool({
+  name: 'crm_summary', module: 'crm', access: 'read', strictInput: true,
+  description: 'Counts of active clients, open leads and follow-ups due for this caller.',
+  input: {}, handler: ({}, { db, principal }) => crmSummary(db, principal.userId),
+});
+registerTool({
+  name: 'crm_assignees', module: 'crm', access: 'read', strictInput: true,
+  description: 'Active lead and follow-up assignee names and IDs.',
+  input: {}, handler: async ({}, { db }) => crmAssignees(db),
+});
+
+const pageFields = { offset: z.number().int().min(0).max(1000000).default(0), limit: z.number().int().min(1).max(100).default(30) };
+const resultsPage = <T>(rows: T[], limit: number, offset: number) => ({
+  items: rows.slice(0, limit), nextOffset: rows.length > limit ? offset + limit : null,
+});
+const lookup = { ...pageFields, id: z.string().uuid().optional(), query: z.string().trim().min(1).max(100).optional() };
+
+registerTool({
+  name: 'crm_projects', module: 'crm', access: 'read', strictInput: true,
+  description: 'Find CRM jobs by project number, name or customer, or inspect an exact job ID. Includes stage and manager, excludes prices.',
+  input: { ...lookup, customerId: z.string().uuid().optional(), status: z.enum(['active', 'completed', 'archived']).optional() },
+  async handler({ id, customerId, query, status, offset, limit }, { db }) {
+    const rows = await db.select({ id: projects.id, customerId: projects.customerId, customerName: customers.displayName,
+      name: projects.name, number: projects.number, stage: projects.dtoolsStage, manager: projects.projectManager, status: projects.status })
+      .from(projects).leftJoin(customers, eq(customers.id, projects.customerId))
+      .where(and(visibleCustomer(), id ? eq(projects.id, id) : undefined, customerId ? eq(projects.customerId, customerId) : undefined,
+        status ? eq(projects.status, status) : undefined, query ? or(ilike(projects.name, like(query)), ilike(projects.number, like(query)),
+          ilike(customers.displayName, like(query))) : undefined))
+      .orderBy(desc(projects.createdAt), projects.id).limit(limit + 1).offset(offset);
+    return resultsPage(rows, limit, offset);
+  },
+});
+
+registerTool({
+  name: 'crm_products', module: 'crm', access: 'read', strictInput: true,
+  description: 'Search catalog by model, brand, name, part number, category or exact ID. Active by default. No cost or price fields.',
+  input: { ...lookup, includeInactive: z.boolean().optional() },
+  async handler({ id, query, includeInactive, offset, limit }, { db }) {
+    const rows = await db.select({ id: products.id, name: products.name, brand: products.brand, model: products.model,
+      partNumber: products.partNumber, category: products.category, active: products.isActive })
+      .from(products).where(and(id ? eq(products.id, id) : undefined, includeInactive ? undefined : eq(products.isActive, true),
+        query ? or(...[products.brand, products.model, products.name, products.partNumber, products.category].map(c => ilike(c, like(query)))) : undefined))
+      .orderBy(products.brand, products.model, products.id).limit(limit + 1).offset(offset);
+    return resultsPage(rows, limit, offset);
+  },
+});
+
+registerTool({
+  name: 'crm_timeline', module: 'crm', access: 'read', strictInput: true,
+  description: 'Page customer activity by kind, newest first. Returns event headers and project IDs only. No message bodies, attachments or provider metadata.',
+  input: { ...pageFields, customerId: z.string().uuid(), kind: z.enum(TIMELINE_KINDS).optional() },
+  async handler({ customerId, kind, offset, limit }, { db }) {
+    const [customer] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), visibleCustomer()));
+    if (!customer) throw notFound();
+    const rows = await db.select({ id: timelineEvents.id, kind: timelineEvents.kind, projectId: timelineEvents.projectId,
+      title: timelineEvents.title, occurredAt: timelineEvents.occurredAt }).from(timelineEvents)
+      .where(and(eq(timelineEvents.customerId, customerId), kind ? eq(timelineEvents.kind, kind) : undefined))
+      .orderBy(desc(timelineEvents.occurredAt), desc(timelineEvents.createdAt), timelineEvents.id).limit(limit + 1).offset(offset);
+    return resultsPage(rows, limit, offset);
   },
 });
