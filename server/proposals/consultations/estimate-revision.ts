@@ -90,11 +90,11 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   await repair(1, designFeedback(draft.plan));
   // Engineering inspects the corrected configuration. Its review can request one
   // more catalog pass. Reserve against the monthly allowance for every paid check.
-  let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline);
+  let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline, opts.blind);
   const unresolved = engineering.findings.filter((f) => f.startsWith('Critical'));
   const critical = unresolved.flatMap((f) => excerpts(f)).slice(0, 15);
   if (!stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
-    const updated = await reviewEstimate(opts.db, randomUUID(), draft.plan, deadline);
+    const updated = await reviewEstimate(opts.db, randomUUID(), draft.plan, deadline, opts.blind);
     engineering = {
       ...updated,
       searches: engineering.searches + updated.searches,

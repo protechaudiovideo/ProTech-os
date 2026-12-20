@@ -1,8 +1,9 @@
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
-import { currentPrincipal } from '../../access/middleware';
-import { badRequest, parseBody } from '../../lib/http';
+import { currentPrincipal, requireModule } from '../../access/middleware';
+import { badRequest, forbidden, parseBody } from '../../lib/http';
 import { audit } from '../../core/audit';
 import { rateLimit } from '../../lib/rate-limit';
 import { os } from '../os/context';
@@ -14,11 +15,97 @@ import { latestEstimate, claimEstimate, finishEstimate } from './estimate-store'
 import { consultationVisit, corroborates, matchVisit, recordingTime } from './estimate-match';
 import { OpenAIDraftError } from './openai-draft';
 
-const handler = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) =>
-  fn(req, res).catch(next);
+const handler =
+  (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) =>
+    fn(req, res).catch(next);
 const source = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 
+async function schedule(task: () => Promise<void>) {
+  const context = (
+    globalThis as unknown as Record<symbol, { get?: () => { waitUntil?: (p: Promise<unknown>) => void } }>
+  )[Symbol.for('@vercel/request-context')]?.get?.();
+  if (context?.waitUntil) context.waitUntil(task());
+  else await task();
+}
+
+// No opportunity, source title, customer, expected job, prompts or prices
+// are accepted. Namespace with ':' so a Studio transcript cannot address it.
+const blindInput = z.strictObject({
+  requestId: z.string().uuid(),
+  transcript: z.string().trim().min(30).max(200_000),
+});
+const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
+
 export function estimateRoutes(r: Router, db: Db) {
+  const manage = requireModule('proposals', 'manage');
+  r.get(
+    '/estimates/blind/:digest',
+    manage,
+    handler(async (req, res) => {
+      if (!currentPrincipal(req).isAdmin) throw forbidden('Calibration requires an administrator.');
+      res.set('Cache-Control', 'no-store');
+      const valid = fingerprint.safeParse(req.params.digest);
+      if (!valid.success) throw badRequest('Invalid calibration identifier.');
+      const digest = valid.data;
+      res.json({ run: await latestEstimate(db, 'studio', 'blind:' + digest, true) });
+    }),
+  );
+
+  r.post(
+    '/estimates/blind',
+    manage,
+    handler(async (req, res) => {
+      const user = currentPrincipal(req);
+      if (!user.isAdmin) throw forbidden('Calibration requires an administrator.');
+      res.set('Cache-Control', 'no-store');
+      const b = parseBody(blindInput, req);
+      const digest = createHash('sha256').update(b.transcript).digest('hex');
+      const key = 'blind:' + digest;
+      await rateLimit(db, 'estimate:' + user.userId, 6, 60000);
+      const apiKey = await salesKey(db);
+      if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
+      await os();
+      const claim = await claimEstimate(db, 'studio', key, b.requestId);
+      if (claim) {
+        const task = async () => {
+          try {
+            await audit(db, req, {
+              module: 'proposals',
+              action: 'estimating.blind',
+              entity: 'estimate',
+              entityId: claim,
+              after: { digest },
+            });
+            const { report } = await estimate(db, {
+              id: claim,
+              apiKey,
+              transcript: b.transcript,
+              recordedAt: null,
+              match: { name: null, customerId: null, site: '', reason: 'Blind calibration' },
+              deadline: Date.now() + 255000,
+              excludeQuoteId: null,
+              blind: true,
+            });
+            // Retain the calculated snapshot without verbatim conversation excerpts.
+            for (const item of report.items) item.evidence = '';
+            await finishEstimate(db, claim, report);
+          } catch (e) {
+            await finishEstimate(
+              db,
+              claim,
+              null,
+              e instanceof OpenAIDraftError
+                ? e.message
+                : 'Blind estimate unavailable. Check catalog, rules and connection.',
+            );
+          }
+        };
+        await schedule(task);
+      }
+      res.json({ digest, run: await latestEstimate(db, 'studio', key, true) });
+    }),
+  );
+
   r.get(
     '/estimates/:kind/:id',
     handler(async (req, res) => {
@@ -60,7 +147,12 @@ export function estimateRoutes(r: Router, db: Db) {
             const deadline = Date.now() + 255000;
             const recordedAt = recordingTime(recording.source_name);
             // Use the consultation worker's contact/booking lookup, without an editor-provided title.
-            const guess = await guessCustomer(db, { title: '', recordedAt, transcript: recording.transcript, segments: [] });
+            const guess = await guessCustomer(db, {
+              title: '',
+              recordedAt,
+              transcript: recording.transcript,
+              segments: [],
+            });
             const visit = await consultationVisit(db, recordedAt).catch(() => null);
             const match = await matchVisit(
               db,
@@ -90,11 +182,7 @@ export function estimateRoutes(r: Router, db: Db) {
             );
           }
         };
-        const context = (
-          globalThis as unknown as Record<symbol, { get?: () => { waitUntil?: (p: Promise<unknown>) => void } }>
-        )[Symbol.for('@vercel/request-context')]?.get?.();
-        if (context?.waitUntil) context.waitUntil(task());
-        else await task();
+        await schedule(task);
       }
       res.json({ run: await latestEstimate(db, 'studio', id, user.isAdmin) });
     }),
