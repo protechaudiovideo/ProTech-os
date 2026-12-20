@@ -1,5 +1,6 @@
 // /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
 // served only through here (no public file URLs). Uploads arrive already resized by the browser.
+import { moveBody, movePhotos, parseFolderKey } from './move';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { Router, raw, type Request } from 'express';
@@ -17,7 +18,7 @@ import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
 import { assembleVideo, removeVideoParts, storeVideoPart, videoParts } from './video';
 import { imageSize, mediaExtension, removeFiles, savePhoto, type PhotoBlob } from './api';
 import {
-  assertSee, assertTake, canDeletePhotos, canTakePhotos, canEditPhoto, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
+  assertSee, assertTake, canDeletePhotos, canTakePhotos, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
   photoProject, photoProjects, photoTotals, photoWithNames, pickerJobs, type PhotoFilters,
 } from './service';
 
@@ -33,15 +34,6 @@ const toFilters = (q: z.infer<typeof filtersQuery>): PhotoFilters => ({
   jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, noCustomer: !!q.noCustomer, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
   from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted, folderOnly: !!q.folderOnly, originalProjectId: q.originalProjectId,
 });
-
-function parseFolderKey(key: string) {
-  const archive = /^archive-([a-zA-Z0-9_-]{1,100})$/.exec(key);
-  if (archive) return { kind: 'archive' as const, id: archive[1]! };
-  if (key === 'none') return { kind: 'none' as const, id: null };
-  const m = /^(job|customer)-([0-9a-f-]{36})$/i.exec(key);
-  if (!m || !uuidParam.safeParse(m[2]).success) throw notFound('That folder was not found.');
-  return { kind: m[1]!.toLowerCase() as 'job' | 'customer', id: m[2]! };
-}
 
 const IMAGE_TYPES = new Set<string>(PHOTO_TYPES);
 
@@ -104,6 +96,7 @@ export function photosRoutes(db: Db) {
   const frame = raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
 
   // PHO-050: the timeline and the Photos page (filters, search, newest first).
+  // @mcp photos_list
   r.get('/', async (req, res) => {
     const parsed = filtersQuery.extend({ limit: z.coerce.number().int().min(1).max(200).default(60), offset: z.coerce.number().int().min(0).default(0), order: z.enum(['newest', 'oldest']).default('newest') }).safeParse(req.query);
     if (!parsed.success) throw badRequest('Invalid photo filters.', 'invalid_query');
@@ -122,6 +115,7 @@ export function photosRoutes(db: Db) {
 
   // PHO-100..102: the Photos home, organised by project (a job, a customer's photos with no job, or unassigned),
   // each with its cover, name, address, photo count and last photo; searched and sorted on the server, a page at a time.
+  // @mcp photos_folders
   r.get('/projects', async (req, res) => {
     const q = z.object({
       q: z.string().trim().max(100).optional(), sort: z.enum(['recent', 'name', 'count']).default('recent'), scope: z.enum(['all', 'worked', 'consultations', 'company', 'clients']).default('all'),
@@ -136,6 +130,7 @@ export function photosRoutes(db: Db) {
   });
 
   // One project's header: `job-<id>`, `customer-<id>` (that customer's photos with no job) or `none` (unassigned).
+  // @mcp photos_folder
   r.get('/projects/:key', async (req, res) => {
     const { kind, id } = parseFolderKey(req.params.key);
     res.json(await photoProject(db, currentPrincipal(req), kind, id));
@@ -307,47 +302,11 @@ export function photosRoutes(db: Db) {
 
   // PHO-062: resolve the actual Photos folder on the server. Older clients
   // still send an explicit job or customer, including jobs without photos.
+  // @mcp photos_move
   r.post('/move', async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
-    const ids = z.array(z.string().uuid()).min(1).max(500);
-    const body = parseBody(z.union([
-      z.object({ ids, folderKey: z.string().max(108) }).strict(),
-      z.object({ ids, jobId: z.string().uuid().nullable(), customerId: z.string().uuid().nullable().optional() }).strict(),
-    ]), req);
-    const moved = await db.transaction(async tx => {
-      const rows = await tx.select().from(photos).where(inArray(photos.id, body.ids)).orderBy(photos.id).for('update');
-      if (rows.length !== new Set(body.ids).size) throw notFound('A photo was not found.');
-      if (rows.some(x => !canEditPhoto(p, x))) throw forbidden('You can only move your own photos.');
-      let jobId: string | null = null;
-      let customerId: string | null = null;
-      let folderOverride: NonNullable<typeof photos.$inferSelect.folderOverride> = { archiveId: null };
-      if ('folderKey' in body) {
-        const only = parseFolderKey(body.folderKey);
-        const { projects: destinations } = await photoProjects(tx, p, { only, limit: 2 });
-        const target = destinations[0];
-        if (!target || destinations.length !== 1) throw notFound('That folder changed. Please choose a destination again.');
-        jobId = target.jobId;
-        customerId = target.customerId;
-        if (target.kind === 'archive') folderOverride = { archiveId: target.id, name: target.name };
-      } else if (body.jobId) {
-        const [job] = await tx.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, body.jobId));
-        if (!job) throw notFound('That job was not found.');
-        jobId = body.jobId;
-        customerId = job.customerId;
-      } else {
-        if (!body.customerId) throw badRequest('Choose a folder.');
-        const [owner] = await tx.select({ id: customers.id }).from(customers).where(eq(customers.id, body.customerId));
-        if (!owner) throw notFound('That customer was not found.');
-        customerId = owner.id;
-      }
-      await tx.update(photos).set({ jobId, customerId, folderOverride, updatedAt: new Date(), updatedById: p.userId })
-        .where(inArray(photos.id, body.ids));
-      await audit(tx, req, { module: 'photos', action: 'photo.moved',
-        after: { ids: body.ids, jobId, customerId, archiveId: folderOverride.archiveId },
-        before: rows.map(x => ({ id: x.id, jobId: x.jobId, customerId: x.customerId, folderOverride: x.folderOverride })) });
-      return rows.length;
-    }, { isolationLevel: 'serializable' });
+    const moved = await movePhotos(db, p, req, parseBody(moveBody, req));
     res.json({ moved });
   });
 
@@ -376,6 +335,7 @@ export function photosRoutes(db: Db) {
     res.json({ streetAddress, approximate: true });
   });
 
+  // @mcp photos_get
   r.get('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const row = await loadVisible(db, p, uuidParam.parse(req.params.id));

@@ -688,3 +688,49 @@ describe('PHO-011 EXIF time and GPS (read in the browser before resizing)', () =
     expect(parseExif(new DataView(new ArrayBuffer(3)))).toEqual({ takenAt: null, lat: null, lng: null });
   });
 });
+
+describe('Photos folder tools', () => {
+  it('discovers, pages and moves selected photos once with ownership, source and destination checks', async () => {
+    const s = await setup();
+    const a = (await upload(s.jules, { jobId: s.job.id, caption: 'Keep', tags: ['rack'] })).body.photo;
+    const b = (await upload(s.mike, { jobId: s.job.id })).body.photo;
+    await upload(s.mike, { jobId: s.job3.id });
+    await db.update(photos).set({ markup: { shapes: [{ id: 'keep' }] }, extra: { companycam: { projectId: 'source', signedUrl: 'never-return' } } }).where(eq(photos.id, a.id));
+    const read = async () => (await db.select().from(photos).where(eq(photos.id, a.id)))[0]!;
+    const original = await read();
+    const token = async (scope: string) => (await s.ben.post('/api/admin/tokens').send({
+      name: scope, userId: s.tech.id, scopes: [scope, 'crm:read'],
+    }).expect(201)).body.token;
+    const rw = await token('photos:write'), ro = await token('photos:read');
+    const auth = (t: string) => 'Bearer ' + t;
+    const call = (name: string, args: object, t = rw) => request(app).post('/api/agent/tools/' + name).set('Authorization', auth(t)).send(args);
+    const discover = async (t: string) => (await request(app).post('/mcp').set('Authorization', auth(t))
+      .set('Accept', 'application/json, text/event-stream').send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      .expect(200)).body.result.tools.map((tool: {name: string}) => tool.name);
+    expect(await discover(rw)).toEqual(expect.arrayContaining(['photos_folders', 'photos_folder', 'photos_list', 'photos_get', 'photos_move']));
+    expect(await discover(ro)).not.toContain('photos_move');
+    const lookup = async (q: string) => (await call('photos_folders', { q }).expect(200)).body.result.folders[0].key;
+    const sourceKey = await lookup('Kitchen'), folderKey = await lookup('Office rack');
+    expect((await call('photos_folder', { folderKey }).expect(200)).body.result.customerId).toBe(s.customer2.id);
+    const page = async (offset: number) => (await call('photos_list', { folderKey: sourceKey, offset, limit: 1 }).expect(200)).body.result;
+    const first = await page(0), last = await page(first.nextOffset);
+    expect(last.nextOffset).toBeNull();
+    expect([first.photos[0].id, last.photos[0].id].sort()).toEqual([a.id, b.id].sort());
+    const move = { sourceKey, folderKey, ids: [a.id] };
+    await call('photos_move', move, ro).expect(403);
+    await call('photos_move', { ...move, ids: [a.id, b.id] }).expect(403);
+    await call('photos_move', { ...move, folderKey: 'archive-missing' }).expect(404);
+    await call('photos_move', { ...move, jobId: s.job3.id }).expect(400);
+    expect(await read()).toEqual(original);
+    for (const moved of [1, 0]) expect((await call('photos_move', move).expect(200)).body.result.moved).toBe(moved);
+    expect((await call('photos_list', { folderKey, ids: [a.id] }).expect(200)).body.result.photos[0].id).toBe(a.id);
+    const detail = (await call('photos_get', { photoId: a.id }).expect(200)).body.result;
+    expect(detail.jobId).toBe(s.job3.id);
+    expect(JSON.stringify(detail)).not.toContain('never-return');
+    expect(await read()).toMatchObject({ markup: original.markup, originalFileId: original.originalFileId,
+      annotatedFileId: original.annotatedFileId, sourceRef: original.sourceRef, extra: original.extra, tags: original.tags, caption: original.caption });
+    const events = await db.execute(sql`select action from core.audit_log where module='photos' and actor_kind='bot'`);
+    expect(events.rows.filter(e => e.action === 'photo.moved')).toHaveLength(1);
+    expect(events.rows.some(e => e.action === 'tool.photos_move')).toBe(true);
+  });
+});
