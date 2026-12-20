@@ -92,3 +92,68 @@ export function applyPrewireScope(
     plan.assumptions.unshift(notice);
   }
 }
+
+const pullPromise =
+  /\b(?:pull|run|runn|route|rout|install|provide|supply|fish|add|bring|extend)(?:s|ing)?\b.{0,90}\b(?:cat\s*[56]a?|ethernet (?:lines?|drops?|cables?)|(?:network |data )?(?:cables?|cabling|wiring|drops?|home ?runs?))\b|\bpre[ -]?wire\b|\b(?:cables?|wiring|network runs?|data drops?) (?:will be|are) (?:included|pulled|run|installed)\b/i;
+const retained =
+  /\b(?:existing (?:network |cat ?[56]a? )?(?:wire|cable|run|drop|wiring|cabling)s?|reuse|retain|by others|provided by|electrician|patch (?:cable|cord|panel)|power (?:cord|cable)|hdmi|management|wireless only|exclude[ds]?|not included|no new|deferred|optional|future)\b/i;
+const unpriced =
+  'Reconcile unpriced wiring before promising cable installation. Confirm access, responsibility and quantities.';
+const limitPrefix = 'Provisional cabling scope — ';
+
+// A scope paragraph cannot authorize an unpriced cable pull. Run this only
+// after all credits, standalone labor overlap checks and large-work holds.
+export function reconcileWiringScope(
+  plan: DraftPlan,
+  cable: { newRuns?: number; provisionalRuns?: number } | undefined,
+  manual: boolean,
+  ask: (q: string) => void,
+) {
+  plan.scope = plan.scope
+    .split('\n')
+    .filter((s) => !s.startsWith(limitPrefix))
+    .join('\n')
+    .trim();
+  const promised = (s: string) => pullPromise.test(s) && !retained.test(s);
+  // A real allowance still cannot support a larger explicit count in the generated copy.
+  const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+  const spokenRuns =
+    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:new |dedicated |network |data |ethernet |cat ?[56]a? )*(?:cables?|drops?|runs?|home ?runs?)\b/gi;
+  const strip = (s: string, maximum: number) =>
+    s
+      .split(/(?<=[.!?])(?=\s)|(?=\n)/)
+      .filter((sentence) => {
+        if (!promised(sentence)) return true;
+        if (
+          maximum &&
+          !Array.from(
+            sentence.replace(/\bcat(?:egory)?\s*[- ]?(?:six|6|5)a?\b/gi, 'ethernet').matchAll(spokenRuns),
+          ).some((m) => (Number(m[1]) || words.indexOf(m[1].toLowerCase())) > maximum)
+        )
+          return true;
+        ask(unpriced);
+        return false;
+      })
+      .join('')
+      .trim();
+  if (cable?.newRuns || !manual) {
+    plan.scope = strip(plan.scope, cable?.newRuns ?? 0);
+    plan.summary = strip(plan.summary, cable?.newRuns ?? 0);
+    plan.assumptions = plan.assumptions.map((s) => strip(s, cable?.newRuns ?? 0)).filter(Boolean);
+  }
+  if (cable?.provisionalRuns) {
+    const count = cable.provisionalRuns;
+    const label =
+      count +
+      (count === 1 ? ' cable run is' : ' cable runs are') +
+      ' provisional. Verify routes, access and any existing wiring before approval.';
+    plan.scope = (limitPrefix + label + '\n\n' + plan.scope).trim();
+    const line = plan.labor.find((l) => l.key === 'task-cable');
+    if (line) line.note = label;
+    return;
+  }
+  if (cable) return;
+  plan.assumptions = plan.assumptions.filter((s) => !s.startsWith('Provisional wiring allowance for '));
+  if (manual && [plan.summary, plan.scope, ...plan.assumptions].some(promised))
+    ask('Confirm labor coverage for cabling in the existing standalone labor.');
+}

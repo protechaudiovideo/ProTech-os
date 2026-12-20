@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
 import type { DB } from '../db';
 import { lockProtection, protection } from '../../engineering/protection';
+import { startTracking, trackSave } from '../feedback/capture';
 import { PROTECH_TENANT } from './tenants';
 import { calculateQuote, validateQuoteContent, type QuoteTotals } from '@shared/proposals/calc';
 import { LIMITS, QUOTE_DEFAULTS } from '@shared/proposals/constants';
@@ -207,6 +208,7 @@ export async function createQuoteRecord(
     rev: env.newRevision,
   };
   await writeQuote(env, quote, totals);
+  await startTracking(env, quote);
   // A version cannot sidestep pending tests or inherit a purchase approval.
   if (extra.parentQuoteId) await env.ctx.db.prepare(
     `INSERT INTO core.engineering_tests(quote_id,quote_rev,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,active_at)
@@ -256,6 +258,7 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   await assertProductRefs(env, content.lines, quote.lines);
   const next: Quote = { ...quote, ...content, expiresOn: expiresOn !== undefined && expiresOn !== '' ? expiresOn : quote.expiresOn };
   await writeQuote(env, next, totals);
+  await trackSave(env, quote, next, agentEdit);
   return next;
 }
 

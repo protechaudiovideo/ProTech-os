@@ -163,6 +163,147 @@ function inferredRoutes(
   ];
 }
 
+// An installation line supports a planning allowance only. Keep the transcript-
+// backed routes intact so a review or a repeat run can distinguish inference.
+const networkRoute = (route: Route) => ['ap', 'camera', 'data', 'other'].includes(route.endpoint);
+
+const roomKey = (room: string) =>
+  room
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+const uncertainAccess =
+  /\b(?:not sure|unknown|check (?:if|whether)|unclear|might|may|possibly|unsure|don['’]t know|do not know|verify (?:whether|if)|whether)\b|\?/i;
+const delegated = /\b(?:electrician|contractor|builder|owner|customer|client|homeowner|by others)\b/i;
+const noNewPull = [
+  /\b(?:pre[ -]?wired|already (?:have|has|ran|run|pulled|in place).{0,35}(?:cat ?[56]|drops?|cabl\w*|ethernet|wir\w*))\b/i,
+  /\b(?:installed|existing|reuse|retain|available|provided|keep) (?:the |their |existing |old |current |network |data |ethernet |cat ?[56]a? )*(?:cabl\w*|wir(?:e[sd]?|ing)|drops?|runs?|jacks?|ethernet|cat ?[56]a?)\b/i,
+  /\b(?:electrician|contractor|builder|owner|customer|client|homeowner).{0,32}(?:run|wire|pull|pre[ -]?wire|provide)\w*.{0,35}(?:access points?|aps?|camera\w*|data|cat ?[56]|ethernet|network|cabl\w*|wir\w*|drops?)\b/i,
+  /\b(?:pre[ -]?wir\w*|cabl\w*|drops?|ethernet|cat ?[56]|wiring|pulls?).{0,20}(?:by (?:others|the builder|the electrician)|already (?:there|installed|pulled|run)|in place|excluded|later|deferred)\b/i,
+  /\b(?:skip|cancel|avoid|omit|exclude|without|no need (?:for|to)|do not|don['’]t|won['’]t).{0,18}(?:pre[ -]?wir\w*|cabl\w*|wiring|drops?|pulls?|ethernet|cat ?[56])\b/i,
+  /\b(?:wireless (?:uplink|backhaul|bridge)|mesh only|swap only|(?:replace|swap|upgrade) (?:all |the |our |these |their |existing |old |current |wireless |\d+ )*(?:access points?|aps?|waps?))\b/i,
+  /\b(?:no|without) (?:new |more |additional |any )?(?:drops?|ethernet|cat ?[56]a?)\b/i,
+  /\b(?:wire|cable|drops?) (?:is |are )?already (?:there|in place|installed|run|pulled)\b/i,
+];
+function noPull(sentence: string) {
+  // Cable television and an existing wireless network say nothing about installed data drops.
+  const c = sentence.replace(
+    /\b(?:cable (?:box(?:es)?|provider|tv|television|service|modem)|wireless(?! (?:backhaul|uplink|bridge)))\b/gi,
+    '',
+  );
+  if (!existing.test(c) && !noNewPull.some((pattern) => pattern.test(c))) return false;
+  if (/\b(?:speaker (?:wire|cable)|coax|hdmi|electrical wiring|alarm wiring)\b/i.test(c) && !networkCable.test(c))
+    return false;
+  if (/\b(?:not pre[ -]?wired|no existing wiring|can(?:not|['’]t) (?:reuse|use) (?:the )?existing)\b/i.test(c))
+    return false;
+  return delegated.test(c) || !uncertainAccess.test(c) || /\b(?:skip|no new|without|cancel|exclude)\b/i.test(c);
+}
+
+export const networkCamera = /\b(?:cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|180))\b/i;
+
+function provisionNetwork(
+  verified: PrewireRoute[],
+  devices: DraftLine[],
+  text: string,
+  ask: (q: string) => void,
+): Route[] {
+  const candidates = devices.filter(
+    (l) =>
+      Number.isSafeInteger(l.quantity) &&
+      l.quantity > 0 &&
+      !/\b(?:mesh|battery|wireless uplink|bridge|extender|repeater|injector|skins?|sleeves?|replacement|spare)\b/i.test(
+        l.name,
+      ) &&
+      !/\b(?:reuse|existing|replace|future|optional|excluded|spare|by others|supply only)\b/i.test(l.note),
+  );
+  if (!candidates.length) return verified;
+  const known = verified.filter(networkRoute);
+  const isComplete = (r: Route) => r.status === 'new' && !!r.locations && !!r.cablesPerLocation;
+  const allocated = known.filter((r) => isComplete(r) || r.status === 'reuse' || r.status === 'others');
+  const slots = candidates.map((d) => ({
+    room: d.room,
+    key: roomKey(d.room),
+    endpoint: networkCamera.test(d.name) ? ('camera' as const) : ('ap' as const),
+    left: d.quantity,
+  }));
+  const compatible = (r: Route, kind: string) => r.endpoint === kind || r.endpoint === 'data' || r.endpoint === 'other';
+  // Reconcile specific rooms first. A general count may cover any remaining
+  // locations. Don't stack endpoint estimates on top of counted pulls.
+  for (const r of allocated.sort((a, b) => Number(!!b.room) - Number(!!a.room))) {
+    const possible = slots.filter((d) => compatible(r, d.endpoint));
+    const local = possible.filter((d) => d.key && d.key === roomKey(r.room));
+    if (!local.length && !r.locations) return verified;
+    let count = r.locations ?? Infinity;
+    for (const d of local.length ? local : possible) {
+      const n = Math.min(d.left, count);
+      d.left -= n;
+      count -= n;
+    }
+  }
+  if (!slots.some((d) => d.left)) return verified;
+  const clauses = text.split(/(?<=[.!?;\n])|\b(?:but|however)\b/i).map((sentence) => ({
+    sentence,
+    key: ' ' + roomKey(sentence) + ' ',
+  }));
+  const mentions = (s: string, key: string) => key.length > 2 && s.includes(' ' + key + ' ');
+  const conflicts = clauses.filter((c) => noPull(c.sentence));
+  const excluded = new Set<string>();
+  for (const clause of conflicts) {
+    // Counted reuse or delegated pulls have already consumed their slots.
+    if (
+      allocated.some(
+        (r) =>
+          (r.status === 'reuse' || r.status === 'others') &&
+          r.locations &&
+          r.evidence &&
+          clause.sentence.includes(r.evidence.replace(/[.!?]$/, '')),
+      )
+    )
+      continue;
+    const names = slots.filter((d) => mentions(clause.key, d.key));
+    if (!names.length) return verified;
+    for (const d of names) excluded.add(d.key);
+  }
+  const partial = known.filter((r) => !allocated.includes(r));
+  const defaultAccess = site(text);
+  const cut = (s: string) => cuts.test(s) && !/\b(?:without|no|avoid) (?:any )?(?:access |drywall )?cut/i.test(s);
+  const matches = (key: string) =>
+    clauses
+      .filter((c) => mentions(c.key, key))
+      .map((c) => c.sentence)
+      .join(' ');
+  const additions: Route[] = [];
+  for (const d of slots) {
+    if (!d.left || excluded.has(d.key)) continue;
+    // An unnamed line cannot be reconciled to separately named ownership or route evidence.
+    if (!d.key && known.some((r) => !!r.room)) continue;
+    const route = partial.find((r) => compatible(r, d.endpoint) && d.key && roomKey(r.room) === d.key);
+    if (route && noPull(route.evidence)) continue;
+    const local = matches(d.key);
+    const localAccess = site(local);
+    const access =
+      route && route.access !== 'unknown' ? route.access : localAccess !== 'unknown' ? localAccess : defaultAccess;
+    const context = local || text;
+    additions.push({
+      endpoint: d.endpoint,
+      room: d.room,
+      path: route?.path ?? '',
+      status: 'new',
+      provisional: true,
+      locations: d.left,
+      cablesPerLocation: (route?.status === 'new' && route.cablesPerLocation) || 1,
+      access,
+      transition: route?.transition || transition.test(context),
+      cuts: route?.cuts || cut(context),
+    });
+  }
+  if (!additions.length) return verified;
+  ask(
+    'Confirm provisional network wiring. Verify cable counts per device, access and who pulls each route. Remove allowances for reused wiring or work by others.',
+  );
+  return [...verified, ...additions];
+}
+
 // Provisional crew hours. Retain the original single-drop tiers. Split out
 // the common pull, the final branch and the finish work so bundles do not
 // repeat the entire pull. Every cable still needs two ends labeled and tested.
@@ -195,11 +336,13 @@ export function prewireAllowance(
 ) {
   plan.assumptions = plan.assumptions.filter((a) => !a.startsWith('Provisional wiring allowance for '));
   const materials = plan.lines.filter(bulkWire);
-  // The estimator always supplies an array, including [] when no route is verified.
-  // Only legacy plans without a prewire field use endpoint-based inference.
+  // Keep legacy plans on their original material-aware path.
   const inferred = plan.prewire === undefined;
-  const text = transcript.trim() || plan.scope;
-  const routes: Route[] = plan.prewire ?? inferredRoutes(plan, text, devices, materials, ask);
+  const text = transcript.trim() || (inferred ? plan.scope : '');
+  const routes: Route[] = plan.prewire
+    ? provisionNetwork(plan.prewire, devices, text, ask)
+    : inferredRoutes(plan, text, devices, materials, ask);
+  const inferredNetwork = routes.length > (plan.prewire?.length ?? routes.length);
   const segments = new Map<string, number>();
   const detail: string[] = [];
   let provisional = 0,
@@ -209,7 +352,7 @@ export function prewireAllowance(
     newRuns = false;
   const network = routes.every((r) => r.endpoint === 'ap' || r.endpoint === 'camera');
   for (const r of routes) {
-    if (r.status === 'unknown')
+    if (!inferredNetwork && r.status === 'unknown')
       ask('Confirm responsibility and quantities for unresolved wiring before pricing those drops.');
     if (r.status !== 'new') continue;
     newRuns = true;
@@ -223,7 +366,8 @@ export function prewireAllowance(
       !Number.isSafeInteger(r.cablesPerLocation) ||
       r.cablesPerLocation < 1
     ) {
-      ask('Confirm the location count and cables per location. This route has no wiring allowance yet.');
+      if (!inferredNetwork || !networkRoute(r))
+        ask('Confirm the location count and cables per location. This route has no wiring allowance yet.');
       continue;
     }
     const n = r.locations;
@@ -246,7 +390,7 @@ export function prewireAllowance(
     ].filter(Boolean);
     detail.push((r.room ? r.room + ' ' : '') + n + ' × ' + r.cablesPerLocation + ' (' + flags.join(', ') + ')');
   }
-  if (!runs) return { target: 0, basis: '', newRuns, cutsPossible, runs: 0, materials };
+  if (!runs) return { target: 0, basis: '', newRuns, cutsPossible, runs: 0, provisional: 0, materials };
   const pathHours = round([...segments.values()].reduce((a, b) => a + b, 0));
   const branches = round(locations * finalBranch);
   const finish = round(runs * cableFinish);
@@ -303,7 +447,9 @@ export function prewireAllowance(
       provisional +
       ' cable' +
       (provisional === 1 ? '' : 's') +
-      '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.';
+      (inferredNetwork
+        ? '. This assumes one new cable per uncovered wired network device unless a different count was specified. Verify access, cable counts and who supplies each run before approval. Existing or separately provided wiring may reduce this allowance.'
+        : '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.');
     basis += ' ' + assumption;
     if (!plan.assumptions.includes(assumption)) plan.assumptions.push(assumption);
   }
@@ -317,5 +463,5 @@ export function prewireAllowance(
       (runs === 1 ? '' : 's') +
       ', shared pulls, access and terminations before presentation.',
   );
-  return { target, basis, newRuns, cutsPossible, runs, materials };
+  return { target, basis, newRuns, cutsPossible, runs, provisional, materials };
 }

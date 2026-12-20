@@ -69,7 +69,7 @@ it('separates verified partial labor from unresolved routes and prioritizes bloc
   expect(p).toEqual(before);
 });
 
-it('does not multiply cable boxes or infer ownership from installed equipment', () => {
+it('uses new access points, never boxes, for a clearly provisional route allowance', () => {
   const p = plan([]);
   p.lines.push({
     name: 'Cat 6 cable box',
@@ -95,8 +95,21 @@ it('does not multiply cable boxes or infer ownership from installed equipment', 
   const laborTasks = estimateLabor(p, history, 'Finished home');
   expect(estimateCompleteness(p, { ...base, laborTasks, hours: 2.5 })).toMatchObject({
     status: 'incomplete',
-    wiring: { runs: 0, unresolved: 1, crewHours: 0, bulkCable: true },
+    wiring: { runs: 5, provisionalRuns: 5, unresolved: 1, crewHours: 5.75, bulkCable: true },
   });
   expect(p.lines[0].laborHoursPerUnit).toBe(0);
   expect(p.lines[1].laborHoursPerUnit).toBe(0.5);
+});
+
+it('holds unsupported wiring promises without erasing reuse instructions or other work', () => {
+  const p = plan([]);
+  p.scope = 'Configure the router. Pull new cabling through existing walls. Test the existing cables.';
+  p.summary = 'Install new network cables.';
+  const laborTasks = estimateLabor(p, history, 'Wiring by the electrician.');
+  expect(p.scope).toBe('Configure the router. Test the existing cables.');
+  expect(p.summary).toBe('');
+  expect(estimateCompleteness(p, { ...base, laborTasks })).toMatchObject({
+    status: 'incomplete',
+    wiring: { runs: 0, unresolved: 1, crewHours: 0 },
+  });
 });

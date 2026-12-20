@@ -1,6 +1,7 @@
 // What purchasing needs to know about a job (PUR-001..PUR-004): the job is a Projects materials list
 // (projects.projects, where the equipment lines and the install date live), joined to its CRM job and customer
 // when the spine linked it. Also the purchasing settings and dates in ProTech's time zone.
+import { proposalRelease } from '../projects/accepted-plan';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { DEFAULT_PURCHASING_SETTINGS, jobFlags, purchasingSettings, type PurchasingSettingsValue, type ShipToAddress } from '@shared/schema';
@@ -70,7 +71,7 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
   const rows = (await db.execute(sql`
     select p.id, p.name, p.status, to_char(p.project_date, 'YYYY-MM-DD') as project_date, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
       cp.status as core_status, cp.completed_at, cp.dtools_stage, cp.dtools_stage_group,
-      jl.stage_confirmations as confirmations,
+      jl.stage_confirmations as confirmations, ${proposalRelease(sql`p.id`)} as proposal_release,
       exists(select 1 from proposals.job_handoffs h where h.core_project_id = cp.id) as handed_off,
       cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
       c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
@@ -95,7 +96,11 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     // An import ID alone says nothing about acceptance. The project pipeline starts at Deposit Paid.
     const inPipeline = PROJECT_STAGES.some(s => s !== 'Completed' && s.toLowerCase() === stage);
     // Scheduling or starting installation is not proof of payment.
-    const depositRecorded = !!confirmations.deposit_cleared?.at || stage === 'deposit paid';
+    // Invoicing confirmations can survive a refund. For native jobs, the current
+    // acceptance milestones or a manual clearance determine release.
+    const depositRecorded = r.proposal_release == null
+      ? !!confirmations.deposit_cleared?.at || stage === 'deposit paid'
+      : r.proposal_release === 'released' && !!confirmations.deposit_cleared?.at;
     const linkedFlags = !f?.coreProjectId || f.coreProjectId === r.core_project_id;
     const accepted = !!(linkedFlags && f?.acceptedAt) || !!confirmations.accepted?.at || !!r.handed_off ||
       inPipeline || ['accepted', 'won', 'install'].includes(stage);
@@ -125,7 +130,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       fromDTools,
       fromProposal,
       active, accepted, depositRecorded,
-      depositCleared: depositRecorded || (linkedFlags && !!f?.depositClearedAt),
+      depositCleared: r.proposal_release == null
+        ? depositRecorded || (linkedFlags && !!f?.depositClearedAt) : r.proposal_release === 'released',
       depositClearedByName: f?.depositClearedByName ?? null,
       reconciled,
       // D-51: no longer holds a list back (nothing is reconciled with D-Tools any more).

@@ -159,7 +159,7 @@ const extraDescriptions: Record<string, string> = {
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",
-  get_technician_checklist: "Read the original technician checklist by materials project id. New proposal drafts include workRelease, either pending_deposit or released. This never regenerates a plan.",
+  get_technician_checklist: "Read the original technician checklist by materials project id. Plans linked to an accepted proposal include workRelease, either pending_deposit or released. This applies even if a checklist already existed. This never regenerates a plan.",
   save_technician_checklist: "Save technician checklist sections with the current revision. While workRelease is pending_deposit, only planning is allowed.",
   list_daily_checklists: "Read dated crew checklists for project id, including workRelease for accepted drafts. Optionally filter by date. Use the revision and task or step id for projects_set_daily_task.",
   set_daily_task: "Mark one existing daily checklist row done or undone. New completions require deposit clearance for accepted drafts. Supply project id and body with date, revision, rowId and done. Does not change equipment staging or installation status.",

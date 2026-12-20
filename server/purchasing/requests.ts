@@ -1,6 +1,7 @@
 // Functions other modules call (PUR-024, PUR-005): the daily report's "to order" section and bot summaries add
 // purchase requests with createPurchaseRequest; the job lifecycle reads the deposit gate with isDepositCleared.
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { proposalRelease, workRelease } from '../projects/accepted-plan';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { jobFlags, jobLifecycle, purchaseRequests, type PurchaseRequest, type PurchaseRequestSource } from '@shared/schema';
 import { projects as materialsLists } from '@shared/schema/projects';
 import type { Db } from '../db';
@@ -46,12 +47,17 @@ export async function createPurchaseRequest(db: Db, input: NewPurchaseRequest): 
 /** The manual "deposit cleared" gate (until invoicing exists): by materials list id, or by CRM job id (any of its lists). */
 export async function isDepositCleared(db: Db, id: { projectId?: string; coreProjectId?: string }): Promise<boolean> {
   if (id.projectId) {
+    const release = await workRelease(db, id.projectId);
+    if (release) return release === 'released';
     const [f] = await db.select().from(jobFlags).where(and(eq(jobFlags.projectId, id.projectId), isNotNull(jobFlags.depositClearedAt)));
     if (f) return true;
     const [list] = await db.select({ core: materialsLists.coreProjectId }).from(materialsLists).where(eq(materialsLists.id, id.projectId));
     return list?.core ? depositConfirmedOnJob(db, list.core) : false;
   }
   if (id.coreProjectId) {
+    const [gate] = (await db.execute(sql`select bool_and(${proposalRelease(sql`p.id`)} = 'released') as cleared
+      from projects.projects p where p.core_project_id = ${id.coreProjectId}`)).rows;
+    if (gate?.cleared != null) return gate.cleared === true;
     const rows = await db.select({ f: jobFlags.depositClearedAt }).from(materialsLists)
       .innerJoin(jobFlags, eq(jobFlags.projectId, materialsLists.id)).where(eq(materialsLists.coreProjectId, id.coreProjectId));
     if (rows.some((r) => !!r.f)) return true;

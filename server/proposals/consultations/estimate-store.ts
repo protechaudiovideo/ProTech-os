@@ -4,7 +4,7 @@ import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import { micros } from '../../engineering/usage';
 
-export const ESTIMATE_VERSION = 6;
+export const ESTIMATE_VERSION = 7;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
@@ -19,8 +19,10 @@ export async function latestEstimate(db: Db, kind: Kind, source: string, admin: 
   }
   if (kind === 'studio' && run.status === 'completed' && run.report)
     run.upgradeAvailable = (run.report.version ?? 1) < ESTIMATE_VERSION;
+  if (run.report?.history && !admin) delete run.report.history.crewVariance;
   if (run.report && !admin)
     for (const m of run.report.history?.matches ?? []) {
+      delete m.completedBeforeVisit;
       m.marginPercent = m.actualHours = m.elapsedCrewHours = m.purchasedCents = m.changeOrders = m.serviceCalls = m.fieldIssues = null;
     }
   return run;

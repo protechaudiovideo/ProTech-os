@@ -264,6 +264,13 @@ function Report({ report: r }: { report: EstimateReport }) {
           <Notes notes={benchmark.differences} />
         </Section>
       )}
+      {!!r.completeness?.wiring.provisionalRuns && (
+        <Banner kind="warn" title="Provisional wiring allowance">
+          {count(r.completeness.wiring.provisionalRuns, 'run')} estimated from the design.
+          {' '}Total wiring labor includes {hours(r.completeness.wiring.crewHours)} across all routes.
+          Confirm existing cables, access and who will pull each run before presenting.
+        </Banner>
+      )}
       <Section title="Review before presenting" value={critical.length
         ? <Badge tone="danger">{critical.length} critical</Badge> : count(issues.length, 'item')}>
         <Notes notes={issues} />
@@ -273,6 +280,9 @@ function Report({ report: r }: { report: EstimateReport }) {
       {!!r.standards?.applications.length && (
         <Section title="Design standards" value={count(r.standards.applications.length, 'topic')}>
           <p className="muted">Guidance used for this draft · Edition {r.standards.edition}. Check the priced lines and evidence to confirm what’s included.</p>
+          {!!r.standards.preferences?.length && (
+            <div><strong>Approved preferences</strong><Notes notes={r.standards.preferences} /></div>
+          )}
           {r.standards.applications.map(({ topic, rule }) => (
             <div key={topic}><strong>{topic}</strong><p>{rule}</p></div>
           ))}
@@ -320,6 +330,14 @@ function Report({ report: r }: { report: EstimateReport }) {
 function History({ history: h }: { history: EstimateHistory }) {
   return (
     <Section title="Historical comparison" value={h.matches.length + ' of ' + h.eligible + ' eligible'}>
+      {h.crewVariance && (
+        <div>
+          <strong>Timeclock versus quoted crew hours</strong>
+          <p>Median {percent.format(h.crewVariance.medianRatio)} of quoted hours across {h.crewVariance.samples} similar completed jobs
+            {' '}(range {percent.format(h.crewVariance.lowRatio)}–{percent.format(h.crewVariance.highRatio)}).
+            Only jobs without recorded changes, service calls or field issues are included. Pricing stays unchanged.</p>
+        </div>
+      )}
       <Notes notes={h.notes} />
       {h.adjustments.map(a => (
         <div key={a.key}>

@@ -1,14 +1,14 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
-import { bulkWire, networkCable as cable, prewireAllowance } from './prewire';
+import { bulkWire, networkCable as cable, networkCamera, prewireAllowance } from './prewire';
 import { isStandardsLaborItem } from './standards-checks';
-import { applyPrewireScope } from './prewire-scope';
+import { applyPrewireScope, reconcileWiringScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
 import { laborHundredths } from '@shared/proposals/money';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'>;
-type Task = { task: string; hours: number; credit: number; basis: string; newRuns?: number };
+type Task = { task: string; hours: number; credit: number; basis: string; newRuns?: number; provisionalRuns?: number };
 const round = (hours: number) => Math.round(hours * 100) / 100;
 const total = (parts: Part[]) => parts.reduce((n, p) => n + p.quantity, 0);
 const allowance = (parts: DraftLine[]) =>
@@ -22,10 +22,15 @@ function networkWork<T extends Part>(parts: T[]) {
   const bulk = parts.filter((l) => bulkWire(l) && cable.test(l.name + ' ' + l.category));
   const endpoints = parts.filter(
     (l) =>
-      !passive.test(l.name) &&
-      (/\b(?:access points?|waps?)\b/i.test(l.name) ||
-        (/\bcameras?\b/i.test(l.name) &&
-          /\b(?:poe|ip|wired|ethernet)\b/i.test(l.name + ' ' + l.category) &&
+      !passive.test(l.name.split(/\s+with\s+/i)[0]) &&
+      !/\b(?:injector|skin|sleeve|repeater|extender|junction box|housing|switch|fixture|arm|shroud|protector|shield|license|cable|poe adapter|hardware)s?\b/i.test(
+        l.name.split(/\s+with\s+/i)[0],
+      ) &&
+      (/\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|AN-\d+-AP-)\b/i.test(l.name) ||
+        (networkCamera.test(l.name) &&
+          /\b(?:poe|ip|wired|ethernet|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|180))\b/i.test(
+            l.name + ' ' + l.category,
+          ) &&
           !/\b(?:battery|wi[ -]?fi|wireless)\b/i.test(l.name))),
   );
   return { bulk, endpoints, runs: total(endpoints) };
@@ -71,6 +76,9 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
   // Remove placeholder labor on the estimate copy, even for supply-only and reused cable.
   for (const line of plan.lines) if (line.laborHoursPerUnit === 0.01 && bulkWire(line)) line.laborHoursPerUnit = 0;
+  // A previously calculated provisional allowance never becomes source evidence.
+  plan.assumptions = plan.assumptions.filter((a) => !a.startsWith('Provisional wiring allowance for '));
+  const manualWiring = plan.labor.some((l) => wireTask.test(l.description));
   const evidence = [plan.scope, ...plan.assumptions, transcript].join('\n');
   const wiringOnly =
     plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
@@ -82,6 +90,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   ) {
     if (allowance(plan.lines))
       ask('Confirm whether equipment installation allowances should be removed for supply-only work.');
+    reconcileWiringScope(plan, undefined, manualWiring, ask);
     return result;
   }
 
@@ -94,6 +103,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
     pattern: RegExp,
     basis: string,
     newRuns?: number,
+    provisionalRuns?: number,
   ) => {
     if (!target) return;
     const task = tasks[key];
@@ -110,7 +120,14 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       return;
     }
     for (const part of parts) covered.add(part);
-    result.push({ task, hours, credit, basis, ...(newRuns ? { newRuns } : {}) });
+    result.push({
+      task,
+      hours,
+      credit,
+      basis,
+      ...(newRuns ? { newRuns } : {}),
+      ...(provisionalRuns ? { provisionalRuns } : {}),
+    });
     if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room: '', note: '' });
   };
 
@@ -124,12 +141,26 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         !wiring.materials.includes(l) &&
         /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data)\b/i.test(l.name),
     );
-    add('cable', wiring.target, [...wiring.materials, ...term], wireTask, wiring.basis, wiring.runs);
+    add(
+      'cable',
+      wiring.target,
+      [...wiring.materials, ...term],
+      wireTask,
+      wiring.basis,
+      wiring.runs,
+      wiring.provisional,
+    );
   }
 
   if (wiringOnly) {
     if (plan.lines.some((l) => !bulkWire(l) && !terminations.test(l.name)))
       ask('Review omitted equipment and any device labor for prewire-only scope.');
+    reconcileWiringScope(
+      plan,
+      result.find((t) => t.newRuns),
+      manualWiring,
+      ask,
+    );
     return result;
   }
 
@@ -160,7 +191,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         (/\bswitch(es)?\b/i.test(l.name) &&
           /\b(?:network\w*|poe|ethernet|gigabit|managed)\b/i.test(l.name + ' ' + l.category))),
   );
-  const aps = endpoints.filter((l) => !/\bcameras?\b/i.test(l.name));
+  const aps = endpoints.filter((l) => !networkCamera.test(l.name));
   const cameras = endpoints.filter((l) => !aps.includes(l));
   add(
     'network',
@@ -228,7 +259,8 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.',
     );
   }
-  if (manual.size && result.some((t) => t.hours)) {
+  const overlap = manual.size && result.some((t) => t.hours);
+  if (overlap) {
     plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
     ask('Reconcile existing standalone labor with the proposed installation tasks before adding hours.');
     for (const t of result) {
@@ -236,6 +268,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       t.basis += ' Held for possible overlap with standalone labor.';
     }
   }
+  reconcileWiringScope(plan, overlap ? undefined : result.find((t) => t.newRuns), manualWiring, ask);
   if (result.some((t) => t.hours))
     ask('Review additional crew-hour allowances against access, installation scope and existing labor.');
   return result;

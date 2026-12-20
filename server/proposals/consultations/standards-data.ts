@@ -19,7 +19,7 @@ export const principles = {
   S16: 'Prefer Honeywell for alarms. Cover cellular service and credit the included First Alert kit adapter.',
   S17: 'Count sensors by actual opening. Check built-in Wi-Fi before adding a module. Count panel programming once.',
   S18: 'Group in-rack AV, network gear, WattBox, faceplate and cords under their rack. Keep room devices in their rooms.',
-  S19: 'Size six or twelve managed outlets by connected loads. Fit shelves to equipment. Check UniFi patching separately. Never assume Araknis patch fields.',
+  S19: 'Size six or twelve managed outlets by connected loads. Match each shelf to the equipment it supports. Omit unassigned shelves. Check UniFi patching separately. Never assume Araknis patch fields.',
   S20: 'Check enclosure fit, 1U vents between equipment and rear lacing per piece. Include UPS only when required.',
   S21: 'Start speaker cable at 14/2. Consider 16/4 for simpler routing. Require direct burial rating where needed.',
   S22: 'Avoid preconstruction speaker brackets after drywall unless specifically requested and suitable.',

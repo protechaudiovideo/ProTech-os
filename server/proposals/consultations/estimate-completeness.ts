@@ -19,7 +19,8 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
       r.status === 'unknown' ||
       (r.status === 'new' && (r.provisional || !r.locations || !r.cablesPerLocation || !cable)),
   );
-  const unresolved = holds.length || (bulkCable && !routes.length ? 1 : 0);
+  const unpriced = plan.openQuestions.some((q) => q.startsWith('Reconcile unpriced wiring'));
+  const unresolved = holds.length || (unpriced || cable?.provisionalRuns || (bulkCable && !routes.length) ? 1 : 0);
   const blockers: string[] = [];
   if (!plan.lines.length)
     blockers.push(
@@ -30,7 +31,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   if (unresolved) {
     const rooms = [...new Set(holds.map((r) => r.room).filter(Boolean))].slice(0, 3);
     const where = rooms.length ? ' in ' + rooms.join(', ') : '';
-    const provisional = cable && holds.some((r) => r.status === 'new' && r.provisional);
+    const provisional = cable && (cable.provisionalRuns || holds.some((r) => r.status === 'new' && r.provisional));
     blockers.push(
       (provisional ? 'Confirm provisional wiring allowance' : 'Wiring incomplete') +
         where +
@@ -40,7 +41,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const missingSystems = input.gaps.filter((g) => g.key.startsWith('scope.')).map((g) => g.question);
   blockers.push(...missingSystems);
   const held = plan.openQuestions.filter((q) =>
-    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile existing standalone labor)/.test(
+    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile unpriced wiring|Reconcile existing standalone labor)/.test(
       q,
     ),
   );
@@ -66,6 +67,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
     missingSystems,
     wiring: {
       runs: cable?.newRuns ?? 0,
+      ...(cable?.provisionalRuns ? { provisionalRuns: cable.provisionalRuns } : {}),
       unresolved,
       // Includes credited catalog/manual time once, even when the allowance nets to zero.
       crewHours: cable ? Math.round((cable.hours + cable.credit) * 100) / 100 : 0,

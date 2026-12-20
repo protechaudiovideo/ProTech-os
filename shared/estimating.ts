@@ -1,5 +1,7 @@
 // Only accessible to proposal editors. No raw provider messages, contact data or other jobs' scope.
 export interface EstimateHistory {
+  /** Admin-only. Project-level elapsed crew time per original quoted hour. */
+  crewVariance?: { samples: number; medianRatio: number; lowRatio: number; highRatio: number };
   wiring?: { median: number; samples: number; low: number; high: number };
   benchmarks?: Array<{ key: string; sku: string; low: number; median: number; high: number; samples: number }>;
   eligible: number;
@@ -13,6 +15,7 @@ export interface EstimateHistory {
     actualHours: number | null;
     /** Gross on-site time counting overlapping technician shifts once. No inferred break timing. */
     elapsedCrewHours?: number | null;
+    completedBeforeVisit?: boolean;
     purchasedCents: number | null;
     changeOrders: number | null;
     serviceCalls: number | null;
@@ -49,16 +52,16 @@ export interface EstimateCompleteness {
   priorities: string[];
   options: string[];
   missingSystems: string[];
-  wiring: { runs: number; unresolved: number; crewHours: number; bulkCable: boolean };
+  wiring: { runs: number; provisionalRuns?: number; unresolved: number; crewHours: number; bulkCable: boolean };
 }
 export interface EstimateReport {
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   version?: number;
   /** Internal snapshot of the guidance selected at draft time, separate from scope evidence. */
-  standards?: { edition: string; applications: { topic: string; rule: string }[] };
+  standards?: { edition: string; preferences?: string[]; applications: { topic: string; rule: string }[] };
   previous?: EstimateAmounts & { totalCents: number; hours: number; costCents: number | null; differences: string[] };
-  laborTasks?: Array<{ task: string; hours: number; credit: number; basis: string; newRuns?: number }>;
+  laborTasks?: Array<{ task: string; hours: number; credit: number; basis: string; newRuns?: number; provisionalRuns?: number }>;
   revisions?: Array<{ round: number; searches: number; added: string[]; notes: string[] }>;
   gaps?: Array<{ question: string; critical: boolean }>;
   title: string;

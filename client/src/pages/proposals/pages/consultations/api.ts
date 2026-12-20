@@ -64,7 +64,7 @@ export function minutes(seconds: number | null): string {
 }
 
 /** Consultations need Proposals edit (the server checks too); the tab and banner hide for view-only people. */
-export function useCanConsult(): boolean {
+export function useProposalAccess() {
   const q = useQuery({
     queryKey: ['os-me'],
     queryFn: async () => {
@@ -74,6 +74,10 @@ export function useCanConsult(): boolean {
     },
     staleTime: 5 * 60_000,
   });
-  const level = q.data?.access.proposals ?? 'none';
+  return q.data?.access.proposals ?? 'none';
+}
+
+export function useCanConsult(): boolean {
+  const level = useProposalAccess();
   return level === 'edit' || level === 'manage';
 }

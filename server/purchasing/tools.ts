@@ -46,7 +46,7 @@ const dollars = z.number().min(0).max(1_000_000);
 
 registerTool({
   name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',
-  description: 'Orders ProTech OS prepared and approved, ready for GrokBot to place (plus any this token already claimed). Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note, payment note and the rules. Claim one with purchasing_order_claim before placing it.',
+  description: 'Orders ProTech OS prepared and approved, ready for GrokBot to place (plus any this token already claimed). Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note, payment note and the rules. Quoted proposal equipment stays on hold until deposit clearance. Claim one with purchasing_order_claim before placing it.',
   input: {},
   async handler(_args, { db, principal }) {
     const rows = await readyOrders(db, claimantOf(principal));
@@ -65,7 +65,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_claim', module: 'purchasing', access: 'write',
-  description: 'Lock an approved order for this bot before placing it, so no other bot places it twice. The claim lasts about an hour (Purchasing settings). Fails if the order is not approved or another bot holds it.',
+  description: 'Lock an approved order for this bot before placing it, so no other bot places it twice. The claim lasts about an hour (Purchasing settings). Fails if the order is not approved, another bot holds it, or the deposit hold applies to quoted equipment.',
   input: { orderId },
   async handler(args, { db, principal }) {
     await claimOrder(db, args.orderId, claimantOf(principal));

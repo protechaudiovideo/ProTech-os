@@ -126,7 +126,7 @@ function reportSummary(report: EstimateReport) {
       status: c.status === 'incomplete' || c.status === 'review' ? c.status : null,
       blockers: count(c.blockers), priorities: count(c.priorities), options: count(c.options), missingSystems: count(c.missingSystems),
       wiring: w ? {
-        runs: numeric(w.runs), unresolved: numeric(w.unresolved), crewHours: numeric(w.crewHours),
+        runs: numeric(w.runs), provisionalRuns: numeric(w.provisionalRuns), unresolved: numeric(w.unresolved), crewHours: numeric(w.crewHours),
         bulkCable: typeof w.bulkCable === 'boolean' ? w.bulkCable : null,
       } : null,
     } : null,
@@ -137,7 +137,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read the latest stored sell totals, labor hours, wiring, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read the latest stored sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

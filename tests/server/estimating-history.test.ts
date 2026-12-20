@@ -1,7 +1,7 @@
 import { describe, beforeEach, it, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { DraftPlan, DraftLine } from '@shared/schema/consultations';
-import { compareHistory } from '../../server/proposals/consultations/history';
+import { compareHistory, crewVariance } from '../../server/proposals/consultations/history';
 import { db, resetDb } from './helpers';
 
 const before = new Date('2025-01-01T00:00:00Z');
@@ -140,4 +140,15 @@ describe('local estimate history', () => {
     expect(history.matches[0]).toMatchObject({ actualHours: 5, elapsedCrewHours: 5.5, purchasedCents: 156000, changeOrders: 1, serviceCalls: 1, fieldIssues: 0 });
     expect(plan.lines[1].laborHoursPerUnit).toBe(0.01);
   });
+});
+
+it('measures clean completed jobs by crew time, excluding changes, incomplete data and weak matches', () => {
+  const sample = { quoteId: 'a', number: 'one', hours: 5, score: 80, actualHours: 24, elapsedCrewHours: 6,
+    changeOrders: 0, serviceCalls: 0, fieldIssues: 0, completedBeforeVisit: true, marginPercent: null, purchasedCents: null };
+  expect(crewVariance([sample])).toBeUndefined();
+  const other = { ...sample, hours: 1 };
+  expect(crewVariance([sample, {...sample, quoteId:'b', elapsedCrewHours: 8},
+    {...other, changeOrders: 1}, {...other, completedBeforeVisit: false}, {...other, score: 40},
+    {...other, fieldIssues: null}, {...other, serviceCalls: 1}, {...other, elapsedCrewHours: null},
+  ])).toEqual({ samples: 2, medianRatio: 1.4, lowRatio: 1.2, highRatio: 1.6 });
 });
