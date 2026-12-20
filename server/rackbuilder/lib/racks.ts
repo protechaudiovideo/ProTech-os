@@ -7,7 +7,7 @@
 // approved version is its current version; the lock's who/when is that version's approved_at / approved_by_id, so
 // racks approved in the old app show as locked.
 import { createHash, randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { users } from '@shared/schema';
 import {
@@ -91,7 +91,6 @@ export const rackDocSchema = z.object({
 
 export const STANDARDS_ID = '00000000-0000-4000-8000-000000000002';
 export async function getSettings(): Promise<RackSettings> {
-  await db.insert(rackStandards).values({ id: STANDARDS_ID }).onConflictDoNothing();
   const [s] = await db.select().from(rackStandards).where(eq(rackStandards.id, STANDARDS_ID));
   return s ? { ...s.placementRules, ventGapU: s.ventilationGapU, heavyThresholdLb: s.heavyThresholdLb } : DEFAULT_SETTINGS;
 }
@@ -107,6 +106,7 @@ export const settingsSchema = z.object({
   groupOrder: z.array(z.enum(RACK_GROUPS)).length(RACK_GROUPS.length).refine(v => new Set(v).size === RACK_GROUPS.length).optional(),
 }).strict();
 export async function saveSettings(input: RackSettings): Promise<RackSettings> {
+  await db.insert(rackStandards).values({ id: STANDARDS_ID }).onConflictDoNothing();
   const { ventGapU, heavyThresholdLb, ...placementRules } = { ...await getSettings(), ...input };
   await db.update(rackStandards).set({ placementRules, ventilationGapU: ventGapU, heavyThresholdLb, updatedAt: new Date() })
     .where(eq(rackStandards.id, STANDARDS_ID));
@@ -466,11 +466,15 @@ export async function unlockRack(id: string) {
 }
 
 /** Link an unlinked Rack Builder project (and its racks) to a job. */
-export async function linkProject(projectId: string, coreProjectId: string) {
+export async function linkProject(projectId: string, coreProjectId: string, expectedUnlinkedRevision?: number) {
   const job = await getJob(coreProjectId);
   if (!job) throw new InputError('Job not found', 404);
-  const [p] = await db.update(projects).set({ coreProjectId, updatedAt: new Date() })
-    .where(and(eq(projects.id, projectId), eq(projects.archived, false))).returning();
+  // A bot may attach an explicitly reviewed, unlinked project only. Never replace a link on retry.
+  const reviewed = expectedUnlinkedRevision === undefined ? undefined :
+    and(isNull(projects.coreProjectId), eq(projects.revision, expectedUnlinkedRevision));
+  const [p] = await db.update(projects).set({ coreProjectId, updatedAt: new Date(), revision: sql`${projects.revision} + 1` })
+    .where(and(eq(projects.id, projectId), eq(projects.archived, false), reviewed)).returning();
+  if (!p && reviewed) throw new InputError('Project missing, changed or already linked. Search again to verify its job.', 409);
   if (!p) throw new InputError('Project not found', 404);
   return p;
 }
@@ -484,7 +488,7 @@ export async function home(q?: string) {
   const term = q?.trim().toLowerCase();
   const hit = (...values: (string | null | undefined)[]) => !term || values.some((v) => v?.toLowerCase().includes(term));
   const byJob = new Map<string, { job: JobInfo; racks: RackSummary[]; updatedAt: number }>();
-  const unlinked: { project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null }; racks: RackSummary[] }[] = [];
+  const unlinked: { project: { id: string; revision: number; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null }; racks: RackSummary[] }[] = [];
   for (const p of projs) {
     const list = racks.get(p.id) ?? [];
     const job = p.coreProjectId ? jobs.get(p.coreProjectId) : undefined;
@@ -495,7 +499,7 @@ export async function home(q?: string) {
       group.updatedAt = Math.max(group.updatedAt, p.updatedAt.getTime());
       byJob.set(job.id, group);
     } else if (list.length && (list.some(matches) || hit(p.name, p.clientName, p.jobAddress, p.dtoolsProjectNumber))) {
-      unlinked.push({ project: { id: p.id, name: p.name, clientName: p.clientName, jobAddress: p.jobAddress, dtoolsProjectNumber: p.dtoolsProjectNumber },
+      unlinked.push({ project: { id: p.id, revision: p.revision, name: p.name, clientName: p.clientName, jobAddress: p.jobAddress, dtoolsProjectNumber: p.dtoolsProjectNumber },
         racks: list });
     }
   }

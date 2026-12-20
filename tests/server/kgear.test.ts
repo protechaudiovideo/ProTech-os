@@ -314,7 +314,9 @@ describe('KGEAR agent tools for GrokBot (open question 5: kept)', () => {
   it('kgear_match and kgear_recommend answer like /match and /recommend', async () => {
     const reader = await mint('tech@example.com', ['kgear:read']);
     const tools = ((await request(app).get('/api/agent/tools').set('Authorization', `Bearer ${reader}`)).body as Array<{ name: string; access: string }>);
-    expect(tools.filter((t) => t.name.startsWith('kgear_')).map((t) => `${t.name}:${t.access}`).sort()).toEqual(['kgear_match:read', 'kgear_recommend:read']);
+    expect(tools.filter((t) => t.name.startsWith('kgear_')).map((t) => `${t.name}:${t.access}`).sort()).toEqual([
+      'kgear_calculate:read', 'kgear_catalog:read', 'kgear_design:read', 'kgear_designs:read', 'kgear_match:read', 'kgear_recommend:read',
+    ]);
 
     const m = await call(reader, 'kgear_match', { ampId: 'ga43', speakerId: 'gh8', appType: 'bar-restaurant' });
     expect(m.status).toBe(200);
@@ -332,7 +334,43 @@ describe('KGEAR agent tools for GrokBot (open question 5: kept)', () => {
     // Through the MCP endpoint too.
     const listed = await request(app).post('/mcp').set('Authorization', `Bearer ${reader}`).set('Accept', 'application/json, text/event-stream')
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
-    expect(listed.body.result.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['kgear_match', 'kgear_recommend']));
+    expect(listed.body.result.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['kgear_match', 'kgear_recommend', 'kgear_catalog', 'kgear_designs', 'kgear_design', 'kgear_calculate']));
+  });
+
+  it('browses the public catalog, loads only owned drafts and calculates without changing them', async () => {
+    const reader = await mint('tech@example.com', ['kgear:read']);
+    const other = await mint('admin@example.com', ['kgear:write']);
+    const tech = await loggedIn('tech@example.com');
+    const zones = [{ name: 'Office', appType: 'speech', speakers: [{ speakerId: 'gh8', count: '4' }] }];
+    const save = async (name: string) => (await tech.post('/api/kgear/projects').send({
+      name, data: { zones, extra: 'private field' },
+    }).expect(200)).body.project.id as number;
+    const older = await save('Studio 1');
+    const newer = await save('Studio 2');
+    const catalog = (await call(reader, 'kgear_catalog', {}).expect(200)).body.result;
+    expect(catalog.speakers).toEqual((await tech.get('/api/kgear/speakers').expect(200)).body);
+    expect(catalog.amplifiers).toEqual(engine.amplifiers);
+    expect(catalog.applicationTypes).toEqual(engine.applicationTypes);
+    expect(JSON.stringify(catalog)).not.toMatch(/impedanceOhms|impedanceOptions/);
+    expect((await call(reader, 'kgear_catalog', { query: 'GH8' }).expect(200)).body.result.speakers).toHaveLength(1);
+    const page = (await call(reader, 'kgear_designs', { query: 'STUDIO', limit: 1 }).expect(200)).body.result;
+    expect(page).toMatchObject({ designs: [{ id: newer }], nextOffset: 1 });
+    expect(page.designs[0]).not.toHaveProperty('data');
+    expect((await call(reader, 'kgear_designs', { offset: page.nextOffset }).expect(200)).body.result)
+      .toMatchObject({ designs: [{ id: older }], nextOffset: null });
+    expect((await call(reader, 'kgear_designs', { query: '%' }).expect(200)).body.result.designs).toEqual([]);
+    expect((await call(other, 'kgear_designs', {}).expect(200)).body.result.designs).toEqual([]);
+    await call(other, 'kgear_design', { id: newer }).expect(404);
+    await call(reader, 'kgear_design', { id: newer, userId: 'other' }).expect(400);
+    const draft = (await call(reader, 'kgear_design', { id: newer }).expect(200)).body.result;
+    expect(draft.zones).toEqual(zones);
+    expect(JSON.stringify(draft)).not.toContain('private field');
+    const calculated = (await call(reader, 'kgear_calculate', { zones: draft.zones }).expect(200)).body.result;
+    const numeric = [{ ...zones[0], speakers: [{ speakerId: 'gh8', count: 4 }] }];
+    expect(calculated).toEqual((await tech.post('/api/kgear/project').send({ zones: numeric }).expect(200)).body);
+    await call(reader, 'kgear_calculate', { zones: [{ ...zones[0], speakers: [{ speakerId: 'gh8', count: '513' }] }] }).expect(400);
+    await call(reader, 'kgear_calculate', { zones: [{ ...zones[0], appType: 'typo' }] }).expect(400);
+    expect((await call(reader, 'kgear_design', { id: newer }).expect(200)).body.result).toEqual(draft);
   });
 
   it('need the kgear:read scope and a user with KGEAR access', async () => {

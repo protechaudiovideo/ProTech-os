@@ -73,3 +73,36 @@ it('discovers a plan, pages through devices, edits one field through MCP, verifi
   await call(ro, 'layout_get_plan', { planId }).expect(404);
   await call(rw, 'layout_edit_item', { ...args, expectedVersion: 2 }).expect(404);
 });
+
+it('creates exactly once across concurrent requests and version-checks agent and browser renames', async () => {
+  const { jobId, rw, ro, view } = await fixture();
+  const input = { coreProjectId: jobId, name: 'Network', requestId: randomUUID() };
+  const create = (args: object) => call(rw, 'layout_create_plan', args);
+  await call(ro, 'layout_create_plan', input).expect(403);
+  await call(view, 'layout_create_plan', input).expect(403);
+  await create({ ...input, doc: {} }).expect(400);
+  await create({ ...input, coreProjectId: randomUUID() }).expect(404);
+  const responses = await Promise.all([create(input).expect(200), create(input).expect(200)]);
+  const plan = responses[0].body.result;
+  expect(responses[1].body.result.id).toBe(plan.id);
+  expect(responses.map(r => r.body.result.created).sort()).toEqual([false, true]);
+  expect(plan).toMatchObject({ version: 1, name: input.name, coreProjectId: jobId, floors: 0, devices: 0 });
+  await create({ ...input, name: 'Another plan' }).expect(409);
+  const args = { planId: plan.id, expectedName: plan.name, expectedVersion: 1, name: 'Final' };
+  const rename = (values: object) => call(rw, 'layout_rename_plan', values);
+  await call(ro, 'layout_rename_plan', args).expect(403);
+  await call(view, 'layout_rename_plan', args).expect(403);
+  await rename({ ...args, name: '   ' }).expect(400);
+  await rename({ ...args, expectedName: 'Stale title' }).expect(409);
+  await rename({ ...args, expectedVersion: 2 }).expect(409);
+  expect((await rename(args).expect(200)).body.result).toMatchObject({ version: 2, name: 'Final' });
+  await rename(args).expect(409);
+  await create(input).expect(409);
+  const read = (await call(ro, 'layout_get_plan', { planId: plan.id }).expect(200)).body.result;
+  expect(read).toMatchObject({ name: 'Final', version: 2, counts: { floors: 0, devices: 0 } });
+  const entries = await db.select().from(auditLog).where(eq(auditLog.entityId, plan.id));
+  expect(entries.map(row => row.action).sort()).toEqual(['layout.plan_created', 'layout.plan_renamed']);
+  await db.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, plan.id));
+  await create(input).expect(404);
+  await rename({ ...args, expectedVersion: 2, expectedName: 'Final', name: 'Reopen' }).expect(404);
+});

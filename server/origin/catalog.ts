@@ -4,6 +4,7 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { files, originAmplifierSpecs, originSpeakerSpecs } from '@shared/schema';
 import type { Db } from '../db';
+import { HttpError } from '../lib/http';
 import { toAmplifierData, toSpeakerData, type Catalog } from './engine';
 import speakerSeed from './data/speakers_seed.json';
 import ampSeed from './data/amps_seed.json';
@@ -142,4 +143,18 @@ export function findDatasheetForSpeaker(speakerName: string, series: string, dat
 
 export async function datasheetFiles(db: Conn) {
   return db.select().from(files).where(and(eq(files.module, 'origin'), eq(files.entity, DATASHEET_ENTITY)));
+}
+
+export async function speakerDetails(db: Conn, id: number) {
+  const [spec] = await db.select().from(originSpeakerSpecs).where(eq(originSpeakerSpecs.id, id)).limit(1);
+  if (!spec) throw new HttpError(404, 'Speaker not found');
+  const datasheetFile = findDatasheetForSpeaker(spec.name, spec.series, datasheetEntries((await datasheetFiles(db)).map((f) => f.filename)));
+  const datasheetUrl = datasheetFile ? `/api/origin/speakers/datasheet/${encodeURIComponent(datasheetFile)}` : null;
+  return {
+    id: String(spec.id), name: spec.name, manufacturer: spec.manufacturer, series: spec.series, category: spec.category,
+    powerWatts: spec.powerWatts, powerRaw: spec.powerRaw, impedanceOhms: spec.impedanceOhms, impedanceRaw: spec.impedanceRaw,
+    hasLowZ: spec.hasLowZ, hasHiZ: spec.hasHiZ, hiZTaps: spec.hiZTaps, isSubwoofer: spec.isSubwoofer, sensitivity: spec.sensitivity,
+    frequencyResponse: spec.frequencyResponse, speakerType: spec.speakerType, woofer: spec.woofer, tweeter: spec.tweeter, mounting: spec.mounting,
+    outdoor: spec.outdoor, cutout: spec.cutout, mountingDepth: spec.mountingDepth, dimensions: spec.dimensions, notes: spec.notes, datasheetUrl,
+  };
 }

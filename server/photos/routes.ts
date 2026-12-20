@@ -1,13 +1,14 @@
 // /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
 // served only through here (no public file URLs). Uploads arrive already resized by the browser.
+import { editMetadata, metadata, restorePhoto, trashPhotos } from './actions';
 import { moveBody, movePhotos, parseFolderKey } from './move';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { Router, raw, type Request } from 'express';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, files, photos, projects } from '@shared/schema';
-import { isVideoType, markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES, VIDEO_PART_BYTES, type VideoType } from '@shared/photos';
+import { isVideoType, markupChangesPhoto, markupSchema, uploadMetaSchema, PHOTO_TYPES, VIDEO_PART_BYTES, type VideoType } from '@shared/photos';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { osmAddress } from '../lib/osm-address';
@@ -106,6 +107,7 @@ export function photosRoutes(db: Db) {
     res.json({ ...out, limit: q.limit, offset: q.offset, permissions: { take: canTakePhotos(p), delete: canDeletePhotos(p) } });
   });
 
+  // @mcp photos_facets
   r.get('/facets', async (req, res) => {
     const parsed = filtersQuery.pick({ customerId: true, jobId: true, noJob: true, noCustomer: true, folderOnly: true, originalProjectId: true }).safeParse(req.query);
     if (!parsed.success) throw badRequest('Invalid photo filters.', 'invalid_query');
@@ -136,6 +138,7 @@ export function photosRoutes(db: Db) {
     res.json(await photoProject(db, currentPrincipal(req), kind, id));
   });
 
+  // @mcp photos_count
   r.get('/count', async (req, res) => {
     const q = z.object({ jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() }).parse(req.query);
     assertSee(currentPrincipal(req));
@@ -143,6 +146,7 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-021: the job picker of "Take photos" (recent jobs on top).
+  // @mcp photos_jobs
   r.get('/jobs', async (req, res) => {
     const q = z.object({ q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() }).parse(req.query);
     res.json({ jobs: await pickerJobs(db, currentPrincipal(req), q.q || undefined, q.customerId) });
@@ -246,6 +250,7 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-061: download several as one zip, streamed (originals, plus the marked-up copy where there is one).
+  // @mcp photos_export
   r.get('/zip', async (req, res) => {
     const p = currentPrincipal(req);
     assertSee(p);
@@ -312,6 +317,7 @@ export function photosRoutes(db: Db) {
 
   // Triggered only from the Info sheet. Take the pin from an authorized photo,
   // never arbitrary coordinates supplied by the browser. Do not geocode the grid.
+  // @mcp skip Reverse geocoding requires a signed-in session. photos_get can read an existing address.
   r.post('/:id/street-address', async (req, res) => {
     const p = currentPrincipal(req);
     if (p.via !== 'session') throw forbidden();
@@ -343,16 +349,11 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-030: caption and tags, edited inline.
+  // @mcp photos_edit_metadata photos_add_caption
   r.patch('/:id', async (req, res) => {
     const p = currentPrincipal(req);
-    const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
-    const body = parseBody(z.object({ caption: z.string().max(2000).nullable().optional(), tags: tagsSchema.optional() }), req);
-    const set: Partial<typeof photos.$inferInsert> = { updatedAt: new Date(), updatedById: p.userId };
-    if (body.caption !== undefined) set.caption = body.caption?.trim() || null;
-    if (body.tags !== undefined) set.tags = body.tags;
-    const [updated] = await db.update(photos).set(set).where(eq(photos.id, row.id)).returning();
-    await audit(db, req, { module: 'photos', action: 'photo.updated', entity: 'photo', entityId: row.id, before: { caption: row.caption, tags: row.tags }, after: { caption: updated!.caption, tags: updated!.tags } });
-    res.json(await photoWithNames(db, p, updated!));
+    const row = await editMetadata(db, req, uuidParam.parse(req.params.id), parseBody(z.object(metadata), req));
+    res.json(await photoWithNames(db, p, row));
   });
 
   // PHO-031..035: save the drawing (vector JSON) and its flattened render; the original is never changed.
@@ -385,22 +386,16 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-044: soft delete and restore, admins only.
+  // @mcp photos_trash
   r.post('/delete', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canDeletePhotos(p)) throw forbidden('Only admins delete photos.');
     const body = parseBody(z.object({ ids: z.array(uuidParam).min(1).max(500) }), req);
     const ids = [...new Set(body.ids.map((id) => id.toLowerCase()))];
-    await db.transaction(async (tx) => {
-      const now = new Date();
-      const rows = await tx.update(photos).set({ deletedAt: now, deletedById: p.userId, updatedAt: now })
-        .where(and(inArray(photos.id, ids), isNull(photos.deletedAt))).returning({ id: photos.id });
-      // A stale selection (including a concurrent delete) rolls back the entire batch.
-      if (rows.length !== ids.length) throw notFound('A selected photo is no longer available. No photos were deleted.');
-      await audit(tx, req, { module: 'photos', action: 'photo.deleted', after: { ids } });
-    });
-    res.json({ deleted: ids.length });
+    res.json(await trashPhotos(db, req, ids));
   });
 
+  // @mcp photos_trash
   r.delete('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canDeletePhotos(p)) throw forbidden('Only admins delete photos.');
@@ -410,17 +405,16 @@ export function photosRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp photos_restore
   r.post('/:id/restore', async (req, res) => {
     const p = currentPrincipal(req);
-    if (!canDeletePhotos(p)) throw forbidden('Only admins restore photos.');
-    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
-    const [updated] = await db.update(photos).set({ deletedAt: null, deletedById: null, updatedAt: new Date() }).where(eq(photos.id, row.id)).returning();
-    await audit(db, req, { module: 'photos', action: 'photo.restored', entity: 'photo', entityId: row.id });
-    res.json(await photoWithNames(db, p, updated!));
+    const updated = await restorePhoto(db, req, uuidParam.parse(req.params.id));
+    res.json(await photoWithNames(db, p, updated));
   });
 
   // The image files, through the server with the same checks (no public URLs). Copies never change in place (a new
   // markup is a new file and a new ?v=), so the browser may keep them.
+  // @mcp photos_get
   r.get('/:id/image/:variant', async (req, res) => {
     const p = currentPrincipal(req);
     const variant = z.enum(['thumb', 'display', 'original', 'annotated']).parse(req.params.variant);

@@ -17,7 +17,8 @@ import { rateLimit } from '../lib/rate-limit';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { getStorage } from '../platform/files';
 import { checkMatching, calculateProject, findAmplifier, lookupSpeaker, type ProjectZone } from './engine';
-import { datasheetEntries, datasheetFiles, findDatasheetForSpeaker, loadCatalog } from './catalog';
+import { datasheetFiles, loadCatalog, speakerDetails } from './catalog';
+import './tools';
 import { jobRefs } from '../spine/links';
 
 /** The app answered errors as `{ error }` with its own status codes; HttpError keeps that shape. */
@@ -113,6 +114,7 @@ export function originRoutes(db: Db) {
   const me = (req: Request) => currentPrincipal(req).userId;
 
   // ---- catalog for the builder (ORG-044, ORG-045, ORG-046, ORG-047) ----
+  // @mcp origin_catalog
   r.get('/speakers', view, async (_req, res) => {
     const catalog = await loadCatalog(db);
     res.json([...catalog.speakers.values()].map((s) => ({
@@ -133,32 +135,26 @@ export function originRoutes(db: Db) {
     res.end(data);
   });
 
+  // @mcp origin_catalog
   r.get('/speakers/:id/specs', view, async (req, res) => {
     const id = intParam(req.params.id, 'Invalid ID');
-    const [spec] = await db.select().from(originSpeakerSpecs).where(eq(originSpeakerSpecs.id, id)).limit(1);
-    if (!spec) throw fail(404, 'Speaker not found');
-    const datasheetFile = findDatasheetForSpeaker(spec.name, spec.series, datasheetEntries((await datasheetFiles(db)).map((f) => f.filename)));
-    const datasheetUrl = datasheetFile ? `/api/origin/speakers/datasheet/${encodeURIComponent(datasheetFile)}` : null;
-    res.json({
-      id: String(spec.id), name: spec.name, manufacturer: spec.manufacturer, series: spec.series, category: spec.category,
-      powerWatts: spec.powerWatts, powerRaw: spec.powerRaw, impedanceOhms: spec.impedanceOhms, impedanceRaw: spec.impedanceRaw,
-      hasLowZ: spec.hasLowZ, hasHiZ: spec.hasHiZ, hiZTaps: spec.hiZTaps, isSubwoofer: spec.isSubwoofer, sensitivity: spec.sensitivity,
-      frequencyResponse: spec.frequencyResponse, speakerType: spec.speakerType, woofer: spec.woofer, tweeter: spec.tweeter, mounting: spec.mounting,
-      outdoor: spec.outdoor, cutout: spec.cutout, mountingDepth: spec.mountingDepth, dimensions: spec.dimensions, notes: spec.notes, datasheetUrl,
-    });
+    res.json(await speakerDetails(db, id));
   });
 
+  // @mcp origin_catalog
   r.get('/amplifiers', view, async (_req, res) => {
     const catalog = await loadCatalog(db);
     res.json(catalog.amps.map((a) => ({ id: a.id, name: a.name, dante: a.dante, formFactor: a.formFactor, series: a.series })));
   });
 
   // ---- calculator (ORG-001, ORG-002, ORG-042, ORG-043) ----
+  // @mcp origin_calculate_project
   r.post('/calculate/project', view, async (req, res) => {
     const { zones, requireDante, optimizeFor } = parseProjectRequest(req.body);
     res.json(calculateProject(await loadCatalog(db), zones, requireDante, optimizeFor));
   });
 
+  // @mcp origin_find_amplifier
   r.post('/calculate/find-amplifier', view, async (req, res) => {
     const { speakerId, quantity, impedanceMode, tapWattage } = req.body ?? {};
     if (!speakerId || typeof quantity !== 'number' || !impedanceMode) throw fail(400, 'speakerId, quantity, and impedanceMode are required');
@@ -170,6 +166,7 @@ export function originRoutes(db: Db) {
     })));
   });
 
+  // @mcp origin_match
   r.post('/calculate/check-matching', view, async (req, res) => {
     const { speakerId, amplifierId, impedanceMode, tapWattage } = req.body ?? {};
     if (!speakerId || !amplifierId || !impedanceMode) throw fail(400, 'speakerId, amplifierId, and impedanceMode are required');

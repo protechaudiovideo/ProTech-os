@@ -3,9 +3,12 @@
 // client is matched by phone or email when no customer id is given. Bots read tickets and a site's equipment
 // register; they never see billing amounts, approve billing or change plans.
 import { z } from 'zod';
-import { TICKET_CHANNELS, TICKET_PRIORITIES } from '@shared/service';
+import { worksTickets, runsService, TICKET_CHANNELS, TICKET_PRIORITIES } from '@shared/service';
 import { registerTool } from '../platform/mcp';
 import { activeAssignees, logTicketWork, ticketPatch, updateTicket, workBody } from './ticket-actions';
+import {
+  addEquipment, createSite, editEquipment, editSite, equipmentBody, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
+} from './site-actions';
 import { listSites, loadSite, siteEquipmentList } from './sites';
 import { createTicket, listTickets, loadTicket, ticketView } from './tickets';
 
@@ -34,10 +37,10 @@ registerTool({
 
 registerTool({
   name: 'service_ticket_list', module: 'service', access: 'read',
-  description: 'Service tickets: open ones by default (status "open", "closed" or "all"), newest and most urgent first. Optionally for one customer.',
-  input: { status: z.enum(['open', 'closed', 'all']).optional(), customerId: z.string().uuid().optional(), q: z.string().max(100).optional() },
+  description: 'Service tickets: open ones by default (status "open", "closed" or "all"), newest and most urgent first. Optionally filter by customerId or siteId.',
+  input: { status: z.enum(['open', 'closed', 'all']).optional(), siteId: z.string().uuid().optional(), customerId: z.string().uuid().optional(), q: z.string().max(100).optional() },
   async handler(args, { db }) {
-    return (await listTickets(db, { status: args.status ?? 'open', customerId: args.customerId, q: args.q })).slice(0, 100);
+    return (await listTickets(db, { status: args.status ?? 'open', siteId: args.siteId, customerId: args.customerId, q: args.q })).slice(0, 100);
   },
 });
 
@@ -54,18 +57,18 @@ registerTool({
 
 registerTool({
   name: 'service_site_equipment', module: 'service', access: 'read',
-  description: 'A client site’s equipment register (from the job’s installed lines): name, model, location, serial, MAC, IP, warranty. Find the site by siteId or by searching the client’s name.',
+  description: 'Active equipment with IDs, updatedAt, warranty, serial, MAC and IP. Supply siteId from service_site_list. Without siteId returns up to 20 matching sites.',
   input: { siteId: z.string().uuid().optional(), q: z.string().max(100).optional() },
   async handler({ siteId, q }, { db }) {
     if (!siteId) return { sites: (await listSites(db, q)).slice(0, 20) };
     const site = await loadSite(db, siteId);
     const equipment = await siteEquipmentList(db, site.id);
-    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
+    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ id: e.id, updatedAt: e.updatedAt, installedOn: e.installedOn, jobId: e.jobId, notes: e.notes, name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
   },
 });
 
 registerTool({
-  name: 'service_ticket_assignees', module: 'service', access: 'read', strictInput: true,
+  name: 'service_ticket_assignees', module: 'service', access: 'read', strictInput: true, permitted: worksTickets,
   description: 'Find active assignees by name and ID for service_ticket_update. Requires a user with Service edit access. Resolve duplicate names before assigning.',
   input: {},
   async handler(_, { db, principal }) {
@@ -99,5 +102,69 @@ registerTool({
   },
   async handler({ ticketId, requestId, ...body }, { db, req }) {
     return logTicketWork(db, req, ticketId, body, requestId);
+  },
+});
+
+registerTool({
+  name: 'service_summary', module: 'service', access: 'read', strictInput: true,
+  description: 'Service dashboard counts for open and urgent tickets, active plans, sites and free work logged in the last 30 days. No prices or billing information.',
+  input: {},
+  async handler(_, { db }) { return serviceSummary(db); },
+});
+
+registerTool({
+  name: 'service_site_list', module: 'service', access: 'read', strictInput: true,
+  description: 'Find active service sites by client name, site name or address. Compare addresses and IDs before selecting a site. Pass nextOffset as offset for subsequent pages.',
+  input: { q: z.string().trim().max(100).optional(), offset: z.number().int().min(0).max(2147483647).optional(), limit: z.number().int().min(1).max(100).optional() },
+  async handler({ q, limit = 30, offset = 0 }, { db }) {
+    const sites = await listSites(db, q, limit + 1, offset);
+    return { sites: sites.slice(0, limit), nextOffset: sites.length > limit ? offset + limit : null };
+  },
+});
+
+registerTool({
+  name: 'service_site_get', module: 'service', access: 'read', strictInput: true,
+  description: 'Inspect one site, updatedAt, jobs, plan, up to 20 tickets and optional read-only UniFi health for its configured host. Use service_site_equipment for equipment and service_ticket_list for tickets. No passwords or billing amounts.',
+  input: { siteId: z.string().uuid(), includeHealth: z.boolean().optional() },
+  async handler({ siteId, includeHealth }, { db }) {
+    const details = await siteDetails(db, siteId, includeHealth === true);
+    if (details.unifi?.state === 'error') return { ...details, unifi: { state: 'error', label: 'UniFi health unavailable.' } };
+    return details;
+  },
+});
+
+registerTool({
+  name: 'service_site_create', module: 'service', access: 'write', strictInput: true, permitted: runsService,
+  description: 'Create a client service site. Requires Service manage. Check service_site_list first. Use one new UUID as requestId and reuse on retry. If already used, check service_site_get with that ID. Only enter non-secret site information.',
+  input: { requestId: z.string().uuid(), ...siteBody.shape },
+  async handler({ requestId, ...body }, { db, req }) {
+    return createSite(db, req, body, requestId);
+  },
+});
+
+registerTool({
+  name: 'service_site_update', module: 'service', access: 'write', strictInput: true, permitted: runsService,
+  description: 'Edit a site, including its OvrC HTTPS link or UniFi host ID. Requires Service manage. Use site.updatedAt from service_site_get. Null clears optional fields. Never include secrets or credentials.',
+  input: { siteId: z.string().uuid(), expectedUpdatedAt: z.iso.datetime(), ...sitePatch.shape },
+  async handler({ siteId, expectedUpdatedAt, ...body }, { db, req }) {
+    return editSite(db, req, siteId, body, expectedUpdatedAt);
+  },
+});
+
+registerTool({
+  name: 'service_equipment_add', module: 'service', access: 'write', strictInput: true,
+  description: 'Add an item to one service site register. Use a new UUID as requestId and reuse on retries. Verify this ID in service_site_equipment. No changes to inventory or project lines.',
+  input: { siteId: z.string().uuid(), requestId: z.string().uuid(), ...equipmentBody.shape },
+  async handler({ siteId, requestId, ...body }, { db, req }) {
+    return addEquipment(db, req, siteId, body, requestId);
+  },
+});
+
+registerTool({
+  name: 'service_equipment_update', module: 'service', access: 'write', strictInput: true,
+  description: 'Edit an item including warranty or device identifiers. Supply siteId, equipmentId and expectedUpdatedAt from service_site_equipment. Only set removed=true for an explicit removal. It hides the item without deleting it. Use removed=false with the removal response timestamp to restore.',
+  input: { siteId: z.string().uuid(), equipmentId: z.string().uuid(), expectedUpdatedAt: z.iso.datetime(), ...equipmentPatch.shape },
+  async handler({ siteId, equipmentId, expectedUpdatedAt, ...body }, { db, req }) {
+    return editEquipment(db, req, siteId, equipmentId, body, expectedUpdatedAt);
   },
 });

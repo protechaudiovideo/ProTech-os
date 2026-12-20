@@ -2,13 +2,14 @@
 // token user's Rack Builder "view"; write tools need rackbuilder:write and "edit". No prices are ever returned.
 // A rack a bot makes is left unlocked: a person reviews it and locks it for install.
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { HttpError } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
 import { RACK_SIZES } from '@shared/rackbuilder-rules';
-import { db, devices } from './db';
-import { autoLinkProjects, getJob, jobEquipment, searchJobs } from './lib/job-link';
-import { createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
+import { db, devices, favorites } from './db';
+import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
+import { addFavorite } from './lib/products';
+import { home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
 import { InputError } from './lib/proposal-common';
 import { seedStarterDevices } from './lib/seed';
 import { users } from '@shared/schema';
@@ -18,7 +19,7 @@ async function resolveJob(job: string) {
     const found = await getJob(job);
     if (found) return found;
   }
-  const matches = (await searchJobs(job, 5)).filter((j) => j.number?.toLowerCase() === job.trim().toLowerCase());
+  const matches = await jobsByNumber(job);
   if (matches.length === 1) return matches[0]!;
   throw new InputError(`No single job matches "${job}". Pass the job id or its exact number.`, 404);
 }
@@ -40,13 +41,13 @@ async function rackRequest<T>(run: () => Promise<T>) {
 const rackOut = (view: RackView, includeWiring = false) => {
   const specs = new Map(view.specs.map((s) => [s.id, s]));
   return {
-    id: view.id, name: view.doc.rack.name, heightU: view.doc.rack.heightU, depthIn: view.doc.rack.depthIn, type: view.doc.rack.type,
+    id: view.id, projectId: view.project.id, name: view.doc.rack.name, heightU: view.doc.rack.heightU, depthIn: view.doc.rack.depthIn, type: view.doc.rack.type,
     version: view.version, viewingVersion: view.viewingVersion,
     job: view.job ? { id: view.job.id, name: view.job.name, number: view.job.number, customer: view.job.customerName } : null,
     lockedForInstall: view.locked ? { at: view.locked.at, by: view.locked.byName } : null,
     devices: [...view.doc.devices].sort((a, b) => b.uBottom - a.uBottom).map((p) => {
       const s = specs.get(p.modelId);
-      return { u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
+      return { placementId: p.id, u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
         deviceId: p.modelId, ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, weightLb: s?.weightLb ?? null };
     }),
     ...(includeWiring && {
@@ -55,6 +56,7 @@ const rackOut = (view: RackView, includeWiring = false) => {
     }),
     totals: view.totals,
     checks: view.checks.map((c) => ({ check: c.label, ok: c.ok, problems: c.problems.map((p) => p.message) })),
+    technicianPdf: `/api/rackbuilder/racks/${view.id}/print.pdf?version=${view.viewingVersion}&copy=technician`,
     link: `/rack-builder/racks/${view.id}`,
   };
 };
@@ -63,14 +65,14 @@ registerTool({
   name: 'rackbuilder_rack_list_for_job',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: the racks of one job (by job id or exact job number, e.g. P-2001), with size, device count, space used and whether each is locked for install.',
-  input: { job: z.string().min(1).max(100).describe('Job id (uuid) or exact job number') },
-  async handler({ job }) {
-    await autoLinkProjects();
-    const j = await resolveJob(job);
+  description: 'Rack Builder: the racks of one job (by job id or exact job number, e.g. P-2001), with size, device count, space used and whether each is locked for install. Set includeEquipment for job lines, rack matches, enclosures, endpoints and review notes. Only linked racks appear. Use rackbuilder_search for unlinked projects.',
+  input: { job: z.string().trim().min(1).max(100).describe('Job id (uuid) or exact job number'), includeEquipment: z.boolean().optional() },
+  async handler({ job, includeEquipment }) {
+    const j = await rackRequest(() => resolveJob(job));
     const racks = await racksForJob(j.id);
     return { job: { id: j.id, name: j.name, number: j.number, customer: j.customerName },
-      racks: racks.map((r) => ({ id: r.id, name: r.name, heightU: r.heightU, depthIn: r.depthIn, type: r.type, version: r.version,
+      ...(includeEquipment && { equipment: await jobEquipment(j.id) }),
+      racks: racks.map((r) => ({ id: r.id, projectId: r.projectId, name: r.name, heightU: r.heightU, depthIn: r.depthIn, type: r.type, version: r.version,
         devices: r.deviceCount, ruUsed: r.ruUsed, lockedForInstall: r.locked ? { at: r.locked.at, by: r.locked.byName } : null })) };
   },
 });
@@ -79,7 +81,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. No prices.',
+  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -120,7 +122,7 @@ registerTool({
     name: z.string().trim().min(1).max(200).optional().describe('Rack name, e.g. "Main rack"'),
   },
   async handler({ job, size, depthIn, name }, ctx) {
-    const j = await resolveJob(job);
+    const j = await rackRequest(() => resolveJob(job));
     const s = RACK_SIZES.find((x) => x.key === size)!;
     // MCP requests bypass the Rack Builder router's starter-library middleware.
     await seedStarterDevices();
@@ -135,13 +137,77 @@ registerTool({
   name: 'rackbuilder_list_devices',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: the device list (brand, model, category, rack units, depth, watts, weight, PoE, outlets). No prices.',
-  input: { q: z.string().max(100).optional().describe('Search brand or model') },
-  async handler({ q }) {
-    const rows = await db.select().from(devices).where(eq(devices.archived, false));
+  description: 'Active device specifications and your favorites. Filter by exact deviceId, category, favorite or brand/model search. No prices.',
+  input: { q: z.string().max(100).optional(), deviceId: z.string().guid().optional(),
+    category: z.string().trim().min(1).max(60).optional(), favorite: z.boolean().optional() },
+  async handler({ q, deviceId, category, favorite }, { principal }) {
+    const rows = await db.select().from(devices).where(and(eq(devices.archived, false),
+      deviceId ? eq(devices.id, deviceId) : undefined, category ? eq(devices.category, category) : undefined));
+    const selected = new Set((await db.select({ id: favorites.deviceId }).from(favorites)
+      .where(eq(favorites.userId, principal.userId))).map(d => d.id));
     const term = q?.trim().toLowerCase();
-    return rows.filter((d) => !term || `${d.manufacturer} ${d.model} ${d.aliases.join(' ')}`.toLowerCase().includes(term))
-      .map((d) => ({ id: d.id, brand: d.manufacturer, model: d.model, category: d.category, ru: d.ru, width: d.width ?? 'full',
+    return rows.filter(d => favorite === undefined || selected.has(d.id) === favorite).filter((d) => !term || `${d.manufacturer} ${d.model} ${d.aliases.join(' ')}`.toLowerCase().includes(term))
+      .map((d) => ({ id: d.id, favorite: selected.has(d.id), networkPorts: d.networkPorts, rackMountable: d.rackMountable, powerCapacityW: d.powerCapacityW, brand: d.manufacturer, model: d.model, category: d.category, ru: d.ru, width: d.width ?? 'full',
         depthIn: d.depthIn, watts: d.watts, weightLb: d.weightLb, poeBudgetW: d.poeBudgetW, poeDrawW: d.poeDrawW, outlets: d.outletCount }));
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_search', module: 'rackbuilder', access: 'read', strictInput: true,
+  description: 'Find jobs by customer, name or number and search the latest 500 Rack Builder projects by rack, project, customer or address. Includes unlinked project IDs and revisions. Does not link projects. Page each result group with offset and limit.',
+  input: { q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(100).optional(),
+    offset: z.number().int().min(0).max(100000).optional() },
+  async handler({ q, limit = 25, offset = 0 }) {
+    const [groups, jobs] = await Promise.all([home(q), searchJobs(q, limit + 1, offset)]);
+    const page = <T,>(items: T[], start: number) => ({ items: items.slice(start, start + limit), more: items.length > start + limit });
+    const summary = ({ id, name, version, locked }: Awaited<ReturnType<typeof racksForJob>>[number]) =>
+      ({ id, name, version, locked: !!locked });
+    return {
+      jobs: page(jobs, 0),
+      linked: page(groups.jobs.map(g => ({ job: g.job, racks: g.racks.map(summary) })), offset),
+      unlinked: page(groups.unlinked.map(g => ({ project: g.project, racks: g.racks.map(summary) })), offset),
+    };
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_link_project', module: 'rackbuilder', access: 'write', strictInput: true,
+  description: 'Link an unlinked Rack Builder project and all its racks to one exact job. Inspect rackbuilder_search first. Pass the unlinked project id, its revision and the job UUID. Never replaces a link. Verify via rackbuilder_rack_list_for_job.',
+  input: { projectId: z.string().guid(), expectedRevision: z.number().int().positive(), jobId: z.string().guid() },
+  async handler({ projectId, jobId, expectedRevision }) {
+    const row = await rackRequest(() => linkProject(projectId, jobId, expectedRevision));
+    return { projectId: row.id, jobId: row.coreProjectId, revision: row.revision };
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_rack_history', module: 'rackbuilder', access: 'read', strictInput: true,
+  description: 'List saved versions, authors, bot edits and install approvals. To compare two saved versions supply compare with from and to version numbers. Compare placement IDs, schedules and checks. Add includeWiring to compare labels and assignments.',
+  input: { rackId: z.string().guid(), compare: z.object({ from: z.number().int().positive(), to: z.number().int().positive(),
+    includeWiring: z.boolean().optional() }).strict().optional() },
+  async handler({ rackId, compare }) {
+    return rackRequest(async () => {
+      const history = await versions(rackId);
+      if (!compare) return { rackId, history };
+      const [before, after] = await Promise.all([getRack(rackId, compare.from), getRack(rackId, compare.to)]);
+      return { rackId, history, before: rackOut(before, compare.includeWiring), after: rackOut(after, compare.includeWiring) };
+    });
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_settings', module: 'rackbuilder', access: 'read', strictInput: true,
+  description: 'Read current Rack Builder placement rules, ventilation gap, heavy gear threshold and available rack sizes.',
+  input: {},
+  async handler() { return { settings: await getSettings(), sizes: RACK_SIZES }; },
+});
+
+registerTool({
+  name: 'rackbuilder_add_favorite', module: 'rackbuilder', access: 'write', strictInput: true,
+  description: 'Add an active device to the token owner’s Rack Builder favorites. Repeating the same request leaves one favorite. Verify with rackbuilder_list_devices.',
+  input: { deviceId: z.string().guid() },
+  async handler({ deviceId }, { principal }) {
+    await rackRequest(() => addFavorite(principal.userId, deviceId));
+    return { deviceId, favorite: true };
   },
 });

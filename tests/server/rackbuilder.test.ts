@@ -285,6 +285,50 @@ describe('Rack Builder API', () => {
   });
 
   describe('jobs and linking (RCK-117)', () => {
+    it('search and history stay read-only, linking an unlinked project requires a current revision and edit access', async () => {
+      const j = await job();
+      const other = await job({ number: 'P-2002', name: 'Patio' });
+      const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking', msrp: 999, dealerCost: 500 });
+      const old = await legacyRack({ number: j.number, deviceId: sw.id });
+      const bot = await createUser({ email: 'rack-project@example.com', role: 'project_manager' });
+      const token = async (scope: string) => (await admin.post('/api/admin/tokens')
+        .send({ name: 'Project ' + scope, userId: bot.id, scopes: [scope] }).expect(201)).body.token;
+      const reader = await token('rackbuilder:read'), writer = await token('rackbuilder:write');
+      const call = (name: string, body: object, key = reader) => request(app).post('/api/agent/tools/' + name)
+        .set('Authorization', 'Bearer ' + key).send(body);
+      const listed = async () => (await call('rackbuilder_rack_list_for_job', { job: j.id, includeEquipment: true }).expect(200)).body.result;
+      expect((await listed()).racks).toEqual([]);
+      const search = (await call('rackbuilder_search', { q: j.number }).expect(200)).body.result;
+      expect(search.jobs.items[0].id).toBe(j.id);
+      expect(search.unlinked.items[0].project).toMatchObject({ id: old.project.id, revision: old.project.revision });
+      const rackId = old.rack.id;
+      const history = (await call('rackbuilder_rack_history', { rackId, compare: { from: 1, to: 2 } }).expect(200)).body.result;
+      expect(history.history.map((v: any) => v.version)).toEqual([2, 1]);
+      expect(history.before.devices).toHaveLength(1);
+      expect(history.after.devices).toHaveLength(2);
+      expect(history.before.technicianPdf).toContain('version=1&copy=technician');
+      expect(JSON.stringify(history)).not.toMatch(/msrp|dealerCost|priceCents/);
+      await call('rackbuilder_rack_history', { rackId, compare: { from: 1, to: 3 } }).expect(404);
+      const link = 'rackbuilder_link_project';
+      const args = { projectId: old.project.id, jobId: j.id, expectedRevision: old.project.revision };
+      await call(link, args).expect(403);
+      await call(link, { ...args, expectedRevision: args.expectedRevision + 1 }, writer).expect(409);
+      await call(link, args, writer).expect(200);
+      await call(link, args, writer).expect(409);
+      await call(link, { ...args, jobId: other.id, expectedRevision: args.expectedRevision + 1 }, writer).expect(409);
+      expect((await listed()).racks).toMatchObject([{ id: rackId, projectId: old.project.id }]);
+      expect((await call('rackbuilder_settings', {}).expect(200)).body.result.settings).toMatchObject(DEFAULT_SETTINGS);
+      const deviceId = sw.id;
+      await call('rackbuilder_add_favorite', { deviceId }).expect(403);
+      await call('rackbuilder_add_favorite', { deviceId, userId: adminId }, writer).expect(400);
+      for (let i = 0; i < 2; i++) await call('rackbuilder_add_favorite', { deviceId }, writer).expect(200);
+      const favorites = (await call('rackbuilder_list_devices', { deviceId, favorite: true }).expect(200)).body.result;
+      expect(favorites).toMatchObject([{ id: deviceId, favorite: true }]);
+      expect(JSON.stringify(favorites)).not.toMatch(/msrp|dealerCost/);
+      expect((await admin.get(API + '/devices/' + deviceId)).body.favorite).toBe(false);
+      const audits = await db.execute(sql`select actor_user_id from core.audit_log where action = 'tool.rackbuilder_link_project'`);
+      expect(audits.rows).toEqual([{ actor_user_id: bot.id }]);
+    });
     it('links old rack projects by D-Tools number, else client + address; the rest stay under "Not linked"; a picker links them', async () => {
       const theater = await job({ number: 'P-2001' });
       const lake = await job({ number: 'P-2002', name: 'Lake house', customer: 'Jones Family', address: '4 Lake Road' });
@@ -552,7 +596,11 @@ describe('Rack Builder API', () => {
       expect((await call('rackbuilder_rack_edit_wiring', {})).status).toBe(403);
       const names = visibleTools({ userId: 'x', name: 'x', email: 'x', roleId: 'x', roleName: 'x', isAdmin: false, via: 'session', access: { rackbuilder: 'edit' } })
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
-      expect(names.sort()).toEqual(['rackbuilder_list_devices', 'rackbuilder_rack_create_from_job', 'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_list_for_job']);
+      expect(names.sort()).toEqual([
+        'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_rack_create_from_job',
+        'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job',
+        'rackbuilder_search', 'rackbuilder_settings',
+      ]);
     });
   });
 });
