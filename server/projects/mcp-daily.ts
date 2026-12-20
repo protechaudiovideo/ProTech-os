@@ -7,8 +7,10 @@ import { routeOperation } from './mcp-route-adapter';
 // A daily update changes only one existing task or step. Never accept a replacement
 // roster or new comments from the caller, or return author, link or attachment data.
 export async function readDays(app: Express, principal: Principal, id: string) {
-  const result = await routeOperation(app, 'GET', '/api/projects/:id/daily-checklist')(principal, { id }, {}) as { days: Day[] };
-  return result.days;
+  const result = await routeOperation(app, 'GET', '/api/projects/:id/daily-checklist')(principal, { id }, {}) as {
+    days: Day[]; workRelease?: 'pending_deposit' | 'released';
+  };
+  return { days: result.days, workRelease: result.workRelease };
 }
 
 export function daySummary(day: Day) {
@@ -26,7 +28,7 @@ export function daySummary(day: Day) {
 
 export async function setDailyTask(app: Express, principal: Principal, id: string,
   input: { date: string; revision: number; rowId: string; done: boolean }) {
-  const day = (await readDays(app, principal, id)).find(d => d.date === input.date);
+  const day = (await readDays(app, principal, id)).days.find(d => d.date === input.date);
   if (!day) throw notFound('No checklist for that day.');
   if (day.revision !== input.revision) throw conflict('The day changed. Read it again.');
   const crew = structuredClone(day.crew);

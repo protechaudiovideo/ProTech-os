@@ -93,7 +93,13 @@ async function callTool(db: Db, req: Request, name: string, rawArgs: unknown) {
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Invalid tool arguments.');
   const args = parsed.data;
   const result = await tool.handler(args, { db, principal: p, req });
-  if (tool.access === 'write') await audit(db, req, { module: tool.module, action: `tool.${name}`, after: args });
+  if (tool.access === 'write') {
+    // The private conversation and estimator clarifications already live in Consultations.
+    const after = name === 'consultations_draft'
+      ? { id: args.id ?? null, suppliedTranscript: Boolean(args.transcript), withNotes: Boolean(args.notes), revise: Boolean(args.revise) }
+      : args;
+    await audit(db, req, { module: tool.module, action: `tool.${name}`, after });
+  }
   return result;
 }
 

@@ -33,7 +33,7 @@ import type {
 } from "@shared/projects/daily-checklist";
 import type { TechnicianChecklistSections } from "@shared/schema/projects";
 
-type Plans = { days: Day[]; technicians: string[] };
+type Plans = { days: Day[]; technicians: string[]; workRelease?: "pending_deposit" | "released" };
 type Source = {
   checklist?: { sections?: TechnicianChecklistSections; status: string };
   stale?: boolean;
@@ -148,6 +148,7 @@ export function TechnicianChecklist({
   const saved = sections.flatMap((s) => s.tasks);
   const editable = user?.role === "admin" || user?.role === "manager";
   const canEdit = editable && !busy;
+  const onHold = plans.data?.workRelease === "pending_deposit";
   const visible = crew.some((t) => t.id === filter)
     ? crew.filter((t) => t.id === filter)
     : crew;
@@ -173,12 +174,18 @@ export function TechnicianChecklist({
       ).json();
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData<Plans>(key, (old) => ({
+        workRelease: old?.workRelease,
         technicians: old?.technicians ?? [],
         days: [...(old?.days ?? []).filter((d) => d.date !== date), updated],
       }));
       setSelected(date);
       return true;
     } catch (e) {
+      if ((e as { status?: number }).status === 423) {
+        await plans.refetch();
+        setError("The deposit must clear before you can complete tasks.");
+        return false;
+      }
       const conflict = (e as { status?: number }).status === 409;
       if (conflict) {
         setEditor(null);
@@ -350,6 +357,12 @@ export function TechnicianChecklist({
             </button>
           ) : (
             <>
+              {onHold && (
+                <p role="status" className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2">
+                  <strong>Draft plan · Deposit pending</strong>
+                  <span className="block">Plan assignments now. Task completion unlocks when the deposit clears.</span>
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap items-center gap-1">
                 <button
                   className={small}
@@ -604,6 +617,7 @@ export function TechnicianChecklist({
                     </p>
                   )}
                   <DailyTasks
+                    onHold={onHold}
                     tech={t}
                     crew={crew}
                     canEdit={canEdit}

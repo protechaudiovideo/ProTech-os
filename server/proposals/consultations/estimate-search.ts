@@ -9,7 +9,7 @@ import type { Db } from '../../db';
 import { PROTECH_TENANT } from '../services/tenants';
 import { catalog, identity, preferences } from './openai-draft';
 
-export function searchPhrases(phrases: string[]) {
+export function searchPhrases(phrases: string[], seen?: ReadonlySet<string>) {
   const unique = new Set<string>();
   for (const phrase of phrases) {
     const tokens = (
@@ -45,7 +45,10 @@ export function searchPhrases(phrases: string[]) {
           ].includes(t),
       )
       .slice(0, 9);
-    if (tokens.some((t) => t.length >= 2)) unique.add([...new Set(tokens)].join(' '));
+    // Filter prior attempts before reserving a result slot. Otherwise the
+    // same first 32 phrases can crowd out every new correction request.
+    const normalized = [...new Set(tokens)].join(' ');
+    if (tokens.some((t) => t.length >= 2) && !seen?.has(normalized)) unique.add(normalized);
     if (unique.size >= 32) break;
   }
   return Array.from(unique);
@@ -64,6 +67,7 @@ export async function searchEstimateCatalog(db: Db, queries: string[], rulesText
     where p.tenant_id=${PROTECH_TENANT} and p.pricing_status='verified' and p.price_cents>0
      and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true
      and p.supplier is distinct from ${CLIENT_SUPPLIED}
+     and p.id::text not in (select jsonb_array_elements_text(${JSON.stringify(Array.from(existing))}::jsonb))
    ), requested as (
     select * from jsonb_to_recordset(${JSON.stringify(terms)}::jsonb) t(i int,phrase text,tokens text[])
    )

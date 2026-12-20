@@ -36,7 +36,109 @@ const contacts =
   /\b(?:(?:window|door)(?: (?:and )?window)?(?: wireless)?(?: contact)?(?: sensor| contact)s?|contact sensors?|door windows?)\b/;
 const keypad =
   /\b(?:(?:secondary|additional|second|wireless|remote|touch|bedroom) (?:control )?(?:touchscreen|keypad|panel)|keypads?|touchscreens?|panel (?:in|for) (?:the )?(?:master|primary|bedroom))\b/;
+// Product names often omit the device type altogether. Keep these patterns
+// narrow. A rack accessory or a reference to a compatible model is not a device.
+const apProduct = /\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|an \d+ ap)\b/;
+const cameraProduct =
+  /\b(?:cameras?|(?:outdoor|indoor|floodlight|spotlight|stick up) cam|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|instant|flex|180))\b/;
+const attachment =
+  /\b(?:mounts?|mounting|brackets?|stands?|covers?|cables?|wires?|pre ?wir\w*|boxes|injectors?|adapters?|grilles?|apple tv|drops?|runs?|junction box|skins?)\b/;
+const replace = /\breplace (?:the |our |their )?existing\b/;
+const conditional =
+  /\b(?:could|consider|might|may|would|probably|supplied by|by others|possibly|potential|provision for|if needed|if requested|pending|undecided|subject to|separate quote|excluded|deferred)\b/;
+const wifi = /\b(?:wi ?fi|wireless (?:network|coverage|connectivity))\b/;
 const amp = /\b(?:amplifiers?|amps?|avr|receiver)\b/;
+
+const systems: [string, RegExp, RegExp, string][] = [
+  ['access points', /\b(?:wireless |wi ?fi )?(?:access points?|waps?|aps?)\b/, apProduct, 'wireless access point'],
+  ['cameras', /\b(?:ip |security |poe )?cameras?\b/, cameraProduct, 'security camera'],
+  [
+    'speakers',
+    /\b(?:ceiling |in wall |outdoor )?speakers?\b/,
+    /\b(?:(?:loud)?speakers?|sonos (?:era|one|five|roam|move))\b/,
+    'speaker',
+  ],
+  [
+    'displays',
+    /\b(?:tvs?|televisions?|displays?)\b/,
+    /\b(?:tvs?|televisions?|oled|qled|lcd display|smart tv)\b/,
+    'television',
+  ],
+  [
+    'alarm system',
+    /\b(?:alarm|security|intrusion) (?:system|panel)\b/,
+    /\b(?:(?:alarm|security|intrusion) (?:control )?(?:panel|hub|kit|bundle)|alarm bundle|pro ?a7\w*)\b/,
+    'security panel',
+  ],
+  ['door locks', /\b(?:(?:smart |door |smart door )locks?|deadbolts?)\b/, /\b(?:lock|deadbolt)s?\b/, 'smart lock'],
+  ['touchscreens', /\btouch ?screens?\b/, /\btouch ?screens?\b/, 'touchscreen'],
+  ['soundbars', /\bsound ?bars?\b/, /\b(?:sound ?bars?|sonos (?:beam|arc|ray))\b/, 'soundbar'],
+  ['projectors', /\bprojectors?\b/, /\bprojectors?\b/, 'projector'],
+  ['subwoofers', /\bsubwoofers?\b/, /\b(?:subwoofers?|sonos sub)\b/, 'subwoofer'],
+  ['doorbells', /\b(?:video )?doorbells?\b/, /\b(?:doorbells?|unifi g[56] (?:pro )?entry)\b/, 'video doorbell'],
+];
+const general = /\b(?:install\w*|provide|supply|include|add|replace|fit|equip|deliver|upgrade)\b/;
+const outside = (clause: string) =>
+  (excluded.test(clause) && !replace.test(clause)) ||
+  conditional.test(clause) ||
+  /\b(?:pre ?wir\w*|rough in|wiring only|cable routes?|infrastructure only|test|verify|assess|evaluate|review|confirm|inspect|relocate|relocation|reinstall|reconnect|service|repair|previously ordered|walkthrough|behind the|previously purchased)\b/.test(
+    clause,
+  );
+const infrastructure =
+  /\b(?:wiring|wires?|cabl\w*|pre ?wir\w*|locations?|positions?|preparation|backing|blocking|conduit|drops?|mounts?|brackets?|outlets?|serving|connectivity|connections?)\b/;
+const promisesWifi = (summary: string[]) =>
+  summary
+    .filter((c) => !infrastructure.test(c) && !/\b(?:future|pre ?wire|infrastructure)\b/.test(c))
+    .flatMap((c) => c.split(','))
+    .some(
+      (c) =>
+        !outside(c) &&
+        /\b(?:reliable|throughout|improve\w*|upgrade\w*|whole (?:house|home)|coverage|stronger|expand\w*|extend\w*)\b/.test(
+          c,
+        ) &&
+        wifi.test(c) &&
+        !/\b(?:wi ?fi (?:enabled|capable|module|card)|pre ?wire|infrastructure|cabling)\b/.test(c),
+    );
+
+// Remove only unsupported promises, keeping the reviewed design and unaffected
+// rooms. An explicit transcript gap alone does not invalidate unrelated text.
+export function holdUnsupportedPromises(plan: DraftPlan, gaps: Gap[]) {
+  const flagged = systems.filter(([key]) => gaps.some((g) => g.key === 'scope.' + key));
+  if (!flagged.length) return;
+  function keep(text: string, requireVerb: boolean) {
+    return text
+      .split(/(?<=[.!?;])(?=\s)|(?=\n)/)
+      .filter((sentence) => {
+        const clause = normalize(sentence);
+        if (flagged.some(([name]) => name === 'access points') && promisesWifi([clause])) return false;
+        if (
+          (requireVerb && !general.test(clause)) ||
+          outside(clause) ||
+          attachment.test(clause) ||
+          infrastructure.test(clause)
+        )
+          return true;
+        return !flagged.some(([, phrase]) => phrase.test(clause));
+      })
+      .join('')
+      .trim();
+  }
+  plan.summary = keep(plan.summary, false) || 'Preliminary equipment estimate pending scope confirmation.';
+  const retained = keep(plan.scope, true);
+  if (retained || !plan.scope) plan.scope = retained;
+  else
+    plan.scope = plan.rooms
+      .map(
+        (room) =>
+          room +
+          ' — ' +
+          plan.lines
+            .filter((l) => l.room === room)
+            .map((l) => l.quantity + ' × ' + l.name)
+            .join(', '),
+      )
+      .join('\n\n');
+}
 
 // Missing functions are prompts for review, not purchase authorizations.
 // Queries use product words and dimensions only. Never return raw speech.
@@ -46,6 +148,9 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     .filter((l) => l.quantity > 0)
     .map((l) => ({
       label: normalize([l.name, l.model, l.sku, l.manufacturer].join(' ')),
+      // "Outdoor Cam Plus with PoE Mount" is still a camera. A standalone
+      // "mount for Outdoor Cam Plus" is an accessory.
+      device: normalize([l.name?.split(/\s+with\s+/i)[0], l.model, l.sku].join(' ')),
       qty: l.quantity,
     }));
   const count = (pattern: RegExp, except?: RegExp) =>
@@ -72,9 +177,11 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
   const gap = (key: string, question: string, searches: string[], critical = true) =>
     gaps.push({ key, question, searches: [...new Set(searches.map((s) => s.trim().replace(/ +/g, ' ')))], critical });
 
-  const aps = count(/\b(?:access points?|wap|wifi ap|wi fi ap)\b/, /\b(?:bracket|mounting kit|cover|injector)\b/);
+  const devices = (pattern: RegExp) =>
+    parts.reduce((n, { device, qty }) => (pattern.test(device) && !attachment.test(device) ? n + qty : n), 0);
+  const aps = devices(apProduct);
   const cameras = count(
-    /\b(?:ip|poe|security|surveillance|dome|bullet|turret) cameras?\b/,
+    /\b(?:(?:ip|poe|security|surveillance|dome|bullet|turret) cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex))\b/,
     /\b(?:bracket|junction box|wireless|battery)\b/,
   );
   const endpoints = aps + cameras;
@@ -253,43 +360,49 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     ]);
   // Check whole systems even when the first pass selected no parent device.
   // A quantity shortfall is a review item, never permission to buy the difference.
-  const systems: [string, RegExp, RegExp, string][] = [
-    [
-      'access points',
-      /\b(?:wireless |wi ?fi )?(?:access points?|waps?|aps?)\b/,
-      /\b(?:access points?|waps?|aps?)\b/,
-      'wireless access point',
-    ],
-    ['cameras', /\b(?:ip |security |poe )?cameras?\b/, /\bcameras?\b/, 'security camera'],
-    ['speakers', /\b(?:ceiling |in wall |outdoor )?speakers?\b/, /\b(?:loud)?speakers?\b/, 'speaker'],
-    ['displays', /\b(?:tvs?|televisions?|displays?)\b/, /\b(?:tv|television|oled|qled|lcd display)\b/, 'television'],
-    ['alarm system', /\b(?:alarm|security|intrusion) (?:system|panel)\b/, panel, 'security panel'],
-    ['door locks', /\b(?:smart |door |smart door )locks?\b/, /\b(?:lock|deadbolt)s?\b/, 'smart lock'],
-    ['touchscreens', /\btouch ?screens?\b/, /\btouch ?screens?\b/, 'touchscreen'],
-  ];
-  const accessory =
-    /\b(?:mounts?|mounting|brackets?|stands?|covers?|cables?|wires?|pre ?wir\w*|boxes|injectors?|adapters?|grilles?|apple tv|drops?|runs?)\b/;
+  // A statement of an outcome in the proposed narrative is a consistency
+  // check only. It can never establish a sale or a quantity by itself.
+  const split = (s: string) => s.split(/[.?!;\n]+|\b(?:but|instead|however|then)\b/i).map(normalize);
+  const summary = split(plan.summary || '');
+  const scope = split(plan.scope || '');
+  const laborOnly = summary.some((c) =>
+    /\ball (?:the )?equipment\b.*\b(?:supplied|provided) by (?:the )?(?:owner|customer|client)\b/.test(c),
+  );
+  const promised = (phrase: RegExp) =>
+    [...summary, ...scope.filter((c) => general.test(c))].some(
+      (c) => phrase.test(c) && !outside(c) && !attachment.test(c) && !infrastructure.test(c),
+    );
+  const wirelessCoverage = promisesWifi(summary);
   for (const [name, phrase, product, search] of systems) {
     let requested = 0;
+    let declined = false;
     for (const clause of clauses) {
       const match = phrase.exec(clause);
       if (!match) continue;
-      if (excluded.test(clause) && !/\breplace (?:the |our |their )?existing\b/.test(clause)) {
-        requested = 0;
+      if (excluded.test(clause) && !replace.test(clause)) {
+        if (!attachment.test(clause)) {
+          declined = true;
+          requested = 0;
+        }
         continue;
       }
       if (
-        accessory.test(clause) ||
+        attachment.test(clause) ||
         !explicit.test(clause) ||
-        /\b(?:could|consider|might|may|supplied by|by others)\b/.test(clause)
+        outside(clause) ||
+        /\b(?:need to (?!install|add|include|supply|order|buy|replace|provide)|need for|wiring|just add power)\b/.test(
+          clause,
+        )
       )
         continue;
       const before = clause.slice(0, match.index);
       const qty = /\b(\d{1,2}) (?:new |wired |outdoor |indoor |in )*$/.exec(before);
       requested = qty ? Number(qty[1]) : 1;
+      declined = false;
     }
-    const listed = count(product, accessory);
-    if (requested > listed)
+    if (laborOnly && !/\b(?:supply|purchase|order|buy)\b/.test(spoken)) continue;
+    const listed = devices(product);
+    if (requested > listed) {
       gap(
         'scope.' + name,
         'Check requested ' +
@@ -301,6 +414,28 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
           '. Verify units and package sizes.',
         listed ? [] : [search],
       );
+      continue;
+    }
+    if (listed) continue;
+    const coverage =
+      name === 'access points' &&
+      wirelessCoverage &&
+      !has(/\b(?:mesh (?:system|router|wi ?fi)|wi ?fi (?:[567] )?router|wireless router|eero)\b/, attachment);
+    if (!coverage && !promised(phrase)) continue;
+    const supported =
+      !declined &&
+      clauses.some((c) => (phrase.test(c) || (coverage && wifi.test(c))) && !outside(c) && !attachment.test(c));
+    const description = coverage ? 'Wi-Fi coverage' : name;
+    gap(
+      'scope.' + name,
+      'Reconcile ' +
+        description +
+        '. The draft describes this work without matching equipment. ' +
+        (supported
+          ? 'Confirm the required models and counts, or document reuse.'
+          : 'Remove the promise or document how it is covered before quoting.'),
+      supported ? [search] : [],
+    );
   }
   return gaps;
 }

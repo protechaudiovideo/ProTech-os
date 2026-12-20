@@ -14,6 +14,10 @@ import './consultations.css';
 
 export default function Consultations() {
   const list = useConsultations();
+  const flow = list.data?.automation;
+  const intake = flow?.enabled && flow.receiver;
+  const delivery = flow?.lastRecordingAt;
+
   const [params, setParams] = useSearchParams();
   const adding = params.get('new') === '1';
   const setAdding = (o: boolean) => {
@@ -26,9 +30,25 @@ export default function Consultations() {
     <div className="stack-l" data-testid="page-consultations">
       <PageHeader
         title="Consultations"
-        sub="When OpenAI is connected, new [Sales] recordings from Plaud or Zapier become drafts for review. [Client] recordings stay as notes."
+        sub="New [Sales] recordings and verified calendar consultations can become internal drafts. [Client] recordings stay as notes."
         actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
       />
+      {flow && <section className="card card-pad stack" data-testid="consultation-automation" aria-label="Recording automation">
+        <div className="row cns-between">
+          <h2 className="cns-h">Recording automation</h2>
+          <span className="small muted">{delivery ? 'Last recording · ' + when(delivery) : 'No recording received yet'}</span>
+        </div>
+        <div className="cns-sub">
+          <Badge tone={intake && delivery ? 'success' : 'signal'}>Plaud · {intake ? (delivery ? 'Delivery recorded' : 'Waiting for delivery') : 'Setup needed'}</Badge>
+          <Badge tone={flow.openai ? 'success' : 'signal'}>OpenAI · {flow.openai ? 'Enabled' : 'Test required'}</Badge>
+          <Badge tone={flow.calendar ? 'success' : 'neutral'}>Google Calendar · {flow.calendar ? 'Connected' : 'Not connected'}</Badge>
+          <Badge tone={flow.deepgram ? 'success' : 'neutral'}>Deepgram · {flow.deepgram ? 'Available' : 'Transcript required'}</Badge>
+        </div>
+        {(!intake || !delivery || !flow.openai) && <p className="small muted">{!intake
+          ? 'An admin can enable the Plaud receiver in Integrations. Connect transcript delivery to that address in Plaud or Zapier.'
+          : !flow.openai ? 'Test the Sales key in Admin → Integrations to enable drafting.'
+          : 'Waiting for a new Plaud transcript. Check the destination in your Plaud or Zapier automation.'}</p>}
+      </section>}
       {list.isLoading ? (
         <Loading rows={4} />
       ) : list.isError ? (
@@ -36,7 +56,7 @@ export default function Consultations() {
       ) : !list.data?.items.length ? (
         <div className="card">
           <EmptyState icon={<Mic size={22} />} title="No consultations yet" action={<Button variant="primary" onClick={() => setAdding(true)}>Add a consultation</Button>}>
-            Recordings from the Plaud pin arrive here once the Plaud recorder is switched on in Admin → Integrations. You can also upload a recording or paste a transcript.
+            Upload a recording or paste a transcript to start a draft manually.
           </EmptyState>
         </div>
       ) : (
@@ -59,7 +79,7 @@ export default function Consultations() {
                   </td>
                   <td data-label="Customer">{c.customer?.name ?? <Link to={`/consultations/${c.id}`}>Choose client</Link>}</td>
                   <td data-label="Status">
-                    <Badge tone={STATUS_TONE[c.status]}>{c.statusLabel}</Badge>
+                    <Badge tone={c.statusLabel === 'Incomplete estimate' ? 'signal' : STATUS_TONE[c.status]}>{c.statusLabel}</Badge>
                     {c.statusReason && c.statusReason !== NOTES_ONLY && c.status !== 'draft_ready' && <div className="xs muted cns-reason">{c.statusReason}</div>}
                   </td>
                   <td data-label="Draft">

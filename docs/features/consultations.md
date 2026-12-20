@@ -22,6 +22,16 @@ The worker calculates prices and compares prior work locally. It considers up to
 
 Proposals editors can open an imported PLAUD transcript in Studio and choose **Run replay**. Only the operation ID is submitted. The app uses the saved transcript and recorder timestamp and does its own contact lookup. It reads the original quote totals and products only after estimating. A replay saves an internal report, audit and usage records. It never files a contact, creates a proposal, sends anything to a client or orders equipment. Opening the same completed replay reuses the saved result. After an estimator upgrade, **Run upgraded replay** stores a new result and compares it with the earlier run and linked proposal only after the new design and price are final. Check usage before retrying a failed run.
 
+## Recording automation and review
+
+Consultations and the `consultations_list` tool now report the receiver setting and last incoming Plaud or Zapier record separately. A configured address alone cannot verify external delivery. Manual uploads, bot drafts and Studio replays do not count as webhook deliveries. Split recording and transcript events join by recording ID. The worker preserves a completed transcription if it needs a fresh window to finish estimating.
+
+Use **Add answers and revise** to confirm this job's wiring, site conditions or equipment. Edit the current answers in one place. A new estimate uses the original transcript and these clarifications. They never change a customer match, a catalog price or the original speech. The OpenAI draft request uses paid credits. The existing version remains available for review. A proposal editor can also use `consultations_draft` for a new transcript or eligible recording. A repeated identical transcript returns the same record. A bot must leave revisions to existing proposals in the editor.
+
+V5 checks the narrative against the item list and searches the verified catalog for missing systems. Installation time already present in catalog lines counts once. A confirmed new pull with uncertain counts can produce a provisional minimum marked for review. Do not treat that minimum as a complete wiring price. The historical comparison shows elapsed on-site time with overlaps counted once and separate person-hours after breaks. Neither is a blanket multiplier.
+
+On acceptance, new projects have draft tasks grouped by phase, room and system, along with the Rack Builder request. Existing checklists are preserved. Assignments and planning remain available before payment. Completing these tasks requires deposit clearance, including any authorized manual clearance recorded in the existing workflow.
+
 ## Product preferences
 
 The pilot uses a curated snapshot of the ProTech proposal SOP. For live overrides, grant a dedicated read-only Notion integration access to one rules page and configure PROPOSAL_RULES_NOTION_TOKEN and PROPOSAL_RULES_NOTION_PAGE_ID together. Add the level-two heading **ProTech OS approved proposal rules** followed by one paragraph or bullet per preference, for example `Preferred product: ceiling speaker = Origin Acoustics | D85`. Exact verified catalog matches only. This section replaces the snapshot's product preferences. Invalid configuration or an unreadable page holds the draft for review.

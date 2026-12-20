@@ -193,15 +193,17 @@ export function prewireAllowance(
   devices: DraftLine[],
   ask: (q: string) => void,
 ) {
+  plan.assumptions = plan.assumptions.filter((a) => !a.startsWith('Provisional wiring allowance for '));
   const materials = plan.lines.filter(bulkWire);
-  // V4 always supplies an array, including [] when no route is verified.
+  // The estimator always supplies an array, including [] when no route is verified.
   // Only legacy plans without a prewire field use endpoint-based inference.
   const inferred = plan.prewire === undefined;
   const text = transcript.trim() || plan.scope;
   const routes: Route[] = plan.prewire ?? inferredRoutes(plan, text, devices, materials, ask);
   const segments = new Map<string, number>();
   const detail: string[] = [];
-  let runs = 0,
+  let provisional = 0,
+    runs = 0,
     locations = 0,
     cutsPossible = false,
     newRuns = false;
@@ -232,10 +234,12 @@ export function prewireAllowance(
     const trunk = round(rate - cableFinish - finalBranch);
     const key = shared ? 'shared:' + shared : 'route:' + detail.length;
     segments.set(key, Math.max(segments.get(key) ?? 0, shared ? trunk : n * trunk));
+    if (r.provisional) provisional += wires;
     runs += wires;
     locations += n;
     const flags = [
       label[access],
+      r.provisional ? 'provisional minimum' : '',
       r.transition ? 'floor or ceiling transition' : '',
       r.cuts ? 'access cuts' : '',
       shared ? 'shared pull' : '',
@@ -251,6 +255,7 @@ export function prewireAllowance(
   // Historic per-run pricing does not describe shared paths, mixed ownership
   // or additional cables. Apply only to comparable basic network pulls.
   const simple =
+    !provisional &&
     network &&
     routes.length === 1 &&
     !routes[0].path &&
@@ -292,6 +297,16 @@ export function prewireAllowance(
       ' for termination, labeling and testing. ';
   }
   basis += detail.join('. ') + '.';
+  if (provisional) {
+    const assumption =
+      'Provisional wiring allowance for ' +
+      provisional +
+      ' cable' +
+      (provisional === 1 ? '' : 's') +
+      '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.';
+    basis += ' ' + assumption;
+    if (!plan.assumptions.includes(assumption)) plan.assumptions.push(assumption);
+  }
   if (runs > locations)
     basis +=
       ' Each extra cable pulled to the same location adds 15 minutes for handling, terminating both ends, labeling and testing.';

@@ -31,6 +31,7 @@ export const LEASE_MS = 6 * 60_000;
 /** How long one consultation may be worked on in one go (a Vercel function lives 300 seconds). */
 export const WORK_BUDGET_MS = 270_000;
 export const MAX_AUTO_ATTEMPTS = 3;
+const REQUESTED = 'Preparing the requested estimate.';
 const QUEUED = ['received', 'transcribing', 'drafting'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -104,12 +105,12 @@ async function postDraftReady(db: Db, c: Consultation, plan: DraftPlan) {
   const questions = plan.openQuestions.length;
   const body = [
     `${plan.lines.length} product line${plan.lines.length === 1 ? '' : 's'} and ${plan.labor.length} labor item${plan.labor.length === 1 ? '' : 's'} drafted from the recording “${c.title}”.`,
-    questions ? `${questions} open question${questions === 1 ? '' : 's'} to answer first.` : 'No open questions.',
+    plan.stoppedReason && plan.estimateTaxBps !== undefined ? plan.stoppedReason : questions ? `${questions} open question${questions === 1 ? '' : 's'} to answer first.` : 'No open questions.',
     c.customerId ? 'Review it in Proposals; nothing goes to the client until you send it.' : 'Pick the customer on the consultation to make it a proposal.',
   ].join(' ');
   await postInboxItem(db, {
     type: 'action_item', dedupeKey: inboxKey(c.id), customerId: c.customerId ?? null, clientLabel: c.customerId ? null : c.title.slice(0, 200),
-    title: `Draft proposal ready: ${who}`.slice(0, 300), body, evidenceUrl: `/proposals/consultations/${c.id}`, source: 'proposals', createdBy: 'Consultations',
+    title: `${plan.stoppedReason && plan.estimateTaxBps !== undefined ? 'Review incomplete estimate' : 'Draft proposal ready'}: ${who}`.slice(0, 300), body, evidenceUrl: `/proposals/consultations/${c.id}`, source: 'proposals', createdBy: 'Consultations',
   });
 }
 
@@ -131,6 +132,7 @@ export async function processConsultation(db: Db, id: string, budgetMs = WORK_BU
 
 async function work(db: Db, start: Consultation, owner: string, deadline: number, requested = false): Promise<ProcessResult> {
   let c = start;
+  requested ||= start.statusReason === REQUESTED;
   const fail = async (reason: string, retryable: boolean): Promise<ProcessResult> => {
     const giveUp = !retryable || c.attempts >= MAX_AUTO_ATTEMPTS;
     const status = giveUp ? 'failed' : 'received';
@@ -159,9 +161,9 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         const t = await transcribeWithDeepgram(deps.fetch, key, source, Math.min(240_000, deadline - Date.now() - 20_000));
         await finishRun(db, run.id, { status: 'ok', startedAt: run.startedAt });
         c = await update(db, c.id, owner, { transcript: t.transcript, segments: t.segments, durationSeconds: c.durationSeconds ?? t.durationSeconds });
-        if (anthropicEnabled() && deadline - Date.now() < 90_000) {
+        if ((anthropicEnabled() || (eligibleRecording(c) && (requested || c.source === 'plaud' || c.source === 'zapier') && await salesKey(db))) && deadline - Date.now() < 150_000) {
           // Not enough time left to draft well: the next run drafts (this does not count as a failed try).
-          await release(db, c.id, owner, { status: 'received', statusReason: 'Transcribed; drafting next.', attempts: Math.max(0, c.attempts - 1) });
+          await release(db, c.id, owner, { status: 'received', statusReason: requested ? REQUESTED : 'Transcribed; drafting next.', attempts: Math.max(0, c.attempts - 1) });
           return { status: 'received', reason: 'Transcribed; drafting next.' };
         }
       } catch (e) {
@@ -193,14 +195,22 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
           claim=await claimEstimate(db,'native',c.id,run.id);
           if(!claim)throw new OpenAIDraftError('An estimate is already running.');
           const transcript=c.transcript?.trim() || c.segments.map(s=>s.text).join('\n');
+          // Staff clarifications are project evidence, never identity evidence, a pricing
+          // rule or a modification to the saved Plaud transcript.
+          const scope = c.operatorNotes?.trim()
+            ? transcript + '\nInstaller clarification. ' + c.operatorNotes.trim()
+            : transcript;
           const visit=c.customerSource==='picked'?null:await consultationVisit(db,c.recordedAt).catch(()=>null);
           const trusted=visit && corroborates(visit,transcript)?visit:null;
           const match=await matchVisit(db,trusted,c.customerId,Boolean(sales && trusted && !c.customerId && !c.customerSuggestions.some(s=>!s.why.includes('work calendar'))));
           if(match.customerId!==c.customerId)c=await update(db,c.id,owner,{customerId:match.customerId,customerSource:match.customerId?'calendar':null});
-          const result=await estimate(db,{id:claim,apiKey:key,transcript,recordedAt:c.recordedAt,match,deadline:deadline-15000,excludeQuoteId:c.quoteId,fetch:deps.fetch});
+          const result=await estimate(db,{id:claim,apiKey:key,transcript:scope,recordedAt:c.recordedAt,match,deadline:deadline-15000,excludeQuoteId:c.quoteId,fetch:deps.fetch});
           await finishEstimate(db,claim,result.report);
           claim=undefined;
-          plan = { ...result.plan, estimateTaxBps:result.taxBps, runId: run.id, materializedQuoteId: null };
+          plan = { ...result.plan,
+            stoppedReason: result.report.completeness?.status === 'incomplete'
+              ? 'Incomplete estimate. Resolve the flagged work before presenting this proposal.' : null,
+            estimateTaxBps:result.taxBps, runId: run.id, materializedQuoteId: null };
           await finishRun(db, run.id, {
             startedAt: run.startedAt, status: plan.finished ? 'ok' : 'needs_person',
             inputTokens: result.inputTokens, outputTokens: result.outputTokens,
@@ -314,9 +324,10 @@ registerJob({
 
 // ---------- actions from people and bots ----------
 
-/** Back in the queue now (Retry / Draft again). Notes, when given, go to Claude as Ben's guidance. */
-export async function requeue(db: Db, id: string, opts: { redraft?: boolean; notes?: string | null } = {}) {
+/** Back in the queue now (Retry / Draft again). A requested estimate preserves the saved draft on failure. */
+export async function requeue(db: Db, id: string, opts: { redraft?: boolean; requested?: boolean; notes?: string | null } = {}) {
   const patch: Partial<typeof consultations.$inferInsert> = { status: 'received', statusReason: null, attempts: 0, updatedAt: new Date() };
+  if (opts.requested) patch.statusReason = REQUESTED;
   if (opts.redraft) patch.draft = null;
   if (opts.notes !== undefined) patch.operatorNotes = opts.notes?.trim() ? opts.notes.trim().slice(0, 4000) : null;
   const [row] = await db.update(consultations).set(patch).where(and(eq(consultations.id, id), or(isNull(consultations.leaseUntil), lt(consultations.leaseUntil, new Date()))!)).returning();

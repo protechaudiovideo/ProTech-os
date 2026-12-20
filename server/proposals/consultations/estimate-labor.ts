@@ -84,6 +84,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
     return result;
   }
 
+  const covered = new Set<DraftLine>();
   const manual = new Set(plan.labor);
   const add = (
     key: keyof typeof tasks,
@@ -107,6 +108,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       ask('Confirm crew size and duration for ' + task.toLowerCase() + ' before adding a large allowance.');
       return;
     }
+    for (const part of parts) covered.add(part);
     result.push({ task, hours, credit, basis, ...(newRuns ? { newRuns } : {}) });
     if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room: '', note: '' });
   };
@@ -198,6 +200,30 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       [...displays, ...mounts],
       /\b(?:display|mount|television|projector|tv)\b/i,
       'Preliminary 1.5 crew h per display and mount pair including setup.',
+    );
+  }
+  // Catalog hours come first. Do not silently bid uncalibrated installation,
+  // or add a guessed hourly minimum on every accessory in a bundle.
+  const unpriced = plan.lines.filter(
+    (l) =>
+      !covered.has(l) &&
+      l.laborHoursPerUnit <= 0.01 &&
+      !bulkWire(l) &&
+      !passive.test(l.name) &&
+      /\b(?:speaker|soundbar|subwoofer|amplifier|receiver|display|television|tv|projector|doorbell|camera|thermostat|touchscreen|lock|controller|sensor|keypad|dimmer)s?\b/i.test(
+        l.name,
+      ) &&
+      !/\b(?:remote|control module|kit|grille|stand|trim|battery pack|replacement|preconstruction|ring|parts|screw|hardware|power supply)s?\b/i.test(
+        l.name.replace(/^ring /i, ''),
+      ),
+  );
+  if (unpriced.length) {
+    const names = Array.from(new Set(unpriced.map((l) => l.name))).join(', ');
+    ask(
+      'Confirm labor coverage for ' +
+        names.slice(0, 240) +
+        (names.length > 240 ? '…' : '') +
+        '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.',
     );
   }
   if (manual.size && result.some((t) => t.hours)) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { EstimateReport } from '@shared/estimating';
 import { estimateAI, type EstimateOptions, type EstimatePass } from './estimate-ai';
-import { checkDependencies } from './estimate-dependencies';
+import { checkDependencies, holdUnsupportedPromises } from './estimate-dependencies';
 import { designFeedback, reviewEstimate } from './estimate-engineering';
 import { searchEstimateCatalog, searchPhrases } from './estimate-search';
 import { excerpts, OpenAIDraftError } from './openai-draft';
@@ -21,6 +21,46 @@ function suggestions(questions: string[]) {
     .map((q) => q.replace(/^(?:can|could|which|should|what|please)\s+(?:we |the )?/i, '').slice(0, 100));
 }
 
+// Group related catalog lookups for one review without suppressing model or
+// quantity differences. Queries are internal search hints, never billable lines.
+export function groupRequirements(raw: string[], questions: string[]) {
+  const key = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/[?.!]+$/, '')
+      .trim();
+  const seen = new Set<string>();
+  const result = questions.filter((q) => {
+    const normalized = key(q);
+    if (!normalized || seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true;
+  });
+  const buckets = new Map<string, string[]>();
+  const categories: [string, RegExp][] = [
+    ['wiring', /\b(?:cat ?[56]a?|ethernet|rj45|patch|keystone|termination|cables?|wire|hdmi)\b/i],
+    ['network', /\b(?:router|gateway|switch|access point|wifi|wi-fi|poe|network)\b/i],
+    ['security', /\b(?:alarm|sensor|camera|contact|lock|deadbolt|doorbell|keypad|siren|security)\b/i],
+    ['rack', /\b(?:rack|power|vented|shelf|surge|pdu)\b/i],
+    ['audio and video', /\b(?:tv|mount|speaker|receiver|audio|soundbar|amplifier|projector|display)\b/i],
+  ];
+  for (const phrase of raw) {
+    const normalized = key(phrase);
+    if (!normalized || seen.has(normalized)) continue;
+    const category = categories.find(([, match]) => match.test(phrase))?.[0] || 'other';
+    const bucket = buckets.get(category) || [];
+    bucket.push(phrase.trim());
+    buckets.set(category, bucket);
+    seen.add(normalized);
+  }
+  for (const [category, items] of buckets) {
+    for (let i = 0; i < items.length; i += 3)
+      result.push('Confirm outstanding equipment for ' + category + ' · ' + items.slice(i, i + 3).join(' · '));
+  }
+  return result;
+}
+
 export async function reviseEstimate(opts: EstimateOptions, id: string, deadline: number, first: EstimatePass) {
   let draft = first;
   const revisions: NonNullable<EstimateReport['revisions']> = [];
@@ -28,14 +68,21 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   let stalled = false;
   async function repair(round: number, feedback: string[]) {
     const dependencies = checkDependencies(draft.plan, opts.transcript);
-    const requested = searchPhrases([
-      ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
-      ...draft.searches,
-      ...dependencies.map((d) => d.searches[0]).filter(Boolean),
-      ...dependencies.flatMap((d) => d.searches.slice(1)),
-      ...suggestions(draft.plan.openQuestions),
-      ...suggestions(feedback),
-    ]).filter((s) => !seen.has(s));
+    const requested = searchPhrases(
+      [
+        ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
+        ...dependencies
+          .filter((d) => d.critical)
+          .map((d) => d.searches[0])
+          .filter(Boolean),
+        ...draft.searches,
+        ...dependencies.map((d) => d.searches[0]).filter(Boolean),
+        ...dependencies.flatMap((d) => d.searches.slice(1)),
+        ...suggestions(draft.plan.openQuestions),
+        ...suggestions(feedback),
+      ],
+      seen,
+    );
     if (!requested.length) return false;
     const notes: string[] = [];
     const added: string[] = [];
@@ -62,7 +109,12 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
         {
           previous: draft,
           products,
-          feedback: [...dependencies.map((d) => d.question), ...feedback],
+          feedback: [
+            ...dependencies.filter((d) => d.key.startsWith('scope.')),
+            ...dependencies.filter((d) => !d.key.startsWith('scope.')),
+          ]
+            .map((d) => d.question)
+            .concat(feedback),
         },
       );
       const newLines = corrected.plan.lines.slice(draft.plan.lines.length);
@@ -111,9 +163,8 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
     };
   }
   const gaps = checkDependencies(draft.plan, opts.transcript);
-  for (const missing of draft.searches)
-    if (!draft.plan.openQuestions.some((q) => q.toLowerCase().includes(missing.toLowerCase())))
-      draft.plan.openQuestions.push('Confirm outstanding equipment requirement · ' + missing);
+  draft.plan.openQuestions = groupRequirements(draft.searches, draft.plan.openQuestions);
+  holdUnsupportedPromises(draft.plan, gaps);
   if (revisions.length === 2 && gaps.length)
     revisions[1].notes.push('Remaining gaps require review after two correction passes.');
   return { ...draft, engineering, revisions, gaps };

@@ -179,6 +179,8 @@ export async function estimate(
   };
   plan.openQuestions = [
     ...new Set([
+      // Use the same priority order in the inbox, editor and estimate, without hiding later checks.
+      ...completeness.priorities.map(q => gaps.some(g => g.critical && g.question === q) ? 'Critical · ' + q : q),
       ...completeness.blockers.filter((q) => !gaps.some((g) => g.question === q)),
       ...plan.openQuestions,
       ...gaps.map((g) => (g.critical ? 'Critical · ' : '') + g.question),

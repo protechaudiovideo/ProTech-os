@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router';
 import { formatCents } from '@shared/proposals/money';
 import { NOTES_ONLY } from '@shared/consultations';
 import type { ConsultationDetail as Detail } from '@shared/consultations';
-import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader } from '../../components/ui';
+import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader, Textarea } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch, type CustomerHit } from '../../lib/osApi';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, useConsultation, when } from './api';
@@ -53,7 +53,7 @@ export default function ConsultationDetail() {
         title={c.title}
         sub={
           <span className="cns-sub">
-            <Badge tone={STATUS_TONE[c.status]}>{busy ? 'Working…' : c.statusLabel}</Badge>
+            <Badge tone={c.statusLabel === 'Incomplete estimate' ? 'signal' : STATUS_TONE[c.status]}>{busy ? 'Working…' : c.statusLabel}</Badge>
             <span>{[when(c.recordedAt ?? c.createdAt), minutes(c.durationSeconds), c.sourceLabel].filter(Boolean).join(' · ')}</span>
           </span>
         }
@@ -89,8 +89,13 @@ export default function ConsultationDetail() {
             <section className="card card-pad stack" aria-labelledby="cns-q" data-testid="card-open-questions">
               <h2 id="cns-q" className="cns-h"><HelpCircle size={16} aria-hidden /> Open questions</h2>
               <ul className="cns-questions">
-                {c.openQuestionList.map((x) => <li key={x}>{x}</li>)}
+                {c.openQuestionList.slice(0,5).map((x) => <li key={x}>{x}</li>)}
               </ul>
+              {c.openQuestionList.length>5 && <details className="cns-runs small">
+                <summary>Show {c.openQuestionList.length-5} more review items</summary>
+                <ul className="cns-questions">{c.openQuestionList.slice(5).map(x=><li key={x}>{x}</li>)}</ul>
+              </details>}
+              {canDraft && <div><Button size="s" disabled={working} onClick={()=>setRedrafting(true)}>Add answers and revise</Button></div>}
             </section>
           )}
           {(c.draft || canDraft) && <DraftCard c={c} onRedraft={() => setRedrafting(true)} busy={busy} />}
@@ -131,7 +136,9 @@ export default function ConsultationDetail() {
           pending={busy === 'redraft'}
           again={Boolean(c.draft || c.quote)}
           onClose={() => setRedrafting(false)}
-          onSubmit={async () => { if (await act('redraft', '/redraft', {})) setRedrafting(false); }}
+          initialNotes={c.operatorNotes ?? ''}
+          questions={c.openQuestionList.slice(0,5)}
+          onSubmit={async (notes) => { if (await act('redraft', '/redraft', {notes})) setRedrafting(false); }}
         />
       )}
     </div>
@@ -274,7 +281,10 @@ function RunsCard({ runs }: { runs: Detail['runs'] }) {
   );
 }
 
-function RedraftDialog({ again, pending, onClose, onSubmit }: { again: boolean; pending: boolean; onClose: () => void; onSubmit: () => Promise<void> }) {
+function RedraftDialog({ again, pending, onClose, onSubmit, questions, initialNotes }: {
+  again: boolean; pending: boolean; onClose: () => void; onSubmit: (notes:string) => Promise<void>; questions:string[]; initialNotes:string;
+}) {
+  const [notes,setNotes] = useState(initialNotes);
   const label = again ? 'Draft again' : 'Create draft';
   return (
     <Dialog
@@ -285,11 +295,17 @@ function RedraftDialog({ again, pending, onClose, onSubmit }: { again: boolean; 
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>Cancel</Button>
-          <Button variant="primary" pending={pending} onClick={() => void onSubmit()} data-testid="button-confirm-redraft">{pending ? 'Drafting…' : label}</Button>
+          <Button variant="primary" pending={pending} onClick={() => void onSubmit(notes)} data-testid="button-confirm-redraft">{pending ? 'Drafting…' : label}</Button>
         </>
       }
     >
-      <p className="small muted">GPT-6.3 Astra uses your catalog. Check quantities, pricing and labor before sending. Nothing goes to the client automatically.</p>
+      <div className="stack">
+        {questions.length>0 && <ul className="cns-questions">{questions.map(q=><li key={q}>{q}</li>)}</ul>}
+        <Field label="Confirmed project details" hint="Optional. Keep answers that still apply. These details go to OpenAI with the original transcript.">
+          {props=><Textarea {...props} data-testid="input-redraft-notes" rows={4} maxLength={4000} disabled={pending} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="We will pull two Cat6 cables to each of three TVs through the open basement."/>}
+        </Field>
+        <p className="small muted">Uses paid API credits. Review quantities, pricing and labor before presenting. Nothing is sent to the client.</p>
+      </div>
     </Dialog>
   );
 }

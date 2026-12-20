@@ -4,6 +4,7 @@ import { dailyChecklistSchema, type Tech } from "@shared/projects/daily-checklis
 import { dailyChecklists as lists, projects, projectDocuments as docs } from "@shared/schema/projects";
 import { users, roles } from "@shared/schema/core";
 import { db } from "./db";
+import { holdMessage, workRelease } from "./accepted-plan";
 import { isAuthenticated, projectsUser, requireRole } from "./replit_integrations/auth";
 
 function comments(crew: Tech[]) {
@@ -23,13 +24,14 @@ export function registerDailyChecklists(app: Express) {
     try {
       const id = req.params.id;
       if (!await exists(id)) return res.status(404).json({ message: "Project not found" });
-      const [days, names] = await Promise.all([
+      const [days, names, release] = await Promise.all([
         db.select().from(lists).where(eq(lists.projectId, id)).orderBy(desc(lists.date)),
         db.selectDistinct({ name: users.name }).from(users).innerJoin(roles, eq(users.roleId, roles.id))
           .where(and(eq(users.isActive, true), inArray(roles.key, ["technician", "project_manager", "admin"])))
           .orderBy(asc(users.name)),
+        workRelease(db, id),
       ]);
-      res.json({ days, technicians: names.map(row => row.name) });
+      res.json({ days, ...(release ? { workRelease: release } : {}), technicians: names.map(row => row.name) });
     } catch (error) { next(error); }
   });
 
@@ -44,6 +46,13 @@ export function registerDailyChecklists(app: Express) {
       const match = and(eq(lists.projectId, projectId), eq(lists.date, date), eq(lists.revision, revision));
       const [prior] = revision ? await db.select().from(lists).where(match) : [];
       if (revision && !prior) return res.status(409).json(conflict);
+
+      // Allow advance planning, assignments and comments, but never mark
+      // new work complete while the proposal deposit is outstanding.
+      const rows = (list: Tech[]) => list.flatMap(t => t.tasks.flatMap(a => [a, ...a.steps]));
+      const done = new Set(rows(prior?.crew ?? []).filter(r => r.done).map(r => r.id));
+      if (rows(crew).some(r => r.done && !done.has(r.id)) && await workRelease(db, projectId) === "pending_deposit")
+        return res.status(423).json({ message: holdMessage });
 
       // Never accept client-provided author names or timestamps. Existing notes
       // can move with their rows but cannot be rewritten under another person's name.

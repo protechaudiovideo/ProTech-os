@@ -12,7 +12,7 @@ import type { Db } from '../../db';
 import { PROTECH_TENANT } from '../services/tenants';
 
 export type HistoryReport = EstimateHistory;
-type Actuals = Pick<HistoryReport['matches'][number], 'actualHours' | 'purchasedCents' | 'changeOrders' | 'serviceCalls' | 'fieldIssues'>;
+type Actuals = Pick<HistoryReport['matches'][number], 'actualHours' | 'elapsedCrewHours' | 'purchasedCents' | 'changeOrders' | 'serviceCalls' | 'fieldIssues'>;
 interface Options {
   excludeCustomerId?: string | null;
   excludeQuoteId?: string | null;
@@ -186,7 +186,7 @@ function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, re
   }
 }
 
-const missing: Actuals = { actualHours: null, purchasedCents: null, changeOrders: null, serviceCalls: null, fieldIssues: null };
+const missing: Actuals = { actualHours: null, elapsedCrewHours: null, purchasedCents: null, changeOrders: null, serviceCalls: null, fieldIssues: null };
 
 // Only for the top five, using explicit keys. Count approved changes in the
 // originating module. Never add mirrored lifecycle and proposal counts together.
@@ -195,14 +195,22 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
   const results = new Map<string, Actuals>();
   if (!keys.length) return results;
   const rows = await db.execute<{ id: string } & Actuals>(sql`
-    with jobs(id,job,project) as (values ${sql.join(keys, sql`,`)})
-    select j.id,
-      (select round(sum(extract(epoch from (e.clock_out_time-e.clock_in_time))/3600 - coalesce(e.break_minutes,0)/60.0),2)::float8
-       from timeclock.time_entries e join timeclock.projects p on p.id=e.project_id
-       where p.core_project_id=j.job and e.location_type='on-site'
-        and e.clock_out_time < (${cutoff}::timestamptz at time zone 'UTC')
+    with jobs(id,job,project) as (values ${sql.join(keys, sql`,`)}),
+    shifts as (
+      select j.id, e.clock_in_time as started, e.clock_out_time as ended, coalesce(e.break_minutes,0) as minutes
+      from jobs j join timeclock.projects p on p.core_project_id=j.job
+      join timeclock.time_entries e on e.project_id=p.id
+      where e.location_type='on-site' and e.clock_out_time < (${cutoff}::timestamptz at time zone 'UTC')
         and coalesce(e.break_minutes,0)>=0
-        and e.clock_out_time>e.clock_in_time+coalesce(e.break_minutes,0)*interval '1 minute') as "actualHours",
+        and e.clock_out_time>e.clock_in_time+coalesce(e.break_minutes,0)*interval '1 minute'
+    ), attendance as (
+      select id, round(sum(extract(epoch from (ended-started))/3600 - minutes/60.0),2)::float8 as person,
+        range_agg(tsrange(started, ended, '[)')) as onsite
+      from shifts group by id
+    )
+    select j.id, a.person as "actualHours",
+      (select round(sum(extract(epoch from (upper(span)-lower(span))))/3600,2)::float8
+       from unnest(a.onsite) as coverage(span)) as "elapsedCrewHours",
       (select case when count(*)=count(placed_total_cents) then sum(placed_total_cents)::float8 end
        from purchasing.orders where core_project_id=j.job and placed_at<${cutoff}::timestamptz
        and status in ('placed','shipped','partial','received')) as "purchasedCents",
@@ -217,7 +225,7 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
       case when j.job is not null then
         (select count(*)::int from core.engineering_field where job_id=j.job and resolved_at<${cutoff}::timestamptz
          and outcome in ('different','stuck')) end as "fieldIssues"
-    from jobs j`);
+    from jobs j left join attendance a on a.id=j.id`);
   for (const {id, ...metrics} of rows.rows) results.set(id, metrics);
   return results;
 }
@@ -269,7 +277,7 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
   applyEvidence(plan, target, matches, report);
   report.notes.push('Scores compare equipment quantities, SKU overlap, room counts and construction type. Only accepted estimates inform allowances.');
   if (report.matches.some(m => m.actualHours !== null || m.purchasedCents !== null)) {
-    report.notes.push('Linked on-site time is recorded person-hours, not crew hours. Purchases are placed order totals before returns. Job records may be partial.');
+    report.notes.push('Crew time counts overlapping on-site shifts once, including breaks without timestamps. Person-hours deduct recorded breaks. Purchases are placed order totals before returns. Job records may be partial.');
   }
   if (report.matches.some(m => Object.keys(missing).some(k => m[k as keyof Actuals] === null))) {
     report.notes.push('Missing job links or incomplete records are unknown, not zero.');
