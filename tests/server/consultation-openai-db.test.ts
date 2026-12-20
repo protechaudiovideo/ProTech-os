@@ -58,8 +58,8 @@ describe('OpenAI consultation catalog grounding (Postgres)', () => {
       await checkSalesKey(db, async () => ({ passed: true }));
       const quote = 'Install two UniFi Door Hubs in the Kitchen.';
       const { consultation } = await fileRecording(db, normalizePlaudPayload({ id: 'p', title: '[Sales] New work', transcript: quote }), 'zapier');
-      const answer = { items: [{ productId: 'current', quote, quantity: 2, room: 'Kitchen' }], questions: [], assumptions: [] };
-      const fetch = vi.fn(async () => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }] }));
+      const answer = {title:'Door control',summary:'Door controls for the kitchen.',scope:'Install and configure two door hubs.',items: [{ productId: 'current', citations:[quote], quantity: 2, room: 'Kitchen',system:'Security',basis:'requested',reason:'' }], questions: [], assumptions: [] };
+      const fetch = vi.fn(async () => Response.json({ status: 'completed',usage:{input_tokens:263,output_tokens:127}, output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }] }));
       setConsultationDeps({ fetch });
       await processConsultation(db, consultation.id);
       await processConsultation(db, consultation.id);

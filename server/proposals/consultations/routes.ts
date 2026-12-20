@@ -1,3 +1,4 @@
+import { estimateRoutes } from './estimate-routes';
 import { anthropicEnabled } from '../anthropic-policy';
 // Consultation routes (docs/features/consultations.md):
 //   /api/proposals/os/consultations/...   signed in, Proposals edit (to see transcripts and to run drafting)
@@ -42,6 +43,7 @@ export function consultationRoutes(db: Db) {
   const r = Router();
   // Transcripts are client conversations: Proposals edit to see them or run drafting; technicians have no Proposals.
   r.use(requireModule('proposals', 'edit'));
+  estimateRoutes(r,db);
 
   r.get('/', wrap(async (req, res) => {
     const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;

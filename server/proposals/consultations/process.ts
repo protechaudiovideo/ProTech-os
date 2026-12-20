@@ -1,5 +1,5 @@
-import { draftWithOpenAI, OpenAIDraftError } from './openai-draft';
-import { currentSalesRules, eligibleRecording, salesKey } from './settings';
+import { OpenAIDraftError } from './openai-draft';
+import { eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
 import { anthropicEnabled } from '../anthropic-policy';
 // The consultation pipeline (CNS-002, CNS-020..CNS-060): received → transcribing → drafting → draft ready, or
@@ -22,15 +22,10 @@ import { materializeDraft } from './materialize';
 import { draftEffort, draftModel, resolveKey } from './settings';
 import { TranscriptionError, transcribeWithDeepgram, type FetchLike } from './transcribe';
 
-// Curated equipment guidance from the ProTech Notion proposal SOP. No dealer,
-// billing or client-specific rules are sent to the model.
-const SALES_GUIDANCE = `Group confirmed equipment by room. Combine identical products only within the same room.
-Keep rack equipment in the rack location. Flag missing rack accessories and storage for review.
-Do not add an OvrC hub by default with UniFi routing. Do not mix Ring and UniFi video unless explicitly requested.
-Flag missing alarm communicators, outdoor display ratings, amplifier zones and Sonos surround amplification for review.
-Never sell an existing or client-supplied device. Ask about installation labor separately.
-Preferred product: ceiling speaker = Origin Acoustics | D85
-Preferred product: in-ceiling speaker = Origin Acoustics | D85`;
+import { estimate } from './estimate';
+import { claimEstimate, finishEstimate } from './estimate-store';
+import { consultationVisit, corroborates, matchVisit } from './estimate-match';
+import { os } from '../os/context';
 
 export const LEASE_MS = 6 * 60_000;
 /** How long one consultation may be worked on in one go (a Vercel function lives 300 seconds). */
@@ -192,22 +187,31 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         const model = 'gpt-6.3-astra';
         c = await update(db, c.id, owner, { status: 'drafting', statusReason: null });
         const run = await startRun(db, c.id, 'draft', model);
+        let claim:string|undefined;
         try {
-          const rulesText = await currentSalesRules(db, SALES_GUIDANCE);
-          const remaining = deadline - Date.now() - 15_000;
-          if (remaining < 15_000) throw new OpenAIDraftError('Transcript saved. Retry to draft the proposal.', true);
-          const result = await draftWithOpenAI({ db, consultation: c, fetch: deps.fetch, apiKey: key, timeoutMs: remaining, model, rulesText });
-          plan = { ...result.plan, runId: run.id, materializedQuoteId: null };
+          await os();
+          claim=await claimEstimate(db,'native',c.id,run.id);
+          if(!claim)throw new OpenAIDraftError('An estimate is already running.');
+          const transcript=c.transcript?.trim() || c.segments.map(s=>s.text).join('\n');
+          const visit=c.customerSource==='picked'?null:await consultationVisit(db,c.recordedAt).catch(()=>null);
+          const trusted=visit && corroborates(visit,transcript)?visit:null;
+          const match=await matchVisit(db,trusted,c.customerId,Boolean(sales && trusted && !c.customerId && !c.customerSuggestions.some(s=>!s.why.includes('work calendar'))));
+          if(match.customerId!==c.customerId)c=await update(db,c.id,owner,{customerId:match.customerId,customerSource:match.customerId?'calendar':null});
+          const result=await estimate(db,{id:claim,apiKey:key,transcript,recordedAt:c.recordedAt,match,deadline:deadline-15000,excludeQuoteId:c.quoteId,fetch:deps.fetch});
+          await finishEstimate(db,claim,result.report);
+          claim=undefined;
+          plan = { ...result.plan, estimateTaxBps:result.taxBps, runId: run.id, materializedQuoteId: null };
           await finishRun(db, run.id, {
             startedAt: run.startedAt, status: plan.finished ? 'ok' : 'needs_person',
             inputTokens: result.inputTokens, outputTokens: result.outputTokens,
-            costMicroCents: Math.round((result.inputTokens * 8 + result.outputTokens * 40) / 100),
+            costMicroCents: Math.round(result.costMicros / 100),
             log: result.evidence.map(e => ({ tool: e.lineKey, ok: true, note: e.quote })),
           });
           c = await update(db, c.id, owner, { draft: plan, openQuestions: plan.openQuestions });
         } catch (err) {
           if (err instanceof LeaseLost) throw err;
           const reason = err instanceof OpenAIDraftError ? err.message : 'Could not check the catalog or approved sales rules. Review this consultation.';
+          if(claim)await finishEstimate(db,claim,null,reason);
           await finishRun(db, run.id, { status: 'failed', startedAt: run.startedAt, error: reason });
           return await needsPerson(reason);
         }

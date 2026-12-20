@@ -1,0 +1,55 @@
+.fl-root .est-panel {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.fl-root .est-panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.fl-root .est-panel p { margin: 0; }
+.fl-root .est-panel [role="status"]:empty { display: none; }
+.fl-root .est-start > div { flex: 1 1 360px; min-width: 0; }
+.fl-root .est-start p + p { margin-top: 4px; }
+.fl-root .est-panel .est-report > p { margin: 12px 0; }
+.fl-root .est-panel .est-detail { border-top: 1px solid var(--fl-line); }
+.fl-root .est-detail > summary {
+  cursor: pointer;
+  list-style: none;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 10px 0;
+  min-height: 44px;
+  font-size: var(--fl-text-s);
+  font-weight: 600;
+}
+.fl-root .est-detail > summary::-webkit-details-marker { display: none; }
+.fl-root .est-detail > summary:hover { color: var(--fl-primary); }
+.fl-root .est-detail > summary:focus-visible { outline: 2px solid var(--fl-focus); }
+.fl-root .est-detail[open] > summary svg { transform: rotate(180deg); }
+.fl-root .est-detail > .stack { padding-block: 4px 16px; }
+.fl-root .est-sub { font-weight: 400; text-align: right; }
+.fl-root .est-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--fl-surface-2);
+  padding: 14px;
+  margin: 0;
+  gap: 12px;
+  border-radius: var(--fl-radius-m);
+}
+.fl-root .est-metrics dt { font-size: var(--fl-text-xs); color: var(--fl-ink-3); }
+.fl-root .est-panel dd { font-weight: 600; margin: 0; }
+.fl-root .est-report > .est-metrics dd { font-size: var(--fl-text-l); }
+.fl-root .est-pricing { margin: 0; }
+.fl-root .est-pricing > div { display: flex; justify-content: space-between; gap: 12px; }
+.fl-root .est-report ul { margin: 0; list-style: disc; padding-left: 20px; display: grid; gap: 6px; }
+.fl-root .est-row { border-top: 1px dashed var(--fl-line); padding-top: 12px; }
+.fl-root .est-row .est-metrics { margin: 8px 0; }
+.fl-root .est-row blockquote { border-left: 2px solid var(--fl-line); margin: 6px 0 0; padding-left: 10px; }
+@media (max-width: 720px) {
+  .fl-root .est-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-root .est-start button { width: 100%; }
+  .fl-root .est-detail > summary { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  .fl-root .est-detail .est-sub { grid-column: 1; text-align: left; font-size: var(--fl-text-xs); }
+  .fl-root .est-detail > summary > svg { grid-column: 2; grid-row: 1 / 3; }
+}

@@ -82,15 +82,20 @@ Research exact product capabilities and contraindications using live web search.
 // A small positive list deliberately excludes names from ad hoc/custom lines.
 const makers = ['Samsung', 'Sony', 'LG', 'Epson', 'Denon', 'Marantz', 'Control4', 'Episode', 'WattBox', 'Strong', 'Origin Acoustics',
   'KGEAR', 'Sonance', 'Sonos', 'Sanus', 'Chief', 'Kanto', 'Yale', 'Schlage', 'Kwikset', 'August', 'Lutron', 'UniFi', 'Ubiquiti',
-  'Araknis Networks', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
+  'Araknis Networks', 'First Alert', 'Resideo', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
 export function catalogPart(line: EngineeringLine) {
   if (!line.productId) return;
   const brand = makers.find(m => m.toLowerCase() === line.manufacturer.trim().toLowerCase());
-  const model = (line.model || line.sku).trim();
-  if (!brand || sensitive.test(model)) return;
-  const exactCode = /^(?=.*[a-z])(?=.*\d)[a-z0-9][a-z0-9._+-]{1,39}$/i.test(model);
-  if (!exactCode && !(brand === 'Episode' && /^(?:episode )?l[iy]nk$/i.test(model))) return;
-  return { brand, model };
+  if (!brand) return;
+  // A model field is often a marketing name. Only accept a structured,
+  // non-sensitive catalog identifier, never a description or free-text line.
+  for (const raw of [line.model, line.sku]) {
+    const model = raw.trim();
+    if (!model || sensitive.test(model)) continue;
+    if (/^(?=.*[a-z])(?=.*\d)[a-z0-9][a-z0-9._+-]{1,39}$/i.test(model) ||
+        (brand === 'Episode' && /^(?:episode )?l[iy]nk$/i.test(model))) return {brand,model};
+  }
+
 }
 
 function topic(line: EngineeringLine, checks: Set<string>) {

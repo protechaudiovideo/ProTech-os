@@ -1,0 +1,70 @@
+// Only accessible to proposal editors. No raw provider messages, contact data or other jobs' scope.
+export interface EstimateHistory {
+  benchmarks?: Array<{ key: string; sku: string; low: number; median: number; high: number; samples: number }>;
+  eligible: number;
+  matches: Array<{
+    quoteId: string;
+    number: string;
+    score: number;
+    hours: number;
+    marginPercent: number | null;
+    actualHours: number | null;
+    purchasedCents: number | null;
+    changeOrders: number | null;
+    serviceCalls: number | null;
+    fieldIssues: number | null;
+  }>;
+  adjustments: Array<{ key: string; sku: string; from: number; to: number; samples: number; reason: string }>;
+  accessories: Array<{ sku: string; count: number }>;
+  notes: string[];
+}
+export interface EstimateItem {
+  name: string;
+  sku: string;
+  room: string;
+  quantity: number;
+  hours: number;
+  equipmentCents: number;
+  evidence: string;
+}
+export interface EstimateReport {
+  title: string;
+  scope: string;
+  summary: string;
+  assumptions: string[];
+  questions: string[];
+  customer: string | null;
+  matchReason: string;
+  recordedAt: string | null;
+  items: EstimateItem[];
+  history: EstimateHistory;
+  hours: number;
+  equipmentCents: number;
+  laborCents: number;
+  feesCents: number;
+  taxCents: number;
+  totalCents: number;
+  rateCents: number;
+  taxPercent: number;
+  checks: string[];
+  stages?: Array<{ stage: string; costCents: number | null }>;
+  engineering: {
+    sources?: Array<{ title: string; url: string }>;
+    status: string;
+    findings: string[];
+    searches: number;
+    costCents: number | null;
+  };
+  benchmark: null | { number: string; totalCents: number; hours: number; differences: string[] };
+}
+export interface EstimateRun {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  startedAt: string;
+  finishedAt: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  costCents: number | null;
+  error: string | null;
+  report: EstimateReport | null;
+}

@@ -12,6 +12,7 @@ import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageH
 import { errorMessage } from '../../lib/api';
 import { osFetch, type CustomerHit } from '../../lib/osApi';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, useConsultation, when } from './api';
+import { Estimating } from './Estimating';
 import './consultations.css';
 
 const clock = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
@@ -80,6 +81,7 @@ export default function ConsultationDetail() {
         </Banner>
       )}
 
+      <Estimating key={c.id} kind="native" id={c.id} consultationStatus={c.status} />
       <div className="cns-grid">
         <div className="stack-l">
           <CustomerCard c={c} busy={busy} onPick={(customerId) => act('customer', '/customer', { customerId })} />

@@ -1,3 +1,4 @@
+import { consultationVisit, corroborates } from './estimate-match';
 // Consultation intake (CNS-010..CNS-016): Ben's Zapier Zap (Plaud "new recording / transcript ready" → Webhooks by
 // Zapier POST, JSON or form-encoded), Plaud's developer webhooks (signed events), an uploaded recording, or a pasted
 // transcript. Field names are mapped tolerantly because Zapier lets the person choose and rename fields, and every
@@ -265,8 +266,16 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   const externalId = rec.externalId ?? (webhook && (rec.transcript || rec.audioUrl)
     ? 'plaud-replay:' + createHash('sha256').update(JSON.stringify([rec.title, rec.recordedAt, rec.transcript || rec.audioUrl])).digest('hex')
     : null);
-  // Only newly filed, tagged sales recordings with a tested project key enter the drafting queue.
-  const notesOnly = webhook && (!eligibleRecording({ source, title: rec.title }) || !(await salesKey(db)));
+  // A calendar-identified consultation needs a single overlapping visit plus
+  // corroborating speech. Never auto-submit other personal recordings or backfill.
+  const tested = webhook && Boolean(await salesKey(db));
+  if (tested && rec.recordedAt && rec.transcript && !eligibleRecording({source,title:rec.title})
+    && !/^\[/.test(rec.title.trim()) && Math.abs(Date.now()-rec.recordedAt.getTime())<7*86400000) {
+    const visit=await consultationVisit(db,rec.recordedAt).catch(()=>null);
+    if(visit && corroborates(visit,rec.transcript))
+      rec={...rec,title:('[Sales] '+rec.title).slice(0,MAX_TITLE)};
+  }
+  const notesOnly = webhook && (!eligibleRecording({ source, title: rec.title }) || !tested);
   const values = {
     source,
     externalId,
@@ -297,7 +306,9 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
   if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
   // Waiting for a transcript or a recording? Then it can go again.
-  const waiting = existing.statusReason !== NOTES_ONLY && existing.status === 'needs_person' && !existing.transcript && !existing.draft;
+  const newlyIdentified = !notesOnly && existing.statusReason === NOTES_ONLY && !existing.transcript && Boolean(rec.transcript);
+  if(newlyIdentified) patch.title=rec.title;
+  const waiting = (existing.statusReason !== NOTES_ONLY || newlyIdentified) && existing.status === 'needs_person' && !existing.transcript && !existing.draft;
   const [row] = await db
     .update(consultations)
     .set({ ...patch, ...(waiting ? { status: 'received' as const, statusReason: null, attempts: 0 } : {}), updatedAt: new Date() })

@@ -132,10 +132,10 @@ export type SavedReview = typeof reviews.$inferSelect;
 
 // Reserve against the live settings and revision under the same lock. An approval
 // cannot be spent by another proposal, another version, or a later month.
-export async function reserveReview(db: Db, id: string, review?: SavedReview, reused = 0) {
+export async function reserveReview(db: Db, id: string, review?: SavedReview, reused = 0, automatic = false) {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(settings).where(eq(settings.environment, environment())).for('update');
-    if (!row?.enabled || (review?.automaticRun && !row.auto)) return null;
+    if (!row?.enabled || ((automatic || review?.automaticRun) && !row.auto)) return null;
     const apiKey = await activeKey(tx, row.sealedKey);
     if (!apiKey) return null;
     const [current] = review
