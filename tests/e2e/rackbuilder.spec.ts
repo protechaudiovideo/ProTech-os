@@ -173,6 +173,11 @@ test('tap a device then a U; move, undo and remove; autosaved to the server', as
   const placed = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
   await expect(placed).toHaveCount(1);
   await expect(placed.first()).toHaveAttribute('data-u', '5');
+  // A touch target taller than one slot would cover the neighboring device's logo.
+  const row = (await page.getByTestId('slot-u5').locator('..').boundingBox())!;
+  const unit = (await placed.first().boundingBox())!;
+  expect(Math.abs(row.y - unit.y)).toBeLessThan(1);
+  expect(Math.abs(row.height - unit.height)).toBeLessThan(1);
   await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
 
   // Move it: Move, then tap another U.

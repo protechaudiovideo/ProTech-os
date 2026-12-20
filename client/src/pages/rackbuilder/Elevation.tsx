@@ -39,21 +39,22 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
   });
   return (
     <div className="mx-auto w-full max-w-[476px] select-none [container-type:inline-size]" data-testid="rack-elevation" data-face={face}>
-      <div className="flex rounded-xl border border-zinc-950 bg-gradient-to-r from-zinc-700 via-zinc-900 to-zinc-700 py-2 pl-0 pr-2 shadow-lg">
+      <div className="flex rounded-xl border border-zinc-950 bg-[#333840] py-2 pl-0 pr-2">
         <div className="w-7 shrink-0 text-center text-[10px] font-semibold tabular-nums text-zinc-300" aria-hidden>
           {us.map(u => <div key={u} className="grid h-[clamp(26px,8.15cqw,39px)] place-items-center">{u}</div>)}
         </div>
-        <div className="relative flex-1 overflow-hidden rounded-[3px] bg-[#101114] shadow-inner" data-testid="rack-mount">
+        <div className="relative flex-1 overflow-hidden rounded-[3px] bg-[#0e1115]" data-testid="rack-mount">
+          {/* Slot and device hit areas must stay within their U, even with global touch target styles. */}
           {us.map(u => (
             <div key={u} className="flex h-[clamp(26px,8.15cqw,39px)] border-b border-white/10"
               onDragOver={e => { if (!readOnly) e.preventDefault(); }} onDrop={drop(u)}>
               {halfArmed && !readOnly ? (
                 [slot(false), slot(true)].map(side => (
-                  <button key={side} type="button" aria-label={'U' + u + ' ' + side} data-testid={'slot-u' + u + '-' + side}
+                  <button data-tap="inline" key={side} type="button" aria-label={'U' + u + ' ' + side} data-testid={'slot-u' + u + '-' + side}
                     className="h-full flex-1 border-r border-dashed border-white/30 bg-sky-500/20 hover:bg-sky-500/40" onClick={() => onSlot(u, side)} />
                 ))
               ) : (
-                <button type="button" aria-label={'U' + u} data-testid={'slot-u' + u} disabled={readOnly} onClick={() => onSlot(u)}
+                <button data-tap="inline" type="button" aria-label={'U' + u} data-testid={'slot-u' + u} disabled={readOnly} onClick={() => onSlot(u)}
                   className={cn('h-full w-full', armed && 'bg-sky-500/20 hover:bg-sky-500/40')} />
               )}
             </div>
@@ -71,7 +72,7 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
               x.uBottom < p.uBottom + ru && x.uBottom + (specs.get(x.modelId)?.ru || 1) > p.uBottom);
             if (hidden) return null;
             return (
-              <button key={p.id} type="button" data-testid={'device-' + p.id} data-u={p.uBottom} aria-label={name + ', ' + pos}
+              <button data-tap="inline" key={p.id} type="button" data-testid={'device-' + p.id} data-u={p.uBottom} aria-label={name + ', ' + pos}
                 title={name + ', ' + pos} draggable={!readOnly}
                 onDragStart={e => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: 'move', id: p.id })); e.dataTransfer.effectAllowed = 'move'; }}
                 onClick={() => onDevice(p.id)}
@@ -82,7 +83,7 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
                 style={{ bottom: (p.uBottom - 1) * 100 / heightU + '%', height: ru * 100 / heightU + '%',
                   left: half && p.side === slot(true) ? '50%' : 0, width: half ? '50%' : '100%' }}>
                 {d && <EquipmentArt device={d} face={face} />}
-                {upperRow && <span aria-hidden className="absolute inset-x-[4.5%] top-1/2 h-[6%] border-y border-zinc-600 bg-zinc-800 shadow" />}
+                {upperRow && <span aria-hidden className="absolute inset-x-[4.5%] top-1/2 h-[6%] border-y border-zinc-600 bg-[#272c33]" />}
                 <span className={cn((labels || !d) && !supporting
                   ? 'absolute inset-x-2 top-1/2 mx-auto w-fit max-w-[94%] -translate-y-1/2 truncate rounded bg-black/85 px-2 py-0.5 font-medium text-white'
                   : 'sr-only')}>{name}</span>
