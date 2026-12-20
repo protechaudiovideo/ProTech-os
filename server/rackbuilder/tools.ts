@@ -1,13 +1,14 @@
 // Rack Builder tools for GrokBot on the one MCP endpoint (D-42, plan 5.10). Read tools need rackbuilder:read and the
-// token user's Rack Builder "view"; the write tool needs rackbuilder:write and "edit". No prices are ever returned.
+// token user's Rack Builder "view"; write tools need rackbuilder:write and "edit". No prices are ever returned.
 // A rack a bot makes is left unlocked: a person reviews it and locks it for install.
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
+import { HttpError } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
 import { RACK_SIZES } from '@shared/rackbuilder-rules';
 import { db, devices } from './db';
 import { autoLinkProjects, getJob, jobEquipment, searchJobs } from './lib/job-link';
-import { createRackFromJob, getRack, racksForJob } from './lib/racks';
+import { createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
 import { InputError } from './lib/proposal-common';
 import { seedStarterDevices } from './lib/seed';
 import { users } from '@shared/schema';
@@ -27,8 +28,16 @@ async function actorFor(ctx: ToolContext) {
   return u ?? { id: ctx.principal.userId, email: ctx.principal.email };
 }
 
-const rackOut = async (rackId: string, version?: number) => {
-  const view = await getRack(rackId, version);
+// The Rack Builder router handles InputError itself. Preserve the same errors on the REST mirror.
+async function rackRequest<T>(run: () => Promise<T>) {
+  try { return await run(); }
+  catch (err) {
+    if (err instanceof InputError) throw new HttpError(err.status, err.message);
+    throw err;
+  }
+}
+
+const rackOut = (view: RackView, includeWiring = false) => {
   const specs = new Map(view.specs.map((s) => [s.id, s]));
   return {
     id: view.id, name: view.doc.rack.name, heightU: view.doc.rack.heightU, depthIn: view.doc.rack.depthIn, type: view.doc.rack.type,
@@ -39,6 +48,10 @@ const rackOut = async (rackId: string, version?: number) => {
       const s = specs.get(p.modelId);
       return { u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
         deviceId: p.modelId, ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, weightLb: s?.weightLb ?? null };
+    }),
+    ...(includeWiring && {
+      wiring: view.wiring,
+      wiringRevision: wiringRevision(view.doc, view.wiring),
     }),
     totals: view.totals,
     checks: view.checks.map((c) => ({ check: c.label, ok: c.ok, problems: c.problems.map((p) => p.message) })),
@@ -66,13 +79,32 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). No prices.',
+  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. No prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
+    includeWiring: z.boolean().optional(),
     version: z.number().int().min(1).optional().describe('An older version from the history (default: current)'),
   },
-  async handler({ rackId, version }) {
-    return rackOut(rackId, version);
+  async handler({ rackId, version, includeWiring }) {
+    return rackOut(await rackRequest(() => getRack(rackId, version)), includeWiring);
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_rack_edit_wiring', module: 'rackbuilder', access: 'write', strictInput: true,
+  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. Re-read after conflicts. Returns the updated rack and wiring.',
+  input: {
+    rackId: z.string().guid(),
+    expectedVersion: z.number().int().positive(),
+    expectedWiringRevision: z.string().regex(/^[0-9a-f]{64}$/),
+    change: z.union([wiringLabelSchema, wiringSwapSchema]),
+  },
+  async handler({ rackId, expectedVersion, expectedWiringRevision, change }, ctx) {
+    return rackRequest(async () => {
+      const current = await getRack(rackId);
+      const saved = await saveRack(rackId, expectedVersion, current.doc, await actorFor(ctx), 'ai', change, expectedWiringRevision);
+      return rackOut(saved, true);
+    });
   },
 });
 
@@ -94,7 +126,7 @@ registerTool({
     await seedStarterDevices();
     const { rack, notPlaced } = await createRackFromJob(j.id, { name, heightU: s.heightU, depthIn: depthIn ?? s.depthIn, type: s.type }, await actorFor(ctx));
     const equipment = await jobEquipment(j.id);
-    return { rack: await rackOut(rack.id), notPlaced, jobLinesNotInDeviceList: equipment.unmatched,
+    return { rack: rackOut(rack), notPlaced, jobLinesNotInDeviceList: equipment.unmatched,
       note: 'Created unlocked for a person to review in Rack Builder and lock for install.' };
   },
 });

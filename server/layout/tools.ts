@@ -1,0 +1,116 @@
+// Use the same project picker, live plans and versioned save as the editor.
+// PDF transfer, page alignment and visual placement are separate from these edits.
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import { parsePlanDoc } from '@shared/layout/doc';
+import type { PlanDoc } from '@shared/layout/types';
+import { audit } from '../core/audit';
+import { badRequest, conflict, notFound } from '../lib/http';
+import { registerTool } from '../platform/mcp';
+import { searchJobs } from '../rackbuilder/lib/job-link';
+import { home, inspectPlan, livePlan, plansForJob, savePlan, StaleSaveError } from './service';
+
+const q = z.string().trim().min(1).max(100).optional();
+const planId = z.string().uuid();
+const itemId = z.string().min(1).max(64).regex(/^[\w-]+$/);
+const paging = {
+  offset: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+};
+function page<T>(items: T[], { offset = 0, limit = 25 }: { offset?: number; limit?: number }) {
+  return { items: items.slice(offset, offset + limit), total: items.length, nextOffset: offset + limit < items.length ? offset + limit : null };
+}
+
+registerTool({
+  name: 'layout_find_jobs', module: 'layout', access: 'read', strictInput: true,
+  description: 'Find up to 25 jobs by name, project number or customer, including jobs without floor plans. Use the exact job id as coreProjectId.',
+  input: { q },
+  handler: async ({ q }) => searchJobs(q),
+});
+
+registerTool({
+  name: 'layout_list_plans', module: 'layout', access: 'read', strictInput: true,
+  description: 'List a job’s active floor plans by coreProjectId, or search the latest 1,000 plans by plan, job, customer or address with q. Choose a plan id for layout_get_plan.',
+  input: { coreProjectId: z.string().uuid().optional(), q, ...paging },
+  async handler(args, { db }) {
+    if (args.coreProjectId && args.q) throw badRequest('Use coreProjectId or q, not both.');
+    const groups = args.coreProjectId ? [await plansForJob(db, args.coreProjectId)] : (await home(db, args.q)).jobs;
+    return page(groups.flatMap(({ job, plans }) => plans.map(plan => ({ ...plan, job }))), args);
+  },
+});
+
+registerTool({
+  name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices, rooms, cables or ready PDF metadata. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
+  async handler(args, { db }) {
+    const { doc, files, ...header } = await inspectPlan(db, args.planId);
+    const { floors, devices, rooms, cables, ...title } = doc;
+    const section = args.section ?? 'floors';
+    const rows: { id: string }[] = { floors, devices, rooms, cables, files }[section];
+    return {
+      ...header, title, section,
+      counts: { floors: floors.length, devices: devices.length, rooms: rooms.length, cables: cables.length, files: files.length },
+      ...page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args),
+    };
+  },
+});
+
+const edit = z.discriminatedUnion('field', [
+  z.strictObject({ field: z.literal('floorName'), value: z.string().trim().min(1).max(120) }),
+  z.strictObject({ field: z.literal('roomName'), value: z.string().trim().min(1).max(120) }),
+  z.strictObject({ field: z.literal('cableLabel'), value: z.string().trim().max(120) }),
+  z.strictObject({ field: z.literal('deviceLabel'), value: z.string().trim().max(80) }),
+  z.strictObject({ field: z.literal('deviceNote'), value: z.string().trim().max(2000) }),
+  z.strictObject({ field: z.literal('deviceStatus'), value: z.enum(['planned', 'done']) }),
+  z.strictObject({ field: z.literal('deviceFlagged'), value: z.boolean() }),
+]);
+
+function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
+  function find<T extends { id: string }>(items: T[]): T {
+    const item = items.find(row => row.id === id);
+    if (!item) throw notFound('That item was not found in this plan and section.');
+    return item;
+  }
+  function set<T, K extends keyof T>(item: T, key: K, value: T[K]) {
+    const before = item[key] ?? null;
+    item[key] = value;
+    return before;
+  }
+  switch (change.field) {
+    case 'floorName': return set(find(doc.floors), 'name', change.value);
+    case 'roomName': return set(find(doc.rooms), 'name', change.value);
+    case 'cableLabel': return set(find(doc.cables), 'label', change.value);
+    case 'deviceLabel': return set(find(doc.devices), 'label', change.value);
+    case 'deviceNote': return set(find(doc.devices), 'note', change.value);
+    case 'deviceStatus': return set(find(doc.devices), 'status', change.value);
+    case 'deviceFlagged': return set(find(doc.devices), 'flagged', change.value);
+  }
+}
+
+registerTool({
+  name: 'layout_edit_item', module: 'layout', access: 'write', strictInput: true,
+  description: 'Change one floor or room name, cable label, or device label, note, status or flag. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
+  input: { planId, itemId, expectedVersion: z.number().int().min(1), edit },
+  async handler({ planId, itemId, expectedVersion, edit }, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const plan = await livePlan(tx, planId);
+      if (plan.version !== expectedVersion) {
+        throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
+      }
+      // A newer editor may have stored fields this server does not know how to round-trip.
+      const doc = parsePlanDoc(plan.doc);
+      if (!isDeepStrictEqual(doc, plan.doc)) throw conflict('Unsupported drawing fields. Review this plan in the editor.');
+      const previous = changeItem(doc, itemId, edit);
+      const target = { itemId, field: edit.field };
+      if (previous === edit.value) return { planId, ...target, version: plan.version, value: previous, changed: false };
+      const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.item_updated', entity: 'layout_plan', entityId: planId,
+        before: { ...target, version: expectedVersion, value: previous },
+        after: { ...target, version: saved.version, value: edit.value },
+      });
+      return { planId, ...target, ...saved, value: edit.value, changed: true };
+    });
+  },
+});

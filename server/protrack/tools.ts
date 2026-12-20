@@ -79,8 +79,8 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["get_app_overview", "read", "Describe ProTrack architecture, permissions and operational boundaries.", {}],
   ["list_features", "read", "List implemented package, scanning, label and administration features.", {}],
   ["get_data_model", "read", "Describe business entities and relationships, never authentication records.", {}],
-  ["list_packages", "read", "Paginated shared packages, without email content, provider links or photo URLs.", { ...page, status: z.enum(packageStatusEnum).optional(), archived: z.boolean().optional(), search: z.string().max(100).optional() }],
-  ["get_package", "read", "Read a shared package, its optional label and its photo count.", { id }],
+  ["list_packages", "read", "Paginated shared packages. Defaults to receiving. Set isReturn=true for return shipments only. Excludes email, provider links, photo URLs and Purchasing details.", { ...page, isReturn: z.boolean().default(false), status: z.enum(packageStatusEnum).optional(), archived: z.boolean().optional(), search: z.string().max(100).optional() }],
+  ["get_package", "read", "Read a shared package, its isReturn flag, optional label and photo count.", { id }],
   ["list_tracking_events", "read", "Paginated tracking history for a package.", { id, ...page }],
   ["list_unassigned_photos", "read", "Paginated unassigned photo IDs and upload dates only; no image URLs, raw storage paths or notes.", page],
   ["list_package_photos", "read", "List opaque photo references for deletion, without disclosing storage paths or signed URLs.", { id }],
@@ -89,6 +89,7 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["delete_unassigned_photo", "write", "Delete an unassigned photo record by ID; does not delete the stored image object. Confirmation must equal its ID.", { id, confirmId: id }],
   ["create_package", "write", "Create a shared tracked package as the issuing user; fetch tracking and notify.", { ...fields, trackingNumber: z.string().trim().min(1).max(120), carrier: z.enum(carrierEnum) }],
   ["update_package", "write", "Edit allowlisted package details. Lifecycle changes require dedicated tools.", { id, changes: z.object(fields).strict().refine(nonempty) }],
+  ["set_package_return", "write", "Move a shared package to Returns (isReturn=true) or back to receiving (false). Preserves lifecycle and archive status. Does not create or modify a Purchasing return or issue a refund.", { id, isReturn: z.boolean() }],
   ["set_package_status", "write", "Change lifecycle status; processed requires a location, pickup requires a photo.", { id, status: z.enum(packageStatusEnum), processedLocation: location.optional() }],
   ["process_package", "write", "Process a package at a real storage location, respecting configured photo requirements.", { id, processedLocation: location }],
   ["archive_package", "write", "Mark a package picked up/archived. Requires at least one existing photo.", { id }],
@@ -118,7 +119,7 @@ const packageFields = {
   carrier: packages.carrier, name: packages.name, status: packages.status,
   estimatedDelivery: packages.estimatedDelivery, actualDelivery: packages.actualDelivery,
   currentLocation: packages.currentLocation, poNumber: packages.poNumber,
-  deliveryLocation: packages.deliveryLocation, isArchived: packages.isArchived,
+  deliveryLocation: packages.deliveryLocation, isArchived: packages.isArchived, isReturn: packages.isReturn,
   processedLocation: packages.processedLocation, processedBy: packages.processedBy,
   createdAt: packages.createdAt, lastUpdated: packages.lastUpdated,
 };
@@ -217,7 +218,7 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       permissions: "ProTech OS bot token scopes protrack:read / protrack:write and the token user's ProTrack level (settings, email schedule, audit and connection tools need ProTrack manage). Packages and labels are shared across the team.",
       excluded: ["account creation and user administration (ProTech OS Admin → Users)", "passwords and password resets", "bot token management", "provider credentials/sessions", "raw email", "photo upload/download and signed URLs", "filesystem, shell, SQL and environment access"],
     };
-    case "list_features": return { features: ["Package tracking and lifecycle", "Photo-gated pickup and configurable processing", "Email scanning via existing reconciliation pipeline", "Shared labels and assignment", "Notification/photo/scan settings", "Private test delivery notification"] };
+    case "list_features": return { features: ["Package tracking and lifecycle", "List and reclassify return shipments", "Photo-gated pickup and configurable processing", "Email scanning via existing reconciliation pipeline", "Shared labels and assignment", "Notification/photo/scan settings", "Private test delivery notification"] };
     case "get_data_model": return { entities: [
       { name: "packages", relations: ["creator user", "tracking events", "labels", "processor user"], shared: true },
       { name: "labels", relations: ["creator user", "packages"], shared: true },
@@ -227,7 +228,7 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
     ] };
     case "list_packages": {
       // Returns going back to vendors are not receiving packages (ProTrack's Returns tab lists them).
-      const conditions: Array<SQL | undefined> = [eq(packages.isReturn, false)];
+      const conditions: Array<SQL | undefined> = [eq(packages.isReturn, args.isReturn ?? false)];
       if (args.status !== undefined) conditions.push(eq(packages.status, args.status));
       if (args.archived !== undefined) conditions.push(eq(packages.isArchived, args.archived));
       if (args.search) conditions.push(or(ilike(packages.name, `%${args.search}%`), ilike(packages.trackingNumber, `%${args.search}%`)));
@@ -311,6 +312,11 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       const updated = await storage.updatePackage(args.id, changes);
       if (!updated) throw new McpFailure("Package unavailable or tracking number permanently deleted", 409);
       await audit(actor, "update", "package", args.id);
+      return packageView(updated);
+    }
+    case "set_package_return": {
+      const updated = await storage.setPackageReturn(args.id, args.isReturn, actor, { kind: "mcp" });
+      if (!updated) throw new McpFailure("Package not found", 404);
       return packageView(updated);
     }
     case "set_package_status": return transition(actor, args.id, args.status, args.processedLocation);
@@ -426,6 +432,7 @@ for (const [name, scope, description, shape] of definitions) {
     access: scope === "read" ? "read" : scope === "write" ? "write" : name === "list_audit_logs" || name === "get_connection_status" ? "read" : "write",
     description: scope === "admin" ? `${description} Requires ProTrack manage.` : description,
     input: shape,
+    strictInput: name === "set_package_return",
     handler: (args, ctx) => runTool(name, scope, args, ctx),
   });
 }

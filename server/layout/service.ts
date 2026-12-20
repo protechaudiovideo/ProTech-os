@@ -31,7 +31,7 @@ function summary(p: LayoutPlan): PlanSummary {
 
 const fileInfo = (f: LayoutPlanFile): PlanFileInfo => ({ id: f.id, name: f.name, size: f.size, pageCount: f.pageCount, status: f.status });
 
-async function livePlan(db: Db, id: string): Promise<LayoutPlan> {
+export async function livePlan(db: Db, id: string): Promise<LayoutPlan> {
   const [plan] = await db.select().from(layoutPlans).where(and(eq(layoutPlans.id, id), isNull(layoutPlans.deletedAt)));
   if (!plan) throw notFound('That plan was not found. It may have been deleted.');
   return plan;
@@ -90,6 +90,11 @@ export async function createPlan(db: Db, p: Principal, coreProjectId: string, in
     coreProjectId, name, doc, createdById: p.userId, createdByName: p.name, updatedById: p.userId, updatedByName: p.name,
   }).returning();
   return view(db, plan!);
+}
+
+/** Agent inspection is read-only. Only the interactive editor runs orphan PDF cleanup. */
+export async function inspectPlan(db: Db, id: string): Promise<PlanView> {
+  return view(db, await livePlan(db, id));
 }
 
 /**

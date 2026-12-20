@@ -104,6 +104,13 @@ async function read(db: Db, opts: {q?:string;id?:string;kind?:LedgerKind;limit:n
   return {items:items.map(row=>displayLine(visible(row,!!opts.money))),total};
 }
 
+// Agent lookups always take the restricted projection, even for an admin-owned token.
+export function ledgerPage(db: Db, {q, id, kind, limit, offset}: {
+  q?: string; id?: string; kind?: LedgerKind; limit: number; offset: number;
+}) {
+  return read(db, {q, id, kind, limit, offset, money: false});
+}
+
 export async function getLedgerItem(db: Db, id: string): Promise<LedgerItem|null> {
   if (!z.string().uuid().safeParse(id).success) return null;
   return (await read(db,{id,limit:1,offset:0})).items[0] ?? null;
@@ -161,11 +168,20 @@ async function namePreview(db: Db, csv: string) {
     review:0,invalid:0,issues:[],items:items.slice(0,20),digest}};
 }
 
+export const ledgerNameInput = { id: z.string().uuid(), name: z.string().trim().min(2).max(180) };
+
+export function validateLedgerName(name: string) {
+  if (itemLabel(name, null) !== name || placeholder.test(name)) {
+    throw badRequest('Enter only the product name, without notes or links.');
+  }
+}
+
 const namesHeader = /^\uFEFF?identity,payload_hash,item\r?\n/;
 const file = z.object({csv:z.string().min(1).max(1_500_000)});
 export function orderLedgerRoutes(db: Db) {
   const r=Router();
   r.use(requireModule('purchasing','view'));
+  // @mcp purchasing_ledger_list
   r.get('/',async(req,res)=>{
     const args=z.object({q:z.string().max(160).optional(),kind:z.enum(kinds).optional(),limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(1_000_000).default(0)})
       .safeParse({...req.query,kind:req.query.kind || undefined});
@@ -176,9 +192,10 @@ export function orderLedgerRoutes(db: Db) {
     res.json({...page,canImport,...(canImport ? await ledgerFeedStatus(db) : {})});
   });
   r.use(requireAdmin,requireModule('purchasing','edit'));
+  // @mcp skip Only a signed-in admin can save a name. purchasing_ledger_preview_name validates a proposal without writing.
   r.post('/item-name',async(req,res)=>{
-    const {id,name}=parseBody(z.object({id:z.string().uuid(),name:z.string().trim().min(2).max(180)}),req);
-    if (itemLabel(name,null)!==name || placeholder.test(name)) throw badRequest('Enter only the product name, without notes or links.');
+    const {id,name}=parseBody(z.object(ledgerNameInput),req);
+    validateLedgerName(name);
     // Preserve the imported identity, original label and review flag. A name
     // correction must not confirm an order, a SKU or a quantity.
     await db.transaction(async tx=>{

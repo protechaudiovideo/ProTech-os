@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
-import { notifications, users as coreUsers } from '@shared/schema';
+import { auditLog, notifications, userPermissionOverrides, users as coreUsers } from '@shared/schema';
 import * as PT from '@shared/schema/protrack';
 import * as PJ from '@shared/schema/projects';
 import { resetProtrackApp, internalBase, projectsTracker } from '../../server/protrack';
@@ -1147,7 +1147,7 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     const { mint } = await botTokens('GrokBot', 'admin');
     const both = await mint(['protrack:read', 'protrack:write']);
     const names = await list(both);
-    expect(names).toHaveLength(32);
+    expect(names).toHaveLength(33);
     for (const n of ['get_app_overview', 'list_packages', 'process_package', 'archive_package', 'scan_email', 'update_settings', 'list_audit_logs', 'get_connection_status']) expect(names).toContain(`protrack_${n}`);
     for (const n of ['list_users', 'update_user', 'set_user_role', 'delete_user']) expect(names).not.toContain(`protrack_${n}`);
     const read = await mint(['protrack:read']);
@@ -1156,6 +1156,83 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     const techBot = await botTokens('Remy', 'technician');
     const techToken = await techBot.mint(['protrack:read', 'protrack:write']);
     expect((await call(techToken, 'update_settings', { changes: { photoRequiredForProcessing: false } })).text).toContain('ProTrack manage');
+  });
+
+  it('discovers, marks, retries, reads back and reverses Package Track returns without touching delivery or Purchasing', async () => {
+    const { bot, mint } = await botTokens('Returns editor', 'technician');
+    const token = await mint(['protrack:read', 'protrack:write']);
+    const read = await mint(['protrack:read']);
+    const name = 'set_package_return';
+    expect(await list(token)).toContain('protrack_' + name);
+    expect(await list(read)).not.toContain('protrack_' + name);
+    const [actor] = await db.insert(PT.users).values({ coreUserId: bot.id, email: bot.email, role: 'technician' }).returning();
+    const [pkg] = await db.insert(PT.packages).values({
+      userId: actor.id, name: 'Fixture amp', trackingNumber: 'TEST-AMP-1', carrier: 'ups', status: 'in_transit',
+      photos: ['/objects/private-fixture'], emailSubject: 'private-fixture', amazonTrackingUrl: 'https://example.test/private-fixture',
+    }).returning();
+    const id = pkg.id;
+    const mark = { id, isReturn: true };
+    expect((await call(read, name, mark)).isError).toBe(true);
+    for (const bad of [{ id }, { id, isReturn: 'false' }, { ...mark, status: 'delivered' }, { ...mark, id: '00000000-0000-4000-8000-000000000001' }]) {
+      expect((await call(token, name, bad)).isError).toBe(true);
+    }
+    expect(await auditRows('update')).toHaveLength(0);
+    expect((await call(read, 'list_packages')).json.items).toMatchObject([{ id, isReturn: false }]);
+    const results = await Promise.all([call(token, name, mark), call(token, name, mark)]);
+    for (const result of results) {
+      expect(result.json).toMatchObject({ id, isReturn: true, status: 'in_transit', photoCount: 1 });
+      expect(result.text).not.toContain('private-fixture');
+    }
+    expect(await storage.getActivePackages()).toHaveLength(0);
+    expect((await call(read, 'list_packages')).json.items).toEqual([]);
+    const returns = await call(read, 'list_packages', { isReturn: true, search: 'TEST-AMP' });
+    expect(returns.json.items).toMatchObject([mark]);
+    expect(returns.text).not.toContain('private-fixture');
+    expect((await call(read, 'get_package', { id })).json).toMatchObject(mark);
+    expect(await auditRows('update')).toMatchObject([{ userId: actor.id, entityId: id, details: 'MCP: Marked as a return' }]);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'tool.protrack_' + name))).toContainEqual(
+      expect.objectContaining({ actorKind: 'bot', actorUserId: bot.id, module: 'protrack' }),
+    );
+    await request(app).post('/api/agent/tools/protrack_' + name).set('Authorization', 'Bearer ' + token)
+      .send({ id, isReturn: false }).expect(200);
+    expect((await call(read, 'list_packages', { isReturn: true })).json.items).toEqual([]);
+    expect((await call(read, 'list_packages')).json.items).toMatchObject([{ id, isReturn: false }]);
+    expect(await storage.getActivePackages()).toEqual([{ ...pkg, lastUpdated: expect.any(Date) }]);
+    expect(await auditRows('update')).toHaveLength(2);
+    await db.insert(userPermissionOverrides).values({ userId: bot.id, module: 'protrack', level: 'view' });
+    expect(await list(token)).not.toContain('protrack_' + name);
+    expect((await call(token, name, mark)).isError).toBe(true);
+    expect((await storage.getPackage(id))?.isReturn).toBe(false);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(outbound).toEqual([]);
+  });
+
+  it('keeps shipping reviews private even from the connected mailbox owner’s own manager token', async () => {
+    const { bot, mint } = await botTokens('Mailbox owner', 'admin');
+    const token = await mint(['protrack:read', 'protrack:write']);
+    const manager = await loggedIn(bot.email);
+    await connectGmail(manager, bot.email);
+    fakeGoogle([{ id: 'a01', from: 'UniFi <store@ui.com>', subject: 'Order US1234567 shipped',
+      body: '<a href="https://store.ui.com/us/en/order/secret/status">View Order</a>' }]);
+    await manager.post(T('/email/scan')).send({}).expect(200);
+    const path = T('/email/review');
+    const { items } = (await manager.get(path).expect(200)).body;
+    expect(items).toHaveLength(1);
+    const review = path + '/' + items[0].id;
+    expect((await list(token)).filter(n => n.includes('review'))).toEqual([]);
+    const auth = 'Bearer ' + token;
+    await request(app).get(path).set('Authorization', auth).expect(403);
+    await request(app).get(review + '/store').set('Authorization', auth).expect(403);
+    await request(app).post(review).set('Authorization', auth).send({ dismiss: true }).expect(403);
+    await request(app).post(review).set('Authorization', auth).send({ trackingNumber: 'TEST' }).expect(403);
+    expect((await manager.get(path)).body.items).toEqual(items);
+    await manager.post(review).send({ dismiss: true }).expect(200);
+    await manager.post(review).send({ dismiss: true }).expect(409);
+    expect((await manager.get(path)).body.items).toEqual([]);
+    expect((await auditRows('update')).filter(row => row.entityType === 'shipping_review')).toMatchObject([
+      { entityId: items[0].id, details: 'Dismissed shipping review' },
+    ]);
+    expect(outbound).toEqual([]);
   });
 
   it('GrokBot cannot recreate a permanently deleted number or assign it to another parcel', async () => {

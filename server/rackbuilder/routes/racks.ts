@@ -10,12 +10,11 @@ import { requireRole, type AuthedRequest } from '../lib/auth';
 import { InputError, id, parse } from '../lib/proposal-common';
 import { autoLinkProjects, getJob, jobEquipment, searchJobs } from '../lib/job-link';
 import {
-  createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions,
+  createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions, wiringLabelSchema, wiringSwapSchema,
 } from '../lib/racks';
 import { renderRackPdf } from '../lib/print';
 import { notifyRackLock } from '../../today/alerts';
 import { getDb } from '../../db';
-import { WIRING_LABEL_MAX } from '@shared/rack-wiring';
 import type { RackDoc } from '@shared/rackbuilder-rules';
 
 const router = Router();
@@ -45,20 +44,18 @@ router.put('/projects/:id/link', requireRole('edit'), async (req, res) => {
   res.json(await linkProject(id(req.params.id), coreProjectId));
 });
 
+// @mcp rackbuilder_rack_get
 router.get('/racks/:id', requireRole('view'), async (req, res) => {
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);
   await autoLinkProjects();
   const view = await getRack(id(req.params.id), version);
   res.json(view);
 });
+// MCP edits one connection at a time. Full visual layout replacement stays in the editor.
+// @mcp rackbuilder_rack_edit_wiring
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
-    swap: z.object({ deviceId: z.string().min(1).max(100), from: z.number().int().positive(), to: z.number().int().positive() }).strict().optional(),
-    labelEdit: z.object({
-      deviceId: z.string().min(1).max(100),
-      number: z.number().int().positive(),
-      label: z.string().trim().min(1).max(WIRING_LABEL_MAX).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u, 'Use one line of text').nullable(),
-    }).strict().optional(),
+    swap: wiringSwapSchema.optional(), labelEdit: wiringLabelSchema.optional(),
   }).strict().refine(b => !(b.swap && b.labelEdit), 'Move or rename one connection at a time'), req.body);
   res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit));
 });
