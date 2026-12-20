@@ -1,38 +1,27 @@
 // Scalable metalwork and socket patterns. The technician's numbered map lives in Wiring.
 import { useId, type ReactNode } from 'react';
 import { ProTechPanel } from './ProTechPanel';
+import { AraknisMark, QscMark } from './BrandMarks';
+import { DenonMark } from './DenonMark';
+import { OvrCMark, WattBoxMark } from './PowerMarks';
+import { BatteryBackup, WattBoxDisplay } from './PowerFront';
 import type { ArtDevice } from './EquipmentArt';
 
 export function Panel({ children, tall = false, silver = false, shelf = false, wrap = false }: {
   children?: ReactNode; tall?: boolean; silver?: boolean; shelf?: boolean; wrap?: boolean;
 }) {
-  const key = useId();
   const height = tall ? 180 : 90;
-  const paint = (name: string) => 'url(#' + key + name + ')';
+  const plate = silver ? '#d0d5db' : '#20242a';
   return <svg aria-hidden="true" width="100%" height="100%" className="pointer-events-none block"
     viewBox={'0 0 1000 ' + height} preserveAspectRatio="none" fontFamily="Arial, sans-serif" fill="#d3d7df">
-    <defs>
-      <linearGradient id={key + 'metal'} x2="0.1" y2="1">
-        <stop stopColor={silver ? '#f9fafb' : '#41434a'} />
-        <stop offset=".12" stopColor={silver ? '#e4e6e9' : '#26272b'} />
-        <stop offset=".56" stopColor={silver ? '#c4c8ce' : '#18191c'} />
-        <stop offset="1" stopColor={silver ? '#d4d8dc' : '#0d0f10'} />
-      </linearGradient>
-      <radialGradient id={key + 'bolt'} cx=".35" cy=".27" r=".72">
-        <stop stopColor="#bbc0c5" /><stop offset=".53" stopColor="#686c72" /><stop offset=".92" stopColor="#101114" />
-      </radialGradient>
-      <pattern id={key + 'grain'} width="4" height="4" patternUnits="userSpaceOnUse">
-        <path d="M0 1H4" stroke="#fff" opacity=".045" />
-      </pattern>
-    </defs>
-    <rect x="1" y="1" width="998" height={height-2} rx="5" fill={shelf ? '#090a0c' : paint('metal')} stroke={silver ? '#aaa' : '#55565a'} strokeWidth="2" />
-    {!shelf && <rect width="1000" height={height} fill={paint('grain')} />}
+    <rect x="1" y="1" width="998" height={height-2} rx="3" fill={shelf ? '#0e1115' : plate}
+      stroke={silver ? '#9da5b0' : '#414751'} strokeWidth="2" />
     {children}
     {[0, 955].map(x => <g key={x} transform={'translate(' + x + ',0)'}>
-      {!wrap && <rect x="1" y="2" width="43" height={height-4} rx="4" fill={paint('metal')} stroke="#090909" strokeOpacity=".45" strokeWidth="2" />}
+      {!wrap && <rect x="1" y="2" width="43" height={height-4} fill={plate} stroke={silver ? '#a6adb5' : '#11151a'} strokeWidth="2" />}
       {[17, height - 17].map(y => <g key={y} transform={'translate(22,' + y + ')'}>
-        <rect x="-16" y="-11" rx="10" width="32" height="22" stroke="#646569" fill="#08080a" />
-        <circle r="10" fill={paint('bolt')} />
+        <rect x="-16" y="-11" rx="10" width="32" height="22" fill="#0e1115" />
+        <circle r="8" fill="#7c848f" />
         <path d="M-5 -3L5 3M3 -5L-3 5" stroke="#070808" strokeWidth="3" />
       </g>)}
     </g>)}
@@ -44,8 +33,7 @@ function Vent({ rows }: { rows: number }) {
   return <Panel tall={rows > 1}>
     <defs>
       <pattern id={slots} patternUnits="userSpaceOnUse" width="25" height="90">
-        <rect x="6" y="12" width="13" height="69" rx="6" fill="#616168" />
-        <rect x="6" y="10" width="13" height="68" rx="6" fill="#050607" />
+        <rect x="6" y="10" width="13" height="68" rx="6" fill="#090c10" />
       </pattern>
     </defs>
     <rect x="75" width="850" height={90 * rows} fill={'url(#' + slots + ')'} />
@@ -55,9 +43,7 @@ function Vent({ rows }: { rows: number }) {
 function Shelf({ tall }: { tall: boolean }) {
   const h = tall ? 180 : 90;
   return <Panel tall={tall} shelf>
-    <path d={'M45 ' + (h-5) + 'l38 -' + (h*.24) + 'H917L955 ' + (h-5) + 'Z'} fill="#292b2e" />
-    <path d={'M86 ' + (h-11) + 'h828'} stroke="#080909" strokeDasharray="22 12" strokeWidth="6" />
-    <rect x="42" y={h*.92} width="916" height={h*.08} fill="#24262a" stroke="#606168" strokeWidth="1.5" />
+    <rect x="44" y={h-9} width="912" height="8" fill="#313740" stroke="#505966" strokeWidth="1.5" />
   </Panel>;
 }
 
@@ -74,22 +60,27 @@ const each = (n: number, render: (i: number) => ReactNode) => Array.from({ lengt
 
 function WattBox({ count }: { count: 6 | 12 }) {
   const pair = count === 12;
-  const amber = useId();
   return <Panel tall={pair}>
-    <defs><linearGradient id={amber} x2="1" y2=".2"><stop stopColor="#ffa603" /><stop offset=".5" stopColor="#ffcc32" /><stop offset="1" stopColor="#ffa707" /></linearGradient></defs>
     <rect x={pair ? 49 : 467} y="5" width="484" height={pair ? 170 : 80} rx="3" fill="#151515" stroke="#898b8e" />
     {each(count, i => <g key={i} transform={'translate(' + ((pair ? 90 : 508) + (i % 6) * 80) + ',' + (i < 6 ? 39 : 129) + ')'}>
       <g transform={'rotate(' + (pair ? [180, -90, 90, 0][Math.floor(i/3)] : i < 3 ? 0 : 90) + ')'}>
-        <rect x="-29" y="-29" width="58" height="58" rx="4" stroke="#080808" strokeWidth="3" fill={'url(#' + amber + ')'} />
+        <rect x="-29" y="-29" width="58" height="58" rx="4" stroke="#080808" strokeWidth="3" fill="#ffb41f" />
         <path d="M-15 -18h5V-3h-5zM10 -16h5V-3h-5zM-5 15V10a5 5 0 0 1 10 0v5z" fill="#15110e" />
       </g>
       <text y="41" fontSize="8" textAnchor="middle">CONTROLLED {i+1}</text>
       <circle cx="33" cy="27" r="2.5" fill="#b4f89a" />
     </g>)}
     <g transform={pair ? 'translate(585,19)' : 'translate(148,12)'}>
-      <text y="19" fontSize="24" fontWeight="900" letterSpacing="-1" fontStyle="italic" fill="white">WATT<tspan fill="#ffae18">BOX</tspan></text>
-      <text y="33" fontSize="9" letterSpacing="1.5">800 SERIES</text>
-      <text y="58" fontSize="18" fontWeight="bold">OvrC</text>
+      <WattBoxMark x={0} y={0} width={116} color />
+      <text y="34" fontSize="9" letterSpacing="1.5">800 SERIES</text>
+      <OvrCMark x={pair ? 138 : 0} y={pair ? 0 : 40} width={44} />
+      {pair && <>
+        {['INTERNET', 'SYSTEM', 'SAFE VOLTAGE', 'OUTLETS ON', 'GROUNDED'].map((label, i) =>
+          <text key={label} x="240" y={33+i*17} fontSize="7" textAnchor="end">{label}</text>)}
+        {['UPS LINK', 'ACC', 'NETWORK'].map((label, i) =>
+          <text key={label} x={25+i*45} y="149" fontSize="7" textAnchor="middle">{label}</text>)}
+        <circle cx="32" cy="83" r="4" fill="#0e1115" /><text x="42" y="86" fontSize="7">RESET</text>
+      </>}
       {each(3, i => <Port key={i} x={(pair ? 25 : 173) + i*45} y={pair ? 124 : 45} />)}
       {each(5, i => <circle key={i} cx={pair ? 252 : 168+i*22} cy={pair ? 30+i*17 : 15} r="4.4" fill="#89e5aa" />)}
     </g>
@@ -104,20 +95,21 @@ function WattBox({ count }: { count: 6 | 12 }) {
 function Switch({ count, leds, silver, name }: { count: number; leds: boolean; silver: boolean; name: string }) {
   const pairs = !silver || count > 24 || !/MAX/i.test(name);
   const sfp = !/^AN-110-/i.test(name);
+  const frontPorts = !silver && !leds && /-SW-F-/i.test(name);
   const columns = pairs ? Math.ceil(count / 2) : count;
   return <Panel silver={silver}>
     {silver ? <Display /> : leds ? <>
-      <text x="60" y="31" fill="#fff" fontSize="27" letterSpacing="-1">araknis</text>
-      <text x="83" y="41" fontSize="7" letterSpacing="2">NETWORKS</text>
-      <path d="M60 54h100" stroke="#396cff" strokeWidth="4" />
-      <text x="60" y="79" fontWeight="bold" fontSize="14">OvrC</text>
+      <AraknisMark x={62} y={11} width={72} />
+      <path d="M60 50h100" stroke="#518cff" strokeWidth="4" />
+      <OvrCMark x={60} y={61} width={42} />
       <text x="939" y="77" textAnchor="end" fontSize="13">{name}</text>
     </> : null}
     {leds ? each(count + (sfp ? 2 : 0), i => <g key={i} transform={'translate(' + (500 + (i - (count + 1)/2) * Math.min(14, 500 / (count+2))) + ',0)'}>
       <text y="31" fontSize="8" textAnchor="middle">{i+1}</text>
-      {[43,61].map(y => <g key={y}><circle cy={y} r="6" fill="#1633e7" opacity=".64" /><circle cy={y} r="3.1" fill="#8bc6ff" /></g>)}
+      {[43,61].map(y => <g key={y}><circle cy={y} r="4.2" fill="#659fff" /></g>)}
     </g>) : <>
-      {!silver && count <= 24 && <g transform="translate(158,46)">
+      {frontPorts && <AraknisMark x={56} y={13} width={count > 24 ? 45 : 72} />}
+      {!silver && !frontPorts && count <= 24 && <g transform="translate(158,46)">
         <rect x="-30" y="-20" width="60" height="40" fill="#040506" rx="8" stroke="#878990" strokeWidth="2" />
         <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#b5b8be" strokeWidth="4" />
         <circle cx="-45" r="6" fill="#08090a" stroke="#82868b" /><circle cx="45" r="6" fill="#08090a" stroke="#82868b" />
@@ -152,12 +144,11 @@ function Gateway() {
 
 function Amplifier({ name, channels, episode }: { name: string; channels: number; episode: boolean }) {
   return <Panel tall>
-    <path d="M48 4Q240 228 930 124V4Z" fill="#fff" opacity=".09" />
     {episode && <path d="M65 49Q76 23 84 47T101 48" fill="none" stroke="#ed484a" strokeWidth="5" />}
     <text x={episode ? 110 : 80} y="54" fontSize="26" letterSpacing="2">{episode ? 'episode' : name}</text>
     <path d="M66 92h105" stroke="#467fff" strokeWidth="5" />
     {each(channels, i => <g key={i} transform={'translate(' + (842-(channels-1-i)*24) + ',0)'}>
-      <circle cy="47" r="5" fill="#335bfc" /><circle cy="47" r="2.3" fill="#c3dcff" />
+      <circle cy="47" r="5" fill="#679aff" />
       <text y="63" textAnchor="middle" fontSize="9">{i+1}</text>
     </g>)}
     <circle cx="884" cy="94" r="16" stroke="#52565b" strokeWidth="2" fill="#060709" />
@@ -197,7 +188,7 @@ function ReceiverRear({ name }: { name: string }) {
   return <svg viewBox="0 0 1000 370" width="100%" height="100%" aria-hidden preserveAspectRatio="none">
     <rect width="1000" height="332" fill="#242529" stroke="#494a4f" strokeWidth="4" rx="9" />
     <path d="M45 350H166M837 350H958" stroke="#151617" strokeWidth="35" />
-    <text x="853" y="99" fill="#d6d6d6" fontSize="28" fontWeight="bold">DENON</text>
+    <DenonMark x={847} y={74} width={116} />
     {[55,943].map(x => <circle key={x} cx={x} cy="34" r="11" stroke="#dad2b8" strokeWidth="4" fill="#ad864b" />)}
     <Port x={346} y={66} />
     {each(8, i => <g key={i} transform={'translate(' + (402+i*55) + ',0)'}>
@@ -219,11 +210,23 @@ function ReceiverRear({ name }: { name: string }) {
   </svg>;
 }
 
-export function RouterMount({ children }: { children: ReactNode }) {
-  return <span className="relative block h-full w-full">
-    <Panel />
-    <span className="absolute bottom-[13%] left-[5%] top-[13%] w-[36%] rounded-sm bg-black p-px">{children}</span>
-  </span>;
+function Router({ half }: { half: boolean }) {
+  const face = <svg data-front="an-220-rt" viewBox="0 0 450 78" width="100%" height="100%"
+    preserveAspectRatio="none" className="block" aria-hidden fill="#d3d7df" fontFamily="Arial, sans-serif" fontSize="8">
+    <rect x="1" y="1" width="448" height="76" rx="3" fill="#181c21" stroke="#414751" strokeWidth="2" />
+    <AraknisMark x={14} y={7} width={90} />
+    <OvrCMark x={18} y={54} width={36} />
+    <path d="M163 33a4 4 0 1 0 6 0M166 29v7" fill="none" stroke="#dce0e5" strokeWidth="1.6" />
+    <circle cx="166" cy="53" r="3.3" fill="#64baff" />
+    {['LAN','WAN'].map((label, i) => <g key={label} transform={`translate(${219+i*30} 0)`}>
+      <text y="28" textAnchor="middle">{label}</text>
+      <circle cy="40" r="2.8" fill="#a2aab5" /><circle cy="53" r="2.8" fill="#a2aab5" />
+    </g>)}
+    <text x="258" y="42">– 2.5 Gbps</text><text x="258" y="56">– Link/Act</text>
+    <text x="440" y="70" textAnchor="end">AN-220-RT</text>
+  </svg>;
+  if (half) return face;
+  return <Panel><svg x="51" y="12" width="360" height="66">{face}</svg></Panel>;
 }
 
 export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front' | 'rear' }) {
@@ -236,6 +239,12 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
   if (/\bvent(?:ed)?\b/i.test(text)) return <Vent rows={tall ? 2 : 1} />;
   if (/\bshel(?:f|ves)\b/i.test(text)) return <Shelf tall={tall} />;
   if (/\bblank|filler/i.test(text)) return <Panel tall={tall} />;
+  const accessory = /\b(RMK|rack kit|wall mount|bracket|remote|cord|cable)\b/i.test(name);
+  if (face === 'front' && !accessory) {
+    if (/\bAN-220-RT\b/i.test(name)) return <Router half={device.width === 'half'} />;
+    if (/\bWB-800-FP\b|WattBox.*(?:faceplate|rack display)/i.test(name)) return <Panel><WattBoxDisplay /></Panel>;
+    if (/\bWB-OVRC-UPS-(?:1100|1500)-1\b|WattBox.*(?:UPS|battery).*1,?[15]00/i.test(name)) return <Panel tall><BatteryBackup /></Panel>;
+  }
   if (/WB-100-RSW-8/i.test(name)) return <Panel>
     <rect x="66" y="9" width="651" height="72" fill="#17171a" stroke="#6b6a68" strokeWidth="1.5" />
     {each(8, i => <g key={i} transform={'translate(' + (77+81*i) + ',15)'}>
@@ -320,7 +329,7 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
     </Panel>;
   }
   if (/\bCORE[- ]?110f\b/i.test(name)) return <Panel>
-    <text x="121" y="35" fontSize="26" fontWeight="900" fontStyle="italic">QSC</text>
+    <QscMark x={121} y={15} width={83} />
     <text x="121" y="49" fontSize="10" fontWeight="bold" letterSpacing="2">Q-SYS</text>
     <text x="121" y="65" fontSize="15" fontWeight="bold">CORE 110f</text>
     <rect x="867" y="25" width="26" height="12" fill="#6ed3ff" />
@@ -339,6 +348,10 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
     const n = amp ? Number(amp[2]) / (amp[1]!.toUpperCase() === 'DYN' ? 2 : 1) : 0;
     return <Amplifier name={name.slice(0,24)} channels={Math.min(16,n)} episode={!!amp || /episode/i.test(name)} />;
   }
+  if (!accessory && /\b(?:Araknis|AN-\d{3}-)/i.test(name)) return <Panel tall={tall}>
+    <AraknisMark x={62} y={11} width={72} />
+    <text x="939" y={tall ? 159 : 76} textAnchor="end" fontSize="15">{device.model}</text>
+  </Panel>;
   // Don't invent a connection layout when we only know a brand or category.
   return <Panel tall={tall}>
     <text x="500" y={tall ? 100 : 55} textAnchor="middle" fontSize={name.length > 33 ? 20 : 27} fill="#e0e3e6">{name.slice(0,59)}</text>
