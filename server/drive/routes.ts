@@ -43,12 +43,14 @@ export function driveRoutes(db: Db) {
     next();
   });
 
+  // @mcp drive_list drive_inspect
   r.get('/list', async (req, res) => {
     const p = currentPrincipal(req);
     const place = await resolvePlace(db, p, req.query.at);
     res.json(await listPlace(db, p, place));
   });
 
+  // @mcp drive_search
   r.get('/search', async (req, res) => {
     const q = z.string().max(100).catch('').parse(req.query.q);
     res.json({ hits: await searchDrive(db, currentPrincipal(req), q) });
@@ -69,6 +71,7 @@ export function driveRoutes(db: Db) {
 
   // ---------- Folders ----------
 
+  // @mcp drive_create_folder
   r.post('/folders', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(z.object({ at: z.string().max(80), name: z.string().max(300), adminsOnly: z.boolean().optional() }), req);
@@ -78,6 +81,8 @@ export function driveRoutes(db: Db) {
     res.status(201).json(out);
   });
 
+  // Visibility changes remain restricted to administrators using a signed-in session.
+  // @mcp drive_rename
   r.patch('/folders/:id', async (req, res) => {
     const body = parseBody(z.object({ name: z.string().max(300).optional(), adminsOnly: z.boolean().optional() }), req);
     const out = await updateFolder(db, currentPrincipal(req), idOf(req), body);
@@ -145,6 +150,7 @@ export function driveRoutes(db: Db) {
     await sendStored(res, getStorage(), item, req.query.download === '1');
   });
 
+  // @mcp drive_rename
   r.patch('/files/:id', async (req, res) => {
     const body = parseBody(z.object({ name: z.string().max(300) }), req);
     const out = await renameFile(db, currentPrincipal(req), idOf(req), body.name);
@@ -152,6 +158,7 @@ export function driveRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp drive_move_file
   r.post('/files/:id/move', async (req, res) => {
     const p = currentPrincipal(req);
     const body = parseBody(z.object({ to: z.string().max(80) }), req);

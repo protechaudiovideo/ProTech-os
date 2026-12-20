@@ -437,3 +437,62 @@ describe('Files: bot tools', () => {
     expect((await request(app).post('/api/drive/folders').set('Authorization', `Bearer ${reader}`).send({ at: `job:${jobId}`, name: 'Bot' })).status).toBe(403);
   });
 });
+
+describe('Files MCP organization', () => {
+  it('protects hidden locations and records guarded name and parent changes without touching file contents', async () => {
+    const bot = await createUser({ email: 'files-bot@example.com', role: 'admin' });
+    const tok = async (scopes: string[]) => (await admin.post('/api/admin/tokens')
+      .send({ name: 'Files fixture', userId: bot.id, scopes }).expect(201)).body.token as string;
+    const reader = await tok(['drive:read']);
+    const writer = await tok(['drive:write', 'crm:read']);
+    const call = (name: string, body: object, token = writer) => request(app)
+      .post('/api/agent/tools/drive_' + name).set('Authorization', 'Bearer ' + token).send(body);
+    const tools = async (token: string) => (await request(app).post('/mcp').set('Authorization', 'Bearer ' + token)
+      .set('Accept', 'application/json, text/event-stream')
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).expect(200)).body.result.tools.map((t: { name: string }) => t.name);
+    expect(await tools(reader)).not.toContain('drive_create_folder');
+    expect(await tools(writer)).toEqual(expect.arrayContaining(['drive_create_folder', 'drive_inspect', 'drive_rename', 'drive_move_file']));
+    const target = { at: 'root', name: 'Designs' };
+    await call('create_folder', target, reader).expect(403);
+    await call('create_folder', { ...target, adminsOnly: true }).expect(400);
+    await call('create_folder', { ...target, name: '../Test' }).expect(400);
+    const folder = (await call('create_folder', target).expect(200)).body.result;
+    await call('create_folder', target).expect(409);
+    const hidden = (await admin.post('/api/drive/folders').send({ at: 'root', name: 'Private', adminsOnly: true })).body;
+    await call('inspect', { type: 'folder', id: hidden.id }).expect(404);
+    await call('create_folder', { at: hidden.at, name: 'Blocked' }).expect(404);
+    const label = { type: 'folder', id: folder.id, expectedName: folder.name, expectedParentAt: 'root', name: 'Drawings' };
+    const renamed = (await call('rename', label).expect(200)).body.result;
+    expect(renamed.path).toBe('Files › Drawings');
+    await call('rename', label).expect(409);
+    await call('create_folder', { at: 'root', name: 'Field notes' }).expect(200);
+    const page = (await call('list', { limit: 1 }, reader).expect(200)).body.result;
+    expect(page).toMatchObject({ folders: [{ id: folder.id }], nextFolderOffset: 1 });
+    expect((await call('list', { limit: 1, folderOffset: 1 }, reader).expect(200)).body.result)
+      .toMatchObject({ folders: [{ name: 'Field notes' }], nextFolderOffset: null });
+    const { rows: [file] } = await db.execute<{ id: string }>(sql`insert into core.drive_items
+      (name,content_type,size,storage_key) values ('Plans.pdf','application/pdf',128,'fixture-secret') returning id`);
+    const args = { id: file!.id, type: 'file' };
+    const initial = (await call('inspect', args).expect(200)).body.result;
+    expect(initial).toMatchObject({ name: 'Plans.pdf', parentAt: 'root', size: 128 });
+    expect(JSON.stringify(initial)).not.toMatch(/fixture-secret|storageKey|url|sha256/i);
+    const rename = { ...args, expectedName: initial.name, expectedParentAt: 'root', name: 'Layout.pdf' };
+    await call('rename', { ...rename, name: 'Layout.exe' }).expect(400);
+    await call('rename', rename).expect(200);
+    const move = { id: args.id, expectedName: rename.name, expectedParentAt: 'root', to: renamed.at, expectedDestinationPath: renamed.path };
+    await call('move_file', move, reader).expect(403);
+    await call('move_file', { ...move, to: hidden.at }).expect(404);
+    await call('move_file', { ...move, to: `job:${jobId}` }).expect(403);
+    await call('move_file', { ...move, expectedDestinationPath: folder.path }).expect(409);
+    await call('move_file', move).expect(200);
+    await call('move_file', move).expect(409);
+    expect((await call('inspect', args, reader).expect(200)).body.result)
+      .toMatchObject({ name: rename.name, path: 'Files › Drawings › Layout.pdf', parentAt: folder.at });
+    const { rows } = await db.execute(sql`select storage_key,size::int from core.drive_items where id=${args.id}`);
+    expect(rows).toEqual([{ storage_key: 'fixture-secret', size: 128 }]);
+    const audit = await db.execute(sql`select action from core.audit_log where actor_kind='bot' and actor_user_id=${bot.id} and module='drive'`);
+    const actions = audit.rows.map(r => r.action);
+    expect(actions).toEqual(expect.arrayContaining(['drive.folder_created', 'drive.folder_updated', 'drive.file_renamed', 'drive.file_moved', 'tool.drive_move_file']));
+    expect(actions.filter(a => a === 'drive.file_moved')).toHaveLength(1);
+  });
+});

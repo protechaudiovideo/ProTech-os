@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { MODULES } from '@shared/modules';
 import { federatedSearch } from './search';
+import './search-tool';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 
@@ -14,6 +15,7 @@ export function coreRoutes(db: Db) {
   });
 
   /** Federated search (TOD-040): grouped results from every module the person may view, filtered on the server. */
+  // @mcp core_search
   r.get('/search', async (req, res) => {
     res.json(await federatedSearch(db, currentPrincipal(req), String(req.query.q ?? '')));
   });

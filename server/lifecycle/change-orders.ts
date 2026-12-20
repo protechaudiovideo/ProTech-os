@@ -194,13 +194,13 @@ export interface CoView {
 /** The job's change orders, newest first; prices and totals only for people who see money. */
 export async function listChangeOrders(db: Db, jobId: string, money: boolean): Promise<CoView[]> {
   const cos = await db.select().from(changeOrders).where(eq(changeOrders.jobId, jobId)).orderBy(desc(changeOrders.seq));
-  const defaultRate = await changeOrderRateCents(db);
+  const defaultRate = money ? await changeOrderRateCents(db) : 0;
   const out: CoView[] = [];
   for (const co of cos) {
     const items = await activeItems(db, co.id);
     if (co.status === 'declined' && !items.length && !money) continue;
     const rate = co.laborRateCents ?? defaultRate;
-    const t = changeOrderTotals(items, rate);
+    const t = money ? changeOrderTotals(items, rate) : null;
     out.push({
       id: co.id, seq: co.seq, status: co.status, title: co.title, readyAt: co.readyAt?.toISOString() ?? null, decidedAt: co.decidedAt?.toISOString() ?? null,
       decisionNote: co.decisionNote, sentAt: co.sentAt?.toISOString() ?? null,
@@ -210,24 +210,32 @@ export async function listChangeOrders(db: Db, jobId: string, money: boolean): P
         promise: i.kind === 'credit' && i.promiseNote ? { note: i.promiseNote, by: i.promisedBy ?? '', on: i.promisedOn } : null,
         ...(money ? { unitPriceCents: i.unitPriceCents, creditCents: i.creditCents, amountCents: lineAmountCents(i, rate) } : {}),
       })),
-      ...(money ? { laborRateCents: rate, totalCents: t.totalCents, unpriced: t.unpriced } : {}),
+      ...(t ? { laborRateCents: rate, totalCents: t.totalCents, unpriced: t.unpriced } : {}),
     });
   }
   return out;
 }
 
 /** Change orders not yet sent to the client: drafts with lines, waiting for Ben, approved but not sent. */
-export async function unsentChangeOrders(db: Db) {
+export async function unsentChangeOrderSummaries(db: Db) {
   const rows = (await db.execute(sql`select co.id, co.job_id, co.seq, co.status, p.name as job_name, c.display_name as customer_name,
       (select count(*)::int from core.change_order_items i where i.change_order_id = co.id and i.removed_at is null) as lines
     from core.change_orders co join core.projects p on p.id = co.job_id left join core.customers c on c.id = p.customer_id
-    where co.status in ('draft', 'ready', 'approved') order by co.updated_at`)).rows as Array<Record<string, unknown>>;
-  const list = rows.filter((r) => Number(r.lines) > 0);
+    where co.status in ('draft', 'ready', 'approved') order by co.updated_at, co.id`)).rows as Array<Record<string, unknown>>;
+  return rows.filter((r) => Number(r.lines) > 0).map(r => ({
+    id: String(r.id), jobId: String(r.job_id), seq: Number(r.seq), status: String(r.status),
+    jobName: String(r.job_name), customerName: (r.customer_name as string | null) ?? null, lines: Number(r.lines),
+  }));
+}
+
+// Office totals are not needed by the agent queue. Keep price calculations out of that read path.
+export async function unsentChangeOrders(db: Db) {
+  const list = await unsentChangeOrderSummaries(db);
   const out = [];
   for (const r of list) {
-    const co = await loadChangeOrder(db, String(r.id));
+    const co = await loadChangeOrder(db, r.id);
     const t = await totalsFor(db, co);
-    out.push({ id: co.id, jobId: co.jobId, seq: co.seq, status: co.status, jobName: String(r.job_name), customerName: (r.customer_name as string | null) ?? null, lines: Number(r.lines), totalCents: t.totalCents, unpriced: t.unpriced });
+    out.push({ ...r, status: co.status, totalCents: t.totalCents, unpriced: t.unpriced });
   }
   return out;
 }

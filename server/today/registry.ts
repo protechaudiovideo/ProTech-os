@@ -18,6 +18,8 @@ import { atLeast, type AccessLevel } from '@shared/modules';
 import { easternDate, weekOf, type TodayCard, type TodayRole, type TodayView } from '@shared/today';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
+import { hasScope } from '../access/middleware';
+import { forbidden } from '../lib/http';
 
 export interface TodayContext {
   db: Db;
@@ -62,11 +64,32 @@ function greeting(name: string, at: Date) {
   return `${part}, ${name.split(/\s+/)[0] ?? name}`;
 }
 
-export async function loadToday(db: Db, principal: Principal, now = new Date()): Promise<TodayView> {
+// Explicit per-card dependencies. Unknown providers are session-only until
+// their data joins and read-only behavior have been reviewed.
+const agentCards = {
+  clock: ['timeclock'],
+  packages: ['protrack'],
+  'low-stock': ['inventory'],
+  'jobs-today': ['projects', 'crm'],
+  'jobs-week': ['projects', 'crm'],
+  racks: ['rackbuilder', 'projects', 'crm'],
+  'service-tickets': ['service', 'crm'],
+} as const;
+export type AgentCard = keyof typeof agentCards;
+export const agentCardIds = Object.keys(agentCards) as AgentCard[];
+
+export async function loadToday(db: Db, principal: Principal, now = new Date(), requested?: readonly AgentCard[]): Promise<TodayView> {
   const role = todayRole(principal);
   const today = easternDate(now);
   const ctx: TodayContext = { db, principal, role, today, week: weekOf(today) };
-  const mine = todayProviders().filter((p) => p.roles.includes(role) && (!p.module || atLeast(principal.access[p.module] ?? 'none', p.level ?? 'view')));
+  const mine = todayProviders().filter(p => {
+    if (!p.roles.includes(role) || (p.module && !atLeast(principal.access[p.module] ?? 'none', p.level ?? 'view'))) return false;
+    if (!requested && principal.via !== 'token') return true;
+    const id = (requested ?? agentCardIds).find(key => key === p.id);
+    if (!id || !p.module || agentCards[id][0] !== p.module) return false;
+    return agentCards[id].every(key => atLeast(principal.access[key] ?? 'none', 'view') && hasScope(principal, key, 'view'));
+  });
+  if (requested?.some(id => !mine.some(p => p.id === id))) throw forbidden();
   const cards = await Promise.all(mine.map(async (p): Promise<TodayCard | null> => {
     try {
       const card = await p.load(ctx);

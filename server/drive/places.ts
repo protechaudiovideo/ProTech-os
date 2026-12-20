@@ -122,6 +122,8 @@ export async function folderInfos(db: Db, ids: string[]): Promise<Map<string, Fo
   }
   for (const [id, chain] of chains) {
     const top = chain[chain.length - 1]!;
+    // A truncated or cyclic chain cannot establish the inherited visibility of its root.
+    if (top.parentId) continue;
     let space: Space | null = null;
     if (top.kind === 'folder') space = { kind: 'company' };
     else if (top.kind === 'customer' && top.customerId && customers.has(top.customerId)) space = { kind: 'customer', customerId: top.customerId, customerName: customers.get(top.customerId)! };

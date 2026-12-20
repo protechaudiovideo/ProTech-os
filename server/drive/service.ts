@@ -67,9 +67,9 @@ export async function listPlace(db: Db, p: Principal, place: Place): Promise<Dri
 
   if (place.kind === 'customers') {
     const customers = (await db.execute(sql`select id, display_name, updated_at from core.customers
-      where merged_into_id is null and removed_at is null order by lower(display_name) limit 5000`)).rows as Row[];
+      where merged_into_id is null and removed_at is null order by lower(display_name), id limit 5000`)).rows as Row[];
     folders.push(...customers.map((c): DriveFolderEntry => ({ at: `customer:${c.id}`, id: null, name: String(c.display_name), kind: 'customer', adminsOnly: false, updatedAt: null, canEdit: false })));
-    const loose = (await db.execute(sql`select id, name from core.projects where customer_id is null order by lower(name) limit 500`)).rows as Row[];
+    const loose = (await db.execute(sql`select id, name from core.projects where customer_id is null order by lower(name), id limit 500`)).rows as Row[];
     folders.push(...loose.map((j): DriveFolderEntry => ({ at: `job:${j.id}`, id: null, name: String(j.name), kind: 'job', adminsOnly: false, updatedAt: null, canEdit: false })));
   } else {
     if (place.kind === 'root' && seesCustomers(p)) {
@@ -77,12 +77,12 @@ export async function listPlace(db: Db, p: Principal, place: Place): Promise<Dri
     }
     if (place.kind === 'folder' && place.info.folder.kind === 'customer' && place.info.space.kind === 'customer') {
       const jobs = (await db.execute(sql`select id, name, updated_at from core.projects where customer_id = ${place.info.space.customerId}
-        order by (status = 'active') desc, lower(name) limit 200`)).rows as Row[];
+        order by (status = 'active') desc, lower(name), id limit 200`)).rows as Row[];
       folders.push(...jobs.map((j): DriveFolderEntry => ({ at: `job:${j.id}`, id: null, name: String(j.name), kind: 'job', adminsOnly: false, updatedAt: null, canEdit: false })));
     }
     const sub = (await db.execute(folderId
-      ? sql`select * from core.drive_folders where parent_id = ${folderId} and deleted_at is null order by lower(name)`
-      : sql`select * from core.drive_folders where parent_id is null and kind = 'folder' and deleted_at is null order by lower(name)`)).rows as Row[];
+      ? sql`select * from core.drive_folders where parent_id = ${folderId} and deleted_at is null order by lower(name), id`
+      : sql`select * from core.drive_folders where parent_id is null and kind = 'folder' and deleted_at is null order by lower(name), id`)).rows as Row[];
     const space = spaceOf(place);
     const parentAdminsOnly = adminsOnlyOf(place);
     for (const f of sub) {
@@ -94,8 +94,8 @@ export async function listPlace(db: Db, p: Principal, place: Place): Promise<Dri
       });
     }
     const items = (await db.execute(folderId
-      ? sql`select * from core.drive_items where folder_id = ${folderId} and status = 'ready' and deleted_at is null order by lower(name)`
-      : sql`select * from core.drive_items where folder_id is null and status = 'ready' and deleted_at is null order by lower(name)`)).rows as Row[];
+      ? sql`select * from core.drive_items where folder_id = ${folderId} and status = 'ready' and deleted_at is null order by lower(name), id`
+      : sql`select * from core.drive_items where folder_id is null and status = 'ready' and deleted_at is null order by lower(name), id`)).rows as Row[];
     files = items.map((r) => fileEntry(p, toItem(r), place));
     if (place.kind === 'folder' && place.info.chain.length === 1) {
       const s = place.info.space;
@@ -198,6 +198,33 @@ async function itemFor(db: Db, p: Principal, id: string, need: 'see' | 'change',
   if (opts.trashed === true && !item.deletedAt) throw notFound();
   if (need === 'change' && !canChange(p, spaceOf(place), adminsOnlyOf(place), item.uploadedById)) throw forbidden('You cannot change this file.');
   return { item, place };
+}
+
+export function driveArea(place: Place) {
+  if (adminsOnlyOf(place)) return 'admins-only';
+  const space = spaceOf(place);
+  return space.kind === 'company' ? 'company' : space.kind === 'job' ? `job:${space.jobId}` : `customer:${space.customerId}`;
+}
+
+/** Only ready files and regular folders. Share the same ancestry checks as opening and editing them. */
+export async function inspectEntry(db: Db, p: Principal, type: 'file' | 'folder', id: string) {
+  if (type === 'folder') {
+    const info = await folderFor(db, p, id, 'see', { trashed: false });
+    const place: Place = { kind: 'folder', info };
+    const crumbs = breadcrumbs(place, p);
+    return {
+      type, id: info.folder.id, name: info.folder.name, at: locationOf(info.folder),
+      parentAt: crumbs.at(-2)!.at, area: driveArea(place), path: crumbs.map(c => c.label).join(' › '),
+      updatedAt: info.folder.updatedAt.toISOString(), canEdit: canChange(p, info.space, info.adminsOnly, info.folder.createdById),
+    };
+  }
+  const { item, place } = await itemFor(db, p, id, 'see');
+  const crumbs = breadcrumbs(place, p);
+  return {
+    type, id: item.id, name: item.name, parentAt: crumbs.at(-1)!.at, area: driveArea(place),
+    path: [...crumbs.map(c => c.label), item.name].join(' › '), contentType: item.contentType, size: item.size,
+    updatedAt: item.updatedAt.toISOString(), canEdit: canChange(p, spaceOf(place), adminsOnlyOf(place), item.uploadedById),
+  };
 }
 
 export async function fileForDownload(db: Db, p: Principal, id: string) {
@@ -353,16 +380,16 @@ export async function searchDrive(db: Db, p: Principal, q: string, limit = 50): 
   const pattern = like(text);
   const hits: DriveSearchHit[] = [];
   const items = ((await db.execute(sql`select * from core.drive_items where status = 'ready' and deleted_at is null and lower(name) like ${pattern}
-    order by updated_at desc limit 300`)).rows as Row[]).map(toItem);
+    order by updated_at desc, id limit 300`)).rows as Row[]).map(toItem);
   const folders = (await db.execute(sql`select id from core.drive_folders where kind = 'folder' and deleted_at is null and lower(name) like ${pattern}
-    order by updated_at desc limit 200`)).rows as Row[];
+    order by updated_at desc, id limit 200`)).rows as Row[];
   const infos = await folderInfos(db, [...items.map((i) => i.folderId).filter((x): x is string => !!x), ...folders.map((f) => String(f.id))]);
   if (seesCustomers(p)) {
     const customers = (await db.execute(sql`select id, display_name from core.customers where merged_into_id is null and removed_at is null
-      and lower(display_name) like ${pattern} order by lower(display_name) limit 10`)).rows as Row[];
+      and lower(display_name) like ${pattern} order by lower(display_name), id limit 10`)).rows as Row[];
     hits.push(...customers.map((c): DriveSearchHit => ({ type: 'folder', id: null, name: String(c.display_name), at: `customer:${c.id}`, where: 'Customers', contentType: null, size: null, url: null })));
     const jobs = (await db.execute(sql`select j.id, j.name, c.display_name from core.projects j left join core.customers c on c.id = j.customer_id
-      where lower(j.name) like ${pattern} order by lower(j.name) limit 10`)).rows as Row[];
+      where lower(j.name) like ${pattern} order by lower(j.name), j.id limit 10`)).rows as Row[];
     hits.push(...jobs.map((j): DriveSearchHit => ({ type: 'folder', id: null, name: String(j.name), at: `job:${j.id}`, where: ['Customers', j.display_name].filter(Boolean).join(' › '), contentType: null, size: null, url: null })));
   }
   for (const f of folders) {

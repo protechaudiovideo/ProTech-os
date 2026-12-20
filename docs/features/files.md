@@ -45,7 +45,7 @@ Status: built. `S` = server test `tests/server/drive.test.ts`; `B` = browser tes
 | FIL-050 | **Files tab** on the customer page and the job page: the same browser starting in that folder; you can go into subfolders (and a customer's jobs) but not above it; "Open in Files". The pages' desktop layout is unchanged (one more tab). | "a Files tab on the customer page and on the job page (same component)" | `FilesTab.tsx`, `crm/customer-hub.tsx`, `crm/customers.tsx`, `crm/job.tsx` | B |
 | FIL-051 | Phones first: 40 px rows and buttons, names truncate, size and date on a second line, dialogs full width, no sideways scroll. | UI-030..038 | `DriveBrowser.tsx` | B (phone project) |
 | FIL-060 | Bot tool `drive_list` (read): a place's folders, files and "from other modules" documents, by customerId, jobId or place. | GrokBot finds a job's files | `server/drive/tools.ts` | S "drive_list and drive_search…" |
-| FIL-061 | Bot tool `drive_search` (read): names across what the token may see. Tokens need `drive:read`, plus `crm:read` for customers' and jobs' folders. Bots cannot upload or change anything (no write tools; REST changes need `drive:write`). | Read-only for bots | `tools.ts` | S |
+| FIL-061 | Agents can list, search and inspect visible files. Folder creation, renaming and same-area file moves require Files edit access and `drive:write`. Customer and job areas also require CRM read access. No upload, sharing or deletion tool. | Scoped to the caller | `tools.ts`, `organize.ts` | S |
 
 ## Interfaces
 
