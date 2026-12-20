@@ -8,6 +8,9 @@ export const Overview = loadApp(() => import('./pages/overview/Overview'));
 const Studio = lazy(() => import('./pages/studio/Studio'));
 const TranscriptDetail = lazy(() => import('./pages/studio/TranscriptDetail'));
 const Opportunities = lazy(() => import('./pages/opportunities/Opportunities'));
+const ReconcileHistory = lazy(async () => ({default:(await import('./pages/ProposalHistory')).ReconcileHistory}));
+const ProposalHistory = lazy(async () => ({default:(await import('./pages/ProposalHistory')).ProposalHistory}));
+const DToolsHistory = lazy(() => import('./pages/DToolsHistory'));
 const QuotesDirectory = lazy(() => import('./pages/quotes/QuotesDirectory'));
 const QuoteEditor = lazy(() => import('./pages/quotes/QuoteEditor'));
 const QuotePreview = lazy(() => import('./pages/quotes/QuotePreview'));
@@ -57,6 +60,9 @@ export const routes: RouteObject[] = [
           { path: '/opportunities', element: <Opportunities /> },
           { path: '/quotes', element: <QuotesDirectory /> },
           { path: '/quotes/:quoteId', element: <QuoteEditor /> },
+          { path: '/history', element: <ProposalHistory /> },
+          { path: '/history/reconcile', element: <ReconcileHistory /> },
+          { path: '/history/:kind/:id', element: <DToolsHistory /> },
           { path: '/projects', element: <Projects /> },
           { path: '/projects/:projectId', element: <ProjectDetail /> },
           { path: '/clients', element: <Clients /> },
