@@ -153,7 +153,16 @@ describe('bot access (MCP and REST mirror)', () => {
     expect(init.status).toBe(200);
     expect(init.body.result.serverInfo.name).toBe('protech-os');
     const list = await mcp(token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
-    expect(list.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['business_rules_get', 'core_list_modules', 'core_release_notes', 'core_search', 'core_today', 'core_whoami']); // business_rules_get: SPN-034
+    const names = list.body.result.tools.map((t: { name: string }) => t.name).sort();
+    expect(names).toEqual([
+      'business_rules_get', 'core_list_modules', 'core_notification_preferences', 'core_notifications',
+      'core_release_notes', 'core_search', 'core_today', 'core_whoami',
+    ]);
+    const mirror = await request(app).get('/api/agent/tools').set('Authorization', 'Bearer ' + token).expect(200);
+    expect(mirror.body.map((t: { name: string }) => t.name).sort()).toEqual(names);
+    const blocked = await mcp(token, { jsonrpc: '2.0', id: 4, method: 'tools/call',
+      params: { name: 'core_notifications', arguments: { module: 'balances' } } });
+    expect(blocked.body.result.isError).toBe(true);
     const call = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'core_whoami', arguments: {} } });
     const who = JSON.parse(call.body.result.content[0].text);
     expect(who.tools).toEqual(list.body.result.tools.map((t: { name: string }) => t.name).sort());
@@ -165,6 +174,10 @@ describe('bot access (MCP and REST mirror)', () => {
     const { token } = await makeToken(['balances:read']);
     const res = await request(app).get('/api/agent/tools').set('Authorization', `Bearer ${token}`);
     expect(res.body).toEqual([]);
+    // The SDK normally creates tools/list on first registration. A valid token
+    // with no effective grants must receive an empty catalog on both transports.
+    const list = await mcp(token, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+    expect(list.body.result.tools).toEqual([]);
   });
 
   it('the REST mirror calls the same tools', async () => {
