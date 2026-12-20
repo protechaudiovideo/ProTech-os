@@ -14,6 +14,8 @@ export interface RackEndpoint {
 export interface WiringSocket {
   number: number;
   label: string;
+  /** Current generated name, present only when an editor supplied a custom label. */
+  autoLabel?: string;
   /** The project item and unit (or placement for rack-only additions). Absent for spares and uplinks. */
   sourceKey?: string;
   reserved?: boolean;
@@ -383,7 +385,43 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     warnings.add('Check that switch and recorder AC ratings include their PoE loads.');
   }
   allocate(power, loads, 'power', warnings, previous);
+  if (previous) carryLabels(previous, panels);
   return { panels, warnings: [...warnings] };
+}
+
+// Connections can change panels or ports. A label on an empty socket only
+// carries forward while that socket is still empty and has the same role.
+function carryLabels(previous: WiringPlan, panels: WiringPanel[]) {
+  const key = (p: WiringPanel, s: WiringSocket) => s.sourceKey
+    ? JSON.stringify([p.kind, s.sourceKey])
+    : JSON.stringify([p.kind, p.sourceKey, s.number, !!s.reserved]);
+  const labels = new Map<string, string>();
+  for (const p of previous.panels) for (const s of p.sockets) {
+    if (s.autoLabel != null) labels.set(key(p, s), s.label);
+  }
+  if (!labels.size) return;
+  for (const p of panels) for (const s of p.sockets) {
+    const label = labels.get(key(p, s));
+    if (label != null) {
+      s.autoLabel = s.label;
+      s.label = label;
+    }
+  }
+}
+
+export const WIRING_LABEL_MAX = 120;
+export interface WiringLabelEdit { deviceId: string; number: number; label: string | null }
+
+/** Rename a connection without changing its assignment. Null restores the current generated text. */
+export function editWiringLabel(plan: WiringPlan, edit: WiringLabelEdit): WiringPlan | null {
+  const panel = plan.panels.find(p => p.deviceId === edit.deviceId);
+  const socket = panel?.sockets.find(s => s.number === edit.number);
+  if (!panel || !socket) return null;
+  const { autoLabel = socket.label, ...rest } = socket;
+  const label = edit.label ?? autoLabel;
+  const updated = label === autoLabel ? { ...rest, label } : { ...rest, label, autoLabel };
+  const sockets = panel.sockets.map(s => s === socket ? updated : s);
+  return { ...plan, panels: plan.panels.map(p => p === panel ? { ...p, sockets } : p) };
 }
 
 export interface WiringSwap { deviceId: string; from: number; to: number }
@@ -396,7 +434,7 @@ export function swapWiring(plan: WiringPlan, { deviceId, from, to }: WiringSwap)
   if (p.kind === 'network' && ((a.watts ?? 0) > (b.poeMaxW ?? 0) || (b.watts ?? 0) > (a.poeMaxW ?? 0))) return null;
   const sockets = p.sockets.map(s => {
     const load = s === a ? b : s === b ? a : null;
-    return load ? { ...s, sourceKey: load.sourceKey, label: load.label, watts: load.watts, estimate: load.estimate } : s;
+    return load ? { ...s, sourceKey: load.sourceKey, label: load.label, autoLabel: load.autoLabel, watts: load.watts, estimate: load.estimate } : s;
   });
   return { ...plan, panels: plan.panels.map(panel => panel === p ? { ...p, sockets } : panel) };
 }

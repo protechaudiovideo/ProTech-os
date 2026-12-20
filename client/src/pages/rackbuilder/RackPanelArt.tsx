@@ -7,10 +7,10 @@ import { OvrCMark, WattBoxMark } from './PowerMarks';
 import { BatteryBackup, WattBoxDisplay } from './PowerFront';
 import type { ArtDevice } from './EquipmentArt';
 
-export function Panel({ children, tall = false, silver = false, shelf = false, wrap = false }: {
-  children?: ReactNode; tall?: boolean; silver?: boolean; shelf?: boolean; wrap?: boolean;
+export function Panel({ children, tall = false, silver = false, shelf = false, wrap = false, rowHeight = 90 }: {
+  children?: ReactNode; tall?: boolean; silver?: boolean; shelf?: boolean; wrap?: boolean; rowHeight?: number;
 }) {
-  const height = tall ? 180 : 90;
+  const height = tall ? rowHeight * 2 : rowHeight;
   const plate = silver ? '#d0d5db' : '#20242a';
   return <svg aria-hidden="true" width="100%" height="100%" className="pointer-events-none block"
     viewBox={'0 0 1000 ' + height} preserveAspectRatio="none" fontFamily="Arial, sans-serif" fill="#d3d7df">
@@ -58,38 +58,117 @@ function Port({ x, y, flip = false }: { x: number; y: number; flip?: boolean }) 
 
 const each = (n: number, render: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => render(i));
 
-function WattBox({ count }: { count: 6 | 12 }) {
-  const pair = count === 12;
-  return <Panel tall={pair}>
-    <rect x={pair ? 49 : 467} y="5" width="484" height={pair ? 170 : 80} rx="3" fill="#151515" stroke="#898b8e" />
-    {each(count, i => <g key={i} transform={'translate(' + ((pair ? 90 : 508) + (i % 6) * 80) + ',' + (i < 6 ? 39 : 129) + ')'}>
-      <g transform={'rotate(' + (pair ? [180, -90, 90, 0][Math.floor(i/3)] : i < 3 ? 0 : 90) + ')'}>
-        <rect x="-29" y="-29" width="58" height="58" rx="4" stroke="#080808" strokeWidth="3" fill="#ffb41f" />
-        <path d="M-15 -18h5V-3h-5zM10 -16h5V-3h-5zM-5 15V10a5 5 0 0 1 10 0v5z" fill="#15110e" />
+type PowerLayout = 'wb12' | 'wb6' | 'wb8';
+type SocketState = { selected: number; assigned: number[]; reserved: number[] };
+
+// The layout is in physical left-to-right order, including the reversed WB-100.
+// On narrow screens enlarge the outlets and keep the controls on the correct end.
+function powerGrid(layout: PowerLayout, compact: boolean) {
+  const strip = layout === 'wb8';
+  const pair = layout === 'wb12';
+  const columns = strip ? 8 : 6;
+  const height = compact ? 125 : 90;
+  const width = strip ? (compact ? 100 : 81) : (compact ? 113 : 80);
+  const left = strip ? (compact ? 50 : 66.5) : pair ? 50 : 948 - columns * width;
+  const cells = Array.from({ length: pair ? 12 : columns }, (_, i) => ({
+    number: strip ? 8 - i : i + 1,
+    x: left + (i % columns + .5) * width,
+    y: (Math.floor(i / columns) + .5) * height,
+  }));
+  return { cells, columns, width, height, left };
+}
+
+// Percentages of the SVG. Button centers and bounds derive from the same grid as the artwork.
+export function wattBoxTargets(layout: PowerLayout, compact = false) {
+  const { cells, width, height } = powerGrid(layout, compact);
+  const panelHeight = layout === 'wb12' ? height * 2 : height;
+  const targets = cells.map(cell => ({
+    number: cell.number, x: cell.x / 10, y: 100 * cell.y / panelHeight,
+    width: width / 10, height: 100 * height / panelHeight,
+  }));
+  return { height: panelHeight, targets };
+}
+
+export function WattBoxDiagram({ layout, compact, ...state }: SocketState & { layout: PowerLayout; compact?: boolean }) {
+  return <WattBox layout={layout} compact={compact} wiring={state} />;
+}
+
+function Receptacle({ layout, number }: { layout: PowerLayout; number: number }) {
+  if (layout === 'wb8') return <>
+    <rect x="-30" y="-30" width="60" height="60" rx="4" fill="#333439" stroke="#62636b" strokeWidth="2" />
+    <path d="M0 -14h15M0 14h15M-20 0h11" stroke="#040404" strokeWidth="6" />
+  </>;
+  const angle = layout === 'wb12' ? [180, -90, 90, 0][Math.floor((number - 1) / 3)] : number <= 3 ? 0 : -90;
+  return <g transform={'rotate(' + angle + ')'}>
+    <rect x="-29" y="-29" width="58" height="58" rx="4" stroke="#080808" strokeWidth="3" fill="#ffb41f" />
+    <path d="M-15 -18h5V-3h-5zM10 -16h5V-3h-5zM-5 15V10a5 5 0 0 1 10 0v5z" fill="#15110e" />
+  </g>;
+}
+
+function WattBox({ layout, compact = false, wiring }: { layout: PowerLayout; compact?: boolean; wiring?: SocketState }) {
+  const pair = layout === 'wb12';
+  const strip = layout === 'wb8';
+  const { cells, width, height, left, columns } = powerGrid(layout, compact);
+  return <Panel tall={pair} rowHeight={height}>
+    {wiring ? <rect x={left} width={columns * width} height={pair ? height * 2 : height} fill="#11151b" />
+      : strip ? <rect x="66" y="9" width="651" height="72" fill="#17171a" stroke="#6b6a68" strokeWidth="1.5" />
+      : <rect x={pair ? 49 : 467} y="5" width="484" height={pair ? 170 : 80} rx="3" fill="#151515" stroke="#898b8e" />}
+    {cells.map(({ number, x, y }) => (
+      <g key={number} transform={`translate(${x} ${y})`} data-outlet={number}>
+        {wiring ? <g transform={`scale(${height / 90})`}>
+          {wiring.selected === number && <rect x={compact && strip ? -33 : -37} y="-42" width={compact && strip ? 66 : 74} height="84" rx="9"
+            fill="#164ea3" stroke="#68afff" strokeWidth="4" />}
+          <g transform="translate(0 -14) scale(.8)"><Receptacle layout={layout} number={number} /></g>
+          <circle cx="-18" cy="25" r="5.5" fill={wiring.reserved.includes(number) ? '#ffd064'
+            : wiring.assigned.includes(number) ? '#59e5b3' : '#97a1b1'} />
+          <text x="7" y="35" fontWeight="bold" fontSize="26" fill="#fff" textAnchor="middle">{number}</text>
+        </g> : <g transform={strip ? undefined : 'translate(0 -6)'}>
+          <Receptacle layout={layout} number={number} />
+          {strip ? <text x="34" y="28" fontSize="10">{number}</text> : <>
+            <text y="41" fontSize="8" textAnchor="middle">CONTROLLED {number}</text>
+            <circle cx="33" cy="27" r="2.5" fill="#b4f89a" />
+          </>}
+        </g>}
       </g>
-      <text y="41" fontSize="8" textAnchor="middle">CONTROLLED {i+1}</text>
-      <circle cx="33" cy="27" r="2.5" fill="#b4f89a" />
-    </g>)}
-    <g transform={pair ? 'translate(585,19)' : 'translate(148,12)'}>
+    ))}
+    {strip ? <circle cx={compact ? 903 : 890} cy={compact ? 62 : 44} r="19" stroke="#505152" strokeWidth="6" fill="#070809" />
+      : <WattBoxControls pair={pair} compact={compact} />}
+  </Panel>;
+}
+
+function WattBoxControls({ pair, compact }: { pair: boolean; compact: boolean }) {
+  const origin = pair ? (compact ? 'translate(740 16)' : 'translate(585 19)') : (compact ? 'translate(120 14)' : 'translate(148 12)');
+  const inlet = pair ? (compact ? 'translate(910 193)' : 'translate(900 138)') : (compact ? 'translate(81 48)' : 'translate(89 43)');
+  return <>
+    <g transform={origin}>
       <WattBoxMark x={0} y={0} width={116} color />
       <text y="34" fontSize="9" letterSpacing="1.5">800 SERIES</text>
-      <OvrCMark x={pair ? 138 : 0} y={pair ? 0 : 40} width={44} />
-      {pair && <>
+      <OvrCMark x={pair ? 138 : compact ? -58 : 0} y={pair ? 0 : compact ? 73 : 40} width={44} />
+      {pair && <g transform={compact ? 'translate(-140 23)' : undefined}>
         {['INTERNET', 'SYSTEM', 'SAFE VOLTAGE', 'OUTLETS ON', 'GROUNDED'].map((label, i) =>
           <text key={label} x="240" y={33+i*17} fontSize="7" textAnchor="end">{label}</text>)}
-        {['UPS LINK', 'ACC', 'NETWORK'].map((label, i) =>
-          <text key={label} x={25+i*45} y="149" fontSize="7" textAnchor="middle">{label}</text>)}
-        <circle cx="32" cy="83" r="4" fill="#0e1115" /><text x="42" y="86" fontSize="7">RESET</text>
-      </>}
-      {each(3, i => <Port key={i} x={(pair ? 25 : 173) + i*45} y={pair ? 124 : 45} />)}
-      {each(5, i => <circle key={i} cx={pair ? 252 : 168+i*22} cy={pair ? 30+i*17 : 15} r="4.4" fill="#89e5aa" />)}
+      </g>}
+      <g transform={compact ? pair ? 'translate(-12 54)' : 'translate(-158 36)' : undefined}>
+        {pair && <>
+          {['UPS LINK', 'ACC', 'NETWORK'].map((label, i) =>
+            <text key={label} x={25+i*45} y="149" fontSize="7" textAnchor="middle">{label}</text>)}
+          <circle cx="32" cy="83" r="4" fill="#0e1115" /><text x="42" y="86" fontSize="7">RESET</text>
+        </>}
+        {each(3, i => <Port key={i} x={(pair ? 25 : 173) + i*45} y={pair ? 124 : 45} />)}
+      </g>
+      <g transform={compact ? pair ? 'translate(-140 23)' : 'translate(-158 33)' : undefined}>
+        {each(5, i => <circle key={i} cx={pair ? 252 : 168+i*22} cy={pair ? 30+i*17 : 15} r="4.4" fill="#89e5aa" />)}
+      </g>
     </g>
-    <g transform={pair ? 'translate(900,138)' : 'translate(89,43)'}>
+    <g transform={inlet}>
       <rect x="-26" y="-20" width="52" height="40" rx="7" fill="#030303" stroke="#515254" strokeWidth="2" />
       <path d="M-13 -6v13M13 -6v13M0 -12v12" stroke="#c0bfbb" strokeWidth="4" />
     </g>
-    {pair && <><circle cx="900" cy="38" r="19" fill="#0a0b0c" stroke="#3d3d3f" strokeWidth="4" /><circle cx="900" cy="85" r="11" fill="#e7c37b" stroke="#75562e" strokeWidth="3" /></>}
-  </Panel>;
+    {pair && <g transform={compact ? 'translate(10 34)' : undefined}>
+      <circle cx="900" cy="38" r="19" fill="#0a0b0c" stroke="#3d3d3f" strokeWidth="4" />
+      <circle cx="900" cy="85" r="11" fill="#e7c37b" stroke="#75562e" strokeWidth="3" />
+    </g>}
+  </>;
 }
 
 function Switch({ count, leds, silver, name }: { count: number; leds: boolean; silver: boolean; name: string }) {
@@ -245,17 +324,9 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
     if (/\bWB-800-FP\b|WattBox.*(?:faceplate|rack display)/i.test(name)) return <Panel><WattBoxDisplay /></Panel>;
     if (/\bWB-OVRC-UPS-(?:1100|1500)-1\b|WattBox.*(?:UPS|battery).*1,?[15]00/i.test(name)) return <Panel tall><BatteryBackup /></Panel>;
   }
-  if (/WB-100-RSW-8/i.test(name)) return <Panel>
-    <rect x="66" y="9" width="651" height="72" fill="#17171a" stroke="#6b6a68" strokeWidth="1.5" />
-    {each(8, i => <g key={i} transform={'translate(' + (77+81*i) + ',15)'}>
-      <rect width="60" height="60" rx="4" fill="#333439" stroke="#62636b" strokeWidth="2" />
-      <path d="M30 16h15M30 44h15M10 30h11" stroke="#040404" strokeWidth="6" />
-      <text x="64" y="58" fontSize="10">{8-i}</text>
-    </g>)}
-    <circle cx="890" cy="44" r="19" stroke="#505152" strokeWidth="6" fill="#070809" />
-  </Panel>;
+  if (/WB-100-RSW-8/i.test(name)) return <WattBox layout="wb8" />;
   const wb = name.match(/\bWB-800-IPVM-(12|6)\b/i);
-  if (wb) return <WattBox count={wb[1] === '12' ? 12 : 6} />;
+  if (wb) return <WattBox layout={wb[1] === '12' ? 'wb12' : 'wb6'} />;
   const araknis = name.match(/\bAN-\d+-SW-([FR])-(8|16|24|48)\b/i);
   if (araknis) return <Switch count={Number(araknis[2])} leds={(face === 'front') === (araknis[1]!.toUpperCase() === 'R')} name={device.model} silver={false} />;
   if (face === 'rear') {
