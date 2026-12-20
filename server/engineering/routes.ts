@@ -1,3 +1,4 @@
+import { withCorrections, correct } from './corrections';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '../db';
@@ -6,7 +7,7 @@ import { audit } from '../core/audit';
 import { forbidden, parseBody } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
 import { checkConnections, configure, publicSettings, settingsBody } from './settings';
-import { listReviews, productLessons, readDesign, reviewView, saveReview } from './reviews';
+import { listReviews, productLessons, readDesign, saveReview } from './reviews';
 import { lastSample, paidSample } from './sample';
 import { allowance, decide } from './allowance';
 import { engineeringUsage } from './usage';
@@ -73,9 +74,13 @@ export function engineeringRoutes(db: Db) {
     const entries = await productLessons(db, [id.parse(req.params.id)]);
     res.json({ lessons: entries.map((r) => r.lesson) });
   });
+  r.post('/quotes/:id/corrections', async (req, res) => {
+    await rateLimit(db, 'engineering-decision:' + currentPrincipal(req).userId, 30, 60000);
+    res.json(await correct(db, req, id.parse(req.params.id)));
+  });
   r.get('/quotes/:id', async (req, res) => {
     const state = await readDesign(db, id.parse(req.params.id), currentPrincipal(req));
-    res.json(await reviewView(db, state));
+    res.json(await withCorrections(db, currentPrincipal(req), state));
   });
   r.post('/quotes/:id', async (req, res) => {
     const p = currentPrincipal(req);
@@ -92,7 +97,7 @@ export function engineeringRoutes(db: Db) {
       after: { status: saved.row?.status, revision: saved.row?.revision },
     });
     if (saved.row?.status === 'queued' && saved.row.nextCheck.getTime() <= Date.now()) deferResearch(db, saved.row.id);
-    res.json(await reviewView(db, saved));
+    res.json(await withCorrections(db, p, saved));
   });
   return r;
 }

@@ -1,6 +1,8 @@
 import { and, eq, lte, or, sql } from 'drizzle-orm';
 import { engineeringReviews as reviews, engineeringRuns as runs } from '@shared/schema/engineering';
 import type { Db } from '../db';
+import { inboxItems } from '@shared/schema/inbox';
+import { expireInboxItems } from '../inbox/store';
 import { registerJob } from '../platform/jobs';
 import { loadPrincipal } from '../access/permissions';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
@@ -14,7 +16,8 @@ import { credentials, reserveReview, environment } from './settings';
 const match = (row: Saved) => and(eq(reviews.id, row.id), eq(reviews.revision, row.revision));
 async function readCurrent(db: Db, row: Saved) {
   const actor = await loadPrincipal(db, row.authorId, 'session');
-  if (!actor || !['edit', 'manage'].includes(actor.access.proposals) || visibility(actor) !== row.visibility) return null;
+  if (!actor || !['edit', 'manage'].includes(actor.access.proposals) || visibility(actor) !== row.visibility)
+    return null;
   const state = await readDesign(db, row.quoteId, actor);
   if (state.row?.revision !== row.revision || state.fingerprint !== row.fingerprint) return null;
   return state;
@@ -140,7 +143,11 @@ export async function refreshAfterSave(db: Db, quoteId: string, actorId: string)
     .select({ id: reviews.id })
     .from(reviews)
     .where(
-      and(eq(reviews.tenantId, PROTECH_TENANT), eq(reviews.quoteId, quoteId), eq(reviews.visibility, visibility(actor))),
+      and(
+        eq(reviews.tenantId, PROTECH_TENANT),
+        eq(reviews.quoteId, quoteId),
+        eq(reviews.visibility, visibility(actor)),
+      ),
     );
   if (!existing) return;
   const state = await readDesign(db, quoteId, actor);
@@ -156,6 +163,15 @@ export async function refreshAfterSave(db: Db, quoteId: string, actorId: string)
 
 // Revisit saved, explicitly initiated reviews only. No scan or import of past proposals.
 export async function engineeringTick(db: Db) {
+  // A draft edit invalidates outstanding requests for the old equipment and totals.
+  await expireInboxItems(
+    db,
+    sql`${inboxItems.handler}='engineering.review' and exists (
+    select 1 from core.engineering_decisions d join proposals.quotes q on q.id=d.quote_id
+    where d.action='request' and q.rev<>d.quote_rev and ${inboxItems.dedupeKey}='engineering.correction:' || (d.preview->>'id')
+  )`,
+    'The proposal changed. Review the latest design in Engineering.',
+  );
   const now = new Date();
   await db
     .update(reviews)

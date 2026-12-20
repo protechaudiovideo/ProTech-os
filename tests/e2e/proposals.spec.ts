@@ -40,7 +40,9 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await expect(page).toHaveURL(/\/proposals\/overview$/);
     await expect(page.getByText('Sales YTD').first()).toBeVisible();
     // The catalog the walkthrough uses (Fieldline's seed had these sample products).
+    const existing = (await api(page, '/api/catalog?q=Sonos')).body.products as { sku: string; manufacturer: string }[];
     for (const [name, sku, price] of [['Sonos Amp', 'SONOS-AMP', 69_900], ['Sonos Era 100', 'SONOS-ERA100', 24_900]] as const) {
+      if (existing.some(p => p.sku === sku && p.manufacturer === 'Sonos')) continue;
       await command(page, { type: 'product.save', product: { name, sku, manufacturer: 'Sonos', priceCents: price, costCents: Math.round(price * 0.6), laborHours: 1, pricingStatus: 'verified', category: 'Audio' } });
     }
   });
@@ -80,13 +82,13 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
       body: {
         importName: 'E2E sheet',
         products: [
-          { manufacturer: 'TestBrand', sku: 'TB-100', name: 'E2E TEST Keypad', priceCents: 125000, costCents: 80000, laborHours: 1.5 },
-          { manufacturer: 'TestBrand', sku: 'TB-200', name: 'E2E TEST Sensor', laborHours: 0.5 },
+          { manufacturer: 'TestBrand', sku: 'TB-100-' + run, name: 'E2E TEST Keypad', priceCents: 125000, costCents: 80000, laborHours: 1.5 },
+          { manufacturer: 'TestBrand', sku: 'TB-200-' + run, name: 'E2E TEST Sensor', laborHours: 0.5 },
         ],
       },
     });
-    expect(imported.body.added + imported.body.updated).toBe(2); // the other browser project may have imported them already
-    const sensor = (await api(page, '/api/catalog?q=TB-200')).body.products[0];
+    expect(imported.body.added + imported.body.updated).toBe(2);
+    const sensor = (await api(page, '/api/catalog?q=TB-200-' + run)).body.products[0];
     expect(sensor.pricingStatus).toBe('needs_price');
   });
 
@@ -552,7 +554,7 @@ test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({
 test('FLD-074 (changed): Proposals follows the ProTech OS light/dark menu', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/proposals/settings');
-  await expect(page.getByText('Proposals follows the ProTech OS theme')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'your ProTech OS appearance preferences' })).toHaveAttribute('href', '/settings/personal');
   const paper = () => page.locator('.fl-root').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--fl-paper').trim());
   await page.getByTestId('button-theme').click();
   await page.getByRole('menuitemradio', { name: 'Light' }).click();

@@ -91,6 +91,7 @@ export interface ReviewResult {
   warnings: string[];
 }
 export interface EngineeringReview {
+  corrections?: import('./engineering-corrections').DraftCorrectionsState;
   allowanceStatus?: 'pending' | 'declined';
   automatic?: boolean;
   atLimit?: boolean;

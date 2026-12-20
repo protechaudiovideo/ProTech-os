@@ -5,6 +5,7 @@
 //    plan, then Accept → sign (ProTech Sign's own signing, inline) → pay the deposit (P1's invoice pay link).
 //  - Choices that differ from what was presented become a new presented copy of the same proposal (the client's
 //    choices), so the accepted snapshot is exactly what they accepted and the contract total follows (FLD-119/120).
+import { unsafeOption } from '../../engineering/options';
 import type { Request } from 'express';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { applyChoices, ChoiceError, choicesView, priceChoices, sameChoices, type ClientChoices } from '@shared/proposals/client-choices';
@@ -20,7 +21,7 @@ import { getAcceptedPaymentSchedule, onProposalAccepted } from '../os/accepted';
 import { ensureJobForQuote } from '../os/actions';
 import { requestSignature, sharedProposalDetail, shareProposal } from '../os/client-link';
 import { os, systemPrincipal } from '../os/context';
-import { liveDocument, publish } from '../services/publications';
+import { fingerprintOf, liveDocument, publish } from '../services/publications';
 import { contentOf, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import type { AppContext, Principal } from '../context';
@@ -126,12 +127,24 @@ async function newerCopy(quoteId: string, publicationId: string): Promise<string
   return r && String(r.id) !== publicationId ? String(r.id) : null;
 }
 
+// Choice keys are positional. Match the exact offered copy again when loading
+// the lines, including under the write lock before any reopen or save.
+async function selectableQuote(ctx: AppContext, tenantId: string, quoteId: string, offered: CustomerDocument) {
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  if (!quote || quote.status !== 'presented' || unsafeOption(quote) ||
+      (await liveDocument(ctx, tenantId, quote)).fingerprint !== fingerprintOf(offered)) {
+    throw conflict('Please ask ProTech for the latest proposal.', 'cannot_change');
+  }
+  return quote;
+}
+
 export async function portalProposal(db: Db, portal: ClientPortal, publicationId: string) {
   const { ctx, tenantId } = await os();
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
-  const quote = await getQuote(ctx.db, tenantId, quoteId);
-  const choices = detail.canSign && quote ? choicesView(contentOf(quote)) : null;
+  const choices = detail.canSign
+    ? choicesView(contentOf(await selectableQuote(ctx, tenantId, quoteId, detail.document)))
+    : null;
   const fresh = (await findDocument(db, 'proposal', quoteId))!;
   return {
     ...detail,
@@ -164,7 +177,7 @@ export async function priceProposal(db: Db, portal: ClientPortal, publicationId:
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
   if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal can no longer change.', 'cannot_change');
-  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
+  const quote = await selectableQuote(ctx, tenantId, quoteId, detail.document);
   try {
     return priceChoices(contentOf(quote), checkChoices(raw), await getBusinessRules(db));
   } catch (e) {
@@ -177,18 +190,23 @@ export async function priceProposal(db: Db, portal: ClientPortal, publicationId:
  * The client's choices become the presented copy: the proposal is reopened, its options and plan set as chosen
  * (rule lines re-priced), presented again and shown on the portal. Returns the new copy's id.
  */
-async function applyClientChoices(db: Db, d: ClientDocument, quoteId: string, choices: ClientChoices): Promise<string> {
+async function applyClientChoices(db: Db, d: ClientDocument, quoteId: string, choices: ClientChoices, offered: CustomerDocument): Promise<string> {
   const { ctx, tenantId } = await os();
   const principal = systemPrincipal(tenantId, 'Client choices');
-  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
-  const next = applyChoices(contentOf(quote), choices, await getBusinessRules(db));
-  await run(ctx, principal, { type: 'quote.transition', quoteId, to: 'open' });
-  await run(ctx, principal, { type: 'quote.save', quoteId, patch: { lines: next.lines, supportPlans: next.supportPlans } });
-  const saved = (await getQuote(ctx.db, tenantId, quoteId))!;
-  const live = await liveDocument(ctx, tenantId, saved);
-  const published = await publish(ctx, principal, { quoteId, expectedFingerprint: live.fingerprint, action: 'present' });
-  const id = published.publication.id;
-  await ctx.db.prepare('UPDATE publications SET shared_at = ?, shared_by = ? WHERE tenant_id = ? AND id = ? AND shared_at IS NULL').run(new Date().toISOString(), 'Client choices', tenantId, id);
+  const rules = await getBusinessRules(db);
+  const { id, live } = await ctx.db.transaction(async () => {
+    const quote = await selectableQuote(ctx, tenantId, quoteId, offered);
+    const next = applyChoices(contentOf(quote), choices, rules);
+    if (unsafeOption(next)) throw conflict('Please ask ProTech for a revised proposal.', 'cannot_change');
+    await run(ctx, principal, { type: 'quote.transition', quoteId, to: 'open' });
+    await run(ctx, principal, { type: 'quote.save', quoteId, patch: { lines: next.lines, supportPlans: next.supportPlans } });
+    const saved = (await getQuote(ctx.db, tenantId, quoteId))!;
+    const live = await liveDocument(ctx, tenantId, saved);
+    const published = await publish(ctx, principal, { quoteId, expectedFingerprint: live.fingerprint, action: 'present' });
+    const id = published.publication.id;
+    await ctx.db.prepare('UPDATE publications SET shared_at = ?, shared_by = ? WHERE tenant_id = ? AND id = ? AND shared_at IS NULL').run(new Date().toISOString(), 'Client choices', tenantId, id);
+    return { id, live };
+  });
   const picked = live.document.options.length;
   await timeline(db, d, `choices:${id}`, `The client chose their options on ${d.title}`, `New total ${money(live.document.totals.totalCents)}${picked ? `; ${picked} option${picked === 1 ? '' : 's'} left out` : ''}.`);
   return id;
@@ -204,13 +222,13 @@ export async function acceptProposal(db: Db, req: Request, portal: ClientPortal,
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
   if (detail.state === 'accepted') return { publicationId, signToken: null, accepted: true };
   if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal cannot be accepted.', 'cannot_sign');
-  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
+  const quote = await selectableQuote(ctx, tenantId, quoteId, detail.document);
   let target = publicationId;
   if (input.choices !== undefined) {
     const wanted = checkChoices(input.choices);
     if (!sameChoices(choicesView(contentOf(quote)).current, wanted)) {
       try {
-        target = await applyClientChoices(db, doc, quoteId, wanted);
+        target = await applyClientChoices(db, doc, quoteId, wanted, detail.document);
       } catch (e) {
         if (e instanceof ChoiceError) throw badRequest(e.message, 'invalid_choice');
         throw e;

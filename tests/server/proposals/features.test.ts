@@ -341,7 +341,16 @@ describe('catalog', () => {
     expect((await api(env, owner, 'GET', '/api/catalog?pricing=needs_price')).body.total).toBe(13);
     expect((await api(env, owner, 'GET', '/api/catalog?pricing=verified&category=Video')).body.total).toBe(27);
     // Same manufacturer + SKU after normalizing case and spaces is the same product.
-    const again = await api(env, owner, 'POST', '/api/catalog', { products: [{ name: 'Item renamed', sku: ' sku-5 ', manufacturer: '  ACME ', priceCents: 5_555 }] });
+    const matchInput = { name: 'Item renamed', sku: ' sku-5 ', manufacturer: '  ACME ', priceCents: 5_555 };
+    const protectedMatch = await api(env, owner, 'POST', '/api/catalog', { products: [matchInput] });
+    expect(protectedMatch.body).toMatchObject({ added: 0, updated: 0, skipped: 1 });
+    // Updating verified pricing requires the catalog's reviewed match and version.
+    const preview = await api(env, owner, 'POST', '/api/catalog', { products: [matchInput], preview: true, updatePrices: true });
+    const match = preview.body.preview[0].match;
+    expect(match.name).toBe('Item 005');
+    const again = await api(env, owner, 'POST', '/api/catalog', {
+      updatePrices: true, products: [{ ...matchInput, id: match.id, expectedUpdatedAt: match.updatedAt }],
+    });
     expect(again.body).toMatchObject({ added: 0, updated: 1 });
     expect((await api(env, owner, 'GET', '/api/catalog')).body.total).toBe(130);
   });
