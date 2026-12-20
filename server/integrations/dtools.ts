@@ -168,6 +168,30 @@ export const dtools = {
   },
   // The D-Tools move-out (D-43, server/datamove/dtools) reads these too. Raw answers: the move-out parses them
   // tolerantly (server/datamove/dtools/shapes.ts) and keeps fields it does not know yet.
+  async historyPage(kind: 'service' | 'time' | 'order', page: number, projectIds?: string) {
+    const [path, field, count] = ({
+      service: ['/ServiceContracts/GetServiceContracts', 'serviceContracts', 'totalServiceContracts'],
+      time: ['/TimeEntries/GetTimeEntries', 'timeEntries', 'totalTimeEntries'],
+      order: ['/PurchaseOrders/GetPurchaseOrders', 'purchaseOrders', 'totalPurchaseOrders'],
+    } as const)[kind];
+    const r = await getter(path, { page, pageSize: PAGE_SIZE, projectIds, includeTotalCount: true,
+      includeArchived: kind === 'service' ? undefined : true }) as Record<string, unknown>;
+    if (r[field] == null && r[count] === 0) return {items:[],total:0};
+    if (!Array.isArray(r[field])) throw new DToolsError(502, 'Missing D-Tools list.');
+    return { items: r[field] as unknown[], total: typeof r[count] === 'number' ? r[count] as number : null };
+  },
+  async service(id: string) {
+    return getter('/ServiceContracts/GetServiceContract', { id });
+  },
+  async order(id: string) {
+    return getter('/PurchaseOrders/GetPurchaseOrder', { id });
+  },
+  async file(id: string) {
+    return getter('/Files/GetFile', { id });
+  },
+  async opportunity(id: string) {
+    return getter('/Opportunities/GetOpportunity', { id });
+  },
   async opportunities(page: number) {
     const r = (await getter('/Opportunities/GetOpportunities', { page, pageSize: PAGE_SIZE, includeArchived: true, includeTotalCount: true, sort: 'createdDate' })) as { opportunities?: unknown[]; totalOpportunities?: number };
     return { items: Array.isArray(r?.opportunities) ? r.opportunities : [], total: typeof r?.totalOpportunities === 'number' ? r.totalOpportunities : null };

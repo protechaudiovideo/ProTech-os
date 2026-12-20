@@ -1,3 +1,4 @@
+import { HistoryLink } from '../ProposalHistory';
 import { FileText, Plus, Search, UserRound } from 'lucide-react';
 import { CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
 import '../../components/protech/protech-os.css';
@@ -64,6 +65,7 @@ export default function QuotesDirectory() {
         sub={`${list.length} shown · ${formatCents(shownValue, { whole: true })} total`}
         actions={
           <div className="row">
+            <HistoryLink />
             <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
               New proposal
             </Button>

@@ -1,3 +1,4 @@
+import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -235,6 +236,7 @@ function Editor({ quoteId }: { quoteId: string }) {
       <ConsultationBanner quoteId={quote.id} />
       {imported && (
         <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported quote</span>}>
+          <HistoryLink quoteId={quote.id} />{' '}
           This is an imported quote kept as read-only history ({quote.status === 'accepted' ? 'accepted' : quote.status === 'declined' ? 'declined' : 'not accepted'}).
           {opportunity?.stage === 'won' || opportunity?.stage === 'lost'
             ? ' Its opportunity is closed; changes to a won job go through change orders.'
