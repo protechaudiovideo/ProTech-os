@@ -39,7 +39,7 @@ for (const tool of AGENT_TOOLS) {
     async handler(args, { principal: p }) {
       const ctx = proposalsContext();
       const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
-      const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
+      const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName, canReadHistory: canRead(p, 'crm') };
       try {
         return await callAgentTool(ctx, principal, tool.name, args);
       } catch (error) {
@@ -102,13 +102,13 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_history',
-  description: 'Read stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. Capturing a snapshot is not proof of delivery. Use proposals_snapshot for details. Does not import historical records.',
+  description: 'Read stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
   input: { quoteId: recordId },
-  handler: ({ quoteId }) => readProposal(async () => {
+  handler: ({ quoteId }, { principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
-    const result = await listPublications(ctx, tenantId, quoteId);
+    const result = await listPublications(ctx, tenantId, quoteId, canRead(principal, 'crm'));
     return {
-      quoteId, quoteStatus: result.quoteStatus, revision: result.revision,
+      quoteId, quoteStatus: result.quoteStatus, original: result.original, revision: result.revision,
       publications: result.publications.map(p => snapshot(p, result.current?.fingerprint)),
     };
   }),

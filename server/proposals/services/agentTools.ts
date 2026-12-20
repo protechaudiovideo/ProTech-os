@@ -20,6 +20,7 @@ import { newId } from '../ids';
 import { searchCatalog } from './catalog';
 import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
+import { withOriginals } from '../os/originals';
 import { liveDocument } from './publications';
 import { agentCanEdit, createQuoteRecord, requireOpenOpportunity, requireQuote, saveQuoteContent } from './quotes';
 import {
@@ -154,7 +155,7 @@ const workspaceTool = defineTool({
   name: 'fieldline_workspace',
   title: 'Read Fieldline workspace',
   description:
-    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. Read-only. Call this first.',
+    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. For linked imports with CRM read access the published original supplies the total, version and recorded status. Read-only. Call this first.',
   input: z.object({}).strict(),
   annotations: READ_ONLY,
   async run(ctx, p) {
@@ -168,18 +169,19 @@ const workspaceTool = defineTool({
       company: tenantCompany(t),
       clients: clients.map((c) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone })),
       opportunities: opps.map((o) => ({ id: o.id, name: o.name, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', stage: o.stage, budgetCents: o.budgetCents, targetDate: o.targetDate })),
-      proposals: (await listQuotes(ctx.db, p.tenantId)).map((q) => ({
+      proposals: (await withOriginals(ctx.db, p.tenantId, await listQuotes(ctx.db, p.tenantId), p.canReadHistory)).map((q) => ({
         id: q.id,
         number: q.number,
         version: q.version,
         title: q.title,
         status: q.status,
         opportunityId: q.opportunityId,
-        totalCents: calculateQuote(q).totalCents,
+        original: q.original,
+        totalCents: q.original?.totalCents ?? calculateQuote(q).totalCents,
         lineCount: q.lines.length,
         expiresOn: q.expiresOn,
         sourceTranscriptId: q.sourceTranscriptId,
-        editable: q.status === 'open',
+        editable: !q.importedFrom && q.status === 'open',
       })),
       projects: (await listProjects(ctx.db, p.tenantId)).map((pj) => ({
         id: pj.id,
@@ -249,32 +251,33 @@ const proposalTool = defineTool({
   name: 'fieldline_proposal',
   title: 'Read proposal',
   description:
-    'Returns one proposal with line IDs, internal line data, computed totals, the current workspace revision, whether it is editable, and the safe customer document exactly as the customer-facing presentation would render it, plus its preview path. Read-only.',
+    'Read proposal lines, totals, revision, editability and customer preview. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
   input: z.object({ quoteId: id }).strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {
-    const q = await getQuote(ctx.db, p.tenantId, a.quoteId);
-    if (!q) throw notFound('Proposal');
+    const stored = await getQuote(ctx.db, p.tenantId, a.quoteId);
+    if (!stored) throw notFound('Proposal');
+    const q = (await withOriginals(ctx.db, p.tenantId, [stored], p.canReadHistory))[0]!;
     const opp = await getOpportunity(ctx.db, p.tenantId, q.opportunityId);
     const client = opp ? await getClient(ctx.db, p.tenantId, opp.clientId) : null;
     const totals = calculateQuote(q);
     let customerDocument: unknown = null;
     let documentError: string | null = null;
     try {
-      customerDocument = (await liveDocument(ctx, p.tenantId, q)).document;
+      if (!q.original) customerDocument = (await liveDocument(ctx, p.tenantId, q)).document;
     } catch (e) {
       documentError = e instanceof Error ? e.message : 'The customer document could not be built.';
     }
     return {
       revision: (await getTenant(ctx.db, p.tenantId)).revision,
       quote: q,
-      editable: q.status === 'open' && !!opp && opp.stage !== 'won' && opp.stage !== 'lost' && await agentCanEdit(ctx.db, p.tenantId, q.id, false),
+      editable: !q.importedFrom && q.status === 'open' && !!opp && opp.stage !== 'won' && opp.stage !== 'lost' && await agentCanEdit(ctx.db, p.tenantId, q.id, false),
       opportunity: opp ? { id: opp.id, name: opp.name, stage: opp.stage } : null,
       client: client ? { id: client.id, name: client.name, contact: client.contact } : null,
-      totals,
+      ...(q.original ? { totals: { totalCents: q.original.totalCents }, recalculatedTotals: totals } : { totals }),
       customerDocument,
       ...(documentError ? { documentError } : {}),
-      previewPath: `/quotes/${q.id}/preview`,
+      previewPath: q.original ? `/history/quote/${q.original.sourceId}` : `/quotes/${q.id}/preview`,
       editorPath: `/quotes/${q.id}`,
     };
   },

@@ -383,6 +383,8 @@ export interface Quote extends QuoteContent {
   acceptanceSnapshot: AcceptanceSnapshot | null;
   /** Set on proposals imported from D-Tools (D-43): read-only history; "Revise" makes a new ProTech OS version. */
   importedFrom?: 'dtools';
+  /** Read-only archive projection. Never copied into a revision or approval. */
+  original?: { sourceId: string; totalCents: number; localVersion: number; localStatus: (typeof QUOTE_STATUSES)[number] };
   createdAt: string;
   updatedAt: string;
   rev: number;

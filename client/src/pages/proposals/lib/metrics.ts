@@ -5,6 +5,7 @@ import type { Project, Quote, Task, Workspace } from '@shared/proposals/schemas'
 
 /** Shared, reconciled metrics used by the dashboard and directory filters. */
 export function quoteTotal(q: Quote): number {
+  if (q.original) return q.original.totalCents;
   try {
     return calculateQuote(q).totalCents;
   } catch {

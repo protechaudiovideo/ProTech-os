@@ -64,7 +64,8 @@ test('an imported quote is read-only history; Revise makes an editable ProTech O
   await page.getByTestId('button-revise-imported').click();
   await expect(page).toHaveURL(/\/proposals\/quotes\/(?!qt_e2e)[^/?]+\?tab=quoting/);
   await expect(page.getByText('Imported quote', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Create proposal' })).toBeVisible();
+  if (isMobile) await page.getByRole('button', { name: 'More proposal actions' }).click();
+  await expect(page.getByText('Create proposal', { exact: true })).toBeVisible();
   if (isMobile) await noSidewaysScroll(page);
 });
 

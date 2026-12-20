@@ -12,6 +12,7 @@ import { getDb, getPool } from '../db';
 import { onProposalSaved } from '../engineering/worker';
 import { createApp } from './app';
 import { loadConfig } from './config';
+import { canRead } from '../crm/hub';
 import { systemClock, type AppContext, type Principal } from './context';
 import { createDb } from './db';
 import { createLogger } from './log';
@@ -97,6 +98,7 @@ export function proposalsRoutes(): Router {
         // 'owner' opens Fieldline's browser endpoints, 'agent' its agent tools; the module level above decides
         // what this person may do.
         scopes: ['owner', 'agent'],
+        canReadHistory: canRead(p, 'crm'),
       };
 
       const headers = new Headers();

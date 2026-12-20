@@ -110,7 +110,7 @@ function Items({ data }: { data: Row }) {
   </Section>;
 }
 
-function RecordDetail({ record }: { record: HistoryRecord }) {
+function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: boolean }) {
   const { data, related, files, localHref, kind } = record;
   const status = text(data.stage) || text(data.state) || text(data.systemState) || text(data.status);
   const local = internal(localHref);
@@ -122,11 +122,11 @@ function RecordDetail({ record }: { record: HistoryRecord }) {
   const fractionalTerms = terms.filter(t => t.isPercent).reduce((sum, t) => sum + (Number(t.percent) || 0), 0) <= 1.01;
   const contacts = [...rows(data.contacts), ...rows(data.resources)];
   return <div className="stack-l" style={{ overflowWrap: 'anywhere' }} data-testid="dtools-history">
-    <PageHeader title={record.title || record.number || kinds[kind]}
+    {!embedded && <PageHeader title={record.title || record.number || kinds[kind]}
       sub={<span className="row"><Badge plain>D-Tools history</Badge>
         {join(kinds[kind], record.number, text(data.version) && `v${text(data.version)}`, status, data.isArchived && 'Archived')}
       </span>}
-      actions={local && <a className="btn" href={local}>Open in ProTech OS <ArrowUpRight size={15} aria-hidden /></a>} />
+      actions={local && <a className="btn" href={local}>Open in ProTech OS <ArrowUpRight size={15} aria-hidden /></a>} />}
     <Section title="Overview" action={<span className="xs muted">Read only</span>}>
       <Facts fields={{
         Client: join(data.clientName, data.clientNumber), Type: text(data.projectType) || text(data.type),
@@ -207,8 +207,10 @@ function RecordDetail({ record }: { record: HistoryRecord }) {
   </div>;
 }
 
-export default function DToolsHistory() {
-  const { kind = '', id = '' } = useParams();
+export default function DToolsHistory({ quoteSourceId }: { quoteSourceId?: string }) {
+  const params = useParams();
+  const kind = quoteSourceId ? 'quote' : params.kind ?? '';
+  const id = quoteSourceId ?? params.id ?? '';
   const state = useQuery({
     queryKey: ['dtools-history', kind, id], gcTime: 0, retry: false,
     queryFn: async ({ signal }): Promise<HistoryRecord> => {
@@ -221,9 +223,9 @@ export default function DToolsHistory() {
   });
   const back = kind === 'client' ? 'Clients' : kind === 'opportunity' ? 'Opportunities' : kind === 'quote' ? 'Quotes' : 'Projects';
   return <div className="stack">
-    <Link className="small row" to={`/${back.toLowerCase()}`}><ArrowLeft size={14} aria-hidden />{back === 'Quotes' ? 'Proposals' : back}</Link>
+    {!quoteSourceId && <Link className="small row" to={`/${back.toLowerCase()}`}><ArrowLeft size={14} aria-hidden />{back === 'Quotes' ? 'Proposals' : back}</Link>}
     {state.isPending ? <Loading label="Loading D-Tools history" />
       : state.isError ? <ErrorState title="D-Tools record unavailable" error={state.error} onRetry={() => void state.refetch()} />
-      : <RecordDetail key={kind + id} record={state.data} />}
+      : <RecordDetail key={kind + id} record={state.data} embedded={!!quoteSourceId} />}
   </div>;
 }

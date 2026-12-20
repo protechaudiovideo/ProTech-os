@@ -1,3 +1,4 @@
+import { withOriginals } from '../os/originals';
 import { unsafeOption } from '../../engineering/options';
 import { z } from 'zod';
 import { LIMITS } from '@shared/proposals/constants';
@@ -175,7 +176,7 @@ function summarize(row: PublicationRow, events: PublicationEvent[]): Publication
   };
 }
 
-export async function listPublications(ctx: AppContext, tenantId: string, quoteId: string) {
+export async function listPublications(ctx: AppContext, tenantId: string, quoteId: string, canReadHistory = false) {
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal');
   const rows = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND quote_id = ? ORDER BY created_at DESC, id').all(tenantId, quoteId) as PublicationRow[];
@@ -184,16 +185,19 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
     tenantId,
     rows.map((r) => r.id),
   );
+  const [view] = await withOriginals(ctx.db, tenantId, [quote], canReadHistory);
   let live: { document: CustomerDocument; fingerprint: string } | null = null;
   let liveError: string | null = null;
   try {
-    live = await liveDocument(ctx, tenantId, quote);
+    if (view?.original) liveError = 'Open the imported quote to see its original price and supporting records.';
+    else live = await liveDocument(ctx, tenantId, quote);
   } catch (e) {
     liveError = e instanceof Error ? e.message : 'The live preview could not be built.';
   }
   return {
     quoteId,
-    quoteStatus: quote.status,
+    quoteStatus: view?.status ?? quote.status,
+    original: view?.original,
     revision: (await getTenant(ctx.db, tenantId)).revision,
     current: live ? { fingerprint: live.fingerprint, document: live.document } : null,
     currentError: liveError,
