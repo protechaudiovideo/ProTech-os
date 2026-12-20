@@ -114,7 +114,7 @@ export function photosRoutes(db: Db) {
   // each with its cover, name, address, photo count and last photo; searched and sorted on the server, a page at a time.
   r.get('/projects', async (req, res) => {
     const q = z.object({
-      q: z.string().trim().max(100).optional(), sort: z.enum(['recent', 'name', 'count']).default('recent'), scope: z.enum(['all', 'jobs', 'nojob', 'company', 'clients']).default('all'),
+      q: z.string().trim().max(100).optional(), sort: z.enum(['recent', 'name', 'count']).default('recent'), scope: z.enum(['all', 'worked', 'consultations', 'company', 'clients']).default('all'),
       limit: z.coerce.number().int().min(1).max(200).default(40), offset: z.coerce.number().int().min(0).default(0),
     }).parse(req.query);
     const p = currentPrincipal(req);

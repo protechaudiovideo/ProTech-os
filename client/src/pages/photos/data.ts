@@ -53,7 +53,7 @@ export interface PhotoProject {
   name: string; number: string | null; customerName: string | null; address: string | null; status: string | null;
   count: number; lastAt: string | null; coverId: string | null; cover: string | null;
 }
-export interface ProjectPage { projects: PhotoProject[]; total: number; totals: { photos: number; noJob: number }; permissions: { take: boolean; delete: boolean } }
+export interface ProjectPage { historyLimited?: boolean; ambiguousClients?: boolean; projects: PhotoProject[]; total: number; totals: { photos: number; noJob: number }; permissions: { take: boolean; delete: boolean } }
 
 export function usePhotoProjects(params: { q?: string; sort?: string; scope?: string }) {
   const qs = qsOf(params);

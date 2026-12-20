@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { eq, sql } from 'drizzle-orm';
-import { customers, files, photos, projects, properties, userPermissionOverrides } from '@shared/schema';
+import { customers, files, photos, invoiceMilestones, projects, properties, userPermissionOverrides } from '@shared/schema';
 import { frameHeader, VIDEO_MAX_BYTES, VIDEO_PART_BYTES } from '@shared/photos';
 import { purgeVideoParts } from '../../server/photos/video';
 import { getStorage, setStorage } from '../../server/platform/files';
@@ -417,8 +417,18 @@ describe('PHO-100..105 projects (the Photos home)', () => {
     const keysOf = (r: request.Response) => r.body.projects.map((x: { key: string }) => x.key);
     expect(keysOf(await s.val.get('/api/photos/projects?q=orchard'))).toEqual([`job-${s.job.id}`]);
     expect(keysOf(await s.val.get('/api/photos/projects?q=P-70'))).toEqual([`job-${s.job3.id}`]);
-    expect(keysOf(await s.val.get('/api/photos/projects?scope=jobs'))).toEqual([`job-${s.job.id}`, `job-${s.job3.id}`]);
-    expect(keysOf(await s.val.get('/api/photos/projects?scope=nojob'))).toEqual([`customer-${s.customer2.id}`, 'none']);
+    // One client can have both direct and job folders. A local project is not evidence of work.
+    await db.update(projects).set({ dtoolsId: 'dt-70' }).where(eq(projects.id, s.job3.id));
+    const worked = await s.val.get('/api/photos/projects?scope=worked').expect(200);
+    expect(keysOf(worked)).toEqual([`customer-${s.customer2.id}`, `job-${s.job3.id}`]);
+    expect(worked.body.historyLimited).toBe(true); // no QuickBooks configuration
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=consultations'))).toEqual([`job-${s.job.id}`]);
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=worked&q=Rosa&limit=1&offset=1'))).toEqual([`job-${s.job3.id}`]);
+    // An invoice on a different job with no visible photos counts across the client.
+    await db.insert(invoiceMilestones).values({ jobId: s.job2.id, seq: 1, label: 'Deposit', percent: 100,
+      trigger: 'acceptance', scheduledCents: 500, amountCents: 500, invoicedAt: new Date(), invoiceNumber: 'DT-109' });
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=consultations'))).toEqual([]);
+    expect((await s.val.get('/api/photos/projects?scope=worked')).body.total).toBe(3);
     expect(keysOf(await s.val.get('/api/photos/projects?sort=name'))).toEqual([`job-${s.job.id}`, `job-${s.job3.id}`, `customer-${s.customer2.id}`, 'none']);
     const page = await s.val.get('/api/photos/projects?limit=2&offset=2');
     expect(page.body.total).toBe(4);

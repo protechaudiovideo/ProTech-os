@@ -26,8 +26,8 @@ const SCOPES = [
   { value: 'all', label: 'All' },
   { value: 'clients', label: 'Clients' },
   { value: 'company', label: 'Company' },
-  { value: 'jobs', label: 'On a job' },
-  { value: 'nojob', label: 'Not on a job' },
+  { value: 'worked', label: 'Worked with' },
+  { value: 'consultations', label: 'Consultations' },
 ] as const;
 
 type ProjectSort = (typeof SORTS)[number]['value'];
@@ -110,7 +110,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         {SCOPES.map((s) => (
           <button
             key={s.value} onClick={() => setScope(s.value)} aria-pressed={scope === s.value}
-            className={cn('h-8 min-w-8 shrink-0 rounded-full px-2 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+            className={cn('h-8 min-w-8 shrink-0 rounded-full px-2 max-[390px]:px-1 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
             data-testid={`filter-scope-${s.value}`}
           >
             {s.label}
@@ -118,13 +118,20 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         ))}
       </div>
 
+      {first && (scope === 'worked' || scope === 'consultations') && (
+        <p className="mb-3 px-1 text-[13px] leading-[18px] text-ink-muted" role="status">
+          {scope === 'worked' ? 'Clients with a QuickBooks invoice or D-Tools project.' : 'Clients with no matching QuickBooks invoice or D-Tools project.'}
+          {first.historyLimited && ' QuickBooks is unavailable, so results may be incomplete.'}
+          {first.ambiguousClients && ' Unclear matches remain under Clients.'}
+        </p>
+      )}
       {(list.isLoading || loadingDirectory) && <ProjectsSkeleton />}
       {list.error && <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(list.error)}</p>}
       {!list.isLoading && !loadingDirectory && !list.error && projects.length === 0 && (
         <div className="rounded-xl bg-surface px-6 py-10 text-center shadow-card" data-testid="text-no-projects">
           <div className="mx-auto mb-2 flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><Folder className="size-5" /></div>
           <p className="text-heading text-ink">{q || scope !== 'all' ? 'No projects match' : 'No photos yet'}</p>
-          <p className="mx-auto mt-1 max-w-[280px] text-small text-ink-muted">{q || scope !== 'all' ? 'Try another name, customer or street.' : 'Photos taken on a job show up here, one project per job.'}</p>
+          <p className="mx-auto mt-1 max-w-[280px] text-small text-ink-muted">{q || scope !== 'all' ? 'Try another name, customer or street.' : 'Take a photo to start your first folder.'}</p>
         </div>
       )}
       {projects.length > 0 && (
@@ -156,7 +163,7 @@ function Cover({ p, className }: { p: PhotoProject; className?: string }) {
 }
 
 function ProjectRow({ p, index }: { p: PhotoProject; index: number }) {
-  const sub = p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? (p.address ? `${p.address} · no job` : 'Customer photos, no job') : 'Not on a job or customer';
+  const sub = p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? p.address || 'Client photos' : 'Unassigned';
   return (
     <li data-alpha-index={index} className="border-b border-line last:border-b-0">
       <Link href={projectHref(p)} className="flex items-center gap-3 px-3 py-2.5 active:bg-surface-sunk" data-testid={`project-${p.key}`}>
@@ -178,7 +185,7 @@ function ProjectCard({ p, index }: { p: PhotoProject; index: number }) {
       <Link href={projectHref(p)} className="group block" data-testid={`project-card-${p.key}`}>
         <Cover p={p} className="aspect-square w-full rounded-xl transition-opacity group-hover:opacity-90" />
         <span className="mt-1.5 line-clamp-2 block text-[14px] font-semibold leading-[18px] text-ink">{p.name}</span>
-        <span className="block truncate text-[12px] leading-4 text-ink-muted">{p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? 'No job' : 'Unassigned'}</span>
+        <span className="block truncate text-[12px] leading-4 text-ink-muted">{p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? p.address || 'Client photos' : 'Unassigned'}</span>
         <span className="block text-[12px] leading-4 text-ink-muted">{countText(p.count)}{p.lastAt ? ` · ${shortWhen(p.lastAt)}` : ''}</span>
       </Link>
     </li>
@@ -258,7 +265,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const current = original && facets?.originalProjects?.find(o => o.id === original.id);
   const zip = p.kind === 'job' ? `/api/photos/zip?jobId=${p.id}` : null;
   const target = p.kind === 'job' ? { jobId: p.id, customerId: p.customerId, label: p.name } : p.kind === 'customer' ? { jobId: null, customerId: p.id, label: p.name } : null;
-  const meta = [p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'No job' : null, p.number].filter(Boolean).join(' · ');
+  const meta = [p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'Client photos' : null, p.number].filter(Boolean).join(' · ');
   return (
     <div data-testid="photo-project-page" data-project={p.key}>
       <Link href="/photos" className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-[14px] font-medium text-brand" data-testid="link-back-projects"><ChevronLeft className="size-[18px]" /> Projects</Link>

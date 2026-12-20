@@ -66,12 +66,20 @@ async function customerScope(db: Db, clientId: string) {
   if (qboMissing().length) return { state: 'not_connected' } as const;
   const api = await qboClient(db);
   if (!api) return { state: 'not_connected' } as const;
+  return resolveCustomer(await customerDirectory(db, api), clientId);
+}
+
+async function customerDirectory(db: Db, api: QboClient) {
   const [directory, links, records] = await Promise.all([
     localDirectory(db),
     db.select().from(accountingLinks).where(and(eq(accountingLinks.localType, 'customer'), eq(accountingLinks.qboType, 'Customer'))),
     // Include inactive customers and jobs. QBO silently excludes these by default.
     api.query<Customer>('Customer', 'Active IN (true, false)'),
   ]);
+  return { api, directory, links, records };
+}
+
+function resolveCustomer({ api, directory, links, records }: Awaited<ReturnType<typeof customerDirectory>>, clientId: string) {
   const local = directory.get(clientId);
   if (!local) throw notFound();
   const link = links.find(l => l.localId === clientId);
@@ -79,13 +87,14 @@ async function customerScope(db: Db, clientId: string) {
   function matches(c: Customer, target: ClientIdentity) {
     const name = [c.DisplayName, c.CompanyName, [c.GivenName, c.FamilyName].join(' ')].map(normName)
       .some(n => n && target.names.includes(n));
+    if (!name) return false;
     const email = normEmail(c.PrimaryEmailAddr?.Address);
     const phone = [c.PrimaryPhone, c.Mobile].map(p => normPhone(p?.FreeFormNumber)).some(n => n && target.phones.includes(n));
     const address = [c.BillAddr, c.ShipAddr].some(a => {
       const site = siteKey(a?.Line1, a?.Line2, a?.PostalCode);
       return site && target.sites.includes(site);
     });
-    return name && (phone || address || !!email && target.emails.includes(email));
+    return phone || address || (!!email && target.emails.includes(email));
   }
   // Accounting links predate realm binding. Never trust a bare numeric ID
   // after a company reconnect, nor guess from a display name or email alone.
@@ -108,7 +117,7 @@ async function customerScope(db: Db, clientId: string) {
   return { state: 'connected', api, ids, key: accountKey(api.realmId, root.Id) } as const;
 }
 
-async function listInvoices(api: QboClient, ids: Set<string>, customerId: string, key: string) {
+async function readInvoices(api: QboClient, ids: Set<string>) {
   const index = new Map<string, Invoice>();
   const refs = [...ids];
   // Limit the query URL size. qboClient pages through each result with STARTPOSITION.
@@ -122,12 +131,61 @@ async function listInvoices(api: QboClient, ids: Set<string>, customerId: string
       index.set(invoice.Id, invoice);
     }
   }
-  return [...index.values()].map(i => ({
+  return [...index.values()];
+}
+
+async function listInvoices(api: QboClient, ids: Set<string>, customerId: string, key: string) {
+  const invoices = await readInvoices(api, ids);
+  return invoices.map(i => ({
     id: i.Id, number: i.DocNumber || i.Id, date: i.TxnDate ?? null, dueDate: i.DueDate ?? null,
     totalCents: Math.round(i.TotalAmt * 100), balanceCents: Math.round(i.Balance * 100),
     currency: i.CurrencyRef?.value || 'USD',
     pdfUrl: '/api/crm' + path.replace(':id', customerId) + '/' + i.Id + '/pdf?account=' + key,
   })).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.id.localeCompare(a.id, 'en', { numeric: true }));
+}
+
+// Photos only needs a client-level work history signal. Reuse the same ownership
+// checks as the office invoice view, including inactive customers and nested jobs.
+// Keep only local IDs between searches/pages. Never cache PDF access or documents.
+type WorkHistory = { invoiced: string[]; ambiguous: string[] };
+const recentHistory = new WeakMap<Db, { key: string; until: number; result: Promise<WorkHistory> }>();
+
+async function readWorkHistory(db: Db, api: QboClient, clients: string[]): Promise<WorkHistory> {
+  const source = await customerDirectory(db, api);
+  const owners = new Map<string, string>();
+  const ambiguous: string[] = [];
+  for (const client of clients) {
+    if (!source.directory.has(client)) { ambiguous.push(client); continue; }
+    const match = resolveCustomer(source, client);
+    if (match.state === 'ambiguous') ambiguous.push(client);
+    if (match.state === 'connected') for (const ref of match.ids) owners.set(ref, client);
+  }
+  const invoiced = new Set<string>();
+  for (const invoice of await readInvoices(api, new Set(owners.keys()))) {
+    // Paid invoices count, as do open invoices. Voided invoices have zero total.
+    if (invoice.TotalAmt > 0) invoiced.add(owners.get(invoice.CustomerRef!.value)!);
+  }
+  return { invoiced: [...invoiced], ambiguous };
+}
+
+export async function clientWorkHistory(db: Db, clients: string[]) {
+  if (!clients.length) return { invoiced: [], ambiguous: [], available: true };
+  const unavailable = { invoiced: [] as string[], ambiguous: [] as string[], available: false };
+  try {
+    const api = qboMissing().length ? null : await qboClient(db);
+    if (!api) return unavailable;
+    const key = accountKey(api.realmId, clients.join(','));
+    let entry = recentHistory.get(db);
+    if (!entry || entry.key !== key || entry.until < Date.now()) {
+      entry = { key, until: Date.now() + 5 * 60_000, result: readWorkHistory(db, api, clients) };
+      recentHistory.set(db, entry);
+    }
+    return { ...await entry.result, available: true };
+  } catch {
+    recentHistory.delete(db);
+    // A failed lookup cannot establish that a client only had a consultation.
+    throw new HttpError(503, 'Could not verify QuickBooks history. Please try again or use Clients.');
+  }
 }
 
 async function readPdf(db: Db, realm: string, id: string) {

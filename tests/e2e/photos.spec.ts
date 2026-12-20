@@ -373,8 +373,13 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(row(`job-${job.id}`)).toContainText('Theater');
   await expect(row(`job-${job.id}`)).toContainText(/\d+ photos/);
   await expect(row(`job-${job.id}`).locator('img')).toHaveAttribute('src', /\/api\/photos\/.+\/image\/thumb/);
-  await page.getByTestId('filter-scope-nojob').click();
+  // Both folders belong to the same client with a D-Tools project.
+  await page.getByTestId('filter-scope-worked').click();
+  await expect(row(`job-${job.id}`)).toBeVisible();
   await expect(row(`customer-${job.customerId}`)).toBeVisible();
+  await page.getByTestId('filter-scope-consultations').click();
+  await expect(page.getByTestId('text-no-projects')).toBeVisible();
+  await expect(row(`customer-${job.customerId}`)).toHaveCount(0);
   await expect(row(`job-${job.id}`)).toHaveCount(0);
   await page.getByTestId('filter-scope-all').click();
   await page.getByTestId('input-project-search').fill('Beach Ave');
