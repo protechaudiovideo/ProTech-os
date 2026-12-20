@@ -1,6 +1,7 @@
 // Accepted estimates are evidence, not price lists. This module is entirely local.
 // Only aggregate operational data leaves the query. No names, addresses, staff,
 // free-form proposal copy, notes or historical sell prices go into a draft.
+import { historicalWiringRate } from './estimate-labor';
 import { sql } from 'drizzle-orm';
 import type { EstimateHistory } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
@@ -100,6 +101,7 @@ function rank(rows: RecordRow[], target: Profile, report: HistoryReport) {
       const margin = totals.costCents > 0 && totals.netCents > 0 ? Math.round(totals.marginPercent * 10) / 10 : null;
       candidates.push({
         job: r.job, project: r.project, items, other, score,
+        wiringRate: historicalWiringRate(items, parsed.lines.filter(l => l.kind === 'labor' && isLineIncluded(l) && !l.ruleKey)),
         match: { quoteId: r.id, number: r.number, hours: totals.hours, score, marginPercent: margin },
       });
     } catch {
@@ -125,6 +127,12 @@ function sameRuns(a: Profile, b: Profile) {
 }
 
 function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, report: HistoryReport) {
+  // Infer crew hours by endpoint from similarly built installations. Keep
+  // timeclock person-hours and unrelated install categories out of this rate.
+  const rates = matches.filter(m => target.build && m.other.build === target.build && m.score >= 55 && sameRuns(target, m.other))
+    .map(m => m.wiringRate).filter((rate): rate is number => rate !== null).sort((a, b) => a - b);
+  if (rates.length) report.wiring = { median: median(rates), low: rates[0], high: rates.at(-1)!, samples: rates.length };
+
   const frequencies = new Map<string, number>();
   for (const m of matches) {
     const skus = new Set(m.items.filter(l => accessory.test(l.name) && !target.parts.has(identity(l)) &&

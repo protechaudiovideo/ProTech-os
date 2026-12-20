@@ -12,12 +12,7 @@ import { PROTECH_TENANT } from '../services/tenants';
 
 // Never load the benchmark's engineering context, decisions, tests, or opportunity notes.
 // No presentation, assignment, sourcing, supplier email, job or approval writes.
-export async function reviewEstimate(
-  db: Db,
-  id: string,
-  plan: DraftPlan,
-  deadline: number,
-): Promise<EstimateReport['engineering']> {
+function context(id: string, plan: DraftPlan): EngineeringContext {
   const ctx: EngineeringContext = {
     tenantId: PROTECH_TENANT,
     quoteId: id,
@@ -45,6 +40,22 @@ export async function reviewEstimate(
     sources: [{ id: 'scope', kind: 'scope', title: 'Proposed scope', text: plan.scope }],
     warnings: [],
   };
+  return ctx;
+}
+
+export function designFeedback(plan: DraftPlan) {
+  return localReview(context('design', plan))
+    .findings.filter((f) => f.critical && f.status !== 'verified')
+    .map((f) => f.title + ' — ' + f.detail + ' ' + f.nextStep);
+}
+
+export async function reviewEstimate(
+  db: Db,
+  id: string,
+  plan: DraftPlan,
+  deadline: number,
+): Promise<EstimateReport['engineering']> {
+  const ctx = context(id, plan);
   let status = 'local',
     searches = 0,
     cost: number | null = 0;

@@ -8,10 +8,11 @@ import { defaultQuoteContent, validateContentOrThrow } from '../services/quotes'
 import { linesFromPlan } from './materialize';
 import { getQuote } from '../services/repo';
 import { os } from '../os/context';
-import { estimateAI } from './estimate-ai';
+import { estimateAI, type EstimateOptions } from './estimate-ai';
 import { compareHistory } from './history';
-import { reviewEstimate } from './estimate-engineering';
-import { recordDraftUsage } from './estimate-store';
+import { reviseEstimate } from './estimate-revision';
+import { estimateLabor } from './estimate-labor';
+import { ESTIMATE_VERSION, priorReplay, recordDraftUsage } from './estimate-store';
 import { currentSalesRules } from './settings';
 import type { EstimateMatch } from './estimate-match';
 import type { FetchLike } from './transcribe';
@@ -51,7 +52,7 @@ export async function estimate(
   let inputTokens = 0,
     outputTokens = 0,
     costMicros = 0;
-  const { plan, evidence } = await estimateAI({
+  const options: EstimateOptions = {
     db,
     apiKey,
     transcript,
@@ -63,13 +64,17 @@ export async function estimate(
       outputTokens += u.outputTokens;
       costMicros += await recordDraftUsage(db, id, u);
     },
-  });
+  };
+  const first = await estimateAI(options);
+  const firstCost = costMicros;
+  const { plan, evidence, engineering, revisions, gaps } = await reviseEstimate(options, id, deadline, first);
   const history = await compareHistory(db, plan, {
     excludeCustomerId: match.customerId,
     excludeQuoteId,
     before: recordedAt,
     transcript,
   });
+  const laborTasks = estimateLabor(plan, history, transcript);
   const rules = await getBusinessRules(db);
   const taxBps = estimateTax(match.site);
   const base = defaultQuoteContent(plan.title);
@@ -94,10 +99,7 @@ export async function estimate(
   );
   for (const line of plan.lines) {
     if (line.costCents >= line.priceCents) checks.push('Verify catalog margin for ' + line.name + '.');
-    if (line.laborHoursPerUnit <= 0.01 && /\b(wire|cable|cabling)\b/i.test(line.name))
-      checks.push('Confirm installation hours for ' + line.name + '.');
   }
-  const engineering = await reviewEstimate(db, id, plan, deadline);
   if (engineering.status !== 'completed') checks.push('Engineering requires review (' + engineering.status + ').');
   if (!engineering.sources?.length) checks.push('No cited online product evidence. Verify compatibility before presenting.');
   const items = plan.lines.map((l, i) => ({
@@ -110,6 +112,10 @@ export async function estimate(
     evidence: evidence.find((e) => e.lineKey === l.key)?.quote ?? '',
   }));
   const report: EstimateReport = {
+    version: ESTIMATE_VERSION,
+    revisions,
+    gaps,
+    laborTasks,
     title: plan.title,
     summary: plan.summary,
     scope: plan.scope,
@@ -133,24 +139,27 @@ export async function estimate(
     benchmark: null,
     stages: [
       { stage: 'Catalog and historical comparisons', costCents: 0 },
-      { stage: 'OpenAI estimating', costCents: costMicros / 10000 },
+      { stage: 'OpenAI estimating', costCents: firstCost / 10000 },
+      { stage: 'OpenAI corrections', costCents: (costMicros - firstCost) / 10000 },
       { stage: 'Engineering', costCents: engineering.costCents },
     ],
   };
   plan.openQuestions = [
-    ...new Set([...plan.openQuestions, ...checks, ...engineering.findings.filter((x) => x.startsWith('Critical'))]),
+    ...new Set([
+      ...plan.openQuestions,
+      ...gaps.map((g) => (g.critical ? 'Critical · ' : '') + g.question),
+      ...checks,
+      ...engineering.findings.filter((x) => x.startsWith('Critical')),
+    ]),
   ];
   plan.finished = !plan.openQuestions.length;
   return { plan, report, evidence, inputTokens, outputTokens, costMicros, taxBps };
 }
 
 // Read the reference only AFTER the proposed design, pricing and research are finalized.
-export async function attachComparison(report: EstimateReport, quoteId: string, transcriptId: string) {
-  const { ctx, tenantId } = await os();
-  const reference = await getQuote(ctx.db, tenantId, quoteId);
-  if (!reference || reference.sourceTranscriptId !== transcriptId) return;
-  const totals = calculateQuote(reference);
-  const counts = (items: { sku: string; name: string; quantity: number }[]) => {
+type Part = { sku: string; name: string; quantity: number };
+function compareParts(before: Part[], after: Part[], label: string) {
+  const counts = (items: Part[]) => {
     const m = new Map<string, number>();
     for (const item of items) {
       const k = (item.sku || item.name).trim().toUpperCase();
@@ -158,10 +167,33 @@ export async function attachComparison(report: EstimateReport, quoteId: string, 
     }
     return m;
   };
-  const previous = counts(reference.lines.filter((l) => isLineIncluded(l) && l.kind === 'equipment'));
-  const current = counts(report.items);
-  const differences = [...new Set([...previous.keys(), ...current.keys()])]
+  const previous = counts(before),
+    current = counts(after);
+  return [...new Set([...previous.keys(), ...current.keys()])]
     .filter((k) => previous.get(k) !== current.get(k))
-    .map((k) => k + ' · benchmark ' + (previous.get(k) || 0) + ' → estimate ' + (current.get(k) || 0));
-  report.benchmark = { number: reference.number, totalCents: totals.totalCents, hours: totals.hours, differences };
+    .map((k) => k + ' · ' + label + ' ' + (previous.get(k) || 0) + ' → estimate ' + (current.get(k) || 0));
+}
+export async function attachComparison(db: Db, report: EstimateReport, quoteId: string | null, transcriptId: string) {
+  const prior = await priorReplay(db, transcriptId);
+  if (prior) {
+    const { items, ...amounts } = prior;
+    report.previous = { ...amounts, count: items.length, differences: compareParts(items, report.items, 'previous') };
+  }
+  if (!quoteId) return;
+  const { ctx, tenantId } = await os();
+  const reference = await getQuote(ctx.db, tenantId, quoteId);
+  if (!reference || reference.sourceTranscriptId !== transcriptId) return;
+  const totals = calculateQuote(reference);
+  const parts = reference.lines.filter((l) => isLineIncluded(l) && l.kind === 'equipment');
+  report.benchmark = {
+    number: reference.number,
+    totalCents: totals.totalCents,
+    hours: totals.hours,
+    equipmentCents: totals.equipmentCents - totals.allowanceCents,
+    laborCents: totals.laborCents,
+    feesCents: totals.allowanceCents,
+    taxCents: totals.taxCents,
+    count: parts.length,
+    differences: compareParts(parts, report.items, 'benchmark'),
+  };
 }

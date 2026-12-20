@@ -124,11 +124,35 @@ it('isolates Studio from customer, quote, opportunity and billing replay, and de
     .post(path)
     .send({ requestId: randomUUID(), items: ['not allowed'] })
     .expect(400);
+  const oldReport = {
+    title: 'DONT_SEND_OLD',
+    history: { matches: [] },
+    totalCents: 2400,
+    hours: 0.1,
+    equipmentCents: 1200,
+    laborCents: 1000,
+    feesCents: 100,
+    taxCents: 100,
+    engineering: { costCents: 4 },
+    items: [{ name: 'Private older design', sku: 'SECRET_SKU', quantity: 1 }],
+  };
+  await db.execute(sql`insert into proposals.estimate_runs(kind,source_id,tenant_id,request_id,status,report,cost_micros)
+  values('studio','tr1','protech',${randomUUID()},'completed',${JSON.stringify(oldReport)}::jsonb,20000)`);
+  expect((await user.get(path)).body.run.upgradeAvailable).toBe(true);
   const initial = await user.post(path).send({ requestId: randomUUID() }).expect(200);
   expect(initial.body.run).toMatchObject({
     status: 'completed',
     report: { customer: 'Taylor Smith', hours: 1, taxPercent: 6, equipmentCents: 10000 },
   });
+  expect(initial.body.run.upgradeAvailable).toBe(false);
+  expect(initial.body.run.report.previous).toMatchObject({ hours: 0.1, totalCents: 2400, count: 1, costCents: 6 });
+  expect(initial.body.run.report.previous.differences.join(' ')).toContain('SECRET_SKU');
+  expect(fetch.mock.calls[0][1]?.body).not.toMatch(/SECRET_SKU|DONT_SEND_OLD/);
+  expect(
+    (await db.execute(sql`select report from proposals.estimate_runs where source_id='tr1' order by started_at`)).rows.map(
+      (x) => x.report,
+    )[0],
+  ).toEqual(oldReport);
   const again = await user.post(path).send({ requestId: randomUUID() }).expect(200);
   expect(again.body.run.id).toBe(initial.body.run.id);
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -144,4 +168,93 @@ it('refuses ambiguous visits and conflicting identities and converts recorder-lo
   expect((await matchVisit(db, one, null, true)).conflict).toBe(true);
   await db.insert(calendarBookings).values({ ...visit, title: 'Consultation - Different Person' });
   expect(await consultationVisit(db, at)).toBeNull();
+});
+
+it('searches beyond the shortlist and credits item labor on a corrected native draft', async () => {
+  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
+ values('touch','protech','Zephyr T42 Touch Controller','Zephyr','T42','t42','verified','unrelated',29000,0.25,'2024','2024'),
+ ('retired','protech','Zephyr T42 Touch Controller','Zephyr','T42R','t42r','needs_price','unrelated',29000,0.25,'2024','2024')`);
+  const citation = 'Add a Zephyr T42 touch controller.';
+  const payloads: string[] = [];
+  const fetch = vi.fn(async (_url: string, req?: RequestInit) => {
+    payloads.push(String(req?.body));
+    const raw = await (await fake()('')).json();
+    const message = raw.output[0].content[0];
+    const out = JSON.parse(message.text);
+    if (payloads.length === 1) {
+      out.searches = ['Zephyr T42 touch controller'];
+      out.questions = ['Source the requested controller.'];
+    } else {
+      out.items = [{ ...out.items[0], productId: 'touch', quantity: 1, citations: [citation] }];
+      out.searches = [];
+    }
+    message.text = JSON.stringify(out);
+    return Response.json(raw);
+  });
+  vi.stubGlobal('fetch', fetch);
+  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript: transcript + ' ' + citation });
+  data.recordedAt = at;
+  const { consultation } = await fileRecording(db, data, 'plaud');
+  expect((await processConsultation(db, consultation.id))?.status).toBe('draft_ready');
+  const [row] = (await db.execute(sql`select report, input_tokens from proposals.estimate_runs where kind='native'`)).rows;
+  expect(payloads).toHaveLength(2);
+  const input = (i: number) => JSON.parse(JSON.parse(payloads[i]).input);
+  expect(input(0).products.map((p: { id: string }) => p.id)).not.toContain('touch');
+  expect(input(1).products.map((p: { id: string }) => p.id)).toEqual(['touch']);
+  expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
+  expect(row.input_tokens).toBe(1000);
+  expect(row.report).toMatchObject({
+    version: 2,
+    hours: 1.25,
+    equipmentCents: 39000,
+    revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
+  });
+  const [q] = (await db.execute(sql`select content from proposals.quotes`)).rows;
+  expect(
+    JSON.parse(String(q.content))
+      .lines.filter((l: { sku: string }) => l.sku)
+      .map((l: { sku: string }) => l.sku),
+  ).toEqual(['SPK1', 'T42']);
+});
+
+it('prices actual task labor in the saved proposal while retaining the original pass when a correction fails', async () => {
+  const rec =
+    'Install two wireless access points in the Loft. Pull new network cable through finished walls. Include a router.';
+  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
+ values ('ap','protech','Wireless Access Point','Test','AP8','ap8','verified','wireless access point',25000,0.5,'2024','2024'),
+ ('router','protech','Network Router','Test','RT2','rt2','verified','network router',19000,0.25,'2024','2024')`);
+  let requests = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (++requests > 1) return new Response(null, { status: 503 });
+      const raw = await (await fake()('')).json();
+      const message = raw.output[0].content[0];
+      const out = JSON.parse(message.text);
+      out.items = [{ ...out.items[0], productId: 'ap', room: 'Loft', citations: [rec.split('.')[0]] }];
+      out.searches = ['Network router'];
+      message.text = JSON.stringify(out);
+      return Response.json(raw);
+    }),
+  );
+  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript: 'Hello Taylor. ' + rec });
+  data.recordedAt = at;
+  const { consultation } = await fileRecording(db, data, 'plaud');
+  const r = await processConsultation(db, consultation.id);
+  expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
+  const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
+  expect(requests).toBe(2);
+  expect(run.report).toMatchObject({
+    hours: 3.3,
+    laborCents: 82500,
+    items: [{ sku: 'AP8' }],
+    revisions: [{ added: [], notes: [expect.stringContaining('HTTP 503')] }],
+  });
+  const [q] = (await db.execute(sql`select content from proposals.quotes`)).rows;
+  const content = JSON.parse(String(q.content));
+  const { calculateQuote } = await import('@shared/proposals/calc');
+  expect(calculateQuote(content).totalCents).toBe((run.report as { totalCents: number }).totalCents);
+  expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([
+    { quantity: 2.3, priceCents: 25000, costCents: 6500 },
+  ]);
 });
