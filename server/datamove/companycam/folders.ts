@@ -42,7 +42,7 @@ const albumSchema=undoSchema.extend({
   title:z.string().max(150).pipe(labelText),site:z.string().max(300).pipe(labelText),company:z.boolean(),
 });
 async function preview(db: Db) {
-  const [groups, people, sites, jobs, rows] = await Promise.all([
+  const [groups, people, sites, jobs, rows, overrides] = await Promise.all([
     db.select().from(ledger).where(sql`(${ledger.decision}='unassigned' and ${ledger.customerId} is null and ${ledger.jobId} is null) or
       (${ledger.decision}='resolved' and ${ledger.method}='picked' and ${ledger.note}=${assignedNote})`).orderBy(ledger.id),
     db.select({ id: customers.id, name: customers.displayName, company: customers.companyName,
@@ -54,12 +54,16 @@ async function preview(db: Db) {
       number: projects.number }).from(projects).orderBy(projects.id),
     db.select({ source, id:photos.id, file:photos.originalFileId, ref:photos.sourceRef, updated:photos.updatedAt, deleted:photos.deletedAt,
       customer:photos.customerId, job:photos.jobId }).from(photos).where(eq(photos.source,'companycam')).orderBy(photos.id),
+    db.select({source, folder:photos.folderOverride}).from(photos).where(sql`${photos.folderOverride} is not null`),
   ]);
+  // Original-import assignment/undo operates on a whole, unchanged source group.
+  // Never pull manually refiled photos back, or split a folder with new arrivals.
+  const refiled = new Set(overrides.flatMap(r => [r.source, r.folder?.archiveId]));
   const byProject = groupBy(rows, p=>p.source);
   const addresses = groupBy(sites, s=>s.owner);
   const work = groupBy(jobs, j=>j.owner);
   const history = groups.flatMap(g=>{
-    if(g.decision!=='resolved' || !g.customerId || g.verifyState!=='done') return [];
+    if(refiled.has(g.ccId) || g.decision!=='resolved' || !g.customerId || g.verifyState!=='done') return [];
     const files=byProject.get(g.ccId) ?? [];
     if(!files.length || files.length!==g.verifiedLocalCount || files.length!==g.verifiedCcCount ||
         files.some(f=>f.deleted || f.customer!==g.customerId || f.job!==g.jobId)) return [];
@@ -91,7 +95,7 @@ async function preview(db: Db) {
   const companyIds=new Set(groups.filter(g=>g.photoFolder?.company).map(g=>g.ccId));
   const companyCount=rows.filter(r=>!r.deleted&&!r.customer&&!r.job&&companyIds.has(r.source)).length;
   const result = groups.flatMap(g=>{
-    if(g.decision!=='unassigned'||g.photoFolder?.company) return [];
+    if(refiled.has(g.ccId) || g.decision!=='unassigned'||g.photoFolder?.company) return [];
     const files = byProject.get(g.ccId) ?? [];
     if (!files.length || files.some(f=>f.customer || f.job || f.deleted) ||
         g.verifyState!=='done' || files.length!==g.verifiedLocalCount || files.length!==g.verifiedCcCount) return [];

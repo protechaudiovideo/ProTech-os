@@ -204,7 +204,9 @@ it('shows separate original sites for one client and keeps stale album links sco
     expect((await admin.get(scope+'&noJob=1&customerId='+move.customerId)).body.total).toBe(2);
     expect((await admin.get(scope+'&noJob=1&customerId='+other.customerId)).body.total).toBe(0);
   }
-  expect((await admin.get('/api/photos/projects/customer-'+move.customerId)).body.count).toBe(4);
+  // The direct folder excludes named sites. The CRM client's no-job tab still includes both.
+  expect((await admin.get('/api/photos/projects/customer-'+move.customerId)).body.count).toBe(0);
+  expect((await admin.get('/api/photos?noJob=1&customerId='+move.customerId)).body.total).toBe(4);
 });
 
 it('uses the original job site ahead of a client billing address until a job property is specified', async () => {
@@ -283,4 +285,45 @@ it('filters company albums separately and never treats client or job folders as 
   const updated = (await admin.get(url).expect(200)).body.albums;
   expect(updated).toContainEqual(expect.objectContaining({ id: internal.move.id, company: true }));
   expect(updated).toContainEqual(expect.objectContaining({ id: client.move.id, company: false }));
+});
+
+it('combines same-name sites without overwriting imported details or letting recovery undo the move', async () => {
+  const first = await fixture('401', 'Two Sites', '1 Hill Road', false);
+  const next = await fixture('402', 'Two Sites', '9 Hill Road', false);
+  const client = first.move.customerId;
+  // Creating the second same-name client invalidates the original suggestions.
+  const { groups } = (await admin.get(url).expect(200)).body;
+  const moves = groups.map((g:{id:number; revision:string}) => ({
+    id:g.id, revision:g.revision, customerId:client, jobId:null, lookup:'Two Sites',
+  }));
+  await admin.post(url).send({moves}).expect(200);
+  const before = await originals();
+  const body = { ids:first.ids, folderKey:'archive-402' };
+  await admin.post('/api/photos/move').send(body).expect(200);
+  expect(await originals()).toEqual(before);
+  await admin.get('/api/photos/projects/archive-401').expect(404);
+  const dest = await admin.get('/api/photos/projects/archive-402').expect(200);
+  expect(dest.body).toMatchObject({count:4, address:expect.stringContaining('9 Hill Road'), customerId:client});
+  const scope = '/api/photos?noJob=1&customerId='+client;
+  expect((await admin.get(scope+'&originalProjectId=402')).body.total).toBe(4);
+  expect((await admin.get(scope+'&originalProjectId=401')).body.total).toBe(0);
+  expect((await admin.get(scope+'&folderOnly=1')).body.total).toBe(0);
+  expect((await admin.get(url)).body.history).toEqual([]);
+  await admin.post('/api/photos/move').send({ids:next.ids,folderKey:'archive-401'}).expect(404);
+  expect((await admin.get(scope+'&originalProjectId=402')).body.total).toBe(4);
+});
+
+it('keeps CompanyCam source IDs separate from the chosen company folder and updates facets', async () => {
+  const from = await fixture('501', 'West');
+  const target = await fixture('502', 'East');
+  const album = (await admin.get(url)).body.albums.find((a:{id:number})=>a.id===target.move.id);
+  await admin.post(url+'/album').send({id:album.id,revision:album.revision,company:true,title:'Office',site:''}).expect(200);
+  const before = await originals();
+  await admin.post('/api/photos/move').send({ids:from.ids,folderKey:'archive-502'}).expect(200);
+  expect(await originals()).toEqual(before);
+  expect((await admin.get('/api/photos/projects?scope=company')).body.projects).toMatchObject([{name:'Office',count:4}]);
+  expect((await admin.get('/api/photos/facets?noJob=1&noCustomer=1')).body.originalProjects).toMatchObject([{id:'502',count:4}]);
+  expect((await admin.get('/api/photos?originalProjectId=501')).body.total).toBe(0);
+  expect((await admin.get('/api/photos?originalProjectId=502')).body.total).toBe(4);
+  expect((await admin.get(url)).body.groups).toEqual([]);
 });

@@ -84,7 +84,7 @@ Jobs and customers live in Customers, so every Photos action also needs Customer
 | PHO-054 | Full-screen viewer: swipe (or arrow keys, and arrows for a mouse) between photos, caption, tags, who and when, project, job and customer links, a map link when the photo has GPS, Download | Tap to open | `PhotoViewer` | B |
 | PHO-060 | Select several (or a whole day) on any timeline | Bulk actions | `PhotoTimeline` | B |
 | PHO-061 | Download the selection (or a job's or customer's photos) as a zip streamed by the server: originals named "<job>/<date time> <caption>.jpg", the marked-up copy next to its original, and `photos.csv` with captions, tags and GPS. Up to 500 photos per zip | Hand photos to a client or an inspector | `GET /api/photos/zip` | S, B |
-| PHO-062 | Move the selection to another job (the customer follows the job) | Photos taken under the wrong job | `POST /api/photos/move`, `MoveDialog` | S |
+| PHO-062 | Move the selection to any other folder in Photos. Search by name, client, number or address and confirm the folder. Job and client links follow the destination. Original source details and markup stay intact. | Combine folders or correct filing | `POST /api/photos/move`, `MoveDialog` | S |
 | PHO-070 | MCP `photos_list` (photos:read): a job's or customer's photos with caption, tags, who, when, GPS and the image path | GrokBot reads the photo log | `server/photos/tools.ts` | S |
 | PHO-071 | MCP `photos_add_caption` (photos:write): set or append a caption; audited | Bots label photos from call summaries | same | S |
 | PHO-080 | Every change is audited (uploaded, updated, marked up, moved, deleted, restored, downloaded) | Who did what | routes | S |

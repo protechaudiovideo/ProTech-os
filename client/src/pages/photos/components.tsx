@@ -21,10 +21,12 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
+import { compareNames } from '@/components/alphabet-index';
+import { OverlayLayersProvider, useOverlayLayers } from '@/components/ui/overlay-layers';
 import { useToast } from '@/hooks/use-toast';
 import { post } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { type ProjectPage, dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
+import { type PhotoProject, type ProjectPage, usePhotoProjects, dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
 import { PhotoViewer } from './viewer';
 import { addPhotos, remove, retry, retryAll, startQueue, useUploadQueue, type QueueItem } from './queue';
 
@@ -41,10 +43,11 @@ const batchButton = 'min-h-10 min-w-0 flex-1 gap-1 px-1 aria-disabled:pointer-ev
 
 /**
  * Photos grouped by day, newest first: a tight grid of square thumbnails (edge to edge on phones, like Photos),
- * more loading as you scroll. Select several (or a day) to save, move to another job or delete.
+ * more loading as you scroll. Select several (or a day) to save, move to another Photos folder or delete.
  * `showJob` puts the project's name on each tile (the All photos view, where photos of many projects mix).
  */
-export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'photo-timeline', toolbar, bleed = false }: {
+export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, showJob = false, testId = 'photo-timeline', toolbar, bleed = false }: {
+  folderKey?: string; onFolderMoved?: (count: number, destination: PhotoProject) => void;
   params: Record<string, string | undefined>; emptyText: string; showJob?: boolean; testId?: string; toolbar?: React.ReactNode;
   /** Phones: the grid runs edge to edge (the page's 16px gutter is pulled back). Only where the page has that gutter. */
   bleed?: boolean;
@@ -101,7 +104,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   const chosen = useMemo(() => Array.from(new Map(photos.filter(p => selected.has(p.id)).map(p => [p.id, p])).values()), [photos, selected]);
   const ids = useMemo(() => chosen.map(p => p.id), [chosen]);
   const firstJob = chosen[0]?.jobId;
-  const currentJobId = firstJob && chosen.every(p => p.jobId === firstJob) ? firstJob : undefined;
+  const sourceKey = folderKey ?? (firstJob && chosen.every(p => p.jobId === firstJob) ? `job-${firstJob}` : undefined);
   const blockedMove = chosen.some(p => !p.canEdit);
   // Close any confirmation if a selected ID disappears during a refresh.
   useEffect(() => {
@@ -246,7 +249,10 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
       )}
       {action === 'save' && !!ids.length && <SavePhotos key={ids.join(',')} photos={chosen} onClose={() => setAction(null)} />}
       {action === 'move' && !!ids.length && !blockedMove && permissions?.take &&
-        <MoveDialog currentJobId={currentJobId} ids={ids} onClose={() => setAction(null)} onMoved={reset} />}
+        <MoveDialog sourceKey={sourceKey} ids={ids} onClose={() => setAction(null)} onMoved={destination => {
+          reset();
+          onFolderMoved?.(ids.length, destination);
+        }} />}
       <AlertDialog open={action === 'delete' && !!ids.length && !!permissions?.delete}
         onOpenChange={next => { if (!next && !deleting) setAction(null); }}>
         <AlertDialogContent data-testid="dialog-delete-photos">
@@ -437,7 +443,7 @@ function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name
 }
 
 /** A searchable list of jobs (recent first), or a customer's jobs plus "no job". */
-function JobChooser({ customer, currentJobId, onPick, pickLabel }: { currentJobId?: string; customer?: { id: string; name: string }; onPick: (j: PickerJob | null) => void; pickLabel?: string }) {
+function JobChooser({ customer, onPick }: { customer?: { id: string; name: string }; onPick: (j: PickerJob | null) => void }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
@@ -470,13 +476,12 @@ function JobChooser({ customer, currentJobId, onPick, pickLabel }: { currentJobI
           </button>
         )}
         {jobs.map((j) => (
-          <button key={j.id} disabled={j.id === currentJobId} onClick={() => onPick({ ...j, address: addresses.get(j.id) })} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
+          <button key={j.id} onClick={() => onPick({ ...j, address: addresses.get(j.id) })} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
             <span className="min-w-0">
               <span className="block break-words font-medium">{j.name}</span>
               <span className="block break-words text-xs text-muted-foreground">{[j.customerName, j.number, addresses.get(j.id)].filter(Boolean).join(' · ')}</span>
             </span>
-            {j.id === currentJobId ? <Badge variant="secondary" className="shrink-0">Current folder</Badge> : j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}
-            {pickLabel && <span className="shrink-0 text-xs text-primary">{pickLabel}</span>}
+            {j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}
           </button>
         ))}
         {!isLoading && !jobs.length && !customer && <p className="py-4 text-center text-sm text-muted-foreground">No jobs found.</p>}
@@ -485,43 +490,97 @@ function JobChooser({ customer, currentJobId, onPick, pickLabel }: { currentJobI
   );
 }
 
-function MoveDialog({ ids, currentJobId, onClose, onMoved }: { currentJobId?: string; ids: string[]; onClose: () => void; onMoved: () => void }) {
+function FolderSummary({ folder }: { folder: PhotoProject }) {
+  const label = folder.kind === 'job' ? folder.number || 'Job' : folder.kind === 'customer' ? 'Client' :
+    folder.kind === 'archive' ? 'Imported folder' : null;
+  const owner = folder.customerName !== folder.name ? folder.customerName : null;
+  return (
+    <span className="flex min-w-0 items-center gap-3 text-left text-sm">
+      {folder.cover
+        ? <img alt="" loading="lazy" src={folder.cover} className="size-12 shrink-0 rounded-lg bg-surface-sunk object-cover" />
+        : <FolderInput className="mx-3 size-6 shrink-0 text-ink-muted" />}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="block font-medium">{folder.name}</span>
+        {folder.address && <span className="block text-xs text-ink-muted">{folder.address}</span>}
+        <span className="block text-xs text-ink-muted">
+          {[owner, label, photoCount(folder.count)].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function MoveDialog({ ids, sourceKey, onClose, onMoved }: {
+  sourceKey?: string; ids: string[]; onClose: () => void; onMoved: (destination: PhotoProject) => void;
+}) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [destination, setDestination] = useState<PickerJob | null>(null);
+  const layers = useOverlayLayers();
+  const [destination, setDestination] = useState<PhotoProject | null>(null);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [search]);
+  // Search the complete Photos directory, independent of the current home filter.
+  const { data, isLoading, isFetching, error, hasNextPage, fetchNextPage, refetch } = usePhotoProjects({ q, sort: 'name', scope: 'all' });
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !error) void fetchNextPage({ cancelRefetch: false });
+  }, [hasNextPage, isFetching, error, fetchNextPage, data]);
+  const folders = useMemo(() => (data?.pages.flatMap(page => page.projects) ?? [])
+    .filter(folder => folder.key !== sourceKey).sort((a, b) => compareNames(a.name, b.name)), [data, sourceKey]);
   const move = async () => {
     if (!destination || saving) return;
     setSaving(true);
     try {
-      await post('/api/photos/move', { ids, jobId: destination.id });
+      await post('/api/photos/move', { ids, folderKey: destination.key });
       toast({ title: `${photoCount(ids.length)} moved to ${destination.name}` });
-      onMoved();
+      onMoved(destination);
       void invalidatePhotos(qc);
     } catch (err) {
       toast({ title: 'Could not move photos', description: errText(err), variant: 'destructive' });
       setSaving(false);
+      setDestination(null);
+      void refetch();
     }
   };
   return (
-    <Dialog open onOpenChange={o => { if (!o && !saving) onClose(); }}>
-      <DialogContent className="max-w-lg" data-testid="dialog-move-photos">
-        <DialogHeader>
-          <DialogTitle>Move {photoCount(ids.length)}</DialogTitle>
-          <DialogDescription>{destination ? 'Move the selection to this job?' : 'Choose a destination job.'}</DialogDescription>
-        </DialogHeader>
-        {destination ? (
-          <div className="rounded-xl bg-surface-sunk p-3 text-sm [overflow-wrap:anywhere]">
-            <p className="font-semibold">{destination.name}</p>
-            <p className="text-ink-muted">{[destination.customerName, destination.number, destination.address].filter(Boolean).join(' · ')}</p>
-          </div>
-        ) : <JobChooser currentJobId={currentJobId} onPick={setDestination} />}
-        <DialogFooter>
-          <Button variant="outline" disabled={saving} onClick={() => destination ? setDestination(null) : onClose}>{destination ? 'Back' : 'Cancel'}</Button>
-          {destination && <Button disabled={saving} onClick={move} data-testid="confirm-move-photos">{saving ? 'Moving…' : 'Move here'}</Button>}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <OverlayLayersProvider layers={{ ...layers, fitVisualViewport: true }}>
+      <Dialog open onOpenChange={o => { if (!o && !saving) onClose(); }}>
+        <DialogContent className="flex max-w-lg flex-col gap-3" data-testid="dialog-move-photos">
+          <DialogHeader>
+            <DialogTitle>Move {photoCount(ids.length)}</DialogTitle>
+            <DialogDescription>{destination ? 'Move the selection to this folder?' : 'Choose a folder in Photos.'}</DialogDescription>
+          </DialogHeader>
+          {destination ? (
+            <div className="rounded-xl bg-surface-sunk p-3"><FolderSummary folder={destination} /></div>
+          ) : (
+            <>
+              <Input autoFocus type="search" className="shrink-0 text-base" value={search} maxLength={100}
+                onChange={e => setSearch(e.target.value)} placeholder="Search folders, clients or addresses"
+                aria-label="Search folders, clients or addresses" data-testid="input-folder-search" />
+              <div className="max-h-[50dvh] min-h-20 divide-y divide-line overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface" data-testid="list-pick-folder">
+                {search.trim() !== q || isLoading ? <p className="p-4 text-center text-sm text-ink-muted">Loading folders…</p>
+                  : error ? <div className="p-3 text-center text-sm"><p>{errText(error)}</p><Button variant="ghost" onClick={() => void refetch()}>Try again</Button></div>
+                  : !folders.length && !hasNextPage ? <p className="p-4 text-center text-sm text-ink-muted">{q ? 'No other folders match.' : 'No other folders in Photos.'}</p>
+                  : folders.map(folder => (
+                    <button key={folder.key} className="block w-full px-3 py-2.5 hover:bg-surface-sunk"
+                      onClick={() => setDestination(folder)} data-testid={`pick-folder-${folder.key}`}>
+                      <FolderSummary folder={folder} />
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={() => destination ? setDestination(null) : onClose()}>{destination ? 'Back' : 'Cancel'}</Button>
+            {destination && <Button disabled={saving} onClick={move} data-testid="confirm-move-photos">{saving ? 'Moving…' : 'Move here'}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </OverlayLayersProvider>
   );
 }
 

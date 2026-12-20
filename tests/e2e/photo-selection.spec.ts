@@ -15,7 +15,11 @@ test('Photos selects across pages and confirms moves and recoverable deletion', 
     const { pathname, searchParams } = new URL(req.url());
     if (pathname === '/api/auth/state') return route.fulfill({ json: { user } });
     if (pathname === '/api/photos/facets') return route.fulfill({ json: { jobs: [], customers: [], tags: [], people: [] } });
-    if (pathname === '/api/photos/jobs') return route.fulfill({ json: { jobs: [job] } });
+    if (pathname === '/api/photos/projects') return route.fulfill({ json: {
+      projects: [{ ...job, key: 'job-' + job.id, kind: 'job', jobId: job.id, count: 2, cover: image },
+        { key: 'archive-west', kind: 'archive', id: 'west', name: 'Cedar House', address: '12 West Drive', count: 26, cover: image }],
+      total: 2,
+    } });
     if (pathname === '/api/photos' && req.method() === 'GET') {
       const offset = Number(searchParams.get('offset'));
       const limit = Number(searchParams.get('limit'));
@@ -62,13 +66,14 @@ test('Photos selects across pages and confirms moves and recoverable deletion', 
   await expect(tile(62)).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByTestId('button-move-photos').click();
-  await page.getByTestId(`pick-job-${job.id}`).click();
+  await expect(page.getByTestId('pick-folder-archive-west')).toContainText('12 West Drive');
+  await page.getByTestId(`pick-folder-job-${job.id}`).click();
   const move = page.getByTestId('dialog-move-photos');
   await expect(move).toContainText(job.name);
   expect(writes).toEqual([]);
   await move.getByRole('button', { name: 'Move here' }).click();
   await expect(tile(0)).toContainText(job.name);
-  const moveRequest = { path: 'POST /api/photos/move', body: { ids, jobId: job.id } };
+  const moveRequest = { path: 'POST /api/photos/move', body: { ids, folderKey: 'job-' + job.id } };
   expect(writes).toEqual([moveRequest]);
 
   await page.getByTestId('button-select-photos').click();
