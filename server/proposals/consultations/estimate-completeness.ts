@@ -1,0 +1,65 @@
+import type { EstimateCompleteness, EstimateReport } from '@shared/estimating';
+import type { DraftPlan } from '@shared/schema/consultations';
+import { bulkWire } from './prewire';
+
+type Inputs = Pick<EstimateReport, 'laborTasks' | 'checks' | 'engineering' | 'hours'> & {
+  gaps: Array<{ key: string; critical: boolean; question: string }>;
+  options?: string[];
+};
+
+// Review only. This function sees neither the accepted scope nor actuals and
+// cannot increase quantities, allowances or labor to meet a target ratio.
+export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCompleteness {
+  const routes = plan.prewire ?? [];
+  const overlap = plan.openQuestions.some((q) => q.startsWith('Reconcile existing standalone labor'));
+  const cable = overlap ? undefined : input.laborTasks?.find((t) => t.newRuns);
+  const bulkCable = plan.lines.some(bulkWire);
+  const holds = routes.filter(
+    (r) => r.status === 'unknown' || (r.status === 'new' && (!r.locations || !r.cablesPerLocation || !cable)),
+  );
+  const unresolved = holds.length || (bulkCable && !routes.length ? 1 : 0);
+  const blockers: string[] = [];
+  if (!plan.lines.length)
+    blockers.push(
+      input.hours
+        ? 'Labor only. Confirm who supplies equipment and materials before quoting.'
+        : 'No verified items or labor. Confirm the work requested before quoting.',
+    );
+  if (unresolved) {
+    const rooms = [...new Set(holds.map((r) => r.room).filter(Boolean))].slice(0, 3);
+    const where = rooms.length ? ' in ' + rooms.join(', ') : '';
+    blockers.push('Wiring incomplete' + where + '. Confirm who pulls each route, locations and cables per location.');
+  }
+  const missingSystems = input.gaps.filter((g) => g.key.startsWith('scope.')).map((g) => g.question);
+  blockers.push(...missingSystems);
+  const held = plan.openQuestions.filter((q) =>
+    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Review duplicate materials|Reconcile existing standalone labor)/.test(
+      q,
+    ),
+  );
+  if (held.length) blockers.push(...held);
+  blockers.push(
+    ...input.gaps.filter((g) => g.critical && !g.key.startsWith('scope.')).map((g) => g.question),
+    ...input.engineering.findings.filter((f) => f.startsWith('Critical')),
+  );
+  const unique = (values: string[]) => [...new Set(values)];
+  return {
+    status: blockers.length ? 'incomplete' : 'review',
+    blockers: unique(blockers),
+    priorities: unique([
+      ...blockers,
+      ...plan.openQuestions,
+      ...input.gaps.map((g) => g.question),
+      ...input.checks,
+    ]).slice(0, 5),
+    options: unique(input.options ?? []),
+    missingSystems,
+    wiring: {
+      runs: cable?.newRuns ?? 0,
+      unresolved,
+      // Includes credited catalog/manual time once, even when the allowance nets to zero.
+      crewHours: cable ? Math.round((cable.hours + cable.credit) * 100) / 100 : 0,
+      bulkCable,
+    },
+  };
+}

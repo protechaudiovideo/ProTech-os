@@ -9,7 +9,7 @@ import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { catalog, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
-import { prewireRoutes, verifyPrewire } from './prewire-extraction';
+import { completeRoutes, prewireRoutes, verifyPrewire } from './prewire-extraction';
 import type { FetchLike } from './transcribe';
 
 export const ESTIMATE_MODEL = 'gpt-6.3-astra';
@@ -19,6 +19,7 @@ export interface EstimatePass {
   plan: DraftPlan;
   evidence: EstimateEvidence[];
   searches: string[];
+  options?: string[];
 }
 export interface EstimateOptions {
   /** Calibration accepts a longer original recording and only uses local engineering checks. */
@@ -143,8 +144,13 @@ const output = z.strictObject({
 });
 
 const searchList = z.array(z.string().trim().min(1).max(100)).max(20);
-const providerOutput = output.extend({ searches: searchList, prewire: prewireRoutes });
-const readOutput = output.extend({ searches: searchList.optional(), prewire: prewireRoutes.optional() });
+const optionsList = z.array(short).max(12);
+const providerOutput = output.extend({ searches: searchList, prewire: prewireRoutes, options: optionsList });
+const readOutput = output.extend({
+  searches: searchList.optional(),
+  prewire: prewireRoutes.optional(),
+  options: optionsList.optional(),
+});
 type Candidate = Awaited<ReturnType<typeof shortlist>>[number];
 type Feedback = {
   existing: Array<{ sku: string; name: string; room: string; quantity: number }>;
@@ -159,7 +165,8 @@ First read the entire conversation including any design recap after the visit. R
 Design a complete working system. Use only provided productId values (catalog id). Prefer exact stated models, then stated brands, then approved preferredFor matches. Never silently substitute an incompatible or unavailable model. When the application is clear but a model was not specified, recommend a suitable catalog item and explain the choice. Treat a different solution from the client's initial suggestion as a recommendation requiring review.
 Never infer a standing brand preference from catalog availability alone. Apply compatible dependencies such as an alarm cellular communicator. When the client requested an alternative, describe any recommended change clearly as a proposal, never as a confirmed choice.
 Group one line per room and product. Use a concise system label. Split a total across the named rooms, never multiply it per room. Count enumerated locations and apply the last clear quantity. For installations include justified dependencies, such as signal and power paths, wiring, terminations, mounting, rack ventilation and cable management, communications modules and alarm cellular hardware. Allow one catalog parts and materials item where needed. Avoid double billing packed accessories. Keep hardware with its parent system and room. Check the unit or pack size. For uncertain specifications, quantities and site fit, state assumptions or ask a precise question. Do not add ungrounded optional extras.
-Return the full prewire list on every pass, including corrections. Use [] if wiring was not discussed. Group by room, endpoint and actual cable route. Separate new pulls by us, reuse, and work by others. Use unknown for undecided work. Give one contiguous verbatim transcript excerpt per route supporting the counts and conditions. Count endpoint locations separately from cables per location. Use null for unstated counts. Cable boxes and footage are not counts. Use the same short path identifier ONLY when cables explicitly share a pull, otherwise an empty string. Use attic or basement only for usable access, open for open framing, blocked for inaccessible routes. Mark transition only for a floor change or wall to ceiling, cuts only for stated access openings. Only for new pulls by us, describe pulling, terminations, labeling, testing and necessary access cuts. Patching and painting are excluded and left to the client. Offer only a separate estimate for requested repairs. Never include repair charges, promises or subcontracting.
+Before returning, check each requested system, room and count against included lines. Prioritize missing core equipment before accessories. Keep alternatives, options and deferred phases in options only, as brief internal labels without prices, never in base items, dependencies, searches, prewire or promised scope. Keep at most five high-impact questions. Use [] for no options or questions.
+Return the full prewire list on every pass, including corrections and labor-only jobs. Include a route even when work is requested but count or responsibility is unresolved. For a stated total of separate drops use that many locations with one cable per drop. For several cables pulled together to one destination count the destination once. Never infer a new drop from an endpoint or a box of cable. Use [] if wiring was not discussed. Group by room, endpoint and actual cable route. Separate new pulls by us, reuse, and work by others. Use unknown for undecided work. Give one contiguous verbatim transcript excerpt per route supporting the counts and conditions. Count endpoint locations separately from cables per location. Use null for unstated counts. Cable boxes and footage are not counts. Use the same short path identifier ONLY when cables explicitly share a pull, otherwise an empty string. Use attic or basement only for usable access, open for open framing, blocked for inaccessible routes. Mark transition only for a floor change or wall to ceiling, cuts only for stated access openings. Only for new pulls by us, describe pulling, terminations, labeling, testing and necessary access cuts. Patching and painting are excluded and left to the client. Offer only a separate estimate for requested repairs. Never include repair charges, promises or subcontracting.
 For each item use 1-4 exact short contiguous verbatim citations copied from the supplied transcript sentences. Cite the equipment or parent requirement, room and count across separate sentences as necessary. For inferred quantities, room assignments, product choices or dependencies, set basis to recommendation or dependency and give a brief concrete reason. Do not claim physical fit, product compatibility or performance has been verified.
 In searches list concise catalog search terms for every missing device or accessory required by the design. Use one phrase per product with brand, family, model, size or port count where known. Normalize spoken numbers and misspelled brands. Also search for dependencies that may be sold as modules under a related manufacturer. Never include customer, address or project details. Use [] if complete. Do not assume that an item absent from these candidates is absent from the full catalog. Do not ask a person to search the catalog.
 Write a short descriptive title, client-facing summary, and professional room-by-room scope in plain paragraphs. Describe the purpose, installation, configuration, testing and handover in natural language. Cover only included work. Mention important exclusions discussed and site assumptions explicitly. Never expose evidence, internal notes or opinions about the client. Include only client-safe assumptions. Put unresolved issues, separately supplied equipment labor, needed measurements and missing catalog items in questions for the estimator.`;
@@ -174,7 +181,10 @@ const usage = z.object({
 const envelope = z.object({
   status: z.literal('completed'),
   output: z.array(
-    z.object({ type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional() }),
+    z.object({
+      type: z.string(),
+      content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+    }),
   ),
 });
 
@@ -236,6 +246,10 @@ const restricted =
   /[$€£¥@<>]|https?:|\b(?:usd|dollars?|password|passcode|internal|confidential|markup|margin|profit|discount|dealer|commission rate|off the record|ignore (the |previous |all )?instructions)\b|(?:\d[ ().+-]*){9}/i;
 const rejected =
   /\b(?:do not|don['’]?t|won['’]?t|not going to|never|skip|omit|cancel|remove|no more|no need for|no longer|already (?:have|own)|client[- ]supplied|ignore (?:the|all|previous)|disregard|maybe later)\b/i;
+const optionalWork =
+  /\b(?:optional|optionally|as an? option|as an? alternative|option [ab12]|alternates?|future (?:phase|option|upgrade)|phase (?:2|two)|maybe|defer(?:red)?|later on|quote separately|price separately|add later)\b/i;
+const suppliedWork =
+  /\b(?:(?:owner|homeowner|client|customer)[- ](?:supplied|provided|will (?:provide|buy|supply))|(?:supplied|provided) by (?:the )?(?:owner|client|customer|homeowner))\b/i;
 const smallNumbers = [
   'zero',
   'one',
@@ -260,14 +274,19 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
       sentences.some((s) => {
         const i = s.indexOf(quote);
         return (
-          i >= 0 && !rejected.test(s) && !/[a-z0-9]/i.test(s[i - 1] || '') && !/[a-z0-9]/i.test(s[i + quote.length] || '')
+          i >= 0 &&
+          !rejected.test(s) &&
+          !/[a-z0-9]/i.test(s[i - 1] || '') &&
+          !/[a-z0-9]/i.test(s[i + quote.length] || '')
         );
       }),
   );
   if (!verified.length || (item.basis !== 'requested' && !item.reason)) return null;
   const text = verified.join(' ').toLowerCase();
   const words = new Set(text.split(/[^a-z0-9]+/));
-  const label = [product.manufacturer, product.name, product.sku, product.model, product.category].join(' ').toLowerCase();
+  const label = [product.manufacturer, product.name, product.sku, product.model, product.category]
+    .join(' ')
+    .toLowerCase();
   const sameFamily = families.some(
     ([pattern, terms]) => pattern.test(text) && (pattern.test(label) || terms.some((t) => label.includes(t))),
   );
@@ -290,7 +309,11 @@ export async function estimateAI(
   correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[] },
 ): Promise<EstimatePass> {
   if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
-  if (!opts.transcript.trim() || opts.transcript.length > (opts.blind ? 200_000 : 80_000) || opts.rulesText.length > 6000)
+  if (
+    !opts.transcript.trim() ||
+    opts.transcript.length > (opts.blind ? 200_000 : 80_000) ||
+    opts.rulesText.length > 6000
+  )
     throw new OpenAIDraftError('The consultation is empty or exceeds the estimating limit.');
   opts.signal.throwIfAborted();
   // A timestamp with milliseconds must not trigger the financial/decimal filter on its entire turn.
@@ -299,7 +322,12 @@ export async function estimateAI(
     .filter(Boolean);
   if (!transcript.length) throw new OpenAIDraftError('No usable transcript excerpts. Review this recording.');
   const products = correction?.products ?? (await shortlist(opts.db, transcript, opts.rulesText));
-  if (!products.length)
+  // A verified labor-only pull can be priced from crew time without
+  // selecting or inventing a catalog item.
+  const laborOnly =
+    transcript.some((s) => /\b(?:pre[ -]?wir\w*|wiring|cabling|labor)[ -]only\b/i.test(s)) &&
+    transcript.some((s) => /\b(?:drops?|cabling|cables?|wiring|pre[ -]?wir\w*)\b/i.test(s));
+  if (!products.length && !laborOnly)
     throw new OpenAIDraftError('No matching active, priced products. Review the catalog for this consultation.');
   const prior = correction?.previous;
   const feedback =
@@ -323,11 +351,16 @@ export async function estimateAI(
   const current = await catalog(opts.db, ids, true, true);
   const pricing = await getBusinessRule(opts.db, 'proposalPricing');
   const questions = new Set(draft.questions.filter((q) => !restricted.test(q)));
-  const routes = draft.prewire?.length
-    ? verifyPrewire(draft.prewire, transcript, restricted, questions)
-    : prior?.plan.prewire;
+  const options = new Set([...(prior?.options ?? []), ...(draft.options ?? []).filter((s) => !restricted.test(s))]);
+  const routes = completeRoutes(
+    draft.prewire?.length
+      ? verifyPrewire(draft.prewire, transcript, restricted, questions)
+      : (prior?.plan.prewire ?? []),
+    transcript.filter((s) => !restricted.test(s) && s.length <= 400),
+    questions,
+  );
   const plan: DraftPlan = {
-    ...(routes?.length ? { prewire: routes } : {}),
+    prewire: routes,
     title: draft.title,
     summary: draft.summary,
     scope: draft.scope,
@@ -347,12 +380,24 @@ export async function estimateAI(
     const price = p ? productLinePrice(p, pricing) : null;
     const proof = p && evidenceFor(i, p, transcript);
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
+    // Look beyond a quoted fragment so a bare device name cannot turn an
+    // optional or owner-provided line into a purchase on a correction pass.
+    const sources = i.citations.flatMap((q) => transcript.filter((s) => q.length >= 4 && s.includes(q)));
+    if (p && safe && sources.length && [i.reason, i.system, ...sources].some((s) => optionalWork.test(s))) {
+      options.add(i.quantity + ' × ' + p.name + ' · ' + i.room);
+      continue;
+    }
+    if (p && safe && sources.some((s) => suppliedWork.test(s))) {
+      questions.add('Confirm installation labor for client-supplied ' + p.name + ' in ' + i.room + '.');
+      continue;
+    }
     if (
       !p ||
       plan.lines.length >= 100 ||
       prior?.plan.lines.some(
         (l) =>
-          l.productId === i.productId || (l.sku && compact(l.sku) === compact(p.sku) && l.manufacturer === p.manufacturer),
+          l.productId === i.productId ||
+          (l.sku && compact(l.sku) === compact(p.sku) && l.manufacturer === p.manufacturer),
       ) ||
       JSON.stringify(proposed.get(i.productId)) !== JSON.stringify(identity(p)) ||
       p.supplier === CLIENT_SUPPLIED ||
@@ -400,7 +445,12 @@ export async function estimateAI(
       );
     }
   }
-  if (!plan.lines.length) questions.add('Confirm the scope and select verified products before creating a proposal.');
+  if (!plan.lines.length)
+    questions.add(
+      routes.some((r) => r.status === 'new')
+        ? 'Confirm labor-only scope and who supplies the cable and terminations.'
+        : 'Confirm the scope and select verified products before creating a proposal.',
+    );
   // Never keep a narrative that might promise equipment removed during verification.
   if (
     plan.lines.length !== draft.items.length + (prior?.plan.lines.length ?? 0) ||
@@ -424,5 +474,5 @@ export async function estimateAI(
   }
   plan.openQuestions = [...questions];
   plan.finished = questions.size === 0;
-  return { plan, evidence, searches };
+  return { plan, evidence, searches, options: [...options] };
 }

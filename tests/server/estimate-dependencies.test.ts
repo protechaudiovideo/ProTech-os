@@ -85,7 +85,9 @@ describe('system dependencies', () => {
 
   it('recognizes inadequate power provision, not just a switch', () => {
     expect(
-      check('Keep the existing router.', ['Access point', 3], '8 port network switch', 'PoE injector').map((i) => i.key),
+      check('Keep the existing router.', ['Access point', 3], '8 port network switch', 'PoE injector').map(
+        (i) => i.key,
+      ),
     ).toEqual(['network.power']);
   });
 
@@ -125,4 +127,22 @@ describe('system dependencies', () => {
       ),
     ).toEqual(['audio.amplification', 'audio.cable', 'video.mount']);
   });
+});
+
+it('prioritizes a missing system and holds a count shortfall without requesting duplicate equipment', () => {
+  const gaps = check('Install three access points. Add four security cameras.', 'AP mounting kit', ['IP Camera', 2]);
+  expect(gaps.filter((g) => g.key.startsWith('scope.'))).toMatchObject([
+    { key: 'scope.access points', critical: true, searches: ['wireless access point'] },
+    { key: 'scope.cameras', critical: true, searches: [] },
+  ]);
+  expect(gaps.find((g) => g.key === 'scope.cameras')?.question).toContain('4 or more');
+});
+
+it('respects later exclusions and does not source devices from wiring, ownership or options', () => {
+  expect(
+    check(
+      'Install three cameras. Skip cameras. Install two owner-supplied speakers. Add optional new access points. Add cable for two TVs.',
+    ),
+  ).toEqual([]);
+  expect(check('Install three cameras. Actually install two cameras.', ['Wireless camera', 2])).toEqual([]);
 });

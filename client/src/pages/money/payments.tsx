@@ -1,3 +1,4 @@
+import { DToolsArchive } from './dtools-archive';
 // Finance → Payments (docs/features/payments.md PAY-030..PAY-038, PAY-050..PAY-056): every payment (Stripe card and
 // bank, checks, cash, wires) with filters, totals (received, Stripe's fees, refunds, net), CSV export, one payment's
 // details with refunds (admins), and the payment settings (Stripe mode and live switch, automatic sending, client
@@ -44,6 +45,7 @@ function Payments() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4"
         actions={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> Export CSV</a></Button>} />
+      <DToolsArchive initial="transaction" />
       {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine items={[
         { label: 'Received', value: usd(data.totals.grossCents), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data.totals.feeCents), testId: 'stat-fees' },
         { label: 'Refunded', value: usd(data.totals.refundedCents), testId: 'stat-refunded' }, { label: 'Net', value: usd(data.totals.netCents), testId: 'stat-net' },

@@ -17,6 +17,7 @@ import { estimateAI, type EstimateOptions } from './estimate-ai';
 import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
 import { laborMix } from './labor-mix';
+import { estimateCompleteness } from './estimate-completeness';
 import { estimateLabor } from './estimate-labor';
 import { ESTIMATE_VERSION, priorReplay, recordDraftUsage } from './estimate-store';
 import { currentSalesRules } from './settings';
@@ -76,7 +77,14 @@ export async function estimate(
   };
   const first = await estimateAI(options);
   const firstCost = costMicros;
-  const { plan, evidence, engineering, revisions, gaps } = await reviseEstimate(options, id, deadline, first);
+  const {
+    plan,
+    evidence,
+    engineering,
+    revisions,
+    gaps,
+    options: alternatives,
+  } = await reviseEstimate(options, id, deadline, first);
   // In calibration, even a second client record, an earlier revision, or
   // an unlinked job must not reveal the outcome. Skip all history queries.
   const history: EstimateReport['history'] = params.blind
@@ -126,11 +134,20 @@ export async function estimate(
     evidence: evidence.find((e) => e.lineKey === l.key)?.quote ?? '',
   }));
   const equipmentCents = totals.equipmentCents - totals.allowanceCents;
+  const completeness = estimateCompleteness(plan, {
+    laborTasks,
+    checks,
+    engineering,
+    gaps,
+    options: alternatives,
+    hours: totals.hours,
+  });
   const report: EstimateReport = {
+    completeness,
     laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
     revisions,
-    gaps,
+    gaps: gaps.map(({ question, critical }) => ({ question, critical })),
     laborTasks,
     title: plan.title,
     summary: plan.summary,
@@ -162,6 +179,7 @@ export async function estimate(
   };
   plan.openQuestions = [
     ...new Set([
+      ...completeness.blockers.filter((q) => !gaps.some((g) => g.question === q)),
       ...plan.openQuestions,
       ...gaps.map((g) => (g.critical ? 'Critical · ' : '') + g.question),
       ...checks,

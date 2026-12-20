@@ -1,3 +1,4 @@
+import { archiveRoutes } from "./dtools-archive";
 // REST for money (docs/features/money-service.md, MNY-xxx), mounted at /api/money. Who may do what is checked here:
 //   finances  admins and Account Balances users (seesFinances): invoices, amounts, payments, QuickBooks, reminders
 //   runsJobs  project managers and admins: closeout steps, labor budget, guide PDF
@@ -60,6 +61,7 @@ export function moneyRoutes(db: Db) {
   const r = Router();
   // Invoices issued by ProTech OS and the payments ledger (docs/features/payments.md).
   r.use(paymentsRoutes(db));
+  r.use(archiveRoutes(db));
 
   // ---------- Invoices on a job ----------
 

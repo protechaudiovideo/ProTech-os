@@ -107,3 +107,28 @@ describe('ProTech Estimating', () => {
     }
   });
 });
+
+it('keeps options, owner-supplied lines and private details out of base purchases and narrative', async () => {
+  const options = fixture({
+    ...draft, options: ['Deferred stereo', 'Private sales@example.com'], items: [
+      { ...item, citations: ['two ceiling speakers'] },
+      { ...item, room: 'Loft', citations: ['two Studio speakers'] },
+    ],
+  });
+  options.transcript = 'As an option install two ceiling speakers. The owner will supply two Studio speakers.';
+  const result = await estimateAI(options);
+  expect(result.options).toEqual(['Deferred stereo', '2 × Studio ceiling speaker · Dining room']);
+  expect(result.plan.lines).toEqual([]);
+  expect(result.plan.scope).not.toContain('ceiling speakers');
+  expect(result.plan.openQuestions.join(' ')).toContain('client-supplied');
+  expect(result.plan.prewire).toEqual([]);
+});
+
+it('allows an explicit labor-only pull with no product matches', async () => {
+  const options = fixture({ ...draft, items: [] }, []);
+  options.transcript = 'Labor only. Run three drops before drywall.';
+  const { plan } = await estimateAI(options);
+  expect(plan.lines).toEqual([]);
+  expect(plan.prewire).toMatchObject([{ locations: 3, cablesPerLocation: 1, status: 'new' }]);
+  expect(plan.openQuestions.join(' ')).toContain('labor-only');
+});

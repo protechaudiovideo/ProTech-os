@@ -19,13 +19,14 @@ function normalize(text: string) {
     .replace(/\s+/g, ' ')
     .replace(words, (_, h, t, u, n) =>
       String(
-        (h ? 100 * units.indexOf(h) : 0) + (n ? units.indexOf(n) : 10 * (tens.indexOf(t) + 2) + (u ? units.indexOf(u) : 0)),
+        (h ? 100 * units.indexOf(h) : 0) +
+          (n ? units.indexOf(n) : 10 * (tens.indexOf(t) + 2) + (u ? units.indexOf(u) : 0)),
       ),
     );
 }
 
 const excluded =
-  /\b(?:no|not|never|don't|won't|doesn't|without|skip|exclude|omit|defer|later|maybe|possibly|eventually|if we|in the future|already|existing|reuse|reusing|keep|prewired|pre wired|included|built in|comes with|(?:owner|customer|client|homeowner) (?:supplied|provided|provides|supplying|will (?:provide|supply|buy)))\b/;
+  /\b(?:no|not|never|don't|won't|doesn't|without|skip|exclude|omit|defer|later|maybe|possibly|eventually|optional|option|alternative|separately|future|phase (?:2|two)|if we|in the future|already|existing|reuse|reusing|keep|prewired|pre wired|included|built in|comes with|(?:owner|customer|client|homeowner) (?:supplied|provided|provides|supplying|will (?:provide|supply|buy)))\b/;
 const explicit = /\b(?:new|replace|add|buy|install|need|order|include|supply|provide|put in|going to do)\b/;
 const router = /\b(?:routers?|network gateway|cloud gateway|dream machine)\b/;
 const networkSwitch = /\b(?:poe\+?|network|ethernet|managed|port|gigabit) (?:poe\+? )?switch(?:es)?\b/;
@@ -78,7 +79,8 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
   );
   const endpoints = aps + cameras;
   const network = endpoints || has(networkSwitch) || has(router);
-  const maker = has(/\baraknis\b/) || /\baraknis\b/.test(spoken) ? 'Araknis' : has(/\b(?:ubiquiti|unifi)\b/) ? 'UniFi' : '';
+  const maker =
+    has(/\baraknis\b/) || /\baraknis\b/.test(spoken) ? 'Araknis' : has(/\b(?:ubiquiti|unifi)\b/) ? 'UniFi' : '';
   const series = last(/\b(?:araknis|ara[chkn]+(?:is|os)|series) (\d{3})\b/g) || '';
   const ports = last(/\b(\d{1,2}) ports?\b/g);
   const suppliedSwitch = intent(networkSwitch) < 0 || intent(/\bswitch(?:es)?\b/) < 0;
@@ -92,7 +94,12 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
       `${maker} gateway`,
       'router',
     ]);
-  if (network && !suppliedSwitch && !switchPresent && (intent(networkSwitch) > 0 || (endpoints > injectors && !powered)))
+  if (
+    network &&
+    !suppliedSwitch &&
+    !switchPresent &&
+    (intent(networkSwitch) > 0 || (endpoints > injectors && !powered))
+  )
     gap(
       'network.switch',
       `Confirm switching, uplinks and power for ${endpoints} potential wired endpoints. Check ports and PoE budget.`,
@@ -106,10 +113,11 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     !powered &&
     injectors < endpoints
   )
-    gap('network.power', 'Verify how each wired device receives power before adding injectors or replacing the switch.', [
-      'PoE injector',
-      'PoE switch',
-    ]);
+    gap(
+      'network.power',
+      'Verify how each wired device receives power before adding injectors or replacing the switch.',
+      ['PoE injector', 'PoE switch'],
+    );
   // A port count is an upper bound only. Avoid assuming an uplink or PoE
   // budget, and don't add a second switch automatically for an undersized one.
   const capacities = switches.map(({ label, qty }) => Number(label.match(/\b(\d{1,3}) ?ports?\b/)?.[1]) * qty);
@@ -232,7 +240,8 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     ]);
   if (passive && !has(/\bspeaker (?:wire|cable)\b/) && intent(/\b(?:speaker (?:wire|cable)|pre ?wir\w*)\b/) > 0)
     gap('audio.cable', 'Confirm speaker cable paths, gauge and length.', ['speaker wire'], false);
-  const displayMount = /\b(?:wall mount(?:ing|ed)?|tv mount|display mount|mount (?:the |a )?(?:tv|display|television))\b/;
+  const displayMount =
+    /\b(?:wall mount(?:ing|ed)?|tv mount|display mount|mount (?:the |a )?(?:tv|display|television))\b/;
   if (
     has(/\b(?:tv|television|oled|qled|lcd display)\b/, /\b(?:mount|bracket|cable|adapter|stand|remote|apple tv)\b/) &&
     !has(/\b(?:mount|wall bracket)\b/, /\b(?:speaker|camera|soundbar|projector)\b/) &&
@@ -242,5 +251,56 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
       'TV wall mount',
       'display mount',
     ]);
+  // Check whole systems even when the first pass selected no parent device.
+  // A quantity shortfall is a review item, never permission to buy the difference.
+  const systems: [string, RegExp, RegExp, string][] = [
+    [
+      'access points',
+      /\b(?:wireless |wi ?fi )?(?:access points?|waps?|aps?)\b/,
+      /\b(?:access points?|waps?|aps?)\b/,
+      'wireless access point',
+    ],
+    ['cameras', /\b(?:ip |security |poe )?cameras?\b/, /\bcameras?\b/, 'security camera'],
+    ['speakers', /\b(?:ceiling |in wall |outdoor )?speakers?\b/, /\b(?:loud)?speakers?\b/, 'speaker'],
+    ['displays', /\b(?:tvs?|televisions?|displays?)\b/, /\b(?:tv|television|oled|qled|lcd display)\b/, 'television'],
+    ['alarm system', /\b(?:alarm|security|intrusion) (?:system|panel)\b/, panel, 'security panel'],
+    ['door locks', /\b(?:smart |door |smart door )locks?\b/, /\b(?:lock|deadbolt)s?\b/, 'smart lock'],
+    ['touchscreens', /\btouch ?screens?\b/, /\btouch ?screens?\b/, 'touchscreen'],
+  ];
+  const accessory =
+    /\b(?:mounts?|mounting|brackets?|stands?|covers?|cables?|wires?|pre ?wir\w*|boxes|injectors?|adapters?|grilles?|apple tv|drops?|runs?)\b/;
+  for (const [name, phrase, product, search] of systems) {
+    let requested = 0;
+    for (const clause of clauses) {
+      const match = phrase.exec(clause);
+      if (!match) continue;
+      if (excluded.test(clause) && !/\breplace (?:the |our |their )?existing\b/.test(clause)) {
+        requested = 0;
+        continue;
+      }
+      if (
+        accessory.test(clause) ||
+        !explicit.test(clause) ||
+        /\b(?:could|consider|might|may|supplied by|by others)\b/.test(clause)
+      )
+        continue;
+      const before = clause.slice(0, match.index);
+      const qty = /\b(\d{1,2}) (?:new |wired |outdoor |indoor |in )*$/.exec(before);
+      requested = qty ? Number(qty[1]) : 1;
+    }
+    const listed = count(product, accessory);
+    if (requested > listed)
+      gap(
+        'scope.' + name,
+        'Check requested ' +
+          name +
+          '. The consultation indicates ' +
+          requested +
+          ' or more and the estimate lists ' +
+          listed +
+          '. Verify units and package sizes.',
+        listed ? [] : [search],
+      );
+  }
   return gaps;
 }

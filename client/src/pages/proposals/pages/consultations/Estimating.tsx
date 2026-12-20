@@ -236,11 +236,12 @@ function Report({ report: r }: { report: EstimateReport }) {
   const { benchmark, engineering: eng, history } = r;
   const gaps = r.gaps ?? [];
   const critical = [...new Set([
+    ...(r.completeness?.blockers ?? []),
     ...gaps.filter(gap => gap.critical).map(gap => gap.question),
     ...eng.findings.filter(note => note.startsWith('Critical')),
   ])];
-  const issues = [...new Set([...critical, ...gaps.map(gap => gap.question), ...r.questions, ...r.checks])];
-  const ready = eng.status === 'completed' && !!eng.sources?.length && !critical.length;
+  const issues = [...new Set([...critical, ...(r.completeness?.priorities ?? []), ...gaps.map(gap => gap.question), ...r.questions, ...r.checks])];
+  const ready = !!r.items.length && eng.status === 'completed' && !!eng.sources?.length && !critical.length;
   return (
     <div className="est-report">
       {(!!critical.length || !r.items.length) && (
@@ -249,7 +250,7 @@ function Report({ report: r }: { report: EstimateReport }) {
         </Banner>
       )}
       <dl className="est-metrics">
-        <div><dt>Estimate</dt><dd>{formatCents(r.totalCents)}</dd></div>
+        <div><dt>{critical.length || !r.items.length ? 'Priced so far' : 'Estimate'}</dt><dd>{formatCents(r.totalCents)}</dd></div>
         <div><dt>Labor</dt><dd>{hours(r.hours)}</dd></div>
         <div><dt>Similar proposals</dt><dd>{history.matches.length}</dd></div>
         <div><dt>Review items</dt><dd>{issues.length}</dd></div>
@@ -268,6 +269,7 @@ function Report({ report: r }: { report: EstimateReport }) {
         <Notes notes={issues} />
         {!issues.length && <p>No additional questions were recorded. Check the scope and engineering results before sharing.</p>}
       </Section>
+      {!!r.completeness?.options.length && <Section title="Options excluded from pricing" value={count(r.completeness.options.length, 'option')}><Notes notes={r.completeness.options} /></Section>}
       <Corrections report={r} />
       <Section title="Scope and assumptions" value={r.title}>
         <p>{r.summary}</p>

@@ -533,6 +533,13 @@
       "when": 1797541500075,
       "tag": "0075_photos_move_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797541500076,
+      "tag": "0076_dtools_archive",
+      "breakpoints": true
     }
   ]
 }

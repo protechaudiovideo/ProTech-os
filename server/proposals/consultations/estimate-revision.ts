@@ -14,7 +14,9 @@ const omission =
 // private notes, prices, historical data or benchmark details.
 function suggestions(questions: string[]) {
   return questions
-    .filter((q) => omission.test(q) || /\b(?:catalog|source|sourced|unavailable|not found|omitted equipment)\b/i.test(q))
+    .filter(
+      (q) => omission.test(q) || /\b(?:catalog|source|sourced|unavailable|not found|omitted equipment)\b/i.test(q),
+    )
     .flatMap((q) => excerpts(q))
     .map((q) => q.replace(/^(?:can|could|which|should|what|please)\s+(?:we |the )?/i, '').slice(0, 100));
 }
@@ -27,6 +29,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   async function repair(round: number, feedback: string[]) {
     const dependencies = checkDependencies(draft.plan, opts.transcript);
     const requested = searchPhrases([
+      ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
       ...draft.searches,
       ...dependencies.map((d) => d.searches[0]).filter(Boolean),
       ...dependencies.flatMap((d) => d.searches.slice(1)),
@@ -68,6 +71,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
         draft.plan.openQuestions = [...new Set([...draft.plan.openQuestions, ...corrected.plan.openQuestions])];
         // A correction can clarify the route without adding another product.
         if (corrected.plan.prewire?.length) draft.plan.prewire = corrected.plan.prewire;
+        draft.options = corrected.options;
         draft.searches = corrected.searches;
         return false;
       }
@@ -106,7 +110,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
           : [...new Set(['The revised design still needs verification.', ...updated.findings, ...unresolved])],
     };
   }
-  const gaps = checkDependencies(draft.plan, opts.transcript).map(({ critical, question }) => ({ critical, question }));
+  const gaps = checkDependencies(draft.plan, opts.transcript);
   for (const missing of draft.searches)
     if (!draft.plan.openQuestions.some((q) => q.toLowerCase().includes(missing.toLowerCase())))
       draft.plan.openQuestions.push('Confirm outstanding equipment requirement · ' + missing);
