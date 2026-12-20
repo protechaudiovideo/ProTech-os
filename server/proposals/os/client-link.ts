@@ -25,7 +25,7 @@ import { issueLink } from '../../sign/mail';
 import { linkClientsToCustomers } from '../customers';
 import type { AppContext } from '../context';
 import { newId } from '../ids';
-import { acceptBySignature, liveDocument, publish } from '../services/publications';
+import { benchHold, acceptBySignature, liveDocument, publish } from '../services/publications';
 import { contentOf, getQuote, projectForQuote } from '../services/repo';
 import { isExpired } from '../services/quotes';
 import { executeCommand } from '../services/workspace';
@@ -75,6 +75,7 @@ async function stateOf(ctx: AppContext, tenantId: string, r: SharedRow): Promise
   if (r.accepted_publication_id === r.id) return { state: 'accepted', canSign: false, reason: null };
   if (r.status === 'accepted') return { state: 'replaced', canSign: false, reason: 'A different version of this proposal was accepted.' };
   if (r.status !== 'presented' || r.stage === 'won' || r.stage === 'lost') return { state: 'withdrawn', canSign: false, reason: 'ProTech is updating this proposal. Ask them for the latest version.' };
+  if (await benchHold(ctx, r.quote_id)) return { state: 'withdrawn', canSign: false, reason: 'ProTech is updating this proposal. Please ask for the latest copy.' };
   const quote = await getQuote(ctx.db, tenantId, r.quote_id);
   const live = quote ? await liveDocument(ctx, tenantId, quote).catch(() => null) : null;
   if (!live || live.fingerprint !== r.fingerprint) return { state: 'replaced', canSign: false, reason: 'This copy was replaced by a newer version.' };
@@ -118,6 +119,7 @@ export async function sharedProposalDetail(db: Db, customerId: string, publicati
   if (!r) throw notFound('This proposal is not on your page.');
   const document = JSON.parse(r.document) as CustomerDocument;
   const s = await stateOf(ctx, tenantId, r);
+  if (s.state !== 'accepted' && await benchHold(ctx, r.quote_id)) throw conflict('Please ask ProTech for the latest proposal.', 'cannot_view');
   const rules = await getBusinessRules(db);
   const first = document.paymentSchedule.find((m) => milestoneDueEvent({ id: '', label: m.label, due: m.due }) === 'acceptance') ?? document.paymentSchedule[0];
   const deposit: DepositInfo | null = first

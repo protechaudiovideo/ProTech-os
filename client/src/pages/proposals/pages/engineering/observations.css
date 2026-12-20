@@ -1,0 +1,47 @@
+.fl-root .eng-observations summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+  min-height: 44px;
+}
+.fl-root .eng-observation {
+  border-top: 1px solid var(--line);
+}
+.fl-root .eng-observation summary span {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.fl-root .eng-observation label {
+  min-width: 0;
+  font-size: 14px;
+}
+.fl-root .eng-part {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+.fl-root .eng-observation :is(select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  padding: 9px;
+  border: 1px solid currentColor;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.fl-root .eng-example {
+  border-left: 3px solid var(--accent);
+  padding: 6px 12px;
+}
+@media (max-width: 600px) {
+  .fl-root .eng-part {
+    grid-template-columns: 1fr;
+  }
+  .fl-root .eng-observation :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}

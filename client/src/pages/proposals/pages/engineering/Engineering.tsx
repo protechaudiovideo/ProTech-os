@@ -1,3 +1,6 @@
+import { BenchTests } from './BenchTests';
+import { InquiryQueue } from './Inquiries';
+import { Observations } from './Observations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -238,6 +241,9 @@ export default function Engineering() {
       {q.data.settings && (q.data.allowance?.owner === false
         ? <p className="small muted">The administrator who set up research manages the allowance and approves extra reviews.</p>
         : <ResearchSettings settings={q.data.settings} sample={q.data.sample} />)}
+      <BenchTests />
+      <InquiryQueue />
+      {q.data.settings && q.data.allowance?.owner && <Observations />}
       {reviews.length > 0 && <div className="row eng-between">
         <Segmented<'open' | 'all'> label="Review status" value={filter} onChange={setFilter}
           options={[{ id: 'open', label: 'Open', count: reviews.filter(({ review }) => open(review)).length }, { id: 'all', label: 'All', count: reviews.length }]} />

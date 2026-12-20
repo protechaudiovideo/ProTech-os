@@ -1,3 +1,5 @@
+import { syncBench } from './bench-sync';
+import { addObservations } from './observations';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type {
@@ -85,11 +87,36 @@ export async function reviewView(db: Db, state: Design): Promise<EngineeringRevi
       ? row.allowanceStatus
       : undefined;
   const online = settings.enabled && settings.keyConfigured;
-  const result = !row || stale ? localReview(context) : row.result;
+  const result = !row || stale ? localReview(context) : structuredClone(row.result);
+  // The recorded outcome applies only to a matching test on this exact design.
+  // Keep the original research intact and don't clear unrelated incompatibilities.
+  if (row && !stale && result.findings.some((f) => f.status === 'testing_required')) {
+    const tested = await db.execute<{ finding_id: string; passed: boolean; tested: string }>(sql`
+      select finding_id, bool_and(outcome is not distinct from 'passed' and resolution_basis=basis) passed,
+        max(updated_at)::text tested from core.engineering_tests
+      where quote_id=${ctx.quoteId} and finding_id is not null and basis=core.bench_basis(quote_id,equipment)
+      group by finding_id having count(outcome)>0`);
+    for (const f of result.findings) {
+      if (f.status !== 'testing_required') continue;
+      const test = tested.rows.find((t) => t.finding_id === f.id);
+      if (!test) continue;
+      if (test.passed) {
+        f.status = 'verified';
+        f.detail = 'Passed the recorded equipment test on this design.';
+        f.nextStep = 'See Equipment tests for the setup, observed behavior and tester.';
+      }
+      f.evidence.push({
+        title: 'Equipment tests',
+        excerpt: test.passed ? 'Passed on this design.' : 'Still open. See test conditions and recorded results.',
+        checkedAt: new Date(test.tested).toISOString(),
+      });
+    }
+  }
   if (timedOut) result.warnings.push('The online check was interrupted. Retry when ready.');
   if (stale && row && Object.keys(row.answers).length > Object.keys(answers).length)
     result.warnings.push('Earlier answers need confirmation for this changed design.');
   await addLessons(db, ctx, result);
+  await addObservations(db, ctx, result);
   sortFindings(result);
   return {
     context,
@@ -204,6 +231,14 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
           .onConflictDoNothing()
           .returning();
     if (!written) throw stale();
+    if (row && (row.notes !== written.notes || canonicalJson(row.answers) !== canonicalJson(written.answers))) {
+      // The same box may now be expected to do something different. Keep the
+      // history, but require a new result before honoring the previous pass.
+      await tx.execute(sql`update core.engineering_tests set outcome=null, resolution_basis=null,
+        revision=gen_random_uuid(),updated_at=now(),history=history||jsonb_build_array(jsonb_build_object(
+        'action','Intent changed','at',now(),'actor',${p.userId}::text))
+        where quote_id=${ctx.quoteId} and outcome='passed' and finding_id is not null`);
+    }
     await indexLessons(tx, written, ctx);
     return written;
   });
@@ -219,8 +254,9 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
 // references, call excerpts or other projects' private photos and manual links.
 const identity = (l: Pick<EngineeringLine, 'manufacturer' | 'model' | 'sku'>) =>
   sha256([l.manufacturer, l.model, l.sku].map((s) => s.trim().toLowerCase()).join('|'));
-type Tx = Pick<Db, 'delete' | 'insert'>;
+type Tx = Pick<Db, 'delete' | 'insert' | 'execute' | 'select' | 'update'>;
 export async function indexLessons(tx: Tx, row: Saved, ctx: EngineeringContext) {
+  await syncBench(tx, row, ctx);
   await tx.delete(lessons).where(eq(lessons.reviewId, row.id));
   const entries: (typeof lessons.$inferInsert)[] = [];
   const catalog = new Map(
@@ -337,11 +373,15 @@ async function addLessons(db: Db, ctx: EngineeringContext, result: ReviewResult)
   }
 }
 export async function listReviews(db: Db, p: Principal): Promise<EngineeringSummary[]> {
+  const pending = sql`f->>'status'<>'verified' and (f->>'status'<>'testing_required' or not exists(
+    select 1 from core.engineering_tests t where t.quote_id=r.quote_id and t.finding_id=f->>'id'
+    and t.basis=core.bench_basis(t.quote_id,t.equipment) group by t.finding_id
+    having bool_and(t.outcome is not distinct from 'passed' and t.resolution_basis=t.basis)))`;
   const { rows } = await db.execute<EngineeringSummary & Record<string, unknown>>(sql`
     select r.quote_id as "quoteId",q.content::jsonb->>'title' as title,
       case when r.status='researching' and r.next_check<now() then 'failed' else r.status end as status,r.checked_at as "reviewedAt",
-      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified' and f->>'critical'='true') as critical,
-      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified')
+      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where ${pending} and f->>'critical'='true') as critical,
+      (select count(*)::int from jsonb_array_elements(r.result->'findings') f where ${pending})
         + case when q.rev<>r.quote_rev or r.checked_at<now()-interval '30 days' then 1 else 0 end as unresolved
     from core.engineering_reviews r join proposals.quotes q on q.id=r.quote_id and q.tenant_id=r.tenant_id
     where r.tenant_id=${PROTECH_TENANT} and r.visibility=${visibility(p)}

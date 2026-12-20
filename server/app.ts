@@ -72,6 +72,8 @@ import './proposals/portal/jobs';
 import './proposals/tools';
 import './proposals/consultations/mcp';
 import './proposals/consultations/today';
+import { benchRoutes } from './engineering/bench';
+import { fieldRoutes } from './engineering/field';
 import './inventory/tools';
 import './inventory/projects-link';
 import './protrack/projects-link';
@@ -163,6 +165,8 @@ export function createApp(db: Db) {
   api.use('/sign', requireUser, signRoutes(db));
   // ProTech OS additions to Proposals (plan 5.9): CRM customers, pricing rules, client link, job hand-off.
   // Consultations (wave 4B): recording → transcript → draft proposal by Claude from the catalog.
+  api.use('/engineering/tests', requireUser, benchRoutes(db));
+  api.use('/engineering/field', requireUser, fieldRoutes(db));
   api.use('/proposals/os/consultations', requireUser, consultationRoutes(db));
   api.use('/proposals/os', requireUser, proposalsOsRoutes(db));
   api.use('/client-portal', requireUser, clientPortalRoutes(db));

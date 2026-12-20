@@ -104,6 +104,13 @@ export async function assertActive(c: Conn, d: Doc, r: Recipient) {
   if (['Voided', 'Declined', 'Expired', 'Draft'].includes(d.status) || (d.expiresAt && d.expiresAt.getTime() <= Date.now() && d.status !== 'Completed')) {
     throw new HttpError(410, 'This signing link is no longer active.');
   }
+  if (d.status !== 'Completed') {
+    const hold = await c.execute(sql`select 1 from core.engineering_pending_tests t where t.critical and (
+      exists (select from proposals.signature_requests s where s.quote_id=t.quote_id and s.sign_document_id=${d.id})
+      or exists (select from core.client_documents cd join proposals.change_order_links l on l.lifecycle_change_order_id=cd.change_order_id
+        where cd.sign_document_id=${d.id} and l.kind='quote' and l.ref_id=t.quote_id)) limit 1`);
+    if (hold.rows.length) throw new HttpError(409, 'Please ask ProTech for an updated document.');
+  }
   if (d.sequential && r.status !== 'Signed') {
     const [waiting] = await c.select({ n: sql<number>`count(*)::int` }).from(signRecipients).where(and(eq(signRecipients.documentId, d.id), sql`${signRecipients.signingOrder} < ${r.signingOrder}`, sql`${signRecipients.status} <> 'Signed'`));
     if (waiting?.n) throw new HttpError(409, 'Waiting for an earlier recipient to sign.');

@@ -26,3 +26,7 @@ export * from './onboarding';
 export * from './engineering';
 export * from './engineering-protection';
 export * from './engineering-decisions';
+export * from './engineering-tests';
+export * from './engineering-field';
+export * from './engineering-inquiries';
+export * from './engineering-observations';

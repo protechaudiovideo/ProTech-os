@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { useToast } from '@/hooks/use-toast';
-import { ApiError, del, patch, post, put } from '@/lib/api';
+import { ApiError, del, get, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CO_KIND_LABELS, CO_STATUS_LABELS, DAILY_REPORT_TEXT_SECTIONS } from '@shared/lifecycle';
 import { ChangeOrderClientRow } from './change-order-client';
@@ -661,6 +661,11 @@ function ReportCard({ r }: { r: Report }) {
 }
 
 export function DailyReportForm({ jobId, onDone }: { jobId: string; onDone: () => void }) {
+  const { user } = useAuth();
+  const { data: engineering } = useQuery<{ notes: string[] }>({
+    queryKey: [`/api/engineering/field/${jobId}/notes`, user?.id],
+    queryFn: () => get(`/api/engineering/field/${jobId}/notes`),
+  });
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const { toast } = useToast();
@@ -685,6 +690,10 @@ export function DailyReportForm({ jobId, onDone }: { jobId: string; onDone: () =
     <Card data-testid="form-daily-report">
       <CardHeader className="pb-3"><CardTitle className="text-base">Daily report</CardTitle></CardHeader>
       <CardContent className="space-y-3">
+        {!!engineering?.notes.length && <div className="rounded-lg bg-muted p-3 text-sm">
+          <strong>Included with your notes</strong>
+          {engineering.notes.map((line, i) => <p key={i}>{line}</p>)}
+        </div>}
         {DAILY_REPORT_TEXT_SECTIONS.map((s) => (
           <div key={s.key} className="space-y-1">
             <Label htmlFor={`report-${s.key}`}>{s.label}</Label>

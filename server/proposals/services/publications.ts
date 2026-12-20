@@ -21,6 +21,15 @@ import type { WriteEnv } from './env';
  * set a quote to Presented or Accepted.
  */
 
+export async function benchHold(ctx: AppContext, quoteId: string) {
+  return !!(await ctx.db.prepare('SELECT 1 FROM core.engineering_pending_tests WHERE quote_id = ? AND critical LIMIT 1').get(quoteId));
+}
+
+async function requireBench(ctx: AppContext, quoteId: string) {
+  await ctx.db.prepare('SELECT id FROM quotes WHERE id = ? FOR UPDATE').get(quoteId);
+  if (await benchHold(ctx, quoteId)) throw conflict('Resolve the critical equipment tests in Engineering before presenting this proposal.', 'engineering_hold');
+}
+
 export const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Fingerprint must be a 64-character lowercase SHA-256 hex string');
 
 export const publishBodySchema = z.object({
@@ -216,7 +225,7 @@ export async function getPublicationDetail(ctx: AppContext, tenantId: string, pu
     quoteStatus: quote.status,
     matchesCurrent,
     currentFingerprint,
-    canAccept: quote.status === 'presented' && matchesCurrent && !isExpired(quote, today) && !!opp && opp.stage !== 'won' && opp.stage !== 'lost',
+    canAccept: quote.status === 'presented' && !(await benchHold(ctx,quote.id)) && matchesCurrent && !isExpired(quote, today) && !!opp && opp.stage !== 'won' && opp.stage !== 'lost',
     projectId: project?.id ?? null,
     delivery: DELIVERY_STATUS,
   };
@@ -279,6 +288,7 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown) {
     if (!opp) throw notFound('Opportunity');
     if (quote.status === 'accepted') throw conflict('This proposal is already Accepted; its approved snapshot is preserved.', 'quote_accepted');
     if (action === 'present') {
+      await requireBench(ctx, quoteId);
       if (quote.importedFrom === 'dtools') throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
       if (quote.status === 'declined') throw conflict('Reopen this Declined proposal before presenting it again.', 'invalid_transition');
       if (opp.stage === 'won' || opp.stage === 'lost') throw conflict(`This opportunity is ${opp.stage === 'won' ? 'Won' : 'Lost'}; it cannot be presented.`, 'opportunity_closed');
@@ -349,6 +359,7 @@ export function acceptOffline(ctx: AppContext, principal: Principal, publication
       return { publicationId: row.id, quoteId: quote.id, replayed: true, revision: tenantRevision, acceptance: quote.acceptanceSnapshot };
     }
     if (quote.status === 'accepted') throw conflict('This proposal is already Accepted from a different snapshot.', 'quote_accepted');
+    await requireBench(ctx, quote.id);
     if (quote.status !== 'presented') throw conflict('Only a Presented proposal can record approval. Present the current snapshot first.', 'quote_not_presented');
     if (row.fingerprint !== expectedFingerprint) throw conflict('The selected snapshot does not match the fingerprint you reviewed.', 'fingerprint_mismatch');
     if (parsed.data.revision !== undefined && quote.rev > parsed.data.revision) throw revisionConflict(tenantRevision, 'This proposal');
@@ -405,6 +416,7 @@ export function acceptBySignature(ctx: AppContext, principal: Principal, publica
       return { publicationId: row.id, quoteId: quote.id, replayed: true, revision: tenantRevision, acceptance: quote.acceptanceSnapshot };
     }
     if (quote.status === 'accepted') throw conflict('This proposal is already Accepted from a different snapshot.', 'quote_accepted');
+    await requireBench(ctx, quote.id);
     if (quote.status !== 'presented') throw conflict('Only a Presented proposal can be accepted.', 'quote_not_presented');
     const opp = await getOpportunity(ctx.db, env.tenantId, quote.opportunityId);
     if (!opp) throw notFound('Opportunity');

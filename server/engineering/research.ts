@@ -83,13 +83,13 @@ Research exact product capabilities and contraindications using live web search.
 const makers = ['Samsung', 'Sony', 'LG', 'Epson', 'Denon', 'Marantz', 'Control4', 'Episode', 'WattBox', 'Strong', 'Origin Acoustics',
   'KGEAR', 'Sonance', 'Sonos', 'Sanus', 'Chief', 'Kanto', 'Yale', 'Schlage', 'Kwikset', 'August', 'Lutron', 'UniFi', 'Ubiquiti',
   'Araknis Networks', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
-function catalogPart(line: EngineeringLine) {
+export function catalogPart(line: EngineeringLine) {
   if (!line.productId) return;
   const brand = makers.find(m => m.toLowerCase() === line.manufacturer.trim().toLowerCase());
   const model = (line.model || line.sku).trim();
   if (!brand || sensitive.test(model)) return;
   const exactCode = /^(?=.*[a-z])(?=.*\d)[a-z0-9][a-z0-9._+-]{1,39}$/i.test(model);
-  if (!exactCode && !(brand === 'Episode' && /^(?:episode )?link$/i.test(model))) return;
+  if (!exactCode && !(brand === 'Episode' && /^(?:episode )?l[iy]nk$/i.test(model))) return;
   return { brand, model };
 }
 

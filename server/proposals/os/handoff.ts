@@ -1,3 +1,4 @@
+import { engineeringMaterialLinks } from '@shared/schema/engineering-tests';
 // Accepted proposal → job (plan 5.9: "on acceptance, create the job and its equipment lines automatically, which
 // ends the CSV import"). When a project is made from an accepted ProTech OS proposal (Fieldline's
 // opportunity.win, or the client's e-signature), in one database transaction:
@@ -140,6 +141,9 @@ export async function handOffProject(
       }));
       const inserted = rows.length ? await t.insert(materialItems).values(rows).returning({ id: materialItems.id, key: materialItems.modelPartSku, name: materialItems.itemName, qty: materialItems.qtyRequired }) : [];
       lines = inserted.length;
+      if (rows.length) await t.insert(engineeringMaterialLinks).values(rows.map((r, i) => ({
+        itemId: r.id, quoteId: project.quoteId, lineId: equipment[i]!.id,
+      })));
       // These are newly created items. Preserve exact links during subsequent fuzzy rematches.
       const links = rows.flatMap((row, index) => {
         const id = equipment[index]?.productId;

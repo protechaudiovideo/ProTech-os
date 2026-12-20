@@ -1,3 +1,5 @@
+import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
+import { AskEngineering } from '@/components/engineering/AskEngineering';
 // "My day" (plan 5.6, LIF-090..093): the phone view for technicians and project managers. Today's job(s) from the
 // schedule and the crew, the address with directions, clock in/out, the daily report, a field change capture,
 // the van sundries and pull list, the equipment with where it is (no prices) and the job's logins.
@@ -40,6 +42,7 @@ export function MyDayPage() {
       />
       {error && !data ? <LoadError label="your day" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
+          <BenchTests mine />
           {data.jobs.length === 0 && (
             <Card><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
           )}
@@ -90,6 +93,7 @@ function DayJobCard({ j }: { j: DayJob }) {
               ? <Button variant="outline" onClick={() => setReporting((r) => !r)} data-testid="button-day-report"><CheckCircle2 className="text-green-600" /> Report filed</Button>
               : <Button onClick={() => setReporting((r) => !r)} data-testid="button-day-report"><NotebookPen /> Daily report</Button>}
             <Button variant="outline" onClick={() => setCapturing(true)} data-testid="button-day-change"><Camera /> Add-on / change</Button>
+            <AskEngineering jobId={j.id} />
             {j.customerPhone
               ? <Button variant="outline" asChild><a href={`tel:${j.customerPhone}`}><Phone /> Call client</a></Button>
               : <Button variant="outline" asChild><Link href={`/projects/${j.id}`}><ExternalLink /> Open job</Link></Button>}

@@ -1,3 +1,6 @@
+import { inquiryTick } from './inquiries';
+import { benchTick } from './bench-sync';
+import { observationTick } from './observations';
 import { and, eq, lte, or, sql } from 'drizzle-orm';
 import { engineeringReviews as reviews, engineeringRuns as runs } from '@shared/schema/engineering';
 import type { Db } from '../db';
@@ -163,6 +166,22 @@ export async function refreshAfterSave(db: Db, quoteId: string, actorId: string)
 
 // Revisit saved, explicitly initiated reviews only. No scan or import of past proposals.
 export async function engineeringTick(db: Db) {
+  // Keep the shared scheduled job, but a mailbox or equipment lookup failure
+  // must not prevent a paid review from being recorded or a receipt from activating.
+  const [review, ...other] = await Promise.allSettled([
+    reviewTick(db),
+    benchTick(db),
+    observationTick(db),
+    inquiryTick(db),
+  ]);
+  if (review.status === 'rejected') throw review.reason;
+  const failed = ['equipment tests', 'equipment reports', 'supplier inquiries'].filter(
+    (_, i) => other[i].status === 'rejected',
+  );
+  if (failed.length) throw new Error('Engineering could not refresh ' + failed.join(', ') + '.');
+  return review.value;
+}
+async function reviewTick(db: Db) {
   // A draft edit invalidates outstanding requests for the old equipment and totals.
   await expireInboxItems(
     db,
