@@ -1,4 +1,4 @@
-// Photos organised by project, like CompanyCam (PHO-100..106): the Photos home lists every project with photos
+// Photos organised by project, like CompanyCam (PHO-100..106): Worked with opens first. All lists every folder
 // (a job; a customer's photos that are on no job; unassigned) with its cover, name, address, photo count and when the
 // last photo was taken, searchable and alphabetical by default. A project opens on its own page: its
 // photos grouped by day, with its tags as albums, and the camera for that job.
@@ -23,11 +23,11 @@ const SORTS = [
   { value: 'count', label: 'Most photos' },
 ] as const;
 const SCOPES = [
-  { value: 'all', label: 'All' },
+  { value: 'worked', label: 'Worked with' },
   { value: 'clients', label: 'Clients' },
   { value: 'company', label: 'Company' },
-  { value: 'worked', label: 'Worked with' },
   { value: 'consultations', label: 'Consultations' },
+  { value: 'all', label: 'All' },
 ] as const;
 
 type ProjectSort = (typeof SORTS)[number]['value'];
@@ -44,7 +44,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<ProjectSort>(readSort);
-  const [scope, setScope] = useState<(typeof SCOPES)[number]['value']>('all');
+  const [scope, setScope] = useState<(typeof SCOPES)[number]['value']>(SCOPES[0].value);
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const chooseSort = (value: string) => {
     setSort(value as ProjectSort);
@@ -120,7 +120,9 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
 
       {first && (scope === 'worked' || scope === 'consultations') && (
         <p className="mb-3 px-1 text-[13px] leading-[18px] text-ink-muted" role="status">
-          {scope === 'worked' ? 'Clients with a linked D-Tools project or QuickBooks invoice.' : 'Clients with no linked D-Tools project or QuickBooks invoice.'}
+          {scope === 'worked'
+            ? 'Clients with a D-Tools project, a QuickBooks invoice or confirmed past work.'
+            : 'No D-Tools project, QuickBooks invoice or confirmed past work on file.'}
           {first.historyLimited && ' Using saved QuickBooks records.'}
           {first.ambiguousClients && ' Unclear matches remain under Clients.'}
         </p>
@@ -131,7 +133,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         <div className="rounded-xl bg-surface px-6 py-10 text-center shadow-card" data-testid="text-no-projects">
           <div className="mx-auto mb-2 flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><Folder className="size-5" /></div>
           <p className="text-heading text-ink">{q || scope !== 'all' ? 'No projects match' : 'No photos yet'}</p>
-          <p className="mx-auto mt-1 max-w-[280px] text-small text-ink-muted">{q || scope !== 'all' ? 'Try another name, customer or street.' : 'Take a photo to start your first folder.'}</p>
+          <p className="mx-auto mt-1 max-w-[280px] text-small text-ink-muted">{scope !== 'all' ? 'Select All to search every folder.' : q ? 'Try another name, customer or street.' : 'Take a photo to start your first folder.'}</p>
         </div>
       )}
       {projects.length > 0 && (

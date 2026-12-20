@@ -5,9 +5,17 @@
 // The markup is kept as vector JSON so it can be edited again; the original file is never changed.
 import { sql } from 'drizzle-orm';
 import { doublePrecision, index, integer, jsonb, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { core, customers, files, projects } from './core';
+import { core, customers, files, projects, users } from './core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+// Admin-reviewed work history applies to the whole client, independent of photo filing.
+export const photoWorkConfirmations = core.table('photo_work_confirmations', {
+  customerId: uuid('customer_id').primaryKey().references(() => customers.id, { onDelete: 'cascade' }),
+  basis: text('basis').$type<'confirmed' | 'invoice_review'>().notNull(),
+  confirmedBy: uuid('confirmed_by').references(() => users.id, { onDelete: 'set null' }),
+  confirmedAt: ts('confirmed_at').notNull().defaultNow(),
+});
 
 export const photos = core.table(
   'photos',

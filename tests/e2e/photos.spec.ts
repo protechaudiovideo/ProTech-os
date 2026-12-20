@@ -364,24 +364,26 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('filter-job-none')).toBeVisible({ timeout: 30_000 });
 
-  // The Photos home is organised by project, A–Z by default: the job, and the customer's photos on no job.
+  // Photos opens on Worked with. Both folders belong to the same client with a D-Tools project.
   await page.goto('/photos');
   await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
+  const scopes = page.getByRole('group', { name: 'Which projects' }).getByRole('button');
+  await expect(scopes.first()).toHaveText('Worked with');
+  await expect(scopes.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(scopes.last()).toHaveText('All');
   const phone = (info.project.use as { isMobile?: boolean }).isMobile;
   const row = (key: string) => page.getByTestId(phone ? `project-${key}` : `project-card-${key}`);
   await expect(row(`job-${job.id}`)).toBeVisible();
   await expect(row(`job-${job.id}`)).toContainText('Theater');
   await expect(row(`job-${job.id}`)).toContainText(/\d+ photos/);
   await expect(row(`job-${job.id}`).locator('img')).toHaveAttribute('src', /\/api\/photos\/.+\/image\/thumb/);
-  // Both folders belong to the same client with a D-Tools project.
-  await page.getByTestId('filter-scope-worked').click();
-  await expect(row(`job-${job.id}`)).toBeVisible();
   await expect(row(`customer-${job.customerId}`)).toBeVisible();
   await page.getByTestId('filter-scope-consultations').click();
   await expect(page.getByTestId('text-no-projects')).toBeVisible();
   await expect(row(`customer-${job.customerId}`)).toHaveCount(0);
   await expect(row(`job-${job.id}`)).toHaveCount(0);
   await page.getByTestId('filter-scope-all').click();
+  await expect(scopes.last()).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('input-project-search').fill('Beach Ave');
   await expect(row(`job-${job.id}`)).toBeVisible();
   await page.getByTestId('input-project-search').fill('no such project anywhere');

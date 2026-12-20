@@ -287,7 +287,7 @@ export interface ProjectListOptions {
   limit?: number; offset?: number; only?: { kind: PhotoProjectKind; id: string | null };
 }
 
-// A single verified project or invoice covers every folder belonging to that
+// A confirmed work record, verified project or invoice covers every folder belonging to that
 // client. Only use durable source links, never names, proposals or manual numbers.
 async function workFilter(db: Db, worked: boolean) {
   const { rows } = await db.execute<{ id: string; known: boolean }>(sql`
@@ -296,6 +296,8 @@ async function workFilter(db: Db, worked: boolean) {
       from core.photos ph left join core.projects pj on pj.id = ph.job_id
       where ph.deleted_at is null
     ), evidence as (
+      select customer_id from core.photo_work_confirmations
+      union all
       -- D-Tools jobs can exist in CRM, a linked materials list or just the
       -- published Proposals history. The source client ID takes precedence.
       select p.customer_id from core.projects p

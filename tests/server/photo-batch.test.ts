@@ -28,9 +28,10 @@ function setup(principal: Principal | null = admin) {
   const values = vi.fn();
   const tx = { update: vi.fn(() => ({ set })), insert: vi.fn(() => ({ values })) };
   const commit = vi.fn();
-  const transaction = vi.fn(async (run: (connection: typeof tx) => Promise<void>) => {
-    await run(tx);
+  const transaction = vi.fn(async (run: (connection: typeof tx) => Promise<unknown>) => {
+    const result = await run(tx);
     commit();
+    return result;
   });
   const app = express();
   app.use(express.json());

@@ -96,7 +96,7 @@ function decode(row: Stored) {
 }
 
 // Return only client IDs. Saved QuickBooks copies can establish past work even
-// without a live connection. Do not use profile notes, unlinked copies or voids.
+// without a live connection. Never assign documents or return financial data.
 export async function archivedInvoiceClients(db: Db, clients: string[]) {
   const billed = new Set<string>();
   const unreadable = new Set<string>();
@@ -113,6 +113,42 @@ export async function archivedInvoiceClients(db: Db, clients: string[]) {
       } catch {
         // A damaged copy is not evidence of a consultation.
         unreadable.add(row.customer_id);
+      }
+    }
+  }
+  // A recovered Photos client can be created after the archive import. Recheck
+  // unassigned invoices against today's full directory, using the same strong
+  // identity checks as import. Reject conflicting or already assigned groups.
+  const pending = new Set(clients.filter(id => !billed.has(id)));
+  if (pending.size) {
+    const { rows } = await db.execute<Stored>(sql`
+      select source_key, group_key, customer_id, kind, sealed_data from core.client_archive a
+      where kind = 'invoice' and customer_id is null and not exists (
+        select 1 from core.client_archive b where b.group_key = a.group_key and b.customer_id is not null
+      )`);
+    if (rows.length) {
+      const people = (await directory(db)).map(identity);
+      const matches = new Map<string, string>();
+      const positive = new Set<string>();
+      const rejected = new Set<string>();
+      for (const row of rows) {
+        try {
+          const entry = decode(row);
+          if (entry.kind !== 'invoice' || keys(entry).group !== row.group_key) {
+            rejected.add(row.group_key);
+            continue;
+          }
+          const owner = findOwner(entry, people);
+          const previous = matches.get(row.group_key);
+          if (owner === 'conflict' || (owner && previous && previous !== owner)) rejected.add(row.group_key);
+          if (owner) matches.set(row.group_key, owner);
+          if (owner && entry.copy.totalCents > 0) positive.add(row.group_key);
+        } catch {
+          rejected.add(row.group_key);
+        }
+      }
+      for (const [group, id] of matches) {
+        if (pending.has(id) && positive.has(group) && !rejected.has(group)) billed.add(id);
       }
     }
   }

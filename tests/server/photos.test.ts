@@ -690,6 +690,43 @@ describe('PHO-011 EXIF time and GPS (read in the browser before resizing)', () =
 });
 
 describe('Photos folder tools', () => {
+  it('restricts and audits client work confirmations across folders and preserves independent evidence', async () => {
+    const s = await setup();
+    await upload(s.mike, { jobId: s.job.id });
+    await upload(s.mike, { customerId: s.customer.id });
+    await upload(s.mike, { customerId: s.customer2.id });
+    const token = async (userId: string, scope: string) => (await s.ben.post('/api/admin/tokens').send({
+      name: scope, userId, scopes: [scope, 'crm:read'],
+    }).expect(201)).body.token;
+    const admin = await token(s.admin.id, 'photos:write');
+    const reader = await token(s.admin.id, 'photos:read');
+    const tech = await token(s.tech.id, 'photos:write');
+    const call = (t: string, body: object) => request(app).post('/api/agent/tools/photos_confirm_work')
+      .set('Authorization', 'Bearer ' + t).send(body);
+    const confirm = { folderKey: 'job-' + s.job.id, customerId: s.customer.id, basis: 'confirmed' };
+    const ids = async (scope: string) => (await s.val.get('/api/photos/projects?scope=' + scope)
+      .expect(200)).body.projects.map((row: { customerId: string }) => row.customerId);
+    for (const t of [admin, reader, tech]) {
+      const tools = (await request(app).get('/api/agent/tools').set('Authorization', 'Bearer ' + t).expect(200)).body;
+      expect(tools.some((tool: {name: string}) => tool.name === 'photos_confirm_work')).toBe(t === admin);
+      if (t !== admin) await call(t, confirm).expect(403);
+    }
+    await call(admin, { ...confirm, customerId: s.customer2.id }).expect(409);
+    await call(admin, { ...confirm, name: 'Emil' }).expect(400);
+    expect(await ids('worked')).toEqual([]);
+    for (const changed of [true, false]) expect((await call(admin, confirm).expect(200)).body.result.changed).toBe(changed);
+    expect(await ids('worked')).toEqual([s.customer.id, s.customer.id]);
+    expect(await ids('consultations')).toEqual([s.customer2.id]);
+    expect((await db.execute(sql`select * from core.audit_log where action = 'photos.work_confirmation'`)).rows).toHaveLength(1);
+    await call(admin, { ...confirm, basis: 'clear' }).expect(200);
+    expect(await ids('worked')).toEqual([]);
+    await call(admin, { ...confirm, basis: 'invoice_review' }).expect(200);
+    expect(await ids('worked')).toHaveLength(2);
+    await db.update(projects).set({ dtoolsId: 'dt-linked' }).where(eq(projects.id, s.job2.id));
+    await call(admin, { ...confirm, basis: 'clear' }).expect(200);
+    expect(await ids('worked')).toHaveLength(2);
+  });
+
   it('discovers, pages and moves selected photos once with ownership, source and destination checks', async () => {
     const s = await setup();
     const a = (await upload(s.jules, { jobId: s.job.id, caption: 'Keep', tags: ['rack'] })).body.photo;
