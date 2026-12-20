@@ -3,7 +3,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { calculateQuote } from '@shared/proposals/calc';
 import { todayIn, compareDateOnly } from '@shared/proposals/dates';
-import { applyPricingRules, checkPricingRules, CREW_LABELS, minimumExpiry, type RuleIssue } from '@shared/proposals/pricing-rules';
+import { applyPricingRules, checkPricingRules, CREW_LABELS, minimumExpiry, NEW_PROPOSAL_CREW, type RuleIssue } from '@shared/proposals/pricing-rules';
 import { clientInputSchema, type QuoteContentPatch, type QuoteLine, type Adjustment } from '@shared/proposals/schemas';
 import type { CrewKey, PaymentTermsKey } from '@shared/proposals/constants';
 import { changeOrderItems, changeOrders, contacts, customers, properties } from '@shared/schema';
@@ -73,7 +73,7 @@ export async function newProposalForCustomer(db: Db, p: CorePrincipal, input: { 
   const opportunityId = await run(ctx, principal, { type: 'opportunity.create', clientId, name: input.name, stage: 'discovery' });
   const quoteId = await run(ctx, principal, { type: 'quote.create', opportunityId });
   if (!quoteId || !opportunityId) throw new Error('Proposal was not created');
-  const applied = await applyRules(db, p, quoteId, { crew: input.crew ?? 'with_alman', paymentTermsKey: input.paymentTermsKey ?? 'standard' });
+  const applied = await applyRules(db, p, quoteId, { crew: input.crew ?? NEW_PROPOSAL_CREW, paymentTermsKey: input.paymentTermsKey ?? 'standard' });
   return { clientId, opportunityId, quoteId, changes: applied.changes };
 }
 
@@ -224,7 +224,7 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
     await run(ctx, principal, {
       type: 'quote.save', quoteId: refId,
       patch: {
-        lines, adjustments, laborRateCents: rate, laborRateName: 'Change-order labor (per technician)',
+        lines, adjustments, crew: '', laborRateCents: rate, laborRateName: 'Change-order labor (per technician)',
         summary: `Change order ${co.seq} for ${String(job.name)}.`,
         paymentSchedule: [{ id: 'change_order', label: 'Change order', basisPoints: 10_000, due: 'On approval' }],
         expiresOn: minimumExpiry(rules, todayIn(ctx.config.timeZone, ctx.clock.now())),
