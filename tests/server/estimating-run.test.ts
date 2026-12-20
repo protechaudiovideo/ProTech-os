@@ -206,7 +206,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 4,
+    version: 5,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -296,7 +296,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 4,
+    version: 5,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -354,7 +354,7 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(4);
+  expect(run.report.version).toBe(5);
   expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
   expect(fetch.mock.calls[0][1]?.body).not.toContain('SECRET_V3');
@@ -384,4 +384,152 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       )
     ).rows,
   ).toHaveLength(0);
+});
+
+it.each([true, false])(
+  'rejoins split Plaud metadata and speech once (metadata first %s) and protects client notes',
+  async (metadataFirst) => {
+    const fetch = fake();
+    vi.stubGlobal('fetch', fetch);
+    const time = { recordedAt: at.toISOString() };
+    const speech = { transcript };
+    for (const [id, title] of [
+      ['work', 'New recording'],
+      ['personal', '[Client] Aftercare'],
+    ]) {
+      const first = normalizePlaudPayload({ id, title, ...(metadataFirst ? time : speech) });
+      const second = normalizePlaudPayload({ id, ...(metadataFirst ? speech : time) });
+      const filed = await fileRecording(db, first, 'plaud');
+      expect(filed.consultation.status).toBe('needs_person');
+      const next = await fileRecording(db, second, 'plaud');
+      if (id === 'personal') {
+        expect(next.consultation.status).toBe('needs_person');
+        continue;
+      }
+      expect(next.consultation.title).toMatch(/^\[Sales\]/);
+      expect((await processConsultation(db, filed.consultation.id))?.status).toBe('draft_ready');
+      expect((await fileRecording(db, second, 'plaud')).updated).toBe(false);
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((await db.execute(sql`select id from proposals.quotes`)).rows).toHaveLength(1);
+  },
+);
+
+it('delivers a signed sales consultation into the worker, reuses the contact, and preserves speech on a priced revision', async () => {
+  const { generateWebhookSecret } = await import('../../server/proposals/consultations/settings');
+  const { setIntegrationSetting } = await import('../../server/integrations/settings');
+  const { app } = await import('./helpers');
+  const { default: request } = await import('supertest');
+  const { createHmac } = await import('node:crypto');
+  const reviewer = await createUser({ email: 'review@example.com', role: 'admin' });
+  const user = await loggedIn('review@example.com');
+  const key = await generateWebhookSecret(db, null);
+  await setIntegrationSetting(db, 'plaud', { enabled: true }, null);
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  const payload = JSON.stringify({ id: 'fresh', title: 'Home visit', recordedAt: at.toISOString(), transcript });
+  const signature = createHmac('sha256', key).update(payload).digest('hex');
+  const submit = () =>
+    request(app).post('/api/webhooks/plaud').type('json').set('X-Signature', signature).send(payload);
+  const initial = await submit().expect(201);
+  await submit().expect(200);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const path = '/api/proposals/os/consultations';
+  const queue = (await user.get(path).expect(200)).body;
+  expect(queue.automation).toMatchObject({
+    enabled: true,
+    receiver: true,
+    openai: true,
+    lastRecordingAt: expect.any(String),
+    lastProposalUpdatedAt: expect.any(String),
+  });
+  expect(JSON.stringify(queue.automation)).not.toContain(key);
+  const id = initial.body.consultationId;
+  const [old] = await db.select().from(consultations);
+  expect(old.status).toBe('draft_ready');
+  const notes = 'The two Den speakers use existing cable.';
+  const response = await user
+    .post(path + '/' + id + '/redraft')
+    .send({ notes })
+    .expect(200);
+  expect(response.body.status, response.body.statusReason).toBe('draft_ready');
+  const [revised] = await db.select().from(consultations);
+  expect(revised.transcript).toBe(old.transcript);
+  expect(revised.quoteId).not.toBe(old.quoteId);
+  expect(revised.operatorNotes).toBe(notes);
+  expect(JSON.stringify(fetch.mock.calls.at(-1))).toContain('existing cable');
+  expect(await db.select().from(customers)).toHaveLength(1);
+  expect((await db.execute(sql`select status from proposals.quotes`)).rows).toHaveLength(2);
+  const quoteId = revised.quoteId!;
+  const expectedFingerprint = (await user.get('/api/proposals/proposals?quoteId=' + quoteId).expect(200)).body.current
+    .fingerprint;
+  const pub = await user.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint, action: 'present' });
+  expect(pub.status, pub.text.slice(0, 300)).toBe(201);
+  await user
+    .post('/api/proposals/proposals/' + pub.body.publication.id + '/accept')
+    .send({ expectedFingerprint, approverName: 'Taylor', note: 'Test approval', acknowledgeOffline: true })
+    .expect(200);
+  const [job] = (
+    await db.execute(
+      sql`select core_project_id,materials_project_id from proposals.job_handoffs where quote_id=${quoteId}`,
+    )
+  ).rows;
+  const read = async () =>
+    (
+      await user
+        .post('/api/agent/tools/projects_get_technician_checklist')
+        .send({ id: job.materials_project_id })
+        .expect(200)
+    ).body.result;
+  const pending = await read();
+  expect(pending.workRelease).toBe('pending_deposit');
+  expect(JSON.stringify(pending.checklist.sections)).toContain('Test speaker');
+  expect(
+    (await db.execute(sql`select job_id from rackbuilder.draft_requests where job_id=${job.core_project_id}`)).rows,
+  ).toHaveLength(1);
+  const [deposit] = (
+    await db.execute(
+      sql`select id,amount_cents from core.invoice_milestones where job_id=${job.core_project_id} and trigger='acceptance' and archived_at is null`,
+    )
+  ).rows;
+  const { recordManualPayment } = await import('../../server/money/payments');
+  await recordManualPayment(db, {
+    method: 'check',
+    milestoneId: String(deposit.id),
+    amountCents: Number(deposit.amount_cents),
+    userId: reviewer.id,
+  });
+  expect((await read()).workRelease).toBe('released');
+});
+
+it('allows a proposal editor to request one private draft through the tool and replays a duplicate without a second charge', async () => {
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  await createUser({ email: 'draft@example.com', role: 'admin' });
+  const user = await loggedIn('draft@example.com');
+  const base = '/api/agent/tools/consultations_';
+  const data = { title: 'Den', transcript: transcript + ' Existing cables stay.' };
+  const first = await user
+    .post(base + 'draft')
+    .send(data)
+    .expect(200);
+  const second = await user
+    .post(base + 'draft')
+    .send(data)
+    .expect(200);
+  expect(first.body.result.id).toBeTruthy();
+  expect(first.body.result.draft.lines[0].quantity).toBe(2);
+  expect(first.body.result.id).toBe(second.body.result.id);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const list = await user
+    .post(base + 'list')
+    .send({})
+    .expect(200);
+  expect(list.body.result.automation).toMatchObject({
+    enabled: false,
+    receiver: false,
+    openai: true,
+    lastRecordingAt: null,
+  });
+  expect((await db.execute(sql`select id from proposals.estimate_runs`)).rows).toHaveLength(1);
 });

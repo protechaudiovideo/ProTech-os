@@ -159,8 +159,10 @@ const extraDescriptions: Record<string, string> = {
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",
-  list_daily_checklists: "Read dated crew checklists for project id. Optionally filter by date. Use the revision and task or step id for projects_set_daily_task.",
-  set_daily_task: "Mark one existing daily checklist row done or undone. Supply project id and body with date, revision, rowId and done. Does not change equipment staging or installation status.",
+  get_technician_checklist: "Read the original technician checklist by materials project id. New proposal drafts include workRelease, either pending_deposit or released. This never regenerates a plan.",
+  save_technician_checklist: "Save technician checklist sections with the current revision. While workRelease is pending_deposit, only planning is allowed.",
+  list_daily_checklists: "Read dated crew checklists for project id, including workRelease for accepted drafts. Optionally filter by date. Use the revision and task or step id for projects_set_daily_task.",
+  set_daily_task: "Mark one existing daily checklist row done or undone. New completions require deposit clearance for accepted drafts. Supply project id and body with date, revision, rowId and done. Does not change equipment staging or installation status.",
   list_manuals: "Find manual metadata by query or fileStatus (stored, missing or link). Missing files require a verified source before restoration.",
   link_catalog_manuals: "Link stored catalog manuals to exact manufacturer and model matches across projects. Existing links remain. Confirm link_catalog_manuals:all.",
   restore_manual: "Restore one missing manual by id from a stored Other project document PDF with matching filename and size, up to 4 MiB. Provide body.projectId, documentId and expectedFileName. Confirm restore_manual:<id>. Never overwrites a file.",
@@ -172,7 +174,7 @@ const safeFields = new Set([
   ...Object.keys(project.shape).filter(k => !["clientEmail", "clientPhone", "siteAddress", "clientName", ...WIFI_PASSWORD_KEYS].includes(k)),
   ...Object.keys(item.shape).filter(k => !["serialMacIp", "backend"].includes(k)),
   ...FEATURE_DEFINITIONS.map(f => f.id),
-  ..."role projectsCreated itemsCreated rowsSkipped unmappedColumns migrated errorCount partialFailure".split(" "),
+  ..."workRelease role projectsCreated itemsCreated rowsSkipped unmappedColumns migrated errorCount partialFailure".split(" "),
   ..."completed why whyInferred formatted history scheduler schedulerEnabled schedulerProcessLifetimeOnly schedulerReason products total missingItems unaccountedItems readyItems installedItems testedItems percentReady percentComplete matchScore changeType oldName newName systemState stageGroup stage priority completedDate createdDate modifiedDate isArchived".split(" "),
   ..."id projectId itemId manualId name status createdAt updatedAt projectDate extendedCost totalCost itemCount totalItems unstagedCount orderedCount installedCount readyCount dtoolsProjectId dtoolsProjectNumber dtoolsLastSyncAt type value color sortOrder isActive enabled success updatedCount count matched unmatched imported skipped failed settings features requestedFeatures effectiveFeatures definitions label description category parent requires configured connected available checklist needsGeneration stale pendingExpired sections tasks title text checked revision sourceHash generatedAt content fieldName oldValue newValue action fileName fileSize mimeType originalName documents category manual manuals items projects productId manufacturer model sku price quantity results summary runs runId trigger startedAt finishedAt nextCheckAt lastCheckedAt lastSuccessfulAt baselineEstablishedAt running importedCount skippedCount failedCount discoveredCount baselineCount projectNumber number alreadyImported localProjectId scope formattedScope changed warning warnings message oldLength newLength".split(" "),
 ]);
@@ -263,10 +265,11 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
           throw new Error("Explicit destructive confirmation does not match the operation and target");
         }
         if (def.name === "list_daily_checklists") {
-          const days = (await readDays(await getApp(), principal, params.id)).filter(d => !args.date || d.date === args.date);
+          const plan = await readDays(await getApp(), principal, params.id);
+          const days = plan.days.filter(d => !args.date || d.date === args.date);
           const data = days.slice(args.offset, args.offset + args.limit).map(daySummary);
           if (JSON.stringify(data).length > 250000) throw new Error("Result too large. Request a single date.");
-          return { data, total: days.length, offset: args.offset, limit: args.limit };
+          return { data, total: days.length, offset: args.offset, limit: args.limit, ...(plan.workRelease ? { workRelease: plan.workRelease } : {}) };
         }
         if (def.name === "set_daily_task") return setDailyTask(await getApp(), principal, params.id, args.body);
         operation ??= routeOperation(await getApp(), def.method, def.path);

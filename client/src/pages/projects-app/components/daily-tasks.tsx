@@ -15,6 +15,7 @@ interface Props {
   onChange: (crew: Tech[]) => void;
   onNotes: (taskId: string, stepId?: string) => void;
   canEdit: boolean;
+  onHold?: boolean;
   hideDone: boolean;
   collapsed: Set<string>;
   setCollapsed: Dispatch<SetStateAction<Set<string>>>;
@@ -52,6 +53,7 @@ interface RowProps {
   item: Task | Step;
   number?: number;
   canEdit: boolean;
+  onHold?: boolean;
   editing: boolean;
   checked: boolean;
   partial?: boolean;
@@ -64,7 +66,7 @@ interface RowProps {
   children?: ReactNode;
 }
 
-function Row({ item, number, canEdit, editing, checked, partial, onCheck, onNotes, onEdit, onDelete, onExpand, expanded, children }: RowProps) {
+function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck, onNotes, onEdit, onDelete, onExpand, expanded, children }: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: item.id, disabled: !canEdit });
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -119,7 +121,7 @@ function Row({ item, number, canEdit, editing, checked, partial, onCheck, onNote
             </button>
           )}
           <button type="button" role="checkbox" aria-label={item.text} aria-checked={partial ? "mixed" : checked}
-            data-testid={`daily-check-${item.id}`} disabled={!canEdit} onClick={onCheck}
+            data-testid={`daily-check-${item.id}`} disabled={!canEdit || onHold} onClick={onCheck}
             className="grid h-10 w-9 shrink-0 place-items-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
             <span className={cn("grid size-5 place-items-center rounded-md border-2 border-muted-foreground/60",
               task && "size-6", (checked || partial) && "border-emerald-600 bg-emerald-600 text-white")}>
@@ -170,7 +172,7 @@ interface Editor {
 
 const isDone = (task: Task) => task.steps.length ? task.steps.every(s => s.done) : task.done;
 
-export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, hideDone, collapsed, setCollapsed, editing }: Props) {
+export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, onHold, hideDone, collapsed, setCollapsed, editing }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   function edit(parent?: Task, item?: Task | Step, remove = false) {
     setEditor({ snapshot: tech, parent, item, remove, text: item?.text ?? "",
@@ -221,7 +223,7 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, hideDone, c
           const steps = task.steps.filter(s => !hideDone || !s.done);
           return (
             <Row key={task.id} item={task} number={tech.tasks.indexOf(task) + 1}
-              canEdit={canEdit} editing={editing} checked={checked} partial={!checked && task.steps.some(s => s.done)}
+              canEdit={canEdit} onHold={onHold} editing={editing} checked={checked} partial={!checked && task.steps.some(s => s.done)}
               onCheck={() => replace({ ...task, done: !checked, steps: task.steps.map(s => ({ ...s, done: !checked })) })}
               onNotes={() => onNotes(task.id)} onEdit={() => edit(undefined, task)} onDelete={() => edit(undefined, task, true)}
               expanded={expanded} onExpand={() => setCollapsed(prev => {
@@ -238,7 +240,7 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, hideDone, c
                     <SortList items={steps} move={(a,b) => reorder(task.steps, a, b, next => stepsFor(task, next))}>
                       <div className="border-t divide-y">
                         {steps.map(step => (
-                          <Row key={step.id} item={step} canEdit={canEdit} editing={editing} checked={step.done}
+                          <Row key={step.id} item={step} canEdit={canEdit} onHold={onHold} editing={editing} checked={step.done}
                             onCheck={() => stepsFor(task, task.steps.map(s => s.id === step.id ? { ...s, done: !s.done } : s))}
                             onNotes={() => onNotes(task.id, step.id)}
                             onEdit={() => edit(task, step)} onDelete={() => edit(task, step, true)}/>

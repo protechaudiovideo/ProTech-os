@@ -9,7 +9,10 @@ export interface EstimateHistory {
     score: number;
     hours: number;
     marginPercent: number | null;
+    /** Recorded on-site person-hours after recorded breaks. */
     actualHours: number | null;
+    /** Gross on-site time counting overlapping technician shifts once. No inferred break timing. */
+    elapsedCrewHours?: number | null;
     purchasedCents: number | null;
     changeOrders: number | null;
     serviceCalls: number | null;

@@ -1,3 +1,4 @@
+import { consultationReadiness } from './readiness';
 import { estimateRoutes } from './estimate-routes';
 import { anthropicEnabled } from '../anthropic-policy';
 // Consultation routes (docs/features/consultations.md):
@@ -47,7 +48,8 @@ export function consultationRoutes(db: Db) {
 
   r.get('/', wrap(async (req, res) => {
     const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;
-    res.json({ items: await listConsultations(db, { status }) });
+    const [items, automation] = await Promise.all([listConsultations(db, { status }), consultationReadiness(db)]);
+    res.set('Cache-Control','no-store').json({items,automation});
   }));
 
   r.get('/by-quote/:quoteId', wrap(async (req, res) => {
@@ -137,9 +139,9 @@ export function consultationRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const { notes } = parseBody(z.object({ notes: z.string().max(4000).nullable().optional() }), req);
     const row = await detailOrThrow(db, id);
-    if (pilot && (!eligibleRecording(row) || notes?.trim())) throw badRequest('Use a sales consultation or a manually entered transcript.');
+    if (pilot && !eligibleRecording(row)) throw badRequest('Use a sales consultation or a manually entered transcript.');
     if (!row.transcript?.trim() && !row.segments.length) throw badRequest('There is no transcript to draft from yet.');
-    if (!(await requeue(db, id, { redraft: !pilot, notes: notes ?? null }))) throw conflict('The consultation is being worked on right now. Try again in a minute.', 'busy');
+    if (!(await requeue(db, id, { redraft: !pilot, requested: pilot, notes: notes ?? row.operatorNotes }))) throw conflict('The consultation is being worked on right now. Try again in a minute.', 'busy');
     await audit(db, req, { module: 'proposals', action: 'consultation.redraft', entity: 'consultation', entityId: id, after: { withNotes: Boolean(notes?.trim()) } });
     await processConsultation(db, id, undefined, pilot);
     res.json(await consultationDetail(db, await detailOrThrow(db, id)));

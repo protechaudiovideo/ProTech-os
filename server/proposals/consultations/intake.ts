@@ -269,12 +269,13 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   // A calendar-identified consultation needs a single overlapping visit plus
   // corroborating speech. Never auto-submit other personal recordings or backfill.
   const tested = webhook && Boolean(await salesKey(db));
-  if (tested && rec.recordedAt && rec.transcript && !eligibleRecording({source,title:rec.title})
-    && !/^\[/.test(rec.title.trim()) && Math.abs(Date.now()-rec.recordedAt.getTime())<7*86400000) {
-    const visit=await consultationVisit(db,rec.recordedAt).catch(()=>null);
-    if(visit && corroborates(visit,rec.transcript))
-      rec={...rec,title:('[Sales] '+rec.title).slice(0,MAX_TITLE)};
+  async function identify(title: string, at: Date | null, text: string | null) {
+    if (!tested || !at || !text || /^\[/.test(title.trim()) || Math.abs(Date.now()-at.getTime()) >= 7*86400000) return null;
+    const visit = await consultationVisit(db, at).catch(()=>null);
+    return visit && corroborates(visit,text) ? ('[Sales] '+title).slice(0,MAX_TITLE) : null;
   }
+  const identified = await identify(rec.title,rec.recordedAt,rec.transcript);
+  if (identified) rec={...rec,title:identified};
   const notesOnly = webhook && (!eligibleRecording({ source, title: rec.title }) || !tested);
   const values = {
     source,
@@ -306,13 +307,27 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
   if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
   // Waiting for a transcript or a recording? Then it can go again.
-  const newlyIdentified = !notesOnly && existing.statusReason === NOTES_ONLY && !existing.transcript && Boolean(rec.transcript);
-  if(newlyIdentified) patch.title=rec.title;
-  const waiting = (existing.statusReason !== NOTES_ONLY || newlyIdentified) && existing.status === 'needs_person' && !existing.transcript && !existing.draft;
+  // The file, transcript and recording time can arrive in separate deliveries.
+  // Only reconsider a newly completed recording, never an old replay or a private tag.
+  const fresh = tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
+    !!(patch.transcript || patch.recordedAt) && !!(existing.transcript || patch.transcript) &&
+    Date.now()-existing.createdAt.getTime()<7*86400000;
+  const protectedTag = (title:string) => /^\[/.test(title.trim()) && !eligibleRecording({title,source});
+  if (fresh && !protectedTag(existing.title) && !protectedTag(rec.title)) {
+    const label = eligibleRecording({source,title:existing.title}) ? existing.title :
+      !identified && eligibleRecording({source,title:rec.title}) ? rec.title :
+      await identify(existing.title,existing.recordedAt ?? rec.recordedAt,existing.transcript ?? rec.transcript);
+    if (label) patch.title=label;
+  }
+  const waiting = existing.status === 'needs_person' && !existing.draft &&
+    (Boolean(patch.title) || (existing.statusReason !== NOTES_ONLY && !existing.transcript));
   const [row] = await db
     .update(consultations)
     .set({ ...patch, ...(waiting ? { status: 'received' as const, statusReason: null, attempts: 0 } : {}), updatedAt: new Date() })
-    .where(and(eq(consultations.id, existing.id), isNull(consultations.quoteId)))
+    .where(and(eq(consultations.id, existing.id), isNull(consultations.quoteId),
+      ...(patch.transcript ? [isNull(consultations.transcript)] : []),
+      ...(patch.recordedAt ? [isNull(consultations.recordedAt)] : []),
+      ...(waiting ? [eq(consultations.status,'needs_person'),isNull(consultations.draft)] : [])))
     .returning();
   return { consultation: row ?? existing, created: false, updated: Boolean(row) };
 }

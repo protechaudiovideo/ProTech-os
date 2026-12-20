@@ -15,7 +15,9 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const cable = overlap ? undefined : input.laborTasks?.find((t) => t.newRuns);
   const bulkCable = plan.lines.some(bulkWire);
   const holds = routes.filter(
-    (r) => r.status === 'unknown' || (r.status === 'new' && (!r.locations || !r.cablesPerLocation || !cable)),
+    (r) =>
+      r.status === 'unknown' ||
+      (r.status === 'new' && (r.provisional || !r.locations || !r.cablesPerLocation || !cable)),
   );
   const unresolved = holds.length || (bulkCable && !routes.length ? 1 : 0);
   const blockers: string[] = [];
@@ -28,19 +30,27 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   if (unresolved) {
     const rooms = [...new Set(holds.map((r) => r.room).filter(Boolean))].slice(0, 3);
     const where = rooms.length ? ' in ' + rooms.join(', ') : '';
-    blockers.push('Wiring incomplete' + where + '. Confirm who pulls each route, locations and cables per location.');
+    const provisional = cable && holds.some((r) => r.status === 'new' && r.provisional);
+    blockers.push(
+      (provisional ? 'Confirm provisional wiring allowance' : 'Wiring incomplete') +
+        where +
+        '. Confirm who pulls each route, locations, cables per location and access.',
+    );
   }
   const missingSystems = input.gaps.filter((g) => g.key.startsWith('scope.')).map((g) => g.question);
   blockers.push(...missingSystems);
   const held = plan.openQuestions.filter((q) =>
-    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Review duplicate materials|Reconcile existing standalone labor)/.test(
+    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile existing standalone labor)/.test(
       q,
     ),
   );
-  if (held.length) blockers.push(...held);
+  // Keep a list of catalog requirements from crowding out engineering or labor risks.
+  const pendingProducts = held.filter((q) => q.startsWith('Confirm outstanding equipment'));
+  blockers.push(...held.filter((q) => !pendingProducts.includes(q)));
   blockers.push(
     ...input.gaps.filter((g) => g.critical && !g.key.startsWith('scope.')).map((g) => g.question),
     ...input.engineering.findings.filter((f) => f.startsWith('Critical')),
+    ...pendingProducts,
   );
   const unique = (values: string[]) => [...new Set(values)];
   return {

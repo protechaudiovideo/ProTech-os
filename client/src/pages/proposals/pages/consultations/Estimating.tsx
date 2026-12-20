@@ -331,7 +331,7 @@ function History({ history: h }: { history: EstimateHistory }) {
         <p><strong>Accessories on similar proposals</strong> · {h.accessories.map(a => a.sku + ' (' + a.count + ')').join(', ')}</p>
       )}
       {h.matches.length ? (
-        <p className="muted">Recorded time counts each person’s hours for the linked job. Estimates can use crew hours. A dash means the data is unavailable or restricted.</p>
+        <p className="muted">Crew time counts overlapping on-site visits once, before breaks. Person-hours add each technician’s time after breaks. A dash means the data is unavailable or restricted.</p>
       ) : <p>No comparable proposals found.</p>}
       {h.matches.map(m => (
         <div className="est-row" key={m.quoteId}>
@@ -341,7 +341,8 @@ function History({ history: h }: { history: EstimateHistory }) {
           </div>
           <dl className="est-metrics">
             <div><dt>Estimated labor</dt><dd>{hours(m.hours)}</dd></div>
-            <div><dt>Recorded time</dt><dd>{m.actualHours == null ? '—' : hours(m.actualHours)}</dd></div>
+            <div><dt>Elapsed crew time</dt><dd>{m.elapsedCrewHours == null ? '—' : hours(m.elapsedCrewHours)}</dd></div>
+            <div><dt>Person-hours</dt><dd>{m.actualHours == null ? '—' : hours(m.actualHours)}</dd></div>
             <div><dt>Purchases</dt><dd>{m.purchasedCents == null ? '—' : formatCents(m.purchasedCents)}</dd></div>
             <div><dt>Margin</dt><dd>{m.marginPercent == null ? '—' : m.marginPercent.toFixed(1) + '%'}</dd></div>
           </dl>

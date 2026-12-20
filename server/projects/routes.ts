@@ -1,3 +1,4 @@
+import { holdMessage, workRelease } from "./accepted-plan";
 import { registerDailyChecklists } from "./daily-checklist";
 import os from "node:os";
 import express, { type Express } from "express4";
@@ -532,7 +533,8 @@ export async function registerRoutes(
       const project = await storage.getProject(req.params.id);
       if (!project) return res.status(404).json({ message: "Project not found" });
       const checklist = await storage.getTechnicianChecklist(req.params.id);
-      res.json(technicianChecklistResponse(checklist, project.scopeOfWork));
+      const release = await workRelease(db, project.id);
+      res.json({ ...technicianChecklistResponse(checklist, project.scopeOfWork), ...(release ? { workRelease: release } : {}) });
     } catch (error) {
       console.error("Error fetching technician checklist:", error);
       res.status(500).json({ message: "Failed to fetch technician checklist" });
@@ -668,6 +670,11 @@ export async function registerRoutes(
         if (!project) return res.status(404).json({ message: "Project not found" });
         const current = await storage.getTechnicianChecklist(req.params.id);
         if (!current) return res.status(404).json({ message: "Technician checklist has not been generated" });
+        const prior = technicianChecklistSectionsSchema.safeParse(current.sections);
+        const done = new Set(prior.data?.flatMap(s => s.tasks.filter(t => t.completed).map(t => t.id)) ?? []);
+        if (parsed.data.sections.some(s => s.tasks.some(t => t.completed && !done.has(t.id))) &&
+          await workRelease(db, project.id) === "pending_deposit")
+          return res.status(423).json({ message: holdMessage });
         const updated = await storage.updateTechnicianChecklistIfRevision(current.id, parsed.data.revision, {
           sections: parsed.data.sections,
           status: "draft",

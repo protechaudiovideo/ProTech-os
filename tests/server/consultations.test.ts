@@ -340,8 +340,11 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     await record('notes', '[Client] Follow-up').expect(201);
     expect(fetch).not.toHaveBeenCalled();
     await record('sale', '[Sales] Den').expect(201);
+    // The fixture omits the speakers it promises, triggering a catalog correction.
+    expect(fetch).toHaveBeenCalledTimes(2);
     await record('sale', '[Sales] Den').expect(200);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect((await db.execute(sql`select id from proposals.estimate_runs`)).rows).toHaveLength(1);
     const [sale] = await db.select().from(consultations).where(eq(consultations.title, '[Sales] Den'));
     expect(sale).toMatchObject({ status: 'needs_person', quoteId: null, draft: { lines: [] } });
     await a.put(keys).send({ key: key + '2' }).expect(200);

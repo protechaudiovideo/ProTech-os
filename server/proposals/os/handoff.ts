@@ -16,6 +16,8 @@ import { sql } from 'drizzle-orm';
 import { isLineIncluded } from '@shared/proposals/calc';
 import { milestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Project, QuoteLine } from '@shared/proposals/schemas';
+import { acceptedPlan } from '../../projects/accepted-plan';
+import { technicianChecklists } from '@shared/schema/projects';
 import { findHandoffManuals } from '../../projects/catalog-linking';
 import { dtoolsDiffReports, itemManuals, items as materialItems, projects as materialLists } from '@shared/schema/projects';
 import { jobFlags } from '@shared/schema';
@@ -85,6 +87,12 @@ export async function handOffProject(
   const label = `${quote?.number ?? project.accepted.quoteNumber} v${quote?.version ?? project.accepted.quoteVersion}`;
 
   const result = await db.transaction(async (t) => {
+    // A second acceptance request can pass the initial read while the first
+    // transaction is running. Serialize on the proposal and emit events once.
+    await t.execute(sql`select id from proposals.projects where tenant_id = ${tenantId} and id = ${projectId} for update`);
+    const [prior] = (await t.execute(sql`select * from proposals.job_handoffs where tenant_id = ${tenantId} and project_id = ${projectId}`)).rows;
+    if (prior) return { coreProjectId: String(prior.core_project_id), materialsProjectId: (prior.materials_project_id as string | null) ?? null,
+      equipmentLines: Number(prior.equipment_lines), created: false };
     // 1. The job.
     let jobId = (refs.project_job as string | null) ?? (refs.opp_job as string | null) ?? null;
     if (jobId) {
@@ -177,12 +185,18 @@ export async function handOffProject(
       listId = String(lists[0]!.id);
     }
 
+    // An undated, unassigned draft belongs to the material list. Do not
+    // replace an existing checklist, schedule a crew or generate an AI request.
+    await t.insert(technicianChecklists).values(acceptedPlan(listId, (project.contractQuote.scope || '').slice(0, 20000), project.bom))
+      .onConflictDoNothing({ target: technicianChecklists.projectId });
+
     // 5. The record of what acceptance created, with the frozen milestones.
     await t.execute(sql`insert into proposals.job_handoffs (project_id, tenant_id, quote_id, core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at)
       values (${projectId}, ${tenantId}, ${project.quoteId}, ${jobId}, ${listId}, ${lines}, ${JSON.stringify(milestones)}, ${opts.method}, ${signer}, ${new Date().toISOString()})`);
     return { coreProjectId: jobId, materialsProjectId: listId, equipmentLines: lines, created: true };
   });
 
+  if (!result.created) return result;
   if (customerId) {
     await addTimeline(db, {
       customerId, kind: 'project', module: 'proposals', sourceRef: `handoff:${projectId}`, projectId: result.coreProjectId,

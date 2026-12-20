@@ -133,7 +133,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_handoff',
-  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. Null means no handoff found. Does not create or bill anything.',
+  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. Use materialsProjectId with projects_get_technician_checklist to inspect draft work and release status with Projects access. Null means no handoff found. Does not create or bill anything.',
   input: { projectId: recordId },
   handler: ({ projectId }) => readProposal(async () => {
     const { ctx, tenantId } = source();

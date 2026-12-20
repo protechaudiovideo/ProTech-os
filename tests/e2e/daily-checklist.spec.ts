@@ -50,6 +50,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   };
   const data: Record<string, unknown> = {
     "/api/auth/state": { user },
+    "/api/engineering/tests": { tasks: [] },
     "/api/modules": modules,
     "/api/inbox/count": { open: 0 },
     "/api/notifications": { items: [], unread: 0 },
@@ -221,3 +222,20 @@ for (const reason of ["mismatched job", "no linked job", "no Photos access"]) {
     await expect(page.getByTestId("daily-note-photos")).toHaveCount(0);
   });
 }
+
+test("A pending deposit permits planning but locks task completion", async ({page}) => {
+  const step = { id: "step", text: "Test audio", done: false, comments: [] };
+  const task = { id: "task", text: "Audio", done: false, warning: "", comments: [], steps: [step] };
+  const day = {
+    date: "2027-04-04", revision: 1, critical: "", intent: "",
+    crew: [{id: "a", name: "Alex", summary: "", tasks: [task]}],
+  };
+  await page.route("**/api/projects/projects/qa/daily-checklist", route =>
+    route.fulfill({ json: { days: [day], technicians: ["Alex"], workRelease: "pending_deposit" } }));
+  await page.goto("/jobs/projects/qa");
+  await page.getByTestId("button-toggle-technician-checklist").click();
+  await expect(page.getByText("Draft plan · Deposit pending")).toBeVisible();
+  await expect(page.getByRole("button", {name:"Edit", exact:true})).toBeEnabled();
+  await expect(page.getByRole("checkbox", {name: "Audio", exact:true})).toBeDisabled();
+  await expect(page.getByRole("checkbox", {name: "Test audio", exact:true})).toBeDisabled();
+});

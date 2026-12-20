@@ -69,6 +69,7 @@ describe('local estimate history', () => {
     expect(plan.finished).toBe(true);
     expect(JSON.stringify(result)).not.toMatch(/Private Name|Private Title|Private Job/);
     expect(result.matches[1].actualHours).toBeNull();
+    expect(result.matches[1].elapsedCrewHours).toBeNull();
   });
   it('preserves the historical fill for missing device time without transferring hours per box', async () => {
     await seed('a', 3);
@@ -109,6 +110,20 @@ describe('local estimate history', () => {
     differentSite.scope = 'New build';
     expect((await compareHistory(db, differentSite, { before })).adjustments).toEqual([]);
   });
+  it('counts concurrent shifts once without bridging days or guessing break overlap', async () => {
+    await seed('historical', 3, { job });
+    await db.execute(sql`insert into timeclock.projects(id,name,core_project_id) values('t','Private Job',${job})`);
+    await db.execute(sql`insert into timeclock.time_entries(user_id,project_id,location_type,clock_in_time,clock_out_time,break_minutes)
+      values ('a','t','on-site','2024-02-01 08:00','2024-02-01 14:00',30),
+      ('b','t','on-site','2024-02-01 09:00','2024-02-01 10:00',0),
+      ('c','t','on-site','2024-02-01 11:00','2024-02-01 15:00',15),
+      ('a','t','on-site','2024-02-02 08:00','2024-02-02 09:00',0),
+      ('a','t','on-site','2024-02-02 10:00','2024-02-02 09:00',0)`);
+    const plan = draft();
+    const history = await compareHistory(db, plan, { before });
+    expect(history.matches[0]).toMatchObject({ actualHours: 11.25, elapsedCrewHours: 8 });
+    expect(plan).toEqual(draft());
+  });
   it('links actuals by exact project, with breaks and a time cutoff, never using person-hours as installation allowances', async () => {
     await seed('accepted', 3, { job });
     await db.execute(sql`insert into timeclock.projects(id,name,core_project_id) values('t','Private Job',${job})`);
@@ -122,7 +137,7 @@ describe('local estimate history', () => {
     await db.execute(sql`insert into core.change_orders(job_id,seq,status,decided_at) values (${job},1,'sent','2024-04-03')`);
     const plan = draft();
     const history = await compareHistory(db, plan, { before });
-    expect(history.matches[0]).toMatchObject({ actualHours: 5, purchasedCents: 156000, changeOrders: 1, serviceCalls: 1, fieldIssues: 0 });
+    expect(history.matches[0]).toMatchObject({ actualHours: 5, elapsedCrewHours: 5.5, purchasedCents: 156000, changeOrders: 1, serviceCalls: 1, fieldIssues: 0 });
     expect(plan.lines[1].laborHoursPerUnit).toBe(0.01);
   });
 });

@@ -81,6 +81,7 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
   await test.step('the Consultations tab lists them', async () => {
     await page.goto('/proposals/consultations');
     await expect(page.getByTestId('page-consultations')).toBeVisible();
+    await expect(page.getByTestId('consultation-automation')).toContainText('Last recording');
     const row = page.getByTestId(`row-consultation-${ready!.id}`);
     await expect(row).toContainText(`Lopez consultation ${run}`);
     await expect(row).toContainText(customerName);
@@ -139,7 +140,10 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
     await page.reload();
     await page.getByTestId('button-redraft').click();
     await expect(page.getByRole('dialog')).toContainText('OpenAI');
-    await expect(page.getByTestId('input-redraft-notes')).toHaveCount(0);
+    await expect(page.getByTestId('input-redraft-notes')).toBeVisible();
+    await page.getByTestId('input-redraft-notes').fill('The electrician is pulling the kitchen wire.');
+    await expect(page.getByTestId('input-redraft-notes')).toHaveValue('The electrician is pulling the kitchen wire.');
+    await noSidewaysScroll(page);
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   });
 

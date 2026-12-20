@@ -155,7 +155,7 @@ export async function rulesState(db: Db) {
 }
 
 export function eligibleRecording(c: { title: string; source: string }) {
-  return c.source === 'paste' || c.source === 'upload' ||
+  return c.source === 'bot' || c.source === 'paste' || c.source === 'upload' ||
     ((c.source === 'plaud' || c.source === 'zapier') && /^\[sales\](?:\s|$)/i.test(c.title.trim()));
 }
 

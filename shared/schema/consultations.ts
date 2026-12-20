@@ -29,6 +29,8 @@ export interface CustomerSuggestion {
 
 /** Route evidence is internal to the consultation. Never include transcript quotes in the proposal. */
 export interface PrewireRoute {
+  /** Server-inferred minimum for a confirmed pull. Requires review before quoting. */
+  provisional?: boolean;
   room: string;
   endpoint: 'ap' | 'camera' | 'display' | 'touchscreen' | 'speaker' | 'data' | 'other';
   status: 'new' | 'reuse' | 'others' | 'unknown';

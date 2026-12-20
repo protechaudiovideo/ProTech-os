@@ -9,7 +9,10 @@ export const CONSULTATIONS_KEY = ['consultations'] as const;
 export function useConsultations() {
   return useQuery({
     queryKey: CONSULTATIONS_KEY,
-    queryFn: () => osFetch<{ items: ConsultationListItem[] }>('/consultations'),
+    queryFn: () => osFetch<{ items: ConsultationListItem[]; automation?: {
+      enabled:boolean; receiver:boolean; openai:boolean; calendar:boolean; deepgram:boolean;
+      lastRecordingAt:string|null; lastProposalUpdatedAt:string|null;
+    } }>('/consultations'),
     // Refresh while something is being transcribed or drafted.
     refetchInterval: (q) => (q.state.data?.items.some((i) => CONSULTATION_WORKING.includes(i.status)) ? 5000 : false),
   });
