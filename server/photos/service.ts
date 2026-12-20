@@ -46,10 +46,32 @@ export async function loadEditable(db: Db, p: Principal, id: string): Promise<Ph
 
 export interface PhotoFilters {
   jobId?: string; customerId?: string; noJob?: boolean; noCustomer?: boolean; tag?: string; takenById?: string;
-  from?: string; to?: string; q?: string; deleted?: boolean; ids?: string[]; originalProjectId?: string;
+  from?: string; to?: string; q?: string; deleted?: boolean; ids?: string[]; originalProjectId?: string; folderOnly?: boolean;
 }
 
 const TZ = 'America/New_York';
+
+// Resolve the same folder for the directory, timeline, selection, counts and tags.
+// An explicit move never changes the CompanyCam source used for recovery/audits.
+function archiveRef(alias: 'ph' | 'photos') {
+  const t = sql.identifier(alias);
+  return sql`case when ${t}.folder_override is not null then ${t}.folder_override->>'archiveId'
+    when ${t}.source='companycam' then ${t}.extra->'companycam'->>'projectId' end`;
+}
+function archiveName(alias: 'ph' | 'photos') {
+  const t = sql.identifier(alias);
+  return sql`case when ${t}.folder_override is not null then ${t}.folder_override->>'name'
+    else ${t}.extra->'companycam'->>'projectName' end`;
+}
+function archiveFolder(alias: 'ph' | 'photos') {
+  const t = sql.identifier(alias);
+  const ref = archiveRef(alias);
+  return sql`case when ${t}.job_id is null and (${ref}) ~ '^[a-zA-Z0-9_-]{1,100}$'
+    and (${t}.customer_id is null or exists (
+      select 1 from datamove.companycam_projects site where site.cc_id=(${ref})
+        and site.customer_id=${t}.customer_id and site.job_id is null and site.note='Assigned in Photos after recovery.'
+    )) then ${ref} end`;
+}
 
 export function filterConditions(f: PhotoFilters): SQL[] {
   const c: SQL[] = [f.deleted ? isNotNull(photos.deletedAt) : isNull(photos.deletedAt)];
@@ -61,12 +83,11 @@ export function filterConditions(f: PhotoFilters): SQL[] {
   if (f.originalProjectId) {
     // A stale picker must never pull back a photo that was moved or deleted. Enforce on the
     // server even when the caller did not supply noJob/noCustomer or requests the trash.
-    c.push(isNull(photos.deletedAt), isNull(photos.jobId), eq(photos.source, 'companycam'),
-      f.customerId && f.noJob && !f.noCustomer
-        ? sql`exists (select 1 from datamove.companycam_projects a where a.cc_id=${f.originalProjectId}
-            and a.customer_id=${f.customerId} and a.job_id is null and a.note='Assigned in Photos after recovery.')`
-        : isNull(photos.customerId),
-      sql`${photos.extra}->'companycam'->>'projectId' = ${f.originalProjectId}`);
+    c.push(isNull(photos.deletedAt), isNull(photos.jobId), sql`(${archiveFolder('photos')}) = ${f.originalProjectId}`);
+    if (!f.customerId || !f.noJob || f.noCustomer) c.push(isNull(photos.customerId));
+  } else if (f.folderOnly && f.noJob) {
+    // A direct client folder and a named site can belong to the same client.
+    c.push(sql`(${archiveFolder('photos')}) is null`);
   }
   if (f.tag) c.push(sql`${photos.tags} @> array[${f.tag}]::text[]`);
   if (f.takenById) c.push(eq(photos.takenById, f.takenById));
@@ -110,8 +131,7 @@ export async function photoWithNames(db: Db, p: Principal, row: PhotoRow) {
     .leftJoin(customers, eq(customers.id, photos.customerId))
     .leftJoin(properties, eq(properties.id, projects.propertyId))
     .leftJoin(companycamProjects, and(
-      eq(photos.source, 'companycam'),
-      eq(companycamProjects.ccId, sql`${photos.extra}->'companycam'->>'projectId'`),
+      eq(companycamProjects.ccId, archiveRef('photos')),
       sql`${companycamProjects.jobId} is not distinct from ${photos.jobId}`,
       sql`${companycamProjects.customerId} is not distinct from ${photos.customerId}`,
       or(isNotNull(photos.jobId), isNotNull(photos.customerId), isNotNull(companycamProjects.photoFolder)),
@@ -172,18 +192,17 @@ export function fileFor(r: PhotoRow, variant: 'thumb' | 'display' | 'original' |
 // importer metadata, which also holds signed URLs, or match a folder by name.
 async function originalProjects(db: Db) {
   const groups = await db.execute<{ id: string; name: string | null; count: number }>(sql`
-    select extra->'companycam'->>'projectId' as id,
-      max(nullif(btrim(extra->'companycam'->>'projectName'), '')) as name, count(*)::int as count
-    from core.photos
-    where deleted_at is null and job_id is null and customer_id is null and source = 'companycam'
-      and extra->'companycam'->>'projectId' ~ '^[a-zA-Z0-9_-]{1,100}$'
+    select ${archiveFolder('ph')} as id,
+      max(nullif(btrim(${archiveName('ph')}), '')) as name, count(*)::int as count
+    from core.photos ph
+    where deleted_at is null and job_id is null and customer_id is null and (${archiveFolder('ph')}) is not null
     group by 1 order by 2, 1`);
   return groups.rows.map(({ id, name, count }) => ({
     id, name: name && !/(?:https?:|www\.|\/\/)/i.test(name) ? name.slice(0, 300) : 'Unnamed project', count,
   }));
 }
 
-export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId' | 'jobId' | 'noJob' | 'noCustomer' | 'originalProjectId'> = {}) {
+export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId' | 'jobId' | 'noJob' | 'noCustomer' | 'originalProjectId' | 'folderOnly'> = {}) {
   assertSee(p);
   const scope = and(...filterConditions(f));
   const [jobs, custs, tags, people, originals] = await Promise.all([
@@ -339,17 +358,14 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
   const res = await db.execute(sql`
     with g as (
       select ph.job_id, case when ph.job_id is null then ph.customer_id end as cust_id,
-        case when ${!o.only || o.only.kind === 'archive'} and ph.job_id is null and ph.source='companycam'
-            and ph.extra->'companycam'->>'projectId' ~ '^[a-zA-Z0-9_-]{1,100}$'
-            and (ph.customer_id is null or (a.customer_id=ph.customer_id and a.job_id is null and a.note='Assigned in Photos after recovery.'))
-          then ph.extra->'companycam'->>'projectId' end as archive_id,
-        max(nullif(btrim(ph.extra->'companycam'->>'projectName'),'')) as source_name,
+        ${archiveFolder('ph')} as archive_id,
+        max(nullif(btrim(${archiveName('ph')}),'')) as source_name,
         min(a.cc_id) filter (where ph.source='companycam' and a.job_id=ph.job_id and a.customer_id=ph.customer_id) as first_site,
         max(a.cc_id) filter (where ph.source='companycam' and a.job_id=ph.job_id and a.customer_id=ph.customer_id) as last_site,
         count(*)::int as n, max(taken_at) as last_at,
         (array_agg(ph.id order by taken_at desc, ph.id desc))[1] as cover_id
       from core.photos ph
-      left join datamove.companycam_projects a on a.cc_id=ph.extra->'companycam'->>'projectId'
+      left join datamove.companycam_projects a on a.cc_id=(${archiveRef('ph')})
       where ph.deleted_at is null group by 1, 2, 3
     ), r as (
       select g.*,

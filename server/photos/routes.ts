@@ -25,13 +25,23 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const filtersQuery = z.object({
   jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(),
   noCustomer: z.enum(['1', 'true']).optional(), tag: z.string().trim().max(80).optional(), takenById: z.string().uuid().optional(), from: day.optional(), to: day.optional(),
+  folderOnly: z.enum(['1', 'true']).optional(),
   originalProjectId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
   q: z.string().trim().max(100).optional(), deleted: z.enum(['1', 'true']).optional(),
 });
 const toFilters = (q: z.infer<typeof filtersQuery>): PhotoFilters => ({
   jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, noCustomer: !!q.noCustomer, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
-  from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted, originalProjectId: q.originalProjectId,
+  from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted, folderOnly: !!q.folderOnly, originalProjectId: q.originalProjectId,
 });
+
+function parseFolderKey(key: string) {
+  const archive = /^archive-([a-zA-Z0-9_-]{1,100})$/.exec(key);
+  if (archive) return { kind: 'archive' as const, id: archive[1]! };
+  if (key === 'none') return { kind: 'none' as const, id: null };
+  const m = /^(job|customer)-([0-9a-f-]{36})$/i.exec(key);
+  if (!m || !uuidParam.safeParse(m[2]).success) throw notFound('That folder was not found.');
+  return { kind: m[1]!.toLowerCase() as 'job' | 'customer', id: m[2]! };
+}
 
 const IMAGE_TYPES = new Set<string>(PHOTO_TYPES);
 
@@ -104,10 +114,10 @@ export function photosRoutes(db: Db) {
   });
 
   r.get('/facets', async (req, res) => {
-    const parsed = filtersQuery.pick({ customerId: true, jobId: true, noJob: true, noCustomer: true, originalProjectId: true }).safeParse(req.query);
+    const parsed = filtersQuery.pick({ customerId: true, jobId: true, noJob: true, noCustomer: true, folderOnly: true, originalProjectId: true }).safeParse(req.query);
     if (!parsed.success) throw badRequest('Invalid photo filters.', 'invalid_query');
     const q = parsed.data;
-    res.json(await facets(db, currentPrincipal(req), { ...q, noJob: !!q.noJob, noCustomer: !!q.noCustomer }));
+    res.json(await facets(db, currentPrincipal(req), { ...q, noJob: !!q.noJob, noCustomer: !!q.noCustomer, folderOnly: !!q.folderOnly }));
   });
 
   // PHO-100..102: the Photos home, organised by project (a job, a customer's photos with no job, or unassigned),
@@ -127,15 +137,8 @@ export function photosRoutes(db: Db) {
 
   // One project's header: `job-<id>`, `customer-<id>` (that customer's photos with no job) or `none` (unassigned).
   r.get('/projects/:key', async (req, res) => {
-    const archive = /^archive-([a-zA-Z0-9_-]{1,100})$/.exec(String(req.params.key));
-    if (archive) {
-      res.json(await photoProject(db, currentPrincipal(req), 'archive', archive[1]!));
-      return;
-    }
-    const m = /^(job|customer)-([0-9a-f-]{36})$|^(none)$/i.exec(String(req.params.key));
-    if (!m || (m[2] && !uuidParam.safeParse(m[2]).success)) throw notFound('That project was not found.');
-    const kind = (m[1] ?? m[3])!.toLowerCase() as 'job' | 'customer' | 'none';
-    res.json(await photoProject(db, currentPrincipal(req), kind, m[2] ?? null));
+    const { kind, id } = parseFolderKey(req.params.key);
+    res.json(await photoProject(db, currentPrincipal(req), kind, id));
   });
 
   r.get('/count', async (req, res) => {
@@ -302,23 +305,50 @@ export function photosRoutes(db: Db) {
     await archive.finalize();
   });
 
-  // PHO-062: move photos to another job (or to the customer with no job).
+  // PHO-062: resolve the actual Photos folder on the server. Older clients
+  // still send an explicit job or customer, including jobs without photos.
   r.post('/move', async (req, res) => {
     const p = currentPrincipal(req);
     assertTake(p);
-    const body = parseBody(z.object({ ids: z.array(z.string().uuid()).min(1).max(500), jobId: z.string().uuid().nullable(), customerId: z.string().uuid().nullable().optional() }), req);
-    let customerId = body.customerId ?? null;
-    if (body.jobId) {
-      const [job] = await db.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, body.jobId));
-      if (!job) throw notFound('That job was not found.');
-      customerId = job.customerId;
-    } else if (!customerId) throw badRequest('Choose a job or a customer.');
-    const rows = await db.select().from(photos).where(inArray(photos.id, body.ids));
-    if (rows.length !== new Set(body.ids).size) throw notFound('A photo was not found.');
-    if (rows.some((x) => !canEditPhoto(p, x))) throw forbidden('You can only move your own photos.');
-    await db.update(photos).set({ jobId: body.jobId, customerId, updatedAt: new Date(), updatedById: p.userId }).where(inArray(photos.id, body.ids));
-    await audit(db, req, { module: 'photos', action: 'photo.moved', after: { ids: body.ids, jobId: body.jobId, customerId }, before: rows.map((x) => ({ id: x.id, jobId: x.jobId, customerId: x.customerId })) });
-    res.json({ moved: rows.length });
+    const ids = z.array(z.string().uuid()).min(1).max(500);
+    const body = parseBody(z.union([
+      z.object({ ids, folderKey: z.string().max(108) }).strict(),
+      z.object({ ids, jobId: z.string().uuid().nullable(), customerId: z.string().uuid().nullable().optional() }).strict(),
+    ]), req);
+    const moved = await db.transaction(async tx => {
+      const rows = await tx.select().from(photos).where(inArray(photos.id, body.ids)).orderBy(photos.id).for('update');
+      if (rows.length !== new Set(body.ids).size) throw notFound('A photo was not found.');
+      if (rows.some(x => !canEditPhoto(p, x))) throw forbidden('You can only move your own photos.');
+      let jobId: string | null = null;
+      let customerId: string | null = null;
+      let folderOverride: NonNullable<typeof photos.$inferSelect.folderOverride> = { archiveId: null };
+      if ('folderKey' in body) {
+        const only = parseFolderKey(body.folderKey);
+        const { projects: destinations } = await photoProjects(tx, p, { only, limit: 2 });
+        const target = destinations[0];
+        if (!target || destinations.length !== 1) throw notFound('That folder changed. Please choose a destination again.');
+        jobId = target.jobId;
+        customerId = target.customerId;
+        if (target.kind === 'archive') folderOverride = { archiveId: target.id, name: target.name };
+      } else if (body.jobId) {
+        const [job] = await tx.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, body.jobId));
+        if (!job) throw notFound('That job was not found.');
+        jobId = body.jobId;
+        customerId = job.customerId;
+      } else {
+        if (!body.customerId) throw badRequest('Choose a folder.');
+        const [owner] = await tx.select({ id: customers.id }).from(customers).where(eq(customers.id, body.customerId));
+        if (!owner) throw notFound('That customer was not found.');
+        customerId = owner.id;
+      }
+      await tx.update(photos).set({ jobId, customerId, folderOverride, updatedAt: new Date(), updatedById: p.userId })
+        .where(inArray(photos.id, body.ids));
+      await audit(tx, req, { module: 'photos', action: 'photo.moved',
+        after: { ids: body.ids, jobId, customerId, archiveId: folderOverride.archiveId },
+        before: rows.map(x => ({ id: x.id, jobId: x.jobId, customerId: x.customerId, folderOverride: x.folderOverride })) });
+      return rows.length;
+    }, { isolationLevel: 'serializable' });
+    res.json({ moved });
   });
 
   // Triggered only from the Info sheet. Take the pin from an authorized photo,

@@ -4,7 +4,7 @@
 // photos grouped by day, with its tags as albums, and the camera for that job.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as React from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -252,6 +252,7 @@ function OriginalProjectPicker({ projects, selected, onChange }: {
 
 export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const access = usePhotoAccess();
+  const [, navigate] = useLocation();
   const { data: p, error, isLoading } = usePhotoProject(projectKey);
   const [album, setAlbum] = useState<string>('');
   const [original, setOriginal] = useState<OriginalProject | null>(null);
@@ -306,6 +307,12 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
       )}
       <PhotoTimeline
         bleed
+        folderKey={original ? `archive-${original.id}` : p.key}
+        onFolderMoved={(count, destination) => {
+          // A folder disappears from the directory when the last photo leaves.
+          if (count === p.count && !original) navigate(projectHref(destination), { replace: true });
+          else if (album) setAlbum('');
+        }}
         params={{ ...scope, tag: album || undefined }}
         emptyText={original ? 'No photos match this selection. Clear the filter to see all unassigned photos.' : target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
       />

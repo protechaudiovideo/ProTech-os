@@ -29,6 +29,8 @@ export const photos = core.table(
     source: text('source').notNull(),
     /** Idempotency key within the source, e.g. 'companycam:photo:123' or 'app:upload:<uuid>'. */
     sourceRef: text('source_ref'),
+    /** NULL inherits the original filing. A null archiveId explicitly leaves the imported folder. */
+    folderOverride: jsonb('folder_override').$type<{ archiveId: string | null; name?: string }>(),
     extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
     originalFileId: uuid('original_file_id').notNull().references(() => files.id),
     displayFileId: uuid('display_file_id').references(() => files.id),

@@ -526,6 +526,13 @@
       "when": 1797541500074,
       "tag": "0074_proposal_history",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797541500075,
+      "tag": "0075_photos_move_folders",
+      "breakpoints": true
     }
   ]
 }

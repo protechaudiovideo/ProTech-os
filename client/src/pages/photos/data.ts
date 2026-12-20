@@ -75,8 +75,8 @@ export const usePhotoProject = (key: string) => useQuery<PhotoProject>({ queryKe
 export function projectParams(p: Pick<PhotoProject, 'kind' | 'id' | 'customerId'>): Record<string, string | undefined> {
   if (p.kind === 'archive' && p.customerId) return { customerId: p.customerId, noJob: '1' };
   if (p.kind === 'job') return { jobId: p.id ?? undefined };
-  if (p.kind === 'customer') return { customerId: p.id ?? undefined, noJob: '1' };
-  return { noJob: '1', noCustomer: '1' };
+  if (p.kind === 'customer') return { customerId: p.id ?? undefined, noJob: '1', folderOnly: '1' };
+  return { noJob: '1', noCustomer: '1', folderOnly: '1' };
 }
 
 // ---------- Dates ----------

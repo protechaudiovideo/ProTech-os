@@ -569,6 +569,32 @@ describe('Original projects under Unassigned', () => {
 });
 
 describe('PHO-050..062 timeline, filters, zip and move', () => {
+  it('moves between Photos folders, preserves markup and rejects missing destinations or mixed permissions atomically', async () => {
+    const s = await setup();
+    const a = (await upload(s.jules, {jobId:s.job.id, caption:'Keep', tags:['rack']})).body.photo;
+    const b = (await upload(s.mike, {jobId:s.job.id})).body.photo;
+    await upload(s.mike, {customerId:s.customer2.id});
+    await upload(s.mike, {jobId:s.job3.id});
+    const orphan = (await upload(s.mike,{jobId:s.job.id})).body.photo;
+    await db.update(photos).set({customerId:null, jobId:null}).where(eq(photos.id,orphan.id));
+    await db.update(photos).set({markup:{shapes:[{id:'keep'}]}}).where(eq(photos.id,a.id));
+    const read = async () => (await db.select().from(photos).where(eq(photos.id,a.id)))[0]!;
+    const original = await read();
+    const post = (ids:string[],folderKey:string) => s.jules.post('/api/photos/move').send({ids,folderKey});
+    const customer = 'customer-'+s.customer2.id;
+    await post([a.id,b.id],customer).expect(403);
+    await post([a.id],'job-'+s.job2.id).expect(404); // no such Photos folder
+    await post([a.id],'archive-missing').expect(404);
+    expect(await read()).toEqual(original);
+    await post([a.id],customer).expect(200);
+    expect(await read()).toMatchObject({customerId:s.customer2.id,jobId:null});
+    await post([a.id],'none').expect(200);
+    expect(await read()).toMatchObject({customerId:null,jobId:null});
+    await post([a.id],'job-'+s.job3.id).expect(200);
+    expect(await read()).toMatchObject({customerId:s.customer2.id,jobId:s.job3.id, caption:original.caption,
+      tags:original.tags, markup:original.markup, originalFileId:original.originalFileId, sourceRef:original.sourceRef});
+  });
+
   it('filters by job, customer, tag, person, date and caption; streams a zip; moves photos between jobs', async () => {
     const s = await setup();
     const a = (await upload(s.jules, { jobId: s.job.id, takenAt: '2026-12-01T15:00:00.000Z', caption: 'Rack before drywall', tags: ['rack', 'before'] })).body.photo;
