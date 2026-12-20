@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import express, { type Express, type Request, type Response, type NextFunction } from "express4";
 import { getStorage, MAX_UPLOAD_BYTES, storageHas, storedSize } from "../platform/files";
 import { isAuthenticated, requireRole } from "./replit_integrations/auth";
-import { requireFeature } from "./feature-settings";
+import { requireFeature, isFeatureEnabled } from "./feature-settings";
 import { storage } from "./storage";
 import { forgetStoredManualFiles } from "./manual-files";
 import { MANUAL_RESTORE_MAX_BYTES, storedManualFileName } from "@shared/projects/manual-restore";
@@ -126,19 +126,41 @@ export function registerManualRestoreRoutes(app: Express) {
     }
   });
 
+  // @mcp projects_restore_manual
   app.put("/api/manuals/:id/restore/content", ...guard,
-    (req: Request, res: Response, next: NextFunction) => restoreBody(req, res, (err?: unknown) => {
+    (req: Request, res: Response, next: NextFunction) => (req as any).mcpFileLimit ? next() : restoreBody(req, res, (err?: unknown) => {
       if ((err as { type?: string } | undefined)?.type === "entity.too.large") return res.status(413).json({ message: "Manual PDFs can be up to 100 MB.", code: "too_large" });
       next(err);
     }),
     async (req, res) => {
       try {
-        const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        // Only the internal fixed-route adapter can set mcpFileLimit. Use document
+        // IDs so neither PDF bytes nor a storage capability enters tool arguments or audits.
+        const source = (req as any).mcpFileLimit ? req.body : null;
+        let data: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (source) {
+          if (!await isFeatureEnabled("project_documents") || !await isFeatureEnabled("manuals")) {
+            throw new RestoreError(403, "Manuals and project documents must be enabled.", "disabled");
+          }
+          const doc = await storage.getProjectDocument(source.documentId);
+          if (!doc || doc.projectId !== source.projectId || doc.category !== "Other" || doc.mimeType !== "application/pdf" ||
+              !doc.storageKey.startsWith(`project-documents/${doc.projectId}/`) || doc.storageKey.includes("..") ||
+              doc.fileName !== source.expectedFileName || !/\.pdf$/i.test(doc.fileName) ||
+              doc.fileSize <= 0 || doc.fileSize > MAX_UPLOAD_BYTES) {
+            throw new RestoreError(400, "Use a matching project PDF.", "invalid_source");
+          }
+          const bytes = await getStorage().get(`projects/${doc.storageKey}`);
+          if (!bytes || bytes.length !== doc.fileSize) throw new RestoreError(409, "Source changed.", "invalid_source");
+          data = bytes;
+        }
         if (!data.length) throw new RestoreError(400, "The file is empty.", "empty");
         const files = getStorage();
         if (files.kind === "blob" && data.length > MAX_UPLOAD_BYTES) throw new RestoreError(413, "Request too large.", "too_large");
         if (data.subarray(0, 1024).indexOf("%PDF-") < 0) throw new RestoreError(400, "That file is not a PDF.", "not_pdf");
-        const { key } = await missingManual(req.params.id);
+        const { key, manual } = await missingManual(req.params.id);
+        if (source && (manual.fileName !== source.expectedFileName || manual.fileSize !== data.length)) {
+          throw new RestoreError(409, "The name or size does not match the manual.", "source_mismatch");
+        }
         await files.put(key, data, "application/pdf");
         forgetStoredManualFiles();
         res.json({ ok: true, size: data.length });

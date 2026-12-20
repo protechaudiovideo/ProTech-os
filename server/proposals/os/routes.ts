@@ -15,7 +15,7 @@ import { AppError } from '../http/errors';
 import { applyRules, changeOrderProposal, changeOrderProposalLinks, ensureJobForQuote, linkAllClients, newProposalForCustomer, rulesFor, searchCustomers } from './actions';
 import { getAcceptedPaymentSchedule } from './accepted';
 import { depositCheckout, requestSignature, sharedProposalDetail, sharedProposalsFor, shareProposal, sharingStatus, syncSignatures } from './client-link';
-import { handOffProject } from './handoff';
+import { handOffProject, readHandoff } from './handoff';
 import { reviseImportedQuote } from './dtools-revise';
 import { os } from './context';
 import { dtoolsProjects } from './dtools-projects';
@@ -66,6 +66,7 @@ export function proposalsOsRoutes(db: Db) {
     res.json(await linkAllClients(db));
   }));
 
+  // @mcp proposals_pricing_check
   r.get('/rules', view, wrap(async (req, res) => {
     res.json(await rulesFor(db, typeof req.query.quoteId === 'string' ? idParam(req.query.quoteId) : undefined));
   }));
@@ -84,6 +85,7 @@ export function proposalsOsRoutes(db: Db) {
     res.json(await ensureJobForQuote(db, currentPrincipal(req), idParam(req.params.id)));
   }));
 
+  // @mcp proposals_sharing_status
   r.get('/quotes/:id/sharing', view, wrap(async (req, res) => {
     res.json(await sharingStatus(idParam(req.params.id)));
   }));
@@ -101,22 +103,19 @@ export function proposalsOsRoutes(db: Db) {
     res.json(await handOffProject(ctx, tenantId, idParam(req.params.id), { method: 'offline_acceptance', actorName: currentPrincipal(req).name }));
   }));
 
+  // @mcp proposals_handoff
   r.get('/projects/:id/handoff', view, wrap(async (req, res) => {
     const { ctx, tenantId } = await os();
-    const row = await ctx.db.prepare('SELECT core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get(tenantId, idParam(req.params.id)) as Record<string, unknown> | undefined;
-    res.json({
-      handoff: row ? {
-        coreProjectId: row.core_project_id, materialsProjectId: row.materials_project_id, equipmentLines: Number(row.equipment_lines),
-        milestones: JSON.parse(String(row.milestones)), method: row.method, signerName: row.signer_name, createdAt: row.created_at,
-      } : null,
-    });
+    res.json({ handoff: await readHandoff(ctx, tenantId, idParam(req.params.id)) });
   }));
 
   /** For the invoicing tracker and the job hub: the accepted proposal's milestones for a job. */
+  // @mcp proposals_payment_schedule
   r.get('/jobs/:jobId/payment-schedule', view, wrap(async (req, res) => {
     res.json({ schedule: await getAcceptedPaymentSchedule(db, z.string().uuid().parse(req.params.jobId)) });
   }));
 
+  // @mcp proposals_change_order_links
   r.get('/jobs/:jobId/change-order-proposals', view, wrap(async (req, res) => {
     res.json({ links: await changeOrderProposalLinks(z.string().uuid().parse(req.params.jobId)) });
   }));

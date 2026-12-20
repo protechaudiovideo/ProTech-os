@@ -314,9 +314,14 @@ export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quot
 export async function sharingStatus(quoteId: string) {
   const { ctx, tenantId } = await os();
   await syncSignatures().catch(() => 0);
+  return storedSharingStatus(ctx, tenantId, quoteId);
+}
+
+/** Pure lookup for agents. The editor's sync can accept a quote and create a job. */
+export async function storedSharingStatus(ctx: AppContext, tenantId: string, quoteId: string) {
   const rows = await ctx.db
     .prepare(`SELECT pub.id, pub.shared_at, pub.shared_by, pub.fingerprint, s.status AS signature, s.signer_name, s.sign_document_id
-                FROM publications pub LEFT JOIN signature_requests s ON s.publication_id = pub.id AND s.status <> 'stale'
+                FROM publications pub LEFT JOIN signature_requests s ON s.tenant_id = pub.tenant_id AND s.publication_id = pub.id AND s.status <> 'stale'
                WHERE pub.tenant_id = ? AND pub.quote_id = ? AND pub.shared_at IS NOT NULL ORDER BY pub.shared_at DESC`)
     .all<Row>(tenantId, quoteId);
   const ref = await ctx.db.prepare('SELECT c.customer_id FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id JOIN clients c ON c.id = o.client_id WHERE q.tenant_id = ? AND q.id = ?').get(tenantId, quoteId) as Row | undefined;

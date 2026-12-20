@@ -1,6 +1,6 @@
 // Read the selected Google calendars for conflict checks. Bookings stay in ProTech OS.
 // Without Google, conflicts are checked against locally stored events and bookings.
-import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
 import { calendarBookings, smsEvents, type CalendarBooking } from '@shared/schema';
 import { TYPE_LABELS, validateCalendarEvent, type BusyEvent, type CalendarCheck, type CalendarEventInput, type CalendarEventKind } from '@shared/integrations/calendar-rules';
 import type { Db } from '../db';
@@ -18,6 +18,12 @@ export async function readableCalendarIds(db: Db): Promise<string[]> {
 }
 
 export { writeBlockedReason };
+
+// Keep the booking list's inclusive lower boundary and stable ordering for both clients.
+// Availability uses the separate, half-open overlap test below.
+export const bookingPeriod = (from: Date, to: Date) =>
+  and(gte(calendarBookings.endsAt, from), lt(calendarBookings.startsAt, to));
+export const bookingOrder = () => [asc(calendarBookings.startsAt), asc(calendarBookings.id)];
 
 /** What ProTech OS itself knows is booked: Auto SMS's stored calendar events and bookings not yet on Google. */
 async function protechBusy(db: Db, timeMin: Date, timeMax: Date, includeSynced: boolean): Promise<BusyEvent[]> {
@@ -77,11 +83,13 @@ function requireComplete(check: CalendarCheck, busy: { complete: boolean; note?:
 }
 
 /** Read-only: is this time free on every calendar? Also checks the rules when the event's details are given. */
-export async function checkSlot(db: Db, input: { start: Date; end: Date; includeDetails?: boolean; ignoreId?: string | null; event?: Omit<CalendarEventInput, 'start' | 'end'> | null }) {
+export async function checkSlot(db: Db, input: { start: Date; end: Date; includeDetails?: boolean; maskTitles?: boolean; ignoreBookingId?: string; ignoreId?: string | null; event?: Omit<CalendarEventInput, 'start' | 'end'> | null }) {
   const busy = await busyBetween(db, input.start, input.end);
   const details = input.includeDetails && busy.complete;
   const events = busy.events.filter((e) => !input.ignoreId || (e.id !== input.ignoreId && (e as { bookingId?: string }).bookingId !== input.ignoreId))
-    .map((e) => details ? e : privateBusy(e));
+    // Agent rescheduling may exclude one exact local booking, never a Google event or other calendar.
+    .filter((e) => !input.ignoreBookingId || (e as { bookingId?: string }).bookingId !== input.ignoreBookingId)
+    .map((e) => input.maskTitles ? { ...e, title: 'Busy', calendarId: null } : details ? e : privateBusy(e));
   const conflicts = events.map((e) => ({ title: e.title, start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString(), calendarId: e.calendarId ?? null }));
   const slot: SlotResult = { source: busy.source, complete: busy.complete, free: busy.complete && conflicts.length === 0, conflicts, calendars: details ? await readableCalendarIds(db) : [], ...(busy.note ? { note: busy.note } : {}) };
   const rules = input.event ? validateCalendarEvent({ ...input.event, start: input.start, end: input.end }, events) : null;

@@ -18,6 +18,7 @@ import { coreRoutes } from './core/routes';
 import { fileRoutes } from './platform/files';
 import { jobRoutes } from './platform/jobs';
 import { notificationRoutes } from './platform/notifications';
+import './platform/notification-tools';
 import { revision } from './platform/mcp-refresh';
 import { agentRestRoutes, mcpRoutes } from './platform/mcp';
 import { crmRoutes } from './crm/routes';
