@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Cable, ChevronDown, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { WattBoxDiagram, wattBoxTargets } from './RackPanelArt';
+import { type AraknisLayout, AraknisDiagram, araknisGrid, WattBoxDiagram, wattBoxTargets } from './RackPanelArt';
 import {
   WIRING_LABEL_MAX, faceplateNote, loadSummary, socketName, socketRows, swapWiring,
   type WiringLabelEdit, type WiringPanel, type WiringPlan, type WiringSocket, type WiringSwap,
@@ -30,8 +30,19 @@ function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
   );
 }
 
-function WattBoxMap({ panel, layout, selected, choose, disabled }: {
-  panel: WiringPanel; layout: 'wb12' | 'wb6' | 'wb8'; selected: number; choose: (n: number) => void; disabled: boolean;
+// Older saved plans have only a schematic layout. Match the model and the
+// complete copper port count before drawing a physical panel over the plan.
+function araknisPanel(panel: WiringPanel): AraknisLayout | undefined {
+  if (panel.kind !== 'network' || panel.cameraOnly) return;
+  const model = panel.name.match(/\bAN-(110|210|220|620)-SW-([FR])-(8|16|24)\b/i);
+  if (!model || +model[3] !== panel.sockets.length || panel.sockets.some((s, i) => s.number !== i + 1)) return;
+  return { front: model[2].toUpperCase() === 'F', multiGig: model[1] === '620', sfp: panel.sfp ?? (model[1] === '110' ? 0 : 2) };
+}
+
+type Diagram = 'wb12' | 'wb6' | 'wb8' | AraknisLayout;
+
+function DeviceMap({ panel, diagram, selected, choose, disabled }: {
+  panel: WiringPanel; diagram: Diagram; selected: number; choose: (n: number) => void; disabled: boolean;
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(true);
@@ -40,19 +51,25 @@ function WattBoxMap({ panel, layout, selected, choose, disabled }: {
     observer.observe(board.current!);
     return () => observer.disconnect();
   }, []);
-  const { height, targets } = wattBoxTargets(layout, compact);
-  return <div ref={board} className="relative w-full" data-testid="wattbox-map" style={{ aspectRatio: '1000 / ' + height }}>
-    <WattBoxDiagram layout={layout} compact={compact} selected={selected}
-      assigned={panel.sockets.filter(s => s.sourceKey).map(s => s.number)}
-      reserved={panel.sockets.filter(s => s.reserved).map(s => s.number)} />
-    {targets.map(t => {
+  const state = {
+    selected,
+    assigned: panel.sockets.filter(s => s.sourceKey).map(s => s.number),
+    reserved: panel.sockets.filter(s => s.reserved).map(s => s.number),
+  };
+  const grid = typeof diagram === 'string' ? { ...wattBoxTargets(diagram, compact), layout: diagram }
+    : araknisGrid(panel.sockets.length, diagram, compact);
+  return <div ref={board} className="relative w-full" data-testid={'cells' in grid ? 'araknis-map' : 'wattbox-map'}
+    style={{ aspectRatio: '1000 / ' + grid.height }}>
+    {'cells' in grid ? <AraknisDiagram grid={grid} {...state} />
+      : <WattBoxDiagram layout={grid.layout} compact={compact} {...state} />}
+    {grid.targets.map(t => {
       const s = panel.sockets.find(item => item.number === t.number);
-      if (!s) return null;
-      return <button key={s.number} type="button" data-tap="inline" data-testid={'socket-' + s.number}
+      if (!s && !('cells' in grid)) return null;
+      return <button key={t.number} type="button" data-tap="inline" data-testid={'socket-' + t.number}
         className="absolute rounded-md outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
         style={{ left: t.x - t.width / 2 + '%', top: t.y - t.height / 2 + '%', width: t.width + '%', height: t.height + '%' }}
-        aria-pressed={s.number === selected} aria-label={socketName(panel, s) + ', ' + s.label}
-        disabled={disabled} onClick={() => choose(s.number)} />;
+        aria-pressed={t.number === selected} aria-label={s ? socketName(panel, s) + ', ' + s.label : 'SFP ' + t.number + ', reserved for optics'}
+        disabled={disabled} onClick={() => choose(t.number)} />;
     })}
   </div>;
 }
@@ -73,7 +90,12 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
   const swap = { deviceId: panel.deviceId, from: socket.number, to: destination };
   const name = socketName(panel, socket);
   const layout = panel.layout;
-  const canMove = !!onUpdate && !!socket.sourceKey && !socket.reserved;
+  const araknis = araknisPanel(panel);
+  const diagram = layout === 'wb12' || layout === 'wb6' || layout === 'wb8' ? layout : araknis;
+  const optic = araknis && number > panel.sockets.length;
+  const view = araknis ? (araknis.front ? 'Front view' : 'Rear view')
+    : layout === 'schematic' ? 'Number guide · verify layout' : (panel.face ?? '') + ' view';
+  const canMove = !optic && !!onUpdate && !!socket.sourceKey && !socket.reserved;
   const selecting = canMove && moving;
   const choose = (n: number) => {
     setError('');
@@ -99,12 +121,12 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
   return (
     <div data-testid="wiring-panel" className="min-w-0">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
-        <span>{panel.layout === 'schematic' ? 'Number guide · verify layout' : (panel.face ?? '') + ' view'} · {spares} spare</span>
+        <span>{view} · {spares} spare</span>
         <span>{loadSummary(panel)}</span>
       </div>
       <div className={cn("rounded-xl bg-zinc-900 p-1.5 text-white", rows.length <= 4 && "sticky top-0 z-[1]")}>
-        {layout === 'wb12' || layout === 'wb6' || layout === 'wb8'
-          ? <WattBoxMap panel={panel} layout={layout} selected={socket.number} choose={choose} disabled={editing || busy} />
+        {diagram
+          ? <DeviceMap panel={panel} diagram={diagram} selected={number} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
           <div className="grid w-full gap-y-1" style={{ gridTemplateColumns: 'repeat(' + rows[0].length + ', minmax(' + (power ? '37' : '26') + 'px, 1fr))' }}>
             {rows.flat().map(s =>
@@ -116,7 +138,11 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
               </button>)}
           </div>
         </div>}
-        {editing && onUpdate ? (
+        {optic ? (
+          <div aria-live="polite" className="mt-1 border-t border-white/15 px-2 py-3 text-sm">
+            <strong>SFP {number}</strong> · Reserved for optics
+          </div>
+        ) : editing && onUpdate ? (
           <form className="mt-2 space-y-2 border-t border-white/15 px-1 pt-2" onSubmit={e => {
             e.preventDefault();
             if (draft.trim() && draft.trim() !== socket.label) void save(draft.trim());
@@ -171,13 +197,13 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         </div>}
       </div>
       {panel.faceplate && <p className="mt-2 text-xs text-muted-foreground">{faceplateNote(panel)}</p>}
-      {panel.sfp != null && <p className="mt-2 text-xs text-muted-foreground">{panel.sfp} additional SFP uplinks reserved for optics.</p>}
+      {!optic && panel.sfp != null && <p className="mt-2 text-xs text-muted-foreground">{panel.sfp} additional SFP uplinks reserved for optics.</p>}
       {panel.cameraOnly && <p className="mt-2 text-xs text-muted-foreground">Recorder camera ports only. Verify camera compatibility.</p>}
       <div className="mt-2 divide-y divide-border">
         {panel.sockets.map(s => (
           <button type="button" key={s.number} data-testid={'connection-' + s.number}
-            disabled={editing || busy} onClick={() => choose(s.number)} aria-pressed={s.number === socket.number}
-            className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm', s.number === socket.number && 'bg-primary/10')}>
+            disabled={editing || busy} onClick={() => choose(s.number)} aria-pressed={s.number === number}
+            className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm', s.number === number && 'bg-primary/10')}>
             <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">{socketName(panel, s)}</span>
             <span className={cn('min-w-0 flex-1 break-words font-medium', !s.sourceKey && !s.reserved && 'text-muted-foreground')}>{s.label}</span>
             {s.watts != null && <span className="shrink-0 text-xs text-muted-foreground">{s.estimate && power ? 'W?' : (s.estimate ? '≈ ' : '') + s.watts + ' W'}</span>}

@@ -238,16 +238,17 @@ test('device list: 8-field form with a clear duplicate message; technicians look
   expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf?copy=office`)).status()).toBe(403);
 });
 
-test('WattBox targets and switch port labels persist through a move, reload and reset', async ({ page }) => {
+test('WattBox and Araknis tap targets and wiring labels persist through a move, reload and reset', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   const job = await jobWithLines(tag(), []);
   const devices = await (await page.request.get(API + '/devices')).json() as { id: string; model: string }[];
   const rack = await (await page.request.post(API + '/jobs/' + job + '/racks', {
     data: { name: 'Media rack', heightU: 24, depthIn: 18, type: 'floor' },
   })).json();
-  const items = ['AN-220-SW-R-16-POE', 'WB-800-IPVM-12', 'WB-800-IPVM-6', 'WB-100-RSW-8', 'Core Nano'];
+  const items = ['AN-220-SW-R-16-POE', 'WB-800-IPVM-12', 'WB-800-IPVM-6', 'WB-100-RSW-8', 'Core Nano',
+    'AN-220-SW-R-24-POE', 'USW-16-POE'];
   const doc = { ...rack.doc, devices: items.map((model, i) => ({
-    id: model, modelId: devices.find(d => d.model === model)!.id, name: model, uBottom: 22 - 4 * i,
+    id: model, modelId: devices.find(d => d.model === model)!.id, name: model, uBottom: 22 - 3 * i,
     ...(model.startsWith('WB-') ? { face: 'rear' } : {}),
   })) };
   const put = await page.request.put(API + '/racks/' + rack.id, { data: { expectedVersion: rack.version, doc } });
@@ -289,8 +290,33 @@ test('WattBox targets and switch port labels persist through a move, reload and 
   await page.getByLabel('Move to').selectOption('12');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByTestId('connection-12')).toContainText('Switch – Theater');
-  await panel.selectOption(items[0]);
-  await page.getByTestId('connection-1').click();
+  const araknis = page.getByTestId('araknis-map');
+  await panel.selectOption('USW-16-POE');
+  await expect(araknis).toHaveCount(0);
+  await page.getByTestId('socket-3').click();
+  await expect(page.getByTestId('connection-3')).toHaveAttribute('aria-pressed', 'true');
+  for (const count of [24, 16]) {
+    await panel.selectOption('AN-220-SW-R-' + count + '-POE');
+    await expect(araknis.locator('button')).toHaveCount(count + 2);
+    for (const n of [count + 1, count + 2]) {
+      await araknis.getByTestId('socket-' + n).click();
+      await expect(page.getByText('SFP ' + n, { exact: true })).toBeVisible();
+      await expect(edit).toHaveCount(0);
+    }
+    await araknis.getByTestId('socket-' + count).click({ trial: true });
+    // Use the artwork coordinates, not the hit targets, across both rows including the reserved uplink.
+    for (let n = count; n >= 1; n--) {
+      const box = (await araknis.locator('[data-port="' + n + '"]').boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      if (phone()) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(page.getByTestId('connection-' + n)).toHaveAttribute('aria-pressed', 'true');
+      if (n === count) {
+        await expect(page.getByTestId('connection-' + n)).toContainText('Reserved uplink');
+        await expect(page.getByTestId('wiring-panel').getByRole('button', { name: 'Move', exact: true })).toHaveCount(0);
+      }
+    }
+  }
   await rename('Processor – Theater');
   await page.reload();
   await wiring.click();
