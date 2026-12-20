@@ -1,7 +1,12 @@
 import type { Db } from '../../db';
 import type { EstimateReport } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
-import { applyPricingRules, checkPricingRules, minimumExpiry, NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
+import {
+  applyPricingRules,
+  checkPricingRules,
+  minimumExpiry,
+  NEW_PROPOSAL_CREW,
+} from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
 import { newId } from '../ids';
 import { defaultQuoteContent, validateContentOrThrow } from '../services/quotes';
@@ -44,16 +49,19 @@ export async function estimate(
     match: EstimateMatch;
     deadline: number;
     excludeQuoteId: string | null;
+    blind?: boolean;
     fetch?: FetchLike;
   },
 ) {
   const { id, apiKey, transcript, recordedAt, match, deadline, excludeQuoteId } = params;
   const rulesText = await currentSalesRules(db, SALES_GUIDANCE);
-  if (deadline - Date.now() < 15000) throw new OpenAIDraftError('Insufficient time to estimate. The transcript was saved.');
+  if (deadline - Date.now() < 15000)
+    throw new OpenAIDraftError('Insufficient time to estimate. The transcript was saved.');
   let inputTokens = 0,
     outputTokens = 0,
     costMicros = 0;
   const options: EstimateOptions = {
+    blind: params.blind,
     db,
     apiKey,
     transcript,
@@ -69,12 +77,16 @@ export async function estimate(
   const first = await estimateAI(options);
   const firstCost = costMicros;
   const { plan, evidence, engineering, revisions, gaps } = await reviseEstimate(options, id, deadline, first);
-  const history = await compareHistory(db, plan, {
-    excludeCustomerId: match.customerId,
-    excludeQuoteId,
-    before: recordedAt,
-    transcript,
-  });
+  // In calibration, even a second client record, an earlier revision, or
+  // an unlinked job must not reveal the outcome. Skip all history queries.
+  const history: EstimateReport['history'] = params.blind
+    ? { eligible: 0, matches: [], adjustments: [], accessories: [], notes: ['History disabled for blind calibration.'] }
+    : await compareHistory(db, plan, {
+        excludeCustomerId: match.customerId,
+        excludeQuoteId,
+        before: recordedAt,
+        transcript,
+      });
   const laborTasks = estimateLabor(plan, history, transcript);
   const rules = await getBusinessRules(db);
   const taxBps = estimateTax(match.site);
@@ -92,7 +104,7 @@ export async function estimate(
   const checks = checkPricingRules(content, rules, { today, expiresOn: minimumExpiry(rules, today), totals }).map(
     (i) => i.message,
   );
-  if (!match.customerId) checks.push(match.reason);
+  if (!params.blind && !match.customerId) checks.push(match.reason);
   checks.push(
     taxBps
       ? 'Verify site jurisdiction and equipment tax before presentation.'
@@ -102,7 +114,8 @@ export async function estimate(
     if (line.costCents >= line.priceCents) checks.push('Verify catalog margin for ' + line.name + '.');
   }
   if (engineering.status !== 'completed') checks.push('Engineering requires review (' + engineering.status + ').');
-  if (!engineering.sources?.length) checks.push('No cited online product evidence. Verify compatibility before presenting.');
+  if (!engineering.sources?.length)
+    checks.push('No cited online product evidence. Verify compatibility before presenting.');
   const items = plan.lines.map((l, i) => ({
     name: l.name,
     sku: l.sku,
@@ -114,7 +127,7 @@ export async function estimate(
   }));
   const equipmentCents = totals.equipmentCents - totals.allowanceCents;
   const report: EstimateReport = {
-    laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find(t => t.newRuns)?.newRuns ?? 0),
+    laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
     revisions,
     gaps,

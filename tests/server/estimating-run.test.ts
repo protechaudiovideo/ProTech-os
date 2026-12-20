@@ -312,3 +312,66 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(String(q.content)).not.toContain(evidence);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('runs an admin-only blind calibration once, without job, opportunity, transcript import, comparison or web research', async () => {
+  const path = '/api/proposals/os/consultations/estimates/blind';
+  await createUser({ email: 'admin@example.com', role: 'admin' });
+  await createUser({ email: 'pm@example.com', role: 'project_manager' });
+  const admin = await loggedIn('admin@example.com');
+  const pm = await loggedIn('pm@example.com');
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  const body = {
+    requestId: randomUUID(),
+    transcript:
+      'Transcript for calibration. ' +
+      spoken +
+      '\n' +
+      'Quiet pause in the walk through.\n'.repeat(2600) +
+      'End of original recording.',
+  };
+  await pm.post(path).send(body).expect(403);
+  await admin
+    .post(path)
+    .send({ ...body, quoteId: 'contamination' })
+    .expect(400);
+  const res = await admin.post(path).send(body).expect(200);
+  const { digest, run } = res.body;
+  expect(digest).toMatch(/^[a-f0-9]{64}$/);
+  expect(run).toMatchObject({
+    status: 'completed',
+    report: {
+      customer: null,
+      recordedAt: null,
+      benchmark: null,
+      history: { eligible: 0, matches: [], adjustments: [] },
+      engineering: { status: 'local', searches: 0 },
+      rateCents: 29500,
+      items: [{ sku: 'SPK1', evidence: '' }],
+      hours: 1,
+    },
+  });
+  expect(run.report.previous).toBeUndefined();
+  expect(
+    (
+      await admin
+        .post(path)
+        .send({ ...body, requestId: randomUUID() })
+        .expect(200)
+    ).body.run.id,
+  ).toBe(run.id);
+  expect((await admin.get(path + '/' + digest).expect(200)).body.run).toEqual(run);
+  await pm.get(path + '/' + digest).expect(403);
+  await admin.get(path + '/invalid').expect(400);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1]?.body).toContain('End of original recording.');
+  expect(await db.select().from(customers)).toHaveLength(0);
+  expect(await db.select().from(consultations)).toHaveLength(0);
+  expect(
+    (
+      await db.execute(
+        sql`select id from proposals.quotes union all select id from proposals.opportunities union all select id from proposals.transcripts`,
+      )
+    ).rows,
+  ).toHaveLength(0);
+});

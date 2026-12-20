@@ -21,6 +21,8 @@ export interface EstimatePass {
   searches: string[];
 }
 export interface EstimateOptions {
+  /** Calibration accepts a longer original recording and only uses local engineering checks. */
+  blind?: boolean;
   db: Db;
   transcript: string;
   rulesText: string;
@@ -195,7 +197,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     input: JSON.stringify({ transcript, products, feedback }),
     text: { format: { type: 'json_schema', name: 'protech_estimate', strict: true, schema } },
   });
-  if (Buffer.byteLength(body) > 150_000)
+  if (Buffer.byteLength(body) > (opts.blind ? 320_000 : 150_000))
     throw new OpenAIDraftError('Split this recording into smaller consultations before estimating.');
   let response: Response;
   try {
@@ -288,7 +290,7 @@ export async function estimateAI(
   correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[] },
 ): Promise<EstimatePass> {
   if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
-  if (!opts.transcript.trim() || opts.transcript.length > 80_000 || opts.rulesText.length > 6000)
+  if (!opts.transcript.trim() || opts.transcript.length > (opts.blind ? 200_000 : 80_000) || opts.rulesText.length > 6000)
     throw new OpenAIDraftError('The consultation is empty or exceeds the estimating limit.');
   opts.signal.throwIfAborted();
   // A timestamp with milliseconds must not trigger the financial/decimal filter on its entire turn.

@@ -54,6 +54,7 @@ export async function reviewEstimate(
   id: string,
   plan: DraftPlan,
   deadline: number,
+  localOnly = false,
 ): Promise<EstimateReport['engineering']> {
   const ctx = context(id, plan);
   let status = 'local',
@@ -61,7 +62,7 @@ export async function reviewEstimate(
     cost: number | null = 0;
   let result: ReviewResult = localReview(ctx);
   let paid = false;
-  if (plan.lines.length)
+  if (!localOnly && plan.lines.length)
     try {
       const settings = await credentials(db);
       if (!settings.enabled || !settings.auto || !settings.apiKey) status = 'paused';
