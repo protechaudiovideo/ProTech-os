@@ -120,8 +120,8 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
 
       {first && (scope === 'worked' || scope === 'consultations') && (
         <p className="mb-3 px-1 text-[13px] leading-[18px] text-ink-muted" role="status">
-          {scope === 'worked' ? 'Clients with a QuickBooks invoice or D-Tools project.' : 'Clients with no matching QuickBooks invoice or D-Tools project.'}
-          {first.historyLimited && ' Using saved records. Live QuickBooks sync is off.'}
+          {scope === 'worked' ? 'Clients with a linked D-Tools project or QuickBooks invoice.' : 'Clients with no linked D-Tools project or QuickBooks invoice.'}
+          {first.historyLimited && ' Using saved QuickBooks records.'}
           {first.ambiguousClients && ' Unclear matches remain under Clients.'}
         </p>
       )}

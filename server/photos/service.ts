@@ -268,29 +268,43 @@ export interface ProjectListOptions {
   limit?: number; offset?: number; only?: { kind: PhotoProjectKind; id: string | null };
 }
 
-/** Classify the client once across all folders, including recovered sites. A local
- * project alone says nothing about work. Check QuickBooks only for clients whose
- * history isn't already established by D-Tools or a recorded external invoice. */
+// A single verified project or invoice covers every folder belonging to that
+// client. Only use durable source links, never names, proposals or manual numbers.
 async function workFilter(db: Db, worked: boolean) {
   const { rows } = await db.execute<{ id: string; known: boolean }>(sql`
     with owners as (
       select distinct case when ph.job_id is null then ph.customer_id else pj.customer_id end as id
       from core.photos ph left join core.projects pj on pj.id = ph.job_id
       where ph.deleted_at is null
+    ), evidence as (
+      -- D-Tools jobs can exist in CRM, a linked materials list or just the
+      -- published Proposals history. The source client ID takes precedence.
+      select p.customer_id from core.projects p
+      where nullif(trim(p.dtools_id), '') is not null
+        or exists (select 1 from projects.projects m where m.core_project_id = p.id
+                   and nullif(trim(m.dtools_project_id), '') is not null)
+      union all
+      select coalesce(source.id, pc.customer_id)
+      from proposals.dt_history h
+      left join core.customers source on source.dtools_id = h.parent_id
+      left join proposals.dt_history client on client.kind = 'client' and client.published
+        and client.source_id = h.parent_id
+      left join proposals.clients pc on pc.id = client.local_id and pc.tenant_id = 'protech'
+      where h.kind = 'project' and h.published and nullif(trim(h.parent_id), '') is not null
+      union all
+      -- A ProTech invoice counts only once linked to an actual QuickBooks invoice.
+      select coalesce(i.customer_id, j.customer_id)
+      from core.invoices i
+      join core.accounting_links l on l.local_type = 'invoice' and l.local_id = i.id::text
+        and l.qbo_type = 'Invoice' and l.state = 'active' and nullif(trim(l.qbo_id), '') is not null
+      left join core.projects j on j.id = i.job_id
+      where i.amount_cents > 0 and i.status not in ('draft', 'void') and i.voided_at is null
+    ), known as (
+      select distinct coalesce(c.merged_into_id, c.id) as id
+      from evidence e join core.customers c on c.id = e.customer_id
     )
-    select o.id, exists (
-      select 1 from core.projects p where p.customer_id = o.id and (
-        (nullif(trim(p.dtools_id), '') is not null
-          and concat_ws(' ', p.status, p.dtools_stage_group, p.dtools_stage) !~* 'cancelled|canceled|lost|declined')
-        or exists (
-          select 1 from core.invoice_milestones m
-          where m.job_id = p.id and m.archived_at is null and m.invoiced_at is not null
-            and m.amount_cents > 0 and nullif(trim(m.invoice_number), '') is not null
-            and not exists (select 1 from core.invoices i where i.milestone_id = m.id and i.number = m.invoice_number)
-        )
-      )
-    ) as known
-    from owners o join core.customers c on c.id = o.id
+    select o.id, k.id is not null as known
+    from owners o join core.customers c on c.id = o.id left join known k on k.id = o.id
     where c.merged_into_id is null and c.removed_at is null order by o.id`);
   const candidates = rows.filter(r => !r.known).map(r => r.id);
   const { billed, unreadable } = await archivedInvoiceClients(db, candidates);

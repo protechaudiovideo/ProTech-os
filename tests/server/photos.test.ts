@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { eq, sql } from 'drizzle-orm';
-import { customers, files, photos, invoiceMilestones, projects, properties, userPermissionOverrides } from '@shared/schema';
+import { accountingLinks, customers, files, photos, invoices, invoiceMilestones, projects, properties, userPermissionOverrides } from '@shared/schema';
 import { frameHeader, VIDEO_MAX_BYTES, VIDEO_PART_BYTES } from '@shared/photos';
 import { purgeVideoParts } from '../../server/photos/video';
 import { getStorage, setStorage } from '../../server/platform/files';
@@ -389,6 +389,49 @@ describe('PHO-036 crop and rotate', () => {
 });
 
 describe('PHO-100..105 projects (the Photos home)', () => {
+  it('matches published D-Tools projects by client across folders, ignoring proposals and unpublished projects', async () => {
+    const s = await setup();
+    await db.update(customers).set({ dtoolsId: 'dt-emil' }).where(eq(customers.id, s.customer.id));
+    await upload(s.mike, { jobId: s.job.id });
+    await upload(s.mike, { customerId: s.customer.id });
+    await upload(s.mike, { customerId: s.customer2.id });
+    const ids = async (scope: string) => (await s.val.get('/api/photos/projects?scope=' + scope).expect(200))
+      .body.projects.map((p: { customerId: string }) => p.customerId).sort();
+    await db.execute(sql`insert into proposals.dt_history(kind, source_id, parent_id, payload, published) values
+      ('opportunity', 'opp', 'dt-emil', 'test', true), ('quote','q','opp','test',true),
+      ('project','p','dt-emil','test',false)`);
+    expect(await ids('worked')).toEqual([]);
+    await db.execute(sql`update proposals.dt_history set published = true where kind = 'project'`);
+    expect(await ids('worked')).toEqual([s.customer.id, s.customer.id]);
+    expect(await ids('consultations')).toEqual([s.customer2.id]);
+    // A verified local client link can also connect a project without a CRM source ID.
+    await db.execute(sql`insert into proposals.tenants(id,name,company,revision,created_at,updated_at)
+      values ('protech','Test','{}',1,'','') on conflict do nothing`);
+    await db.execute(sql`insert into proposals.clients(id,tenant_id,name,customer_id,rev,created_at,updated_at)
+      values ('cl2','protech','Rosa',${s.customer2.id},1,'','')`);
+    await db.execute(sql`insert into proposals.dt_history(kind,source_id,parent_id,local_id,payload,published) values
+      ('client','dt-rosa',null,'cl2','test',true), ('project','p2','dt-rosa',null,'test',true)`);
+    expect(await ids('consultations')).toEqual([]);
+    expect(await ids('worked')).toHaveLength(3);
+  });
+
+  it('requires a non-void QuickBooks invoice link and keeps billing data private', async () => {
+    const s = await setup();
+    await upload(s.mike, { customerId: s.customer.id });
+    const [bill] = await db.insert(invoices).values({ customerId: s.customer.id, kind: 'service', amountCents: 500,
+      label: 'Service', sourceKey: 'service-1', number: 'INV-5555', payToken: randomUUID(), status: 'paid' }).returning();
+    const [link] = await db.insert(accountingLinks).values({localType: 'invoice', localId: bill!.id,
+      qboType: 'Invoice', qboId: '5555', state: 'voided'}).returning();
+    const worked = async () => (await s.val.get('/api/photos/projects?scope=worked').expect(200)).body;
+    expect((await worked()).total).toBe(0);
+    await db.update(accountingLinks).set({state:'active'}).where(eq(accountingLinks.id, link!.id));
+    const result = await worked();
+    expect(result.total).toBe(1);
+    expect(JSON.stringify(result)).not.toMatch(/INV-5555|invoice|cents|balance/i);
+    await db.update(invoices).set({status:'void'}).where(eq(invoices.id, bill!.id));
+    expect((await worked()).total).toBe(0);
+  });
+
   it('groups photos by job, by customer with no job and unassigned, with cover, count, last photo, address, search and sort', async () => {
     const s = await setup();
     await db.insert(properties).values({ customerId: s.customer.id, address1: '12 Orchard Ln', city: 'Doylestown' });
@@ -424,9 +467,15 @@ describe('PHO-100..105 projects (the Photos home)', () => {
     expect(worked.body.historyLimited).toBe(true); // no QuickBooks configuration
     expect(keysOf(await s.val.get('/api/photos/projects?scope=consultations'))).toEqual([`job-${s.job.id}`]);
     expect(keysOf(await s.val.get('/api/photos/projects?scope=worked&q=Rosa&limit=1&offset=1'))).toEqual([`job-${s.job3.id}`]);
-    // An invoice on a different job with no visible photos counts across the client.
+    // A manually entered number is not a QuickBooks link.
     await db.insert(invoiceMilestones).values({ jobId: s.job2.id, seq: 1, label: 'Deposit', percent: 100,
       trigger: 'acceptance', scheduledCents: 500, amountCents: 500, invoicedAt: new Date(), invoiceNumber: 'DT-109' });
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=consultations'))).toEqual([`job-${s.job.id}`]);
+    // A synced invoice on another job with no visible photos counts across the client.
+    const [bill] = await db.insert(invoices).values({ jobId: s.job2.id, kind: 'deposit', amountCents: 500,
+      label: 'Deposit', sourceKey: 'deposit-1', number: 'INV-4321', payToken: randomUUID() }).returning();
+    expect((await s.val.get('/api/photos/projects?scope=worked')).body.total).toBe(2);
+    await db.insert(accountingLinks).values({localType: 'invoice', localId: bill!.id, qboType: 'Invoice', qboId: '4321'});
     expect(keysOf(await s.val.get('/api/photos/projects?scope=consultations'))).toEqual([]);
     expect((await s.val.get('/api/photos/projects?scope=worked')).body.total).toBe(3);
     expect(keysOf(await s.val.get('/api/photos/projects?sort=name'))).toEqual([`job-${s.job.id}`, `job-${s.job3.id}`, `customer-${s.customer2.id}`, 'none']);
