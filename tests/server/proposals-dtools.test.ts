@@ -133,6 +133,27 @@ describe('FLD-100 business rules: proposal pricing is a new section (backward co
 });
 
 describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
+  it('defaults fresh CRM and workspace proposals to the configured crew without repricing earlier versions', async () => {
+    const { customerId, ben } = await setup();
+    const create = async (name: string, crew?: string) =>
+      (await ben.post('/api/proposals/os/proposals').send({ customerId, name, crew }).expect(201)).body;
+    const original = await create('Earlier project', 'standard');
+    const fresh = await create('New project');
+    const command = async (command: object) =>
+      (await ben.post('/api/proposals/workspace').send({ command, revision: (await ws(ben)).revision }).expect(200)).body.selectedId;
+    const copy = await command({ type: 'quote.duplicate', quoteId: original.quoteId });
+    const blank = await command({ type: 'quote.create', opportunityId: fresh.opportunityId });
+    await ben.put('/api/business-rules/laborRates').send({ ...RULES.laborRates, withAlmanCents: 30_000 }).expect(200);
+    const later = await command({ type: 'quote.create', opportunityId: fresh.opportunityId });
+    const { quotes } = await ws(ben);
+    const quote = (id: string) => quotes.find((q: { id: string }) => q.id === id);
+    for (const id of [original.quoteId, copy]) expect(quote(id)).toMatchObject({ crew: 'standard', laborRateCents: 25_000 });
+    for (const id of [fresh.quoteId, blank]) expect(quote(id)).toMatchObject({ crew: 'with_alman', laborRateCents: 29_500 });
+    const ap = line({ id: 'ln_ap', name: 'Access point', laborHours: 0.5 });
+    expect(calculateQuote({ ...quote(blank), lines: [ap] })).toMatchObject({ laborHundredths: 50, laborCents: 14_750 });
+    expect(quote(later)).toMatchObject({ crew: 'with_alman', laborRateCents: 30_000 });
+  });
+
   it('creates a proposal for an existing CRM customer, prices it by the rules, shares it, the client signs, and the job is ready for purchasing', async () => {
     const { customerId, ben, pm } = await setup();
     const events: ProposalAcceptedEvent[] = [];
@@ -300,6 +321,7 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     expect(made.status).toBe(200);
     expect(made.body).toMatchObject({ kind: 'quote', created: true });
     const q = (await ws(ben)).quotes.find((x: { id: string }) => x.id === made.body.refId);
+    expect(q).toMatchObject({ crew: '', laborRateCents: 12_500 });
     expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 3, 12_500]]);
     expect((await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({})).body).toMatchObject({ created: false, refId: made.body.refId });
     expect((await ben.get(`/api/jobs/${j!.id}/summary`)).body.source).toBe('dtools');

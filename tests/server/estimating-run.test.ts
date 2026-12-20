@@ -101,7 +101,7 @@ it('matches a new untagged sales visit, files one priced internal proposal and r
   expect(rows).toHaveLength(1);
   expect(rows[0].status).toBe('open');
   const quote = JSON.parse(String(rows[0].content));
-  expect(quote).toMatchObject({ taxBps: 600, laborTaxBps: 0, crew: 'standard' });
+  expect(quote).toMatchObject({ taxBps: 600, laborTaxBps: 0, crew: 'with_alman', laborRateCents: 29_500 });
   expect(quote.lines.filter((l: { ruleKey: string }) => l.ruleKey)).toHaveLength(2);
 });
 it('isolates Studio from customer, quote, opportunity and billing replay, and denies injected plans', async () => {
@@ -142,7 +142,7 @@ it('isolates Studio from customer, quote, opportunity and billing replay, and de
   const initial = await user.post(path).send({ requestId: randomUUID() }).expect(200);
   expect(initial.body.run).toMatchObject({
     status: 'completed',
-    report: { customer: 'Taylor Smith', hours: 1, taxPercent: 6, equipmentCents: 10000 },
+    report: { customer: 'Taylor Smith', hours: 1, taxPercent: 6, equipmentCents: 10000, laborCents: 29_500 },
   });
   expect(initial.body.run.upgradeAvailable).toBe(false);
   expect(initial.body.run.report.previous).toMatchObject({ hours: 0.1, totalCents: 2400, count: 1, costCents: 6 });
@@ -246,7 +246,7 @@ it('prices actual task labor in the saved proposal while retaining the original 
   expect(requests).toBe(2);
   expect(run.report).toMatchObject({
     hours: 3.3,
-    laborCents: 82500,
+    laborCents: 97_350,
     items: [{ sku: 'AP8' }],
     revisions: [{ added: [], notes: [expect.stringContaining('HTTP 503')] }],
   });
@@ -255,6 +255,6 @@ it('prices actual task labor in the saved proposal while retaining the original 
   const { calculateQuote } = await import('@shared/proposals/calc');
   expect(calculateQuote(content).totalCents).toBe((run.report as { totalCents: number }).totalCents);
   expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([
-    { quantity: 2.3, priceCents: 25000, costCents: 6500 },
+    { quantity: 2.3, priceCents: 29_500, costCents: 6500 },
   ]);
 });

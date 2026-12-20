@@ -12,6 +12,9 @@ import type { Adjustment, Milestone, Product, QuoteContent, QuoteLine, SupportPl
 
 export type PricingRules = Pick<BusinessRules, 'laborRates' | 'paymentTerms' | 'proposalPricing'>;
 
+// New ProTech proposals use the three-person crew. Existing versions retain their selected crew.
+export const NEW_PROPOSAL_CREW = 'with_alman';
+
 export const CREW_LABELS: Record<Exclude<CrewKey, ''>, string> = {
   standard: 'Mike and Jules',
   with_alman: 'With Alman',

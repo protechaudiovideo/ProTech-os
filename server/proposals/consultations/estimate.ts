@@ -1,7 +1,7 @@
 import type { Db } from '../../db';
 import type { EstimateReport } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
-import { applyPricingRules, checkPricingRules, minimumExpiry } from '@shared/proposals/pricing-rules';
+import { applyPricingRules, checkPricingRules, minimumExpiry, NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
 import { newId } from '../ids';
 import { defaultQuoteContent, validateContentOrThrow } from '../services/quotes';
@@ -82,7 +82,7 @@ export async function estimate(
   base.laborTaxBps = 0;
   base.lines = linesFromPlan(plan);
   const { content } = applyPricingRules(base, rules, {
-    crew: 'standard',
+    crew: NEW_PROPOSAL_CREW,
     paymentTermsKey: 'standard',
     newId: (p) => newId(p, 8),
   });
