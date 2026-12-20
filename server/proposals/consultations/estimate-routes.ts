@@ -77,7 +77,7 @@ export function estimateRoutes(r: Router, db: Db) {
               transcript: recording.transcript,
               excludeQuoteId: recording.applied_quote_id,
             });
-            if (recording.applied_quote_id) await attachComparison(report, recording.applied_quote_id, id);
+            await attachComparison(db, report, recording.applied_quote_id, id);
             await finishEstimate(db, claim, report);
           } catch (e) {
             await finishEstimate(

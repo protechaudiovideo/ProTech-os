@@ -4,6 +4,7 @@ import type { EstimateRun } from '../../shared/estimating';
 // The client must only transmit the operation ID. Synthetic responses exercise replay,
 // retry and reopening a completed result without a database, provider key or paid call.
 test('independent PLAUD replay shows evidence, comparison and API usage', async ({ page }) => {
+  test.setTimeout(50000);
   const startedAt = '2026-12-16T18:00:00.000Z';
   const user = { id: 'sample', name: 'Sam', access: { proposals: 'edit' } };
   const transcript = {
@@ -28,6 +29,18 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
       benchmark: { number: 'Q-11', totalCents: 70000, hours: 1.2, differences: ['Labor allowance changed.'] },
     },
   };
+  const upgraded: EstimateRun = {
+    ...result, id: 'third', costCents: 15.25, report: {
+      ...result.report!, version: 2, totalCents: 77500, hours: 1.5, laborCents: 37500,
+      engineering: { status: 'completed', searches: 1, findings: [], costCents: 22.5 },
+      stages: [{ stage: 'OpenAI estimating', costCents: 15.25 }, { stage: 'Engineering', costCents: 22.5 }],
+      previous: { equipmentCents: 40000, laborCents: 25000, feesCents: 0, taxCents: 0, totalCents: 65000,
+        hours: 1, costCents: 10, count: 1, differences: ['Revised mounting allowance.'] },
+      gaps: [{ question: 'Check mounting surface.', critical: true }], checks: ['Check mounting surface.'],
+      laborTasks: [{ task: 'Mounting', credit: 1, hours: 0.5, basis: 'Wall access allowance.' }],
+      revisions: [{ round: 1, searches: 2, added: [], notes: ['Mount included with display.'] }],
+    },
+  };
   let run: EstimateRun | null = null;
   const posts: unknown[] = [];
   await page.route('**/api/**', route => {
@@ -38,7 +51,7 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
         run = posts.length === 1
           ? { ...result, id: 'first', status: 'failed', error: 'Test failure', report: null }
           : { ...result, status: 'running', finishedAt: null, report: null };
-      } else if (run?.status === 'running') run = result;
+      } else if (run?.status === 'running') run = posts.length === 3 ? upgraded : result;
       return route.fulfill({ json: { run } });
     }
     const responses: Record<string, unknown> = {
@@ -73,6 +86,37 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   await expect(panel.getByRole('button', { name: /replay/i })).toHaveCount(0);
   expect(posts).toEqual([{ requestId: expect.any(String) }, { requestId: expect.any(String) }]);
   expect(posts[1]).not.toEqual(posts[0]);
+  run = { ...result, upgradeAvailable: true };
+  await page.reload();
+  const upgrade = panel.getByRole('button', { name: 'Run upgraded replay' });
+  await expect(upgrade).toBeVisible();
+  await expect(panel).toContainText('$650.00');
+  await upgrade.click();
+  await expect(panel).toContainText('Preparing the estimate');
+  await expect(panel.getByText('Incomplete estimate')).toBeVisible({ timeout: 12000 });
+  const table = panel.getByRole('table', { name: 'Estimate comparison' });
+  await expect(table.getByRole('columnheader')).toHaveText(['Measure', 'Q-11', 'Previous', 'Current']);
+  await expect(table.getByRole('row').filter({ hasText: 'Total' }).getByRole('cell')).toHaveText(['$700.00', '$650.00', '$775.00']);
+  await panel.getByText('Review before presenting').click();
+  await expect(panel.getByText('Check mounting surface.')).toHaveCount(1);
+  await panel.getByText('Changes since previous replay').click();
+  await expect(panel.getByText('Revised mounting allowance.')).toBeVisible();
+  await panel.getByText('Installation labor').click();
+  await expect(panel.getByText(/1 h already included/)).toBeVisible();
+  await expect(panel.getByText('0.5 h added')).toBeVisible();
+  await panel.getByText('Automatic corrections').click();
+  await expect(panel.getByText('Mount included with display.')).toBeVisible();
+  await panel.getByText('Estimated API usage').click();
+  await expect(panel.getByText('$0.38', { exact: true })).toBeVisible();
+  await expect(panel.getByText('OpenAI estimating · $0.15')).toBeVisible();
+  await expect(panel.getByText(/Previous replay · \$0\.10/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await expect(table).toBeVisible();
+  await expect(panel.getByRole('button', { name: /replay/i })).toHaveCount(0);
+  expect(posts).toHaveLength(3);
+  expect(posts[2]).toEqual({ requestId: expect.any(String) });
+  expect(posts[2]).not.toEqual(posts[1]);
   user.access.proposals = 'view';
   await page.reload();
   await expect(page.getByText('Source passages', { exact: true })).toBeVisible();

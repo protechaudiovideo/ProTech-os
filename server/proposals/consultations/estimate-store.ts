@@ -4,6 +4,7 @@ import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import { micros } from '../../engineering/usage';
 
+export const ESTIMATE_VERSION = 2;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
@@ -16,6 +17,8 @@ export async function latestEstimate(db: Db, kind: Kind, source: string, admin: 
     run.status = 'failed';
     run.error = 'This run timed out. Check usage before retrying.';
   }
+  if (kind === 'studio' && run.status === 'completed' && run.report)
+    run.upgradeAvailable = (run.report.version ?? 1) < ESTIMATE_VERSION;
   if (run.report && !admin)
     for (const m of run.report.history.matches) {
       m.marginPercent = m.actualHours = m.purchasedCents = m.changeOrders = m.serviceCalls = m.fieldIssues = null;
@@ -33,7 +36,7 @@ export async function claimEstimate(db: Db, kind: Kind, source: string, request:
     const [claim] = (
       await tx.execute<{ id: string }>(sql`insert into proposals.estimate_runs(tenant_id,kind,source_id,request_id)
       select ${tenant},${kind},${source},${request}::uuid where not exists
-      (select from proposals.estimate_runs where ${same} and (status='running' or (${kind}='studio' and status='completed')))
+      (select from proposals.estimate_runs where ${same} and (status='running' or (${kind}='studio' and status='completed' and coalesce((report->>'version')::int,1)>=${ESTIMATE_VERSION})))
       on conflict do nothing returning id`)
     ).rows;
     return claim?.id;
@@ -54,4 +57,25 @@ export async function finishEstimate(db: Db, id: string, report: EstimateReport 
     await db.execute(sql`update proposals.estimate_runs set status=${report ? 'completed' : 'failed'},finished_at=now(),
     report=${report ? JSON.stringify(report) : null}::jsonb,error=${error ?? null} where id=${id} and tenant_id=${tenant} and status='running' returning id`);
   if (!result.rows.length) throw new Error('Estimate lease expired.');
+}
+
+// Called only after final validation and pricing. Read just the previous printed amounts and item identities.
+export async function priorReplay(db: Db, source: string) {
+  const [row] = (
+    await db.execute<{
+      summary: Pick<EstimateReport, 'totalCents' | 'hours' | 'equipmentCents' | 'feesCents' | 'taxCents' | 'laborCents'> & {
+        costCents: number | null;
+        items: Array<{ sku: string; name: string; quantity: number }>;
+      };
+    }>(sql`
+ select jsonb_build_object(
+  'hours',report->'hours','totalCents',report->'totalCents','equipmentCents',report->'equipmentCents',
+  'laborCents',report->'laborCents','feesCents',report->'feesCents','taxCents',report->'taxCents',
+  'costCents',cost_micros/10000.0::float + (report#>>'{engineering,costCents}')::float,
+  'items',(select coalesce(jsonb_agg(jsonb_build_object('sku',i->'sku','name',i->'name','quantity',i->'quantity')),'[]'::jsonb) from jsonb_array_elements(report->'items') i)
+ ) as summary
+ from proposals.estimate_runs where tenant_id=${tenant} and source_id=${source} and kind='studio' and status='completed'
+ order by started_at desc limit 1`)
+  ).rows;
+  return row?.summary;
 }

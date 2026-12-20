@@ -45,6 +45,7 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
   if (!replay && !run && !query.isError) return null;
 
   const running = start.isPending || run?.status === 'running';
+  const upgrade = run?.status === 'completed' && run.upgradeAvailable === true;
   const retry = run?.status === 'failed' || start.isError;
   return (
     <section className="card card-pad stack est-panel" aria-label="ProTech Estimating" data-testid="estimating">
@@ -64,15 +65,18 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
       <div role="status" className="small" aria-live="polite">
         {running ? 'Preparing the estimate. This can take several minutes. You can return here to see the result.'
           : query.isLoading ? 'Checking for a saved estimate…'
+          : start.isError && upgrade ? errorMessage(start.error)
           : run?.status === 'completed' ? (replay ? 'Replay saved. No customer, opportunity or proposal was changed.' : 'Estimate saved at drafting time.')
           : run?.status === 'failed' ? run.error || 'The estimate could not be completed.'
           : start.isError ? errorMessage(start.error)
           : null}
       </div>
-      {replay && !query.isError && !query.isLoading && !running && (!run || run.status === 'failed') && (
+      {replay && !query.isError && !query.isLoading && !running && (!run || run.status === 'failed' || upgrade) && (
         <div className="row-between est-start">
           <div className="small">
-            <p>Estimate from the recording transcript, catalog and past jobs. Any linked draft is used only for comparison after the estimate is complete.</p>
+            <p>{upgrade
+              ? 'Run the updated estimator on this transcript. The app compares the saved replay and original proposal only after the new estimate is complete.'
+              : 'Estimate from the recording transcript, catalog and past jobs. Any linked draft is used only for comparison after the estimate is complete.'}</p>
             <p className="muted">Uses paid OpenAI credits. No changes to Sales or CRM.</p>
           </div>
           <Button
@@ -88,7 +92,7 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
               start.mutate(request.current.requestId);
             }}
           >
-            {retry ? 'Retry replay' : 'Run replay'}
+            {retry ? 'Retry replay' : upgrade ? 'Run upgraded replay' : 'Run replay'}
           </Button>
         </div>
       )}
@@ -115,13 +119,97 @@ function Notes({ notes }: { notes: string[] }) {
   return notes.length ? <ul>{notes.map((note, i) => <li key={i}>{note}</li>)}</ul> : null;
 }
 
+function Comparison({ report: r }: { report: EstimateReport }) {
+  const { previous, benchmark } = r;
+  if (!previous) return null;
+  const columns = [...(benchmark ? [benchmark] : []), previous, { ...r, count: r.items.length }];
+  const currency = (value?: number) => value == null ? '—' : formatCents(value);
+  const rows: [string, (c: typeof columns[number]) => string | number][] = [
+    ['Total', c => currency(c.totalCents)],
+    ['Hours', c => hours(c.hours)],
+    ['Equipment', c => currency(c.equipmentCents)],
+    ['Labor', c => currency(c.laborCents)],
+    ['Fees', c => currency(c.feesCents)],
+    ['Tax', c => currency(c.taxCents)],
+    ['Lines', c => c.count ?? '—'],
+  ];
+  return (
+    <>
+      <table className="est-compare">
+        <caption>Estimate comparison</caption>
+        <thead>
+          <tr>
+            <th scope="col">Measure</th>
+            {benchmark && <th scope="col">{benchmark.number}</th>}
+            <th scope="col">Previous</th>
+            <th scope="col">Current</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([title, format]) => (
+            <tr key={title}>
+              <th scope="row">{title}</th>
+              {columns.map((c, i) => <td key={i}>{format(c)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Section title="Changes since previous replay" value={signed(r.totalCents - previous.totalCents, formatCents)}>
+        <p>Labor difference {signed(Math.round((r.hours - previous.hours) * 1000) / 1000, hours)}</p>
+        {previous.differences.length ? <Notes notes={previous.differences} /> : <p>Equipment quantities stayed the same.</p>}
+      </Section>
+    </>
+  );
+}
+
+function Corrections({ report: { revisions, laborTasks } }: { report: EstimateReport }) {
+  return (
+    <>
+      {!!revisions?.length && (
+        <Section title="Automatic corrections" value={count(revisions.length, 'round')}>
+          {revisions.map((rev, i) => (
+            <div className="est-row" key={i}>
+              <strong>Round {rev.round} · {rev.searches} catalog {rev.searches === 1 ? 'search' : 'searches'}</strong>
+              <p>{rev.added.length ? 'Added ' + rev.added.join(', ') : 'No new products added.'}</p>
+              <Notes notes={rev.notes} />
+            </div>
+          ))}
+        </Section>
+      )}
+      {!!laborTasks?.length && (
+        <Section title="Installation labor" value={count(laborTasks.length, 'task')}>
+          {laborTasks.map((item, i) => (
+            <div className="est-row" key={i}>
+              <div className="row-between">
+                <strong>{item.task}</strong>
+                <span>{hours(item.hours)} added</span>
+              </div>
+              {item.credit > 0 && <p>{hours(item.credit)} already included in equipment labor</p>}
+              <p className="muted">{item.basis}</p>
+            </div>
+          ))}
+        </Section>
+      )}
+    </>
+  );
+}
+
 function Report({ report: r }: { report: EstimateReport }) {
   const { benchmark, engineering: eng, history } = r;
-  const critical = eng.findings.filter(note => note.startsWith('Critical'));
-  const issues = [...new Set([...r.questions, ...r.checks, ...critical])];
+  const gaps = r.gaps ?? [];
+  const critical = [...new Set([
+    ...gaps.filter(gap => gap.critical).map(gap => gap.question),
+    ...eng.findings.filter(note => note.startsWith('Critical')),
+  ])];
+  const issues = [...new Set([...critical, ...gaps.map(gap => gap.question), ...r.questions, ...r.checks])];
   const ready = eng.status === 'completed' && !!eng.sources?.length && !critical.length;
   return (
     <div className="est-report">
+      {(!!critical.length || !r.items.length) && (
+        <Banner kind="danger" title="Incomplete estimate">
+          {critical.length ? 'Resolve ' + count(critical.length, 'critical issue') + ' before presenting this price.' : 'No equipment was priced.'}
+        </Banner>
+      )}
       <dl className="est-metrics">
         <div><dt>Estimate</dt><dd>{formatCents(r.totalCents)}</dd></div>
         <div><dt>Labor</dt><dd>{hours(r.hours)}</dd></div>
@@ -129,6 +217,7 @@ function Report({ report: r }: { report: EstimateReport }) {
         <div><dt>Review items</dt><dd>{issues.length}</dd></div>
       </dl>
       <p className="small"><strong>{r.customer || 'Customer unconfirmed'}</strong> · {r.matchReason} {r.recordedAt && '· ' + when(r.recordedAt)}</p>
+      <Comparison report={r} />
       {benchmark && (
         <Section title={'Compared with ' + benchmark.number} value={signed(r.totalCents - benchmark.totalCents, formatCents)}>
           <p>Original estimate {formatCents(benchmark.totalCents)} · {hours(benchmark.hours)} of labor</p>
@@ -141,6 +230,7 @@ function Report({ report: r }: { report: EstimateReport }) {
         <Notes notes={issues} />
         {!issues.length && <p>No additional questions were recorded. Check the scope and engineering results before sharing.</p>}
       </Section>
+      <Corrections report={r} />
       <Section title="Scope and assumptions" value={r.title}>
         <p>{r.summary}</p>
         <p className="prewrap">{r.scope}</p>
@@ -235,6 +325,7 @@ function Usage({ run }: { run: EstimateRun }) {
         </>
       )}
       <p className="muted">Drafting used {run.inputTokens.toLocaleString()} input and {run.outputTokens.toLocaleString()} output tokens.</p>
+      {run.report?.previous && <div className="est-row">Previous replay · {cost(run.report.previous.costCents)} (separate from this run)</div>}
     </Section>
   );
 }

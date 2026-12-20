@@ -1,0 +1,128 @@
+import { describe, it, expect } from 'vitest';
+import type { DraftPlan } from '@shared/schema/consultations';
+import { checkDependencies } from '../../server/proposals/consultations/estimate-dependencies';
+
+function check(speech: string, ...lines: (string | [string, number])[]) {
+  const plan: DraftPlan = {
+    title: 'Office',
+    summary: '',
+    scope: '',
+    assumptions: [],
+    rooms: [],
+    openQuestions: [],
+    labor: [],
+    finished: false,
+    lines: lines.map((entry, i) => {
+      const [name, quantity]: [string, number] = typeof entry === 'string' ? [entry, 1] : entry;
+      return {
+        key: String(i),
+        source: 'pricelist',
+        productId: 'id' + i,
+        name,
+        manufacturer: '',
+        model: '',
+        sku: '',
+        category: '',
+        quantity,
+        room: 'Equipment rack',
+        system: 'Alarm',
+        note: '',
+        priceCents: 1,
+        costCents: 1,
+        msrpCents: null,
+        laborHoursPerUnit: 0,
+        taxable: false,
+        imageUrl: '',
+      };
+    }),
+  };
+  const saved = structuredClone(plan);
+  const gaps = checkDependencies(plan, speech);
+  expect(plan).toEqual(saved);
+  return gaps;
+}
+
+describe('system dependencies', () => {
+  it('finds the desired series, port count and rack size from speech without echoing private text', () => {
+    const issues = check(
+      'Contact 555-123-4567. Use an Araknis three hundred and ten router. Twenty four port PoE switch. A twelve U rolling rack with vented panels. Pre-wire everything.',
+      ['Araknis indoor access point', 4],
+      'Rack patch panel',
+      'Cat 6 keystone',
+    );
+    expect(issues.map((i) => i.key)).toEqual([
+      'network.router',
+      'network.switch',
+      'network.cabling',
+      'rack.enclosure',
+      'rack.power',
+      'rack.vent',
+      'rack.management',
+    ]);
+    expect(issues.flatMap((i) => i.searches)).toEqual(
+      expect.arrayContaining(['Araknis 310 router', 'Araknis 310 24 port PoE switch', '12U floor rack']),
+    );
+    expect(JSON.stringify(issues)).not.toContain('555');
+  });
+
+  it('checks a complete system without duplicating power, venting or bundled gear', () => {
+    expect(
+      check(
+        'Include cabling and a rack with vented panels.',
+        ['Access point', 5],
+        'Router',
+        'Managed 12-port PoE+ Switch',
+        'Cat6 cable',
+        '12U Floor Rack',
+        '1U Vented panel',
+        'Cable bars',
+        'WattBox surge protector',
+      ),
+    ).toEqual([]);
+    expect(check('Keep the existing router and switch. The rack is client supplied.', ['Access point', 2])).toEqual([]);
+    expect(check('Use the existing gateway.', 'Wireless access point', 'PoE injector')).toEqual([]);
+  });
+
+  it('recognizes inadequate power provision, not just a switch', () => {
+    expect(
+      check('Keep the existing router.', ['Access point', 3], '8 port network switch', 'PoE injector').map((i) => i.key),
+    ).toEqual(['network.power']);
+  });
+
+  it('flags a known shortfall without requesting a duplicate switch or inferring unknown capacity', () => {
+    const aps: [string, number] = ['Wi-Fi Access Point', 6];
+    const gaps = check('', aps, 'Network router', '4-port PoE Switch');
+    expect(gaps).toMatchObject([{ key: 'network.capacity', critical: true, searches: [] }]);
+    expect(check('', aps, 'Network router', 'PoE Switch')).toEqual([]);
+  });
+
+  it('checks quantities, secondary controls and radio dependencies', () => {
+    const speech = 'Four door contacts. No motion. Add a secondary panel. Two glass break sensors.';
+    const panel = 'Resideo ProSeries alarm panel';
+    const gaps = check(speech, panel, ['ProSeries contact sensor', 2]);
+    expect(gaps.map((g) => g.key)).toEqual([
+      'security.cellular',
+      'security.wifi',
+      'security.keypad',
+      'security.contacts',
+      'security.glass',
+    ]);
+    expect(
+      check(speech, panel, ['ProSeries contact sensor', 4], 'Wireless panel', 'LTE module', 'Wi-Fi module', [
+        'Glass break sensor',
+        2,
+      ]),
+    ).toEqual([]);
+    expect(check('No monitoring. Use an existing keypad. No door contacts.', panel)).toEqual([]);
+  });
+
+  it('avoids inferring loads from powered devices or unrelated accessories', () => {
+    expect(check('Wall mount the TV.', 'Powered outdoor speaker', 'Apple TV', 'Camera mounting kit')).toEqual([]);
+    expect(check('No amplifier. Client supplied TV mount.', 'In-wall speaker', 'OLED TV')).toEqual([]);
+    expect(
+      check('Include speaker wire. Wall mount the display.', 'Passive speaker', 'OLED TV', 'Speaker mount').map(
+        (i) => i.key,
+      ),
+    ).toEqual(['audio.amplification', 'audio.cable', 'video.mount']);
+  });
+});
