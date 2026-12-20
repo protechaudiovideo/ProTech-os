@@ -110,7 +110,7 @@ export function NotificationsPage() {
         {error ? <LoadError label="notifications" error={error} retry={() => void refetch()} /> : data && items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
         {items.map((n) => {
           // Compact delivery alerts already include the delivery time. Keep the sent time on older notices.
-          const delivery = n.module === 'protrack' && (n.title === 'Package Tracking' || n.title.startsWith('📦 Delivered - '));
+          const delivery = n.module === 'protrack' && (n.title.startsWith('Package Tracking') || n.title.startsWith('📦 Delivered - '));
           return (
             <div key={n.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-notification-${n.id}`}>
               <span className={`mt-[7px] size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-brand'}`} />

@@ -373,7 +373,7 @@ describe('Lifecycle: status, process, pick up, cancel, restore (TRK-033…042, A
     const delivered = await tech.patch(T(`/packages/${pkg.id}/status`)).send({ status: 'delivered' });
     expect(delivered.body.actualDelivery).toBeTruthy();
     expect((await notesFor('tech@example.com')).find(n => n.kind === 'delivered')).toMatchObject({
-      title: 'Package Tracking', body: expect.stringMatching(/^📦 Delivered\nSonos Amp\nNextFab\n[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
+      title: 'Package Tracking - Delivered', body: expect.stringMatching(/^Sonos Amp\nNextFab - [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
     });
     expect((await tech.patch(T(`/packages/${pkg.id}/status`)).send({ status: 'delivered' })).body.status).toBe('delivered'); // no-op
     expect((await tech.patch(T(`/packages/${pkg.id}/status`)).send({ status: 'flying' })).status).toBe(400);
@@ -660,8 +660,8 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect((await scan()).status).toBe('delivered');
     const deliveries = (await notesFor('admin@example.com')).filter(n=>n.kind==='delivered');
     expect(deliveries).toHaveLength(1);
-    expect(deliveries[0]).toMatchObject({title: 'Package Tracking',url:'/protrack'});
-    expect(deliveries[0]!.body).toMatch(/^📦 Delivered\nSonos Era 100 Speaker\nNextFab\n[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/);
+    expect(deliveries[0]).toMatchObject({title: 'Package Tracking - Delivered',url:'/protrack'});
+    expect(deliveries[0]!.body).toMatch(/^Sonos Era 100 Speaker\nNextFab - [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/);
     expect(outbound).toEqual([]);
   });
 
