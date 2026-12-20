@@ -5,7 +5,7 @@
 //  - /api/purchasing/inbound-email and /api/purchasing/tracking-webhook: no login. Off (404) until their secret
 //    settings exist; then a shared secret (constant-time compare) or the provider's HMAC signature, rate-limited.
 import express, { Router, type Request } from 'express';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { items as projectItems } from '@shared/schema/projects';
 import {
@@ -24,8 +24,7 @@ import { atLeast } from '@shared/modules';
 import { audit } from '../core/audit';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, getPurchasingSettings, jobGates, loadJob, loadJobs, type JobContext } from './context';
-import { jobDemand, orderFilters, queuedRequests } from './queue-reads';
-import { isAllowance, syncShortageRequests, timingFor } from './shortage';
+import { computeShortages, isAllowance, syncShortageRequests, timingFor } from './shortage';
 import {
   actorOf, assertApprover, cancelOrder, changeShipTo, decidePurchaseApproval, getOrderRow, orderEvents, orderLines, prepareOrders,
   receiveOrder, requesterRole, resolveMismatches, retryOrder, STATUS_LABELS,
@@ -55,14 +54,17 @@ function requireAdminSession(p: Principal) {
 
 async function jobPayload(db: Db, job: JobContext, p: Principal, rules: Awaited<ReturnType<typeof getBusinessRules>>, sync: boolean) {
   if (sync) await syncShortageRequests(db, job, rules);
-  const { shortages, byItem, requests } = await jobDemand(db, job, rules);
+  const shortages = await computeShortages(db, job, rules);
+  const requests = await db.select().from(purchaseRequests).where(and(eq(purchaseRequests.projectId, job.projectId), inArray(purchaseRequests.status, ['open', 'flagged']))).orderBy(asc(purchaseRequests.createdAt));
   const timing = timingFor(job.installDate, rules);
+  const byItem = new Map(shortages.map((s) => [s.line.id, s]));
   return {
     projectId: job.projectId, name: job.name, jobName: job.jobName, coreProjectId: job.coreProjectId,
     customerId: job.customer?.id ?? null, depositRecorded: job.depositRecorded,
     customerName: job.customer?.displayName ?? job.clientName, installDate: job.installDate, timing,
     gates: jobGates(job), blocked: blockingGates(job), accepted: job.accepted, depositCleared: job.depositCleared, fromDTools: job.fromDTools, reconciled: job.reconciled,
-    requests: requests.map((r) => {
+    requests: requests.filter(r => !isAllowance(r.itemName, rules) &&
+      (r.source !== 'shortage' || (r.projectItemId && byItem.has(r.projectItemId)))).map((r) => {
       const s = r.projectItemId ? byItem.get(r.projectItemId) : undefined;
       return { ...requestView(p, r), freeStock: s?.freeStock ?? 0, needed: s?.needed ?? null, routeNote: s?.route.note ?? null, fallbacks: s?.route.fallbacks ?? [] };
     }),
@@ -92,7 +94,6 @@ export function purchasingRoutes(db: Db) {
 
   // ----- To order -----
 
-  // @mcp purchasing_queue
   r.get('/to-order', view, async (req, res) => {
     const p = currentPrincipal(req);
     const rules = await getBusinessRules(db);
@@ -104,11 +105,10 @@ export function purchasingRoutes(db: Db) {
     }
     const order: Record<string, number> = { late: 0, courier: 1, due: 2, due_soon: 3, later: 4, no_date: 5 };
     jobs.sort((a, b) => (order[a.timing.state]! - order[b.timing.state]!) || String(a.installDate ?? '9').localeCompare(String(b.installDate ?? '9')));
-    const other = await queuedRequests(db, null, rules);
-    res.json({ jobs, other: other.map((x) => requestView(p, x)) });
+    const other = await db.select().from(purchaseRequests).where(and(sql`${purchaseRequests.projectId} is null`, inArray(purchaseRequests.status, ['open', 'flagged']))).orderBy(asc(purchaseRequests.createdAt));
+    res.json({ jobs, other: other.filter(r => !isAllowance(r.itemName, rules)).map((x) => requestView(p, x)) });
   });
 
-  // @mcp purchasing_queue
   r.get('/to-order/:projectId', view, async (req, res) => {
     const p = currentPrincipal(req);
     const job = await loadJob(db, String(req.params.projectId));
@@ -118,7 +118,6 @@ export function purchasingRoutes(db: Db) {
   });
 
   /** Jobs to pick from when adding a request by hand. */
-  // @mcp purchasing_queue
   r.get('/jobs', view, async (_req, res) => {
     res.json((await loadJobs(db)).map((j) => ({ projectId: j.projectId, name: j.name, jobName: j.jobName, customerName: j.customer?.displayName ?? j.clientName, installDate: j.installDate })));
   });
@@ -228,11 +227,15 @@ export function purchasingRoutes(db: Db) {
     res.status(201).json({ orders: await Promise.all(orders.map(async (o) => orderView(p, o, await orderLines(db, o.id)))) });
   });
 
-  // @mcp purchasing_orders_list
   r.get('/orders', view, async (req, res) => {
     const p = currentPrincipal(req);
     const q = z.object({ status: z.string().max(40).optional(), flag: z.enum(['mismatch', 'date_moved']).optional(), projectId: z.string().max(80).optional() }).parse(req.query);
-    const rows = await db.select().from(purchaseOrders).where(orderFilters(q)).orderBy(desc(purchaseOrders.updatedAt), desc(purchaseOrders.id)).limit(300);
+    const where = [
+      q.status && q.status !== 'all' ? (q.status === 'shipped' ? inArray(purchaseOrders.status, ['shipped', 'partial']) : eq(purchaseOrders.status, q.status as never)) : undefined,
+      q.flag === 'mismatch' ? eq(purchaseOrders.mismatchStatus, 'open') : q.flag === 'date_moved' ? isNotNull(purchaseOrders.dateMovedAt) : undefined,
+      q.projectId ? eq(purchaseOrders.projectId, q.projectId) : undefined,
+    ].filter(Boolean);
+    const rows = await db.select().from(purchaseOrders).where(where.length ? and(...(where as never[])) : undefined).orderBy(desc(purchaseOrders.updatedAt)).limit(300);
     const ids = rows.map((o) => o.id);
     const lines = ids.length ? (await db.execute(sql`select order_id, count(*)::int as n, bool_and(is_sundry or not quoted) as visible from purchasing.order_lines where order_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) group by order_id`)).rows as Array<{ order_id: string; n: number; visible: boolean }> : [];
     const ships = ids.length ? await db.select({ orderId: purchaseShipments.orderId, n: sql<number>`count(*)::int` }).from(purchaseShipments).where(inArray(purchaseShipments.orderId, ids)).groupBy(purchaseShipments.orderId) : [];
@@ -246,7 +249,6 @@ export function purchasingRoutes(db: Db) {
     });
   });
 
-  // @mcp purchasing_order_get purchasing_orders_list
   r.get('/orders/:id', view, async (req, res) => {
     const p = currentPrincipal(req);
     const order = await getOrderRow(db, uuidParam.parse(req.params.id));
@@ -383,7 +385,6 @@ export function purchasingRoutes(db: Db) {
     notes: z.string().trim().max(2000).nullable().optional(),
   });
 
-  // @mcp purchasing_returns_list
   r.get('/returns', view, async (req, res) => {
     const p = currentPrincipal(req);
     const all = req.query.all === '1';
@@ -408,7 +409,6 @@ export function purchasingRoutes(db: Db) {
 
   // ----- Request a return (Ben, Dec 13): search what we ordered, ask, GrokBot (Remy) brings back the label -----
 
-  // @mcp purchasing_return_candidates
   r.get('/returns/search', view, async (req, res) => {
     const q = z.object({ q: z.string().max(200).default('') }).parse(req.query);
     res.json({ items: await searchOrdered(db, q.q) });
@@ -435,7 +435,6 @@ export function purchasingRoutes(db: Db) {
     res.status(201).json(await fullReturnView(db, p, row));
   });
 
-  // @mcp return_get purchasing_returns_list
   r.get('/returns/:id', view, async (req, res) => {
     const p = currentPrincipal(req);
     const row = await getReturnRow(db, uuidParam.parse(req.params.id));
