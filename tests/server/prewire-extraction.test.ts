@@ -149,3 +149,43 @@ it('holds separate pulls instead of pricing a bundle', () => {
   const [r] = verifyPrewire([{ ...route, evidence: q }], [q], /@/, new Set());
   expect(r.status).toBe('unknown');
 });
+
+it.each([
+  ['Run six new drops.', 6, 1],
+  ['Pull two Cat6 cables to the TV.', 1, 2],
+  ['Pull two cables to each of four access points.', 4, 2],
+  ['Run three cables.', null, null],
+  ['Pull 600 feet of Cat6.', null, null],
+  ['Pull two or three new drops.', null, null],
+])('recovers only unambiguous routing counts from %s', (evidence, locations, cablesPerLocation) => {
+  const [r] = verifyPrewire(
+    [{ ...route, evidence, locations: null, cablesPerLocation: null }],
+    [evidence],
+    /@/,
+    new Set(),
+  );
+  expect(r).toMatchObject({ locations, cablesPerLocation });
+});
+
+it('retains evidence-backed totals and never doubles a pull across overlapping extracts', () => {
+  const evidence = 'Run six new drops.';
+  const r = { ...route, locations: 6, cablesPerLocation: 1, evidence };
+  const checked = verifyPrewire([r, { ...r, room: 'Hall' }], [evidence], /@/, new Set());
+  expect(checked).toMatchObject([{ locations: 6, cablesPerLocation: 1 }]);
+});
+
+it.each(['Could you run two drops?', 'We might pull two cables to the TV.', 'The electrician will run two drops.'])(
+  'holds unconfirmed ownership in %s',
+  (evidence) => {
+    expect(verifyPrewire([{ ...route, evidence }], [evidence], /@/, new Set())[0].status).toBe('unknown');
+  },
+);
+
+it('holds an earlier route after cancellation and does not inherit responsibility from the electrician', () => {
+  const first = 'Run six new drops.';
+  const mixed = 'The electrician will pull two cables and run six new drops.';
+  for (const transcript of [[first, 'Actually, no new drops.'], [mixed]]) {
+    const r = { ...route, locations: 6, cablesPerLocation: 1, evidence: transcript[0] };
+    expect(verifyPrewire([r], transcript, /@/, new Set())[0].status).toBe('unknown');
+  }
+});

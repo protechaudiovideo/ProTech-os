@@ -71,7 +71,10 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   // Remove placeholder labor on the estimate copy, even for supply-only and reused cable.
   for (const line of plan.lines) if (line.laborHoursPerUnit === 0.01 && bulkWire(line)) line.laborHoursPerUnit = 0;
   const evidence = [plan.scope, ...plan.assumptions, transcript].join('\n');
+  const wiringOnly =
+    plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
   if (
+    !wiringOnly &&
     /\b(?:supply only|equipment only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i.test(
       evidence,
     )
@@ -119,6 +122,12 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data)\b/i.test(l.name),
     );
     add('cable', wiring.target, [...wiring.materials, ...term], wireTask, wiring.basis, wiring.runs);
+  }
+
+  if (wiringOnly) {
+    if (plan.lines.some((l) => !bulkWire(l) && !terminations.test(l.name)))
+      ask('Review omitted equipment and any device labor for prewire-only scope.');
+    return result;
   }
 
   const racks = plan.lines.filter(

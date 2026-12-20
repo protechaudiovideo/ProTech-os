@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { db, createUser, loggedIn, resetDb } from './helpers';
 import { customers, calendarBookings } from '@shared/schema';
@@ -206,7 +206,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 3,
+    version: 4,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -219,7 +219,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   ).toEqual(['SPK1', 'T42']);
 });
 
-it('prices actual task labor in the saved proposal while retaining the original pass when a correction fails', async () => {
+it('keeps the original equipment, holds uncounted pulls and reports incomplete scope when correction fails', async () => {
   const rec =
     'Install two wireless access points in the Loft. Pull new network cable through finished walls. Include a router.';
   await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
@@ -247,8 +247,9 @@ it('prices actual task labor in the saved proposal while retaining the original 
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(requests).toBe(2);
   expect(run.report).toMatchObject({
-    hours: 3.3,
-    laborCents: 97_350,
+    hours: 1,
+    laborCents: 29_500,
+    completeness: { status: 'incomplete', wiring: { runs: 0, unresolved: 1, crewHours: 0 } },
     items: [{ sku: 'AP8' }],
     revisions: [{ added: [], notes: [expect.stringContaining('HTTP 503')] }],
   });
@@ -256,9 +257,7 @@ it('prices actual task labor in the saved proposal while retaining the original 
   const content = JSON.parse(String(q.content));
   const { calculateQuote } = await import('@shared/proposals/calc');
   expect(calculateQuote(content).totalCents).toBe((run.report as { totalCents: number }).totalCents);
-  expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toMatchObject([
-    { quantity: 2.3, priceCents: 29_500, costCents: 6500 },
-  ]);
+  expect(content.lines.filter((l: { kind: string }) => l.kind === 'labor')).toEqual([]);
 });
 
 it('carries shared prewire labor and repair boundaries into a draft without exposing internal comparisons', async () => {
@@ -297,7 +296,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 3,
+    version: 4,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -335,6 +334,10 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
     .post(path)
     .send({ ...body, quoteId: 'contamination' })
     .expect(400);
+  const source = 'blind:' + createHash('sha256').update(body.transcript).digest('hex');
+  const old = { version: 3, items: [{ sku: 'SECRET_V3' }], hours: 123 };
+  await db.execute(sql`insert into proposals.estimate_runs(kind,source_id,tenant_id,request_id,status,report,cost_micros)
+    values('studio',${source},'protech',${randomUUID()},'completed',${JSON.stringify(old)}::jsonb,20000)`);
   const res = await admin.post(path).send(body).expect(200);
   const { digest, run } = res.body;
   expect(digest).toMatch(/^[a-f0-9]{64}$/);
@@ -351,7 +354,14 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
+  expect(run.report.version).toBe(4);
+  expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
+  expect(fetch.mock.calls[0][1]?.body).not.toContain('SECRET_V3');
+  const snapshots = (
+    await db.execute(sql`select report from proposals.estimate_runs where source_id=${source} order by started_at`)
+  ).rows;
+  expect(snapshots.map((r) => r.report)).toEqual([old, run.report]);
   expect(
     (
       await admin

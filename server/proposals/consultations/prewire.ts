@@ -194,9 +194,11 @@ export function prewireAllowance(
   ask: (q: string) => void,
 ) {
   const materials = plan.lines.filter(bulkWire);
-  const inferred = !plan.prewire?.length;
+  // V4 always supplies an array, including [] when no route is verified.
+  // Only legacy plans without a prewire field use endpoint-based inference.
+  const inferred = plan.prewire === undefined;
   const text = transcript.trim() || plan.scope;
-  const routes: Route[] = plan.prewire?.length ? plan.prewire : inferredRoutes(plan, text, devices, materials, ask);
+  const routes: Route[] = plan.prewire ?? inferredRoutes(plan, text, devices, materials, ask);
   const segments = new Map<string, number>();
   const detail: string[] = [];
   let runs = 0,
@@ -215,13 +217,15 @@ export function prewireAllowance(
       !r.locations ||
       !Number.isSafeInteger(r.locations) ||
       r.locations < 1 ||
-      (r.cablesPerLocation !== null && (!Number.isSafeInteger(r.cablesPerLocation) || r.cablesPerLocation < 1))
+      !r.cablesPerLocation ||
+      !Number.isSafeInteger(r.cablesPerLocation) ||
+      r.cablesPerLocation < 1
     ) {
       ask('Confirm the location count and cables per location. This route has no wiring allowance yet.');
       continue;
     }
     const n = r.locations;
-    const wires = n * (r.cablesPerLocation ?? 1);
+    const wires = n * r.cablesPerLocation;
     const rate = r.cuts || (r.transition && access !== 'open') ? tiers.finished : tiers[access];
     const shared = r.path.trim().toLowerCase();
     // Charge a shared path once at its most difficult confirmed access level.
@@ -236,16 +240,7 @@ export function prewireAllowance(
       r.cuts ? 'access cuts' : '',
       shared ? 'shared pull' : '',
     ].filter(Boolean);
-    detail.push(
-      (r.room ? r.room + ' ' : '') +
-        n +
-        ' × ' +
-        (r.cablesPerLocation ?? 1) +
-        (r.cablesPerLocation === null ? ' assumed' : '') +
-        ' (' +
-        flags.join(', ') +
-        ')',
-    );
+    detail.push((r.room ? r.room + ' ' : '') + n + ' × ' + r.cablesPerLocation + ' (' + flags.join(', ') + ')');
   }
   if (!runs) return { target: 0, basis: '', newRuns, cutsPossible, runs: 0, materials };
   const pathHours = round([...segments.values()].reduce((a, b) => a + b, 0));

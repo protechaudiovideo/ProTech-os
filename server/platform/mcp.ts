@@ -133,10 +133,11 @@ export function mcpRoutes(db: Db) {
 
 export function agentRestRoutes(db: Db) {
   const r = Router();
+  // @mcp skip Registry discovery is provided directly by the MCP tools list protocol.
   r.get('/tools', (req, res) => {
     const p = req.principal;
     if (!p) throw unauthorized();
-    res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(inputSchema(t)) })));
+    res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(inputSchema(t), { io: 'input' }) })));
   });
   r.post('/tools/:name', async (req, res) => {
     res.json({ result: await callTool(db, req, String(req.params.name), req.body) });

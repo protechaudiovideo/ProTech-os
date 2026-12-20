@@ -2,7 +2,8 @@ import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
-import { currentPrincipal, requireModule } from '../../access/middleware';
+import { registerTool } from '../../platform/mcp';
+import { currentPrincipal, requireModule, hasScope } from '../../access/middleware';
 import { badRequest, forbidden, parseBody } from '../../lib/http';
 import { audit } from '../../core/audit';
 import { rateLimit } from '../../lib/rate-limit';
@@ -36,8 +37,19 @@ const blindInput = z.strictObject({
 });
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 
+registerTool({
+  name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
+  description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including scope blockers and provisional wiring. Never starts a paid run.',
+  input: { digest: fingerprint },
+  handler: async ({ digest }, { db, principal }) => {
+    if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
+    return { run: await latestEstimate(db, 'studio', 'blind:' + digest, true) };
+  },
+});
+
 export function estimateRoutes(r: Router, db: Db) {
   const manage = requireModule('proposals', 'manage');
+  // @mcp proposals_blind_result
   r.get(
     '/estimates/blind/:digest',
     manage,
@@ -51,6 +63,7 @@ export function estimateRoutes(r: Router, db: Db) {
     }),
   );
 
+  // @mcp skip Paid calibration requires private transcript submission outside tool audit logs.
   r.post(
     '/estimates/blind',
     manage,

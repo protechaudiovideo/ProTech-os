@@ -40,7 +40,16 @@ export interface LaborMix {
   laborShare: number;
   reference: 'whole-home' | 'new-construction' | 'wiring' | null;
 }
+export interface EstimateCompleteness {
+  status: 'incomplete' | 'review';
+  blockers: string[];
+  priorities: string[];
+  options: string[];
+  missingSystems: string[];
+  wiring: { runs: number; unresolved: number; crewHours: number; bulkCable: boolean };
+}
 export interface EstimateReport {
+  completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   version?: number;
   previous?: EstimateAmounts & { totalCents: number; hours: number; costCents: number | null; differences: string[] };

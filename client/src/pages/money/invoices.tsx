@@ -1,3 +1,4 @@
+import { DToolsArchive } from './dtools-archive';
 // The Invoices overview (plan 5.7; MNY-060..063), for admins and Account Balances users only (business finances,
 // D-39): what is due or overdue, every job's schedule (invoiced, paid, outstanding), recent payments, QuickBooks
 // (read only, off without keys), Stripe (prepared only), labor variance and untagged hours, and the reminder settings.
@@ -57,6 +58,7 @@ function Invoices() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." className="mb-4" />
+      <DToolsArchive initial="invoice" />
       <StatLine className="max-md:[&>dl]:grid max-md:[&>dl]:w-full max-md:[&>dl]:grid-cols-2 max-md:[&>dl]:gap-y-3 max-md:[&>dl]:divide-x-0 max-md:[&_dd]:whitespace-normal max-md:[&_dd]:[overflow-wrap:anywhere] max-md:[&_dt]:whitespace-normal" items={[
         { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
         { label: 'Overdue', value: `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, testId: 'stat-overdue', tone: overdue.length ? 'bad' : undefined },
