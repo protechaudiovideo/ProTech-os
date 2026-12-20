@@ -2,14 +2,16 @@
 // through its private link (D-15). Every save is per question, so two people on the same intake
 // never overwrite each other's other answers (audit A-INT-07).
 import { Router } from 'express';
+import './tools';
+import { answersPatch, clientAnswer, createIntake, merge, staffAnswer } from './staff';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, intakeLinks, intakes } from '@shared/schema';
-import { clientSections, QUESTIONS, SCHEMA_VERSION, SENSITIVE_IDS, STAFF_ONLY_SECTIONS, progress, type Answer, type Answers } from '@shared/intake/logic';
+import { clientSections, QUESTIONS, STAFF_ONLY_SECTIONS, progress, type Answer, type Answers } from '@shared/intake/logic';
 import type { Db } from '../db';
 import { badRequest, notFound, parseBody, uuidParam } from '../lib/http';
 import { randomToken, sha256 } from '../lib/crypto';
-import { seal, sealingConfigured, unseal } from '../lib/seal';
+import { sealingConfigured, unseal } from '../lib/seal';
 import { rateLimit } from '../lib/rate-limit';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { atLeast } from '@shared/modules';
@@ -18,44 +20,7 @@ import { env } from '../env';
 import { notify } from '../platform/notifications';
 import { addTimeline } from '../crm/timeline';
 
-const str = (max: number) => z.string().max(max);
-const base = { value: str(5000).optional(), values: z.array(str(200)).max(40).optional(), other: str(2000).optional() };
-const staffAnswer = z.object({ ...base, notes: str(5000).optional() }).strict();
-const clientAnswer = z.object({ ...base, clientNotes: str(5000).optional() }).strict();
-
-/** Answers keyed by question id: only known ids, chips only from that question's choices (audit A-INT-09, A-INT-11). */
-const answersPatch = (answer: typeof staffAnswer | typeof clientAnswer) => z.record(z.string(), answer.nullable()).superRefine((rec, ctx) => {
-  const keys = Object.keys(rec);
-  if (keys.length > QUESTIONS.size) ctx.addIssue({ code: 'custom', message: 'Too many answers.' });
-  for (const id of keys) {
-    const q = QUESTIONS.get(id);
-    if (!q) {
-      ctx.addIssue({ code: 'custom', path: [id], message: 'Unknown question.' });
-      continue;
-    }
-    const a = rec[id];
-    if (a?.values && (q.type !== 'multi' || a.values.some((v) => !q.options?.includes(v)))) ctx.addIssue({ code: 'custom', path: [id], message: 'Not one of the choices.' });
-    if (a?.value && q.type === 'select' && a.value !== 'Other' && !q.options?.includes(a.value)) ctx.addIssue({ code: 'custom', path: [id], message: 'Not one of the choices.' });
-  }
-});
-
 type Row = typeof intakes.$inferSelect;
-
-/** Splits a patch into plain and sensitive answers, merges it per question, and seals the secrets. */
-function merge(row: Pick<Row, 'answers' | 'sealed'>, patch: Record<string, Answer | null>, opts: { client?: boolean } = {}) {
-  const plain = { ...(row.answers as Answers) };
-  const touchesSecret = Object.keys(patch).some((id) => SENSITIVE_IDS.has(id));
-  const secret: Answers = touchesSecret ? unseal<Answers>(row.sealed, {}) : {};
-  for (const [id, a] of Object.entries(patch)) {
-    const target = SENSITIVE_IDS.has(id) ? secret : plain;
-    // A client clearing an answer keeps the staff notes on it.
-    if (a === null) {
-      if (opts.client && target[id]?.notes) target[id] = { notes: target[id]!.notes };
-      else delete target[id];
-    } else target[id] = { ...target[id], ...a };
-  }
-  return { answers: plain, sealed: touchesSecret ? (Object.keys(secret).length ? seal(secret) : null) : row.sealed };
-}
 
 /** What a reader sees: secrets only with Intake "edit" (or through the client's own link). */
 function view(row: Row, opts: { secrets: boolean; client?: boolean; sections?: Set<string> }) {
@@ -74,6 +39,7 @@ export function intakeRoutes(db: Db) {
   const edit = requireModule('intake', 'edit');
 
   /** Every intake, in the order they were made (INT-002: the "active project" list). */
+  // @mcp intake_list
   r.get('/intakes', read, async (_req, res) => {
     const rows = await db
       .select({ i: intakes, customerName: customers.displayName })
@@ -83,18 +49,14 @@ export function intakeRoutes(db: Db) {
     res.json(rows.map(({ i, customerName }) => ({ id: i.id, name: i.name, customerId: i.customerId, customerName, updatedAt: i.updatedAt, pct: progress(i.answers as Answers).pct })));
   });
 
+  // @mcp intake_create
   r.post('/intakes', edit, async (req, res) => {
     const body = parseBody(z.object({ name: z.string().max(200).optional(), customerId: z.string().uuid().nullable().optional() }), req);
-    const p = currentPrincipal(req);
-    const [row] = await db
-      .insert(intakes)
-      .values({ name: body.name?.trim() || 'untitled site', customerId: body.customerId ?? null, schemaVersion: SCHEMA_VERSION, createdById: p.userId, updatedById: p.userId })
-      .returning();
-    if (row!.customerId) await addTimeline(db, { customerId: row!.customerId, kind: 'document', title: `Site intake started: ${row!.name}`, module: 'intake', sourceRef: `intake:${row!.id}:started`, actorUserId: p.userId });
-    await audit(db, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row!.id, after: { name: row!.name } });
+    const row = await createIntake(db, req, body);
     res.status(201).json({ id: row!.id, name: row!.name, customerId: row!.customerId, version: row!.version, answers: {}, secretsHidden: false, secretsEnabled: sealingConfigured() });
   });
 
+  // @mcp intake_get
   r.get('/intakes/:id', read, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const [row] = await db.select().from(intakes).where(eq(intakes.id, id));
@@ -105,6 +67,7 @@ export function intakeRoutes(db: Db) {
   });
 
   /** Rename, link a customer, or save answers (per question; null clears one). */
+  // @mcp intake_update
   r.patch('/intakes/:id', edit, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(z.object({ name: z.string().max(200).optional(), customerId: z.string().uuid().nullable().optional(), answers: answersPatch(staffAnswer).optional() }), req);

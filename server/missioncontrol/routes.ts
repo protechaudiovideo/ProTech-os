@@ -13,6 +13,7 @@ import { currentPrincipal, requireModule } from '../access/middleware';
 import { forbidden, HttpError, parseBody, uuidParam } from '../lib/http';
 import { audit } from '../core/audit';
 import { assertWebhookConfigured } from './webhook';
+import './tools';
 import { deliverAnswer, listQuestions, listTasks, markAnsweredInChat, replaceQuestions, replaceTasks, requestSync, slug, type StoredQuestion } from './store';
 import { createDeviceLink, deviceStatus, findOpenLink, listDeviceLinks, redeemDeviceLink, revokeDeviceLink } from './devices';
 import { destroySession } from '../auth/sessions';
@@ -71,6 +72,8 @@ export function missionControlRoutes(db: Db) {
 
   // ---------- GrokBot (MC-012 – MC-020) ----------
 
+  // MCP allows only targeted scheduling edits. Whole-feed replacement stays with the push integration.
+  // @mcp missioncontrol_update_task
   r.post('/tasks', requireModule('missioncontrol', 'edit'), botOnly, async (req, res) => {
     const parsed = tasksPushBody.safeParse(req.body);
     if (!parsed.success) {
@@ -80,6 +83,7 @@ export function missionControlRoutes(db: Db) {
     res.json(await replaceTasks(db, parsed.data.tasks));
   });
 
+  // @mcp missioncontrol_list_tasks
   r.get('/tasks', requireModule('missioncontrol', 'view'), async (_req, res) => {
     res.json(await listTasks(db));
   });
@@ -127,6 +131,7 @@ export function missionControlRoutes(db: Db) {
 
   // ---------- Ben (MC-018, MC-022 – MC-032) ----------
 
+  // @mcp skip The peopleOnly guard prohibits bot access to questions, private answers and mirrored Inbox items.
   r.get('/questions', requireModule('missioncontrol', 'view'), peopleOnly, async (_req, res) => {
     res.json(await listQuestions(db));
   });

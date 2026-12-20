@@ -7,10 +7,12 @@
 //  - MC-028: one send at a time per question through a `sending` row instead of a session advisory lock
 //  - A-MC-05: an answer to an already-answered question says so (`already_answered`) instead of "Sent"
 //  - plan §1: with OUTBOUND_ENABLED off the answer is saved and held (status "held") and sent by the outbox job later
-import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray, lt, sql } from 'drizzle-orm';
 import { mcAnswerAttempts, mcAnswered, mcQuestions, mcState, mcTasks } from '@shared/schema';
 import type { AnswerResult, Question, QuestionGroup, QuestionList, SyncResult, Task, TaskList, TasksPush } from '@shared/missioncontrol/api';
 import type { Db } from '../db';
+import { sha256 } from '../lib/crypto';
+import { conflict, notFound } from '../lib/http';
 import { outboundEnabled, postToWebhook } from './webhook';
 import { inboxQuestionsForTv } from '../inbox/missioncontrol';
 
@@ -166,14 +168,48 @@ export async function replaceTasks(db: Db, tasks: TasksPush['tasks']) {
   });
 }
 
-/** MC-020: priority, then due (none last), then push order. */
-export async function listTasks(db: Db): Promise<TaskList> {
-  const rows = await db.select().from(mcTasks).orderBy(asc(mcTasks.priority), sql`${mcTasks.due} ASC NULLS LAST`, asc(mcTasks.sortOrder));
-  const [latest] = (await db.execute<{ at: string | null }>(sql`SELECT max(created_at) AS at FROM missioncontrol.tasks`)).rows;
-  const tasks: Task[] = rows.map((t) => ({
+// xmin distinguishes a concurrent replacement even if all visible fields are identical.
+// Return only an opaque per-task version to agents. The screen's TaskList stays unchanged.
+const taskColumns = { ...getTableColumns(mcTasks), revision: sql<string>`xmin::text` };
+function taskView(t: typeof mcTasks.$inferSelect): Task {
+  return {
     id: t.id, title: t.title, client: t.client, priority: t.priority, due: iso(t.due), note: t.note, sort_order: t.sortOrder, created_at: iso(t.createdAt),
-  }));
-  return { tasks, last_tasks_push_at: later(iso(latest?.at), await getState(db, 'last_tasks_push_at')) };
+  };
+}
+function versionedTask(t: typeof mcTasks.$inferSelect & { revision: string }) {
+  const task = taskView(t);
+  return { ...task, version: sha256(JSON.stringify([task, t.revision])) };
+}
+
+/** MC-020: priority, then due (none last), then push order. */
+async function taskFeed(db: Db) {
+  const rows = await db.select(taskColumns).from(mcTasks).orderBy(asc(mcTasks.priority), sql`${mcTasks.due} ASC NULLS LAST`, asc(mcTasks.sortOrder));
+  const [latest] = (await db.execute<{ at: string | null }>(sql`SELECT max(created_at) AS at FROM missioncontrol.tasks`)).rows;
+  return { rows, last_tasks_push_at: later(iso(latest?.at), await getState(db, 'last_tasks_push_at')) };
+}
+
+export async function listTasks(db: Db): Promise<TaskList> {
+  const { rows, last_tasks_push_at } = await taskFeed(db);
+  return { tasks: rows.map(taskView), last_tasks_push_at };
+}
+
+export async function listVersionedTasks(db: Db) {
+  const { rows, last_tasks_push_at } = await taskFeed(db);
+  return { tasks: rows.map(versionedTask), last_tasks_push_at };
+}
+
+/** Lock one task against edits and MC-019's exclusive feed replacement. Do not
+ * change its push order or the source's last-push timestamp on a scheduling edit. */
+export async function scheduleTask(tx: Tx, id: string, expectedVersion: string, change: Partial<Pick<TasksPush['tasks'][number], 'due' | 'priority'>>) {
+  const [row] = await tx.select(taskColumns).from(mcTasks).where(eq(mcTasks.id, id)).for('update');
+  if (!row) throw notFound('That task is no longer on the board.');
+  const before = versionedTask(row);
+  if (before.version !== expectedVersion) throw conflict('The task changed. Read it again before editing.', 'stale');
+  const priority = change.priority ?? row.priority;
+  const due = change.due === undefined ? row.due : dueValue(change.due);
+  if (priority === row.priority && iso(due) === before.due) return { before, task: before, changed: false };
+  const [updated] = await tx.update(mcTasks).set({ priority: change.priority, due: change.due === undefined ? undefined : due }).where(eq(mcTasks.id, id)).returning(taskColumns);
+  return { before, task: versionedTask(updated!), changed: true };
 }
 
 // ---------- answers ----------

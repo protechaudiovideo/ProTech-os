@@ -4,7 +4,7 @@
 // API-only admin routes). Every write route checks its body (A-SMS-19); errors use ProTech OS's generic bodies.
 // The ClickSend reply webhook is separate (autosmsWebhookRoutes): no login, a shared secret in its URL (A-SMS-02).
 import express, { Router, type Request } from 'express';
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   EVENT_TYPES, REPLY_TYPES, SEND_MODES, smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsTemplates,
@@ -27,6 +27,8 @@ import { normalizePhone, parseEvent } from './parser';
 import { excludedAppointment } from './exclusions';
 import { claimAndSend, insertOnce, sendExisting } from './outbound';
 import { now, runScheduler } from './scheduler';
+import { eventStats, eventTimeframe, isOptedOut, previewTemplate } from './reads';
+import './tools';
 
 const view = requireModule('autosms', 'view');
 const edit = requireModule('autosms', 'edit');
@@ -94,12 +96,6 @@ async function ruleTemplateOk(db: Db, templateId: string | null | undefined) {
   if (!t) throw badRequest('That template does not exist.');
 }
 
-const isOptedOut = async (db: Db, phone: string | null | undefined) => {
-  const n = phone ? normalizePhone(phone) ?? phone : null;
-  if (!n) return false;
-  return (await db.select({ id: smsOptOuts.id }).from(smsOptOuts).where(eq(smsOptOuts.phone, n))).length > 0;
-};
-
 const OPTED_OUT = 'This phone number is on the opt-out list.';
 
 export function autosmsRoutes(db: Db) {
@@ -118,6 +114,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Settings (SMS-055)
+  // @mcp autosms_status
   r.get('/settings', view, async (_req, res) => {
     res.json(settingsView(await ensureSettings(db)));
   });
@@ -128,6 +125,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Templates (SMS-038)
+  // @mcp autosms_status autosms_preview
   r.get('/templates', view, async (_req, res) => {
     res.json(await listTemplates(db));
   });
@@ -159,6 +157,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Scheduling rules (SMS-056)
+  // @mcp autosms_status
   r.get('/rules', view, async (_req, res) => {
     res.json(await db.select().from(smsRules).orderBy(asc(smsRules.eventType), desc(sql`${smsRules.offsetHours} * 60 + ${smsRules.offsetMinutes}`), sql`${smsRules.id} collate "C"`));
   });
@@ -190,10 +189,10 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Events (SMS-018..025)
+  // @mcp autosms_events autosms_event_status
   r.get('/events', view, async (req, res) => {
     const timeframe = String(req.query.timeframe ?? 'upcoming');
-    const at = now();
-    const where = timeframe === 'upcoming' ? gte(smsEvents.eventStart, at) : timeframe === 'past' ? lt(smsEvents.eventStart, at) : undefined;
+    const where = eventTimeframe(timeframe, now());
     res.json(await db.select().from(smsEvents).where(where).orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`));
   });
 
@@ -282,12 +281,12 @@ export function autosmsRoutes(db: Db) {
     res.json({ updated });
   });
 
+  // @mcp autosms_preview
   r.get('/events/:id/preview', view, async (req, res) => {
     const event = await eventById(db, idParam(req));
     if (!event) throw notFound('Event not found');
     const settings = await getSettings(db);
-    const rules = await db.select().from(smsRules);
-    const template = pickTemplate(await listTemplates(db), event, firstRuleFor(rules, event));
+    const template = await previewTemplate(db, event);
     if (!template) throw badRequest('No matching template found');
     res.json({ to: event.phoneNormalized, from: clicksendConfig().from, templateName: template.name, body: renderFor(template.body, event, settings) });
   });
@@ -304,10 +303,12 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Messages (SMS-050, SMS-051, SMS-020)
+  // @mcp autosms_history
   r.get('/messages', view, async (_req, res) => {
     res.json(await db.select().from(smsMessages).orderBy(desc(smsMessages.createdAt), sql`${smsMessages.id} collate "C"`));
   });
 
+  // @mcp autosms_history
   r.get('/messages/event/:eventId', view, async (req, res) => {
     res.json(await messagesForEvent(db, idParam(req, 'eventId')));
   });
@@ -346,18 +347,13 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Stats (SMS-018), counted in the database (A-SMS-25)
+  // @mcp autosms_status
   r.get('/stats', view, async (_req, res) => {
-    const at = now();
-    const n = async (where: ReturnType<typeof and>) => (await db.select({ n: count() }).from(smsEvents).where(where))[0]!.n;
-    res.json({
-      upcoming: await n(gt(smsEvents.eventStart, at)),
-      sent: await n(inArray(smsEvents.status, ['sent', 'confirmed'])),
-      confirmed: await n(eq(smsEvents.status, 'confirmed')),
-      notSent: await n(and(lt(smsEvents.eventStart, at), notInArray(smsEvents.status, ['sent', 'confirmed', 'skipped']))),
-    });
+    res.json(await eventStats(db, now()));
   });
 
   // Opt-outs (SMS-049); stored normalized so the scheduler finds them (A-SMS-05)
+  // @mcp autosms_event_status
   r.get('/opt-outs', view, async (_req, res) => {
     res.json(await db.select().from(smsOptOuts).orderBy(desc(smsOptOuts.createdAt), sql`${smsOptOuts.id} collate "C"`));
   });
@@ -376,6 +372,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   // Google Calendar (SMS-010, SMS-011): the calendar connected in Admin → Integrations (D-44).
+  // @mcp autosms_status
   r.get('/calendar/status', view, async (_req, res) => {
     const connected = await isCalendarConnected(db);
     const settings = await getSettings(db);
