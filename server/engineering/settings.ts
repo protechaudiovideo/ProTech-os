@@ -1,15 +1,20 @@
 import { and, count, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { engineeringSettings as settings, engineeringRuns as runs } from '@shared/schema/engineering';
+import {
+  engineeringSettings as settings,
+  engineeringRuns as runs,
+  engineeringReviews as reviews,
+} from '@shared/schema/engineering';
 import type { Db } from '../db';
-import { badRequest } from '../lib/http';
+import { badRequest, forbidden } from '../lib/http';
 import { seal, unseal } from '../lib/seal';
 import { MODEL } from './research';
 import { salesKey } from '../proposals/consultations/settings';
 import { addReferences, notionSource } from './notion';
 import type { EngineeringSource } from '@shared/engineering';
+import { evidenceEnvironment } from './cache';
 
-export const environment = () => process.env.VERCEL_ENV || process.env.NODE_ENV || 'local';
+export const environment = evidenceEnvironment;
 export const settingsBody = z
   .object({
     enabled: z.boolean(),
@@ -77,12 +82,19 @@ export async function checkConnections(db: Db) {
   };
 }
 
-const month = () => sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
+export const month = () => sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
 async function usage(db: Pick<Db, 'select'>) {
   const [row] = await db
     .select({ used: count() })
     .from(runs)
-    .where(and(eq(runs.environment, environment()), gte(runs.startedAt, month())));
+    .where(
+      and(
+        eq(runs.environment, environment()),
+        eq(runs.extra, false),
+        sql`${runs.model} <> 'local-cache'`,
+        gte(runs.startedAt, month()),
+      ),
+    );
   return row.used;
 }
 export async function publicSettings(db: Db) {
@@ -94,31 +106,77 @@ export async function publicSettings(db: Db) {
     notionSource: await notionSource(db),
   };
 }
-export async function configure(db: Db, input: z.infer<typeof settingsBody>) {
+export async function configure(db: Db, input: z.infer<typeof settingsBody>, owner?: string) {
   const { apiKey, ...values } = input;
   if (values.enabled && (!values.monthlyLimit || !(apiKey || (await credentials(db)).apiKey))) {
-    throw badRequest('Use a tested Sales key or an Engineering key and set a monthly review limit before enabling research.');
+    throw badRequest(
+      'Use a tested Sales key or an Engineering key and set a monthly review limit before enabling research.',
+    );
   }
-  const patch = apiKey ? { ...values, sealedKey: seal(apiKey) } : values;
-  await db
+  const patch = { ...values, ...(apiKey ? { sealedKey: seal(apiKey) } : {}), ...(owner ? { approverId: owner } : {}) };
+  const [saved] = await db
     .insert(settings)
     .values({ environment: environment(), ...patch })
-    .onConflictDoUpdate({ target: settings.environment, set: patch });
+    .onConflictDoUpdate({
+      target: settings.environment,
+      set: patch,
+      setWhere: sql`(${settings.approverId} is null or ${settings.approverId} = ${owner ?? null})`,
+    })
+    .returning({ environment: settings.environment });
+  if (!saved) throw forbidden('Only the research allowance owner can change these settings.');
   return publicSettings(db);
 }
-// A row lock serializes reservations across workers. Failed or interrupted calls still
-// consume a slot so deleting a review, retrying, or losing a response cannot bypass it.
-export async function reserve(db: Db, id: string) {
+export const currentMonth = sql`to_char(now() at time zone 'UTC', 'YYYY-MM')`;
+export const utcMonth = () => new Date().toISOString().slice(0, 7);
+export type SavedReview = typeof reviews.$inferSelect;
+
+// Reserve against the live settings and revision under the same lock. An approval
+// cannot be spent by another proposal, another version, or a later month.
+export async function reserveReview(db: Db, id: string, review?: SavedReview, reused = 0) {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(settings).where(eq(settings.environment, environment())).for('update');
-    if (!row?.enabled || (await usage(tx)) >= row.monthlyLimit) return null;
+    if (!row?.enabled || (review?.automaticRun && !row.auto)) return null;
     const apiKey = await activeKey(tx, row.sealedKey);
     if (!apiKey) return null;
+    const [current] = review
+      ? await tx
+          .select()
+          .from(reviews)
+          .where(and(eq(reviews.id, review.id), eq(reviews.revision, id), eq(reviews.status, 'researching')))
+          .for('update')
+      : [];
+    if (review && !current) return null;
+    const approved = current?.allowanceStatus === 'approved';
+    if (
+      approved &&
+      (!row.approverId || current.allowanceMonth !== utcMonth() || current.allowanceEnvironment !== environment())
+    )
+      return null;
+    const extra = (await usage(tx)) >= row.monthlyLimit;
+    if (extra && !approved) {
+      if (!current || !row.approverId) return null;
+      await tx
+        .update(reviews)
+        .set({
+          status: 'local',
+          allowanceStatus: 'pending',
+          allowanceEnvironment: environment(),
+          allowanceMonth: currentMonth,
+          allowanceRequestedAt: sql`now()`,
+          nextCheck: new Date(Date.now() + 3600000),
+        })
+        .where(eq(reviews.id, current.id));
+      return { pending: row.approverId } as const;
+    }
     const [run] = await tx
       .insert(runs)
-      .values({ id, model: MODEL, environment: row.environment })
+      .values({ id, model: MODEL, environment: row.environment, quoteId: current?.quoteId, extra, reused })
       .onConflictDoNothing()
       .returning({ id: runs.id });
-    return run ? apiKey : null;
+    return run ? ({ apiKey } as const) : null;
   });
+}
+
+export async function reserve(db: Db, id: string) {
+  return (await reserveReview(db, id))?.apiKey ?? null;
 }

@@ -17,7 +17,7 @@ import { sha256 } from '../lib/crypto';
 import { badRequest, conflict } from '../lib/http';
 import { loadContext } from './context';
 import { addReferences } from './notion';
-import { publicSettings } from './settings';
+import { publicSettings, utcMonth, environment } from './settings';
 import { localReview } from './research';
 import { sortFindings } from './research-checks';
 
@@ -34,8 +34,8 @@ function scope(p: Principal) {
   return and(eq(reviews.tenantId, PROTECH_TENANT), eq(reviews.visibility, visibility(p)));
 }
 function design(ctx: EngineeringContext) {
-  // A status-only save does not change the engineering assumptions.
-  const { quoteRevision, ...inputs } = ctx;
+  // Pricing, display names and revision counters do not change the design.
+  const { quoteRevision, title, ...inputs } = ctx;
   return sha256(canonicalJson(inputs));
 }
 
@@ -67,7 +67,16 @@ export async function reviewView(db: Db, state: Design): Promise<EngineeringRevi
   const answers = !row ? {} : stale ? retainedAnswers(ctx, notes, row.answers) : row.answers;
   const context = withNotes(ctx, notes, answers);
   const settings = await publicSettings(db);
-  const timedOut = row && ['queued', 'researching'].includes(row.status) && Date.now() - row.checkedAt.getTime() > 300_000;
+  const timedOut = row?.status === 'researching' && Date.now() > row.nextCheck.getTime();
+  const allowanceStatus =
+    row &&
+    !stale &&
+    row.allowanceEnvironment === environment() &&
+    row.allowanceMonth === utcMonth() &&
+    (row.allowanceStatus === 'pending' || row.allowanceStatus === 'declined')
+      ? row.allowanceStatus
+      : undefined;
+  const online = settings.enabled && settings.keyConfigured;
   const result = !row || stale ? localReview(context) : row.result;
   if (timedOut) result.warnings.push('The online check was interrupted. Retry when ready.');
   if (stale && row && Object.keys(row.answers).length > Object.keys(answers).length)
@@ -82,7 +91,10 @@ export async function reviewView(db: Db, state: Design): Promise<EngineeringRevi
     result,
     stale,
     canEdit: true,
-    researchEnabled: settings.enabled && settings.keyConfigured && settings.used < settings.monthlyLimit,
+    researchEnabled: online && allowanceStatus !== 'pending' && (!stale || settings.used < settings.monthlyLimit),
+    automatic: online && settings.auto,
+    atLimit: online && settings.used >= settings.monthlyLimit,
+    allowanceStatus,
     status: stale ? 'local' : timedOut ? 'failed' : (row?.status ?? 'local'),
     reviewedAt: row?.checkedAt.toISOString() ?? null,
   };
@@ -100,28 +112,39 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
   const { ctx, row, fingerprint, revision } = state;
   const stale = () => conflict('The proposal or review changed. Refresh it before checking again.');
   if (revision !== edit.revision) throw stale();
-  const active = row && ['queued', 'researching'].includes(row.status) && Date.now() - row.checkedAt.getTime() < 300_000;
+  const active = row?.status === 'researching' && Date.now() <= row.nextCheck.getTime();
   if (active && row.fingerprint === fingerprint) throw conflict('Research is already in progress.');
   const notes = edit.notes;
   const answers =
-    row && (row.notes !== notes || row.fingerprint !== fingerprint) ? retainedAnswers(ctx, notes, edit.answers) : edit.answers;
+    row && (row.notes !== notes || row.fingerprint !== fingerprint)
+      ? retainedAnswers(ctx, notes, edit.answers)
+      : edit.answers;
   const valid = new Set(localReview(withNotes(ctx, notes, {})).findings.map((f) => f.id));
   if (row?.fingerprint === fingerprint) for (const f of row.result.findings) valid.add(f.id);
   for (const id of Object.keys(answers)) if (!valid.has(id)) throw badRequest('Refresh the question before answering.');
   const settings = await publicSettings(db);
-  const enabled = settings.enabled && settings.keyConfigured && settings.used < settings.monthlyLimit;
+  const enabled = settings.enabled && settings.keyConfigured;
   if (edit.research && !enabled) throw conflict('Online research is paused or its monthly limit has been reached.');
   const changed =
     !row || row.fingerprint !== fingerprint || row.notes !== notes || canonicalJson(row.answers) !== canonicalJson(answers);
-  if (
-    !changed &&
-    !edit.research &&
-    row.status === 'completed' &&
-    row.quoteRev === ctx.quoteRevision &&
-    Date.now() - row.checkedAt.getTime() < lifetime
-  )
-    return state;
-  const queued = edit.research || (changed && settings.auto && enabled);
+  if (!changed) {
+    const waiting =
+      row.allowanceStatus === 'pending' && row.allowanceEnvironment === environment() && row.allowanceMonth === utcMonth();
+    if (row.status === 'queued' || waiting) {
+      if (edit.research) throw conflict('This review is already waiting.');
+      return state;
+    }
+    if (
+      !edit.research &&
+      ((row.status === 'completed' && Date.now() - row.checkedAt.getTime() < lifetime) ||
+        (row.allowanceStatus === 'declined' && row.allowanceMonth === utcMonth()))
+    )
+      return state;
+  }
+  const queued = edit.research || (settings.auto && enabled && (changed || row.status !== 'failed'));
+  // Start the initial check immediately. Subsequent automatic edits replace the
+  // waiting version, so a burst of saves uses one reservation at the next tick.
+  const delay = queued ? (!edit.research && row && changed ? 120000 : 0) : 300000;
   const status: Saved['status'] = queued ? 'queued' : 'local';
   const result = localReview(withNotes(ctx, notes, answers));
   // Keep a cited question visible if a designer answered it before re-running online.
@@ -143,7 +166,13 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
     result,
     status,
     checkedAt: new Date(),
-    nextCheck: new Date(Date.now() + (queued ? 0 : 300_000)),
+    nextCheck: new Date(Date.now() + delay),
+    automaticRun: queued && !edit.research,
+    forceResearch: edit.research,
+    allowanceStatus: null,
+    allowanceEnvironment: null,
+    allowanceRequestedAt: null,
+    allowanceMonth: null,
   };
   const saved = await db.transaction(async (tx) => {
     const current = await tx.execute(sql`select id from proposals.quotes where tenant_id=${ctx.tenantId}
@@ -201,7 +230,7 @@ export async function indexLessons(tx: Tx, row: Saved, ctx: EngineeringContext) 
         identity: identity(l),
         lesson: {
           configuration,
-          reviewedAt: row.checkedAt.toISOString(),
+          reviewedAt: evidence[0]?.checkedAt ?? row.checkedAt.toISOString(),
           status: finding.status,
           evidence,
           title: finding.title,
@@ -229,7 +258,11 @@ export async function productLessons(db: Db, ids: string[]) {
     where r.tenant_id=${PROTECH_TENANT} and r.checked_at > now() - interval '30 days'
       and ${inArray(sql`l.product_id`, ids)}
     order by r.checked_at desc limit 100`);
-  return result.rows.filter((r) => identity(r) === r.identity);
+  return result.rows.filter(
+    (r) =>
+      identity(r) === r.identity &&
+      r.lesson.evidence.every((e) => !e.url || Date.parse(e.checkedAt) >= Date.now() - lifetime),
+  );
 }
 async function addLessons(db: Db, ctx: EngineeringContext, result: ReviewResult) {
   const lines = ctx.lines.filter((l) => l.productId && l.selected);
@@ -291,7 +324,7 @@ async function addLessons(db: Db, ctx: EngineeringContext, result: ReviewResult)
 export async function listReviews(db: Db, p: Principal): Promise<EngineeringSummary[]> {
   const { rows } = await db.execute<EngineeringSummary & Record<string, unknown>>(sql`
     select r.quote_id as "quoteId",q.content::jsonb->>'title' as title,
-      case when r.status in ('queued','researching') and r.checked_at<now()-interval '5 minutes' then 'failed' else r.status end as status,r.checked_at as "reviewedAt",
+      case when r.status='researching' and r.next_check<now() then 'failed' else r.status end as status,r.checked_at as "reviewedAt",
       (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified' and f->>'critical'='true') as critical,
       (select count(*)::int from jsonb_array_elements(r.result->'findings') f where f->>'status'<>'verified')
         + case when q.rev<>r.quote_rev or r.checked_at<now()-interval '30 days' then 1 else 0 end as unresolved

@@ -43,7 +43,7 @@ async function fixture() {
     priceCents: 80000,
     costCents: 50000,
   };
-  async function save(scope: string) {
+  async function save(scope: string, priceCents = line.priceCents) {
     await actor
       .post('/api/proposals/workspace')
       .send({
@@ -51,7 +51,7 @@ async function fixture() {
         command: {
           type: 'quote.save',
           quoteId,
-          patch: { lines: [line], scope },
+          patch: { lines: [{ ...line, priceCents }], scope },
         },
       })
       .expect(200);
@@ -195,7 +195,9 @@ it('reads only the approved Notion section, rejecting incomplete sources', async
     block('heading_2', 'History'),
     block('paragraph', 'old'),
   ];
-  expect((await readTechnicalPage(id, 'test', async () => Response.json({ has_more: false, results }))).text).toBe('Verify EQ.');
+  expect((await readTechnicalPage(id, 'test', async () => Response.json({ has_more: false, results }))).text).toBe(
+    'Verify EQ.',
+  );
   await expect(readTechnicalPage(id, 'test', async () => Response.json({ has_more: true, results }))).rejects.toThrow();
 });
 
@@ -238,7 +240,9 @@ it('indexes only current, catalog-linked research without private notes', async 
       status: 'completed',
       usage: { input_tokens: 500, output_tokens: 50 },
       output: [
-        ...(web ? [{ type: 'web_search_call', status: 'completed', action: { sources: [{ type: 'url', url: cited }] } }] : []),
+        ...(web
+          ? [{ type: 'web_search_call', status: 'completed', action: { sources: [{ type: 'url', url: cited }] } }]
+          : []),
         { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] },
       ],
     });
@@ -285,7 +289,7 @@ it('flags a previous mismatch on another proposal only for the exact product pai
     (${line.id},'protech',${line.name},${line.sku},${line.sku.toLowerCase()},${line.manufacturer},${line.manufacturer.toLowerCase()},${line.model},'Shop','verified','tv','2026-01-01','2026-01-01')`);
   const update = (id: string) =>
     db.execute(
-      sql`update proposals.quotes set content=jsonb_set(content::jsonb,'{lines}',${JSON.stringify(lines.map(l=>quoteLineSchema.parse(l)))}::jsonb)::text,rev=rev+1 where id=${id}`,
+      sql`update proposals.quotes set content=jsonb_set(content::jsonb,'{lines}',${JSON.stringify(lines.map((l) => quoteLineSchema.parse(l)))}::jsonb)::text,rev=rev+1 where id=${id}`,
     );
   await update(quoteId);
   await actor
@@ -310,4 +314,127 @@ it('flags a previous mismatch on another proposal only for the exact product pai
   lines[1].model = 'M2';
   await update(another);
   expect(await check()).toMatchObject({ status: 'verified' });
+});
+
+const provider = () =>
+  Response.json({
+    status: 'completed',
+    usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 500 }, output_tokens: 100 },
+    output: [{ type: 'message', content: [{ type: 'output_text', text: '{"items":[]}' }] }],
+  });
+async function fullBudget() {
+  const f = await fixture();
+  const settings = { ...setup, monthlyLimit: 50, auto: true };
+  await f.actor
+    .put(base + '/settings')
+    .send(settings)
+    .expect(200);
+  await db.insert(engineeringRuns).values(
+    Array.from({ length: 50 }, () => ({
+      id: randomUUID(),
+      environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'local',
+      model: 'gpt-6.3-astra',
+      outcome: 'completed',
+      incomplete: false,
+      costMicros: 1000,
+    })),
+  );
+  const mock = vi.fn(async () => provider());
+  vi.stubGlobal('fetch', mock);
+  await f.actor.post(f.url).send(f.edit).expect(200);
+  await vi.waitFor(async () => expect((await f.read()).allowanceStatus).toBe('pending'));
+  const overview = async () => (await f.actor.get(base + '/reviews').expect(200)).body;
+  const data = await overview();
+  expect(data.settings.used).toBe(50);
+  expect(data.allowance.pending).toHaveLength(1);
+  expect(data.allowance.owner).toBe(true);
+  expect(mock).not.toHaveBeenCalled();
+  const path = base + '/allowance/' + data.allowance.pending[0].id;
+  const decide = (decision = 'approve-once') => f.actor.post(path).send({ decision });
+  return { ...f, mock, settings, overview, path, decide };
+}
+
+it('holds run 51 until the owner approves once, without changing the recurring limit', async () => {
+  const { mock, read, path, settings, overview, decide } = await fullBudget();
+  await createUser({ email: 'other@example.test', role: 'admin' });
+  const other = await loggedIn('other@example.test');
+  expect((await other.get(base + '/reviews')).body.allowance).toMatchObject({ owner: false, pending: [] });
+  await other.post(path).send({ decision: 'approve-once' }).expect(403);
+  await other
+    .post(base + '/connections/sample')
+    .send({ confirm: 'paid-web-test' })
+    .expect(403);
+  await other
+    .put(base + '/settings')
+    .send({ ...settings, monthlyLimit: 500 })
+    .expect(403);
+  expect(mock).not.toHaveBeenCalled();
+  const attempts = await Promise.all([decide(), decide()]);
+  expect(attempts.map((a) => a.status).sort()).toEqual([200, 409]);
+  await vi.waitFor(async () => expect((await read()).status).toBe('completed'));
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(await overview()).toMatchObject({
+    settings: { used: 50, monthlyLimit: 50 },
+    allowance: { extraUsed: 1, pending: [] },
+    usage: { estimatedUsd: 0.0582, cachedTokens: 500, incomplete: 0 },
+  });
+  await decide().expect(409);
+});
+
+it('prevents rejected, expired, or superseded requests from spending credits', async () => {
+  const { mock, decide, read, url, actor, edit, externalSave } = await fullBudget();
+  await decide('decline').expect(200);
+  await decide().expect(409);
+  expect((await read()).allowanceStatus).toBe('declined');
+  await actor
+    .post(url)
+    .send({ ...edit, revision: (await read()).revision })
+    .expect(200);
+  await db.update(engineeringReviews).set({ allowanceStatus: 'pending', allowanceMonth: '2020-01' });
+  await decide().expect(409);
+  await db.execute(sql`update core.engineering_reviews set allowance_month=to_char(now() at time zone 'UTC','YYYY-MM')`);
+  await externalSave('The installation changed.');
+  await decide().expect(200);
+  await vi.waitFor(async () => expect((await db.select().from(engineeringReviews))[0].status).toBe('failed'));
+  expect(mock).not.toHaveBeenCalled();
+});
+
+it('delays rapid design changes, ignores an identical recheck and saves partial spend when validation fails', async () => {
+  const { actor, edit, url, read, save } = await fixture();
+  await actor
+    .put(base + '/settings')
+    .send({ ...setup, monthlyLimit: 50, auto: true })
+    .expect(200);
+  const mock = vi.fn(async () => provider());
+  vi.stubGlobal('fetch', mock);
+  await actor.post(url).send(edit).expect(200);
+  await vi.waitFor(async () => expect((await read()).status).toBe('completed'));
+  await actor
+    .post(url)
+    .send({ ...edit, revision: (await read()).revision })
+    .expect(200);
+  const before = (await read()).reviewedAt;
+  await save('Wall mount the TV in the den.', 98700);
+  await db.update(engineeringReviews).set({ nextCheck: new Date(0) });
+  await engineeringTick(db);
+  expect(await read()).toMatchObject({ reviewedAt: before, status: 'completed', stale: false });
+  expect(mock).toHaveBeenCalledTimes(1);
+  for (const scope of ['New depth requirement.', 'The TV will be recessed.']) {
+    await save(scope);
+    await vi.waitFor(async () => expect(await read()).toMatchObject({ stale: false, status: 'queued' }));
+  }
+  await engineeringTick(db);
+  expect(mock).toHaveBeenCalledTimes(1);
+  mock.mockImplementationOnce(async () =>
+    Response.json({
+      status: 'completed',
+      usage: { input_tokens: 300, output_tokens: 20 },
+      output: [],
+    }),
+  );
+  await db.update(engineeringReviews).set({ nextCheck: new Date(0) });
+  await engineeringTick(db);
+  expect((await read()).status).toBe('failed');
+  expect(mock).toHaveBeenCalledTimes(2);
+  expect((await actor.get(base + '/reviews')).body.usage).toMatchObject({ estimatedUsd: 0.0114, incomplete: 1 });
 });

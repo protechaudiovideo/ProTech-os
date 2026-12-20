@@ -2,13 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { EngineeringSummary, EngineeringSample } from '@shared/engineering';
+import type { EngineeringSummary, EngineeringSample, EngineeringUsage, EngineeringAllowance } from '@shared/engineering';
 import { Badge, Banner, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Segmented, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { indexWorkspace, useWs } from '../../lib/workspace';
 import { when } from '../consultations/api';
 import { reviewStatus } from './Evidence';
+import { ResearchUsage } from './ResearchUsage';
 
 interface Settings {
   keyConfigured: boolean;
@@ -25,7 +26,13 @@ interface ConnectionCheck {
   technical: boolean;
   notionWarning: boolean;
 }
-interface Reviews { reviews: EngineeringSummary[]; settings?: Settings; sample?: EngineeringSample | null }
+interface Reviews {
+  reviews: EngineeringSummary[];
+  settings?: Settings;
+  sample?: EngineeringSample | null;
+  usage?: EngineeringUsage;
+  allowance?: EngineeringAllowance;
+}
 
 function ResearchSettings({ settings, sample }: { settings: Settings; sample?: EngineeringSample | null }) {
   const client = useQueryClient();
@@ -43,6 +50,9 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
     try {
       const result = await osFetch<EngineeringSample>('/engineering/connections/sample', { body: {confirm: 'paid-web-test', retryOf: sample?.retryOf} });
       client.setQueryData<Reviews>(['engineering', 'reviews'], current => current && { ...current, sample: result });
+      if (client.getQueryData<Reviews>(['engineering', 'reviews'])?.usage) {
+        void client.invalidateQueries({queryKey: ['engineering','reviews']});
+      }
     } catch (err) {
       setError(errorMessage(err));
       void client.invalidateQueries({queryKey:['engineering','reviews']});
@@ -89,7 +99,7 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
         },
       });
       client.setQueryData<Reviews>(['engineering', 'reviews'], current => current && { ...current, settings: updated });
-      void client.invalidateQueries({ queryKey: ['engineering', 'quote'] });
+      void client.invalidateQueries({ queryKey: ['engineering'] });
       toast.show({ kind: 'success', message: 'Research settings saved.' });
     } catch (err) {
       setError(errorMessage(err));
@@ -168,11 +178,12 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
           settings.keyConfigured ? 'Leave blank to keep the current key.' : 'You can also test your Sales key in Integrations.'}>
           {props => <Input {...props} type="password" name="apiKey" autoComplete="new-password" autoCapitalize="off" maxLength={512} spellCheck={false} disabled={pending} />}
         </Field>}
-        <Field label="Monthly research limit" hint="One run checks one proposal. The limit counts runs across all staff, not dollars.">
+        <Field label="Monthly research limit" hint="Paid attempts count across all staff each UTC month. Extra runs need your approval. Charges vary by usage.">
           {props => <Input {...props} type="number" required name="monthlyLimit" defaultValue={settings.monthlyLimit} min={0} max={500} step={1} disabled={pending} />}
         </Field>
         <Checkbox name="enabled" label="Enable online research" defaultChecked={settings.enabled} disabled={pending} />
         <Checkbox name="auto" label="Automatically research changes to saved reviews" defaultChecked={settings.auto} disabled={pending} />
+        <p className="small muted">Start a review with Check design. Automatic research groups related edits and reuses recent evidence when possible.</p>
         <div><Button type="submit" disabled={checking || testing} pending={pending}>Save settings</Button></div>
       </form>}
     </details>
@@ -201,7 +212,12 @@ export default function Engineering() {
     queryFn: () => osFetch<Reviews>('/engineering/reviews'),
     retry: false,
     gcTime: 0,
-    refetchInterval: query => query.state.data?.reviews.some(r => r.status === 'queued' || r.status === 'researching') ? 8000 : false,
+    refetchInterval: query => {
+      const data = query.state.data;
+      if (!data || query.state.error) return false;
+      if (data.reviews.some(r => r.status === 'queued' || r.status === 'researching')) return 8000;
+      return data.allowance?.owner && data.settings?.enabled ? 30000 : false;
+    },
   });
   if (q.isPending) return <Loading label="Opening engineering reviews…" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -218,7 +234,10 @@ export default function Engineering() {
     <div className="stack-l" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
         actions={<Link to="/quotes" className="btn btn-primary">Browse proposals</Link>} />
-      {q.data.settings && <ResearchSettings settings={q.data.settings} sample={q.data.sample} />}
+      {q.data.settings && q.data.usage && <ResearchUsage settings={q.data.settings} usage={q.data.usage} allowance={q.data.allowance} />}
+      {q.data.settings && (q.data.allowance?.owner === false
+        ? <p className="small muted">The administrator who set up research manages the allowance and approves extra reviews.</p>
+        : <ResearchSettings settings={q.data.settings} sample={q.data.sample} />)}
       {reviews.length > 0 && <div className="row eng-between">
         <Segmented<'open' | 'all'> label="Review status" value={filter} onChange={setFilter}
           options={[{ id: 'open', label: 'Open', count: reviews.filter(({ review }) => open(review)).length }, { id: 'all', label: 'All', count: reviews.length }]} />

@@ -8,6 +8,8 @@ import { rateLimit } from '../lib/rate-limit';
 import { checkConnections, configure, publicSettings, settingsBody } from './settings';
 import { listReviews, productLessons, readDesign, reviewView, saveReview } from './reviews';
 import { lastSample, paidSample } from './sample';
+import { allowance, decide } from './allowance';
+import { engineeringUsage } from './usage';
 import { deferResearch } from './worker';
 
 const id = z
@@ -34,10 +36,28 @@ export function engineeringRoutes(db: Db) {
   });
   r.get('/reviews', async (req, res) => {
     const p = currentPrincipal(req);
-    res.json({ reviews: await listReviews(db, p), settings: p.isAdmin ? await publicSettings(db) : undefined, sample: p.isAdmin ? await lastSample(db) : undefined });
+    const reviews = await listReviews(db, p);
+    if (!p.isAdmin) return void res.json({ reviews });
+    const [settings, sample, usage, budget] = await Promise.all([
+      publicSettings(db),
+      lastSample(db),
+      engineeringUsage(db),
+      allowance(db, p.userId),
+    ]);
+    res.json({ reviews, settings, sample, usage, allowance: budget });
+  });
+  r.post('/allowance/:id', requireAdmin, async (req, res) => {
+    const { decision } = parseBody(z.object({ decision: z.enum(['approve-once', 'decline']) }).strict(), req);
+    const reviewId = await decide(db, req, z.string().uuid().parse(req.params.id), decision === 'approve-once');
+    if (decision === 'approve-once') deferResearch(db, reviewId);
+    res.json({ ok: true });
   });
   r.post('/connections/sample', requireAdmin, async (req, res) => {
-    const {retryOf}=parseBody(z.object({ confirm: z.literal('paid-web-test'),retryOf:z.string().uuid().optional() }).strict(), req);
+    if (!(await allowance(db, currentPrincipal(req).userId)).owner) throw forbidden();
+    const { retryOf } = parseBody(
+      z.object({ confirm: z.literal('paid-web-test'), retryOf: z.string().uuid().optional() }).strict(),
+      req,
+    );
     res.json(await paidSample(db, req, retryOf));
   });
   r.post('/connections/check', requireAdmin, async (req, res) => {
@@ -45,7 +65,7 @@ export function engineeringRoutes(db: Db) {
     res.json(await checkConnections(db));
   });
   r.put('/settings', requireAdmin, async (req, res) => {
-    const result = await configure(db, parseBody(settingsBody, req));
+    const result = await configure(db, parseBody(settingsBody, req), currentPrincipal(req).userId);
     await audit(db, req, { module: 'proposals', action: 'engineering.settings', after: result });
     res.json(result);
   });
@@ -71,7 +91,7 @@ export function engineeringRoutes(db: Db) {
       entityId: quoteId,
       after: { status: saved.row?.status, revision: saved.row?.revision },
     });
-    if (saved.row?.status === 'queued') deferResearch(db, saved.row.id);
+    if (saved.row?.status === 'queued' && saved.row.nextCheck.getTime() <= Date.now()) deferResearch(db, saved.row.id);
     res.json(await reviewView(db, saved));
   });
   return r;

@@ -1,18 +1,20 @@
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, eq, lte, or, sql } from 'drizzle-orm';
 import { engineeringReviews as reviews, engineeringRuns as runs } from '@shared/schema/engineering';
 import type { Db } from '../db';
 import { registerJob } from '../platform/jobs';
 import { loadPrincipal } from '../access/permissions';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { enrichManuals } from './manuals';
-import { research } from './research';
+import { notify } from '../platform/notifications';
+import { recordUsage } from './usage';
+import { research, prepareResearch } from './research';
 import { indexLessons, readDesign, retainedAnswers, saveReview, visibility, withNotes, type Saved } from './reviews';
-import { credentials, reserve } from './settings';
+import { credentials, reserveReview, environment } from './settings';
 
 const match = (row: Saved) => and(eq(reviews.id, row.id), eq(reviews.revision, row.revision));
 async function readCurrent(db: Db, row: Saved) {
   const actor = await loadPrincipal(db, row.authorId, 'session');
-  if (!actor || visibility(actor) !== row.visibility) return null;
+  if (!actor || !['edit', 'manage'].includes(actor.access.proposals) || visibility(actor) !== row.visibility) return null;
   const state = await readDesign(db, row.quoteId, actor);
   if (state.row?.revision !== row.revision || state.fingerprint !== row.fingerprint) return null;
   return state;
@@ -34,28 +36,56 @@ export async function runResearch(db: Db, id: string) {
   const [row] = await db
     .update(reviews)
     .set({ status: 'researching', checkedAt: new Date(), nextCheck: new Date(Date.now() + 300000) })
-    .where(and(eq(reviews.id, id), eq(reviews.status, 'queued')))
+    .where(
+      and(
+        eq(reviews.id, id),
+        eq(reviews.status, 'queued'),
+        or(eq(reviews.automaticRun, false), lte(reviews.nextCheck, new Date())),
+      ),
+    )
     .returning();
   if (!row) return;
   try {
     const state = await readCurrent(db, row);
     if (!state) return await failed(db, row, 'The design or access changed. Review the current sources.');
     const context = await enrichManuals(db, withNotes(state.ctx, row.notes, row.answers));
-    const apiKey = await reserve(db, row.revision);
-    if (!apiKey)
-      return await failed(db, row, 'Research is paused or the monthly limit was reached. Local checks remain available.');
+    const plan = await prepareResearch(db, context, row.forceResearch);
+    const reservation = plan.needsRequest ? await reserveReview(db, row.revision, row, plan.reused) : null;
+    if (reservation?.pending) {
+      await notify(db, {
+        userIds: [reservation.pending],
+        module: 'proposals',
+        kind: 'engineering.allowance',
+        title: 'Approve an extra Engineering review?',
+        body: 'The monthly allowance is used up. Local checks are ready. Review the request before OpenAI runs.',
+        url: '/proposals/engineering',
+        dedupeKey: 'engineering.allowance:' + row.revision,
+      }).catch(() => console.error('Could not deliver Engineering approval notification'));
+      return;
+    }
+    const apiKey = reservation?.apiKey;
+    if (plan.needsRequest && !apiKey)
+      return await failed(db, row, 'Research is paused or the allowance changed. Local checks remain available.');
     const { inputTokens, outputTokens, searches, ...result } = await research(context, {
-      apiKey,
+      apiKey: apiKey ?? '',
+      plan,
       signal: AbortSignal.timeout(150000),
-      fetch,
+      fetch: apiKey
+        ? fetch
+        : async () => {
+            throw new Error('Missing reservation.');
+          },
+      onUsage: (delta) => recordUsage(db, row.revision, delta),
     });
     const fresh = await readCurrent(db, row);
     const cfg = await credentials(db);
-    const keep = fresh && cfg.enabled && cfg.apiKey === apiKey;
-    await db
-      .update(runs)
-      .set({ inputTokens, outputTokens, searches, outcome: keep ? 'completed' : 'superseded' })
-      .where(eq(runs.id, row.revision));
+    const keep = fresh && (!apiKey || (cfg.enabled && cfg.apiKey === apiKey));
+    if (apiKey) {
+      await db
+        .update(runs)
+        .set({ incomplete: false, outcome: keep ? 'completed' : 'superseded' })
+        .where(eq(runs.id, row.revision));
+    }
     if (!keep) return await failed(db, row, 'The sources or settings changed during research. Run a fresh check.');
     await db.transaction(async (tx) => {
       const [saved] = await tx
@@ -63,7 +93,23 @@ export async function runResearch(db: Db, id: string) {
         .set({ status: 'completed', checkedAt: new Date(), result })
         .where(and(match(row), eq(reviews.status, 'researching')))
         .returning();
-      if (saved) await indexLessons(tx, saved, fresh.ctx);
+      if (!saved) return;
+      await indexLessons(tx, saved, fresh.ctx);
+      if (!plan.needsRequest && plan.reused > 0) {
+        await tx.insert(runs).values({
+          id: row.revision,
+          quoteId: row.quoteId,
+          model: 'local-cache',
+          environment: environment(),
+          inputTokens,
+          outputTokens,
+          searches,
+          costMicros: 0,
+          incomplete: false,
+          reused: plan.reused,
+          outcome: 'reused',
+        });
+      }
     });
   } catch {
     await db.update(runs).set({ outcome: 'failed' }).where(eq(runs.id, row.revision));
@@ -93,18 +139,19 @@ export async function refreshAfterSave(db: Db, quoteId: string, actorId: string)
   const [existing] = await db
     .select({ id: reviews.id })
     .from(reviews)
-    .where(and(eq(reviews.tenantId, PROTECH_TENANT), eq(reviews.quoteId, quoteId), eq(reviews.visibility, visibility(actor))));
+    .where(
+      and(eq(reviews.tenantId, PROTECH_TENANT), eq(reviews.quoteId, quoteId), eq(reviews.visibility, visibility(actor))),
+    );
   if (!existing) return;
   const state = await readDesign(db, quoteId, actor);
   const previous = state.row;
   if (!previous || state.fingerprint === previous.fingerprint) return;
-  const updated = await saveReview(db, actor, state, {
+  await saveReview(db, actor, state, {
     revision: state.revision,
     notes: previous.notes,
     answers: retainedAnswers(state.ctx, previous.notes, previous.answers),
     research: false,
   });
-  if (updated.row?.status === 'queued') await runResearch(db, updated.row.id);
 }
 
 // Revisit saved, explicitly initiated reviews only. No scan or import of past proposals.
@@ -117,7 +164,7 @@ export async function engineeringTick(db: Db) {
   const [pending] = await db
     .select({ id: reviews.id })
     .from(reviews)
-    .where(eq(reviews.status, 'queued'))
+    .where(and(eq(reviews.status, 'queued'), lte(reviews.nextCheck, now)))
     .orderBy(reviews.nextCheck)
     .limit(1);
   if (pending) {
@@ -127,7 +174,13 @@ export async function engineeringTick(db: Db) {
   const [due] = await db
     .select()
     .from(reviews)
-    .where(and(eq(reviews.tenantId, PROTECH_TENANT), lte(reviews.nextCheck, now)))
+    .where(
+      and(
+        eq(reviews.tenantId, PROTECH_TENANT),
+        sql`${reviews.status} not in ('queued','researching')`,
+        lte(reviews.nextCheck, now),
+      ),
+    )
     .orderBy(
       sql`case when exists (select 1 from proposals.quotes q where q.id=${reviews.quoteId}
       and q.rev<>${reviews.quoteRev}) then 0 else 1 end`,
@@ -149,13 +202,18 @@ export async function engineeringTick(db: Db) {
       await db.update(reviews).set({ quoteRev: state.ctx.quoteRevision }).where(match(due));
     return 'No design changes.';
   }
-  const saved = await saveReview(db, actor, state, {
+  await saveReview(db, actor, state, {
     revision: state.revision,
     notes: due.notes,
     answers: retainedAnswers(state.ctx, due.notes, due.answers),
     research: false,
   });
-  if (saved.row?.status === 'queued') await runResearch(db, saved.row.id);
+
   return 'Rechecked one revised design.';
 }
-registerJob({ name: 'engineering-review', schedule: '*/5 * * * *', leaseSeconds: 270, run: ({ db }) => engineeringTick(db) });
+registerJob({
+  name: 'engineering-review',
+  schedule: '*/5 * * * *',
+  leaseSeconds: 270,
+  run: ({ db }) => engineeringTick(db),
+});

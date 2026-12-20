@@ -91,6 +91,9 @@ export interface ReviewResult {
   warnings: string[];
 }
 export interface EngineeringReview {
+  allowanceStatus?: 'pending' | 'declined';
+  automatic?: boolean;
+  atLimit?: boolean;
   context: EngineeringContext;
   revision: string;
   notes: string;
@@ -129,7 +132,35 @@ export interface EngineeringSample {
   searches: number;
   sources: number;
   inputCount: number;
+  cachedCount?: number;
   outputCount: number;
   citations: { url: string; excerpt: string; detail: string; nextStep: string }[];
   diagnostic?: string;
+}
+
+export interface EngineeringUsage {
+  estimatedUsd: number;
+  sampleUsd: number;
+  sampleCount: number;
+  incomplete: number;
+  searches: number;
+  reused: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  recent: {
+    date: string;
+    title: string;
+    outcome: string;
+    estimatedUsd: number | null;
+    incomplete: boolean;
+    searches: number;
+    reused: number;
+  }[];
+}
+
+export interface EngineeringAllowance {
+  owner: boolean;
+  extraUsed: number;
+  pending: { id: string; title: string; requestedAt: string }[];
 }
