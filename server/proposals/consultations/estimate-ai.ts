@@ -188,6 +188,34 @@ const envelope = z.object({
   ),
 });
 
+// The stored error is visible to administrators and through proposals_blind_result.
+// Never persist arbitrary provider text, which can include organization IDs and request content.
+async function rejection(response: Response): Promise<string> {
+  const fallback = 'OpenAI estimate failed (HTTP ' + response.status + ').';
+  if (response.status !== 429) return fallback;
+  const body = await response.json().catch(() => null);
+  const err = z.object({ error: z.object({
+    code: z.string().nullish(), type: z.string().nullish(), message: z.string().nullish(),
+  }) }).safeParse(body);
+  const {code, type, message} = err.success ? err.data.error : {code:null,type:null,message:null};
+  const reason = [code,type,message].join(' ').toLowerCase();
+  const request = response.headers.get('x-request-id') ?? '';
+  const ref = /^req_[a-f0-9]{16,64}$/.test(request) ? ' Reference ' + request + '.' : '';
+  const seconds = Number(response.headers.get('retry-after'));
+  const wait = seconds > 0 && Number.isFinite(seconds) ? ' Retry after ' + Math.ceil(seconds) + ' seconds.' : '';
+  let detail = 'No specific limit was returned.';
+  if (/insufficient_quota|billing_hard_limit|exceeded your current quota|credit balance|out of credits|spend limit|budget exceeded/.test(reason))
+    return fallback + ' The API reported a quota or billing limit. Check the connected project before retrying.' + ref;
+  if (/capacity|overloaded|high demand/.test(reason)) detail = 'The model is at capacity.';
+  else if (/request too large|exceeds the maximum/.test(reason)) detail = 'This request exceeds the model limit.';
+  else if (/tokens per day|\btpd\b/.test(reason)) detail = 'Daily token limit reached.';
+  else if (/requests per day|\brpd\b/.test(reason)) detail = 'Daily request limit reached.';
+  else if (/tokens per min|\btpm\b/.test(reason)) detail = 'Token rate limit reached.';
+  else if (/requests per min|\brpm\b/.test(reason)) detail = 'Request rate limit reached.';
+  else if (/rate.limit/.test(reason)) detail = 'Provider rate limit reached.';
+  return fallback + ' ' + detail + wait + ref;
+}
+
 async function generate(opts: EstimateOptions, transcript: string[], products: Candidate[], feedback?: Feedback) {
   const { $schema: _, ...schema } = z.toJSONSchema(providerOutput);
   const body = JSON.stringify({
@@ -221,7 +249,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
   } catch {
     throw new OpenAIDraftError(opts.signal.aborted ? 'The estimate timed out.' : 'OpenAI could not be reached.');
   }
-  if (!response.ok) throw new OpenAIDraftError('OpenAI estimate failed (HTTP ' + response.status + ').');
+  if (!response.ok) throw new OpenAIDraftError(await rejection(response));
   const raw: unknown = await response.json().catch(() => null);
   const metered = usage.safeParse(raw);
   if (!metered.success)
