@@ -21,7 +21,7 @@ import { getAcceptedPaymentSchedule, onProposalAccepted } from '../os/accepted';
 import { ensureJobForQuote } from '../os/actions';
 import { requestSignature, sharedProposalDetail, shareProposal } from '../os/client-link';
 import { os, systemPrincipal } from '../os/context';
-import { fingerprintOf, liveDocument, publish } from '../services/publications';
+import { benchHold, fingerprintOf, liveDocument, publish } from '../services/publications';
 import { contentOf, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import type { AppContext, Principal } from '../context';
@@ -131,7 +131,7 @@ async function newerCopy(quoteId: string, publicationId: string): Promise<string
 // the lines, including under the write lock before any reopen or save.
 async function selectableQuote(ctx: AppContext, tenantId: string, quoteId: string, offered: CustomerDocument) {
   const quote = await getQuote(ctx.db, tenantId, quoteId);
-  if (!quote || quote.status !== 'presented' || unsafeOption(quote) ||
+  if (!quote || quote.status !== 'presented' || unsafeOption(quote) || await benchHold(ctx,quoteId) ||
       (await liveDocument(ctx, tenantId, quote)).fingerprint !== fingerprintOf(offered)) {
     throw conflict('Please ask ProTech for the latest proposal.', 'cannot_change');
   }

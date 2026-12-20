@@ -205,6 +205,12 @@ export async function createQuoteRecord(
     rev: env.newRevision,
   };
   await writeQuote(env, quote, totals);
+  // A version cannot sidestep pending tests or inherit a purchase approval.
+  if (extra.parentQuoteId) await env.ctx.db.prepare(
+    `INSERT INTO core.engineering_tests(quote_id,quote_rev,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,active_at)
+      SELECT ?,?,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,CASE WHEN critical THEN now() END
+      FROM core.engineering_pending_tests WHERE quote_id=?`
+  ).run(quote.id, quote.rev, extra.parentQuoteId);
   if (opportunity.stage === 'new' || opportunity.stage === 'discovery') {
     await env.ctx.db
       .prepare("UPDATE opportunities SET stage = 'estimating', rev = ?, updated_at = ? WHERE tenant_id = ? AND id = ?")

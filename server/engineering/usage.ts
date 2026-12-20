@@ -50,8 +50,8 @@ async function monthlyRuns(db: Db) {
   const rows = await db
     .select({
       date: runs.startedAt,
-      title: sql<string | null>`(select q.number || ' v' || q.version from proposals.quotes q
-      where q.id=${runs.quoteId} and q.tenant_id=${PROTECH_TENANT})`,
+      title: sql<string | null>`case when exists(select from core.engineering_field f where f.id=${runs.id}) then 'Field question' else (select q.number || ' v' || q.version from proposals.quotes q
+      where q.id=${runs.quoteId} and q.tenant_id=${PROTECH_TENANT}) end`,
       model: runs.model,
       outcome: runs.outcome,
       inputTokens: runs.inputTokens,

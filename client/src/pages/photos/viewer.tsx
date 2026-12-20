@@ -1,3 +1,4 @@
+import { AskEngineering } from '@/components/engineering/AskEngineering';
 // The photo viewer (PHO-054, PHO-110..118): a true full-screen, iOS Photos-style viewer. Black, edge to edge, above
 // everything (a modal layer in a portal: the page behind cannot scroll, the phone's bottom bar is covered). Swipe
 // left and right between photos, pinch or double-tap to zoom (and drag while zoomed), swipe down to close, swipe up
@@ -550,6 +551,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
               <Link href={projectHref} className="font-medium text-brand hover:underline" onClick={onNavigate} data-testid="link-photo-project">{photo.jobName ?? photo.customerName}</Link>
             </InfoRow>
           )}
+          {photo.jobId && !photo.videoType && !photo.deletedAt && <AskEngineering jobId={photo.jobId} photoId={photo.id} />}
           {photo.jobId && (
             <InfoRow label="Job">
               <Link href={`/projects/${photo.jobId}?tab=photos`} className="text-brand hover:underline" onClick={onNavigate} data-testid="link-photo-job">Open job</Link>

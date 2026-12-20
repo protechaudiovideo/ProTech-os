@@ -95,8 +95,11 @@ export async function protection(db: Db, quoteId: string): Promise<Protection> {
       (exists (select from proposals.change_order_links where tenant_id=${PROTECH_TENANT}
         and (core_project_id in (select job from jobs) or (kind='quote' and ref_id in (select id from family))))
         or exists (select from core.change_orders where job_id in (select job from jobs) and status='sent')) as amendment,
-      exists (select from orders where status='claimed') as claimed,
-      (exists (select from orders where placed_at is not null or vendor_order_number is not null
+      (exists (select from orders where status='claimed') or exists(select from core.engineering_tests t,
+        jsonb_array_elements(t.orders) o where t.quote_id in (select id from family) and o->>'status'='claimed')) as claimed,
+      (exists(select from core.engineering_tests t, jsonb_array_elements(t.orders) o where t.quote_id in (select id from family)
+          and o->>'status' in ('placed','received','closed'))
+        or exists (select from orders where placed_at is not null or vendor_order_number is not null
         or status in ('placed','shipped','partial','received'))
         or exists (select from purchasing.order_events where order_id in (select id from orders) and kind='placed')
         or exists (select from items where qty_ordered>0 or lower(last_updated_status_1) in ('ordered','in transit','couriered')

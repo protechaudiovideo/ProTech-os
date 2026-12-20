@@ -15,6 +15,10 @@ type Row = Record<string, unknown>;
 
 /** Still waiting for the client: a proposal still presented (not replaced, not expired), a change order still sent. */
 async function stillOpen(db: Db, d: ClientDocument, today: string): Promise<{ open: boolean; path: string }> {
+  const held = await db.execute(sql`select 1 from core.engineering_pending_tests t where t.critical and
+    ((${d.kind}='proposal' and t.quote_id=${d.refId}) or exists(select from proposals.change_order_links c
+      where c.lifecycle_change_order_id=${d.changeOrderId} and c.kind='quote' and c.ref_id=t.quote_id)) limit 1`);
+  if (held.rows.length) return {open:false,path:''};
   if (d.kind === 'change_order') {
     const co = await loadChangeOrder(db, d.refId).catch(() => null);
     return { open: co?.status === 'sent', path: `/change-orders/${d.refId}` };

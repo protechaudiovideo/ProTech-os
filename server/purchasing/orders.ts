@@ -1,3 +1,4 @@
+import { activateMaterials } from '../engineering/bench-sync';
 // Prepared orders, approval and GrokBot's claim/report flow (plan 5.4 steps 3–5; D-37, D-39, D-41; PUR-030..PUR-062).
 // The app builds one order per vendor per job batch, applies the approval rules, and then waits: GrokBot claims an
 // approved order, places it on the vendor's site, and reports the order number, total, ship method, the cart it
@@ -541,6 +542,7 @@ export async function receiveOrder(db: Db, orderId: string, received: Array<{ li
   await addEvent(db, orderId, 'received', actor, `${actor.name} checked in ${received.map((r) => `${r.quantity} × ${lines.find((l) => l.id === r.lineId)?.itemName}`).join(', ')}.`);
   // Arrived at NextFab, or at the client's site. Staging and installing stay with a person on the job.
   if (moved.length) await applyToProjectLines(db, row!, moved, order.shipToKind === 'site' ? 'Onsite' : 'Staples', actor, { onlyWhenComplete: true });
+  await activateMaterials(db, lines.flatMap(l => l.projectItemId ? [l.projectItemId] : []));
   return row!;
 }
 

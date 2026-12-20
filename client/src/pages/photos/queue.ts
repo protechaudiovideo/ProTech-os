@@ -121,6 +121,11 @@ export function startQueue() {
 
 /** Adds photos for a job (or a customer with no job). They are resized here, then uploaded in order. */
 export function addPhotos(files: File[], target: { jobId: string | null; customerId: string | null; label: string }, capture?: CaptureDetails) {
+  return queuePhotos(files, target, capture).length;
+}
+
+/** Queue ids allow a job question to wait for exactly its own offline attachments. */
+export function queuePhotos(files: File[], target: { jobId: string | null; customerId: string | null; label: string }, capture?: CaptureDetails) {
   startQueue();
   const added: QueueItem[] = files.map((file) => ({
     id: crypto.randomUUID(), ...target, capture, status: 'preparing', progress: 0, error: null, attempts: 0, nextAt: 0, file, prepared: null, createdAt: Date.now(),
@@ -131,7 +136,7 @@ export function addPhotos(files: File[], target: { jobId: string | null; custome
     // One at a time: decoding several 12-megapixel photos at once can run a phone out of memory.
     for (const i of added) { await save(i); await prepare(i); }
   })();
-  return added.length;
+  return added.map((i) => i.id);
 }
 
 export function retry(id: string) {

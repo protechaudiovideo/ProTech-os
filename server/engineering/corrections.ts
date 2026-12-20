@@ -1,3 +1,4 @@
+import { recordBenchEvidence, assertBench } from './bench-sync';
 import type { Request } from 'express';
 import { desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -225,6 +226,7 @@ export async function correct(db: Db, req: Request, quoteId: string) {
       };
       let next: QuoteContent | undefined;
       if (action === 'presented') {
+        await assertBench(tx, quoteId);
         if (!controls.canRecordPresentation || !(await recordPresentation(tx, quoteId, p.userId))) throw stale();
         entry.summary = 'Recorded an offline presentation.';
       } else if (action === 'manual-test') {
@@ -232,6 +234,7 @@ export async function correct(db: Db, req: Request, quoteId: string) {
         if (!controls.canTest || !f || !input.outcome || !input.evidence)
           throw badRequest('Select an open finding and include the observed test result.');
         entry.summary = f.title;
+        await recordBenchEvidence(tx, quoteId, f.id, actor.userId, input.outcome, input.evidence);
         entry.test = { findingId: f.id, outcome: input.outcome, evidence: input.evidence };
       } else if (action === 'undo') {
         if (!controls.undo || controls.undo.id !== id || !prior?.restore) throw stale();

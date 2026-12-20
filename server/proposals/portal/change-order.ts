@@ -1,3 +1,4 @@
+import { assertChangeBench } from '../../engineering/bench-sync';
 // Change orders through the client portal (CLP-050..058): the job's lifecycle change order (LIF-040..) is sent to the
 // client like a small proposal. The client sees what changes, the price difference and the new contract total,
 // accepts and signs (a ProTech Sign document made from the change-order PDF with an acceptance page), or declines with
@@ -68,6 +69,7 @@ async function contractBefore(db: Db, jobId: string, excludeCoId: string): Promi
  * a waiting one directly, which approves it in the same step (recorded as his approval).
  */
 export async function sendChangeOrder(db: Db, req: Request, p: CorePrincipal, coId: string, input: SendInput & { mode: 'send' | 'link' }) {
+  await assertChangeBench(db, coId);
   let co = await loadChangeOrder(db, coId);
   if (co.status === 'declined') throw conflict('This change order was sent back; its lines are on the job’s draft.', 'declined');
   if (co.status === 'draft' || co.status === 'ready') {
@@ -111,6 +113,7 @@ export async function sendChangeOrder(db: Db, req: Request, p: CorePrincipal, co
 async function documentForChangeOrder(db: Db, portal: ClientPortal, coId: string): Promise<ClientDocument> {
   const d = await findDocument(db, 'change_order', coId);
   if (!d || d.jobId !== portal.jobId) throw notFound('This change order is not on your page.');
+  if (!d.acceptedAt && !d.signedAt) await assertChangeBench(db, coId);
   return d;
 }
 

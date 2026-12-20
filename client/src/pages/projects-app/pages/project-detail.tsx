@@ -1,3 +1,4 @@
+import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
@@ -909,6 +910,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
           </div>
         </header>
+        <BenchTests materialsId={project.id} />
 
         <div className="grid min-w-0 grid-cols-1 md:gap-4 lg:grid-cols-2 lg:items-start">
           <Group

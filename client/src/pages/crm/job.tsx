@@ -1,3 +1,5 @@
+import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
+import { AskEngineering } from '@/components/engineering/AskEngineering';
 // The job hub (plan 5.1, SPN-012): the CRM project is the job, and this page shows everything
 // attached to it: Overview, Equipment (the Projects materials list), Time (Timeclock), Packages (ProTrack)
 // and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
@@ -126,6 +128,7 @@ export function JobHubPage({ id }: { id: string }) {
         {s?.source === 'protech_os' && (
           <StatusBadge tone="info" dot={false} testId="badge-job-source">Created in ProTech OS</StatusBadge>
         )}
+        <AskEngineering jobId={id} />
         {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
         <ExtraActions>
         {has(access, 'rackbuilder') && (
@@ -161,6 +164,7 @@ export function JobHubPage({ id }: { id: string }) {
           </button>
         ))}
       </TabStripNav>}
+      {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
       {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}

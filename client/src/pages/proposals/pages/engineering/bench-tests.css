@@ -1,0 +1,157 @@
+.bench-tests {
+  --bt-line: var(--fl-line, hsl(var(--border)));
+  --bt-quiet: var(--fl-ink-3, hsl(var(--muted-foreground)));
+  --bt-accent: var(--fl-primary, hsl(var(--primary)));
+  border: 1px solid var(--bt-line);
+  border-radius: 12px;
+  background: var(--fl-surface, hsl(var(--card)));
+  padding: 14px 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bench-tests .bench-actions,
+.bench-tests h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+.bench-tests h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.bench-tests fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.bench-tests summary,
+.bench-tests a {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  color: var(--bt-accent);
+  font-weight: 500;
+}
+.bench-tests .bench-row {
+  border-top: 1px solid var(--bt-line);
+}
+.bench-tests .bench-row > summary {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  color: inherit;
+}
+.bench-tests .bench-row > summary:after {
+  content: '+';
+  grid-column: 4;
+  font-size: 18px;
+}
+.bench-tests .bench-row[open] > summary:after {
+  content: '−';
+}
+.bench-tests .bench-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bt-quiet);
+}
+.bench-tests .bench-dot.hold {
+  background: #d97706;
+}
+.bench-tests .bench-dot.done {
+  background: #16a34a;
+}
+.bench-tests .bench-meta {
+  display: block;
+  color: var(--bt-quiet);
+  font-size: 13px;
+}
+.bench-tests .bench-status {
+  text-align: right;
+}
+.bench-tests .bench-body,
+.bench-tests form,
+.bench-tests label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.bench-tests form,
+.bench-tests .bench-body {
+  padding: 6px 0 16px;
+}
+.bench-tests .bench-item {
+  border-left: 2px solid var(--bt-line);
+  padding-left: 12px;
+  margin: 6px 0;
+}
+.bench-tests .bench-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 10px;
+}
+.bench-tests label {
+  font-size: 13px;
+  gap: 5px;
+}
+.bench-tests :is(textarea, select, input:not([type='checkbox']), button) {
+  border: 1px solid var(--bt-line);
+  border-radius: 8px;
+  background: var(--fl-surface, hsl(var(--card)));
+  padding: 9px 12px;
+  min-height: 44px;
+  max-width: 100%;
+  width: auto;
+  color: inherit;
+  font-size: 14px;
+  min-width: 0;
+}
+.bench-tests .bench-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+}
+.bench-tests .bench-check input {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+.bench-tests button {
+  justify-self: start;
+  color: var(--bt-accent);
+  cursor: pointer;
+}
+.bench-tests button.bench-primary {
+  color: hsl(var(--primary-foreground));
+  background: var(--bt-accent);
+}
+.bench-tests :is(button, summary):hover {
+  text-decoration: underline;
+}
+.bench-tests [role='alert'] {
+  color: hsl(var(--destructive));
+}
+@media (max-width: 600px) {
+  .bench-tests {
+    padding: 12px;
+  }
+  .bench-tests .bench-row > summary {
+    grid-template-columns: 8px 1fr 16px;
+    gap: 4px 10px;
+  }
+  .bench-tests .bench-row > summary:after {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .bench-tests .bench-status {
+    grid-column: 2;
+    text-align: left;
+  }
+}

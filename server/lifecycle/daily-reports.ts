@@ -8,6 +8,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { dailyReports, type DailyReport } from '@shared/schema';
 import { DAILY_REPORT_TEXT_SECTIONS, normText, runsJobs, type DailyReportInput, type Who } from '@shared/lifecycle';
 import type { Db } from '../db';
+import { appendNotes, lockReport, reportNotes } from '../engineering/field-reports';
 import { addTimeline } from '../crm/timeline';
 import { notify } from '../platform/notifications';
 import { adminIds } from './approvals';
@@ -31,14 +32,18 @@ export function reportText(r: Pick<DailyReport, 'sections' | 'toOrder' | 'scopeC
 export async function submitDailyReport(db: Db, jobId: string, author: Author, input: DailyReportInput) {
   const job = await jobOr404(db, jobId);
   const reportDate = input.date ?? localDate();
-  const sections = { done: input.done, left: input.left, wentWell: input.wentWell, didntGoWell: input.didntGoWell, notes: input.notes, changeOrders: input.changeOrders };
-  const [row] = await db.insert(dailyReports).values({
-    jobId, reportDate, authorId: author.userId, authorName: author.name, sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges,
-  }).onConflictDoUpdate({
-    target: [dailyReports.jobId, dailyReports.reportDate, dailyReports.authorId],
-    set: { sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges, updatedAt: new Date() },
-  }).returning();
-  const report = row!;
+  const report = await db.transaction(async (tx) => {
+    await lockReport(tx, jobId, author.userId, reportDate);
+    const notes = appendNotes(input.notes, await reportNotes(tx, jobId, author.userId, reportDate));
+    const sections = { done: input.done, left: input.left, wentWell: input.wentWell, didntGoWell: input.didntGoWell, notes, changeOrders: input.changeOrders };
+    const [row] = await tx.insert(dailyReports).values({
+      jobId, reportDate, authorId: author.userId, authorName: author.name, sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges,
+    }).onConflictDoUpdate({
+      target: [dailyReports.jobId, dailyReports.reportDate, dailyReports.authorId],
+      set: { sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges, updatedAt: new Date() },
+    }).returning();
+    return row!;
+  });
 
   const fieldOnly = !runsJobs(author);
   const requests = [];

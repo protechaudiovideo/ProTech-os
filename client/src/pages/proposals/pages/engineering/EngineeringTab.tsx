@@ -1,3 +1,5 @@
+import { BenchTests } from './BenchTests';
+import { InquiryAction } from './Inquiries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, ClipboardCheck, Globe, PencilLine, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
@@ -43,7 +45,9 @@ function Equipment({ lines }: { lines: EngineeringLine[] }) {
   );
 }
 
-function FindingGroup({ findings, requirement, sources, lines, answers, onEdit, onTest, history }: {
+function FindingGroup({ review, disabled, findings, requirement, sources, lines, answers, onEdit, onTest, history }: {
+  review: EngineeringReview;
+  disabled: boolean;
   findings: Finding[];
   requirement?: Requirement;
   sources: Map<string, EngineeringSource>;
@@ -86,6 +90,7 @@ function FindingGroup({ findings, requirement, sources, lines, answers, onEdit, 
                 <Button size="s" onClick={() => onEdit(f)}>{answers[f.id] ? 'Edit answer' : 'Answer'}</Button>}
               {onTest && !f.readOnly && f.status !== 'verified' &&
                 <Button size="s" variant={f.status === 'testing_required' ? 'default' : 'ghost'} onClick={() => onTest(f)}>Record test</Button>}
+              {!f.readOnly && f.status !== 'verified' && <InquiryAction review={review} finding={f} disabled={disabled} />}
               {f.evidence.length > 0 && <details className="eng-source">
                 <summary>Evidence ({f.evidence.length})</summary>
                 <EvidenceList items={f.evidence} sources={sources} />
@@ -202,7 +207,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       groups.set(f.requirementId, group);
     }
     return [...groups].map(([id, items]) => (
-      <FindingGroup key={id} findings={items} requirement={requirements.get(id)} sources={sources} lines={lines}
+      <FindingGroup key={id} review={review} disabled={editingDisabled || outdated} findings={items} requirement={requirements.get(id)} sources={sources} lines={lines}
         answers={review.answers} onEdit={canEdit && !editingDisabled ? openEditor : undefined}
         history={corrections?.history}
         onTest={corrections?.canTest && !decisionBlocked ? finding => open({ kind: 'manual-test', finding }) : undefined} />
@@ -248,6 +253,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       {corrections && <DraftCorrections state={corrections} quote={quote} open={open} disabled={decisionBlocked} />}
       {corrections && decision && <CorrectionDialog selected={decision} review={review} state={corrections}
         disabled={decisionBlocked} close={() => setDecision(undefined)} />}
+      <BenchTests quoteId={quote.id} review={review} room={currentRoom} disabled={decisionBlocked || waiting} />
       <div className="eng-grid">
         <section className="card" aria-labelledby="eng-findings">
           <div className="card-head">

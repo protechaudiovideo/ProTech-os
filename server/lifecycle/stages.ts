@@ -150,6 +150,8 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   const stages: StageState[] = STAGES.map((s, i) => {
     const confirmed = life.stageConfirmations[s.key];
     if (s.key === 'ready') {
+      if (readiness.blockers.some(b => b.startsWith('Engineering · '))) return { key:s.key, label:s.label, done:false, how:null,
+        detail: confirmed ? 'Previously marked ready by '+byLine(confirmed) : null, blockers:readyBlockers, canConfirm:false };
       if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Marked ready by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
       if (byStage(i)) return { key: s.key, label: s.label, done: true, how: 'auto', detail: byStage(i), blockers: [], canConfirm: false };
       return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: readyBlockers.length ? readyBlockers : ['A project manager marks the job ready.'], canConfirm: canRun && readyBlockers.length === 0 };

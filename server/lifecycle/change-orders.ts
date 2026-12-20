@@ -1,3 +1,4 @@
+import { assertChangeBench } from '../engineering/bench-sync';
 // Change orders (plan 5.5 "stop the leak", LIF-040..049).
 //  - One rolling draft per job (a partial unique index keeps it to one). Field captures (photo + note), the daily
 //    report's scope changes, bots (MCP change_order_add_item) and Purchasing (orders outside the accepted scope)
@@ -171,6 +172,7 @@ export async function decideChangeOrder(db: Db, coId: string, decision: 'approve
 }
 
 export async function markChangeOrderSent(db: Db, coId: string, userId: string) {
+  await assertChangeBench(db, coId);
   const [after] = await db.update(changeOrders).set({ status: 'sent', sentAt: new Date(), sentById: userId, updatedAt: new Date() })
     .where(and(eq(changeOrders.id, coId), eq(changeOrders.status, 'approved'))).returning();
   if (!after) throw conflict('Only an approved change order can be marked sent.', 'not_approved');

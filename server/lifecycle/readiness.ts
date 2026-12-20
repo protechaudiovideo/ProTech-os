@@ -1,3 +1,4 @@
+import { engineeringBlockers } from '../engineering/bench-sync';
 // Readiness (plan 5.3 "Readiness at T-2", LIF-030..033): for every equipment line of the job, what is required,
 // what is on hand (at NextFab, in stock, in the locker, in the van, on site, staged or client supplied) and what
 // is still in transit; the pull list for NextFab, Inventory and the locker; and the van sundries checklist. Any
@@ -84,7 +85,7 @@ export async function computeReadiness(db: Db, jobId: string): Promise<Readiness
   });
   const short = lines.filter((l) => l.short > 0);
   const transit = lines.filter((l) => !l.ready && l.short === 0);
-  const blockers: string[] = [];
+  const blockers: string[] = await engineeringBlockers(db, jobId);
   if (!hasMaterialsList) blockers.push('No materials list is linked to this job.');
   if (short.length) blockers.push(`${short.length} line${short.length === 1 ? '' : 's'} not ordered or short: ${short.slice(0, 3).map((l) => l.name).join(', ')}${short.length > 3 ? '…' : ''}`);
   if (transit.length) blockers.push(`${transit.length} line${transit.length === 1 ? '' : 's'} still in transit: ${transit.slice(0, 3).map((l) => l.name).join(', ')}${transit.length > 3 ? '…' : ''}`);

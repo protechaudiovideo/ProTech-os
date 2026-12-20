@@ -1,3 +1,5 @@
+import { inquiryRoutes } from './inquiries';
+import { observationRoutes } from './observations';
 import { withCorrections, correct } from './corrections';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -35,6 +37,8 @@ export function engineeringRoutes(db: Db) {
     res.setHeader('Cache-Control', 'private, no-store');
     next();
   });
+  r.use('/inquiries', inquiryRoutes(db));
+  r.use('/observations', requireAdmin, observationRoutes(db));
   r.get('/reviews', async (req, res) => {
     const p = currentPrincipal(req);
     const reviews = await listReviews(db, p);
