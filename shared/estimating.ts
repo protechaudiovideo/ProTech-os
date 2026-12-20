@@ -35,10 +35,16 @@ export interface EstimateAmounts {
   feesCents: number;
   count: number;
 }
+export interface LaborMix {
+  equipmentRatio: number;
+  laborShare: number;
+  reference: 'whole-home' | 'new-construction' | 'wiring' | null;
+}
 export interface EstimateReport {
+  laborMix?: LaborMix;
   version?: number;
   previous?: EstimateAmounts & { totalCents: number; hours: number; costCents: number | null; differences: string[] };
-  laborTasks?: Array<{ task: string; hours: number; credit: number; basis: string }>;
+  laborTasks?: Array<{ task: string; hours: number; credit: number; basis: string; newRuns?: number }>;
   revisions?: Array<{ round: number; searches: number; added: string[]; notes: string[] }>;
   gaps?: Array<{ question: string; critical: boolean }>;
   title: string;

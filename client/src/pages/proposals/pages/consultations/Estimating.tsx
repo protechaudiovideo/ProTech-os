@@ -194,6 +194,44 @@ function Corrections({ report: { revisions, laborTasks } }: { report: EstimateRe
   );
 }
 
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+const referenceLabels = { 'whole-home': 'Whole-home', 'new-construction': 'New construction', wiring: 'Wiring' };
+
+function LaborComparison({ mix }: { mix: NonNullable<EstimateReport['laborMix']> }) {
+  const { equipmentRatio, laborShare, reference } = mix;
+  return (
+    <div className="est-row">
+      <table className="est-compare">
+        <caption>Labor mix</caption>
+        <thead>
+          <tr>
+            <th scope="col">Labor as a share of</th>
+            {reference && <th scope="col">{referenceLabels[reference]} reference</th>}
+            <th scope="col">This estimate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Equipment</th>
+            {reference && <td>50%</td>}
+            <td>{percent.format(equipmentRatio)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Equipment + labor</th>
+            {reference && <td>33.3%</td>}
+            <td>{percent.format(laborShare)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted">
+        Excludes fees and tax.
+        {reference && ' The reference does not change pricing.'}
+        {reference && equipmentRatio < 0.5 && ' Check the scope for missing labor.'}
+      </p>
+    </div>
+  );
+}
+
 function Report({ report: r }: { report: EstimateReport }) {
   const { benchmark, engineering: eng, history } = r;
   const gaps = r.gaps ?? [];
@@ -243,6 +281,7 @@ function Report({ report: r }: { report: EstimateReport }) {
           <div><dt>Fees</dt><dd>{formatCents(r.feesCents)}</dd></div>
           <div><dt>Estimated tax ({r.taxPercent}%)</dt><dd>{formatCents(r.taxCents)}</dd></div>
         </dl>
+        {r.laborMix && <LaborComparison mix={r.laborMix} />}
         {r.items.map((item, i) => (
           <div className="est-row" key={i}>
             <div className="row-between">

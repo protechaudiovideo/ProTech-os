@@ -32,6 +32,7 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   const upgraded: EstimateRun = {
     ...result, id: 'third', costCents: 15.25, report: {
       ...result.report!, version: 2, totalCents: 77500, hours: 1.5, laborCents: 37500,
+      laborMix: { equipmentRatio: 37500 / 40000, laborShare: 37500 / 77500, reference: null },
       engineering: { status: 'completed', searches: 1, findings: [], costCents: 22.5 },
       stages: [{ stage: 'OpenAI estimating', costCents: 15.25 }, { stage: 'Engineering', costCents: 22.5 }],
       previous: { equipmentCents: 40000, laborCents: 25000, feesCents: 0, taxCents: 0, totalCents: 65000,
@@ -76,6 +77,8 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   await panel.getByText('Historical comparison').click();
   await expect(panel.getByRole('link', { name: 'Q-9' })).toHaveAttribute('href', '/proposals/quotes/q1');
   await panel.getByText('Pricing and evidence').click();
+  const laborMix = panel.getByRole('table', { name: 'Labor mix' });
+  await expect(laborMix).toHaveCount(0);
   await expect(panel.getByText(transcript.segments[0].text)).toBeVisible();
   await panel.getByText('Engineering', { exact: true }).click();
   await expect(panel.getByText(/No web searches recorded/)).toBeVisible();
@@ -95,6 +98,9 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   await expect(panel).toContainText('Preparing the estimate');
   await expect(panel.getByText('Incomplete estimate')).toBeVisible({ timeout: 12000 });
   const table = panel.getByRole('table', { name: 'Estimate comparison' });
+  await panel.getByText('Pricing and evidence').click();
+  await expect(laborMix.getByRole('cell')).toHaveText(['93.8%', '48.4%']);
+  await expect(laborMix).not.toContainText('reference');
   await expect(table.getByRole('columnheader')).toHaveText(['Measure', 'Q-11', 'Previous', 'Current']);
   await expect(table.getByRole('row').filter({ hasText: 'Total' }).getByRole('cell')).toHaveText(['$700.00', '$650.00', '$775.00']);
   await panel.getByText('Review before presenting').click();
@@ -117,6 +123,18 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   expect(posts).toHaveLength(3);
   expect(posts[2]).toEqual({ requestId: expect.any(String) });
   expect(posts[2]).not.toEqual(posts[1]);
+  run = { ...result, report: {
+    ...result.report!, equipmentCents: 100000, totalCents: 125000,
+    laborMix: { equipmentRatio: 0.25, laborShare: 0.2, reference: 'wiring' },
+  } };
+  await page.reload();
+  await panel.getByText('Pricing and evidence').click();
+  await expect(laborMix).toContainText('Wiring reference');
+  await expect(laborMix.getByRole('cell')).toHaveText(['50%', '25%', '33.3%', '20%']);
+  await expect(panel.getByText(/Check the scope for missing labor/)).toBeVisible();
+  await expect(panel).toContainText('$1,250.00');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  expect(posts).toHaveLength(3);
   user.access.proposals = 'view';
   await page.reload();
   await expect(page.getByText('Source passages', { exact: true })).toBeVisible();

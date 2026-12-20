@@ -1,6 +1,7 @@
 // Accepted estimates are evidence, not price lists. This module is entirely local.
 // Only aggregate operational data leaves the query. No names, addresses, staff,
 // free-form proposal copy, notes or historical sell prices go into a draft.
+import { bulkWire } from './prewire';
 import { historicalWiringRate } from './estimate-labor';
 import { sql } from 'drizzle-orm';
 import type { EstimateHistory } from '@shared/estimating';
@@ -164,7 +165,7 @@ function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, re
     shown.add(id);
     // Preserve real catalog allowances. Never stack on top of separate labor or
     // turn job-wide person-hours into per-device crew hours.
-    if (line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
+    if (bulkWire(line) || line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
     const usable = sample.filter(s => s.comparable);
     // A single estimate needs either high overall similarity or a direct
     // comparison of cable endpoints plus the same material and another exact SKU.

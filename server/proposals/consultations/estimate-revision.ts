@@ -66,6 +66,8 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       if (!newLines.length) {
         notes.push('No additional equipment passed the catalog and evidence checks.');
         draft.plan.openQuestions = [...new Set([...draft.plan.openQuestions, ...corrected.plan.openQuestions])];
+        // A correction can clarify the route without adding another product.
+        if (corrected.plan.prewire?.length) draft.plan.prewire = corrected.plan.prewire;
         draft.searches = corrected.searches;
         return false;
       }

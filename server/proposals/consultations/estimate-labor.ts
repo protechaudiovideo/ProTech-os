@@ -1,33 +1,24 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
+import { bulkWire, networkCable as cable, prewireAllowance } from './prewire';
+import { applyPrewireScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
 import { laborHundredths } from '@shared/proposals/money';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'>;
-type Task = { task: string; hours: number; credit: number; basis: string };
+type Task = { task: string; hours: number; credit: number; basis: string; newRuns?: number };
 const round = (hours: number) => Math.round(hours * 100) / 100;
 const total = (parts: Part[]) => parts.reduce((n, p) => n + p.quantity, 0);
 const allowance = (parts: DraftLine[]) =>
   parts.reduce((h, l) => h + laborHundredths(l.quantity, l.laborHoursPerUnit), 0) / 100;
 
-const cable = /\b(?:cat(?:egory)?\s*[- ]?[5-8][ae]?|ethernet|data|network|twisted pair)\b/i;
 const terminations = /\b(?:keystone|jack|termination|patch panel|connector)s?\b/i;
 const passive =
   /\b(?:mount|adapter|bracket|cover|enclosure|housing|injector|license|shelf|plate|case|panel|cable|cord)s?\b/i;
-const excludedWiring =
-  /\b(?:no(?: new)?|without|exclude[d]?|do not (?:run|pull)|don['’]t (?:run|pull)|reuse(?: the)?(?: existing)?)\s+(?:any |new |data |network |cat\s*6 |structured )*(?:wires?|wiring|cables?|cabling|drops?|runs?|pre-?wir\w*)\b|\b(?:already (?:pre[ -]?)?wired|(?:reuse|using|use) (?:the )?(?:existing|present) (?:cat\s*6|cables?|wires?|wiring|drops?)|(?:cabl\w*|wiring|pre[ -]?wir\w*) (?:is |will be )?(?:by others|excluded|existing|not included)|(?:electrician|builder|owner|client) (?:will |is |to |has )(?:run|pull|handle|install|provid|pre[ -]?wir)\w* (?:the )?(?:new )?(?:data |network |cat\s*6 )?(?:cabl\w*|wir\w*|drops?))\b/i;
 const wireTask = /\b(?:wir(?:e|ing)|pre[ -]?wir\w*|cable|cabling|drops?|termination)\b/i;
-const scopeWire =
-  /\b(?:pre[ -]?wir\w*|(?:pull|install|run|route|fish)(?:ing)? (?:the |new |data |network |more |individual |dedicated |structured |[0-9]+ )*(?:wires?|cables?|cabling|cat\s*[56]|ethernet)|(?:new|dedicated) (?:network |data |cable )?(?:drops|runs))\b/i;
-
 function networkWork<T extends Part>(parts: T[]) {
-  const bulk = parts.filter(
-    (l) =>
-      cable.test(l.name + ' ' + l.category) &&
-      /\b(?:cable|wire|bulk|spool|box|reel|cmr|cmp|utp|stp)\b/i.test(l.name) &&
-      !/\b(?:patch|cord|jumper|hdmi|plug|jack|adapter|extender|tester|wall plate|usb|connector)s?\b/i.test(l.name),
-  );
+  const bulk = parts.filter((l) => bulkWire(l) && cable.test(l.name + ' ' + l.category));
   const endpoints = parts.filter(
     (l) =>
       !passive.test(l.name) &&
@@ -41,7 +32,10 @@ function networkWork<T extends Part>(parts: T[]) {
 
 // Use only identifiable cabling work. Never attribute a project's entire time or
 // a technician's recorded hours to one installation activity.
-export function historicalWiringRate(lines: (Part & { laborHours: number })[], labor: { name: string; quantity: number }[]) {
+export function historicalWiringRate(
+  lines: (Part & { laborHours: number })[],
+  labor: { name: string; quantity: number }[],
+) {
   const { bulk, runs } = networkWork(lines);
   if (
     !runs ||
@@ -58,7 +52,7 @@ export function historicalWiringRate(lines: (Part & { laborHours: number })[], l
 }
 
 const tasks = {
-  cable: 'Network cable routing, termination and testing',
+  cable: 'Prewire routing, termination, labeling and testing',
   rack: 'Equipment rack assembly and organization',
   network: 'Network installation, configuration and coverage checks',
   alarm: 'Alarm installation, programming and functional testing',
@@ -74,6 +68,8 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   };
   // Recompute only our own additions after a design changes.
   plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
+  // Remove placeholder labor on the estimate copy, even for supply-only and reused cable.
+  for (const line of plan.lines) if (line.laborHoursPerUnit === 0.01 && bulkWire(line)) line.laborHoursPerUnit = 0;
   const evidence = [plan.scope, ...plan.assumptions, transcript].join('\n');
   if (
     /\b(?:supply only|equipment only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i.test(
@@ -86,7 +82,14 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   }
 
   const manual = new Set(plan.labor);
-  const add = (key: keyof typeof tasks, target: number, parts: DraftLine[], pattern: RegExp, basis: string) => {
+  const add = (
+    key: keyof typeof tasks,
+    target: number,
+    parts: DraftLine[],
+    pattern: RegExp,
+    basis: string,
+    newRuns?: number,
+  ) => {
     if (!target) return;
     const task = tasks[key];
     let credit = allowance(parts);
@@ -101,48 +104,21 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       ask('Confirm crew size and duration for ' + task.toLowerCase() + ' before adding a large allowance.');
       return;
     }
-    result.push({ task, hours, credit, basis });
+    result.push({ task, hours, credit, basis, ...(newRuns ? { newRuns } : {}) });
     if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room: '', note: '' });
   };
 
-  const { bulk, endpoints, runs } = networkWork(plan.lines);
-  if (runs && (bulk.length || scopeWire.test(evidence)) && !excludedWiring.test(evidence)) {
-    const open = /\b(?:new construction|new build|open (?:studs|walls|framing)|before drywall|pre-drywall)\b/i.test(
-      evidence,
-    );
-    const finished =
-      /\b(?:retrofit|existing (?:house|home|walls)|finished (?:walls|home|ceiling)|plaster|drywall (?:is )?(?:up|in place|being here))\b/i.test(
-        evidence,
-      );
-    const site = open === finished ? 'unconfirmed access' : open ? 'open framing' : 'finished surfaces';
-    const fallback = open === finished ? 0.85 : open ? 0.6 : 1.15;
-    const sample = history.wiring;
-    const useHistory =
-      sample &&
-      sample.samples >= 2 &&
-      sample.high <= sample.low * 2 &&
-      sample.median >= fallback / 2 &&
-      sample.median <= fallback * 2;
-    const rate = useHistory ? sample.median : fallback;
-    const explanation = useHistory
-      ? 'median of ' + sample.samples + ' comparable accepted proposals'
-      : 'preliminary allowance';
+  const { endpoints } = networkWork(plan.lines);
+  const wiring = prewireAllowance(plan, history, transcript, endpoints, ask);
+  applyPrewireScope(plan, transcript, wiring);
+  if (wiring.target) {
     const term = plan.lines.filter(
       (l) =>
         terminations.test(l.name) &&
-        !bulk.includes(l) &&
+        !wiring.materials.includes(l) &&
         /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data)\b/i.test(l.name),
     );
-    add(
-      'cable',
-      rate * runs,
-      [...bulk, ...term],
-      wireTask,
-      runs + ' assumed network runs × ' + rate + ' crew h each for ' + site + ' (' + explanation + ').',
-    );
-    ask('Verify the ' + runs + ' assumed network runs, existing wiring, wall access and cable paths before presentation.');
-  } else if (bulk.length) {
-    ask('Confirm who installs the network cable and how many new runs are required. Cable boxes do not determine labor.');
+    add('cable', wiring.target, [...wiring.materials, ...term], wireTask, wiring.basis, wiring.runs);
   }
 
   const racks = plan.lines.filter(
