@@ -64,7 +64,10 @@ export function deliveryMessage(notification: DeliveryNotification) {
     }) ?? 'Item name unavailable';
     // A manual delivery may have no carrier timestamp. Use the time it was reported.
     const time = deliveryDate.format(notification.deliveryTime ?? new Date());
-    return { title: `📦 Delivered - ${item}`, body: `${deliveryPlace(notification.deliveryLocation)}\n${time}` };
+    return {
+      title: 'Package Tracking',
+      body: ['📦 Delivered', item, deliveryPlace(notification.deliveryLocation), time].join('\n'),
+    };
   }
   const named = notification.packageName && notification.packageName !== 'Unnamed Package';
   const packageDisplayName = named ? notification.packageName : notification.trackingNumber;
@@ -78,7 +81,7 @@ export function deliveryMessage(notification: DeliveryNotification) {
 
 export function sampleDelivery(now: Date) {
   const event = deliveryTransition({
-    name: '[TEST] UniFi U7 Pro', trackingNumber: 'TEST-PT-001', carrier: 'ups',
+    name: '[TEST] UniFi U7 Pro Wi-Fi 7 Access Point with Ceiling Mount', trackingNumber: 'TEST-PT-001', carrier: 'ups',
     status: 'delivered', actualDelivery: now, deliveryLocation: 'NextFab', poNumber: 'TEST-001', isReturn: false,
   }, 'in_transit');
   if (!event) throw new Error('Sample did not trigger a delivery');

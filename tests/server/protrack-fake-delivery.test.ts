@@ -38,7 +38,7 @@ it('delivers a synthetic in-transit package through Package Track and sends one 
     .send({ endpoint, keys: { p256dh: 'test', auth: 'test' } }).expect(200);
   await db.insert(appSettings).values({ id: 'default', slackNotificationsEnabled: true, slackDeliveredNotifications: true });
   const [receiver] = await db.insert(users).values({ coreUserId: owner.id, email: owner.email, role: 'admin' }).returning();
-  const name = '[TEST] UniFi U7 Pro';
+  const name = '[TEST] UniFi U7 Pro Wi-Fi 7 Access Point with Ceiling Mount';
   const trackingNumber = 'TEST-PT-001';
   const [pkg] = await db.insert(packages).values({
     userId: receiver.id, status: 'in_transit', name, trackingNumber, carrier: 'ups', poNumber: 'TEST-001',
@@ -53,12 +53,12 @@ it('delivers a synthetic in-transit package through Package Track and sends one 
   expect(await db.select().from(trackingEvents)).toMatchObject([{ packageId: pkg.id, status: 'delivered' }]);
   const feed = (await a.get('/api/notifications').expect(200)).body;
   expect(feed).toMatchObject({ unread: 1, items: [{
-    userId: owner.id, module: 'protrack', kind: 'delivered', title: '📦 Delivered - ' + name,
+    userId: owner.id, module: 'protrack', kind: 'delivered', title: 'Package Tracking',
     url: '/protrack', pushedAt: expect.any(String), data: { packageId: pkg.id, trackingNumber, status: 'delivered' },
   }] });
   const [{ id, title, body, url }] = feed.items;
   expect({ title, body }).toEqual(sampleDelivery(new Date(first.body.actualDelivery)));
-  expect(body).toMatch(/^NextFab\n[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/);
+  expect(body).toMatch(/^📦 Delivered\n\[TEST\] UniFi U7 Pro Wi-Fi 7 Access Point with Ceiling Mount\nNextFab\n[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/);
   expect(push).toHaveBeenCalledTimes(1);
   const [subscription, payload] = push.mock.calls[0];
   expect(subscription.endpoint).toBe(endpoint);
