@@ -547,6 +547,13 @@
       "when": 1797541500077,
       "tag": "0077_dtools_product_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797541500078,
+      "tag": "0078_photo_work_confirmations",
+      "breakpoints": true
     }
   ]
 }

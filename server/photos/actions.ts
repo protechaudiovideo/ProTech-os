@@ -17,7 +17,8 @@ export async function editMetadata(db: Db, req: Request, id: string,
   assertTake(p);
   return db.transaction(async tx => {
     const [row] = await tx.select().from(photos).where(eq(photos.id, id)).for('update');
-    if (!row || row.deletedAt) throw notFound('That photo was not found.');
+    if (!row || (row.deletedAt && !canDeletePhotos(p))) throw notFound('That photo was not found.');
+    if (row.deletedAt) throw forbidden('Restore the photo first.');
     if (!canEditPhoto(p, row)) throw forbidden('You can only change your own photos.');
     if (expectedUpdatedAt && Date.parse(expectedUpdatedAt) !== row.updatedAt.getTime()) throw conflict('Read the current photo before editing.');
     const caption = patch.caption === undefined ? row.caption : patch.caption?.trim() || null;

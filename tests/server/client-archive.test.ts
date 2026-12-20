@@ -66,6 +66,22 @@ describe('CRM reference copies', () => {
     await field.get(copies(clientId)).expect(403);
   });
 
+  it('rechecks a saved invoice when a client site is recovered later, without changing invoice access', async () => {
+    const [file] = await db.insert(files).values({ module: 'photos', storageKey: 'past', filename: 'past.jpg',
+      contentType: 'image/jpeg', size: 1, sha256: '0'.repeat(64) }).returning();
+    await db.insert(photos).values({ originalFileId: file!.id, customerId: clientId, source: 'app', takenAt: new Date() });
+    const worked = async () => (await admin.get('/api/photos/projects?scope=worked').expect(200)).body.total;
+    const saved = { ...invoice, email: '', address: 'Avery Sample, 42 Elm Street, Test, NJ 08033' };
+    await admin.post(archive).send(batch([saved])).expect(200);
+    expect(await worked()).toBe(0); // name alone
+    await db.insert(properties).values({ customerId: clientId, address1: '42 Elm St', postalCode: '08033' });
+    expect(await worked()).toBe(1);
+    expect((await admin.get(copies(clientId))).body.invoices).toEqual([]);
+    await db.update(customers).set({ displayName: 'Avery Sample' }).where(eq(customers.id, otherId));
+    await db.insert(properties).values({ customerId: otherId, address1: '42 Elm St', postalCode: '08033' });
+    expect(await worked()).toBe(0); // shared identity
+  });
+
   it('previews without writes, seals imports, reuses exact Notion references and updates in place', async () => {
     const uuid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
     await db.insert(timelineEvents).values({

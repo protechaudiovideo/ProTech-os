@@ -1,10 +1,14 @@
 // Only authenticated OS paths are returned. Never expose raw import metadata.
 import { editMetadata, metadata, restorePhoto, trashPhotos } from './actions';
 import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
+import { customers, photoWorkConfirmations } from '@shared/schema';
+import { visibleCustomer } from '../crm/visible';
+import { audit } from '../core/audit';
 import { registerTool } from '../platform/mcp';
 import { listPhotos, loadVisible, photoProjects, canSeePhotos, canTakePhotos, canDeletePhotos, assertSee, countPhotos, facets, pickerJobs, photoWithNames } from './service';
 
-import { badRequest, notFound } from '../lib/http';
+import { badRequest, conflict, notFound } from '../lib/http';
 import { folderFilters, movePhotos, resolveFolder } from './move';
 
 const folderKey = z.string().trim().min(1).max(108).describe('Exact key returned by photos_folders, never a display name');
@@ -20,7 +24,8 @@ registerTool({
   input: {
     ...page, q: z.string().trim().max(100).optional(),
     sort: z.enum(['recent', 'name', 'count']).optional(),
-    scope: z.enum(['all', 'worked', 'consultations', 'company', 'clients']).optional(),
+    scope: z.enum(['all', 'worked', 'consultations', 'company', 'clients']).optional()
+      .describe('Defaults to all. The Photos home opens on worked (D-Tools project, QuickBooks invoice or confirmed work). Consultations have no such evidence on file.'),
   },
   async handler(args, { db, principal }) {
     const { projects, ...info } = await photoProjects(db, principal, args);
@@ -42,6 +47,40 @@ registerTool({
   async handler({ photoId }, { db, principal }) {
     const row = await loadVisible(db, principal, photoId);
     return { ...await photoWithNames(db, principal, row), updatedAt: row.updatedAt };
+  },
+});
+
+registerTool({
+  name: 'photos_confirm_work', module: 'photos', access: 'write', strictInput: true,
+  permitted: p => p.isAdmin && canTakePhotos(p),
+  description: 'Admin only. Record confirmed work for every Photos folder of one verified client. Use confirmed for explicit owner confirmation or invoice_review for a verified QuickBooks invoice with corroborating client details. Never infer work from photos or a name alone. Clear removes only this confirmation. Verify with photos_folders scope worked.',
+  input: {
+    folderKey, customerId: z.uuid(), basis: z.enum(['confirmed', 'invoice_review', 'clear']),
+  },
+  async handler({ folderKey, customerId, basis }, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const [client] = await tx.select({ id: customers.id }).from(customers)
+        .where(and(eq(customers.id, customerId), visibleCustomer())).for('update');
+      if (!client || (await resolveFolder(tx, principal, folderKey)).customerId !== customerId) {
+        throw conflict('Client or folder changed. Check the folder again.');
+      }
+      const matches = eq(photoWorkConfirmations.customerId, customerId);
+      const [prior] = await tx.select().from(photoWorkConfirmations).where(matches);
+      const before = prior?.basis ?? null;
+      const after = basis === 'clear' ? null : basis;
+      if (before !== after) {
+        if (after) {
+          const record = { basis: after, confirmedBy: principal.userId, confirmedAt: new Date() };
+          await tx.insert(photoWorkConfirmations).values({ customerId, ...record })
+            .onConflictDoUpdate({ target: photoWorkConfirmations.customerId, set: record });
+        } else {
+          await tx.delete(photoWorkConfirmations).where(matches);
+        }
+        await audit(tx, req, { module: 'photos', action: 'photos.work_confirmation', entity: 'customer',
+          entityId: customerId, before: { basis: before }, after: { basis: after, folderKey } });
+      }
+      return { customerId, basis: after, changed: before !== after };
+    });
   },
 });
 
