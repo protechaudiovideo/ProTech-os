@@ -8,7 +8,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z, type ZodRawShape } from 'zod';
 import { MODULES, atLeast } from '@shared/modules';
 import type { Db } from '../db';
-import { forbidden, notFound, unauthorized } from '../lib/http';
+import { badRequest, forbidden, notFound, unauthorized } from '../lib/http';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
@@ -29,10 +29,18 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   access: 'read' | 'write';
   description: string;
   input: S;
+  /** Reject extra fields before a sensitive action, including through the SDK. */
+  strictInput?: boolean;
+  tokenOnly?: boolean;
   handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
 }
 
 const tools = new Map<string, ToolDef>();
+
+// Build-time route review. Runtime discovery must always use visibleTools(principal).
+export function isRegisteredTool(name: string) {
+  return tools.has(name);
+}
 
 export function registerTool<S extends ZodRawShape>(def: ToolDef<S>) {
   const prefix = def.prefix ?? def.module;
@@ -50,6 +58,7 @@ export function visibleTools(p: Principal): ToolDef[] {
 const operationsTools = new Set(['protrack_delivery_status', 'inventory_stock_status', 'projects_readiness_status']);
 
 function allowed(p: Principal, t: ToolDef): boolean {
+  if (t.tokenOnly && p.via !== 'token') return false;
   // Exact lookups only. Existing module read scopes may include costs, contacts or WiFi details.
   if (p.via === 'token' && p.scopes?.includes('operations:read')) {
     return p.scopes.length === 1 && operationsTools.has(t.name) && t.access === 'read'
@@ -65,13 +74,19 @@ function allowed(p: Principal, t: ToolDef): boolean {
   return atLeast(p.access[t.module] ?? 'none', need) && hasScope(p, t.module, need);
 }
 
+function inputSchema(tool: ToolDef) {
+  return tool.strictInput ? z.strictObject(tool.input) : z.object(tool.input);
+}
+
 async function callTool(db: Db, req: Request, name: string, rawArgs: unknown) {
   const p = req.principal;
   if (!p) throw unauthorized();
   const tool = tools.get(name);
   if (!tool) throw notFound(`No tool named ${name}.`);
   if (!allowed(p, tool)) throw forbidden('This token cannot use that tool.');
-  const args = z.object(tool.input).parse(rawArgs ?? {});
+  const parsed = inputSchema(tool).safeParse(rawArgs ?? {});
+  if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Invalid tool arguments.');
+  const args = parsed.data;
   const result = await tool.handler(args, { db, principal: p, req });
   if (tool.access === 'write') await audit(db, req, { module: tool.module, action: `tool.${name}`, after: args });
   return result;
@@ -88,7 +103,7 @@ export function mcpRoutes(db: Db) {
     for (const t of visibleTools(p)) {
       server.registerTool(
         t.name,
-        { description: t.description, inputSchema: t.input, annotations: { readOnlyHint: t.access === 'read' } },
+        { description: t.description, inputSchema: inputSchema(t), annotations: { readOnlyHint: t.access === 'read' } },
         async (args: unknown) => {
           try {
             const result = await callTool(db, req, t.name, args);
@@ -121,7 +136,7 @@ export function agentRestRoutes(db: Db) {
   r.get('/tools', (req, res) => {
     const p = req.principal;
     if (!p) throw unauthorized();
-    res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(z.object(t.input)) })));
+    res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(inputSchema(t)) })));
   });
   r.post('/tools/:name', async (req, res) => {
     res.json({ result: await callTool(db, req, String(req.params.name), req.body) });
@@ -135,13 +150,14 @@ registerTool({
   name: 'core_whoami',
   module: 'core',
   access: 'read',
-  description: 'Who this token acts as, its scopes, and the ProTech OS modules it can reach.',
+  description: 'Who this token acts as, its scopes, and the ProTech OS modules and live tool names available to it.',
   input: {},
   async handler(_args, { principal }) {
     return {
       user: { name: principal.name, email: principal.email, role: principal.roleName },
       token: principal.tokenName ?? null,
       scopes: principal.scopes ?? [],
+      tools: visibleTools(principal).map((tool) => tool.name).sort(),
       modules: MODULES.filter((m) => principal.access[m.key] !== 'none').map((m) => ({ key: m.key, name: m.name, level: principal.access[m.key] })),
     };
   },

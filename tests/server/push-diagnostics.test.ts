@@ -44,7 +44,7 @@ it('tests only the signed-in person’s package alert and reports real outcomes 
   expect(await db.select().from(packages)).toHaveLength(0);
   expect(await db.select().from(notifications)).toMatchObject([
     { userId: account.id, module: 'protrack', kind: 'test', url: '/protrack', pushedAt: expect.any(Date),
-      title: 'Package Tracking - Delivered',
+      title: '📦 Package Tracking - Delivered',
       body: expect.stringMatching(/^\[TEST\] UniFi U7 Pro Wi-Fi 7 Access Point with Ceiling Mount\nNextFab - [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M$/) },
   ]);
   const subs = await db.select().from(pushSubscriptions);
