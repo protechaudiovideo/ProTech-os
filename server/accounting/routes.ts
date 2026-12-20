@@ -4,14 +4,14 @@
 // Every change is audited.
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { and, desc, eq, ilike, inArray, lt, type SQL } from 'drizzle-orm';
+import { and, desc, ilike, lt, type SQL } from 'drizzle-orm';
 import { accountingRecords, type AccountingRecord } from '@shared/schema';
 import { accountingSettingsSchema, qboWebUrl, type AccountingRecordView } from '@shared/accounting';
-import { seesFinances } from '@shared/money';
+import { finances, queueFilter } from './read-policy';
 import type { Db } from '../db';
 import { env } from '../env';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
-import { currentPrincipal, hasScope } from '../access/middleware';
+import { currentPrincipal } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { QboAuthError } from '../money/qbo';
@@ -23,7 +23,6 @@ import { accountingStatus, getAccountingSettings, saveAccountingSettings, sendBl
 import { loadRecord, updateRecord } from './store';
 import { runAccountingSync } from './sync';
 
-const finances = (p: Principal) => seesFinances(p) && (p.via !== 'token' || hasScope(p, 'balances', 'view'));
 const admin = (p: Principal) => p.isAdmin && p.via === 'session';
 function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
@@ -48,6 +47,7 @@ const recordParam = async (db: Db, req: Request) => {
 export function accountingRoutes(db: Db) {
   const r = Router();
 
+  // @mcp balances_accounting_status
   r.get('/', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Accounting is office only.');
@@ -67,6 +67,7 @@ export function accountingRoutes(db: Db) {
     res.json({ ...(await accountingStatus(db)), permissions: { change: true } });
   });
 
+  // @mcp balances_accounting_records
   r.get('/records', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Accounting is office only.');
     const q = z.object({
@@ -76,8 +77,7 @@ export function accountingRoutes(db: Db) {
       limit: z.coerce.number().int().min(1).max(200).default(50),
     }).parse(req.query);
     const where: SQL[] = [];
-    if (q.status === 'waiting') where.push(inArray(accountingRecords.status, ['waiting', 'pending']));
-    else if (q.status !== 'all') where.push(eq(accountingRecords.status, q.status));
+    if (q.status !== 'all') where.push(queueFilter(q.status));
     if (q.q) where.push(ilike(accountingRecords.summary, `%${q.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`));
     if (q.before) where.push(lt(accountingRecords.updatedAt, new Date(q.before)));
     const rows = await db.select().from(accountingRecords).where(where.length ? and(...where) : undefined).orderBy(desc(accountingRecords.updatedAt)).limit(q.limit + 1);
@@ -127,6 +127,7 @@ export function accountingRoutes(db: Db) {
     res.json(out);
   });
 
+  // @mcp balances_accounting_status
   r.get('/mapping', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Accounting is office only.');
     const s = await accountingStatus(db);

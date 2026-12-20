@@ -13,8 +13,7 @@ import {
   createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions, wiringLabelSchema, wiringSwapSchema,
 } from '../lib/racks';
 import { renderRackPdf } from '../lib/print';
-import { notifyRackLock } from '../../today/alerts';
-import { getDb } from '../../db';
+import { lockNotice } from '../lib/lock-notice';
 import type { RackDoc } from '@shared/rackbuilder-rules';
 
 const router = Router();
@@ -71,25 +70,19 @@ router.post('/racks/:id/restore', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ version: z.number().int().min(1), expectedVersion: z.number().int().min(1) }).strict(), req.body);
   res.json(await restoreRack(id(req.params.id), body.version, body.expectedVersion, actor(req)));
 });
+// @mcp rackbuilder_rack_lock
 router.post('/racks/:id/lock', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1) }).strict(), req.body);
   const view = await lockRack(id(req.params.id), body.expectedVersion, actor(req));
   await lockNotice(req, view, true);
   res.json(view);
 });
+// @mcp rackbuilder_rack_unlock
 router.post('/racks/:id/unlock', requireRole('manage'), async (req, res) => {
   const view = await unlockRack(id(req.params.id));
   await lockNotice(req, view, false);
   res.json(view);
 });
-
-/** The notification feed hears about lock changes (TOD-034); a failed notice never fails the lock. */
-async function lockNotice(req: Request, view: Awaited<ReturnType<typeof unlockRack>>, locked: boolean) {
-  const p = req.principal;
-  if (!p) return;
-  await notifyRackLock(getDb(), { id: view.id, name: view.doc.rack.name || 'Rack', jobName: view.job?.name ?? view.project.name ?? null }, locked, { id: p.userId, name: p.name })
-    .catch((err) => console.error('Rack Builder: lock notice failed', err instanceof Error ? err.message.slice(0, 200) : ''));
-}
 
 const base = (req: Request) => env().APP_URL ?? `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
 // @mcp rackbuilder_rack_get

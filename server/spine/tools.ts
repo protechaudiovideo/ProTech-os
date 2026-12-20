@@ -2,7 +2,16 @@
 import { z } from 'zod';
 import { registerTool } from '../platform/mcp';
 import { getJobSummary } from './summary';
-import { searchCatalog } from './catalog';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { matchReviews, products } from '@shared/schema';
+import { atLeast } from '@shared/modules';
+import { JOB_LINK_MODULES, jobLinkReviewSource, type JobLinkModule } from '@shared/job-links';
+import { hasScope } from '../access/middleware';
+import type { Principal } from '../access/permissions';
+import { forbidden, notFound } from '../lib/http';
+import { canEditCatalog, canEditRackFields, createProduct, editProduct, productInput, rackFieldsInput, searchCatalog, versionedProduct } from './catalog';
+import { designOwnerFilter, dismissReview, reviewVersion } from './routes';
+import { getJobLink } from './links';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',
@@ -21,5 +30,97 @@ registerTool({
   input: { query: z.string().max(100).optional(), rackOnly: z.boolean().optional(), page: z.number().int().min(1).max(100).optional() },
   async handler({ query, rackOnly, page }, { db }) {
     return searchCatalog(db, { q: query, rackOnly, page, pageSize: 25 });
+  },
+});
+
+const productId = z.string().uuid();
+const expectedVersion = z.string().regex(/^[0-9a-f]{64}$/);
+const metadata = productInput.pick({ name: true, brand: true, model: true, partNumber: true, category: true, supplier: true, shortDescription: true });
+const manageCatalog = (p: Principal) => canEditCatalog(p) && (p.isAdmin || p.access.crm === 'manage' || hasScope(p, 'proposals', 'manage'));
+const nonempty = (patch: object) => Object.keys(patch).length > 0;
+
+registerTool({
+  name: 'crm_catalog_product', module: 'crm', access: 'read', strictInput: true,
+  description: 'Read an exact product including inactive items, rack specifications, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
+  input: { productId },
+  async handler({ productId }, { db }) {
+    const [row] = await db.select().from(products).where(eq(products.id, productId));
+    if (!row) throw notFound();
+    return versionedProduct(row);
+  },
+});
+
+registerTool({
+  name: 'crm_create_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
+  description: 'Create one active local catalog item without prices or labor. Reuse the same request UUID on retries. Requires Customers or Proposals manage.',
+  input: { requestId: z.string().uuid(), product: metadata },
+  async handler({ requestId, product }, { db, req }) {
+    const { row, replayed } = await createProduct(db, req, product, requestId);
+    return { ...versionedProduct(row), replayed };
+  },
+});
+
+registerTool({
+  name: 'crm_update_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
+  description: 'Edit selected product details with the version from crm_catalog_product. This permanently stops D-Tools updates for the product. Use crm_update_catalog_rack for rack specs alone.',
+  input: { productId, expectedVersion, changes: metadata.partial().refine(nonempty, 'Provide product changes.') },
+  async handler({ productId, expectedVersion, changes }, { db, req }) {
+    return versionedProduct(await editProduct(db, req, productId, { kind: 'metadata', body: changes }, expectedVersion));
+  },
+});
+
+registerTool({
+  name: 'crm_update_catalog_rack', module: 'crm', access: 'write', strictInput: true,
+  permitted: p => canEditRackFields(p) && (p.access.crm === 'manage' || hasScope(p, 'rackbuilder', 'manage')),
+  description: 'Update selected rack specifications using the version from crm_catalog_product. Null clears one field. Requires Customers or Rack Builder manage. Preserves D-Tools sync.',
+  input: { productId, expectedVersion, changes: rackFieldsInput.refine(nonempty, 'Provide rack changes.') },
+  async handler({ productId, expectedVersion, changes }, { db, req }) {
+    return versionedProduct(await editProduct(db, req, productId, { kind: 'rack', body: changes }, expectedVersion));
+  },
+});
+
+const sourceModule = z.enum(JOB_LINK_MODULES);
+const canReadSource = (p: Principal, module: JobLinkModule) => atLeast(p.access[module] ?? 'none', 'view') && hasScope(p, module, 'view');
+const anySource = (p: Principal) => JOB_LINK_MODULES.some(m => canReadSource(p, m));
+const manageReviews = (p: Principal) => p.access.crm === 'manage' && hasScope(p, 'crm', 'manage') && anySource(p);
+
+registerTool({
+  name: 'crm_job_link', module: 'crm', access: 'read', strictInput: true, permitted: anySource,
+  description: 'Read the CRM job attached to an exact record. Requires read access to its module. Calculator designs are owner-only. Manual links require a signed-in session.',
+  input: { module: sourceModule, recordId: z.string().trim().min(1).max(128) },
+  async handler({ module, recordId }, { db, principal }) {
+    if (!canReadSource(principal, module)) throw forbidden();
+    const owner = designOwnerFilter(module, recordId, principal.userId);
+    if (owner && !(await db.execute(sql`select 1 where ${owner}`)).rows.length) throw notFound();
+    return getJobLink(db, module, recordId);
+  },
+});
+
+registerTool({
+  name: 'crm_link_reviews', module: 'crm', access: 'read', strictInput: true, permitted: manageReviews,
+  description: 'Customers managers with CRM write scope can review candidate job IDs by source module, or check one review. Requires source read access. Calculator designs are owner-only.',
+  input: { module: sourceModule, reviewId: z.string().uuid().optional(), status: z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending'),
+    offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(25) },
+  async handler({ module, reviewId, status, offset, limit }, { db, principal }) {
+    if (!canReadSource(principal, module)) throw forbidden();
+    const rows = await db.select().from(matchReviews).where(and(eq(matchReviews.source, jobLinkReviewSource(module)),
+      reviewId ? eq(matchReviews.id, reviewId) : undefined, status === 'all' ? undefined : eq(matchReviews.status, status),
+      designOwnerFilter(module, matchReviews.sourceRef, principal.userId)))
+      .orderBy(desc(matchReviews.createdAt), matchReviews.id).limit(limit + 1).offset(offset);
+    return { items: rows.slice(0, limit).map(r => {
+      const ids = (r.details as { candidateIds?: unknown } | null)?.candidateIds;
+      return { reviewId: r.id, module, recordId: r.sourceRef, label: r.label, status: r.status, outcome: r.outcome, reason: r.reason,
+        candidateIds: Array.isArray(ids) ? ids.filter(id => z.string().uuid().safeParse(id).success) : [], version: reviewVersion(r) };
+    }), nextOffset: rows.length > limit ? offset + limit : null };
+  },
+});
+
+registerTool({
+  name: 'crm_dismiss_link_review', module: 'crm', access: 'write', strictInput: true, permitted: manageReviews,
+  description: 'Dismiss one pending item as not a job using the version from crm_link_reviews. This prevents future automatic matching. Choosing a job requires a signed-in session.',
+  input: { module: sourceModule, reviewId: z.string().uuid(), expectedVersion },
+  async handler({ module, reviewId, expectedVersion }, { db, principal, req }) {
+    if (!canReadSource(principal, module)) throw forbidden();
+    return dismissReview(db, req, reviewId, { module, expectedVersion });
   },
 });

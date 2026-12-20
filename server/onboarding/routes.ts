@@ -128,7 +128,7 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-050: help.
-  // @mcp onboarding_my_help
+  // @mcp onboarding_my_help onboarding_help_queue
   r.get('/help', async (req, res) => {
     const q = z.object({ scope: z.enum(['mine', 'queue']).default('mine') }).parse(req.query);
     res.json(await listHelp(db, actorOf(currentPrincipal(req)), q.scope));
@@ -145,6 +145,7 @@ export function onboardingRoutes(db: Db) {
     await sendNotices(db, await commentHelp(db, actorOf(currentPrincipal(req)), id(req), b.body));
     res.json({ ok: true });
   });
+  // @mcp onboarding_help_triage
   r.patch('/help/:id', manage, async (req, res) => {
     const b = parseBody(z.object({ status: z.enum(['open', 'in_progress', 'resolved']), resolution: z.string().max(1000).nullable().optional() }), req);
     await sendNotices(db, await updateHelp(db, actorOf(currentPrincipal(req)), id(req), b));
@@ -168,10 +169,14 @@ export function onboardingRoutes(db: Db) {
   });
 
   // ONB-070..: people, reviews, practicals (mentors and managers).
+  // @mcp onboarding_people
   r.get('/people', edit, async (req, res) => res.json(await listPeople(db, actorOf(currentPrincipal(req)))));
+  // @mcp onboarding_person_training
   r.get('/people/:id', edit, async (req, res) => res.json(await personDetail(db, actorOf(currentPrincipal(req)), id(req))));
+  // @mcp onboarding_paths
   r.get('/paths', manage, async (_req, res) => res.json(await listTemplates(db)));
   r.get('/teammates', manage, async (_req, res) => res.json(await teammates(db)));
+  // @mcp onboarding_assign_path
   r.post('/people/assign', manage, async (req, res) => {
     const out = await assignPath(db, actorOf(currentPrincipal(req)), parseBody(assignSchema, req));
     await sendNotices(db, out.notices);
@@ -181,6 +186,7 @@ export function onboardingRoutes(db: Db) {
     await updateProfile(db, actorOf(currentPrincipal(req)), id(req), parseBody(profileSchema, req));
     res.json({ ok: true });
   });
+  // @mcp onboarding_reviews
   r.get('/reviews', edit, async (req, res) => {
     const q = await reviewsQueue(db, actorOf(currentPrincipal(req)));
     const iso = <T extends { updatedAt: Date }>(rows: T[]) => rows.map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() }));
@@ -191,16 +197,19 @@ export function onboardingRoutes(db: Db) {
     await sendNotices(db, await managerCompleteTask(db, actorOf(currentPrincipal(req)), id(req), b.note ?? null));
     res.json({ ok: true });
   });
+  // @mcp onboarding_task_change
   r.post('/tasks/:id/not-applicable', manage, async (req, res) => {
     const b = parseBody(z.object({ reason: z.string().max(500) }), req);
     await markNotApplicable(db, actorOf(currentPrincipal(req)), id(req), b.reason);
     res.json({ ok: true });
   });
+  // @mcp onboarding_task_change
   r.post('/tasks/:id/reopen', manage, async (req, res) => {
     const b = parseBody(z.object({ reason: z.string().max(500) }), req);
     await sendNotices(db, await reopenTask(db, actorOf(currentPrincipal(req)), id(req), b.reason));
     res.json({ ok: true });
   });
+  // @mcp onboarding_practical_status
   r.get('/practicals/:id', edit, async (req, res) => {
     const ctx = await practicalContext(db, actorOf(currentPrincipal(req)), id(req));
     const [trainee] = await db.select({ name: users.name }).from(users).where(eq(users.id, ctx.task.userId));
@@ -241,10 +250,13 @@ export function onboardingRoutes(db: Db) {
     await sendNotices(db, await managerAccessAction(db, actorOf(currentPrincipal(req)), id(req), b));
     res.json({ ok: true });
   });
+  // @mcp onboarding_access_queue
   r.get('/access-waiting', manage, async (_req, res) => res.json(await accessWaiting(db)));
 
   // ONB-090: content and policies (managers).
+  // @mcp onboarding_content_status
   r.get('/content', manage, async (req, res) => res.json(await listContent(db, actorOf(currentPrincipal(req)))));
+  // @mcp onboarding_content_status
   r.get('/content/:id', manage, async (req, res) => res.json(await previewContent(db, actorOf(currentPrincipal(req)), id(req))));
   r.post('/content/:id/review', manage, async (req, res) => {
     await markReviewed(db, actorOf(currentPrincipal(req)), id(req));

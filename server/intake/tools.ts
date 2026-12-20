@@ -2,6 +2,9 @@ import { and, desc, eq, ilike, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { intakeLinks, intakes } from '@shared/schema';
 import { QUESTIONS, SECTIONS, SENSITIVE_IDS, type Answer, type Answers } from '@shared/intake/logic';
+import { atLeast } from '@shared/modules';
+import { hasScope } from '../access/middleware';
+import { forbidden } from '../lib/http';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
@@ -30,11 +33,13 @@ async function shared(db: Db, intakeId: string) {
 
 registerTool({
   name: 'intake_list', module: 'intake', access: 'read', strictInput: true,
-  description: 'Find site intakes by name or customer ID, newest update first. No answers or links. Use intake_get to inspect one.',
-  input: { query: name.optional(), customerId: id.optional(), offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(50).default(20) },
-  async handler({ query, customerId, offset, limit }, { db }) {
+  description: 'Find site intakes by name, customer ID or CRM job ID (requires CRM read), newest update first. No answers or links. Use intake_get to inspect one.',
+  input: { query: name.optional(), jobId: id.optional(), customerId: id.optional(), offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(50).default(20) },
+  async handler({ query, customerId, jobId, offset, limit }, { db, principal }) {
+    if (jobId && (!atLeast(principal.access.crm ?? 'none', 'view') || !hasScope(principal, 'crm', 'view'))) throw forbidden('CRM access required.');
     const rows = await db.select(summary).from(intakes).where(and(
       query ? ilike(intakes.name, '%' + query.replace(/[%_\\]/g, c => '\\' + c) + '%') : undefined,
+      jobId ? eq(intakes.coreProjectId, jobId) : undefined,
       customerId ? eq(intakes.customerId, customerId) : undefined,
     )).orderBy(desc(intakes.updatedAt), desc(intakes.id)).limit(limit + 1).offset(offset);
     return { items: rows.slice(0, limit).map(safeSummary), nextOffset: rows.length > limit ? offset + limit : null };
@@ -61,8 +66,8 @@ registerTool({
 
 registerTool({
   name: 'intake_create', module: 'intake', access: 'write', strictInput: true,
-  description: 'Start a private site intake, optionally for an existing customer. A linked customer gets a CRM timeline entry. No client link or notification. Reuse the same requestId and inputs on retry.',
-  input: { requestId: id.describe('Fresh UUID for this intake'), name, customerId: id.optional() },
+  description: 'Start a private site intake, optionally for a customer or CRM job. A jobId requires CRM read and supplies the matching customer. A linked customer gets a CRM timeline entry. No client link or notification. Reuse the same requestId and inputs on retry.',
+  input: { requestId: id.describe('Fresh UUID for this intake'), name, jobId: id.optional(), customerId: id.optional() },
   async handler({ requestId, ...body }, { db, req }) {
     return createIntake(db, req, body, requestId);
   },

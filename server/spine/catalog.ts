@@ -7,13 +7,14 @@
 //   POST  /api/catalog/rack-prefill                fill empty rack fields from Rack Builder's devices
 //   POST  /api/catalog/products                    add a product made in ProTech OS (D-43: the catalog's master after D-Tools)
 //   PATCH /api/catalog/products/:id                edit a product's details, prices and labor hours
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
 import { products, type Product } from '@shared/schema';
 import type { Db } from '../db';
-import { forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { sha256 } from '../lib/crypto';
+import { conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
@@ -114,9 +115,62 @@ export async function prefillRackFieldsFromRackBuilder(db: Db): Promise<{ filled
   return { filled: res.rowCount ?? 0 };
 }
 
+export function versionedProduct(row: Product) {
+  const product = catalogProduct(row);
+  return { ...product, version: sha256(JSON.stringify([product, row.updatedAt, row.editedAt])) };
+}
+
+export async function createProduct(db: Db, req: Request, body: Partial<z.infer<typeof productInput>> & { name: string }, requestId?: string) {
+  const p = currentPrincipal(req);
+  if (!canEditCatalog(p)) throw forbidden();
+  // A per-actor key prevents duplicate inserts, even on concurrent retries.
+  const h = requestId && sha256(['catalog.create', p.userId, requestId.toLowerCase()].join(':'));
+  const id = h ? [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-') : undefined;
+  return db.transaction(async tx => {
+    const [row] = await tx.insert(products).values({ ...body, id, isActive: body.isActive ?? true, editedAt: new Date(), editedById: p.userId })
+      .onConflictDoNothing({ target: products.id }).returning();
+    if (!row) {
+      if (!id) throw conflict('Product already exists.');
+      const [old] = await tx.select().from(products).where(eq(products.id, id));
+      if (!old || old.editedById !== p.userId || Object.entries(body).some(([k, v]) => old[k as keyof Product] !== v))
+        throw conflict('This request already created a different or changed product.');
+      return { row: old, replayed: true };
+    }
+    await audit(tx, req, { module: 'crm', action: 'product.created', entity: 'product', entityId: row.id, after: { name: row.name, brand: row.brand, model: row.model } });
+    return { row, replayed: false };
+  });
+}
+
+type ProductEdit = { kind: 'rack'; body: z.infer<typeof rackFieldsInput> }
+  | { kind: 'metadata'; body: Partial<z.infer<typeof productInput>> };
+
+export async function editProduct(db: Db, req: Request, id: string, edit: ProductEdit, expectedVersion?: string) {
+  const p = currentPrincipal(req);
+  if (!(edit.kind === 'rack' ? canEditRackFields(p) : canEditCatalog(p))) throw forbidden();
+  return db.transaction(async tx => {
+    const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
+    if (!before) throw notFound();
+    if (expectedVersion && versionedProduct(before).version !== expectedVersion) throw conflict('Product changed. Read it again before editing.');
+    // Editing product metadata makes ProTech OS the master. Rack-only edits preserve D-Tools sync.
+    const values = edit.kind === 'rack'
+      ? { ...edit.body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }
+      : { ...edit.body, editedAt: new Date(), editedById: p.userId, updatedAt: new Date() };
+    const [row] = await tx.update(products).set(values).where(eq(products.id, id)).returning();
+    if (!row) throw notFound();
+    if (edit.kind === 'rack') {
+      await audit(tx, req, { module: 'crm', action: 'product.rack_fields', entity: 'product', entityId: id, before: catalogProduct(before).rack, after: catalogProduct(row).rack });
+    } else {
+      await audit(tx, req, { module: 'crm', action: 'product.updated', entity: 'product', entityId: id,
+        before: Object.fromEntries(Object.keys(edit.body).map(k => [k, before[k as keyof Product]])), after: edit.body });
+    }
+    return row;
+  });
+}
+
 export function catalogRoutes(db: Db) {
   const r = Router();
 
+  // @mcp crm_search_catalog
   r.get('/products', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canReadCatalog(p)) throw forbidden();
@@ -124,6 +178,7 @@ export function catalogRoutes(db: Db) {
     res.json({ ...(await searchCatalog(db, { q: q.q, rackOnly: q.rack === '1', page: q.page })), canEditRack: canEditRackFields(p) });
   });
 
+  // @mcp crm_catalog_product
   r.get('/products/:id', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canReadCatalog(p)) throw forbidden();
@@ -132,42 +187,30 @@ export function catalogRoutes(db: Db) {
     res.json(catalogProduct(row));
   });
 
+  // @mcp crm_update_catalog_rack
   r.patch('/products/:id/rack', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canEditRackFields(p)) throw forbidden('Changing rack sizes needs Customers or Rack Builder manage.');
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(rackFieldsInput, req);
-    const [before] = await db.select().from(products).where(eq(products.id, id));
-    if (!before) throw notFound();
-    const [row] = await db.update(products).set({ ...body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }).where(eq(products.id, id)).returning();
-    await audit(db, req, { module: 'crm', action: 'product.rack_fields', entity: 'product', entityId: id, before: catalogProduct(before).rack, after: catalogProduct(row!).rack });
-    res.json(catalogProduct(row!));
+    res.json(catalogProduct(await editProduct(db, req, id, { kind: 'rack', body })));
   });
 
+  // @mcp crm_create_catalog_product
   r.post('/products', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canEditCatalog(p)) throw forbidden('Adding products needs Customers or Proposals manage.');
     const body = parseBody(productInput, req);
-    const [row] = await db.insert(products).values({ ...body, isActive: body.isActive ?? true, editedAt: new Date(), editedById: p.userId }).returning();
-    await audit(db, req, { module: 'crm', action: 'product.created', entity: 'product', entityId: row!.id, after: { name: row!.name, brand: row!.brand, model: row!.model } });
-    res.status(201).json(catalogProductFull(row!));
+    res.status(201).json(catalogProductFull((await createProduct(db, req, body)).row));
   });
 
+  // @mcp crm_update_catalog_product
   r.patch('/products/:id', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canEditCatalog(p)) throw forbidden('Changing products needs Customers or Proposals manage.');
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(productInput.partial(), req);
-    const [before] = await db.select().from(products).where(eq(products.id, id));
-    if (!before) throw notFound();
-    // Once changed here, ProTech OS is this product's master: the D-Tools sync never writes it again (D-43).
-    const [row] = await db.update(products).set({ ...body, editedAt: new Date(), editedById: p.userId, updatedAt: new Date() }).where(eq(products.id, id)).returning();
-    const changed = Object.keys(body) as Array<keyof typeof body>;
-    await audit(db, req, {
-      module: 'crm', action: 'product.updated', entity: 'product', entityId: id,
-      before: Object.fromEntries(changed.map((k) => [k, (before as Record<string, unknown>)[k]])), after: body,
-    });
-    res.json(catalogProductFull(row!));
+    res.json(catalogProductFull(await editProduct(db, req, id, { kind: 'metadata', body })));
   });
 
   r.post('/rack-prefill', async (req, res) => {

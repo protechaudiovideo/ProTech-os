@@ -45,13 +45,20 @@ export function registerCustomerLinkSection(name: string, fn: LinkSection) {
   linkSections.set(name, fn);
 }
 
+export async function customerLinkStatus(db: Db, customerId: string) {
+  const [link] = await db.select({ createdAt: customerLinks.createdAt }).from(customerLinks)
+    .where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt)))
+    .orderBy(desc(customerLinks.createdAt)).limit(1);
+  return { active: Boolean(link), createdAt: link?.createdAt ?? null };
+}
+
 export function customerLinkRoutes(db: Db) {
   const r = Router();
 
+  // @mcp crm_customer_link_status
   r.get('/customers/:id/link', requireModule('crm', 'view'), async (req, res) => {
     const customerId = uuidParam.parse(req.params.id);
-    const [link] = await db.select().from(customerLinks).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt))).orderBy(desc(customerLinks.createdAt)).limit(1);
-    res.json({ active: Boolean(link), createdAt: link?.createdAt ?? null });
+    res.json(await customerLinkStatus(db, customerId));
   });
 
   // Creates a link, or replaces the current one. The full link is shown once.

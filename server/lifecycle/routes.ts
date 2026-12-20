@@ -234,12 +234,14 @@ export function lifecycleRoutes(db: Db) {
     return row!;
   }
 
+  // @mcp intake_create
   r.post('/jobs/:id/intake', async (req, res) => {
     const job = await jobParam(db, req);
     const row = await startIntake(req, job.customerId, job.id, `${job.customerName ? `${job.customerName} – ` : ''}${job.name}`);
     res.status(201).json({ id: row.id, url: `/intake?id=${row.id}` });
   });
 
+  // @mcp intake_create
   r.post('/customers/:id/intake', async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const [c] = (await db.execute(sql`select id, display_name from core.customers where id = ${id}`)).rows as Array<{ id: string; display_name: string }>;
@@ -448,12 +450,14 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Client messages ----------
 
+  // @mcp job_communications
   r.get('/jobs/:id/comms', async (req, res) => {
     need(runsJobs(currentPrincipal(req)));
     const job = await jobParam(db, req);
     res.json({ comms: await jobComms(db, job.id) });
   });
 
+  // @mcp skip A signed-in job manager must skip a message.
   r.post('/jobs/:id/comms/:commId/skip', async (req, res) => {
     const p = currentPrincipal(req);
     need(runsJobs(p) && session(p));

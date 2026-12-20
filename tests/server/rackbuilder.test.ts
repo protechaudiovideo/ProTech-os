@@ -598,7 +598,7 @@ describe('Rack Builder API', () => {
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
       expect(names.sort()).toEqual([
         'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_rack_create_from_job',
-        'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job',
+        'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job', 'rackbuilder_rack_lock',
         'rackbuilder_search', 'rackbuilder_settings',
       ]);
     });

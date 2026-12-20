@@ -10,6 +10,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { users } from '@shared/schema';
+import type { Request } from 'express';
+import { audit } from '../../core/audit';
 import {
   autoArrange, isFiller, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
@@ -160,6 +162,7 @@ export interface RackView {
   checks: Check[];
   settings: RackSettings;
   locked: LockInfo | null;
+  lockRevision?: string;
   job: JobInfo | null;
   project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null; coreProjectId: string | null };
   savedAt: string;
@@ -215,6 +218,15 @@ async function activeRack(id: string) {
   return row;
 }
 
+// Autosave may edit in place. The last approval stays on the version even after unlocking,
+// so a stale request cannot re-lock an intentionally reopened rack or undo a later approval.
+function lockRevision(rack: Rack, project: Project, head: Version, specs: Snapshot[], wiring: WiringPlan, settings: RackSettings) {
+  return createHash('sha256').update(JSON.stringify([
+    rack.id, rack.currentVersion, project.id, project.coreProjectId, rack.approvedVersion, head.approvedAt,
+    head.approvedById, head.doc, head.wiring, specs, wiring, settings,
+  ])).digest('hex');
+}
+
 export async function getRack(id: string, version?: number): Promise<RackView> {
   const row = await activeRack(id);
   if (!row) throw missing();
@@ -239,6 +251,7 @@ export async function getRack(id: string, version?: number): Promise<RackView> {
     id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment,
     totals: rackTotals(doc, map, wiring), checks: rackChecks(doc, map, settings), settings,
     locked: lockOf(rack, current, names),
+    ...(shown === current && { lockRevision: lockRevision(rack, project, current, specs, wiring, settings) }),
     job: project.coreProjectId ? await getJob(project.coreProjectId) : null,
     project: { id: project.id, name: project.name, clientName: project.clientName, jobAddress: project.jobAddress,
       dtoolsProjectNumber: project.dtoolsProjectNumber, coreProjectId: project.coreProjectId },
@@ -439,28 +452,46 @@ export async function restoreRack(id: string, version: number, expectedVersion: 
   return getRack(id);
 }
 
+type LockReview = { expectedVersion: number; expectedLockRevision: string; req: Request };
+
 /** Lock for install: records who and when on the current version. A rack that does not fit cannot be locked. */
-export async function lockRack(id: string, expectedVersion: number, actor: Actor) {
-  const view = await getRack(id);
-  if (!view.checks[0]!.ok) throw new InputError('Fix what does not fit before locking this rack for install.', 409);
-  await db.transaction(async (tx) => {
-    const { rack, head: v } = await lockedRow(tx, id);
-    if (isLocked(rack)) throw new InputError('This rack is already locked for install.', 409);
-    if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
-    // Freeze what is printed: the version keeps today's device facts.
-    await tx.update(rackVersions).set({ approvedAt: new Date(), approvedById: actor.id, deviceSnapshots: view.specs, wiring: view.wiring })
-      .where(eq(rackVersions.id, v.id));
-    await tx.update(projectRacks).set({ approvedVersion: rack.currentVersion }).where(eq(projectRacks.id, rack.id));
-  });
-  return getRack(id);
+export async function lockRack(id: string, expectedVersion: number, actor: Actor, review?: LockReview) {
+  return changeLock(id, expectedVersion, actor, review);
 }
 
-/** Managers only (checked by the caller). The version keeps its "was locked" record in the history. */
-export async function unlockRack(id: string) {
+/** Managers only (checked by the caller). Keep the approval in history when reopening the rack. */
+export async function unlockRack(id: string, review?: LockReview) {
+  return changeLock(id, review?.expectedVersion, null, review);
+}
+
+async function changeLock(id: string, expectedVersion: number | undefined, actor: Actor | null, review?: LockReview) {
+  const view = actor || review ? await getRack(id) : null;
   await db.transaction(async (tx) => {
-    const { rack } = await lockedRow(tx, id);
-    if (!isLocked(rack)) throw new InputError('This rack is not locked.', 409);
-    await tx.update(projectRacks).set({ approvedVersion: null }).where(eq(projectRacks.id, rack.id));
+    const { rack, project, head: v } = await lockedRow(tx, id);
+    if (expectedVersion !== undefined && expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
+    if (actor && isLocked(rack)) throw new InputError('This rack is already locked for install.', 409);
+    if (!actor && !isLocked(rack)) throw new InputError('This rack is not locked.', 409);
+    if (view) {
+      const revision = lockRevision(rack, project, v, view.specs, view.wiring, view.settings);
+      if (view.lockRevision !== revision || (review && review.expectedLockRevision !== revision)) {
+        throw new InputError('The rack or its approval changed. Review the current rack before continuing.', 409);
+      }
+      if (actor) {
+        if (!view.checks[0]!.ok) throw new InputError('Fix what does not fit before locking this rack for install.', 409);
+        // Freeze the reviewed facts. Even a same-millisecond reapproval has its own revision.
+        const approvedAt = new Date(Math.max(Date.now(), (v.approvedAt?.getTime() ?? 0) + 1));
+        await tx.update(rackVersions).set({ approvedAt, approvedById: actor.id, deviceSnapshots: view.specs, wiring: view.wiring })
+          .where(eq(rackVersions.id, v.id));
+      }
+    }
+    await tx.update(projectRacks).set({ approvedVersion: actor ? rack.currentVersion : null }).where(eq(projectRacks.id, rack.id));
+    if (review) {
+      await audit(tx, review.req, {
+        module: 'rackbuilder', action: actor ? 'rack.lock' : 'rack.unlock', entity: 'rack', entityId: rack.id,
+        before: { version: rack.currentVersion, locked: !actor, lockRevision: review.expectedLockRevision },
+        after: { version: rack.currentVersion, locked: !!actor },
+      });
+    }
   });
   return getRack(id);
 }

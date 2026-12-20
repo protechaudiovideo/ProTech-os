@@ -1,5 +1,6 @@
 // The matching review list (Customers "manage"), the read-only D-Tools import status (D-51 removed the import), plus the timeline
 // import that history from Notion and other sources comes in through (Customers "edit").
+import { finishReview, restoreCustomer } from './review-actions';
 import { Router } from 'express';
 import { and, desc, eq, inArray, isNotNull, isNull, notLike, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -146,6 +147,7 @@ export function crmAdminRoutes(db: Db) {
 
   // ---------- Review list ----------
 
+  // @mcp crm_duplicate_reviews
   r.get('/reviews', manage, async (req, res) => {
     const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
     // Job-link items (records not yet attached to a job) have their own Link review page (SPN-004).
@@ -172,6 +174,7 @@ export function crmAdminRoutes(db: Db) {
    * Possible duplicate: "different" (nothing changes), "same_person" (the others fold into
    * keepCustomerId) or "removed" (removeCustomerIds are hidden from ProTech OS; D-Tools is untouched).
    */
+  // @mcp crm_decide_duplicate
   r.post('/reviews/:id/resolve', manage, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(
@@ -183,57 +186,55 @@ export function crmAdminRoutes(db: Db) {
       }),
       req,
     );
-    const [row] = await db.select().from(matchReviews).where(eq(matchReviews.id, id));
-    if (!row || row.source.startsWith(JOB_LINK_REVIEW_PREFIX)) throw notFound();
-    if (row.status !== 'pending') throw conflict('Already handled.');
-    const p = currentPrincipal(req);
-    let outcome: string;
-    let resolvedCustomerId: string | null = null;
-    if (row.source.startsWith('import:')) {
-      if (!body.customerId) throw badRequest('Pick the customer this belongs to.');
-      const [c] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, body.customerId), visibleCustomer()));
-      if (!c) throw badRequest('That customer does not exist.');
-      const payload = row.payload as { events?: StoredEvent[] } | null;
-      for (const e of payload?.events ?? []) await addImported(db, row.source, body.customerId, e, p.userId);
-      outcome = 'attached';
-      resolvedCustomerId = body.customerId;
-    } else {
-      const group: string[] = (row.details as { customerIds?: string[] } | null)?.customerIds ?? [];
-      outcome = body.outcome ?? 'different';
-      if (outcome === 'same_person') {
-        if (!body.keepCustomerId || !group.includes(body.keepCustomerId)) throw badRequest('Pick which record to keep.');
-        await foldInto(db, body.keepCustomerId, group.filter((g) => g !== body.keepCustomerId), p.userId);
-        const folded = await db.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, group.filter((g) => g !== body.keepCustomerId)));
-        await addTimeline(db, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
-        resolvedCustomerId = body.keepCustomerId;
+    const outcome = await db.transaction(async tx => {
+      const [row] = await tx.select().from(matchReviews).where(eq(matchReviews.id, id)).for('update');
+      if (!row || row.source.startsWith(JOB_LINK_REVIEW_PREFIX)) throw notFound();
+      if (row.status !== 'pending') throw conflict('Already handled.');
+      const p = currentPrincipal(req);
+      let outcome: string;
+      let resolvedCustomerId: string | null = null;
+      if (row.source.startsWith('import:')) {
+        if (!body.customerId) throw badRequest('Pick the customer this belongs to.');
+        const [c] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.id, body.customerId), visibleCustomer()));
+        if (!c) throw badRequest('That customer does not exist.');
+        const payload = row.payload as { events?: StoredEvent[] } | null;
+        for (const e of payload?.events ?? []) await addImported(tx, row.source, body.customerId, e, p.userId);
+        outcome = 'attached';
+        resolvedCustomerId = body.customerId;
+      } else {
+        const group: string[] = (row.details as { customerIds?: string[] } | null)?.customerIds ?? [];
+        outcome = body.outcome ?? 'different';
+        if (outcome === 'same_person') {
+          if (!body.keepCustomerId || !group.includes(body.keepCustomerId)) throw badRequest('Pick which record to keep.');
+          await foldInto(tx, body.keepCustomerId, group.filter((g) => g !== body.keepCustomerId), p.userId);
+          const folded = await tx.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, group.filter((g) => g !== body.keepCustomerId)));
+          await addTimeline(tx, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
+          resolvedCustomerId = body.keepCustomerId;
+        }
+        if (outcome === 'removed') {
+          const ids = body.removeCustomerIds ?? [];
+          if (!ids.length || ids.some((r) => !group.includes(r))) throw badRequest('Pick the record to remove.');
+          await tx.update(customers).set({ removedAt: new Date(), updatedById: p.userId, updatedAt: new Date() }).where(inArray(customers.id, ids));
+        }
       }
-      if (outcome === 'removed') {
-        const ids = body.removeCustomerIds ?? [];
-        if (!ids.length || ids.some((r) => !group.includes(r))) throw badRequest('Pick the record to remove.');
-        await db.update(customers).set({ removedAt: new Date(), updatedById: p.userId, updatedAt: new Date() }).where(inArray(customers.id, ids));
-      }
-    }
-    await db.update(matchReviews).set({ status: 'resolved', outcome, resolvedCustomerId, resolvedById: p.userId, resolvedAt: new Date() }).where(eq(matchReviews.id, id));
-    await audit(db, req, { module: 'crm', action: `review.${outcome}`, entity: 'match_review', entityId: id, after: body });
+      await finishReview(tx, req, id, outcome, resolvedCustomerId, body);
+      return outcome;
+    });
     res.json({ ok: true, outcome });
   });
 
   /** Puts a folded or removed customer back. */
+  // @mcp crm_restore_customer
   r.post('/customers/:id/restore', manage, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const p = currentPrincipal(req);
-    const [row] = await db.update(customers).set({ mergedIntoId: null, removedAt: null, updatedById: p.userId, updatedAt: new Date() }).where(eq(customers.id, id)).returning({ id: customers.id });
-    if (!row) throw notFound();
-    await audit(db, req, { module: 'crm', action: 'customer.restored', entity: 'customer', entityId: id });
+    await restoreCustomer(db, req, id);
     res.json({ ok: true });
   });
 
+  // @mcp crm_decide_duplicate
   r.post('/reviews/:id/dismiss', manage, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const p = currentPrincipal(req);
-    const [row] = await db.update(matchReviews).set({ status: 'dismissed', resolvedById: p.userId, resolvedAt: new Date() }).where(and(eq(matchReviews.id, id), eq(matchReviews.status, 'pending'))).returning();
-    if (!row) throw notFound();
-    await audit(db, req, { module: 'crm', action: 'review.dismissed', entity: 'match_review', entityId: id });
+    await db.transaction(tx => finishReview(tx, req, id, 'dismissed', null));
     res.json({ ok: true });
   });
 

@@ -2,6 +2,8 @@
 // daily reports ("I could just have my main bot check that report"), and add scope changes from call and text
 // summaries to the job's change-order draft. Bots never price, approve or send a change order, never confirm a
 // stage and never see logins.
+import { jobComms } from './comms';
+import { hasScope } from '../access/middleware';
 import { z } from 'zod';
 import { isFieldUser, runsJobs, seesMoney } from '@shared/lifecycle';
 import { forbidden } from '../lib/http';
@@ -161,5 +163,17 @@ registerTool({
       (!term || [row.jobName, row.customerName].some(name => name?.toLowerCase().includes(term))))
       .map(({ id, jobId, seq, status, jobName, customerName, lines }) =>
         ({ id, jobId, number: seq, status, jobName, customerName, lineCount: lines })), args);
+  },
+});
+
+registerTool({
+  name: 'job_communications', module: 'crm', prefix: 'job', access: 'read', strictInput: true,
+  permitted: p => runsJobs(p) && hasScope(p, 'projects', 'view'),
+  description: 'Review scheduled client message types, due dates, channels and statuses for a CRM job. Job managers with CRM and Projects read access only. No message text, recipient details, sending or skipping.',
+  input: { jobId: z.string().uuid() },
+  async handler({ jobId }, { db }) {
+    await jobOr404(db, jobId);
+    return (await jobComms(db, jobId)).map(({ id, kind, label, channel, dueAt, status, kindOn }) =>
+      ({ id, kind, label, channel, dueAt, status, kindOn }));
   },
 });

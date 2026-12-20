@@ -13,7 +13,7 @@ import { summarize, taskViewsFor } from './tasks';
 const self = { module: 'onboarding', access: 'read', strictInput: true } as const;
 const trainingKinds = new Set(['lesson', 'guide', 'scenario', 'simulation', 'practical', 'quiz']);
 const libraryKinds = new Set(['lesson', 'scenario', 'quiz']);
-const safeText = (text: string) => !looksSecret(text) && !sensitiveHits(text).length &&
+export const safeText = (text: string) => !looksSecret(text) && !sensitiveHits(text).length &&
   !/\b(payroll|accommodations?|benefits|HR|tax forms?|medical|direct deposit|W-?[249]|I-?9)\b/i.test(text);
 
 registerTool({
