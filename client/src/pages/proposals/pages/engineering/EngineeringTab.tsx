@@ -121,7 +121,13 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
     retry: false,
     gcTime: 0,
     refetchOnMount: 'always',
-    refetchInterval: q => !q.state.error && running(q.state.data) ? 4000 : false,
+    refetchInterval: q => {
+      if (q.state.error) return false;
+      const data = q.state.data;
+      if (data?.allowanceStatus === 'pending') return 15000;
+      if (data?.status === 'queued' && data.automatic) return 10000;
+      return running(data) ? 4000 : false;
+    },
   });
   const check = useMutation({
     mutationFn: (body: Pick<EngineeringReview, 'revision' | 'notes' | 'answers'> & { research: boolean }) =>
@@ -143,7 +149,9 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
   const review = query.data;
   const { result, context, status, canEdit, researchEnabled } = review;
   const waiting = running(review);
-  const disabled = dirty || check.isPending || waiting;
+  const editingDisabled = dirty || check.isPending || status === 'researching';
+  const disabled = editingDisabled || waiting;
+  const { allowanceStatus, automatic, atLimit } = review;
   const requirements = new Map(result.requirements.map(r => [r.id, r]));
   const rooms = [...new Set(result.requirements.map(r => r.room).filter(Boolean))];
   const currentRoom = rooms.includes(room) && rooms.length > 1 ? room : '';
@@ -182,7 +190,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
     }
     return [...groups].map(([id, items]) => (
       <FindingGroup key={id} findings={items} requirement={requirements.get(id)} sources={sources} lines={lines}
-        answers={review.answers} onEdit={canEdit && !disabled ? openEditor : undefined} />
+        answers={review.answers} onEdit={canEdit && !editingDisabled ? openEditor : undefined} />
     ));
   };
   return (
@@ -195,22 +203,30 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
         </div>
         <Link className="btn btn-ghost btn-s" to="/engineering">All reviews</Link>
         <div className="row eng-actions">
-          {canEdit && <Button icon={<PencilLine aria-hidden />} disabled={disabled} onClick={() => openEditor()}>Edit intent</Button>}
+          {canEdit && <Button icon={<PencilLine aria-hidden />} disabled={editingDisabled} onClick={() => openEditor()}>Edit intent</Button>}
           {canEdit && <>
-            <Button variant={researchEnabled ? 'default' : 'primary'} onClick={() => save(false)} disabled={disabled}
+            <Button variant={researchEnabled && !automatic ? 'default' : 'primary'} onClick={() => save(false)} disabled={disabled}
               pending={check.isPending && !check.variables.research} icon={<RefreshCw aria-hidden />}>
               {review.reviewedAt ? 'Check again' : 'Check design'}
             </Button>
-            {researchEnabled && <Button variant="primary" icon={<Globe aria-hidden />} onClick={() => save(true)}
+            {researchEnabled && allowanceStatus !== 'pending' && <Button variant={automatic ? 'default' : 'primary'} icon={<Globe aria-hidden />} onClick={() => save(true)}
               pending={check.isPending && check.variables.research} disabled={disabled}>
-              {status === 'failed' ? 'Retry research' : 'Research online'}
+              {atLimit ? 'Request extra review' : status === 'failed' ? 'Retry research' : 'Research online'}
             </Button>}
           </>}
         </div>
       </header>
       {dirty && <Banner kind="warn">Save your proposal changes first. This review uses the last saved version.</Banner>}
       {review.stale && <Banner kind="warn" title="This review is out of date">Check the saved design again before relying on earlier findings.</Banner>}
-      {waiting && <div role="status"><Banner title={status === 'queued' ? 'Research queued' : 'Research in progress'}>This page will update automatically. You can return later.</Banner></div>}
+      {allowanceStatus === 'pending' && <div role="status"><Banner title="Awaiting approval">The monthly limit was reached. Local findings are available while the owner reviews this request.</Banner></div>}
+      {allowanceStatus === 'declined' && <Banner kind="warn" title="Extra review declined">No additional research was authorized for this design. Local checks remain available.</Banner>}
+      {!waiting && !allowanceStatus && (automatic || researchEnabled || atLimit) && <p className="small muted">
+        {automatic && (review.reviewedAt
+          ? 'Automatic research groups design changes and reuses recent evidence when possible. '
+          : 'Choose Check design to start automatic research for this proposal. ')}
+        {atLimit ? 'Extra reviews need owner approval.' : status === 'failed' ? 'Retrying starts a fresh paid review.' : researchEnabled && 'Use Research online for a fresh paid review.'}
+      </p>}
+      {waiting && <div role="status"><Banner title={status === 'queued' ? 'Research queued' : 'Research in progress'}>{status === 'queued' && automatic && 'Edits to saved reviews are grouped for at least two minutes. '}This page will update automatically. You can return later.</Banner></div>}
       {status === 'failed' && <Banner kind="warn">Research stopped. Treat any unconfirmed requirements as open.</Banner>}
       {check.isError && !edit && <Banner kind="danger">{errorMessage(check.error)}</Banner>}
       <div className="eng-grid">
@@ -260,7 +276,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
               {context.sources.map(s => <Source key={s.id} source={s} />)}
             </details>
             {warnings.map(w => <p key={w} className="eng-warning">{w}</p>)}
-            <p className="muted">Internal review only. Checks leave the proposal unchanged.{!researchEnabled && ' Online research is off.'}</p>
+            <p className="muted">Internal review only. Checks leave the proposal unchanged.{!researchEnabled && !automatic && !allowanceStatus && !atLimit && ' Online research is off.'}</p>
           </section>
         </aside>
       </div>
@@ -270,7 +286,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
         footer={<>
           <Button disabled={check.isPending} onClick={() => { check.reset(); setEdit(null); }}>Cancel</Button>
           <Button variant="primary" icon={<ClipboardCheck aria-hidden />} pending={check.isPending}
-            disabled={disabled || listening || edit.revision !== review.revision} onClick={() => save(false)}>Save and check</Button>
+            disabled={editingDisabled || listening || edit.revision !== review.revision} onClick={() => save(false)}>Save and check</Button>
         </>}>
         <div className="stack">
           {check.isError && <Banner kind="danger">{errorMessage(check.error)}</Banner>}

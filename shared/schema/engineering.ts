@@ -20,10 +20,17 @@ export const engineeringReviews = core.table('engineering_reviews', {
   status: text('status').$type<EngineeringReview['status']>().notNull(),
   checkedAt: time('checked_at'),
   nextCheck: time('next_check'),
+  forceResearch: boolean('force_research').notNull().default(false),
+  automaticRun: boolean('automatic_run').notNull().default(false),
+  allowanceStatus: text('allowance_status').$type<'pending' | 'declined' | 'approved'>(),
+  allowanceMonth: text('allowance_month'),
+  allowanceRequestedAt: timestamp('allowance_requested_at', { withTimezone: true }),
+  allowanceEnvironment: text('allowance_environment'),
 });
 export const engineeringSettings = core.table('engineering_settings', {
   environment: text('environment').primaryKey(),
   sealedKey: text('sealed_key'),
+  approverId: uuid('approver_id'),
   enabled: boolean('enabled').notNull().default(false),
   auto: boolean('auto').notNull().default(false),
   monthlyLimit: integer('monthly_limit').notNull().default(0),
@@ -37,6 +44,12 @@ export const engineeringRuns = core.table('engineering_runs', {
   inputTokens: integer('input_tokens'),
   outputTokens: integer('output_tokens'),
   searches: integer('searches'),
+  quoteId: text('quote_id'),
+  costMicros: bigint('cost_micros', { mode: 'number' }),
+  cachedTokens: integer('cached_tokens'),
+  reused: integer('reused').notNull().default(0),
+  extra: boolean('extra').notNull().default(false),
+  incomplete: boolean('incomplete').notNull().default(true),
 });
 export const engineeringLessons = core.table('engineering_lessons', {
   id: uuid('id').primaryKey().defaultRandom(),

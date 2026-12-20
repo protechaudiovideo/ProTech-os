@@ -87,3 +87,23 @@
 @media (max-width: 350px) {
   .fl-root .eng-header .eng-actions button svg { display: none; }
 }
+
+.fl-root .eng-usage { padding: 16px 20px 0; }
+.fl-root .eng-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 16px 0 10px;
+}
+.fl-root .eng-metrics dd { margin: 2px 0 0; line-height: 1.25; }
+.fl-root .eng-metrics dd span { font-size: 0.7em; font-weight: 500; }
+.fl-root .eng-usage p { margin: 8px 0; }
+.fl-root .eng-usage details { margin-top: 12px; border-top: 1px solid var(--fl-line); }
+.fl-root .eng-usage details[open] { padding-bottom: 12px; }
+.fl-root .eng-usage .eng-list .num { white-space: nowrap; }
+.fl-root .eng-approvals .eng-list > li:last-child { padding-bottom: 0; }
+@media (max-width: 680px) {
+  .fl-root .eng-usage { padding: 14px 16px 0; }
+  .fl-root .eng-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-root .eng-approvals button { min-height: 44px; }
+}

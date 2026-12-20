@@ -6,7 +6,7 @@ import type { EngineeringContext, EngineeringSample } from '@shared/engineering'
 import type { Db } from '../db';
 import { audit } from '../core/audit';
 import { badRequest, clientIp, conflict } from '../lib/http';
-import { credentials } from './settings';
+import { credentials, environment } from './settings';
 import { MODEL, research, ResearchValidationError } from './research';
 
 // One atomic claim per confirmation. The initial ID is unchanged so previously
@@ -99,7 +99,7 @@ function initial(at: Date): EngineeringSample {
 // Count actual completed web tools separately from citations retained by Engineering.
 // No provider messages, credentials, request bodies or rejected passages in diagnostics.
 const metadata = z.object({
-  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).nullish(),
+  usage: z.object({ input_tokens: z.number(), output_tokens: z.number(), input_tokens_details: z.object({ cached_tokens: z.number() }).nullish() }).nullish(),
   output: z
     .array(
       z.object({
@@ -133,7 +133,7 @@ export async function paidSample(db: Db, req: Request, retryOf?: string): Promis
       entity: 'engineering_sample',
       entityId: attempt,
       action: 'engineering.sample.started',
-      after: { model: MODEL, product: 'EA-300-LYNK' },
+      after: { model: MODEL, product: 'EA-300-LYNK', environment: environment() },
     })
     .onConflictDoNothing()
     .returning({ at: auditLog.at });
@@ -164,6 +164,7 @@ export async function paidSample(db: Db, req: Request, retryOf?: string): Promis
           out.sources = sources.size;
           out.primarySources = [...sources].filter(primarySource).slice(0, 6);
           out.inputCount = data.usage?.input_tokens ?? 0;
+          out.cachedCount = data.usage?.input_tokens_details?.cached_tokens ?? 0;
           out.outputCount = data.usage?.output_tokens ?? 0;
           const code = data.error?.code;
           if (data.incomplete_details?.reason === 'max_output_tokens') out.diagnostic = 'The response reached its token limit.';
