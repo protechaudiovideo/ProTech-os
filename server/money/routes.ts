@@ -1,3 +1,4 @@
+import './dtools-link';
 import { archiveRoutes } from "./dtools-archive";
 // REST for money (docs/features/money-service.md, MNY-xxx), mounted at /api/money. Who may do what is checked here:
 //   finances  admins and Account Balances users (seesFinances): invoices, amounts, payments, QuickBooks, reminders

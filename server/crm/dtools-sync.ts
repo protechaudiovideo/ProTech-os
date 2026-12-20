@@ -180,7 +180,7 @@ export async function upsertProject(db: Db, p: DtProject, c: SyncCounts) {
  * full pass); `laborTimePerHour` turns D-Tools labor item times into hours (3600: seconds, unless a dry run found
  * minutes). A product edited in ProTech OS is never written again: ProTech OS is its master from then on (D-43).
  */
-export async function upsertProduct(db: Db, p: DtProduct, c: SyncCounts, opts: { force?: boolean; laborTimePerHour?: number } = {}) {
+export async function upsertProduct(db: Pick<Db, 'select' | 'insert'>, p: DtProduct, c: Pick<SyncCounts, 'productsCreated' | 'productsUpdated'>, opts: { force?: boolean; laborTimePerHour?: number } = {}) {
   const [existing] = await db.select({ id: products.id, modified: products.dtoolsModifiedAt, editedAt: products.editedAt }).from(products).where(eq(products.dtoolsId, p.id));
   const modified = when(p.modifiedDate);
   if (existing?.editedAt) return; // changed in ProTech OS: ProTech OS is the master for it now (D-43)

@@ -164,7 +164,7 @@ export async function verifyCoverage(db: Db, input: Input) {
   const query = {
     clients: sql`select dtools_id as id from core.customers where dtools_id is not null`,
     projects: sql`select dtools_id as id from core.projects where dtools_id is not null`,
-    products: sql`select dtools_id as id from core.products where dtools_id is not null`,
+    products: sql`select dtools_id as id from core.products where dtools_id is not null union select source_id from core.dtools_product_sources`,
     services: sql`select source_id as id from proposals.dt_history where published and kind='service'`,
     opportunities: sql`select source_id as id from proposals.dt_history where published and kind='opportunity'`,
   };
