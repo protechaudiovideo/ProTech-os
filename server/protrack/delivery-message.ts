@@ -65,8 +65,8 @@ export function deliveryMessage(notification: DeliveryNotification) {
     // A manual delivery may have no carrier timestamp. Use the time it was reported.
     const time = deliveryDate.format(notification.deliveryTime ?? new Date());
     return {
-      title: 'Package Tracking',
-      body: ['📦 Delivered', item, deliveryPlace(notification.deliveryLocation), time].join('\n'),
+      title: 'Package Tracking - Delivered',
+      body: `${item}\n${deliveryPlace(notification.deliveryLocation)} - ${time}`,
     };
   }
   const named = notification.packageName && notification.packageName !== 'Unnamed Package';
