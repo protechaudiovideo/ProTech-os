@@ -1,12 +1,10 @@
 // Only authenticated OS paths are returned. Never expose raw import metadata.
-import { eq } from 'drizzle-orm';
+import { editMetadata, metadata, restorePhoto, trashPhotos } from './actions';
 import { z } from 'zod';
-import { photos } from '@shared/schema';
 import { registerTool } from '../platform/mcp';
-import { audit } from '../core/audit';
-import { listPhotos, loadVisible, photoProjects, loadEditable, photoWithNames } from './service';
+import { listPhotos, loadVisible, photoProjects, canSeePhotos, canTakePhotos, canDeletePhotos, assertSee, countPhotos, facets, pickerJobs, photoWithNames } from './service';
 
-import { badRequest } from '../lib/http';
+import { badRequest, notFound } from '../lib/http';
 import { folderFilters, movePhotos, resolveFolder } from './move';
 
 const folderKey = z.string().trim().min(1).max(108).describe('Exact key returned by photos_folders, never a display name');
@@ -17,7 +15,7 @@ const page = {
 const next = (offset: number, size: number, total: number) => size && offset + size < total ? offset + size : null;
 
 registerTool({
-  name: 'photos_folders', module: 'photos', access: 'read', strictInput: true,
+  name: 'photos_folders', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
   description: 'Search nonempty Photos folders by name, address, client or number. Compare keys and addresses before selecting. Follow nextOffset until null.',
   input: {
     ...page, q: z.string().trim().max(100).optional(),
@@ -31,23 +29,24 @@ registerTool({
 });
 
 registerTool({
-  name: 'photos_folder', module: 'photos', access: 'read', strictInput: true,
+  name: 'photos_folder', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
   description: 'Verify one existing Photos folder by key, including client, address and count. Missing, empty or ambiguous keys require a fresh search.',
   input: { folderKey },
   handler: ({ folderKey }, { db, principal }) => resolveFolder(db, principal, folderKey),
 });
 
 registerTool({
-  name: 'photos_get', module: 'photos', access: 'read', strictInput: true,
+  name: 'photos_get', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
   description: 'Inspect one visible photo by ID, including annotation, original and display paths requiring authentication.',
   input: { photoId: z.string().uuid() },
   async handler({ photoId }, { db, principal }) {
-    return photoWithNames(db, principal, await loadVisible(db, principal, photoId));
+    const row = await loadVisible(db, principal, photoId);
+    return { ...await photoWithNames(db, principal, row), updatedAt: row.updatedAt };
   },
 });
 
 registerTool({
-  name: 'photos_move', module: 'photos', access: 'write', strictInput: true,
+  name: 'photos_move', module: 'photos', access: 'write', strictInput: true, permitted: canTakePhotos,
   description: 'Move only selected editable IDs between two verified Photos folder keys, atomically. Collect IDs before moving. Retry returns moved=0 if all are already there. Verify with photos_list using folderKey and ids.',
   input: { sourceKey: folderKey, folderKey: folderKey.describe('Destination key'), ids: z.array(z.string().uuid().toLowerCase()).min(1).max(500) },
   async handler({ sourceKey, folderKey, ids }, { db, principal, req }) {
@@ -58,7 +57,7 @@ registerTool({
 });
 
 registerTool({
-  name: 'photos_list', module: 'photos', access: 'read', strictInput: true,
+  name: 'photos_list', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
   description: 'Page through photos newest first by exact folderKey, CRM job or customer. Filter by selected IDs, caption/tag search or local dates. Follow nextOffset until null.',
   input: {
     ...page, folderKey: folderKey.optional(),
@@ -83,19 +82,103 @@ registerTool({
 });
 
 registerTool({
-  name: 'photos_add_caption', module: 'photos', access: 'write',
-  description: 'Set or extend a photo’s caption (for example from a call summary: "Rack location before drywall"). append=true adds the text on a new line instead of replacing it.',
+  name: 'photos_add_caption', module: 'photos', access: 'write', strictInput: true, permitted: canTakePhotos,
+  description: 'Set or extend a photo’s caption (for example from a call summary: "Rack location before drywall"). Use expectedUpdatedAt from photos_get for safe retries, especially when append=true adds a line.',
   input: {
     photoId: z.string().uuid(),
     caption: z.string().trim().min(1).max(2000),
-    append: z.boolean().optional(),
+    append: z.boolean().optional(), expectedUpdatedAt: z.iso.datetime().optional(),
   },
   async handler(args, { db, principal, req }) {
-    const row = await loadEditable(db, principal, args.photoId);
-    const caption = args.append && row.caption ? `${row.caption}\n${args.caption}`.slice(0, 2000) : args.caption;
-    const [updated] = await db.update(photos).set({ caption, updatedAt: new Date(), updatedById: principal.userId }).where(eq(photos.id, row.id)).returning();
-    await audit(db, req, { module: 'photos', action: 'photo.updated', entity: 'photo', entityId: row.id, before: { caption: row.caption }, after: { caption } });
-    const view = await photoWithNames(db, principal, updated!);
+    const updated = await editMetadata(db, req, args.photoId, { caption: args.caption }, args.expectedUpdatedAt, args.append);
+    const view = await photoWithNames(db, principal, updated);
     return { id: view.id, caption: view.caption, job: view.jobName };
+  },
+});
+
+registerTool({
+  name: 'photos_edit_metadata', module: 'photos', access: 'write', strictInput: true, permitted: canTakePhotos,
+  description: 'Replace caption and/or tags using updatedAt from photos_get. Null clears the caption, [] clears tags. Omitted fields stay unchanged. Read back before retrying.',
+  input: { photoId: z.string().uuid(), expectedUpdatedAt: z.iso.datetime(), ...metadata },
+  async handler({ photoId, expectedUpdatedAt, ...patch }, { db, req }) {
+    if (!Object.keys(patch).length) throw badRequest('Supply tags or caption.');
+    const row = await editMetadata(db, req, photoId, patch, expectedUpdatedAt);
+    return { id: row.id, updatedAt: row.updatedAt, caption: row.caption, tags: row.tags };
+  },
+});
+
+const crm = { jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() };
+registerTool({
+  name: 'photos_count', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
+  description: 'Count active photos overall or for a CRM job and/or customer, including jobs with zero photos.',
+  input: crm,
+  async handler(args, { db, principal }) {
+    assertSee(principal);
+    return { count: await countPhotos(db, args) };
+  },
+});
+
+registerTool({
+  name: 'photos_facets', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
+  description: 'List photographers and tags with counts for photos_list filters, optionally in one exact folder.',
+  input: { folderKey: folderKey.optional() },
+  async handler({ folderKey }, { db, principal }) {
+    const scope = folderKey ? folderFilters(await resolveFolder(db, principal, folderKey)) : {};
+    const { tags, people } = await facets(db, principal, scope);
+    return { tags, people };
+  },
+});
+
+registerTool({
+  name: 'photos_jobs', module: 'photos', access: 'read', strictInput: true, permitted: canTakePhotos,
+  description: 'Find recent or matching CRM jobs for uploads, including empty jobs. Requires photo capture permission. Use photos_folders for move destinations.',
+  input: { q: z.string().trim().max(100).optional(), customerId: crm.customerId },
+  async handler({ q, customerId }, { db, principal }) {
+    if (q && customerId) throw badRequest('Use a search term or customer ID.');
+    return pickerJobs(db, principal, q, customerId);
+  },
+});
+
+registerTool({
+  name: 'photos_export', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
+  description: 'Prepare an authenticated ZIP download path for selected active photos, including originals and annotated copies. Fetch with the same token against the OS origin. Never a public link.',
+  input: { ids: z.array(z.string().uuid().toLowerCase()).min(1).max(100) },
+  async handler({ ids }, { db, principal }) {
+    const unique = [...new Set(ids)];
+    const { total } = await listPhotos(db, principal, { ids: unique }, { offset: 0, limit: 1 });
+    if (total !== unique.length) throw notFound('A selected photo is unavailable.');
+    return { count: total, path: '/api/photos/zip?ids=' + unique.join(',') };
+  },
+});
+
+registerTool({
+  name: 'photos_list_trash', module: 'photos', access: 'read', strictInput: true, permitted: canDeletePhotos,
+  description: 'Admin only. Page through deleted photos and retrieve deletion timestamps for recovery. Requires Photos write scope.',
+  input: { ...page, ...crm, q: z.string().trim().max(100).optional() },
+  async handler({ limit = 50, offset = 0, ...filters }, { db, principal }) {
+    const out = await listPhotos(db, principal, { ...filters, deleted: true }, { limit, offset });
+    return { total: out.total, nextOffset: next(offset, out.photos.length, out.total),
+      photos: out.photos.map(({ id, caption, jobName, customerName, takenAt, deletedAt }) => ({ id, caption, jobName, customerName, takenAt, deletedAt })) };
+  },
+});
+
+registerTool({
+  name: 'photos_trash', module: 'photos', access: 'write', strictInput: true, permitted: canDeletePhotos,
+  description: 'Admin only. Soft-delete explicitly selected photos together. Inspect each with photos_get for its updatedAt first. A stale selection rejects the entire batch. Verify in photos_list_trash.',
+  input: { selections: z.array(z.strictObject({ id: z.string().uuid().toLowerCase(), updatedAt: z.iso.datetime() })).min(1).max(100) },
+  async handler({ selections }, { db, req }) {
+    const versions = new Map(selections.map(s => [s.id, s.updatedAt]));
+    if (versions.size !== selections.length) throw badRequest('Select each photo only once.');
+    return trashPhotos(db, req, [...versions.keys()], versions);
+  },
+});
+
+registerTool({
+  name: 'photos_restore', module: 'photos', access: 'write', strictInput: true, permitted: canDeletePhotos,
+  description: 'Admin only. Restore a soft-deleted photo using its exact deletedAt from photos_list_trash. Verify with photos_get.',
+  input: { photoId: z.string().uuid(), deletedAt: z.iso.datetime() },
+  async handler({ photoId, deletedAt }, { db, req }) {
+    const row = await restorePhoto(db, req, photoId, deletedAt);
+    return { id: row.id, deletedAt: row.deletedAt, updatedAt: row.updatedAt };
   },
 });

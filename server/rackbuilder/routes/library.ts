@@ -8,6 +8,7 @@ import { db, devices, favorites } from '../db';
 import { requireRole, type AuthedRequest, type LocalUser } from '../lib/auth';
 import { assetUrl, makeAsset, ownedAsset, readAsset } from '../lib/private-assets';
 import { InputError, id } from '../lib/proposal-common';
+import { addFavorite } from '../lib/products';
 import { getSettings, saveSettings, settingsSchema } from '../lib/racks';
 
 const router = Router();
@@ -59,6 +60,7 @@ const pricesNeedManager = (req: unknown, body: Record<string, unknown>) =>
 
 router.get('/me', requireRole('view'), (req, res) => res.json(publicUser(user(req))));
 
+// @mcp rackbuilder_list_devices
 router.get('/devices', requireRole('view'), async (req, res) => {
   const { q, category } = req.query;
   if ([q, category].some((v) => v !== undefined && typeof v !== 'string')) return res.status(400).json({ error: 'Invalid filters' });
@@ -88,6 +90,7 @@ router.post('/devices', requireRole('edit'), async (req, res) => {
     throw err;
   }
 });
+// @mcp rackbuilder_list_devices
 router.get('/devices/:id', requireRole('view'), async (req, res) => {
   const [d] = await db.select().from(devices).where(eq(devices.id, id(req.params.id)));
   if (!d || (d.archived && user(req).role !== 'admin')) return res.status(404).json({ error: 'Device not found' });
@@ -114,10 +117,9 @@ router.delete('/devices/:id', requireRole('manage'), async (req, res) => {
   if (!d) return res.status(404).json({ error: 'Device not found' });
   return res.status(204).end();
 });
+// @mcp rackbuilder_add_favorite
 router.put('/devices/:id/favorite', requireRole('edit'), async (req, res) => {
-  const [d] = await db.select({ id: devices.id }).from(devices).where(and(eq(devices.id, id(req.params.id)), eq(devices.archived, false)));
-  if (!d) return res.status(404).json({ error: 'Device not found' });
-  await db.insert(favorites).values({ userId: user(req).id, deviceId: d.id }).onConflictDoNothing();
+  await addFavorite(user(req).id, id(req.params.id));
   return res.status(204).end();
 });
 router.delete('/devices/:id/favorite', requireRole('edit'), async (req, res) => {
@@ -149,6 +151,7 @@ router.get('/assets/:id/content', requireRole('view'), async (req, res) => {
 });
 
 // The two rack settings (D-42): the vent gap above amps and the "heavy gear low" threshold.
+// @mcp rackbuilder_settings
 router.get('/settings', requireRole('view'), async (_req, res) => res.json(await getSettings()));
 router.put('/settings', requireRole('manage'), async (req, res) => {
   const parsed = settingsSchema.safeParse(req.body);

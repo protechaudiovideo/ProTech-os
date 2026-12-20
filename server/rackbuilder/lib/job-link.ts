@@ -55,13 +55,19 @@ export async function getJob(id: string): Promise<JobInfo | null> {
   return (await jobsByIds([id])).get(id) ?? null;
 }
 
+// A partial search page cannot prove that a project number is unique.
+export async function jobsByNumber(number: string): Promise<JobInfo[]> {
+  const rows = await jobQuery().where(sql`lower(trim(${coreProjects.number})) = lower(${number.trim()})`).limit(2);
+  return rows.map(jobOut);
+}
+
 /** Job picker: by job name, number or customer; active jobs first. */
-export async function searchJobs(q: string | undefined, limit = 25): Promise<JobInfo[]> {
+export async function searchJobs(q: string | undefined, limit = 25, offset = 0): Promise<JobInfo[]> {
   const term = q?.trim();
   const rows = await jobQuery()
     .where(term ? or(ilike(coreProjects.name, `%${term}%`), ilike(coreProjects.number, `%${term}%`), ilike(customers.displayName, `%${term}%`)) : undefined)
-    .orderBy(sql`case when ${coreProjects.status} = 'active' then 0 else 1 end`, desc(coreProjects.createdAt))
-    .limit(limit);
+    .orderBy(sql`case when ${coreProjects.status} = 'active' then 0 else 1 end`, desc(coreProjects.createdAt), coreProjects.id)
+    .limit(limit).offset(offset);
   return rows.map(jobOut);
 }
 

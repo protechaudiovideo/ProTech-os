@@ -9,25 +9,27 @@ import { actorFrom } from '../inbox/store';
 import { billingKey, renewalKey, settleMoneyItem } from '../inbox/money';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { and, eq, sql } from 'drizzle-orm';
-import { servicePlans, serviceSites, serviceTickets, siteEquipment } from '@shared/schema';
+import { eq } from 'drizzle-orm';
+import { servicePlans, serviceTickets } from '@shared/schema';
 import { seesMoney } from '@shared/lifecycle';
 import { seesFinances } from '@shared/money';
 import {
   BILLING_PERIODS, enrollSchema, PLAN_TIERS, planPriceCents, runsService, ticketCreateSchema, worksTickets,
 } from '@shared/service';
 import type { Db } from '../db';
-import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, hasScope, requireModule } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { decidePlanRenewal, decideServiceBilling, requestServiceBillingApproval } from './approvals';
 import { cancelPlan, enrollPlan, listPlans } from './plans';
-import { listSites, loadSite, siteEquipmentList, siteLinks } from './sites';
+import { listSites, siteEquipmentList } from './sites';
 import {
-  createTicket, freeWorkSummary, listTickets, loadTicket, prepareBilling, serviceRateCents, setServiceRate, ticketView,
+  createTicket, listTickets, loadTicket, prepareBilling, serviceRateCents, setServiceRate, ticketView,
 } from './tickets';
-import { unifiHealth } from './unifi';
+import {
+  addEquipment, createSite, editEquipment, editSite, equipmentBody, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
+} from './site-actions';
 import { stripeStatus } from '../money/qbo';
 import { activeAssignees, logTicketWork, optUrl, ticketPatch, updateTicket, workBody } from './ticket-actions';
 
@@ -36,7 +38,6 @@ const canWrite = (p: Principal) => hasScope(p, 'service', 'edit');
 function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
 }
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export function servicePermissions(p: Principal) {
   return { works: worksTickets(p), runs: runsService(p), finances: seesFinances(p), prices: seesMoney(p), approve: p.isAdmin && session(p) };
@@ -48,14 +49,9 @@ export function serviceRoutes(db: Db) {
   const r = Router();
   r.use(requireModule('service', 'view'));
 
+  // @mcp service_summary
   r.get('/summary', async (req, res) => {
-    const p = currentPrincipal(req);
-    const [counts] = (await db.execute(sql`select
-      (select count(*)::int from core.service_tickets where status in ('new', 'scheduled', 'in_progress', 'waiting')) as open,
-      (select count(*)::int from core.service_tickets where status in ('new', 'scheduled', 'in_progress', 'waiting') and priority in ('high', 'urgent')) as urgent,
-      (select count(*)::int from core.service_plans where status = 'active') as plans,
-      (select count(*)::int from core.service_sites where archived_at is null) as sites`)).rows as Array<Record<string, number>>;
-    res.json({ ...counts, freeWork: await freeWorkSummary(db, 30), stripe: stripeStatus(), permissions: servicePermissions(p) });
+    res.json({ ...(await serviceSummary(db)), stripe: stripeStatus(), permissions: servicePermissions(currentPrincipal(req)) });
   });
 
   /** People a ticket can be assigned to (names only). */
@@ -133,80 +129,36 @@ export function serviceRoutes(db: Db) {
 
   // ---------- Sites and equipment ----------
 
+  // @mcp service_site_list service_site_equipment
   r.get('/sites', async (req, res) => {
     const q = z.object({ q: z.string().max(100).optional() }).parse(req.query);
     res.json({ sites: await listSites(db, q.q), permissions: servicePermissions(currentPrincipal(req)) });
   });
 
-  const siteBody = z.object({
-    customerId: z.string().uuid(), propertyId: z.string().uuid().nullable().optional(), name: z.string().trim().min(1).max(200),
-    address: z.string().trim().max(500).nullable().optional(), ovrcUrl: optUrl, unifiHostId: z.string().trim().max(200).nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(),
-  });
-
+  // @mcp service_site_create
   r.post('/sites', async (req, res) => {
-    const p = currentPrincipal(req);
-    need(runsService(p) && canWrite(p), 'Only a project manager or an admin can add a site.');
-    const body = parseBody(siteBody, req);
-    const [c] = (await db.execute(sql`select id from core.customers where id = ${body.customerId}`)).rows;
-    if (!c) throw badRequest('Pick a customer.');
-    const [row] = await db.insert(serviceSites).values({ ...body, ovrcUrl: body.ovrcUrl || null, createdById: p.userId }).returning();
-    await audit(db, req, { module: 'service', action: 'site.created', entity: 'service_site', entityId: row!.id, after: { name: row!.name } });
-    res.status(201).json(row);
+    res.status(201).json(await createSite(db, req, parseBody(siteBody, req)));
   });
 
+  // @mcp service_site_get service_site_equipment
   r.get('/sites/:id', async (req, res) => {
-    const p = currentPrincipal(req);
-    const site = await loadSite(db, idOf(req));
-    const [customer] = (await db.execute(sql`select id, display_name from core.customers where id = ${site.customerId}`)).rows as Array<Record<string, unknown>>;
-    const [equipment, jobs, tickets, plans, health] = await Promise.all([
-      siteEquipmentList(db, site.id), siteLinks(db, site), listTickets(db, { status: 'all', siteId: site.id }),
-      listPlans(db, { status: 'all' }), unifiHealth(db, site.unifiHostId),
-    ]);
-    const plan = plans.find((x) => String(x.customer_id) === site.customerId && x.status === 'active');
-    res.json({
-      site, customerName: String(customer?.display_name ?? ''), equipment, jobs, tickets: tickets.slice(0, 20), unifi: health,
-      plan: plan ? { id: String(plan.id), tier: String(plan.tier), billingPeriod: String(plan.billing_period), renewalDate: String(plan.renewal_date) } : null,
-      permissions: servicePermissions(p),
-    });
+    const details = await siteDetails(db, idOf(req), true);
+    res.json({ ...details, equipment: await siteEquipmentList(db, details.site.id), permissions: servicePermissions(currentPrincipal(req)) });
   });
 
+  // @mcp service_site_update
   r.patch('/sites/:id', async (req, res) => {
-    const p = currentPrincipal(req);
-    need(runsService(p) && canWrite(p), 'Only a project manager or an admin can change a site.');
-    const site = await loadSite(db, idOf(req));
-    const body = parseBody(siteBody.omit({ customerId: true }).partial(), req);
-    const [row] = await db.update(serviceSites).set({ ...body, ovrcUrl: body.ovrcUrl === '' ? null : body.ovrcUrl, updatedAt: new Date() }).where(eq(serviceSites.id, site.id)).returning();
-    await audit(db, req, { module: 'service', action: 'site.updated', entity: 'service_site', entityId: site.id, after: body });
-    res.json(row);
+    res.json(await editSite(db, req, idOf(req), parseBody(sitePatch, req)));
   });
 
-  const equipmentBody = z.object({
-    name: z.string().trim().min(1).max(300), brand: z.string().trim().max(200).nullable().optional(), model: z.string().trim().max(200).nullable().optional(),
-    location: z.string().trim().max(200).nullable().optional(), quantity: z.number().int().min(1).max(10_000).optional(),
-    serial: z.string().trim().max(200).nullable().optional(), mac: z.string().trim().max(60).nullable().optional(), ip: z.string().trim().max(60).nullable().optional(),
-    installedOn: dateStr.nullable().optional(), warrantyUntil: dateStr.nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(),
-  });
-
+  // @mcp service_equipment_add
   r.post('/sites/:id/equipment', async (req, res) => {
-    const p = currentPrincipal(req);
-    need(worksTickets(p) && canWrite(p), 'You can view the register but not add to it.');
-    const site = await loadSite(db, idOf(req));
-    const body = parseBody(equipmentBody, req);
-    const [row] = await db.insert(siteEquipment).values({ siteId: site.id, ...body }).returning();
-    await audit(db, req, { module: 'service', action: 'equipment.added', entity: 'service_site', entityId: site.id, after: { name: row!.name } });
-    res.status(201).json(row);
+    res.status(201).json(await addEquipment(db, req, idOf(req), parseBody(equipmentBody, req)));
   });
 
+  // @mcp service_equipment_update
   r.patch('/sites/:id/equipment/:eid', async (req, res) => {
-    const p = currentPrincipal(req);
-    need(worksTickets(p) && canWrite(p), 'You can view the register but not change it.');
-    const body = parseBody(equipmentBody.partial().extend({ removed: z.boolean().optional() }), req);
-    const { removed, ...rest } = body;
-    const [row] = await db.update(siteEquipment).set({ ...rest, ...(removed !== undefined ? { removedAt: removed ? new Date() : null } : {}), updatedAt: new Date() })
-      .where(and(eq(siteEquipment.id, idOf(req, 'eid')), eq(siteEquipment.siteId, idOf(req)))).returning();
-    if (!row) throw notFound('No such equipment on this site.');
-    await audit(db, req, { module: 'service', action: removed ? 'equipment.removed' : 'equipment.updated', entity: 'service_site', entityId: row.siteId, after: body });
-    res.json(row);
+    res.json(await editEquipment(db, req, idOf(req), idOf(req, 'eid'), parseBody(equipmentPatch, req)));
   });
 
   // ---------- Plans ----------

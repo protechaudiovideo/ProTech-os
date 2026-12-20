@@ -734,3 +734,33 @@ describe('Photos folder tools', () => {
     expect(events.rows.some(e => e.action === 'tool.photos_move')).toBe(true);
   });
 });
+
+it('guards metadata, trash, restore and export using the scoped mirror', async () => {
+  const s = await setup();
+  const photoId = (await upload(s.jules, { jobId: s.job.id, caption: 'Before' })).body.photo.id;
+  const token = async (userId: string, scope: string) => (await s.ben.post('/api/admin/tokens').send({
+    name: 'Photos fixture ' + userId.slice(0, 6) + scope, userId, scopes: [scope, 'crm:read'],
+  }).expect(201)).body.token;
+  const admin = await token(s.admin.id, 'photos:write'), tech = await token(s.tech.id, 'photos:write');
+  const reader = await token(s.admin.id, 'photos:read');
+  const call = (name: string, args: object, t = tech) => request(app).post('/api/agent/tools/photos_' + name).set('Authorization', 'Bearer ' + t).send(args);
+  const before = (await call('get', { photoId }).expect(200)).body.result;
+  const patch = { photoId, expectedUpdatedAt: before.updatedAt, caption: null, tags: [' Rack ', 'rack'] };
+  await call('edit_metadata', patch, reader).expect(403);
+  const after = (await call('edit_metadata', patch).expect(200)).body.result;
+  expect(after).toMatchObject({ caption: null, tags: ['rack'] });
+  await call('edit_metadata', patch).expect(409);
+  expect((await call('count', { jobId: s.job.id }).expect(200)).body.result.count).toBe(1);
+  expect((await call('facets', { folderKey: 'job-' + s.job.id }).expect(200)).body.result.tags[0].tag).toBe('rack');
+  expect((await call('export', { ids: [photoId] }).expect(200)).body.result.path).toBe('/api/photos/zip?ids=' + photoId);
+  const selection = (updatedAt: string) => ({ selections: [{ id: photoId, updatedAt }] });
+  await call('trash', selection(after.updatedAt)).expect(403);
+  await call('trash', selection(before.updatedAt), admin).expect(409);
+  await call('trash', selection(after.updatedAt), admin).expect(200);
+  await call('list_trash', {}, reader).expect(403);
+  await call('export', { ids: [photoId] }).expect(404);
+  const { deletedAt } = (await call('list_trash', {}, admin).expect(200)).body.result.photos[0];
+  await call('restore', { photoId, deletedAt }).expect(403);
+  await call('restore', { photoId, deletedAt }, admin).expect(200);
+  expect((await call('get', { photoId }).expect(200)).body.result).toMatchObject({ deletedAt: null, tags: ['rack'] });
+});

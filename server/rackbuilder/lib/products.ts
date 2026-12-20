@@ -1,7 +1,8 @@
 // Only expose the physical device fields. Do not send catalog prices to technicians.
 import { and, eq, inArray, or, gt } from 'drizzle-orm';
 import { products } from '@shared/schema';
-import { db } from '../db';
+import { db, devices, favorites } from '../db';
+import { InputError } from './proposal-common';
 import type { DeviceSpec } from '@shared/rackbuilder-rules';
 
 export async function catalogProducts(ids?: string[]) {
@@ -19,4 +20,10 @@ export async function catalogProducts(ids?: string[]) {
     aliases: [p.name, p.model, p.sku].filter((s): s is string => !!s), archived: false,
     rackMountable: p.rackMountable ?? !!p.ru,
   }));
+}
+
+export async function addFavorite(userId: string, deviceId: string) {
+  const [d] = await db.select({ id: devices.id }).from(devices).where(and(eq(devices.id, deviceId), eq(devices.archived, false)));
+  if (!d) throw new InputError('Device not found', 404);
+  await db.insert(favorites).values({ userId, deviceId: d.id }).onConflictDoNothing();
 }

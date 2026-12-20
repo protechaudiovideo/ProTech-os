@@ -33,6 +33,8 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   /** Reject extra fields before a sensitive action, including through the SDK. */
   strictInput?: boolean;
   tokenOnly?: boolean;
+  /** Additional module policy. May only narrow ordinary role and token access. */
+  permitted?: (principal: Principal) => boolean;
   handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
 }
 
@@ -59,6 +61,7 @@ export function visibleTools(p: Principal): ToolDef[] {
 const operationsTools = new Set(['protrack_delivery_status', 'inventory_stock_status', 'projects_readiness_status']);
 
 function allowed(p: Principal, t: ToolDef): boolean {
+  if (t.permitted && !t.permitted(p)) return false;
   if (t.tokenOnly && p.via !== 'token') return false;
   // Exact lookups only. Existing module read scopes may include costs, contacts or WiFi details.
   if (p.via === 'token' && p.scopes?.includes('operations:read')) {

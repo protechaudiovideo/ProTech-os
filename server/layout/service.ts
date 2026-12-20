@@ -12,8 +12,8 @@ import {
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { getStorage, storedSize, type FileStorage } from '../platform/files';
-import { randomToken } from '../lib/crypto';
-import { badRequest, HttpError, notFound } from '../lib/http';
+import { randomToken, sha256 } from '../lib/crypto';
+import { badRequest, conflict, HttpError, notFound } from '../lib/http';
 import { getJob, jobsByIds, normalize } from '../rackbuilder/lib/job-link';
 
 const DAY = 86_400_000;
@@ -76,7 +76,7 @@ async function view(db: Db, plan: LayoutPlan): Promise<PlanView> {
 }
 
 /** A new plan on a job; the title block starts with the job's address and the person's name. */
-export async function createPlan(db: Db, p: Principal, coreProjectId: string, input: { name?: string }): Promise<PlanView> {
+async function newPlanValues(db: Db, p: Principal, coreProjectId: string, input: { name?: string }) {
   const job = await getJob(coreProjectId);
   if (!job) throw notFound('Job not found.');
   let name = input.name?.trim();
@@ -86,10 +86,30 @@ export async function createPlan(db: Db, p: Principal, coreProjectId: string, in
     name = n ? `Design plan ${n + 1}` : 'Design plan';
   }
   const doc = emptyDoc({ address: job.address ?? '', designer: p.via === 'session' ? p.name : '' });
-  const [plan] = await db.insert(layoutPlans).values({
-    coreProjectId, name, doc, createdById: p.userId, createdByName: p.name, updatedById: p.userId, updatedByName: p.name,
-  }).returning();
+  return { coreProjectId, name, doc, createdById: p.userId, createdByName: p.name, updatedById: p.userId, updatedByName: p.name };
+}
+
+export async function createPlan(db: Db, p: Principal, coreProjectId: string, input: { name?: string }): Promise<PlanView> {
+  const values = await newPlanValues(db, p, coreProjectId, input);
+  const [plan] = await db.insert(layoutPlans).values(values).returning();
   return view(db, plan!);
+}
+
+/** A per-actor request UUID maps to one plan primary key, even on concurrent retries.
+ * A soft-deleted or renamed plan still occupies that key. Never reopen or overwrite it. */
+export async function preparePlanCreation(db: Db, p: Principal, coreProjectId: string, name: string, requestId: string) {
+  const values = await newPlanValues(db, p, coreProjectId, { name });
+  const h = sha256(['layout.create', p.userId, requestId.toLowerCase()].join(':'));
+  const id = [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
+  return async (tx: Db) => {
+    const [inserted] = await tx.insert(layoutPlans).values({ ...values, id }).onConflictDoNothing({ target: layoutPlans.id }).returning();
+    if (inserted) return { ...summary(inserted), created: true };
+    const existing = await livePlan(tx, id);
+    if (existing.createdById !== p.userId || existing.coreProjectId !== coreProjectId || existing.name !== values.name) {
+      throw conflict('This requestId has already been used. Inspect the existing plans before creating another.', 'request_conflict');
+    }
+    return { ...summary(existing), created: false };
+  };
 }
 
 /** Agent inspection is read-only. Only the interactive editor runs orphan PDF cleanup. */
@@ -154,11 +174,19 @@ export async function savePlan(db: Db, p: Principal, id: string, expectedVersion
   return { version: saved.version, updatedAt: iso(saved.updatedAt), updatedByName: saved.updatedByName };
 }
 
-export async function renamePlan(db: Db, p: Principal, id: string, name: string) {
-  await livePlan(db, id);
-  const [row] = await db.update(layoutPlans).set({ name: name.trim(), updatedById: p.userId, updatedByName: p.name, updatedAt: new Date() })
-    .where(eq(layoutPlans.id, id)).returning();
-  return summary(row!);
+export async function renamePlan(db: Db, p: Principal, id: string, name: string, expected?: { version: number; name: string }) {
+  // Browser renames historically leave the drawing version unchanged. Check both
+  // fields in the same update so an agent cannot overwrite a newer browser rename.
+  const [row] = await db.update(layoutPlans).set({
+    name: name.trim(), updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
+    ...(expected && { version: sql`${layoutPlans.version} + 1` }),
+  }).where(and(eq(layoutPlans.id, id), isNull(layoutPlans.deletedAt),
+    expected && eq(layoutPlans.version, expected.version), expected && eq(layoutPlans.name, expected.name))).returning();
+  if (!row) {
+    const now = await livePlan(db, id);
+    throw new StaleSaveError({ version: now.version, updatedAt: iso(now.updatedAt), updatedByName: now.updatedByName });
+  }
+  return summary(row);
 }
 
 /** Deleting hides the plan (kept for a later restore by an admin); its PDFs stay in storage. */

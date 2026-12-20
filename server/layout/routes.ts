@@ -59,6 +59,7 @@ export function layoutRoutes(db: Db) {
   r.get('/jobs/:coreProjectId', async (req, res) => {
     res.json(await plansForJob(db, param(req, 'coreProjectId')));
   });
+  // @mcp layout_create_plan
   r.post('/jobs/:coreProjectId/plans', edit, async (req, res) => {
     const body = parseBody(z.object({ name: z.string().max(120).optional() }).strict(), req);
     const plan = await createPlan(db, currentPrincipal(req), param(req, 'coreProjectId'), body);
@@ -80,6 +81,7 @@ export function layoutRoutes(db: Db) {
       throw err;
     }
   });
+  // @mcp layout_rename_plan
   r.patch('/plans/:id', edit, async (req, res) => {
     const body = parseBody(z.object({ name: z.string().trim().min(1, 'The plan needs a name.').max(120) }).strict(), req);
     res.json(await renamePlan(db, currentPrincipal(req), param(req, 'id'), body.name));

@@ -79,7 +79,7 @@ export function siteEquipmentList(db: Db, siteId: string) {
 }
 
 /** Sites with their customer, equipment count, plan and open tickets. */
-export async function listSites(db: Db, q?: string) {
+export async function listSites(db: Db, q?: string, limit = 300, offset = 0) {
   const like = q ? `%${q.toLowerCase()}%` : null;
   return ((await db.execute(sql`select s.*, c.display_name as customer_name,
       (select count(*)::int from core.site_equipment e where e.site_id = s.id and e.removed_at is null) as equipment,
@@ -87,7 +87,7 @@ export async function listSites(db: Db, q?: string) {
       (select tier from core.service_plans sp where sp.customer_id = s.customer_id and sp.status = 'active' limit 1) as plan_tier
     from core.service_sites s join core.customers c on c.id = s.customer_id
     where s.archived_at is null ${like ? sql`and (lower(s.name) like ${like} or lower(c.display_name) like ${like} or lower(coalesce(s.address, '')) like ${like})` : sql``}
-    order by c.display_name, s.name limit 300`)).rows as Row[]).map((r) => ({
+    order by c.display_name, s.name, s.id limit ${limit} offset ${offset}`)).rows as Row[]).map((r) => ({
     id: String(r.id), name: String(r.name), address: s(r.address), customerId: String(r.customer_id), customerName: String(r.customer_name),
     equipment: Number(r.equipment), openTickets: Number(r.open_tickets), planTier: s(r.plan_tier), ovrcUrl: s(r.ovrc_url), unifiHostId: s(r.unifi_host_id),
   }));

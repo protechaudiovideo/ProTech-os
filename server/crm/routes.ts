@@ -1,7 +1,4 @@
 // CRM core (plan §3): customers → properties → projects, contacts, and the customer timeline.
-// D-Tools is the master list: on customers, addresses and contacts that came from D-Tools, the
-// fields D-Tools supplies are read-only here (they would be overwritten by the next sync); notes
-// stay editable. The same rule as the Projects app's D-Tools-only scope.
 import { Router } from 'express';
 import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -12,6 +9,7 @@ import { currentPrincipal, requireModule } from '../access/middleware';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { compareNames, letterOffsets } from '@shared/alphabet-index';
 import { audit } from '../core/audit';
+import { opt, propertyInput, contactInput, addCustomerRecord, editCustomerRecord } from './customer-records';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 import { seesMoney } from '@shared/lifecycle';
@@ -23,7 +21,6 @@ import { canEditCatalog } from '../spine/catalog';
 /** A D-Tools job's price is a total: only for people who see scope prices (admins, Proposals, Account Balances). */
 const priceFor = (p: Parameters<typeof seesMoney>[0]) => <T extends { priceCents: number | null }>(row: T): T => (seesMoney(p) ? row : { ...row, priceCents: null });
 
-const opt = (max = 200) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
 const PAGE = 50;
 
 export const customerInput = z.object({
@@ -36,26 +33,6 @@ export const customerInput = z.object({
   phone: opt(40),
   mobile: opt(40),
   notes: opt(5000),
-});
-
-const propertyInput = z.object({
-  label: opt(100),
-  address1: z.string().trim().min(1).max(200),
-  address2: opt(),
-  city: opt(100),
-  state: opt(40),
-  postalCode: opt(20),
-  notes: opt(5000),
-});
-
-const contactInput = z.object({
-  name: z.string().trim().min(1).max(200),
-  email: z.string().trim().toLowerCase().email().max(254).optional().nullable().or(z.literal('').transform(() => null)),
-  phone: opt(40),
-  mobile: opt(40),
-  role: opt(100),
-  notes: opt(5000),
-  isPrimary: z.boolean().optional(),
 });
 
 // D-51: records copied from D-Tools are no longer locked: ProTech OS is the master, so every field can be changed
@@ -158,22 +135,18 @@ export function crmRoutes(db: Db) {
 
   // ---------- Properties and contacts ----------
 
+  // @mcp crm_create_property
   r.post('/customers/:id/properties', edit, async (req, res) => {
     const customerId = uuidParam.parse(req.params.id);
     const body = parseBody(propertyInput, req);
-    const [row] = await db.insert(properties).values({ ...body, customerId }).returning();
-    await audit(db, req, { module: 'crm', action: 'property.created', entity: 'property', entityId: row!.id, after: row });
-    res.status(201).json(row);
+    res.status(201).json(await addCustomerRecord(db, req, customerId, { kind: 'property', body }));
   });
 
+  // @mcp crm_update_property
   r.patch('/properties/:id', edit, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(propertyInput.partial(), req);
-    const [before] = await db.select().from(properties).where(eq(properties.id, id));
-    if (!before) throw notFound();
-    const [after] = await db.update(properties).set({ ...body, updatedAt: new Date() }).where(eq(properties.id, id)).returning();
-    await audit(db, req, { module: 'crm', action: 'property.updated', entity: 'property', entityId: id, before, after });
-    res.json(after);
+    res.json(await editCustomerRecord(db, req, id, { kind: 'property', body }));
   });
 
   r.delete('/properties/:id', edit, async (req, res) => {
@@ -185,22 +158,18 @@ export function crmRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // @mcp crm_create_contact
   r.post('/customers/:id/contacts', edit, async (req, res) => {
     const customerId = uuidParam.parse(req.params.id);
     const body = parseBody(contactInput, req);
-    const [row] = await db.insert(contacts).values({ ...body, customerId }).returning();
-    await audit(db, req, { module: 'crm', action: 'contact.created', entity: 'contact', entityId: row!.id, after: row });
-    res.status(201).json(row);
+    res.status(201).json(await addCustomerRecord(db, req, customerId, { kind: 'contact', body }));
   });
 
+  // @mcp crm_update_contact
   r.patch('/contacts/:id', edit, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(contactInput.partial(), req);
-    const [before] = await db.select().from(contacts).where(eq(contacts.id, id));
-    if (!before) throw notFound();
-    const [after] = await db.update(contacts).set({ ...body, updatedAt: new Date() }).where(eq(contacts.id, id)).returning();
-    await audit(db, req, { module: 'crm', action: 'contact.updated', entity: 'contact', entityId: id, before, after });
-    res.json(after);
+    res.json(await editCustomerRecord(db, req, id, { kind: 'contact', body }));
   });
 
   r.delete('/contacts/:id', edit, async (req, res) => {

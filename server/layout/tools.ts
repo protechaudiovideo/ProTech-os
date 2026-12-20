@@ -8,7 +8,7 @@ import { audit } from '../core/audit';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { searchJobs } from '../rackbuilder/lib/job-link';
-import { home, inspectPlan, livePlan, plansForJob, savePlan, StaleSaveError } from './service';
+import { home, inspectPlan, livePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
 
 const q = z.string().trim().min(1).max(100).optional();
 const planId = z.string().uuid();
@@ -111,6 +111,42 @@ registerTool({
         after: { ...target, version: saved.version, value: edit.value },
       });
       return { planId, ...target, ...saved, value: edit.value, changed: true };
+    });
+  },
+});
+
+const planName = z.string().trim().min(1).max(120);
+
+registerTool({
+  name: 'layout_create_plan', module: 'layout', access: 'write', strictInput: true,
+  description: 'Create an empty floor plan on an exact job. Generate one requestId UUID per intended plan and reuse it on retries. A replay returns created=false or a conflict if the plan has changed. Read back with layout_get_plan.',
+  input: { coreProjectId: z.string().uuid(), name: planName, requestId: z.string().uuid() },
+  async handler({ coreProjectId, name, requestId }, { db, principal, req }) {
+    const create = await preparePlanCreation(db, principal, coreProjectId, name, requestId);
+    return db.transaction(async tx => {
+      const plan = await create(tx);
+      if (plan.created) await audit(tx, req, {
+        module: 'layout', action: 'layout.plan_created', entity: 'layout_plan', entityId: plan.id,
+        after: { name: plan.name, jobId: plan.coreProjectId },
+      });
+      return plan;
+    });
+  },
+});
+
+registerTool({
+  name: 'layout_rename_plan', module: 'layout', access: 'write', strictInput: true,
+  description: 'Rename a plan using its exact current name and version from layout_get_plan. The version advances once. Read back after a conflict or an uncertain response.',
+  input: { planId, expectedVersion: z.number().int().min(1), expectedName: z.string().min(1).max(120), name: planName },
+  async handler({ planId, expectedVersion, expectedName, name }, { db, principal, req }) {
+    if (name === expectedName) throw badRequest('Choose a different name.');
+    return db.transaction(async tx => {
+      const plan = await renamePlan(tx, principal, planId, name, { version: expectedVersion, name: expectedName });
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.plan_renamed', entity: 'layout_plan', entityId: planId,
+        before: { name: expectedName, version: expectedVersion }, after: { name: plan.name, version: plan.version },
+      });
+      return plan;
     });
   },
 });

@@ -21,13 +21,16 @@ const router = Router();
 const actor = (req: unknown) => (req as AuthedRequest).localUser;
 const query = (v: unknown) => (typeof v === 'string' && v.length <= 100 ? v : undefined);
 
+// @mcp rackbuilder_search
 router.get('/home', requireRole('view'), async (req, res) => {
   await autoLinkProjects();
   res.json(await home(query(req.query.q)));
 });
+// @mcp rackbuilder_search
 router.get('/jobs', requireRole('view'), async (req, res) => {
   res.json(await searchJobs(query(req.query.q)));
 });
+// @mcp rackbuilder_rack_list_for_job
 router.get('/jobs/:coreProjectId', requireRole('view'), async (req, res) => {
   const jobId = id(req.params.coreProjectId);
   await autoLinkProjects();
@@ -39,6 +42,7 @@ router.post('/jobs/:coreProjectId/racks', requireRole('edit'), async (req, res) 
   const input = parse(newRackSchema, req.body);
   res.status(201).json(await createRack(id(req.params.coreProjectId), input, actor(req)));
 });
+// @mcp rackbuilder_link_project
 router.put('/projects/:id/link', requireRole('edit'), async (req, res) => {
   const { coreProjectId } = parse(z.object({ coreProjectId: z.string().guid() }).strict(), req.body);
   res.json(await linkProject(id(req.params.id), coreProjectId));
@@ -59,6 +63,7 @@ router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   }).strict().refine(b => !(b.swap && b.labelEdit), 'Move or rename one connection at a time'), req.body);
   res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit));
 });
+// @mcp rackbuilder_rack_history
 router.get('/racks/:id/versions', requireRole('view'), async (req, res) => {
   res.json(await versions(id(req.params.id)));
 });
@@ -87,6 +92,7 @@ async function lockNotice(req: Request, view: Awaited<ReturnType<typeof unlockRa
 }
 
 const base = (req: Request) => env().APP_URL ?? `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
+// @mcp rackbuilder_rack_get
 router.get('/racks/:id/print.pdf', requireRole('view'), async (req, res) => {
   const copy = req.query.copy === 'office' ? 'office' : 'technician';
   // Prices are business finances: the office copy is for Rack Builder managers only (checked here, not just hidden).
