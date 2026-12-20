@@ -224,7 +224,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 7,
+    version: 8,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -314,7 +314,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 7,
+    version: 8,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -372,7 +372,7 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(7);
+  expect(run.report.version).toBe(8);
   expect(run.report.standards.applications).toContainEqual(expect.objectContaining({topic: 'Speakers and amplification'}));
   expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
@@ -552,4 +552,21 @@ it('allows a proposal editor to request one private draft through the tool and r
     lastRecordingAt: null,
   });
   expect((await db.execute(sql`select id from proposals.estimate_runs`)).rows).toHaveLength(1);
+});
+
+it('serializes paid blind replays across recordings without blocking normal drafts or duplicate reads', async () => {
+  const { claimEstimate, finishEstimate } = await import('../../server/proposals/consultations/estimate-store');
+  const keys = ['blind:a', 'blind:b'];
+  const claims = await Promise.allSettled(keys.map((key) => claimEstimate(db, 'studio', key, randomUUID())));
+  const win = claims.findIndex((r) => r.status === 'fulfilled');
+  expect(win).toBeGreaterThanOrEqual(0);
+  const winner = claims[win];
+  if (winner.status !== 'fulfilled' || !winner.value) throw new Error('Missing claim');
+  expect(claims[1 - win]).toMatchObject({ status: 'rejected', reason: { code: 'calibration_busy' } });
+  expect(await claimEstimate(db, 'studio', keys[win], randomUUID())).toBeUndefined();
+  expect(await claimEstimate(db, 'native', 'normal', randomUUID())).toBeTruthy();
+  await finishEstimate(db, winner.value, null, 'Test failure');
+  expect(await claimEstimate(db, 'studio', keys[1 - win], randomUUID())).toBeTruthy();
+  await db.execute(sql`update proposals.estimate_runs set started_at = now()-interval '7 minutes' where kind='studio'`);
+  expect(await claimEstimate(db, 'studio', keys[win], randomUUID())).toBeTruthy();
 });

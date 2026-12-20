@@ -176,7 +176,7 @@ const uncertainAccess =
   /\b(?:not sure|unknown|check (?:if|whether)|unclear|might|may|possibly|unsure|don['’]t know|do not know|verify (?:whether|if)|whether)\b|\?/i;
 const delegated = /\b(?:electrician|contractor|builder|owner|customer|client|homeowner|by others)\b/i;
 const noNewPull = [
-  /\b(?:pre[ -]?wired|already (?:have|has|ran|run|pulled|in place).{0,35}(?:cat ?[56]|drops?|cabl\w*|ethernet|wir\w*))\b/i,
+  /\b(?:pre[ -]?wired|already (?:have|has|ran|run|pulled|in place)\b.{0,35}(?:cat ?[56]|drops?|cabl\w*|ethernet|wir\w*))\b/i,
   /\b(?:installed|existing|reuse|retain|available|provided|keep) (?:the |their |existing |old |current |network |data |ethernet |cat ?[56]a? )*(?:cabl\w*|wir(?:e[sd]?|ing)|drops?|runs?|jacks?|ethernet|cat ?[56]a?)\b/i,
   /\b(?:electrician|contractor|builder|owner|customer|client|homeowner).{0,32}(?:run|wire|pull|pre[ -]?wire|provide)\w*.{0,35}(?:access points?|aps?|camera\w*|data|cat ?[56]|ethernet|network|cabl\w*|wir\w*|drops?)\b/i,
   /\b(?:pre[ -]?wir\w*|cabl\w*|drops?|ethernet|cat ?[56]|wiring|pulls?).{0,20}(?:by (?:others|the builder|the electrician)|already (?:there|installed|pulled|run)|in place|excluded|later|deferred)\b/i,
@@ -186,11 +186,15 @@ const noNewPull = [
   /\b(?:wire|cable|drops?) (?:is |are )?already (?:there|in place|installed|run|pulled)\b/i,
 ];
 function noPull(sentence: string) {
-  // Cable television and an existing wireless network say nothing about installed data drops.
-  const c = sentence.replace(
-    /\b(?:cable (?:box(?:es)?|provider|tv|television|service|modem)|wireless(?! (?:backhaul|uplink|bridge)))\b/gi,
-    '',
-  );
+  // A comment about ease of future access isn't a decision to defer the work.
+  // Remove only the feasibility phrase so an explicit exclusion still wins.
+  const c = sentence
+    .replace(/\b(?:cable (?:box(?:es)?|provider|tv|television|service|modem)|wireless(?! (?:backhaul|uplink|bridge)))\b/gi, '')
+    .replace(
+      /\b(?:easy|simple|straightforward|no problem|no big deal|(?:not|isn['’]t|won['’]t be) (?:a big deal|a problem|difficult|hard)) (?:for |to )?(?:run(?:ning)?|(?:pull|fish)(?:ing)?) (?:more |extra |additional )?(?:cables?|ethernet|cat ?[56]a?) later\b/gi,
+      '',
+    )
+    .replace(/\b(?:no (?:visible |exposed )?(?:cables?|wires?) (?:showing|visible|being seen|exposed)|(?:do not|don['’]t) want to see (?:any )?(?:cables?|wires?))\b/gi, '');
   if (!existing.test(c) && !noNewPull.some((pattern) => pattern.test(c))) return false;
   if (/\b(?:speaker (?:wire|cable)|coax|hdmi|electrical wiring|alarm wiring)\b/i.test(c) && !networkCable.test(c))
     return false;

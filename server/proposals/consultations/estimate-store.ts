@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
+import { conflict } from '../../lib/http';
 import type { Db } from '../../db';
 import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import { micros } from '../../engineering/usage';
 
-export const ESTIMATE_VERSION = 7;
+export const ESTIMATE_VERSION = 8;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
@@ -50,6 +51,11 @@ export async function listEstimates(db: Db, kind: Kind | undefined, status: Esti
 
 export async function claimEstimate(db: Db, kind: Kind, source: string, request: string) {
   return db.transaction(async (tx) => {
+    // Never overlap paid blind replays on a shared Sales key. The database lock
+    // spans the claim only. The persisted run covers the asynchronous work.
+    const blind = kind === 'studio' && source.startsWith('blind:');
+    if (blind)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('blind-calibration'),hashtext(${tenant}))`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('estimate-run'),hashtext(${source}))`);
     const same = sql`tenant_id=${tenant} and kind=${kind} and source_id=${source}`;
     await tx.execute(
@@ -61,6 +67,14 @@ export async function claimEstimate(db: Db, kind: Kind, source: string, request:
       (select from proposals.estimate_runs where ${same} and (status='running' or (${kind}='studio' and status='completed' and coalesce((report->>'version')::int,1)>=${ESTIMATE_VERSION})))
       on conflict do nothing returning id`)
     ).rows;
+    if (blind && claim) {
+      const active = await tx.execute(sql`select 1 from proposals.estimate_runs
+        where tenant_id=${tenant} and kind='studio' and source_id like 'blind:%'
+          and id<>${claim.id} and status='running' and started_at >= now()-interval '6 minutes' limit 1`);
+      // Throwing rolls back this new claim. Duplicate requests can still read their saved result.
+      if (active.rows.length)
+        throw conflict('Another blind estimate is running. Check its result and remaining budget before continuing.', 'calibration_busy');
+    }
     return claim?.id;
   });
 }

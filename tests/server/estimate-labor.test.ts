@@ -302,6 +302,20 @@ describe('provisional network allowances on new estimates', () => {
     expect(task.basis).not.toContain('Den');
   });
   it.each([
+    "It isn't a big deal for running cable later.",
+    'It will be easy to pull more cable later.',
+    'We are already running cable in this part of the building.',
+    "We don't want to see wires. No cables showing.",
+  ])('keeps provisional work when there is no explicit deferral or reuse in %s', (text) => {
+    const p = network(['Loft', 'Hall']);
+    expect(estimateLabor(p, history, text)[0]).toMatchObject({ newRuns: 2, provisionalRuns: 2 });
+    expect(p.finished).toBe(false);
+  });
+  it.each([
+    'We will run the cable later.',
+    'It is easy to pull more cable later, so no new pulls.',
+    'All the cables are deferred.',
+    'We already ran the cable.',
     'Existing CAT6 is in place.',
     'We already have wiring.',
     'Use existing wiring.',
