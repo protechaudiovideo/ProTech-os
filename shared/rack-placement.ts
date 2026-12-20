@@ -45,7 +45,8 @@ export const placementSpec = (specs: Map<string, DeviceSpec>, id: string) => spe
 
 const text = (d: DeviceSpec) => [d.manufacturer, d.model, d.category].join(' ');
 export const isAmp = (d: DeviceSpec) => /amplif|\bamp\b/i.test(text(d));
-export const isFiller = (d: DeviceSpec) => /\b(blank|vent|filler)/i.test(text(d));
+const isBrandPanel = (d: DeviceSpec) => d.ru === 1 && /protech/i.test(text(d)) && /panel|blank/i.test(text(d));
+export const isFiller = (d: DeviceSpec) => !isBrandPanel(d) && /\b(blank|vent|filler)/i.test(text(d));
 export const isShelf = (d: DeviceSpec) => /\bshel(f|ves)\b/i.test(text(d));
 export const isUps = (d: DeviceSpec) => /\bups\b|batter(y|ies)|uninterruptible/i.test(text(d));
 export const isFaceplate = (d: DeviceSpec) => /face\s*plate|\bWB-\w+-FP\b|rack display/i.test(text(d));
@@ -68,11 +69,24 @@ export function shelfCapacity(d: DeviceSpec): number | null {
   return null;
 }
 
+const generatedPart = (p: Placement) => !p.sourceKey && builtins.has(p.modelId) && p.id.startsWith('accessory-');
+
+export function canAddDisplay(doc: RackDoc, specs: Map<string, DeviceSpec>) {
+  let available = 0;
+  for (const p of doc.devices) {
+    const d = placementSpec(specs, p.modelId);
+    if (!d) continue;
+    if (supportsDisplay(d)) available++;
+    if (accessory(d) === 'faceplate' && !generatedPart(p)) available--;
+  }
+  return available > 0;
+}
+
 function accessory(d: DeviceSpec): Part | undefined {
   if (isFiller(d) && /vent/i.test(text(d))) return d.ru === 1 ? 'vent1' : d.ru === 2 ? 'vent2' : undefined;
   if (isShelf(d)) return d.ru === 1 ? 'shelf1' : d.ru === 2 ? 'shelf2' : undefined;
   if (isFaceplate(d) && d.ru === 1 && /WB-800-FP|WattBox/i.test(text(d))) return 'faceplate';
-  if (/protech/i.test(text(d)) && /panel|blank/i.test(text(d)) && d.ru === 1) return 'panel';
+  if (isBrandPanel(d)) return 'panel';
   return undefined;
 }
 
@@ -98,6 +112,7 @@ function group(d: DeviceSpec, settings: Required<RackSettings>) {
 export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input: RackSettings,
   opts: { blank?: DeviceSpec; newId?: (n: number) => string }): ArrangeResult {
   const settings = placementSettings(input);
+  const addDisplay = doc.rack.wattBoxDisplay ?? settings.wattBoxDisplay;
   const { heightU, depthIn } = doc.rack;
   const devices: Placement[] = [];
   const unplaced: ArrangeResult['unplaced'] = [];
@@ -106,7 +121,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   for (const p of doc.devices) {
     const d = placementSpec(specs, p.modelId);
     // Generated parts are rebuilt on every pass. Job parts keep their own ids.
-    if (!p.sourceKey && builtins.has(p.modelId) && p.id.startsWith('accessory-')) continue;
+    if (generatedPart(p)) continue;
     usedIds.add(p.id);
     if (!d) { unplaced.push({ placement: p, reason: 'Not in the device list' }); continue; }
     const ru = placeableRu(d);
@@ -152,7 +167,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
       for (let n = 0; n < block.height; n += 2) {
         block.items.push({ ...take(n + 1 < block.height ? 'vent2' : 'vent1', n), groupId: p.id });
       }
-      if (supportsDisplay(d) && (settings.wattBoxDisplay || stock.some(it => accessory(it.d) === 'faceplate'))) {
+      if (supportsDisplay(d) && (addDisplay || stock.some(it => accessory(it.d) === 'faceplate'))) {
         block.items.push({ ...take('faceplate', block.height++), groupId: p.id });
       }
       block.active = false;
@@ -216,21 +231,25 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   }
   kept.sort((a, b) => Number(a.ups) - Number(b.ups));
 
-  const includePanel = stock.some(it => accessory(it.d) === 'panel') || (settings.brandPanel && kept.length > 0);
+  const suppliedPanel = stock.find(it => accessory(it.d) === 'panel');
+  const includePanel = suppliedPanel || (settings.brandPanel && kept.length > 0);
   const panel = includePanel ? take('panel') : null;
   // Give cooling gaps priority over leftover filler.
   // The WattBox has already reserved its required front panels.
   const stockHeight = stock.reduce((sum, item) => sum + (isFiller(item.d) || isFaceplate(item.d) ? 0 : item.ru), 0);
-  const addPanel = panel && free > stockHeight;
-  if (addPanel) free--;
-  else if (panel) reject(panel);
+  // Required amp ventilation and the rear power assembly are already budgeted.
+  // An ordinary spacing U can carry the logo without reserving a second hole.
+  const requiredGaps = kept.map(b => b.amp ? settings.ventGapU : 0);
   const gaps = kept.map((block, i) => {
-    const required = block.amp ? settings.ventGapU : 0;
     const desired = block.active && kept[i - 1]?.active ? settings.spacingU : 0;
-    const extra = Math.min(Math.max(free - stockHeight, 0), Math.max(desired - required, 0));
+    const extra = Math.min(Math.max(free - stockHeight, 0), Math.max(desired - requiredGaps[i], 0));
     free -= extra;
-    return required + extra;
+    return requiredGaps[i] + extra;
   });
+  const shareGap = panel && gaps.some((gap, i) => gap > requiredGaps[i]);
+  const standalone = panel && !shareGap && free > stockHeight;
+  if (standalone) free--;
+  else if (panel && !shareGap) reject(panel);
   let lowReserve = Math.min(free, Math.max(settings.reserveMinU, Math.ceil(heightU * settings.reservePercent / 100)));
   const starts = kept.map(() => 0);
   let cursor = heightU;
@@ -247,7 +266,17 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
     cursor -= lower + gaps[i] + b.height;
     starts[i] = cursor + 1;
   });
-  if (panel && addPanel) {
+  let panelU: number | undefined;
+  if (panel && shareGap) {
+    const spacers = kept.flatMap((b, i) => Array.from({ length: gaps[i] - requiredGaps[i] },
+      (_, n) => starts[i] + b.height + requiredGaps[i] + n));
+    const mid = (heightU + 1) / 2;
+    // Keep a manually positioned job panel when its U still serves as a spacer.
+    const previous = suppliedPanel?.p.uBottom;
+    panelU = previous && spacers.includes(previous) ? previous :
+      spacers.reduce((a, b) => Math.abs(a - mid) <= Math.abs(b - mid) ? a : b);
+    devices.push({ ...panel, uBottom: panelU });
+  } else if (panel && standalone) {
     // One U is still unallocated. Move the suffix down by one U at a boundary
     // nearest the midpoint, never cutting through a shelf, vents or controller.
     const mid = (heightU + 1) / 2;
@@ -265,13 +294,18 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   kept.forEach((b, i) => {
     const start = starts[i];
     for (const p of b.items) devices.push({ ...p, uBottom: p.uBottom + start });
-    for (let n = 0; n < gaps[i]; n++) devices.push(take('vent1', start + b.height + n));
+    for (let n = 0; n < gaps[i]; n++) {
+      const u = start + b.height + n;
+      if (u !== panelU) devices.push(take('vent1', u));
+    }
   });
   const occupied = new Set<number>();
   const mark = (p: Placement, ru: number) => {
     for (let u = p.uBottom; u < p.uBottom + ru; u++) occupied.add(u);
   };
   devices.forEach(p => mark(p, placementSpec(specs, p.modelId)?.ru ?? 1));
+  // Use a contiguous opening for a 2U plate before filling it with a spare 1U vent.
+  stock.sort((a, b) => Number(isFiller(a.d)) - Number(isFiller(b.d)) || b.ru - a.ru);
   for (const { p, d, ru } of stock) {
     if (isFaceplate(d)) {
       reject(p, 'No matching WattBox for this display');

@@ -29,7 +29,11 @@ export interface Placement {
 export interface RackDoc {
   version: 1;
   isSample?: boolean;
-  rack: { id: string; name: string; heightU: number; depthIn: number; type: RackType; location?: string; primary?: boolean };
+  rack: {
+    id: string; name: string; heightU: number; depthIn: number; type: RackType; location?: string; primary?: boolean;
+    /** Override the company display preference on this rack only. */
+    wattBoxDisplay?: boolean;
+  };
   devices: Placement[];
 }
 
@@ -229,7 +233,7 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
           break;
         }
       }
-      if ((settings.wattBoxDisplay ?? true) && supportsDisplay(d) &&
+      if ((doc.rack.wattBoxDisplay ?? settings.wattBoxDisplay ?? true) && supportsDisplay(d) &&
         !occupants.get(top + 2)?.some(o => o.p.face !== 'rear' && isFaceplate(o.d))) {
         vent.push({ placementIds: [p.id], message: `Add a compatible front display above the vents at U${top + 2}` });
       }
