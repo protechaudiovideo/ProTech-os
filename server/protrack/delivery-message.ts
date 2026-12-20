@@ -1,5 +1,6 @@
 // Pure status and formatting logic shared by actual deliveries and the private
 // test. This module cannot access storage, look up recipients or contact carriers.
+import { cleanItemTitle } from '@shared/protrack-titles';
 import type { Package } from '@shared/schema/protrack';
 
 export function formatCarrierName(carrier: string): string {
@@ -16,12 +17,14 @@ export interface DeliveryNotification {
   trackingNumber: string;
   carrier: string;
   status: 'out_for_delivery' | 'delivered';
-  deliveryTime?: string;
+  deliveryTime?: Date;
+  deliveryLocation?: string | null;
+  amazonOrderRef?: string | null;
   poNumber?: string;
   packageId?: string;
 }
 
-type PackageEvent = Pick<Package, 'name'|'trackingNumber'|'carrier'|'status'|'actualDelivery'|'poNumber'|'isReturn'> & { id?: string };
+type PackageEvent = Pick<Package, 'name'|'trackingNumber'|'carrier'|'status'|'actualDelivery'|'deliveryLocation'|'poNumber'|'isReturn'> & { id?: string; amazonOrderRef?: string | null };
 
 export function deliveryTransition(pkg: PackageEvent, oldStatus?: string): DeliveryNotification | undefined {
   if (oldStatus !== undefined && oldStatus === pkg.status) return undefined;
@@ -33,33 +36,50 @@ export function deliveryTransition(pkg: PackageEvent, oldStatus?: string): Deliv
       trackingNumber: pkg.trackingNumber,
       carrier: pkg.carrier,
       status: pkg.status,
-      deliveryTime: pkg.status === 'delivered' && pkg.actualDelivery
-        ? new Date(pkg.actualDelivery).toLocaleString('en-US', { timeZone: 'America/New_York' })
-        : undefined,
+      deliveryTime: pkg.actualDelivery ?? undefined,
+      deliveryLocation: pkg.deliveryLocation,
+      amazonOrderRef: pkg.amazonOrderRef,
       poNumber: pkg.poNumber || undefined,
       packageId: pkg.id,
     };
   }
 }
 
+const deliveryDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
+function deliveryPlace(value?: string | null) {
+  const place = value?.replace(/\s+/g, ' ').trim();
+  if (!place || /^(next ?fab|locker)$/i.test(place)) return 'NextFab';
+  if (/^ben['’]?s house$/i.test(place)) return "Ben's House";
+  if (/^(?:(?:on|job)[ -]?site|client(?:['’]?s)? (?:house|home|address)|.+['’]s house)$/i.test(place)) return "Client's House";
+  return place;
+}
+
 export function deliveryMessage(notification: DeliveryNotification) {
-  const statusEmoji = notification.status === 'delivered' ? '✅' : '🚚';
-  const statusText = notification.status === 'delivered' ? 'Delivered' : 'Out for Delivery';
+  if (notification.status === 'delivered') {
+    const item = cleanItemTitle(notification.packageName, {
+      trackingNumber: notification.trackingNumber, order: notification.amazonOrderRef, poNumber: notification.poNumber,
+    }) ?? 'Item name unavailable';
+    // A manual delivery may have no carrier timestamp. Use the time it was reported.
+    const time = deliveryDate.format(notification.deliveryTime ?? new Date());
+    return { title: `📦 Delivered - ${item}`, body: `${deliveryPlace(notification.deliveryLocation)}\n${time}` };
+  }
   const named = notification.packageName && notification.packageName !== 'Unnamed Package';
   const packageDisplayName = named ? notification.packageName : notification.trackingNumber;
-  return { title: `${statusEmoji} ${statusText} - ${packageDisplayName}`, body: fields([
+  return { title: `🚚 Out for Delivery - ${packageDisplayName}`, body: fields([
     ['P.O.', notification.poNumber],
     ['Tracking #', notification.trackingNumber],
     ['Carrier', formatCarrierName(notification.carrier)],
     ['Name', named ? notification.packageName : undefined],
-    ['Time', notification.deliveryTime],
   ]) };
 }
 
 export function sampleDelivery(now: Date) {
   const event = deliveryTransition({
     name: '[TEST] UniFi U7 Pro', trackingNumber: 'TEST-PT-001', carrier: 'ups',
-    status: 'delivered', actualDelivery: now, poNumber: 'TEST-001', isReturn: false,
+    status: 'delivered', actualDelivery: now, deliveryLocation: 'NextFab', poNumber: 'TEST-001', isReturn: false,
   }, 'in_transit');
   if (!event) throw new Error('Sample did not trigger a delivery');
   return deliveryMessage(event);
