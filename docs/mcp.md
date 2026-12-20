@@ -24,3 +24,16 @@ On initialization the server provides a unique `Mcp-Session-Id`. Keep using the 
 Codex builds that support `mcp_tool_list_changed` can opt in with `codex features enable mcp_tool_list_changed`. It is a client-wide development feature. Connections that were already open before installation may need a one-time reconnect. A client that does not follow change events, including a scheduled Grok integration, should call `tools/list` at the start of each job. Existing scopes still determine visibility.
 
 Verify a release with read-only discovery. Compare the live revision and the client tool list. A fresh connection proves server availability. Verify a pre-existing thread separately before claiming it refreshed.
+
+### Estimating design standards
+
+Proposal editors with `proposals:write` can call `proposals_design_standards` with
+`{}` for the current edition and topics. Pass a returned `topic` to inspect its
+guidance and conditional catalog hints. Confirm scope from the consultation and
+check active catalog identity, fit and availability before relying on a hint.
+`proposals_estimate_result` lists matched topics for saved reports. Older reports
+may lack this snapshot. Only admins with management scope can read
+`proposals_blind_result`. Paid calibration starts remain outside MCP.
+`proposals_handoff` includes a read-only comparison of accepted scope with the
+linked materials list when the caller also has Projects read access. An incomplete
+or unavailable comparison cannot confirm equipment coverage.

@@ -22,7 +22,10 @@ import { findHandoffManuals } from '../../projects/catalog-linking';
 import { dtoolsDiffReports, itemManuals, items as materialItems, projects as materialLists } from '@shared/schema/projects';
 import { jobFlags } from '@shared/schema';
 import { getDb, type Db } from '../../db';
+import type { Principal } from '../../access/permissions';
+import { canRead } from '../../crm/hub';
 import { addTimeline } from '../../crm/timeline';
+import { reviewHandoff, type ReceivedEquipment } from './handoff-review';
 import { summarize, type DiffLine } from '../../projects/dtools-merge';
 import type { AppContext } from '../context';
 import { linkClientsToCustomers } from '../customers';
@@ -214,11 +217,42 @@ export async function handOffProject(
   return result;
 }
 
+// Use one snapshot and the actual linked list. The saved contract includes approved
+// changes. Never compare against a newer draft or match a project by name.
+async function reviewLinkedEquipment(db: Db, tenantId: string, projectId: string) {
+  const [saved] = (await db.execute<{
+    lines: QuoteLine[]; revision: number; items: ReceivedEquipment[];
+  }>(sql`
+    select p.contract_quote::json->'lines' as lines, p.change_order_revision::int as revision,
+      (select coalesce(json_agg(json_build_object(
+        'id', i.id, 'lineId', link.line_id, 'modelPartSku', i.model_part_sku,
+        'itemName', i.item_name, 'location', i.location, 'qtyRequired', i.qty_required
+      ) order by i.id), '[]'::json)
+       from projects.items i
+       left join core.engineering_material_links link on link.item_id = i.id and link.quote_id = p.quote_id
+       where i.project_id = m.id and lower(trim(coalesce(i.item_type, ''))) <> 'sundries') as items
+    from proposals.projects p
+    join proposals.job_handoffs h on h.project_id = p.id and h.tenant_id = p.tenant_id
+      and h.quote_id = p.quote_id and h.core_project_id = p.core_project_id
+    join projects.projects m on m.id = h.materials_project_id and m.core_project_id = h.core_project_id
+    where p.tenant_id = ${tenantId} and p.id = ${projectId}
+  `)).rows;
+  return saved ? { changeOrderRevision: saved.revision, ...reviewHandoff(equipmentLinesOf(saved.lines), saved.items) }
+    : { status: 'unavailable' };
+}
+
 /** Inspect an existing handoff without creating the job, reconciling equipment or billing. */
-export async function readHandoff(ctx: AppContext, tenantId: string, projectId: string) {
+export async function readHandoff(ctx: AppContext, tenantId: string, projectId: string, reader?: { db: Db; principal: Principal }) {
   const row = await ctx.db.prepare('SELECT core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get<Row>(tenantId, projectId);
-  return row ? {
+  if (!row) return null;
+  const equipmentReview = reader && canRead(reader.principal, 'projects')
+    ? await reviewLinkedEquipment(reader.db, tenantId, projectId).catch(() => {
+      ctx.log.warn('proposals.handoff.review_unavailable', { projectId });
+      return { status: 'unavailable' };
+    }) : undefined;
+  return {
+    ...(equipmentReview && { equipmentReview }),
     coreProjectId: row.core_project_id, materialsProjectId: row.materials_project_id, equipmentLines: Number(row.equipment_lines),
     milestones: JSON.parse(String(row.milestones)) as AcceptedMilestone[], method: row.method, signerName: row.signer_name, createdAt: row.created_at,
-  } : null;
+  };
 }

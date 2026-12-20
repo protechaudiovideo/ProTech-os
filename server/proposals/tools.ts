@@ -144,13 +144,14 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_handoff',
-  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. Use materialsProjectId with projects_get_technician_checklist to inspect draft work and release status with Projects access. Null means no handoff found. Does not create or bill anything.',
+  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. With Projects access, equipmentReview compares accepted equipment against current project materials and flags differences for review. Use materialsProjectId with projects_get_technician_checklist to inspect draft work and release status with Projects access. Null means no handoff found. Does not create or bill anything.',
   input: { projectId: recordId },
-  handler: ({ projectId }) => readProposal(async () => {
+  handler: ({ projectId }, { db, principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
-    const h = await readHandoff(ctx, tenantId, projectId);
+    const h = await readHandoff(ctx, tenantId, projectId, { db, principal });
     return { projectId, handoff: h ? {
       coreProjectId: h.coreProjectId, materialsProjectId: h.materialsProjectId, equipmentLines: h.equipmentLines,
+      ...('equipmentReview' in h ? { equipmentReview: h.equipmentReview } : {}),
       milestoneCount: h.milestones.length, method: h.method, createdAt: h.createdAt,
     } : null };
   }),

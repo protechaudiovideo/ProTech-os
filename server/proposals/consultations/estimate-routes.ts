@@ -15,6 +15,7 @@ import { getTranscriptRow } from '../services/transcripts';
 import { guessCustomer } from './customer';
 import { salesKey } from './settings';
 import { estimate, attachComparison } from './estimate';
+import { designStandards } from './standards-library';
 import { listEstimates, latestEstimate, claimEstimate, finishEstimate } from './estimate-store';
 import { consultationVisit, corroborates, matchVisit, recordingTime } from './estimate-match';
 import { OpenAIDraftError } from './openai-draft';
@@ -43,7 +44,7 @@ const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 registerTool({
   name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
   permitted: p => p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
-  description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including scope blockers and provisional wiring. Never starts a paid run.',
+  description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including selected design standards, scope blockers and provisional wiring. Never starts a paid run.',
   input: { digest: fingerprint },
   handler: async ({ digest }, { db, principal }) => {
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
@@ -57,6 +58,27 @@ const editor: NonNullable<ToolDef['permitted']> = p =>
   atLeast(p.access.proposals ?? 'none', 'edit') && hasScope(p, 'proposals', 'edit');
 const read = { module: 'proposals', access: 'read', strictInput: true, permitted: editor } as const;
 const kind = z.enum(['studio', 'native']);
+
+registerTool({
+  ...read, name: 'proposals_design_standards',
+  description: 'Read the current ProTech estimating guide. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
+  input: { topic: z.string().trim().min(1).max(100).optional() },
+  async handler({ topic }) {
+    const { version, applications, principles, lessons } = designStandards;
+    const index = {
+      edition: version, topics: applications.map(a => a.topic),
+      principles: Object.keys(principles).length, lessons: Object.keys(lessons).length,
+    };
+    if (!topic) return index;
+    const application = applications.find(a => a.topic.toLowerCase() === topic.toLowerCase());
+    if (!application) throw badRequest('Choose a topic from the design standards index.');
+    return { ...index, application: {
+      topic: application.topic, rule: application.rule, catalogHints: application.skus,
+      principles: application.principles.map(id => ({ id, rule: principles[id] })),
+      lessons: application.lessons.map(id => ({ id, rule: lessons[id] })),
+    } };
+  },
+});
 
 registerTool({
   ...read, name: 'consultations_for_quote', prefix: 'consultations',
@@ -90,6 +112,11 @@ function reportSummary(report: EstimateReport) {
   const c = report.completeness;
   const w = c?.wiring;
   return {
+    standards: report.standards ? {
+      edition: report.standards.edition === designStandards.version ? designStandards.version : null,
+      topics: designStandards.applications.filter(a => Array.isArray(report.standards?.applications) &&
+        report.standards.applications.some(b => b?.topic === a.topic)).map(a => a.topic),
+    } : null,
     version: numeric(report.version), totalCents: numeric(report.totalCents), hours: numeric(report.hours),
     equipmentCents: numeric(report.equipmentCents), laborCents: numeric(report.laborCents),
     feesCents: numeric(report.feesCents), taxCents: numeric(report.taxCents), taxPercent: numeric(report.taxPercent),
@@ -110,7 +137,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read the latest stored sell totals, labor hours, wiring, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read the latest stored sell totals, labor hours, wiring, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

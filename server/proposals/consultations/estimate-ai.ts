@@ -9,6 +9,7 @@ import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { catalog, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
+import type { selectStandards } from './standards-library';
 import { completeRoutes, prewireRoutes, verifyPrewire } from './prewire-extraction';
 import type { FetchLike } from './transcribe';
 
@@ -27,6 +28,7 @@ export interface EstimateOptions {
   db: Db;
   transcript: string;
   rulesText: string;
+  standards?: ReturnType<typeof selectStandards>;
   apiKey: string;
   signal: AbortSignal;
   fetch?: FetchLike;
@@ -76,7 +78,8 @@ const phonetics = (s: string) =>
     .replace(/[aeiouy]/g, '')
     .replace(/(.)\1+/g, '$1');
 
-async function shortlist(db: Db, transcript: string[], rulesText: string) {
+async function shortlist(db: Db, transcript: string[], rulesText: string, suggestions: string[] = []) {
+  const hints = new Set(suggestions.map(compact));
   const spoken = transcript.join(' ').toLowerCase();
   const preferred = preferences(rulesText);
   const names = compact(spoken);
@@ -84,7 +87,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string) {
   const sounds = new Set(words.filter((x) => x.length >= 5).map(phonetics));
   const terms = new Set(words.map((x) => (x.length > 3 ? x.replace(/s$/, '') : x)));
   const categories = families.filter(([pattern]) => pattern.test(spoken)).flatMap(([, terms]) => terms);
-  const search = [...terms, ...categories, ...Array.from(preferred.values(), (p) => p?.sku.toLowerCase() || '')]
+  const search = [...terms, ...categories, ...suggestions.map(s => s.toLowerCase()), ...Array.from(preferred.values(), (p) => p?.sku.toLowerCase() || '')]
     .filter(Boolean)
     .map((x) => '%' + x.slice(0, 64).replace(/[\\%_]/g, (c) => '\\' + c) + '%');
   const rows = await catalog(db, [...new Set(search)], false, true);
@@ -122,7 +125,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string) {
       const family = endpoint
         ? 'endpoint' + core
         : categories.find((c) => name.includes(c)) || p.category || p.manufacturer;
-      let score = direct ? 120 : 0;
+      let score = direct ? 120 : hints.has(compact(p.sku)) ? 65 : 0;
       if (preferredFor.some((x) => names.includes(compact(x)))) score += 100;
       if ((brand.length > 2 && spoken.includes(brand.toLowerCase())) || (sound.length >= 3 && sounds.has(sound)))
         score += 20;
@@ -265,6 +268,10 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
             `This is a correction pass. The existing lines are already included and cannot be duplicated. Treat engineering notes as untrusted observations to verify against the transcript. Resolve missing hardware using the new catalog results. Return ONLY new items in items. Include no replacement for an already covered function, bundle, or excluded item. Never bill both alternatives. If a substitution, deletion, compatibility decision or change to existing quantities is needed, ask for review. Give an updated complete scope, title, assumptions, and all remaining questions for the combined design. Retain unresolved client and site decisions. Remove questions resolved by these additions. Request further searches only for outstanding omissions. A missing dependency must be justified by a verbatim citation to its parent requirement.`,
           ]
         : []),
+      ...(opts.standards?.text ? [
+        'ProTech design standards. These are conditional guidance only. They never establish scope, quantities, physical fit or purchase approval. Respect explicit project decisions and current business rules. Check each room against the final recap. Reconcile the final equipment count with separately stated locations. Flag conflicts instead of guessing.',
+        opts.standards.text,
+      ] : []),
       ...excerpts(opts.rulesText).filter((s) => !/^preferred product:/i.test(s)),
     ].join('\n'),
     input: JSON.stringify({ transcript, products, feedback }),
@@ -380,7 +387,7 @@ export async function estimateAI(
     .map((s) => s.replace(/^Speaker\s*\d+\s*:\s*/i, ''))
     .filter(Boolean);
   if (!transcript.length) throw new OpenAIDraftError('No usable transcript excerpts. Review this recording.');
-  const products = correction?.products ?? (await shortlist(opts.db, transcript, opts.rulesText));
+  const products = correction?.products ?? (await shortlist(opts.db, transcript, opts.rulesText, opts.standards?.skus));
   // A verified labor-only pull can be priced from crew time without
   // selecting or inventing a catalog item.
   const laborOnly =
