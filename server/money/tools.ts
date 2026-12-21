@@ -86,7 +86,7 @@ registerTool({
 
 registerTool({
   ...ledger, name: 'money_milestones',
-  description: 'Read a job’s invoice schedule, milestone IDs, due dates, approval and payment status. Use money_milestone_check before requesting a human review. Amounts in cents.',
+  description: 'Read a job’s invoice schedule, milestone IDs, due dates, approval and payment status. Positive paidCents without paidAt indicates direct installments, not full clearance. Use money_milestone_check before requesting a human review. Amounts in cents.',
   input: { jobId: id },
   async handler({ jobId }, { db }) {
     await jobOr404(db, jobId);
@@ -100,7 +100,7 @@ registerTool({
 
 registerTool({
   ...ledger, name: 'money_milestone_check',
-  description: 'Run a read-only milestone pre-send check including optional invoice number duplication. Does not issue, approve or send anything.',
+  description: 'Run a read-only milestone pre-send check including direct partial payments and optional invoice number duplication. Does not issue, approve or send anything.',
   input: { milestoneId: id, invoiceNumber: z.string().trim().min(1).max(60).optional() },
   async handler({ milestoneId, invoiceNumber }, { db }) {
     const checks = await checkMilestone(db, await loadMilestone(db, milestoneId), undefined, invoiceNumber);

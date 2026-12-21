@@ -21,7 +21,7 @@ import { localDate } from '../lifecycle/store';
 import { postInboxItem, registerInboxHandler, settleInboxByKey } from '../inbox/store';
 import { onMilestoneApproved, recordPayment, requestInvoiceApproval } from './approvals';
 import { emitInvoiceIssued, type InvoiceKind } from './events';
-import { checkMilestone, dueDateFor, dueFacts, getSchedule, loadMilestone, milestoneViews, updateMilestone } from './milestones';
+import { checkMilestone, dueDateFor, dueFacts, getSchedule, loadMilestone, lockMilestone, milestoneViews, updateMilestone } from './milestones';
 import { getPaymentSettings } from './payment-settings';
 import { getMoneySettings } from './reminders';
 import { invoiceEmail } from './emails';
@@ -97,6 +97,21 @@ export interface IssueInput {
  * Then sends it (autoSend) or asks Ben (the approvals inbox). Returns the invoice and whether it was new.
  */
 export async function issue(db: Db, input: IssueInput): Promise<{ invoice: Invoice; created: boolean }> {
+  const result = input.milestoneId
+    ? await db.transaction(tx => issueRecord(tx, input))
+    : await issueRecord(db, input);
+  if (!result.created) return result;
+  const { invoice } = result;
+  await emitInvoiceIssued(db, {
+    invoiceId: invoice.id, number: invoice.number, kind: input.kind, jobId: invoice.jobId,
+    customerId: invoice.customerId, amountCents: invoice.amountCents, dueDate: invoice.dueDate,
+    issuedAt: invoice.issuedAt.toISOString(), milestoneId: invoice.milestoneId, changeOrderId: invoice.changeOrderId,
+  });
+  if (input.dispatch !== false) await dispatch(db, invoice, input.autoSend ?? (await getPaymentSettings(db)).autoSendInvoices);
+  return { invoice: await loadInvoice(db, invoice.id), created: true };
+}
+
+async function issueRecord(db: Db, input: IssueInput): Promise<{ invoice: Invoice; created: boolean }> {
   if (!input.sourceKey.trim() || input.sourceKey.length > 200) throw badRequest('An invoice needs a source key.');
   if (!(INVOICE_KINDS as readonly string[]).includes(input.kind)) throw badRequest('Unknown invoice kind.');
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw badRequest('An invoice must be more than $0.');
@@ -106,11 +121,12 @@ export async function issue(db: Db, input: IssueInput): Promise<{ invoice: Invoi
   if (same) return { invoice: same, created: false };
   let milestone: InvoiceMilestone | null = null;
   if (input.milestoneId) {
-    milestone = await loadMilestone(db, input.milestoneId);
+    milestone = await lockMilestone(db, input.milestoneId);
     const [live] = await db.select().from(invoices).where(and(eq(invoices.milestoneId, milestone.id), ne(invoices.status, 'void')));
     if (live) return { invoice: live, created: false };
     if (milestone.invoiceNumber || milestone.invoicedAt) throw conflict(`${milestone.label} was already invoiced${milestone.invoiceNumber ? ` as ${milestone.invoiceNumber}` : ''} outside ProTech OS.`, 'already_invoiced');
     if (milestone.paidAt) throw conflict(`${milestone.label} is already paid.`, 'paid');
+    if (milestone.paidCents) throw conflict('Reconcile the existing direct payment before invoicing.', 'partial_payment');
     if (input.jobId && input.jobId !== milestone.jobId) throw badRequest('That milestone belongs to another job.');
   }
   const jobId = input.jobId ?? milestone?.jobId ?? null;
@@ -139,13 +155,7 @@ export async function issue(db: Db, input: IssueInput): Promise<{ invoice: Invoi
       title: `Invoice ${number}: ${row.label}, ${usd(row.amountCents)}`, body: job ? job.name : null, actorUserId: input.createdById ?? null,
     });
   }
-  await emitInvoiceIssued(db, {
-    invoiceId: row.id, number, kind: input.kind, jobId, customerId, amountCents: row.amountCents, dueDate: row.dueDate,
-    issuedAt: row.issuedAt.toISOString(), milestoneId: row.milestoneId, changeOrderId: row.changeOrderId,
-  });
-  const settings = await getPaymentSettings(db);
-  if (input.dispatch !== false) await dispatch(db, row, input.autoSend ?? settings.autoSendInvoices);
-  return { invoice: await loadInvoice(db, row.id), created: true };
+  return { invoice: row, created: true };
 }
 
 /** A new invoice goes out by itself (autoSend) or waits for Ben in the inbox. */

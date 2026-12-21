@@ -72,7 +72,7 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
     const [current] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, jobId));
     if (current?.terms === 'proposal') return { schedule: current, milestones: existing.sort((a, b) => a.seq - b.seq) };
   }
-  if (existing.some((m) => m.invoicedAt || m.paidAt || m.invoiceNumber)) throw conflict('Part of this schedule is already invoiced or paid, so it cannot be rebuilt. Change one milestone at a time instead.', 'schedule_locked');
+  if (existing.some((m) => m.invoicedAt || m.paidAt || m.paidCents || m.invoiceNumber)) throw conflict('Part of this schedule is already invoiced or paid, so it cannot be rebuilt. Change one milestone at a time instead.', 'schedule_locked');
 
   const rules = await getBusinessRules(db);
   const proposal = await proposalFacts(db, jobId);
@@ -114,6 +114,11 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
   const amounts = splitByPercent(totalCents, ms.map((m) => m.percent));
 
   return db.transaction(async (tx) => {
+    // A payment or invoice may have arrived while the new schedule was prepared.
+    const locked = await tx.select().from(invoiceMilestones)
+      .where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt))).for('update');
+    if (locked.length !== existing.length || locked.some(m => m.invoicedAt || m.paidAt || m.paidCents || m.invoiceNumber))
+      throw conflict('This schedule changed. Review its payments before rebuilding.', 'schedule_locked');
     if (existing.length) await tx.update(invoiceMilestones).set({ archivedAt: new Date(), updatedAt: new Date() }).where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt)));
     // Schedules the system builds on acceptance invoice by themselves (PAY-040); ones a person types in start off.
     const values = { terms, termsName: name, totalCents, totalSource, acceptedOn, updatedById: input.userId, updatedAt: new Date(), ...(input.userId === null ? { autoInvoice: true } : {}) };
@@ -134,6 +139,12 @@ export async function getSchedule(db: Db, jobId: string) {
   const [schedule] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, jobId));
   const milestones = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt))).orderBy(asc(invoiceMilestones.seq));
   return { schedule: schedule ?? null, milestones };
+}
+
+export async function lockMilestone(db: Db, id: string): Promise<InvoiceMilestone> {
+  const [m] = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.id, id), isNull(invoiceMilestones.archivedAt))).for('update');
+  if (!m) throw notFound('No such milestone.');
+  return m;
 }
 
 export async function loadMilestone(db: Db, id: string): Promise<InvoiceMilestone> {
@@ -205,10 +216,16 @@ export async function checkMilestone(db: Db, m: InvoiceMilestone, job?: JobRef, 
       .where(and(eq(invoiceMilestones.invoiceNumber, invoiceNumber), isNull(invoiceMilestones.archivedAt), ne(invoiceMilestones.id, m.id)));
     taken = !!dup;
   }
-  return preSendChecks({
+  const checks = preSendChecks({
     customerName: j.customerName, customerEmail: j.email, greetingName: j.firstName, amountCents: m.amountCents,
     scheduledCents: m.scheduledCents, alreadyInvoiced: !!m.invoicedAt, invoiceNumberTaken: taken,
   });
+  if (m.paidCents && !m.paidAt) {
+    const amount = checks.find(c => c.key === 'amount')!;
+    amount.ok = false;
+    amount.detail = 'A payment was already recorded directly. Reconcile the remaining amount before invoicing.';
+  }
+  return checks;
 }
 
 export async function updateMilestone(db: Db, id: string, patch: Partial<typeof invoiceMilestones.$inferInsert>) {

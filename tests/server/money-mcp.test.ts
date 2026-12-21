@@ -69,6 +69,9 @@ it('reads through the shared views without exposing pay links, processor referen
   assert.equal((await call('payment_get', { paymentId })).payment.id, paymentId);
   assert.equal((await call('milestones', { jobId })).milestones[0].id, milestoneId);
   assert.equal((await call('milestone_check', { milestoneId })).ok, true);
+  Object.assign(data.get(invoiceMilestones)![0]!, { paidCents: 3000, paidAt: null });
+  assert.equal((await call('milestones', { jobId })).milestones[0].paidCents, 3000);
+  assert.equal((await call('milestone_check', { milestoneId })).ok, false);
   assert.equal((await call('job_labor', { jobId })).usedPercent, 40);
   const closeout = await call('job_closeout', { jobId });
   assert(!JSON.stringify(closeout).includes('register'));

@@ -11,7 +11,7 @@ import { createFakeStripe } from '../../server/money/stripe-fake';
 import { handleStripeEvent } from '../../server/money/webhooks';
 import { billingExceptions, runServiceBilling, serviceBillingCsv } from '../../server/service/billing';
 import { anniversary, blocked, firstDue, type Contract, type Authority } from '../../server/service/billing-rules';
-import { serviceProvider, type Provider } from '../../server/service/billing-provider';
+import { serviceProvider, serviceWebhookCoverage, type Provider } from '../../server/service/billing-provider';
 import { db, resetDb } from './helpers';
 
 vi.mock('../../server/service/billing-provider', async importOriginal => ({
@@ -54,6 +54,7 @@ function sandbox(alarm=false) {
     customers:{retrieve:async()=>({livemode:false})}, invoiceItems:{list:async()=>({data:[]})},
     paymentMethods:{retrieve:async()=>({id:'pm_one',livemode:false,type:alarm?'card':'us_bank_account',customer:'cus_one'})},
     mandates:{retrieve:async()=>({type:'multi_use',status:'active',livemode:false,payment_method:'pm_one'})},
+    subscriptionSchedules:{list:()=>[] as {status:string}[]},
     subscriptions:{
       list:()=>created?[sub]:[],
       create:vi.fn(async(input:{metadata:object;cancel_at?:number},_opts:unknown)=>{
@@ -168,6 +169,7 @@ it('uses current Stripe state on delayed, repeated and out-of-order invoice webh
   api.first.pi.status='processing';
   await runServiceBilling(db);
   expect(await contract()).toMatchObject({collection:'processing',paid_through:null,coverage:'pending'});
+  expect((await ledger())[0]).toMatchObject({status:'processing',paid_cents:0,fee_cents:104,net_cents:null});
   api.first.pi.status='requires_action';
   await runServiceBilling(db);
   expect((await ledger())[0].status).toBe('action');
@@ -283,6 +285,81 @@ it('does not start on a disabled worker or a processing event, and rejects other
   expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
 });
 
+it('requires one enabled webhook in the correct mode at the exact endpoint with service events',()=>{
+  const base='https://os.example.test';
+  const webhook={url:base+'/api/webhooks/stripe',enabled_events:['*'],livemode:false,status:'enabled'} as const;
+  const endpoint={...webhook,enabled_events:[...webhook.enabled_events]};
+  expect(serviceWebhookCoverage([endpoint],false,base).ready).toBe(true);
+  expect(serviceWebhookCoverage([endpoint],true,base).ready).toBe(false);
+  expect(serviceWebhookCoverage([endpoint],false,base+'.invalid').ready).toBe(false);
+  expect(serviceWebhookCoverage([{...endpoint,status:'disabled'}],false,base).ready).toBe(false);
+  expect(serviceWebhookCoverage([endpoint,endpoint],false,base).ready).toBe(false);
+  const incomplete=serviceWebhookCoverage([{...endpoint,enabled_events:['invoice.paid']}],false,base);
+  expect(incomplete.ready).toBe(false);
+  expect(incomplete.missing).toContain('mandate.updated');
+  expect(incomplete.missing).not.toContain('invoice.paid');
+});
+
+it('refuses to start with an unverified webhook, customer balance or prior subscription schedule',async()=>{
+  const {api}=await fixture();
+  const provider=(await serviceProvider(db))!;
+  provider.writeBlock='Webhook missing';
+  provider.writable=false;
+  expect(await runServiceBilling(db)).toEqual({review:1});
+  expect((await billingExceptions(db))[0].reason).toBe('Webhook missing');
+  provider.writeBlock=undefined;
+  provider.writable=true;
+  api.stripe.customers.retrieve=async()=>({livemode:false,invoice_credit_balance:{usd:-100}});
+  expect(await runServiceBilling(db)).toEqual({review:1});
+  expect((await billingExceptions(db))[0].reason).toContain('credits');
+  api.stripe.customers.retrieve=async()=>({livemode:false});
+  for(const status of ['not_started','active']){
+    api.stripe.subscriptionSchedules.list=()=>[{status}];
+    expect(await runServiceBilling(db)).toEqual({review:1});
+    expect((await billingExceptions(db))[0].reason).toContain('schedule');
+  }
+  expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
+  api.stripe.subscriptionSchedules.list=()=>[{status:'completed'}];
+  expect(await runServiceBilling(db)).toEqual({managed:1});
+});
+
+it('blocks a new charge on a cancellation request and preserves existing coverage pending administrator review',async()=>{
+  const {api,id}=await fixture();
+  const action=(kind:string)=>db.execute(sql`insert into core.service_actions(contract_id,action,effective,actor,reason)
+    values(${id},${kind},${day},'Fixture','Request')`);
+  await action('request_cancel');
+  await action('clear');
+  expect(await runServiceBilling(db)).toEqual({review:1});
+  expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
+  expect((await billingExceptions(db))[0].reason).toContain('Urgent cancellation request');
+  await action('resume');
+  expect(await runServiceBilling(db)).toEqual({managed:1});
+  await action('request_cancel');
+  expect(await runServiceBilling(db)).toEqual({review:1});
+  expect(api.stripe.subscriptions.update).not.toHaveBeenCalled();
+  expect((await billingExceptions(db))[0].reason).toContain('Urgent cancellation request');
+  expect(await contract()).toMatchObject({coverage:'active',cancellation:'none'});
+  expect(api.stripe.subscriptions.create).toHaveBeenCalledTimes(1);
+});
+
+it('records an incomplete first invoice without making unsupported subscription updates',async()=>{
+  const {api}=await fixture();
+  api.sub.status='incomplete';
+  api.sub.default_payment_method='pm_prev';
+  api.first.pi.status='requires_action';
+  api.first.invoice.status='open';
+  expect(await runServiceBilling(db)).toEqual({review:1});
+  expect((await ledger())[0]).toMatchObject({status:'action',paid_cents:0});
+  expect(await contract()).toMatchObject({collection:'action',paid_through:null});
+  expect(api.stripe.subscriptions.update).not.toHaveBeenCalled();
+  api.sub.status='active';
+  api.first.pi.status='succeeded';
+  api.first.invoice.status='paid';
+  expect(await runServiceBilling(db)).toEqual({managed:1});
+  expect((await ledger())[0]).toMatchObject({status:'paid',paid_cents:amount});
+  expect(api.stripe.subscriptions.create).toHaveBeenCalledTimes(1);
+});
+
 // Deliberately isolated from the ordinary Stripe environment. Supply explicit
 // sandbox-only credentials and use the dedicated billing test database.
 // This exercise passes a real SDK through the provider seam used by the worker.
@@ -321,16 +398,24 @@ it.skipIf(process.env.RUN_SERVICE_TEST_CLOCK !== 'synthetic-sandbox-only')(
       await runServiceBilling(db);
       const subscription=(await contract()).stripe_subscription;
       expect(subscription).toMatch(/^sub_/);
-      for (let n=1;n<=2;n++) {
-        await clocks.advance(clock.id,{frozen_time:when(anniversary(day,'annual',n))+6*3600});
+      for (let n=0;n<=2;n++) {
+        if (n) await clocks.advance(clock.id,{frozen_time:when(anniversary(day,'annual',n))+24*3600});
         const timeout=Date.now()+90_000;
-        while ((await clocks.retrieve(clock.id)).status!=='ready') {
-          if (Date.now()>timeout) throw new Error('Test clock advance timed out');
+        // A clock can be ready while the renewal invoice is still being finalized or paid.
+        for (;;) {
+          const state=await clocks.retrieve(clock.id);
+          if (state.status==='internal_failure') throw new Error('Stripe clock failed');
+          if (state.status==='ready') {
+            await runServiceBilling(db);
+            expect((await contract()).stripe_subscription).toBe(subscription);
+            const rows=await ledger();
+            if (rows.length>n+1) throw new Error('Unexpected extra sandbox invoice');
+            if (rows.length===n+1 && rows.every(r=>r.status==='paid' && r.paid_cents===amount && r.livemode===false)) break;
+          }
+          if (Date.now()>timeout) throw new Error('Timed out verifying sandbox term '+(n+1));
           await new Promise(resolve=>setTimeout(resolve,2000));
         }
-        await runServiceBilling(db);
-        expect((await contract()).stripe_subscription).toBe(subscription);
-        expect((await ledger()).map(r=>r.status)).toEqual(Array(n+1).fill('paid'));
+        expect((await contract()).paid_through).toBe(addDays(anniversary(day,'annual',n+1),-1));
       }
       expect((await stripe.subscriptions.list({customer:customer.id,status:'all'})).data).toHaveLength(1);
     } finally {
@@ -376,4 +461,17 @@ it('does not silently approve a label-only final milestone or an unrelated chang
   await runServiceBilling(db);
   expect((await billingExceptions(db))[0]?.reason).toContain('designated completion');
   expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
+});
+
+it('does not activate from a paid manual milestone without the matching invoice',async()=>{
+  const {job,api}=await fixture(true);
+  const {milestones}=await createMilestoneSchedule(db,job.id,{terms:'standard',userId:null});
+  const final=milestones.find(m=>m.isServiceCompletion)!;
+  const payment=await recordManualPayment(db,{milestoneId:final.id,amountCents:final.amountCents,method:'check',userId:null});
+  expect(payment.invoiceId).toBeNull();
+  expect((await db.execute(sql`select id from core.invoice_milestones
+    where id=${final.id} and paid_at is not null and paid_cents=amount_cents`)).rowCount).toBe(1);
+  await runServiceBilling(db);
+  expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
+  expect(await contract()).toMatchObject({day_one:null,coverage:'pending',stripe_subscription:null});
 });

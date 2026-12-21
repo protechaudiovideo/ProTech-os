@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import type { Db } from '../db';
 import { addDays, localDate } from '../lifecycle/store';
-import { type Authority, type Contract, onAnniversary, blocked, dateAt, firstDue, ref } from './billing-rules';
+import { type Authority, type Contract, cancellationReview, onAnniversary, blocked, dateAt, firstDue, ref } from './billing-rules';
 import { createSubscription, history, methodValid, providerHistory, providerReady, serviceProvider, syncInvoice, updateSubscription, type Provider } from './billing-provider';
 import { settlement } from './billing-settlement';
 
@@ -32,6 +32,12 @@ async function inspect(db: Db, id: string, p: Provider | null, run: 'plan' | 'cr
     if (w.state !== state || w.reason !== reason) await history(db, c, state, c.stripe_subscription, reason);
     return state;
   };
+  const [decision] = (await db.execute(sql`select action from core.service_actions where contract_id=${id}
+    and action in ('request_cancel','cancel','withdraw','resume','replace','change') order by id desc limit 1`)).rows;
+  const requested = decision?.action === 'request_cancel' && c.cancellation === 'none';
+  // An unresolved request blocks every first debit, including a previously reserved attempt.
+  // Existing subscriptions still need invoice reconciliation and immediate human follow-up.
+  if (requested && !c.stripe_subscription && !w.activation_key) return finish('review', cancellationReview);
   const [auth] = (await db.execute(sql`select customer_ref,method_ref,mandate_ref,method_type,version,livemode from core.service_authorizations
     where contract_id=${id} and verified_at is not null and revoked_at is null and length(trim(terms))>0
       and snapshot->>'customer'=${c.customer_id} and snapshot->>'site'=${c.site_id}
@@ -64,6 +70,7 @@ async function inspect(db: Db, id: string, p: Provider | null, run: 'plan' | 'cr
   }
 
   if (!sub) {
+    if (requested) return finish('review', cancellationReview);
     if (c.stripe_subscription) return finish('review', 'Stripe unavailable');
     if (c.cancellation !== 'none' || c.cancel_on) return finish('ended', 'First charge blocked by cancellation');
     if (facts.waiting) return finish('waiting', facts.issue);
@@ -73,6 +80,7 @@ async function inspect(db: Db, id: string, p: Provider | null, run: 'plan' | 'cr
       return finish('review','Fixed term must end on an installment boundary');
     if (due > today) return finish('waiting', 'Next eligible date ' + due);
     if (due !== today || c.ends && c.ends < today) return finish('review', 'Past due start. Confirm dates before collecting');
+    if (p?.writeBlock) return finish('review', p.writeBlock);
     if (!p?.writable || run === 'sync') return finish('ready', 'Collection disabled or waiting for worker');
     const product = (c.family === 'support' ? process.env.STRIPE_SERVICE_PRODUCT_SUPPORT : process.env.STRIPE_SERVICE_PRODUCT_MONITORING) ?? '';
     if (!/^prod_[a-zA-Z0-9]+$/.test(product)) return finish('review', 'Configure verified Stripe service product');
@@ -148,6 +156,13 @@ async function inspect(db: Db, id: string, p: Provider | null, run: 'plan' | 'cr
   if (c.cancel_on && cutoff && cutoff<c.cancel_on) issue='Earlier provider cutoff requires review';
   if (!p.writable && !ended && (c.cancel_on && cutoff!==c.cancel_on || resume || issue || ref(sub.default_payment_method)!==c.stripe_method))
     issue='Provider writes disabled. Verify collection and cutoff directly at Stripe';
+  if (sub.status === 'incomplete') {
+    // Stripe rejects subscription changes while the first invoice is incomplete. Keep the ledger
+    // and the correct action-required status instead of rolling back a verified invoice.
+    await db.execute(sql`update core.service_contracts set collection=${issue ? 'hold' : status},next_bill=null where id=${id}`);
+    return finish('review', requested ? cancellationReview : issue ?? 'First invoice incomplete. Verify Stripe payment status.');
+  }
+  if (requested && !issue && !ended) return finish('review', cancellationReview);
   if (run !== 'sync' || issue) await updateSubscription(db,p,c,sub,auth,issue,resume);
   const result = ended ? 'ended' : issue ? 'hold' : status;
   const bill = ended || issue || (c.terms.renewal === 'fixed' && next && c.ends && next>c.ends) || (c.cancel_on && next && c.cancel_on <= next) ? null : next;
@@ -164,6 +179,8 @@ async function inspect(db: Db, id: string, p: Provider | null, run: 'plan' | 'cr
     }
     return finish(c.cancellation==='none' ? 'review' : 'ended', 'Confirm handoff and coverage separately');
   }
+  if (requested) return finish('review', cancellationReview);
+  if (p.writeBlock) return finish('review', p.writeBlock);
   if (issue || ['action','failed','review'].includes(status)) return finish('review', issue ?? 'Stripe invoice ' + status);
   return finish('managed');
 }

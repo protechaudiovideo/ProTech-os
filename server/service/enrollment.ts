@@ -12,6 +12,8 @@ import { rateLimit } from '../lib/rate-limit';
 import { payGateway, stripeState, type StripeState } from '../money/stripe';
 import { STRIPE_API_VERSION, STRIPE_TIMEOUT_MS } from '../proposals/services/payments/gateway';
 import { enrollmentEnabled } from './service-choices';
+import { serviceWebhookReady } from './billing-provider';
+import { cancellationReview } from './billing-rules';
 import { alertTeam, safetyPattern } from './operations';
 import { createTicket } from './tickets';
 
@@ -61,12 +63,13 @@ export async function depositOffers(db:Db,inv:Invoice){
 const payerSchema=z.object({payer:z.string().trim().min(2).max(150),email:z.string().trim().email().max(250).toLowerCase()});
 export const depositConsentSchema=payerSchema.extend({offers:z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(1).max(2)});
 type Payer=z.infer<typeof payerSchema>;
-async function client(state:StripeState) {
+async function client(state:StripeState, writing=false) {
   if(!state.ready || (!state.fake && !state.webhookConfigured))throw unavailable();
   if(state.fake)return null;
   const secret=(env().STRIPE_SECRET_KEY||env().STRIPE_TEST_SECRET_KEY||'').trim();
   const stripe=new Stripe(secret,{apiVersion:STRIPE_API_VERSION as Stripe.LatestApiVersion,maxNetworkRetries:0,timeout:STRIPE_TIMEOUT_MS,telemetry:false});
   if(!process.env.STRIPE_SERVICE_ACCOUNT_ID || (await stripe.accounts.retrieveCurrent()).id!==process.env.STRIPE_SERVICE_ACCOUNT_ID) throw unavailable();
+  if (writing && !await serviceWebhookReady(stripe,state.mode==='live')) throw unavailable();
   return stripe;
 }
 async function payerCustomer(db:Db,state:StripeState,customerId:string,email:string,stripe:Stripe|null) {
@@ -92,7 +95,7 @@ async function recordIntent(db:Db,agreements:Agreement[],payer:Payer,intent:stri
 export async function prepareDepositConsent(db:Db,inv:Invoice,input:z.infer<typeof depositConsentSchema>,state:StripeState){
   const agreements=(await depositAgreements(db,inv)).filter(c=>input.offers.includes(offer(c).key));
   if(!agreements.length || agreements.length!==input.offers.length || !inv.customerId) throw conflict('Please reload and check the service agreement.');
-  const stripe=await client(state);
+  const stripe=await client(state,true);
   const customer=await payerCustomer(db,state,inv.customerId,input.email,stripe);
   return {customer,suffix:hash(JSON.stringify([input.payer,input.email,customer,input.offers])),
     record:(id:string)=>db.transaction(tx=>recordIntent(tx,agreements,input,id,customer,state.mode==='live'))};
@@ -227,7 +230,13 @@ export function enrollmentRoutes(db:Db) {
     const c=await access(db,req);
     const input=parseBody(z.object({kind:z.enum(['support','change','cancel']),replyTo:z.number().int().positive().optional(),message:z.string().trim().min(1).max(1500),requestId:z.uuid()}),req);
     if(/password|passcode|api.?key|(?:\d[ -]?){13,19}/i.test(input.message))throw badRequest('Remove credentials and payment information from this message.');
+    if(input.replyTo && input.kind!=='support')throw badRequest('Submit a separate cancellation or change request.');
     const ticket=await db.transaction(async tx=>{
+      // Serialize a request with the worker's last eligibility check and invalidate stale admin previews.
+      if(input.kind==='cancel') {
+        await tx.execute(sql`select id from core.service_contracts where id=${c.id} for update`);
+        await access(tx,req);
+      }
       if(input.replyTo){
         const [match]=(await tx.execute<{id:string;number:number}>(sql`select t.id,t.number from core.service_tickets t
           join core.service_commitments m on m.ticket_id=t.id where m.contract_id=${c.id}
@@ -249,11 +258,23 @@ export function enrollmentRoutes(db:Db) {
       const {ticket:t,deduped}=await createTicket(tx,{customerId:c.customer_id,siteId:c.site_id,jobId:c.job_id,channel:'portal',
         title:`Agreement #${c.number} · ${input.kind} request`,description:input.message,priority:input.kind==='support'?'normal':'urgent',
         sourceRef:'service-portal:'+c.id+':'+input.requestId,by:{userId:null,via:'person',name:'Service portal'},contactEmail:c.email});
+      if(deduped && (t.title!==`Agreement #${c.number} · ${input.kind} request` || t.description!==input.message))
+        throw conflict('Request ID already used.');
       if(!deduped){
         await tx.execute(sql`insert into core.service_commitments(ticket_id,contract_id,next_action)
           values(${t.id},${c.id},'Respond to service portal request') on conflict(ticket_id) do update set contract_id=excluded.contract_id`);
         await tx.execute(sql`insert into core.service_interactions(ticket_id,channel,body,visible,actor) values(${t.id},'portal',${input.message},true,'Customer')`);
         await tx.execute(sql`insert into core.service_actions(contract_id,action,effective,actor,reason) values(${c.id},${'request_'+input.kind},current_date,${c.email},${'Ticket #'+t.number})`);
+        if(input.kind==='cancel'){
+          // Preserve billing evidence, provider settings and paid coverage. A signed-in administrator
+          // must apply the agreed cutoff or explicitly approve resumption after reviewing this ticket.
+          await tx.execute(sql`update core.service_contracts set updated_at=clock_timestamp() where id=${c.id}`);
+          await tx.execute(sql`update core.service_commitments set next_action=${cancellationReview}
+            where ticket_id=${t.id} and not safety`);
+          await tx.execute(sql`insert into core.service_billing_work(contract_id,state,reason)
+            values(${c.id},'review',${cancellationReview}) on conflict(contract_id) do update
+            set state='review',reason=excluded.reason,checked_at=null`);
+        }
       }
       return t.number;
     });
@@ -266,7 +287,7 @@ export function enrollmentRoutes(db:Db) {
     if(!canSetUp(c)||input.key!==offer(c).key||input.email!==c.email||(c.acceptance==='pending'&&!input.accept))throw conflict('Check the agreement, payer email and authorization.');
     const state=await stripeState(db);
     try {
-      const stripe=await client(state);
+      const stripe=await client(state,true);
       if(!stripe)throw unavailable();
       const customer=await payerCustomer(db,state,c.customer_id,input.email,stripe);
       if(c.stripe_subscription && c.stripe_customer!==customer)throw unavailable();
