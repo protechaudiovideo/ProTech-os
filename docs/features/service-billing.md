@@ -2,15 +2,16 @@
 
 ## Release posture
 
-The three service switches default off. Deployment does not enroll a customer, authorize an automatic charge or send a service message. Never enable a historical import to populate the desk. Keep original contracts and provider records with the private transition report.
+Service switches default off. Deployment does not enroll a customer, authorize an automatic charge or send a service message. Never enable a historical import to populate the desk. Keep original contracts and provider records with the private transition report.
 
 | Setting | Effect |
 | --- | --- |
+| `SERVICE_RECONCILE_ENABLED` | Permits the service-reconcile schedule in production without releasing other jobs. Also requires `CRON_SECRET` and the individual schedule switch in Integration Health. Verify the active schedule in `service_provider_status`. |
 | `SERVICE_ENROLLMENT_ENABLED` | Allows new signed choices, setup links and payment authorizations. |
 | `SERVICE_COLLECTION_ENABLED` | Allows the service worker to write to Stripe when all other controls pass. This also controls changes to existing subscriptions such as payment-method replacement, pausing collection and scheduling a cancellation. |
 | `SERVICE_MESSAGING_ENABLED` | Reserved for outbound service messages. The current service workflow produces private drafts only. Existing project communications and Stripe's account-level receipt and reminder settings are separate. |
 
-Use the Money module's existing Stripe account, a dedicated test environment and separate webhook signing secret per mode. The pinned SDK uses `2026-10-28.endive`. Set `STRIPE_SERVICE_ACCOUNT_ID` to the verified account ID. Set `STRIPE_SERVICE_PRODUCT_SUPPORT` and `STRIPE_SERVICE_PRODUCT_MONITORING` to the independently verified product IDs in that same mode. Never put credentials in a site, agreement, source file, ticket or log. The existing admin Live payments setting, key pairing and global outbound checks continue to apply in live mode.
+Use the Money module's existing Stripe account, a dedicated test environment and separate webhook signing secret per mode. The pinned SDK uses `2026-10-28.endive`. Set `STRIPE_SERVICE_ACCOUNT_ID` to the verified account ID. Set `STRIPE_SERVICE_PRODUCT_SUPPORT` and `STRIPE_SERVICE_PRODUCT_MONITORING` to the independently verified product IDs in that same mode. Never put credentials in a site, agreement, source file, ticket or log. For production, use `STRIPE_PAYMENTS_ENABLED=true` with a webhook signing secret, matching live keys and the signed-in admin Live payments switch. Leave general outbound delivery and unrelated schedules unchanged.
 
 Use `service_provider_status` as an authorized administrator to check mode, capability, account suffix and pin match, webhook registration and subscription counts. Null results are unknown. Counts cover up to 100 subscriptions and 100 endpoints. If either additional-results flag is true, reconcile the remaining provider pages before pilot. Confirm the exact account independently, including external schedules and payer IDs. This readback never changes a switch.
 

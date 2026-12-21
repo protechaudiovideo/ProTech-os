@@ -44,6 +44,31 @@ describe('independent deployment controls', () => {
     resetEnvCache();
   });
 
+  it('limits the service opt-in to the individually approved worker and preserves its credential and pause checks', async () => {
+    deployment('production');
+    const admin = await loggedIn('test-admin@example.com');
+    const route = '/api/admin/health/jobs/service-reconcile';
+    const preflight = async () => (await admin.get(route + '/preflight').expect(200)).body;
+    await admin.post(route).send({ enabled: true }).expect(409);
+    vi.stubEnv('SERVICE_RECONCILE_ENABLED', 'true');
+    resetEnvCache();
+    expect(await preflight()).toMatchObject({ active: false, enabled: false, wouldRun: false });
+    await admin.post(route).send({ enabled: true }).expect(200);
+    expect(await preflight()).toMatchObject({ active: true, wouldRun: true, runCount: 0 });
+    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name)).toEqual(['service-reconcile']);
+    await admin.post(url).send({ enabled: true }).expect(409);
+    await request(app).get('/api/jobs/service-reconcile').expect(403);
+    vi.stubEnv('SERVICE_RECONCILE_ENABLED', 'false');
+    resetEnvCache();
+    expect(await preflight()).toMatchObject({ active: false, enabled: true, wouldRun: false });
+    vi.stubEnv('SERVICE_RECONCILE_ENABLED', 'true');
+    vi.stubEnv('CRON_SECRET', undefined);
+    resetEnvCache();
+    expect(await preflight()).toMatchObject({ active: false, blockedReason: 'Scheduler credentials are missing.' });
+    await admin.post(route).send({ enabled: false }).expect(200);
+    expect((await preflight()).enabled).toBe(false);
+  });
+
   it('allows only the mailbox pilot to be armed and keeps the other schedules held', async () => {
     deployment('production');
     vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');

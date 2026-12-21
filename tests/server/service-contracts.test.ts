@@ -206,10 +206,17 @@ it('limits MCP discovery, denies financial writes and records an idempotent priv
   const names = async (k: string) => (await rpc(k, 'tools/list')).tools.map((x: { name: string }) => x.name);
   expect(await names(rw)).not.toContain('service_provider_status');
   expect(await names(ro)).toContain('service_contract_preview');
+  const contractPreview = (await rpc(ro, 'tools/list')).tools.find((tool: { name: string }) => tool.name === 'service_contract_preview');
+  expect(contractPreview.inputSchema.properties.taxRateId).toBeDefined();
   const call = async (k: string, name: string, args: object) => {
     const r = await rpc(k, 'tools/call', { name, arguments: args });
     return r && !r.isError ? JSON.parse(r.content[0].text) : null;
   };
+  expect(await call(rw, 'service_provider_status', {})).toBeNull();
+  expect(await call(ro, 'service_billing_status', {})).toMatchObject({ stripePaymentsEnabled: false, outboundEnabled: false });
+  expect(await call(ro, 'service_provider_status', {})).toMatchObject({
+    stripePaymentsEnabled: false, outboundEnabled: false, schedule: { name: 'service-reconcile', runCount: 0 },
+  });
   expect((await call(rw, 'service_contract_get', { id })).contract.amount_cents).toBeUndefined();
   const payload = { ticketId: ticket.id, sourceRef: 'msg-1', channel: 'text', body: 'Returning call' };
   expect(await call(ro, 'service_interaction', payload)).toBeNull();
@@ -346,4 +353,37 @@ it('expires complimentary coverage with no automatic conversion, avoids monitori
     authorization: 'missing',
   });
   expect((await db.execute(sql`select * from core.service_ledger`)).rowCount).toBe(0);
+});
+
+it('keeps a finance-approved inclusive rate outside accepted terms and locks it at activation', async () => {
+  const { a, t, input } = await fixture();
+  const { id } = (await a.post(route).send({ ...input, billingOwner: 'stripe' }).expect(200)).body;
+  const path = route + '/' + id;
+  const read = async () => (await a.get(path).expect(200)).body.contract;
+  const before = await read();
+  const decision = {
+    action: 'clear', reason: 'Finance review of signed inclusive price', expected: before.stamp,
+    priorStopped: true, verifiedCredits: true, tax: 'verified', taxRateId: 'txr_Inclusive',
+  };
+  await t.post(path + '/apply').send(decision).expect(403);
+  await a.post(path + '/apply').send({ ...decision, taxRateId: undefined }).expect(409);
+  await a.post(path + '/apply').send({ ...decision, taxRateId: 'invalid' }).expect(400);
+  await a.post(path + '/apply').send({ ...decision, tax: 'exempt' }).expect(400);
+  const preview = await a.post(path + '/preview').send(decision).expect(200);
+  expect(preview.body.impact).toContain('txr_Inclusive');
+  expect(preview.body.chargeToday).toBe(0);
+  expect((await read()).cleared).toBe(false);
+  await a.post(path + '/apply').send(decision).expect(200);
+  const after = await read();
+  expect(after).toMatchObject({
+    version: before.version, terms: before.terms, amount_cents: before.amount_cents, tax_status: 'verified',
+    cleared: true, clearance_evidence: { version: before.version, taxRateId: decision.taxRateId },
+  });
+  expect(after.terms).toEqual(before.terms);
+  await a.post(path + '/apply').send(decision).expect(409);
+  await db.execute(sql`insert into core.service_billing_work(contract_id,activation_key,attempted_at)
+    values(${id},'reserved',now())`);
+  for (const change of [{ taxRateId: 'txr_Changed' }, { tax: 'exempt', taxRateId: undefined }])
+    await a.post(path + '/apply').send({ ...decision, ...change, expected: after.stamp }).expect(409);
+  expect((await read()).clearance_evidence).toEqual(after.clearance_evidence);
 });

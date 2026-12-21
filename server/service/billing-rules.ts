@@ -14,6 +14,7 @@ export interface Contract extends Record<string, unknown> {
   cancellation: string; cancel_on: string | null; cleared: boolean; credit_cents: number;
   tax_status: string; terms: { noticeDays?: number; taxRateId?: string; renewal?: string; document?: string; cancellation?: string }; site_verified: boolean; overlap: boolean;
   stripe_customer: string; stripe_method: string; stripe_subscription: string | null;
+  clearance_evidence?: { version?: number; tax?: string; taxRateId?: string } | null;
   manual_clearance: { invoiceId?: string; actor?: string; evidence?: string; clearedOn?: string } | null;
 }
 export interface Authority {
@@ -40,6 +41,14 @@ export function onAnniversary(anchor: string, cadence: Cadence, date: string) {
   return Number.isInteger(term) && term >= 1 && anniversary(anchor,cadence,term) === date;
 }
 
+// A signed mapping wins. A later finance review is valid only for that accepted agreement version.
+export function approvedRateId(c: Contract) {
+  const proof = c.clearance_evidence;
+  const rate = c.terms.taxRateId ?? (c.acceptance === 'accepted' && c.migration === 'native' &&
+    proof?.version === c.version && proof?.tax === 'verified' ? proof.taxRateId : undefined);
+  return rate && /^txr_[a-zA-Z0-9]+$/.test(rate) ? rate : undefined;
+}
+
 export function blocked(c: Contract, auth: Authority | undefined, live: boolean) {
   if (live && !Number.isInteger(c.terms.noticeDays)) return 'Confirm notice terms in the signed agreement';
   if (!c.terms.document || !c.terms.cancellation || !['automatic','fixed'].includes(c.terms.renewal ?? '') ||
@@ -50,7 +59,7 @@ export function blocked(c: Contract, auth: Authority | undefined, live: boolean)
       auth.livemode !== live || auth.customer_ref !== c.stripe_customer || auth.method_ref !== c.stripe_method ||
       !c.stripe_customer || !c.stripe_method || !['card','us_bank_account'].includes(auth.method_type) ||
       (auth.method_type === 'us_bank_account' && !auth.mandate_ref)) return 'New payment authorization needed';
-  if (c.tax_status !== 'exempt' && !(c.tax_status === 'verified' && /^txr_[a-zA-Z0-9]+$/.test(c.terms.taxRateId ?? ''))) return 'Review tax mapping';
+  if (c.tax_status !== 'exempt' && !(c.tax_status === 'verified' && approvedRateId(c))) return 'Review tax mapping';
   if (c.amount_cents <= 0 || c.credit_cents > c.amount_cents || (c.credit_cents < c.amount_cents && c.amount_cents - c.credit_cents < 50))
     return 'Review free or multi-term credit before collection';
   if (c.family === 'monitoring' && (!c.provider_active || !c.provider?.trim() || !c.system_ref?.trim() ||
@@ -67,13 +76,15 @@ export function firstDue(c: Contract, dayOne: string | null) {
 
 export function subscriptionParams(c: Contract, method: Authority, key: string, product: string, coupon?: string): Stripe.SubscriptionCreateParams {
   if (method.method_ref !== c.stripe_method || method.customer_ref !== c.stripe_customer) throw new Error('Payer mismatch');
+  const rate = approvedRateId(c);
+  if (c.tax_status !== 'exempt' && !(c.tax_status === 'verified' && rate)) throw new Error('Review tax mapping');
   return {
     customer: c.stripe_customer, default_payment_method: c.stripe_method, collection_method: 'charge_automatically',
     payment_behavior: 'allow_incomplete', off_session: true, automatic_tax: { enabled: false },
     payment_settings: { save_default_payment_method: 'off' },
     metadata: { protech_contract: c.id, protech_site: c.site_id, protech_activation: key, protech_version: String(c.version) },
     ...(coupon ? { discounts: [{ coupon }] } : {}),
-    items: [{ quantity: 1, tax_rates: c.tax_status === 'verified' ? [c.terms.taxRateId!] : [],
+    items: [{ quantity: 1, tax_rates: c.tax_status === 'verified' ? [rate!] : [],
       price_data: { product, currency: 'usd', unit_amount: c.amount_cents, tax_behavior: 'inclusive',
         recurring: { interval: c.cadence === 'annual' ? 'year' : 'month', interval_count: c.cadence === 'quarterly' ? 3 : 1 } } }],
   };

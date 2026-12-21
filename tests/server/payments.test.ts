@@ -3,7 +3,7 @@
 // refunds and disputes, live-mode gating, progress invoicing (deposit at acceptance, install day, closeout) with
 // Ben's approval or automatic sending, change-order invoices, reminders with the pay link, receipts and who sees
 // money. Stripe is a fake inside the test (no network, no money); no email leaves (a fake sender records them).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -50,6 +50,7 @@ beforeEach(async () => {
   resetEnvCache();
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   setPayGateway(null);
   setEmailSender(undefined);
   for (const k of ['APP_URL', 'OUTBOUND_ENABLED', 'STRIPE_SECRET_KEY', 'STRIPE_PUBLISHABLE_KEY', 'STRIPE_WEBHOOK_SECRET']) delete process.env[k];
@@ -428,6 +429,41 @@ describe('PAY-030 the payments ledger, refunds and disputes', () => {
 });
 
 describe('PAY-052 live mode', () => {
+  it('allows Stripe alone in production while client delivery stays held and administrator consent remains mandatory', async () => {
+    const { admin, ben } = await people();
+    const { job: j } = await job();
+    const a = await issueInvoice(db, { sourceKey: 'isolated:1', kind: 'service', jobId: j.id, customerId: null, label: 'Visit', amountCents: 10_000 });
+    const settings = '/api/money/payments/settings';
+    const live = settings + '/live';
+    const state = async () => (await ben.get(settings).expect(200)).body.stripe;
+    vi.stubEnv('STRIPE_PAYMENTS_ENABLED', 'true');
+    vi.stubEnv('STRIPE_SECRET_KEY', 'rk_live_placeholder');
+    vi.stubEnv('STRIPE_PUBLISHABLE_KEY', 'pk_live_placeholder');
+    vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    resetEnvCache();
+    expect(await state()).toMatchObject({ mode: 'live', stripePaymentsEnabled: true, livePayments: false, ready: false });
+    await ben.post(live).send({ enabled: true, confirm: 'LIVE' }).expect(200);
+    expect(await state()).toMatchObject({ webhookConfigured: false, ready: false, publishableKey: null });
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', WHSEC);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    resetEnvCache();
+    expect(await state()).toMatchObject({ stripePaymentsEnabled: false, ready: false });
+    vi.stubEnv('VERCEL_ENV', 'production');
+    resetEnvCache();
+    expect(await state()).toMatchObject({ ready: true, outboundEnabled: false, webhookConfigured: true });
+    const token = tokenOf(a.payUrl);
+    for (const method of ['card', 'ach']) await pubPost(token + '/intent', { method }).expect(200);
+    await savePaymentSettings(db, { emailInvoices: true }, null);
+    await saveMoneySettings(db, { ...(await getMoneySettings(db)), fromEmail: 'billing@protech.example' }, admin.id);
+    setEmailSender(fakeSender);
+    expect((await ben.post('/api/money/invoices/' + a.invoiceId + '/send')).body.state).toBe('held');
+    expect(sent).toHaveLength(0);
+    await ben.post(live).send({ enabled: false }).expect(200);
+    expect(await state()).toMatchObject({ ready: false, livePayments: false });
+    await pubPost(token + '/intent', { method: 'card' }).expect(409);
+  });
+
   it('refuses live keys until an admin switches Live payments on (typed LIVE, audited) and sending is on; mixed keys are off', async () => {
     const { ben, val } = await people();
     const { job: j } = await job();
