@@ -30,7 +30,13 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   for (const token of [reader, denied]) await call(sizing, mix, token).expect(403);
   await call(sizing, { ...mix, days: 30 }).expect(400);
   await call(sizing, { ...mix, customer: 'forbidden' }).expect(400);
-  expect((await call(sizing, mix).expect(200)).body.result.requiredTB).toBe(7.49);
+  const storageSku = '10TB WD Purple Pro Surveillance Internal Hard Drive HDD';
+  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,model,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
+    values('drive10','protech','Purple Pro Hard Drive','Western Digital',${storageSku},${storageSku},'drive10','verified','drive10',29999,0.083,'2026','2026'),
+    ('drive16','protech','UniFi Enterprise Hard Drive','UniFi','UACC-HDD-E-16TB','UACC-HDD-E-16TB','drive16','verified','drive16',40000,0,'2026','2026')`);
+  expect((await call(sizing, mix).expect(200)).body.result).toMatchObject({requiredTB:7.49,capacityTB:10,sku:storageSku});
+  await db.execute(sql`update proposals.products set name='Internal hard drive, internal notes' where id='drive10'`);
+  expect((await call(sizing, mix).expect(200)).body.result.sku).not.toBe(storageSku);
   const index = (await call(guide).expect(200)).body.result;
   expect(index.topics).toHaveLength(15);
   expect(index.designSkus).toEqual(expect.arrayContaining(['NST-CAT6-1000-BLU', 'QC-PROA7PLUS-FA', '0E-WMR8RMS']));

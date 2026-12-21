@@ -88,8 +88,14 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
     order by ${rank} limit ${estimating && !selected ? 2500 : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
-    // Thousands-separated lengths in cable names are measurements, not financial details.
-    !Object.values(identity(p)).some(v => sensitive.test(!estimating ? v : v.replace(/\b(\d+),(\d{3})(?=\s*(?:ft|feet|foot)\b)/ig, '$1$2')))).map(p => [p.id, p]));
+    !Object.values(identity(p)).some(value => {
+      if (!estimating) return sensitive.test(value);
+      // "Internal hard drive" describes the form factor. Recognize only this
+      // noun phrase during local assembly lookup. Check the rest of each field
+      // as usual and keep all transcript and model-facing filters unchanged.
+      const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive') : value;
+      return sensitive.test(text.replace(/\b(\d+),(\d{3})(?=\s*(?:ft|feet|foot)\b)/ig, '$1$2'));
+    })).map(p => [p.id, p]));
 }
 
 const envelope = z.object({
