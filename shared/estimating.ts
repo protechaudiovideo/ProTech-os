@@ -55,6 +55,7 @@ export interface EstimateCompleteness {
   wiring: { runs: number; provisionalRuns?: number; unresolved: number; crewHours: number; bulkCable: boolean };
 }
 export interface EstimateReport {
+  calculators?: Record<string,string>;
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   version?: number;
@@ -97,6 +98,7 @@ export interface EstimateReport {
 }
 export interface EstimateRun {
   upgradeAvailable?: boolean;
+  calculatorUpdates?: string[];
   id: string;
   status: 'running' | 'completed' | 'failed';
   startedAt: string;
@@ -106,4 +108,11 @@ export interface EstimateRun {
   costCents: number | null;
   error: string | null;
   report: EstimateReport | null;
+}
+
+export interface EquipmentCheck {
+  runId: string;
+  versions?: Record<string,string>;
+  notes: string[];
+  issues: string[];
 }

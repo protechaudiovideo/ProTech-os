@@ -21,10 +21,14 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const call = (name: string, body = {}, token = editor) => request(app).post('/api/agent/tools/' + name)
     .set('Authorization', 'Bearer ' + token).send(body);
   const guide = 'proposals_design_standards';
-  for (const name of [list, result, link, guide]) {
+  for (const name of [list, result, link, guide, 'proposals_equipment_coverage', 'proposals_recheck_equipment']) {
     for (const token of [reader, denied]) await call(name, {}, token).expect(403);
     await call(name, { start: true }).expect(400);
   }
+  const coverage = (await call('proposals_equipment_coverage').expect(200)).body.result;
+  expect(coverage.relevant).toEqual(coverage.covered + coverage.missing);
+  expect(coverage.calculators.Origin).toMatch(/^[a-f0-9]{16}$/);
+  await call('proposals_recheck_equipment',{kind:'studio',sourceId:'blind:'+'a'.repeat(64)}).expect(400);
   const planner='proposals_network_plan';
   for(const token of [reader,denied])await call(planner,{},token).expect(403);
   const plan={ nodes:[{id:'core',sku:'USW-Pro-24-PoE'},{id:'remote',sku:'USW-Flex',parent:'core',port:1},

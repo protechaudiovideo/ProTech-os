@@ -27,6 +27,7 @@ export interface EstimatePass {
   designed?: boolean;
 }
 export interface EstimateOptions {
+  origin?: Awaited<ReturnType<typeof loadOrigin>>;
   /** Calibration uses local engineering checks and the same input limits as production. */
   blind?: boolean;
   db: Db;
@@ -590,9 +591,11 @@ export async function estimateAI(
   if (designed) {
     // Separate exact lookup from the specialty shortlist. Rank and spelling
     // cannot displace a standard part. Re-read eligibility and current pricing.
+    const audio = draft.requirements?.some(r => r.role === 'ceilingSpeaker') || plan.lines.some(audioSpeaker);
+    const origin = audio ? (opts.origin ?? await loadOrigin(opts.db)) : undefined;
     const rows = await catalog(
       opts.db,
-      designSkus.map((s) => s.toLowerCase()),
+      [...new Set([...designSkus, ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
       false,
       true,
       true,
@@ -622,9 +625,8 @@ export async function estimateAI(
         imageUrl: p.image,
       });
     }
-    const audio = draft.requirements?.some(r => r.role === 'ceilingSpeaker') || plan.lines.some(audioSpeaker);
     compileDesign(plan, draft.requirements ?? [], inventory, opts.transcript, evidence, alternatives,
-      audio ? await loadOrigin(opts.db) : undefined);
+      origin);
   }
   return { plan, evidence, searches, options: alternatives, designed };
 }

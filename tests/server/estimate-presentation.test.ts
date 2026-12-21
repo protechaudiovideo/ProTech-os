@@ -167,3 +167,48 @@ it('keeps engineering maps private, detects stale edits and checks presentation 
   expect((await read()).canApply).toBe(false);
   await editor.post(url).send({ proposalId: id, revision: posted.revision, plan: posted.plan }).expect(409);
 });
+
+it('requires review if a later edit drops coverage even when the estimate passed', async () => {
+  const id = await draft(false);
+  const saved = [{ name: 'UniFi G6 Turret', sku: 'UVC-G6-Turret-W', quantity: 3, evidence: 'private speech' }];
+  await db.execute(
+    sql`update proposals.estimate_runs set report = jsonb_set(report,'{items}',${JSON.stringify(saved)}::jsonb)`,
+  );
+  const { ctx } = await os();
+  const history = () => listPublications(ctx, 'protech', id);
+  const patch = (quantity: number) =>
+    save({
+      type: 'quote.save',
+      quoteId: id,
+      patch: {
+        lines: [
+          quoteLineSchema.parse({ id: 'replacement', name: 'IP Camera', quantity, priceCents: 20000 }),
+          quoteLineSchema.parse({
+            id: 'optional',
+            name: 'IP Camera',
+            quantity: 1,
+            priceCents: 20000,
+            optional: true,
+            selected: false,
+          }),
+          quoteLineSchema.parse({ id: 'box', name: 'Camera Junction Box', quantity: 3, priceCents: 2000 }),
+        ],
+      },
+    });
+  await patch(2);
+  expect((await history()).estimateReview).toBe('required');
+  await expect(
+    publish(
+      ctx,
+      { ...user, via: 'session' },
+      { quoteId: id, action: 'present', expectedFingerprint: (await history()).current!.fingerprint },
+    ),
+  ).rejects.toThrow('cameras (3 → 2)');
+  const [review] = (
+    await db.execute<{ body: string }>(sql`select body from core.inbox_items where handler='proposals.estimate-review'`)
+  ).rows;
+  expect(review.body).toContain('cameras (3 → 2)');
+  expect(review.body).not.toContain('private speech');
+  await patch(3);
+  expect((await history()).estimateReview).toBeNull();
+});

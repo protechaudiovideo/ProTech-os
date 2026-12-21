@@ -1,5 +1,6 @@
 // Bundles the server with esbuild. With --vercel it first embeds the built web app (dist/public)
 // into server/static-assets.generated.ts so the Vercel function can serve it.
+import { calculatorRevisions } from './calculator-revisions.mjs';
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, sep } from 'node:path';
@@ -55,6 +56,7 @@ await build({
   entryPoints: [vercel ? 'server/vercel.ts' : 'server/index.ts'],
   outfile: vercel ? 'dist/vercel/handler.mjs' : 'dist/server/index.mjs',
   bundle: true,
+  define: { __CALCULATOR_REVISIONS__: JSON.stringify(calculatorRevisions()) },
   platform: 'node',
   target: 'node22',
   format: 'esm',

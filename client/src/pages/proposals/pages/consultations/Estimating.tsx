@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, ChevronDown, Play } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { EstimateHistory, EstimateReport, EstimateRun } from '@shared/estimating';
+import type { EquipmentCheck, EstimateHistory, EstimateReport, EstimateRun } from '@shared/estimating';
 import { formatCents } from '@shared/proposals/money';
 import { Badge, Banner, Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
@@ -41,6 +41,10 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
     // The POST might still have succeeded. Reconcile before offering another paid request.
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
+  const recheck = useMutation({
+    mutationFn: () => osFetch<EquipmentCheck>(path + '/recheck'),
+    retry: false,
+  });
   const run = query.isError ? null : query.data?.run;
   if (!replay && !run && !query.isError) return null;
 
@@ -71,6 +75,29 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
           : start.isError ? errorMessage(start.error)
           : null}
       </div>
+      {!running && run?.status === 'completed' && run.report && (
+        <div className="stack small">
+          <div className="row-between">
+            <div>
+              <strong>{upgrade ? 'Updated calculators available' : 'Equipment check'}</strong>
+              <p className="muted">{run.calculatorUpdates?.length ? run.calculatorUpdates.join(' · ') + ' changed. ' : ''}
+                Check saved equipment against current rules for free. Your proposal stays unchanged.</p>
+            </div>
+            <Button size="s" disabled={recheck.isPending} onClick={() => recheck.mutate()}>
+              {recheck.isPending ? 'Checking…' : 'Recheck equipment'}
+            </Button>
+          </div>
+          {recheck.isError && <Banner kind="warn" title="Couldn’t check equipment">{errorMessage(recheck.error)}</Banner>}
+          {recheck.data && !recheck.isPending && (recheck.data.runId !== run.id ?
+            <p>Estimate changed. Reload the estimate before checking again.</p> :
+            <div role="status" className="stack">
+              <strong>Saved items · provisional connections</strong>
+              <p>Check the current draft, final wiring, speaker modes and any missing scope separately.</p>
+              {recheck.data.notes.map((note,i) => <p key={i}>{note}</p>)}
+              {!!recheck.data.issues.length && <ul>{recheck.data.issues.map((issue,i) => <li key={i}>{issue}</li>)}</ul>}
+            </div>)}
+        </div>
+      )}
       {replay && !query.isError && !query.isLoading && !running && (!run || run.status === 'failed' || upgrade) && (
         <div className="row-between est-start">
           <div className="small">

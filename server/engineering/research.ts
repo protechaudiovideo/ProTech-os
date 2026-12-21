@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hardwareFor } from '@shared/network-hardware';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import { readEvidence, saveEvidence } from './cache';
@@ -82,13 +83,19 @@ Research exact product capabilities and contraindications using live web search.
 // A small positive list deliberately excludes names from ad hoc/custom lines.
 const makers = ['Samsung', 'Sony', 'LG', 'Epson', 'Denon', 'Marantz', 'Control4', 'Episode', 'WattBox', 'Strong', 'Origin Acoustics',
   'KGEAR', 'Sonance', 'Sonos', 'Sanus', 'Chief', 'Kanto', 'Yale', 'Schlage', 'Kwikset', 'August', 'Lutron', 'UniFi', 'Ubiquiti',
-  'Araknis Networks', 'First Alert', 'Resideo', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
+  'Araknis Networks', 'Araknis', 'First Alert', 'Resideo', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
 export function catalogPart(line: EngineeringLine) {
   if (!line.productId) return;
   const brand = makers.find(m => m.toLowerCase() === line.manufacturer.trim().toLowerCase());
   if (!brand) return;
   // A model field is often a marketing name. Only accept a structured,
   // non-sensitive catalog identifier, never a description or free-text line.
+  // A few manufacturer part codes (e.g. UVC-AI-PTZ) have no digits.
+  // Use only a canonical, verified identity here. Never forward arbitrary text.
+  if (brand === 'UniFi' || brand === 'Ubiquiti') {
+    const device = hardwareFor(line.sku) ?? hardwareFor(line.model);
+    if (device?.brand === 'UniFi' && !sensitive.test(device.sku)) return { brand, model: device.sku };
+  }
   for (const raw of [line.model, line.sku]) {
     const model = raw.trim();
     if (!model || sensitive.test(model)) continue;
@@ -100,6 +107,7 @@ export function catalogPart(line: EngineeringLine) {
 
 function topic(line: EngineeringLine, checks: Set<string>) {
   const label = [line.name, line.category, line.system, line.manufacturer].join(' ');
+  if (checks.has('Network profile')) return 'Verify maximum input watts, PoE tier, available downstream budget by feed, interface rates, camera streams and bitrates in the exact manufacturer specification. Identify any unknowns.';
   if (checks.has('Hardware and clearance')) return 'VESA pattern, supported display sizes, rated load, hardware, spacers and recessed outlet clearances';
   if (checks.has('Door thickness')) return 'Door preparation, thickness, backset, bore, handing, strike location and trim clearance';
   if (checks.has('Audio transport')) return 'Control4 source selection. Can it wirelessly send its existing whole-house audio stream to this endpoint for synchronized playback? Distinguish this from local casting or driver control. Check zone volume, EQ, drivers and firmware.';
@@ -257,6 +265,7 @@ type Group = { parts: Part[]; fingerprint: string; cached?: { findings: Passage[
 // Build groups locally before private extraction. Never let a model response,
 // a room label, or a free-text requirement become a public query or cache value.
 function groupName(line: EngineeringLine, checks: Set<string>) {
+  if (checks.has('Network profile')) return 'network-profile:' + line.id;
   if (checks.has('Hardware and clearance')) return 'display:' + line.location.trim();
   if (checks.has('Door thickness')) return 'lock:' + line.id;
   const label = [line.name, line.category, line.system, line.manufacturer].join(' ');
@@ -293,6 +302,13 @@ function groupsFor(lines: EngineeringLine[], result: ReviewResult) {
     // An unknown dependency or ambiguous marketing name must not suppress
     // a fresh search. Bind each citation to its exact group and part order.
     if (skipped.has(name) || group.parts.some(p => !/\d/.test(p.model))) continue;
+    // Reuse only the public device specification question across jobs.
+    // Room, quantity, context and design conclusions are never reused here.
+    if (name.startsWith('network-profile:') && group.parts.length === 1) {
+      const {brand, model, question, line} = group.parts[0];
+      group.fingerprint = sha256(JSON.stringify(['network-profile-v1',MODEL,brand,model,question,line.sku]));
+      continue;
+    }
     const identities = group.parts.map(({ brand, model, question, line }) => [
       brand, model, question, line.sku, line.quantity, line.system, line.category, line.description, !!line.clientSupplied,
     ]);

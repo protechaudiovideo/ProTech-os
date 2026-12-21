@@ -1,6 +1,8 @@
 import { calculateNetwork } from '@shared/network-planner';
 import type { NetworkPlan } from '@shared/network-types';
 import { sql } from 'drizzle-orm';
+import { isLineIncluded } from '@shared/proposals/calc';
+import { reducedCoverage } from './estimate-dependencies';
 import type { Quote } from '@shared/proposals/schemas';
 import { usersWithAccess } from '../../access/recipients';
 import { getDb } from '../../db';
@@ -33,18 +35,32 @@ export async function estimateReview(ctx: AppContext, tenant: string, quote: Quo
         from lineage l join idempotency i on i.selected_id=l.id
         where i.tenant_id=? and i.request_id like 'cns:%' and split_part(i.request_id,':',4) in ('new','ver')
     )
-    select e.id, e.report#>>'{completeness,status}' as status
+    select e.id, e.report#>>'{completeness,status}' as status,
+      (select jsonb_agg(jsonb_build_object('sku', line->'sku', 'quantity', line->'quantity', 'name',line->'name'))
+       from jsonb_array_elements(case when jsonb_typeof(e.report->'items')='array' then e.report->'items' else '[]'::jsonb end) as line) as items
       from sources s join proposals.estimate_runs e on e.request_id::text=s.request and e.source_id=s.consultation
       where e.tenant_id=? and e.kind='native' and e.status='completed'
       order by s.version desc, e.started_at desc limit 1`,
     )
-    .get<{ id: string; status: string }>(tenant, quote.id, tenant, tenant, tenant);
-  const network = await ctx.db.prepare('select plan, generation, stale from core.network_plans where quote_id=? and revision=?')
+    .get<{ id: string; status: string; items: Parameters<typeof reducedCoverage>[0] | null }>(
+      tenant,
+      quote.id,
+      tenant,
+      tenant,
+      tenant,
+    );
+  const network = await ctx.db
+    .prepare('select plan, generation, stale from core.network_plans where quote_id=? and revision=?')
     .get<{ plan: NetworkPlan; generation: number; stale: boolean }>(quote.id, quote.rev);
   const checked = network && calculateNetwork(network.plan);
   const needsNetwork = network && (network.stale || checked?.status !== 'pass');
-  if (run?.status !== 'incomplete' && !needsNetwork) return null;
+  const reductions = reducedCoverage(
+    run?.items ?? [],
+    quote.lines.filter((l) => l.kind === 'equipment' && isLineIncluded(l)),
+  );
+  if (run?.status !== 'incomplete' && !needsNetwork && !reductions.length) return null;
   const identity = [tenant, quote.id, quote.rev, fingerprint, run?.id ?? 'network'];
+  if (reductions.length) identity.push(...reductions);
   if (needsNetwork) identity.push(String(network.generation), checked!.version);
   const key = 'estimate-review:' + sha256Hex(JSON.stringify(identity));
   const row = await ctx.db
@@ -56,6 +72,7 @@ export async function estimateReview(ctx: AppContext, tenant: string, quote: Quo
     .get<{ status: string }>(key, handler);
   return {
     key,
+    reductions,
     status: row?.status === 'answered' ? 'reviewed' : row?.status === 'open' ? 'pending' : 'required',
   };
 }
@@ -65,34 +82,38 @@ class ReviewNeeded extends Error {
     readonly key: string,
     readonly tenant: string,
     readonly quote: Quote,
+    readonly reductions: string[],
   ) {
     super('Estimate needs review');
   }
 }
 
-export async function requireEstimateReview(
-  ctx: AppContext,
-  principal: Principal,
-  quote: Quote,
-  fingerprint: string,
-) {
+export async function requireEstimateReview(ctx: AppContext, principal: Principal, quote: Quote, fingerprint: string) {
   const review = await estimateReview(ctx, principal.tenantId, quote, fingerprint);
   if (!review || review.status === 'reviewed') return;
+  const detail = review.reductions.length
+    ? ' Reduced coverage since estimation — ' + review.reductions.join(', ') + '.'
+    : '';
   if (principal.via !== 'session' || principal.userId === 'system')
-    throw conflict('Ask a proposal manager to review this incomplete estimate in ProTech OS.', 'estimate_review');
-  if (review.status === 'pending')
     throw conflict(
-      'Incomplete estimate. A proposal manager must resolve the flagged work in the Inbox before presentation.',
+      'Ask a proposal manager to review this incomplete estimate in ProTech OS.' + detail,
       'estimate_review',
     );
-  throw new ReviewNeeded(review.key, principal.tenantId, quote);
+  if (review.status === 'pending')
+    throw conflict(
+      'Incomplete estimate. A proposal manager must resolve the flagged work in the Inbox before presentation.' +
+        detail,
+      'estimate_review',
+    );
+  throw new ReviewNeeded(review.key, principal.tenantId, quote, review.reductions);
 }
 
 // Wait for publication to roll back before opening the internal decision.
 // No customer data or transcript excerpts enter the shared Inbox.
 export async function requestEstimateReview(error: unknown): Promise<never> {
   if (!(error instanceof ReviewNeeded)) throw error;
-  const { key, quote, tenant } = error;
+  const { key, quote, tenant, reductions } = error;
+  const detail = reductions.length ? 'Reduced coverage since estimation — ' + reductions.join(', ') + '. ' : '';
   const db = getDb();
   await postInboxItem(db, {
     dedupeKey: key,
@@ -101,7 +122,9 @@ export async function requestEstimateReview(error: unknown): Promise<never> {
     createdBy: 'Estimating',
     notify: false,
     title: `Review incomplete estimate ${quote.number} v${quote.version}`,
-    body: 'Check Network Planner and the flagged scope, parts and labor in the saved proposal. After resolving the issues, type “Resolved” followed by what you verified. Only a proposal manager can clear this revision. This does not present or send it.',
+    body:
+      detail +
+      'Check Network Planner and the flagged scope, parts and labor in the saved proposal. After resolving the issues, type “Resolved” followed by what you verified. Only a proposal manager can clear this revision. This does not present or send it.',
     evidenceUrl: '/proposals/quotes/' + quote.id,
     onAnswer: handler,
     data: { quoteId: quote.id, revision: quote.rev, tenant },
@@ -110,7 +133,8 @@ export async function requestEstimateReview(error: unknown): Promise<never> {
     where handler=${handler} and status='open' and data->>'quoteId'=${quote.id}
     and data->>'tenant'=${tenant} and created_by_kind='system' and data->'revision' <= to_jsonb(${quote.rev}::bigint) and dedupe_key<>${key}`);
   throw conflict(
-    'Incomplete estimate. Resolve the flagged scope, parts and labor, then answer the review in the Inbox before presenting. Nothing was sent.',
+    detail +
+      'Incomplete estimate. Resolve the flagged scope, parts and labor, then answer the review in the Inbox before presenting. Nothing was sent.',
     'estimate_review',
   );
 }

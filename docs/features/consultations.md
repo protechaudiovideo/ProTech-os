@@ -159,3 +159,11 @@ switch is used.
   with no model fine-tuning or automatic update of a presented proposal.
 * Installation and purchasing check deposit status after acceptance. A reversed
   payment can put the job back on hold. The handoff does not place orders.
+
+## Calculator changes and scope review
+
+New estimates store fingerprints for the shared calculator sources and the live Origin catalog. Edit scripts/calculator-sources.json when reorganizing engines. The build embeds the fingerprints so production needs no source checkout. New matching uses the Origin amplifier list and eligible proposal pricing and labor. An unrecognized model or conflicting application still requires a designer.
+
+**Recheck equipment** reads the saved estimate and available matching consultation, including internal clarifications. It checks current catalog matches, scope counts, provisional connections, camera storage and speaker matching where applicable. It does not rewrite the proposal or request AI. Review actual port assignments, manual edits, wiring mode, amplifier replacements and site facts separately. A paid Studio replay is offered when the estimator or a calculator changes. Older saved runs stay intact. Review reductions in device counts before presentation.
+
+For native Plaud file exports, send the recording metadata and all transcript segments together. A nonempty next cursor or incomplete paged result is rejected. Segment UID time offsets are milliseconds. Unzoned start_at on a Plaud f_ file is UTC. A successful local replay cannot establish that the external Plaud or Zapier delivery is enabled. Verify lastRecordingAt and lastProposalUpdatedAt through consultations_list.

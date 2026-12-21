@@ -1,5 +1,6 @@
 // Deterministic checks only verify the named dimension. A VESA or weight match
 // can never clear hardware, wall conditions, synchronization or an entire design.
+import { networkCoverage } from '@shared/network-coverage';
 import { createHash } from 'node:crypto';
 import type { EngineeringContext, EngineeringLine as Line, EngineeringSource as Source, Evidence, Finding, ReviewResult } from '@shared/engineering';
 import { normalizePart } from '@shared/proposals/catalogIdentity';
@@ -190,6 +191,13 @@ export function localReview(context: EngineeringContext): ReviewResult {
       return { add, answer, specs };
     }
 
+    for (const line of lines) {
+      const profile = networkCoverage(line);
+      if (!profile?.missing.length) continue;
+      const { add } = group([line], 'Establish network capacity for ' + identify(line) + '.', []);
+      add('Network profile', 'needs_information', profile.missing.join('. ') + '.',
+        'Check the manufacturer specifications for this exact revision. Recheck the network and recording plan before presentation.');
+    }
     const { displays, mounts } = displayEquipment(lines);
     if (displays.length || mounts.length) {
       const pair = [...displays, ...mounts];

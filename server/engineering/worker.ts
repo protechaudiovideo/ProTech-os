@@ -1,3 +1,4 @@
+import { catalogResearch } from './catalog-research';
 import { inquiryTick } from './inquiries';
 import { benchTick } from './bench-sync';
 import { observationTick } from './observations';
@@ -173,9 +174,11 @@ export async function engineeringTick(db: Db) {
     benchTick(db),
     observationTick(db),
     inquiryTick(db),
+    process.env.VERCEL_ENV === 'production' && new Date().getUTCHours() === 0
+      ? catalogResearch(db,new Date(),fetch) : Promise.resolve(),
   ]);
   if (review.status === 'rejected') throw review.reason;
-  const failed = ['equipment tests', 'equipment reports', 'supplier inquiries'].filter(
+  const failed = ['equipment tests', 'equipment reports', 'supplier inquiries', 'catalog research'].filter(
     (_, i) => other[i].status === 'rejected',
   );
   if (failed.length) throw new Error('Engineering could not refresh ' + failed.join(', ') + '.');

@@ -1,3 +1,7 @@
+import { sql } from 'drizzle-orm';
+import type { EstimateReport } from '@shared/estimating';
+import type { Db } from '../../db';
+import { PROTECH_TENANT } from '../services/tenants';
 import type { DraftPlan } from '@shared/schema/consultations';
 
 type Gap = { key: string; question: string; searches: string[]; critical: boolean };
@@ -38,9 +42,10 @@ const keypad =
   /\b(?:(?:secondary|additional|second|wireless|remote|touch|bedroom) (?:control )?(?:touchscreen|keypad|panel)|keypads?|touchscreens?|panel (?:in|for) (?:the )?(?:master|primary|bedroom))\b/;
 // Product names often omit the device type altogether. Keep these patterns
 // narrow. A rack accessory or a reference to a compatible model is not a device.
-const apProduct = /\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|an \d+ ap)\b/;
+const apProduct =
+  /\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|u[67] (?:outdoor|lite|pro|in wall)|an \d+ ap)\b/;
 const cameraProduct =
-  /\b(?:cameras?|(?:outdoor|indoor|floodlight|spotlight|stick up) cam|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|instant|flex|180))\b/;
+  /\b(?:cameras?|(?:outdoor|indoor|floodlight|spotlight|stick up) cam|(?:unifi|ubiquiti|uvc) g[3-9] (?:pro |mini )?(?:turret|dome|bullet|instant|ins|flex|180)|uvc ai (?:ptz|ms))\b/;
 const attachment =
   /\b(?:mounts?|mounting|brackets?|stands?|covers?|cables?|wires?|pre ?wir\w*|boxes|injectors?|adapters?|grilles?|apple tv|drops?|runs?|junction box|skins?)\b/;
 const replace = /\breplace (?:the |our |their )?existing\b/;
@@ -75,7 +80,18 @@ const systems: [string, RegExp, RegExp, string][] = [
   ['soundbars', /\bsound ?bars?\b/, /\b(?:sound ?bars?|sonos (?:beam|arc|ray))\b/, 'soundbar'],
   ['projectors', /\bprojectors?\b/, /\bprojectors?\b/, 'projector'],
   ['subwoofers', /\bsubwoofers?\b/, /\b(?:subwoofers?|sonos sub)\b/, 'subwoofer'],
-  ['doorbells', /\b(?:video )?doorbells?\b/, /\b(?:doorbells?|unifi g[56] (?:pro )?entry)\b/, 'video doorbell'],
+  [
+    'doorbells',
+    /\b(?:video )?door ?bells?\b/,
+    /\b(?:door ?bells?|(?:unifi|uvc) g[56] (?:pro )?entry)\b/,
+    'video doorbell',
+  ],
+  [
+    'supplemental detectors',
+    /\b(?:(?:supplemental|monitored|alarm) )?smoke (?:detectors?|sensors?)\b/,
+    /\b(?:smoke (?:detectors?|sensors?|alarms?)|smoke,? heat and co detector|prosixcmbov)\b/,
+    'alarm smoke detector',
+  ],
 ];
 const general = /\b(?:install\w*|provide|supply|include|add|replace|fit|equip|deliver|upgrade)\b/;
 const outside = (clause: string) =>
@@ -99,6 +115,134 @@ const promisesWifi = (summary: string[]) =>
         wifi.test(c) &&
         !/\b(?:wi ?fi (?:enabled|capable|module|card)|pre ?wire|infrastructure|cabling)\b/.test(c),
     );
+
+// Independent of model output. A camera at a door and a camera built into
+// the doorbell are separate functions unless the designer confirms coverage.
+const entry = /\b(?:door ?bells?|(?:unifi|uvc) g[56] (?:pro )?entry)\b/;
+const outdoor = /\b(?:outdoor|exterior|outside|an \d+ ap o)\b/;
+const suppliedAccessory =
+  /\b(?:uacc|junction|camera jb|hub cover|protector|replacement lens|rack ears|screws|wall plate|insert|trim kit|back box)\b/;
+const alarmSmoke = /\b(?:monitored|supplemental|alarm (?:system|panel)|security (?:system|panel))\b/;
+function matchesDevice(name: string, product: RegExp, label: string) {
+  if (suppliedAccessory.test(label) && name !== 'storage drives') return false;
+  if (name === 'equipment racks' && /\b(?:sr wms? \d+u|0e wmr\w+)\b/.test(label)) return true;
+  if (name === 'cameras' && entry.test(label)) return false;
+  if (name === 'doorbells' && /\b(?:chime|transformer|wedge|button cover)\b/.test(label)) return false;
+  return product.test(label) && !attachment.test(label);
+}
+
+type Part = { sku: string; name: string; quantity: number };
+const coverage: [string, RegExp][] = [
+  ...systems.map(([name, , product]): [string, RegExp] => [name, product]),
+  [
+    'outdoor access points',
+    /\b(?:an \d+ ap o|u[67] (?:pro )?outdoor|(?:exterior|outdoor) (?:wireless )?access point)\b/,
+  ],
+  ['network switches', /\b(?:usw|an \d+ sw|(?:poe\+*|network|ethernet|managed) switch)\b/],
+  ['recorders', /\b(?:unvr|nvr|network video recorder)\b/],
+  ['storage drives', /\b(?:hard drive|hdd|surveillance drive)\b/],
+  ['amplifiers', /\b(?:amplifiers?|proa\d+|ga\d+)\b/],
+  ['equipment racks', /\b(?:sr wms? \d+u|0e wmr\w+|(?:floor|wall|equipment|rolling) rack)\b/],
+  ['custom panels', /\b(?:rp1u blank ce|custom (?:rack )?panel)\b/],
+];
+// Compare by function, allowing substitutions. Only return controlled names
+// and numbers to the manager Inbox, never product or consultation text.
+export function reducedCoverage(before: Part[], after: Part[]) {
+  const counts = (items: Part[]) => {
+    const totals = new Map<string, number>();
+    for (const item of items) {
+      if (!item || typeof item.name !== 'string' || !Number.isFinite(item.quantity) || item.quantity <= 0) continue;
+      const label = normalize(item.name.split(/\s+with\s+/i)[0] + ' ' + (item.sku || ''));
+      for (const [name, product] of coverage) {
+        if (!matchesDevice(name, product, label)) continue;
+        totals.set(name, (totals.get(name) ?? 0) + item.quantity);
+      }
+    }
+    return totals;
+  };
+  const old = counts(before);
+  const current = counts(after);
+  return [...old].flatMap(([name, n]) => {
+    const now = current.get(name) ?? 0;
+    return now < n ? [name + ' (' + n + ' → ' + now + ')'] : [];
+  });
+}
+
+// Track separately stated room allowances, repeated recaps, last-minute
+// corrections and explicit exclusions. A tentative recap can raise a hold,
+// but cannot initiate a search or create a purchase.
+function scopeCount(clauses: string[], phrase: RegExp, name: string) {
+  let requested = 0;
+  let declined = false;
+  let provisional = false;
+  const placed = new Map<string, number>();
+  for (const clause of clauses) {
+    const clean = name === 'cameras' ? clause.replace(/\b(?:door ?bell cameras?|camera door ?bells?)\b/g, '') : clause;
+    const match = phrase.exec(clean);
+    if (!match || attachment.test(clause) || infrastructure.test(clause)) continue;
+    if (excluded.test(clause) && !replace.test(clause)) {
+      if (
+        /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel)\b/.test(clause) &&
+        !/\b(?:more|extra|additional|other)\b/.test(clause)
+      ) {
+        declined = true;
+        requested = 0;
+        placed.clear();
+      }
+      continue;
+    }
+    if (
+      outside(clause) ||
+      /\b(?:need to (?!install|add|include|supply|order|buy|replace|provide)|need for|wiring|just add power|electrician|last house|old house|used to|example|previous|each costs?)\b/.test(
+        clause,
+      )
+    )
+      continue;
+    const before = clean.slice(0, match.index);
+    const qty =
+      /\b([1-9]\d?) (?:new |wired |hardwired |hard wired |outdoor |indoor |exterior |in |additional |more |unifi |poe |wireless )*$/.exec(
+        before,
+      );
+    const recap =
+      !!qty &&
+      /\b(?:i think|we think|we want|that.s|total|altogether|in all|we.re doing|we.ll do|those|that you talked about|final count|make that|let.s do)\b/.test(
+        clause,
+      );
+    if (!explicit.test(clause) && !recap && !(qty && /\b(?:more|additional|another)\b/.test(clause))) continue;
+    if (
+      name === 'supplemental detectors' &&
+      !alarmSmoke.test(clause) &&
+      !(placed.size && /\b(?:more|additional)\b/.test(clause))
+    )
+      continue;
+    const n = qty ? Number(qty[1]) : 1;
+    const correction =
+      /\b(?:actually|correction|changed? to|make that|installer clarification|final count|total|altogether|in all)\b/.test(
+        clause,
+      );
+    if (correction) placed.clear();
+    const room =
+      /^(?: (?:at|in|by|on))? (?:the )?((?:front|back|garage|rear|side) (?:door|entry)|(?:first|second|third|main|top|ground|\d+(?:st|nd|rd|th)?) floor|basement|attic|upstairs|downstairs|garage|den|patio|yard|porch|driveway|kitchen|living room|office|hallway|hall|bedroom)\b/.exec(
+        clean.slice(match.index + match[0].length),
+      );
+    const additional = /\b(?:more|additional|another)\b/.test(before);
+    if (room) {
+      const prior = placed.get(room[1]) ?? 0;
+      placed.set(room[1], n + (additional ? prior : 0));
+    }
+    requested = room && !correction ? requested : additional && !correction ? requested + n : n;
+    provisional = !explicit.test(clause);
+    declined = false;
+  }
+  return {
+    requested: Math.max(
+      requested,
+      [...placed.values()].reduce((a, b) => a + b, 0),
+    ),
+    declined,
+    provisional,
+  };
+}
 
 // Remove only unsupported promises, keeping the reviewed design and unaffected
 // rooms. An explicit transcript gap alone does not invalidate unrelated text.
@@ -142,7 +286,10 @@ export function holdUnsupportedPromises(plan: DraftPlan, gaps: Gap[]) {
 
 // Missing functions are prompts for review, not purchase authorizations.
 // Queries use product words and dimensions only. Never return raw speech.
-export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
+export function checkDependencies(
+  plan: Pick<DraftPlan, 'summary' | 'scope'> & { lines: (Part & { model?: string; manufacturer?: string })[] },
+  transcript: string,
+): Gap[] {
   const gaps: Gap[] = [];
   const parts = plan.lines
     .filter((l) => l.quantity > 0)
@@ -157,6 +304,7 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     parts.reduce((n, p) => (pattern.test(p.label) && !except?.test(p.label) ? n + p.qty : n), 0);
   const has = (pattern: RegExp, except?: RegExp) => count(pattern, except) > 0;
   const clauses = transcript
+    .replace(/(^|\n)installer clarification\.\s*/gi, '$1Installer clarification: ')
     .split(
       /[.?!;\n]+|\b(?:but|instead|however|then)\b|(?:,| and )\s*(?=(?:add|install|provide|supply|we|no|new|keep|reuse|existing)\b)/i,
     )
@@ -374,34 +522,21 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     );
   const wirelessCoverage = promisesWifi(summary);
   for (const [name, phrase, product, search] of systems) {
-    let requested = 0;
-    let declined = false;
-    for (const clause of clauses) {
-      const match = phrase.exec(clause);
-      if (!match) continue;
-      if (excluded.test(clause) && !replace.test(clause)) {
-        if (!attachment.test(clause)) {
-          declined = true;
-          requested = 0;
-        }
-        continue;
-      }
-      if (
-        attachment.test(clause) ||
-        !explicit.test(clause) ||
-        outside(clause) ||
-        /\b(?:need to (?!install|add|include|supply|order|buy|replace|provide)|need for|wiring|just add power)\b/.test(
-          clause,
-        )
-      )
-        continue;
-      const before = clause.slice(0, match.index);
-      const qty = /\b(\d{1,2}) (?:new |wired |outdoor |indoor |in )*$/.exec(before);
-      requested = qty ? Number(qty[1]) : 1;
-      declined = false;
-    }
+    const { requested, declined, provisional } = scopeCount(clauses, phrase, name);
     if (laborOnly && !/\b(?:supply|purchase|order|buy)\b/.test(spoken)) continue;
-    const listed = devices(product);
+    const listed = parts.reduce((n, p) => n + (matchesDevice(name, product, p.device) ? p.qty : 0), 0);
+    if (
+      name === 'access points' &&
+      listed &&
+      !parts.some((p) => matchesDevice(name, product, p.device) && outdoor.test(p.device)) &&
+      scopeCount(clauses, /\b(?:outdoor|outside|exterior) (?:wireless )?(?:access points?|aps?)\b/, name).requested
+    ) {
+      gap(
+        'scope.outdoor access points',
+        'Check the requested outdoor wireless coverage. The estimate lists no outdoor access point. Confirm the model and location.',
+        [],
+      );
+    }
     if (requested > listed) {
       gap(
         'scope.' + name,
@@ -411,8 +546,10 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
           requested +
           ' or more and the estimate lists ' +
           listed +
-          '. Verify units and package sizes.',
-        listed ? [] : [search],
+          (name === 'cameras' && (parts.some((p) => entry.test(p.device)) || /\b(?:video )?door ?bell\b/.test(spoken))
+            ? '. Confirm whether the video doorbell is one of those views or an additional device.'
+            : '. Verify units and package sizes.'),
+        listed || provisional ? [] : [search],
       );
       continue;
     }
@@ -438,4 +575,38 @@ export function checkDependencies(plan: DraftPlan, transcript: string): Gap[] {
     );
   }
   return gaps;
+}
+
+// Read only the source tied to this completed run. In particular, do not look
+// up a recording via customer, quote history or the comparison benchmark.
+// A redraft replaces the consultation's notes, so require its exact run ID.
+export async function recheckScope(
+  db: Db,
+  kind: 'native' | 'studio',
+  id: string,
+  runId: string,
+  report: Pick<EstimateReport, 'summary' | 'scope' | 'items'>,
+): Promise<string[]> {
+  const unavailable = ['The exact source recording is unavailable. Verify scope against the original consultation.'];
+  if (!/^[a-z0-9_-]{1,100}$/i.test(id)) return unavailable;
+  const join =
+    kind === 'native'
+      ? sql`select coalesce(nullif(trim(c.transcript),''), (select string_agg(s->>'text', E'\\n' order by ord)
+        from jsonb_array_elements(c.segments) with ordinality as t(s,ord))) as transcript, c.operator_notes as notes
+        from proposals.estimate_runs e join proposals.consultations c on c.id::text=e.source_id
+        join proposals.consultation_runs r on r.id=e.request_id and r.consultation_id=c.id and r.kind='draft'
+        where c.draft->>'runId'=r.id::text`
+      : sql`select t.transcript, null::text as notes
+        from proposals.estimate_runs e join proposals.transcripts t on t.tenant_id=e.tenant_id and t.id=e.source_id
+        where t.source_kind in ('plaud-export','plaud-mcp')`;
+  const [source] = (
+    await db.execute<{ transcript: string | null; notes: string | null }>(sql`${join}
+    and e.kind=${kind} and e.tenant_id=${PROTECH_TENANT} and e.source_id=${id} and e.id=${runId} and e.status='completed'`)
+  ).rows;
+  if (!source?.transcript?.trim()) return unavailable;
+  const text = source.transcript + (source.notes?.trim() ? '\nInstaller clarification. ' + source.notes.trim() : '');
+  if (text.length > 200000) return unavailable;
+  return checkDependencies({ scope: report.scope, summary: report.summary, lines: report.items }, text)
+    .filter((g) => g.key.startsWith('scope.'))
+    .map((g) => g.question);
 }

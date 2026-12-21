@@ -88,8 +88,12 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
     order by ${rank} limit ${estimating && !selected ? 2500 : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
-    !Object.values(identity(p)).some(value => {
+    !Object.entries(identity(p)).some(([field, value]) => {
       if (!estimating) return sensitive.test(value);
+      // Numeric merchant alias for USW-Pro-XG-24. Allow it only in the local exact-SKU
+      // calculation. Search results and all other identity fields retain the privacy filter.
+      if (exactSku && !selected && field === 'sku' && value === '46324290879637' &&
+          /^(?:UniFi|Ubiquiti)$/i.test(p.manufacturer) && /^Pro XG 24$/i.test(p.model)) return false;
       // "Internal hard drive" describes the form factor. Recognize only this
       // noun phrase during local assembly lookup. Check the rest of each field
       // as usual and keep all transcript and model-facing filters unchanged.

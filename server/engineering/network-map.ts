@@ -8,26 +8,29 @@ import { calculateNetwork, hardwareFor } from '@shared/network-planner';
 import type { NetworkNode, NetworkPlan, NetworkResult } from '@shared/network-types';
 import { stream } from '../proposals/consultations/retention';
 import type { Db } from '../db';
+import { networkCoverage } from '@shared/network-coverage';
+import { PROTECH_TENANT } from '../proposals/services/tenants';
+export { networkSku } from '@shared/network-coverage';
 
 export const maxNodes = 500;
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function networkSku(sku: string, name = '') {
-  const spec = hardwareFor(sku);
-  if (spec) return spec.sku;
-  if (
-    /^(?:C4-CORE(?:1|3|5|-LITE-(?:TS-)?V-BL)|1588447|1588466|1588467|PROA\d+\.\d+|SONOS-(?:AMP|PORT)|OVRC-300-PRO|WB-800-IPVM-(?:6|12))$/i.test(
-      sku,
-    )
-  )
-    return 'LAN';
-  if (/mount|box|cable|injector|splitter|adapter|bracket|utility|cover|accessory/i.test(name + ' ' + sku)) return null;
-  if (
-    /^(?:AN-\d+-AP-|UVC-|UAP-|C4-T4IW|U[67]-|UDM-|USW-|AN-\d+-SW-)/i.test(sku) ||
-    /\b(?:PoE|ethernet switch|network switch)\b/i.test(name)
-  )
-    return sku || 'UNKNOWN-POE';
-  return null;
+// Re-scan local active identities on demand so an import or model edit cannot leave a stale report.
+export async function networkCoverageReport(db: Db) {
+  type Product = { id: string; sku: string; model: string; name: string; manufacturer: string; category: string };
+  const { rows } = await db.execute<Product>(sql`select p.id, p.sku, p.model, p.name, p.manufacturer, p.category
+    from proposals.products p left join core.products c on c.id = p.core_product_id
+    where p.tenant_id = ${PROTECH_TENANT} and (p.core_product_id is null or c.is_active is true)
+      and c.is_discontinued is not true and p.pricing_status <> 'sample'
+    order by p.manufacturer, p.sku, p.id`);
+  let relevant = 0;
+  const gaps = rows.flatMap((row) => {
+    const profile = networkCoverage(row);
+    if (!profile) return [];
+    relevant++;
+    return profile.missing.length ? [{ ...row, missing: profile.missing }] : [];
+  });
+  return { scanned: rows.length, relevant, covered: relevant - gaps.length, gaps };
 }
 
 export function connectNetwork(nodes: NetworkNode[]): NetworkPlan {
@@ -43,7 +46,7 @@ export function connectNetwork(nodes: NetworkNode[]): NetworkPlan {
     const kind = hardwareFor(node.sku)?.kind;
     if (kind === 'switch') {
       if (node !== root && root) node.parent = root.id;
-      else if (gateway) node.parent = gateway.id;
+      else if (gateway && root) node.parent = gateway.id;
     } else if (kind === 'device' || !kind) {
       if (root) node.parent = root.id;
       const rate = stream(node.sku.toUpperCase());
@@ -61,11 +64,7 @@ export function fromQuote(lines: QuoteLine[]) {
   const nodes: NetworkNode[] = [];
   for (const line of lines) {
     if (!isLineIncluded(line) || line.kind !== 'equipment' || line.quantity <= 0) continue;
-    const sku =
-      hardwareFor(line.sku)?.sku ??
-      hardwareFor(line.model)?.sku ??
-      networkSku(line.sku.trim(), line.name) ??
-      networkSku(line.model.trim());
+    const sku = networkCoverage(line)?.sku;
     if (!sku) continue;
     if (Math.ceil(line.quantity) + nodes.length > maxNodes) {
       nodes.splice(maxNodes - 1, 1);

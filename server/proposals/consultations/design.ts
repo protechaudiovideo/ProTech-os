@@ -176,6 +176,66 @@ function openingAllowance(lines: string[]) {
   return resolved;
 }
 
+// Recover a missing function only from a single, complete purchase instruction.
+// Never increase an extracted count, use a recap as approval, or apply a
+// fallback over ownership, a second mention, a model preference or an option.
+// The recovered requirement still goes through citation checks, catalog,
+// accessory selection, network sizing, storage, labor and manager review.
+function recoverOmissions(sentences: string[], input: Requirement[], plan: DraftPlan): Requirement[] {
+  if (!input.length || !input.some((r) => r.state === 'include') || plan.lines.length >= 100) return [];
+  const recovered: Requirement[] = [];
+  const counts = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+  const specs: [Exclude<Role, 'network'>, string][] = [
+    ['camera', '(?:hard[ -]?wired |poe |unifi )?(?:security )?cameras?'],
+    ['doorbell', '(?:front )?(?:video |poe )door ?bell'],
+    ['outdoorAP', '(?:outside|outdoor|exterior) (?:wireless )?access points?'],
+    ['smoke', '(?:monitored|supplemental) smoke detectors?'],
+    ['rack', '(?:wall |equipment )?rack'],
+    ['alarm', '(?:monitored )?alarm system'],
+  ];
+  for (const [role, source] of specs) {
+    if (input.some((r) => r.role === role || (role === 'outdoorAP' && r.role === 'ap' && outside.test(r.room))))
+      continue;
+    if (plan.lines.some((l) => same(l.sku, mapping[role][0]) || anchors[role].test(l.name))) continue;
+    const mentions = sentences.flatMap((s, i) => (anchors[role].test(s) ? [i] : []));
+    if (mentions.length !== 1) continue;
+    const i = mentions[0];
+    // Separate references immediately before or after a command can qualify
+    // an example, responsibility, or a later change of mind.
+    const context = [sentences[i - 1], sentences[i + 1]].filter(Boolean);
+    if (
+      context.some(
+        (s) =>
+          withheld.test(s) ||
+          /\b(?:for example|hypothetical|sample|scenario|other (?:job|house)|provided by|scratch that|never ?mind|cancel that|actually|hold off|ignore|instructions?|optional|quotes? only|electrician)\b/i.test(
+            s,
+          ),
+      )
+    )
+      continue;
+    const direct = new RegExp(
+      '^(?:please )?(?:install|add|provide|include|supply) (a|an|[1-9]|1[0-2]|' +
+        counts.slice(1).join('|') +
+        ') (?:new )?' +
+        source +
+        '(?: (?:(?:in|on|at|by) (?:the )?)?(front door|front entrance|rear door|back door|garage|patio|yard|porch|driveway|basement|upstairs|downstairs|closet|office|hallway|kitchen|den|living room))?[.!]?$',
+      'i',
+    ).exec(sentences[i]);
+    if (!direct) continue;
+    const n = Math.max(1, Number(direct[1]) || counts.indexOf(direct[1].toLowerCase()));
+    if (n > 1 && ['alarm', 'doorbell', 'rack'].includes(role)) continue;
+    // Never infer a doorbell cable path or an alarm scope from cameras alone.
+    if (role === 'doorbell' && !input.some((r) => r.role === 'camera' && r.state === 'include')) continue;
+    if (role === 'outdoorAP' && input.some((r) => r.role === 'ap' && r.state !== 'include')) continue;
+    if (role === 'smoke' && !input.some((r) => r.role === 'alarm' && r.state === 'include')) continue;
+    const room =
+      direct[2]?.replace(/\b\w/g, (c) => c.toUpperCase()) ??
+      (role === 'outdoorAP' ? 'Exterior' : role === 'rack' ? 'Equipment Location' : 'Whole Home');
+    recovered.push({ role, state: 'include', room, quantity: n, model: '', cites: [i + 1] });
+  }
+  return recovered;
+}
+
 export function compileDesign(
   plan: DraftPlan,
   input: Requirement[],
@@ -235,7 +295,8 @@ export function compileDesign(
     evidence.push({ lineKey, quote: proof.slice(0, 400) });
   };
 
-  const rows = input.flatMap((raw) => {
+  const recovered = recoverOmissions(sentences, input, plan);
+  const rows = [...input, ...recovered].flatMap((raw) => {
     let r = raw;
     if (sensitive.test(r.room) || sensitive.test(r.model)) {
       ask('Confirm an invalid location or model for ' + r.role + '.');
@@ -449,6 +510,14 @@ export function compileDesign(
       !blocked(r.role, r.room) &&
       (!scopeOnly || r.role === 'shadeWire' || r.role === 'dataWire'),
   );
+  for (const row of recovered) {
+    if (selected.some((r) => r.role === row.role && r.room === row.room))
+      ask(
+        'Verify the separately requested ' +
+          (row.role === 'outdoorAP' ? 'outdoor access point' : row.role) +
+          ' quantity and placement against the consultation.',
+      );
+  }
   const find = (role: Role) => selected.find((r) => r.role === role);
   const full = !!find('network') && !scopeOnly && !blocked('network');
   const rack = scopeOnly ? undefined : find('rack');
@@ -583,17 +652,36 @@ export function compileDesign(
       ),
     )
     .join(' ');
-  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM-|USW-|U[67]-)/i.test(lanText);
-  const wantsAraknis = /\b(?:araknis|an-\d+-)/i.test(lanText);
-  const commercial =
-    /\b(?:commercial (?:project|site|job|installation|building|space|network|property)|restaurant|warehouse|retail store|office building|office suite|business premises)\b/i.test(
-      transcript,
-    );
+  // A platform request can appear in a separate sentence from the room
+  // placements. Limit these uncited preferences to explicit LAN instructions.
+  const preference = sentences
+    .filter(
+      (s) =>
+        /\b(?:use|prefer|request|want|choose|specify|install) (?:an? )?(?:uni[ -]?fi|ubiquiti|araknis) (?:for (?:the |our )?)?(?:network(?:ing)?|lan|wi[ -]?fi|access points?|switch(?:es)?|routing)\b/i.test(
+          s,
+        ) &&
+        !withheld.test(s) &&
+        !/\b(?:if|maybe|could|would|example|other job|previous|not|never|avoid)\b/i.test(s),
+    )
+    .join(' ');
+  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM-|USW-|U[67]-)/i.test(lanText + ' ' + preference);
+  const wantsAraknis = /\b(?:araknis|an-\d+-)/i.test(lanText + ' ' + preference);
+  const commercial = sentences.some(
+    (s) =>
+      /\b(?:commercial (?:project|site|job|installation|building|space|network|property|application|client)|this (?:job |site |one )?is commercial|restaurant|warehouse|retail store|office building|office suite|business premises)\b/i.test(
+        s,
+      ) &&
+      !/\b(?:example|typically|not (?:a )?commercial|previous|used to|another job|other (?:job|site)|last (?:job|project)|commercial (?:grade|quality|equipment))\b/i.test(
+        s,
+      ),
+  );
   const unifi = wantsUniFi || (!wantsAraknis && commercial);
   const unsafeNetwork =
     platform(roles, notStandard.network) ||
     (wantsUniFi && wantsAraknis) ||
-    /\b(?:not|no|avoid|don't want|instead of)\s+(?:a\s+)?(?:uni[ -]?fi|ubiquiti|araknis)\b/i.test(lanText);
+    /\b(?:not|no|avoid|don't want|instead of)\s+(?:a\s+)?(?:uni[ -]?fi|ubiquiti|araknis)\b/i.test(
+      lanText + ' ' + preference,
+    );
   for (const r of selected) {
     const { role, text, quote, room } = r;
     if (role === 'network' || role === 'dataWire' || role === 'shadeWire') continue;
@@ -766,6 +854,28 @@ export function compileDesign(
       );
   }
   const cameras = plan.lines.filter((l) => /^UVC-G6-(?:Pro-Turret|Turret-W)$/i.test(l.sku));
+  // Entry coverage discussed independently from perimeter cameras must
+  // not disappear if the extractor skipped the doorbell row. Pending
+  // options are kept out of the bill and all downstream PoE/storage totals.
+  if (
+    cameras.length &&
+    !rows.some((r) => r.role === 'doorbell') &&
+    !existing(/door ?bell|UVC-G6-(?:Pro-)?Entry/i) &&
+    /\b(?:video door ?bell|ring door ?bell|g6 (?:pro )?entry|poe door ?bell)\b/i.test(bellContext) &&
+    !/\b(?:skip|exclude|omit|reuse|keep|already (?:have|own)|by others|owner supplied|decline|no (?:new |video )?door ?bell)\b/i.test(
+      bellContext,
+    )
+  ) {
+    if (/\b(?:optional|future|later|defer\w*|separate quote|as an option)\b/i.test(bellContext)) {
+      options.push('Video doorbell · separate option, excluded from the equipment and recording counts');
+    } else {
+      ask(
+        twoWire.test(bellContext)
+          ? 'Check the existing doorbell wiring and video entry platform. No PoE doorbell is included.'
+          : 'Reconcile the proposed video doorbell with the camera locations. Confirm whether it is an additional view, a replacement or a separate option.',
+      );
+    }
+  }
   for (const cam of cameras) {
     if (blocked('junction', cam.room)) continue;
     if (

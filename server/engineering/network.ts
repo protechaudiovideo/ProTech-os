@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { atLeast } from '@shared/modules';
 import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
+import { calculatePower, powerSchema, UPS_PROFILES } from '@shared/network-power';
 import { compareNetwork } from '@shared/network-options';
 import type { NetworkPlan } from '@shared/network-types';
 import type { QuoteContent } from '@shared/proposals/schemas';
@@ -183,7 +184,7 @@ export function networkRoutes(db: Db) {
   r.get('/', async (req, res) => {
     const p = currentPrincipal(req);
     const { proposalId, projectId } = z
-      .strictObject({ proposalId: key.optional(), projectId: key.optional() })
+      .strictObject({ proposalId: key.optional(), projectId: z.guid().optional() })
       .parse(req.query);
     if (
       projectId
@@ -230,12 +231,18 @@ registerTool({
   strictInput: true,
   permitted: (p) => atLeast(p.access.proposals ?? 'none', 'edit') && hasScope(p, 'proposals', 'edit'),
   description:
-    'Read proposalId or simulate a private plan. Supply nodes with id, sku and optional parent ID, port on parent, uplink on child, feed, injector, cableMbps, trafficMbps, destination and requiredMbps. compareId compares switches. No input lists supported hardware. Local computation only. Requires proposals:write. Never changes quotes or orders.',
-  input: { proposalId: key.optional(), plan: scenario.optional(), compareId: key.optional() },
-  async handler({ proposalId, plan, compareId }, { db }) {
+    'Read proposalId or simulate a private plan. Supply nodes with id, sku and optional parent ID, port on parent, uplink on child, feed, injector, cableMbps, trafficMbps, destination and requiredMbps. compareId compares switches. Optional power previews rack W, VA, amps and UPS minutes. Enter measuredWatts OR otherWatts plus poeEfficiency (%) with powerFactor (0.01–1). No input lists hardware and US UPS profiles. Local computation only. Requires proposals:write. Never changes quotes or orders.',
+  input: {
+    proposalId: key.optional(),
+    plan: scenario.optional(),
+    compareId: key.optional(),
+    power: powerSchema.optional(),
+  },
+  async handler({ proposalId, plan, compareId, power }, { db }) {
     if (proposalId && plan) throw badRequest('Select one source.');
-    if (!proposalId && !plan)
+    if (!proposalId && !plan && !power)
       return {
+        upsProfiles: UPS_PROFILES,
         hardware: NETWORK_HARDWARE.map(({ sku, name, kind, aliases, verified, source }) => ({
           sku,
           name,
@@ -254,6 +261,13 @@ registerTool({
     return {
       ...view,
       canApply: false,
+      power: power
+        ? calculatePower(
+            view.plan,
+            power,
+            plan ? view.result : view.stale && !power.measuredWatts ? { ...view.result, status: 'review' } : undefined,
+          )
+        : undefined,
       alternatives: compareId
         ? compareNetwork(view.plan, compareId, view.prices).map(({ sku, result, delta }) => ({
             sku,
@@ -272,7 +286,19 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Read the accepted internal network map and numbered wiring paths for a core project ID. No pricing, approval, ordering or release of work.',
-  input: { projectId: key },
-  handler: ({ projectId }, { db }) => networkView(db, undefined, projectId),
+    'Read the accepted internal network map and numbered wiring paths for a core project ID. Optional power previews rack W, VA, amps and UPS runtime with measuredWatts OR otherWatts plus poeEfficiency (%) and powerFactor (0.01–1). No pricing, approval, ordering or release of work.',
+  input: { projectId: z.guid(), power: powerSchema.optional() },
+  async handler({ projectId, power }, { db }) {
+    const view = await networkView(db, undefined, projectId);
+    return {
+      ...view,
+      power: power
+        ? calculatePower(
+            view.plan,
+            power,
+            view.stale && !power.measuredWatts ? { ...view.result, status: 'review' } : undefined,
+          )
+        : undefined,
+    };
+  },
 });

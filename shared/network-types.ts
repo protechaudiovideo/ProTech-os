@@ -42,6 +42,8 @@ export type NetworkHardware = {
     watts: number;
     input?: boolean;
   }[];
+  /** Input rating already covers all downstream power. */
+  includesOutputs?: boolean;
   budgets?: Partial<Record<PowerMode, number>>;
   watts?: number;
   feed?: PowerMode;
