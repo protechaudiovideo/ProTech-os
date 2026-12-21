@@ -1,7 +1,7 @@
 import { SitePicker } from './Contracts';
 // Service plans (SVC-040..046): Essentials+, Priority, Proactive and Signature; annual billing 10% off (the default).
-// Enroll a client, cancel, and (admins) approve or decline a renewal. Stripe billing is prepared only: nothing is
-// charged from ProTech OS. Prices show only for people who see prices (the server leaves them out otherwise).
+// These plans track manual renewals. Automatic Stripe billing belongs to Contracts.
+// The server omits prices for users without pricing permission.
 import { renewalDate } from '@shared/service';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
@@ -17,7 +17,7 @@ import { post } from '@/lib/api';
 import { planTier } from '@shared/service';
 import { Chip, longDay, nativeSelect, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
-import { FilterBar, pillSelect, row, rows, Section } from '../clean-kit';
+import { pillSelect, row, rows, Section } from '../clean-kit';
 
 interface Plan {
   id: string; customerId: string; customerName: string; siteName: string | null; tier: string; billingPeriod: string; startDate: string; renewalDate: string; status: string;
@@ -51,10 +51,10 @@ export function PlansPage() {
           ))}
         </Section>
       )}
-      <FilterBar>
+      <div className="mb-3 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center">
         <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
-        {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">Stripe: {data.stripe.label}</span>}
-      </FilterBar>
+        {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">{data.stripe.label}</span>}
+      </div>
       {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">No plans here.</p></Section>
       ) : (

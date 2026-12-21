@@ -237,6 +237,44 @@ export async function serviceBillingCsv(db: Db) {
   return [fields.join(','), ...rows.map(row => fields.map(k => cell(row[k])).join(','))].join('\r\n');
 }
 
+// Stripe can deliver a first invoice before the create transaction commits, or
+// a renewal PaymentIntent before an invoice event supplies the ledger reference.
+// Match only this account's durable reservation. Reconciliation re-reads the
+// subscription under lock and verifies its identity before posting anything.
+async function earlyBillingTarget(db: Db, type: string, o: Record<string,unknown>, live: boolean, intent: string | null) {
+  const customer = typeof o.customer === 'string' ? o.customer : null;
+  if (!customer || !/^(customer\.subscription|invoice|payment_intent)\./.test(type)) return;
+  const reservations = (await db.execute<{id:string;site_id:string;activation_key:string;stripe_subscription:string|null}>(sql`
+    select c.id,c.site_id,w.activation_key,c.stripe_subscription from core.service_billing_work w
+    join core.service_contracts c on c.id=w.contract_id where w.target_customer=${customer}
+      and w.stripe_account=${process.env.STRIPE_SERVICE_ACCOUNT_ID} and w.livemode=${live}
+      and w.activation_key is not null`)).rows;
+  if (!reservations.length) return;
+  const p = await serviceProvider(db);
+  if (!p || p.live !== live) throw new Error('Stripe service account unavailable');
+  let invoice = type.startsWith('invoice.') ? o as unknown as Stripe.Invoice : undefined;
+  if (type.startsWith('payment_intent.') && intent) {
+    // Modern invoice PaymentIntents have neither an invoice field nor the
+    // subscription metadata. Stripe Invoice Payments supplies the verified link.
+    const links = await p.stripe.invoicePayments.list({
+      payment:{type:'payment_intent',payment_intent:intent},limit:2,expand:['data.invoice'],
+    });
+    if (links.has_more || links.data.length !== 1) return;
+    const link = links.data[0];
+    if (link.livemode !== live || ref(link.payment.payment_intent) !== intent) return;
+    if (typeof link.invoice !== 'string' && link.invoice.deleted) return;
+    invoice = typeof link.invoice === 'string' ? await p.stripe.invoices.retrieve(link.invoice) : link.invoice;
+  }
+  if (invoice && (invoice.livemode !== live || ref(invoice.customer) !== customer)) return;
+  const parent = invoice?.parent?.subscription_details;
+  const sub = invoice ? ref(parent?.subscription) : type.startsWith('customer.subscription.') ? String(o.id) : null;
+  if (!sub) return;
+  const meta = invoice ? parent?.metadata : o.metadata as Stripe.Metadata | undefined;
+  const target = reservations.find(r => r.stripe_subscription ? r.stripe_subscription === sub :
+    r.activation_key === meta?.protech_activation && r.id === meta.protech_contract && r.site_id === meta.protech_site);
+  if (target) return {provider:p, id:target.id, invoice:invoice?.id ?? null};
+}
+
 /** A signed event is only a locator. Re-read provider state under the same contract
  * lock as the cron. Never create a subscription from a webhook or an old event. */
 export async function serviceEvent(db: Db, type: string, o: Record<string,unknown>, live: boolean) {
@@ -268,8 +306,11 @@ export async function serviceEvent(db: Db, type: string, o: Record<string,unknow
        a.livemode=${live} and (a.mandate_ref=${mandate} or a.method_ref=${method}))
     or exists(select 1 from core.payments p join core.invoices i on i.id=p.invoice_id
        where p.provider='stripe' and p.provider_ref=${intent} and i.milestone_id::text=c.milestone_id and c.job_id=i.job_id)`)).rows;
+  const early = !targets.length && !matched && !((o.metadata as Stripe.Metadata | undefined)?.protech_invoice_id)
+    ? await earlyBillingTarget(db,type,o,live,intent) : undefined;
+  if (early) targets.push({id:early.id,invoice_ref:early.invoice});
   if (!targets.length) return matched;
-  const p = await serviceProvider(db);
+  const p = early?.provider ?? await serviceProvider(db);
   if (!p || p.live !== live) throw new Error('Stripe service account unavailable');
   for (const t of targets) {
     if (mandate || method) {
@@ -285,7 +326,8 @@ export async function serviceEvent(db: Db, type: string, o: Record<string,unknow
         }
       });
     }
-    if (await processOne(db,t.id,p,true,t.invoice_ref ?? invoice ?? undefined) === 'error') throw new Error('Service reconciliation failed');
+    const outcome = await processOne(db,t.id,p,true,t.invoice_ref ?? invoice ?? undefined);
+    if (outcome === 'error' || outcome === 'busy') throw new Error('Service reconciliation pending');
   }
   return true;
 }

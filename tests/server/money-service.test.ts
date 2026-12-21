@@ -3,7 +3,7 @@
 // on and OUTBOUND_ENABLED), QuickBooks read-only sync with a fake Intuit, labor variance, the Timeclock project rule
 // and open-clock alerts, the job closeout, service tickets, sites and plans, UniFi health, bot tools and who sees
 // money (technicians never; project managers no invoices).
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { randomBytes } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
@@ -484,7 +484,33 @@ describe('SVC service desk', () => {
     expect(forTech.tiers[0].monthlyCents).toBeUndefined();
     const summary = (await ben.get('/api/service/summary')).body;
     expect(summary.freeWork).toMatchObject({ minutes: 20, entries: 1, tickets: 1 });
-    expect(summary.stripe.state).toBe('off');
+    expect(summary.stripe).toEqual(forTech.stripe);
+    expect(summary.stripe).toMatchObject({ scope: 'manual_plans', state: 'off' });
+  });
+
+  it('keeps the manual plan label scoped when Stripe test keys are configured', async () => {
+    const { ben, jules, tech } = await people();
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_synthetic');
+    vi.stubEnv('STRIPE_PUBLISHABLE_KEY', 'pk_test_synthetic');
+    try {
+      resetEnvCache();
+      const status = (await ben.get('/api/service/contracts/status').expect(200)).body;
+      expect(status).toMatchObject({ mode: 'test', ready: true });
+      const plans = (await jules.get('/api/service/plans').expect(200)).body;
+      expect(plans.stripe).toEqual({
+        scope: 'manual_plans', state: 'off', label: 'These plans use manual billing. See Contracts for automatic Stripe billing.',
+      });
+      expect((await ben.get('/api/service/summary').expect(200)).body.stripe).toEqual(plans.stripe);
+      await jules.get('/api/service/contracts/status').expect(403);
+      const ro = await token(ben, tech.id, ['service:read']);
+      const summary = await mcpCall(ro, 'service_summary');
+      expect(summary.json).toMatchObject({ plans: 0 });
+      expect(summary.json).not.toHaveProperty('stripe');
+      expect((await mcpCall(ro, 'service_billing_status')).isError).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
   });
 
   it('GrokBot opens one ticket per call, matched by phone; reads tickets and a site register; never billing', async () => {
