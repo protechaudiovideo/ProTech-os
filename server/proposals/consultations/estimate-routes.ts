@@ -1,3 +1,4 @@
+import './audio-tools';
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { sizeRetention, retentionSkus } from './retention';

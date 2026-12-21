@@ -7,6 +7,7 @@
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { customers, projects as coreProjects, properties } from '@shared/schema';
 import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
+import { attachNetwork } from './network-handoff';
 import { unitKey } from '@shared/rack-inventory';
 import type { RackEndpoint } from '@shared/rack-wiring';
 import type { DeviceSpec, RackType } from '@shared/rackbuilder-rules';
@@ -225,6 +226,7 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
       ...(!library && product ? { product } : {}),
       device: { id: d.id, manufacturer: d.manufacturer, model: d.model, category: d.category, ru: d.ru } });
   }
+  await attachNetwork(db, coreProjectId, result.endpoints, result.review);
   if (result.enclosures.length > 1) result.review.push('Multiple racks specified. Confirm the equipment and network split before installation.');
   return result;
 }

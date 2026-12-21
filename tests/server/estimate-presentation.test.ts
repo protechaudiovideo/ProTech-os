@@ -127,3 +127,43 @@ it('leaves complete and independently reviewed drafts on the normal presentation
     publish(ctx, user, { quoteId: id, action: 'present', expectedFingerprint: snapshot.current!.fingerprint }),
   ).resolves.toMatchObject({ statusChanged: true });
 });
+
+it('keeps engineering maps private, detects stale edits and checks presentation against the latest map', async () => {
+  const editor = await loggedIn((await createUser({ email: 'network@review.test', role: 'project_manager' })).email);
+  const tech = await loggedIn((await createUser({ email: 'installer@review.test', role: 'technician' })).email);
+  const id = await save({ type: 'quote.create', opportunityId: 'o' });
+  const lines = ['USW-Pro-24-PoE', 'UVC-G6-Turret-W'].map((sku, i) =>
+    quoteLineSchema.parse({ id: 'item' + i, name: sku, sku, priceCents: 10000, quantity: 1 }),
+  );
+  const patch = () => save({ type: 'quote.save', quoteId: id, patch: { lines } });
+  await patch();
+  const url = '/api/proposals/os/engineering/network-plan';
+  const read = async () => (await editor.get(url).query({ proposalId: id }).expect(200)).body;
+  await tech.get(url).query({ proposalId: id }).expect(403);
+  const { revision, plan } = await read();
+  const body = { proposalId: id, revision, plan };
+  await editor
+    .post(url)
+    .send({ ...body, plan: { nodes: [] } })
+    .expect(400);
+  plan.nodes[1].port = 7;
+  await editor.post(url).send(body).expect(200);
+  await editor.post(url).send(body).expect(409);
+  expect((await read()).result.links).toContainEqual(expect.objectContaining({ port: 7, id: 'item1.1' }));
+  lines[1].quantity = 2;
+  await patch();
+  const revised = await read();
+  expect(revised.stale).toBe(true);
+  expect(revised.plan.nodes).toHaveLength(3);
+  const { ctx } = await os();
+  expect((await listPublications(ctx, 'protech', id)).estimateReview).toBe('required');
+  const posted = (
+    await editor.post(url).send({ proposalId: id, revision: revised.revision, plan: revised.plan }).expect(200)
+  ).body;
+  expect(posted.stale).toBe(false);
+  const history = await listPublications(ctx, 'protech', id);
+  expect(history.estimateReview).toBeNull();
+  await publish(ctx, user, { quoteId: id, action: 'present', expectedFingerprint: history.current!.fingerprint });
+  expect((await read()).canApply).toBe(false);
+  await editor.post(url).send({ proposalId: id, revision: posted.revision, plan: posted.plan }).expect(409);
+});

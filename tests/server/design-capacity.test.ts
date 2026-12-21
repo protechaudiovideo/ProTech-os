@@ -33,8 +33,8 @@ describe('copper and PoE sizing', () => {
   });
   it('counts additional data drops, the managed power unit, wired sources and one router uplink', () => {
     const lines = [item('C4-CORE3'), item('SONOS-Port'), item('AN-220-RT'), item('WB-800-IPVM-12')];
-    expect(switchCapacity(lines, { extraDrops: 12 })).toMatchObject({ ports: 16, poePorts: 0, sku: sixteen });
-    expect(switchCapacity(lines, { extraDrops: 13 }).sku).toBe(twentyFour);
+    expect(switchCapacity(lines, { extraDrops: 6 })).toMatchObject({ ports: 10, poePorts: 0, sku: sixteen });
+    expect(switchCapacity(lines, { extraDrops: 7 }).sku).toBe(twentyFour);
     expect(switchCapacity(lines, { extraDrops: 21 }).sku).toBeNull();
   });
   it('respects explicit sizes and declines unsupported switches and unsafe loads', () => {
@@ -88,4 +88,19 @@ describe('wall rack selection using Rack Builder geometry', () => {
     expect(rackCapacity([...core, item('WB-800-FP')]).sku).toBeNull();
     expect(rackCapacity([item('UNVR', 9)]).sku).toBeNull();
   });
+});
+
+it('uses exact price-list aliases and escalates for occupied copper and PoE tier', () => {
+  const catalog = ['USW-16-POE (42W)', 'USW-Pro-24-POE', 'USW-48-POE (195W)', 'USW-Pro-48-POE'].map((sku) => item(sku));
+  const brand = 'UniFi' as const;
+  const pick = (extraDrops: number) => switchCapacity([], { extraDrops, brand, catalog }).sku;
+  expect([9, 10, 17, 18, 37, 38].map(pick)).toEqual([
+    catalog[0].sku,
+    catalog[1].sku,
+    catalog[1].sku,
+    catalog[2].sku,
+    catalog[2].sku,
+    null,
+  ]);
+  expect(switchCapacity([item('E7')], { brand, catalog }).sku).toBe(catalog[1].sku);
 });

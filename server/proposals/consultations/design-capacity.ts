@@ -1,105 +1,121 @@
+import { proASizes } from './audio-matching';
 import { arrangeRack, placementSpec, PROTECH_SETTINGS } from '@shared/rack-placement';
 import { MAX_HEIGHT_U, rackTotals, type DeviceSpec, type RackDoc } from '@shared/rackbuilder-rules';
+
+import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
+import type { NetworkNode, NetworkPlan } from '@shared/network-types';
+import { networkSku, connectNetwork } from '../../engineering/network-map';
 
 type Item = { sku: string; quantity: number; name?: string };
 const key = (line: Item) => line.sku.trim().toUpperCase();
 const isPower = (sku: string) => /^WB-800-IPVM-(6|12)$/.test(sku);
 
-// Snap One Araknis 220 Switches, pp. 1-3. All copper ports support 30 W
-// 802.3at, subject to the shared budget. Match shared/rack-wiring.ts.
-// https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Networking/Cutsheets/AN-220-SW-R-16-POE_Compare.pdf
-// https://www.snapav.com/dx/api/dam/v1/collections/8f4e6cee-8bea-4c66-8333-cbd19114b123/items/15e0d816-c8af-49b8-b518-b168f58884b0/renditions/180b1421-9481-484b-ac7b-f5b5a67e3b9e?binary=true#page=3
-// The separate SFP cages are not free copper ports or assumed uplinks.
-const switches = [
-  { sku: 'AN-220-SW-R-16-POE', ports: 16, watts: 130 },
-  { sku: 'AN-220-SW-R-24-POE', ports: 24, watts: 190 },
-];
-
-// Published PoE draw (hundredths of watts). No AP pass-through assumed.
-// Snap One product specifications, "PoE Consumption" for the exact AP
-// https://www.snapav.com/shop/en/snapav/access-points/an-520-ap-o
-// https://www.snapav.com/shop/en/snapav/an-520-ap-i
-// https://www.snapav.com/shop/en/snapav/an-320-ap-i
-// https://www.snapav.com/shop/en/snapav/access-points/an-820-ap-i
-// https://www.snapav.com/shop/en/snapav/an-530-ap-i
-// https://techspecs.ui.com/unifi/physical-security/uvc-g6-turret
-// https://techspecs.ui.com/unifi/physical-security/uvc-g6-pro-turret
-// https://techspecs.ui.com/unifi/door-access/uvc-g6-entry
-const field = new Map([
-  ['AN-320-AP-I', 1528],
-  ['AN-520-AP-I', 1528],
-  ['AN-520-AP-O', 1528],
-  ['AN-820-AP-I', 2522],
-  ['AN-530-AP-I', 2856],
-  ['UVC-G6-TURRET-W', 1250],
-  ['UVC-G6-TURRET-B', 1250],
-  ['UVC-G6-TURRET', 1250],
-  ['UVC-G6-PRO-TURRET', 1500],
-  ['UVC-G6-ENTRY', 1600],
+const switches = ['AN-220-SW-R-16-POE', 'AN-220-SW-R-24-POE'].map((sku) => ({ sku }));
+const mainModels = NETWORK_HARDWARE.filter(
+  (h) => h.kind === 'switch' && h.feed === 'AC' && h.ports!.filter((p) => p.media === 'copper').length >= 16,
+);
+export const networkSkus = NETWORK_HARDWARE.filter((h) => h.brand === 'UniFi' || h.kind === 'switch').flatMap((h) => [
+  h.sku,
+  ...(h.aliases ?? []),
 ]);
-const fieldWatts = (s: string) =>
-  // https://www.control4.com/docs/product/t4-touchscreen-in-wall/dealer-installation-guide/english/latest/
-  /^C4-T4IW(?:8|10)-(?:WH|BL)$/.test(s) ? 1300 : field.get(s);
-
-// Use one LAN port per device, even for models that offer daisy chaining.
-// Controllers in the powered rack use AC. An uplink to the router is counted
-// once, whether the router is being supplied or is already installed.
-const wired = /^(?:UNVR|C4-CORE(?:1|3|5|-LITE-(?:TS-)?V-BL)|PROA125\.4|SONOS-(?:AMP|PORT)|OVRC-300-PRO)$/;
-const unsupportedPoe = /^(?:AN-\d+-AP-|UVC-|UAP-|C4-T4IW|U[67]-)/;
-type SwitchOptions = { extraDrops?: number; requested?: string; wattBox?: boolean };
+type SwitchOptions = {
+  extraDrops?: number;
+  requested?: string;
+  wattBox?: boolean;
+  brand?: NetworkPlan['brand'];
+  catalog?: readonly Item[];
+};
 
 export function switchCapacity(lines: readonly Item[], options: SwitchOptions = {}) {
   const issues = new Set<string>();
-  let poePorts = 0;
-  let draw = 0;
-  let lan = 0;
-  let hasPower = false;
-  for (const line of lines) {
-    const sku = key(line);
-    const n = line.quantity;
-    if (n <= 0) continue;
-    const watts = fieldWatts(sku);
-    const name = line.name ?? '';
-    if (watts !== undefined) {
-      draw += watts * n;
-      poePorts += n;
-      if (sku === 'AN-530-AP-I')
-        issues.add('AN-530-AP-I needs 60 W 802.3bt for full operation. The 220 series only offers 30 W PoE+.');
-    } else if (wired.test(sku) || isPower(sku)) {
-      lan += n;
-      hasPower ||= isPower(sku);
-    } else if (
-      unsupportedPoe.test(sku) ||
-      (/\bPoE\b/i.test(name) && !/switch|injector|splitter|adapter|cable|mount/i.test(name))
-    ) {
-      poePorts += n;
+  const brand = options.brand ?? 'Araknis';
+  let poePorts = 0,
+    draw = 0,
+    lan = 0;
+  const loads: NetworkNode[] = [];
+  const power: Item[] =
+    options.wattBox && !lines.some((l) => isPower(key(l))) ? [{ sku: 'WB-800-IPVM-6', quantity: 1 }] : [];
+  for (const l of [...lines, ...power]) {
+    if (l.quantity <= 0) continue;
+    const sku = networkSku(key(l), l.name);
+    if (!sku) continue;
+    const spec = hardwareFor(sku);
+    if (spec && spec.kind !== 'device') continue;
+    const n = Math.ceil(l.quantity);
+    if (!spec || spec.watts == null) {
       issues.add('Missing PoE specification for ' + sku + '.');
-    }
+      poePorts += n;
+    } else if (spec.watts > 0) {
+      draw += Math.round(spec.watts * 100) * n;
+      poePorts += n;
+    } else lan += n;
+    for (let i = 0; i < n && loads.length < 50; i++) loads.push({ id: String(loads.length), sku });
   }
-  if (options.wattBox && !hasPower) lan++;
   const extra = Math.max(0, Math.ceil(options.extraDrops ?? 0));
-  const ports = lan + poePorts + extra + 1;
-  const poeWatts = draw / 100;
-  // Planning allowance, not a manufacturer rating. Round up to cents of a
-  // watt and compare against the aggregate power budget before selecting.
-  const budgetWatts = Math.ceil((draw * 12) / 10) / 100;
+  for (let i = 0; i < extra && loads.length < 50; i++) loads.push({ id: String(loads.length), sku: 'LAN' });
+  const ports = lan + poePorts + extra + 1,
+    poeWatts = draw / 100,
+    budgetWatts = Math.ceil((draw * 12) / 10) / 100;
   const requested = options.requested?.trim() ?? '';
-  const exact = switches.find((s) => s.sku === requested.toUpperCase());
-  const requestedPorts =
-    exact?.ports ?? Number(requested.match(/\b(\d+)[ -]*ports?\b/i)?.[1] ?? requested.match(/^(16|24)$/)?.[1] ?? 0);
-  const candidate = switches.find(
-    (s) => (!requestedPorts || requestedPorts === s.ports) && s.ports >= ports && s.watts >= budgetWatts,
-  );
-  if (/\bnon[ -]?poe\b/i.test(requested) || (!exact && /\bAN-\d+-SW-/i.test(requested)))
-    issues.add('The specified switch is outside the supported Araknis 220 PoE+ models.');
-  if (!candidate)
+  const exact = hardwareFor(requested);
+  const count = Number(requested.match(/\b(\d+)[ -]*ports?\b/i)?.[1] ?? requested.match(/^(16|24|48)$/)?.[1] ?? 0);
+  if (!exact && (/\bnon[ -]?poe\b/i.test(requested) || /\b(?:AN-\d+-SW-|USW-)/i.test(requested)))
+    issues.add('Verify the specified switch before substitution.');
+  const candidates = mainModels
+    .filter(
+      (h) =>
+        h.brand === brand &&
+        (!exact || h.sku === exact.sku) &&
+        (exact ||
+          brand === 'UniFi' ||
+          switches.some((s) => s.sku === h.sku) ||
+          (options.catalog && h.sku === 'AN-620-SW-R-24-POE')) &&
+        (!count || h.ports!.filter((p) => p.media === 'copper').length === count) &&
+        (exact || h.budgets!.AC),
+    )
+    .flatMap((h) => {
+      const rows = options.catalog?.filter((x) => hardwareFor(x.sku)?.sku === h.sku);
+      if (rows && !rows.length) return [];
+      const sku =
+        rows?.find((x) => x.sku === requested)?.sku ??
+        rows?.find((x) => key(x) === h.sku.toUpperCase())?.sku ??
+        rows?.[0]?.sku ??
+        h.sku;
+      const plan = connectNetwork([{ id: 'switch', sku }, ...loads.map((n) => ({ ...n }))]);
+      const result = calculateNetwork(plan);
+      return [{ sku, result, sw: result.switches[0] }];
+    })
+    .sort((a, b) => a.sw.capacity - b.sw.capacity || a.sw.budget - b.sw.budget);
+  const choice = candidates.find((x) => x.result.status === 'pass');
+  if (!choice && !issues.size) {
+    const problem = candidates.at(-1)?.result.issues.find((i) => i.level !== 'info');
     issues.add(
-      `Need ${ports} ports and ${budgetWatts} W PoE budget. ${requestedPorts ? 'The requested ' + requestedPorts + '-port model' : 'One standard 220 switch'} cannot cover this design.`,
+      'Need ' +
+        ports +
+        ' occupied ports and ' +
+        budgetWatts +
+        ' W with reserve. ' +
+        (problem?.message ?? 'No verified priced switch fits this design.'),
     );
-  const selected = issues.size ? null : candidate;
+    if (loads.some((n) => n.sku === 'AN-530-AP-I')) issues.add('AN-530-AP-I needs a 60 W port for full operation.');
+  }
+  const selected = issues.size ? null : choice;
   const summary =
-    `Network · ${ports}${selected ? '/' + selected.ports : ''} ports (${poePorts} PoE, ${lan} LAN, ${extra} extra drops, 1 uplink). ` +
-    `Known PoE ${poeWatts} W, ${budgetWatts}${selected ? '/' + selected.watts : ''} W with 20% allowance.`;
+    'Network · ' +
+    ports +
+    (selected ? '/' + selected.sw.capacity : '') +
+    ' ports (' +
+    poePorts +
+    ' PoE, ' +
+    lan +
+    ' LAN, ' +
+    extra +
+    ' extra drops, 1 uplink). Known PoE ' +
+    poeWatts +
+    ' W, ' +
+    budgetWatts +
+    (selected ? '/' + selected.sw.budget : '') +
+    ' W with 20% allowance.';
   return { sku: selected?.sku ?? null, ports, poeWatts, budgetWatts, poePorts, summary, issues: [...issues] };
 }
 
@@ -117,7 +133,9 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
 // https://originacoustics.com/product/proa125-4-amplifier/
 const rackUnits = new Map([
   ['AN-220-RT', 1],
-  ...switches.map(({ sku }) => [sku, 1] as const),
+  ...NETWORK_HARDWARE.filter((h) => h.kind === 'gateway' || mainModels.includes(h)).flatMap((h) =>
+    [h.sku, ...(h.aliases ?? [])].map((s) => [s.toUpperCase(), 1] as const),
+  ),
   ['AN-110-SW-R-16', 1],
   ['AN-110-SW-R-24', 1],
   ['UNVR', 1],
@@ -126,7 +144,7 @@ const rackUnits = new Map([
   ['C4-CORE1', 1],
   ['C4-CORE3', 1],
   ['C4-CORE5', 1],
-  ['PROA125.4', 1],
+  ...proASizes,
 ]);
 const frames = new Map([
   ['0E-WMR8RMS', 8],
@@ -153,7 +171,7 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
       model: sku,
       manufacturer: null,
       ru,
-      category: sku === 'PROA125.4' ? 'amplifier' : null,
+      category: proASizes.has(sku) ? 'amplifier' : null,
       width: /^(?:C4-CORE[13]|PROA125\.4)$/.test(sku) ? 'half' : 'full',
       depthIn: null,
       weightLb: null,

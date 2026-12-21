@@ -3,6 +3,7 @@
 // own commands, then ProTech's pricing rules applied (crew labor rate, PM 4%, mobilization 13%, UniFi markup, one
 // recommended plan, payment terms, 30-day validity; FLD-100..111). Every write carries a request id made from the
 // run, so trying again after a failure replays instead of making a second proposal.
+import { initialDrops, dataDrops } from '../../engineering/network-map';
 import { NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
 import { QUOTE_DEFAULTS } from '@shared/proposals/constants';
 import { isSafeImageUrl, type QuoteContentPatch, type QuoteLine } from '@shared/proposals/schemas';
@@ -111,7 +112,7 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
     ...(plan.scope ? { scope: clip(plan.scope, 10_000) } : {}),
     assumptions: clip(plan.assumptions.map((a) => `• ${a}`).join('\n'), 10_000),
   };
-  await command(tenantId, { type: 'quote.save', quoteId, patch }, req('save'));
+  await initialDrops.run(dataDrops(plan), () => command(tenantId, { type: 'quote.save', quoteId, patch }, req('save')));
   const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : { crew: NEW_PROPOSAL_CREW, paymentTermsKey: 'standard' });
   return { quoteId, opportunityId, newVersion, changes: applied.changes };
 }

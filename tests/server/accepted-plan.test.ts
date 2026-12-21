@@ -142,3 +142,78 @@ it('creates a draft on acceptance, allows planning and releases checklist comple
     .expect(200);
   expect((await read()).checklist.sections[0].tasks[0].completed).toBe(true);
 });
+
+it('carries the saved physical port through acceptance to the exact rack job and held technician plan', async () => {
+  await resetDb();
+  setProposalsContext(undefined);
+  const owner = await createUser({ email: 'planning@example.com', role: 'admin' });
+  const session = await loggedIn(owner.email);
+  const run = async (command: object) => {
+    const { revision } = (await session.get('/api/proposals/workspace').expect(200)).body;
+    return (await session.post('/api/proposals/workspace').send({ command, revision }).expect(200)).body
+      .selectedId as string;
+  };
+  const clientId = await run({ type: 'client.save', client: { name: 'Theater', email: 'theater@example.com' } });
+  const opportunityId = await run({ type: 'opportunity.create', clientId, name: 'Theater' });
+  const quoteId = await run({ type: 'quote.create', opportunityId });
+  await run({
+    type: 'quote.save',
+    quoteId,
+    patch: {
+      lines: [
+        {
+          id: 'core',
+          sku: 'USW-Pro-24-PoE',
+          name: 'Network switch',
+          quantity: 1,
+          priceCents: 70000,
+          costCents: 40000,
+          location: 'Rack',
+        },
+        {
+          id: 'cam',
+          sku: 'UVC-G6-Turret-W',
+          name: 'IP Camera',
+          quantity: 1,
+          priceCents: 30000,
+          costCents: 20000,
+          location: 'Garage',
+        },
+      ],
+    },
+  });
+  const url = '/api/proposals/os/engineering/network-plan';
+  const { plan, revision } = (await session.get(url).query({ proposalId: quoteId }).expect(200)).body;
+  plan.nodes.find((n: { lineId: string }) => n.lineId === 'cam').port = 9;
+  await session.post(url).send({ proposalId: quoteId, plan, revision }).expect(200);
+  const expectedFingerprint = (await session.get('/api/proposals/proposals?quoteId=' + quoteId).expect(200)).body
+    .current.fingerprint;
+  const pub = await session.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint, action: 'present' });
+  expect(pub.status, pub.text.slice(0, 300)).toBe(201);
+  await session
+    .post('/api/proposals/proposals/' + pub.body.publication.id + '/accept')
+    .send({
+      expectedFingerprint,
+      approverName: 'Example',
+      note: 'Approved by phone',
+      acknowledgeOffline: true,
+    })
+    .expect(200);
+  const [h] = (await db.execute(sql`select * from proposals.job_handoffs where quote_id = ${quoteId}`)).rows;
+  const id = h!.materials_project_id as string;
+
+  const projectId = h!.core_project_id as string;
+  const map = (await session.post('/api/agent/tools/rackbuilder_network_plan').send({ projectId }).expect(200)).body
+    .result;
+  expect(map.prices).toEqual({});
+  expect(map.result.links).toContainEqual(expect.objectContaining({ id: 'cam.1', port: 9 }));
+  const { jobEquipment } = await import('../../server/rackbuilder/lib/job-link');
+  const equipment = await jobEquipment(projectId);
+  expect(equipment.endpoints.flatMap((e) => e.networkClients ?? [])).toContainEqual(
+    expect.objectContaining({ number: 9, watts: 12.5 }),
+  );
+  const held = (await session.post('/api/agent/tools/projects_get_technician_checklist').send({ id }).expect(200)).body
+    .result;
+  expect(held.workRelease).toBe('pending_deposit');
+  expect(JSON.stringify(held.checklist.sections)).toContain('port 9');
+});

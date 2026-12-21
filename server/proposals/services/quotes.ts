@@ -5,6 +5,7 @@ import { getBusinessRules } from '../../rules/store';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
 import type { DB } from '../db';
+import { snapshotNetwork } from '../../engineering/network-map';
 import { lockProtection, protection } from '../../engineering/protection';
 import { startTracking, trackSave } from '../feedback/capture';
 import { PROTECH_TENANT } from './tenants';
@@ -175,6 +176,9 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
       updated: env.now,
     });
   if (written.changes === 0) throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
+  if (env.tenantId === PROTECH_TENANT) {
+    await env.ctx.db.transaction(client => snapshotNetwork(drizzle(client, { schema }), q.id, env.newRevision, q.lines, q.parentQuoteId));
+  }
 }
 
 export const IMPORTED_READ_ONLY = 'This proposal was imported and is kept as read-only history. Use Revise to make a new ProTech OS version.';

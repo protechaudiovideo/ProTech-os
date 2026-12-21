@@ -1,3 +1,4 @@
+import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
@@ -973,6 +974,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 </span>
               </div>
             ))}
+            {photoJob && <NetworkPlanner projectId={photoJob} className="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-medium min-h-10 md:gap-3 md:px-4 md:text-[15px] md:min-h-11 hover:bg-muted/40" />}
             <TechnicianChecklist key={id} projectName={project.name} projectId={id}
               photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />

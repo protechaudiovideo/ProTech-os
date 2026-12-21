@@ -11,8 +11,9 @@ const prefix = 'accepted-plan-';
 const clean = (s = '') => s.replace(/\s+/g, ' ').trim();
 const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
 
-export function acceptedPlan(projectId: string, scope: string, bom: QuoteLine[]) {
+export function acceptedPlan(projectId: string, scope: string, bom: QuoteLine[], connections: string[] = []) {
   const groups = new Map<string, string[]>();
+  if (connections.length) groups.set('Network · port map', connections);
   for (const line of bom) {
     if (
       !isLineIncluded(line) ||

@@ -2,7 +2,7 @@
 // a rule or lesson without shipping recordings, case studies or document links.
 export const principles = {
   S01: 'Consider Origin D85 for typical residential in-ceiling audio after checking fit.',
-  S02: 'Prefer Origin amplification for Origin speakers. Otherwise consider Episode with Control4. Size by zones, channels and load.',
+  S02: 'Size Origin and KGEAR speakers with their respective amp calculators. Otherwise consider Episode with Control4. Size by zones, channels and load.',
   S03: 'Verify source selection, audio transport to the remote amplifier, sync, independent volume and EQ end to end.',
   S04: 'A Sonos Arc alone never implies an Amp. Confirm surround topology. Only specify Amp Multi on request.',
   S05: 'Check rated HDBaseT and HDMI patch leads for a remote display on a rack AVR. Evaluate Halo control in Control4 AVR rooms.',
@@ -122,7 +122,7 @@ export const applications = {
   },
   switches: {
     topic: 'Switches and power',
-    rule: 'Calculate field, rack, data and uplink ports plus PoE watts. Choose the smallest supported switch meeting port and power requirements. Only fill deficits. Never infer network brand from cameras.',
+    rule: 'UniFi commercial, Araknis residential unless specified or installed. Max copper 10/16, 18/24, 38/48 incl uplinks. Count live jacks once. Check each PoE feed and 20% allowance. Never infer LAN from cameras.',
     skus: ['AN-220-SW-R-16-POE', 'AN-220-SW-R-24-POE', 'AN-110-SW-R-16'],
     principles: ['S13', 'S14', 'N15'],
     lessons: ['D3', 'D2', 'D0'],
@@ -157,7 +157,7 @@ export const applications = {
   },
   audio: {
     topic: 'Speakers and amplification',
-    rule: 'For residential ceilings check D85, D87 for requested upgrade. Surface patio OS80 for output or OS60 for size. Verify fit, selling unit, zones, sources, channels and loads. No automatic Amp.',
+    rule: 'For residential ceilings check D85, D87 for requested upgrade. Surface patio OS80 for output or OS60 for size. Verify fit, selling unit, zones, sources, channels and loads. Use calculator sizing for new Origin and KGEAR systems. No automatic Sonos Amp.',
     skus: ['D85', '60172', 'PROA125.4', 'SONOS-PORT', 'Sonos-Amp', 'D87', 'OS80', 'OS60'],
     principles: ['S01', 'S02', 'S04', 'S22', 'N11'],
     lessons: ['D15', 'D16', 'D17', 'D18', 'D19', 'D8', 'D9', 'D10', 'W13'],
