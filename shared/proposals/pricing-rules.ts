@@ -186,9 +186,9 @@ export function applyPricingRules(input: QuoteContent, rules: PricingRules, opts
   const base = calculateQuote(c);
   const pm = pctOf(base.equipmentCents + base.laborCents, pp.pmPercent);
   const mob = pctOf(base.laborCents, pp.mobilizationPercent);
-  if (pm > 0) c.lines.push(ruleLine(opts, { ruleKey: 'pm', kind: 'allowance', name: pp.pmLabel, quantity: 1, priceCents: pm, costCents: 0 }));
-  if (mob > 0) c.lines.push(ruleLine(opts, { ruleKey: 'mobilization', kind: 'allowance', name: pp.mobilizationLabel, quantity: 1, priceCents: mob, costCents: 0 }));
-  if (pm > 0 || mob > 0) changes.push(`${pp.pmLabel} ${pp.pmPercent}% and ${pp.mobilizationLabel.toLowerCase()} ${pp.mobilizationPercent}% added as lines.`);
+  if (pm > 0) c.lines.push(ruleLine(opts, { ruleKey: 'pm', kind: 'allowance', name: pp.pmLabel, feePercent: pp.pmPercent, quantity: 1, priceCents: pm, costCents: 0 }));
+  if (mob > 0) c.lines.push(ruleLine(opts, { ruleKey: 'mobilization', kind: 'allowance', name: pp.mobilizationLabel, feePercent: pp.mobilizationPercent, quantity: 1, priceCents: mob, costCents: 0 }));
+  if (pm > 0 || mob > 0) changes.push(`${pp.pmLabel} ${pp.pmPercent}% and ${pp.mobilizationLabel} ${pp.mobilizationPercent}% included in project fees.`);
   else if (before !== c.lines.length) changes.push('Rule lines removed (nothing to charge).');
 
   // 8. Payment schedule from the business rules.
@@ -206,7 +206,7 @@ export function applyPricingRules(input: QuoteContent, rules: PricingRules, opts
   return { content: c, changes };
 }
 
-function ruleLine(opts: ApplyOptions, l: Pick<QuoteLine, 'ruleKey' | 'kind' | 'name' | 'quantity' | 'priceCents' | 'costCents'>): QuoteLine {
+function ruleLine(opts: ApplyOptions, l: Pick<QuoteLine, 'feePercent' | 'ruleKey' | 'kind' | 'name' | 'quantity' | 'priceCents' | 'costCents'>): QuoteLine {
   return {
     id: opts.newId('ln'), productId: null, sku: '', laborHours: 0, location: '', system: 'Project services', phase: '', category: 'Services',
     taxable: false, description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null,
@@ -317,8 +317,10 @@ export function repriceRuleLines(input: QuoteContent, rules: PricingRules): Quot
   }
   const base = calculateQuote(without(['pm', 'mobilization']));
   const pm = ruleLine('pm');
+  if (pm?.feePercent !== undefined) pm.feePercent = pp.pmPercent;
   if (pm) pm.priceCents = pctOf(base.equipmentCents + base.laborCents, pp.pmPercent);
   const mob = ruleLine('mobilization');
+  if (mob?.feePercent !== undefined) mob.feePercent = pp.mobilizationPercent;
   if (mob) mob.priceCents = pctOf(base.laborCents, pp.mobilizationPercent);
   return c;
 }

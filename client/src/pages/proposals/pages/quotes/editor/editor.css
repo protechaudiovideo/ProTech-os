@@ -166,6 +166,15 @@
   font-weight: 650;
   white-space: nowrap;
 }
+.fl-root .qe-fees {
+  margin: 6px 0;
+  border-block: 1px solid var(--fl-line);
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.fl-root .qe-fees h3 {
+  margin: 0 0 6px;
+}
 .fl-root .qe-grand {
   border-top: 1px solid var(--fl-line-strong);
   padding-top: 8px;

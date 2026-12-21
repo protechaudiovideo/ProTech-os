@@ -3,7 +3,7 @@ import { applications, lessons, principles } from './standards-data';
 // Server-only, company-specific. Callers check workspace and sales permissions.
 // This is also the complete allowlist for the internal read-only tool.
 export const designStandards = {
-  version: '2026-12-21.4',
+  version: '2026-12-21.5',
   applications: Object.values(applications),
   principles,
   lessons,
@@ -112,7 +112,7 @@ function candidates(key: Specific, scope: string) {
       if (has(/\b(core lite|single[ -]room)\b/)) return ['C4-CORE-LITE-V-BL', 'C4-CORE-LITE-TS-V-BL'];
       return has(/\bhalo touch\b/) ? ['C4-HALO-TS-BL'] : [];
     case 'entry':
-      if (!has(/\b(alarms?|intrusion)\b/) || has(/\b(adt|qolsys|ring)\b/)) return [];
+      if (!has(/\b(alarms?|intrusion)\b/) || has(/\b(adt|qolsys|ring alarm)\b/)) return [];
       return [
         'PROA7-FA',
         'QC-PROA7PLUS-FA',
@@ -206,7 +206,7 @@ export function selectStandards(transcript: string): { text: string; topics: str
       if (/speaker/.test(input)) detail.add('S21').add('S22').add('D16');
     }
     if (key === 'cameras') {
-      detail.add('S11').add('D11');
+      detail.add('S10').add('S11').add('D11');
       if (/g6|turret/.test(input)) detail.add('S12');
     }
     if (key === 'display') {

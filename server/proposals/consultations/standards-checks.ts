@@ -8,17 +8,16 @@ const matches = (line: DraftLine, pattern: RegExp) =>
   [line.sku, line.model, line.name].some((s) => pattern.test(s?.trim() || ''));
 const count = (lines: DraftLine[]) => lines.reduce((n, l) => n + l.quantity, 0);
 
-// Catalog exceptions with recurring nonzero quoted hours. The prior allowances
-// were estimates, not measured durations or authorized defaults.
-const laborWatch = [
-  { id: /^UACC-HDD-E-16TB$/i, label: 'UniFi 16 TB drive', work: /\b(?:hard drives?|HDDs?|UACC-HDD-E-16TB)\b/i },
-  {
-    id: /^UACC-Camera-JB-W$/i,
-    label: 'white UniFi camera junction box',
-    work: /\b(?:camera junction box(?:es)?|UACC-Camera-JB-W)\b/i,
-  },
-];
-export const isStandardsLaborItem = (line: DraftLine) => laborWatch.some(({ id }) => matches(line, id));
+// Included in the camera or recorder installation. Do not overwrite the
+// active price list, import or manually itemized service work.
+export function isBundledAccessory(line: DraftLine) {
+  return matches(line, /^UACC-Camera-C?JB(?:-[BW])?$|^UACC-HDD(?:-[A-Z]+)?-\d+TB$|\b(?:hard (?:disk )?drive|HDD)\b/i)
+    || (/^(?:UniFi|Ubiquiti)\b/i.test(line.manufacturer + ' ' + line.name) && /\bcamera junction box\b/i.test(line.name));
+}
+
+export function applyBundledLabor(plan: DraftPlan) {
+  for (const line of plan.lines) if (isBundledAccessory(line)) line.laborHoursPerUnit = 0;
+}
 
 // Additional checks alongside checkDependencies and Engineering. No transcript
 // excerpts, project identifiers, prices or automatic quantities in suggestions.
@@ -50,23 +49,6 @@ export function standardsGaps(plan: DraftPlan, transcript: string): EstimateGap[
     const last = clauses.findLast((s) => pattern.test(s));
     return !!last && confirmed.includes(last) && /\b(?:add|install|include|need|provide)\b/i.test(last);
   };
-
-  const missingLabor = laborWatch.filter(({ id, work }) =>
-    rows(id).some(
-      (l) =>
-        !(l.laborHoursPerUnit > 0.01) &&
-        !/\blabor (?:is )?(?:covered|included|excluded|by others|separate)\b/i.test(l.note) &&
-        !plan.labor.some((t) => t.hours > 0 && work.test(t.description) && (!t.room || t.room === l.room)),
-    ),
-  );
-  if (missingLabor.length)
-    gap(
-      'labor',
-      'Confirm labor coverage for the ' +
-        missingLabor.map((w) => w.label).join(' and ') +
-        '. Catalog time is missing or negligible. Check work included with the parent equipment before allowing separate crew time.',
-      true,
-    );
 
   const turrets = rows(/^UVC-G6-(?:Pro-)?Turret(?:-[WB])?$/i);
   const recorder =

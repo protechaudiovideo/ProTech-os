@@ -1,5 +1,10 @@
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { sizeRetention, retentionSkus } from './retention';
+import { catalog } from './openai-draft';
+import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
+import { productLinePrice } from '@shared/proposals/pricing-rules';
+import { getBusinessRule } from '../../rules/store';
 import { designSkus } from './design';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
@@ -61,8 +66,24 @@ const read = { module: 'proposals', access: 'read', strictInput: true, permitted
 const kind = z.enum(['studio', 'native']);
 
 registerTool({
+  ...read, name: 'proposals_recording_capacity',
+  description: 'Calculate provisional motion or continuous video storage for one UniFi UNVR and the smallest eligible priced drive. Include scoped doorbells. Default 62 days, 25% motion, 15% reserve. Set motionPercent to 100 for continuous. No web search, pricing change, order or quote edits. Requires Proposals edit and proposals:write.',
+  input: {
+    cameras: z.array(z.strictObject({sku:z.string().trim().regex(/^UVC-[a-z0-9-]{1,54}$/i),quantity:z.int().min(1).max(100)})).min(1).max(25),
+    motionPercent:z.number().min(0.01).max(100).optional(),
+    days:z.int().min(62).max(3660).optional(),
+  },
+  async handler({cameras,motionPercent,days},{db}) {
+    const rows=await catalog(db,retentionSkus.map(s=>s.toLowerCase()),false,true,true);
+    const pricing=await getBusinessRule(db,'proposalPricing');
+    const active=[...rows.values()].filter(p=>p.supplier!==CLIENT_SUPPLIED && (productLinePrice(p,pricing)??0)>0);
+    return sizeRetention(cameras,active,{motionPercent,days});
+  },
+});
+
+registerTool({
   ...read, name: 'proposals_design_standards',
-  description: 'Read the current ProTech estimating guide and exact catalog keys used by the room and system rules. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
+  description: 'Read the current ProTech estimating guide including doorbell wiring, alarm defaults, motion storage, network power, rack reserve, labor and catalog keys. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
   input: { topic: z.string().trim().min(1).max(100).optional() },
   async handler({ topic }) {
     const { version, applications, principles, lessons } = designStandards;

@@ -1,3 +1,4 @@
+import { investmentRows } from '@shared/proposals/project-fees';
 import { sameChoices } from '@shared/proposals/client-choices';
 import { policyLines, recurrence } from '@shared/proposals/service-plans';
 // One proposal on the client's portal (CLP-020..028), mobile first: cover, summary and scope, what's included by
@@ -105,7 +106,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const groups = doc.groups.map((g) => ({ ...g, items: live ? g.items.filter((i) => !(i.optional && optionKeys.has(i.name + '|' + i.model))) : g.items })).filter((g) => g.items.length);
   const plainOptions = (data.choices?.options ?? []).filter((o) => !o.group);
   const alternates = [...new Set((data.choices?.options ?? []).filter((o) => o.group).map((o) => o.group))];
-  const totals = priced?.totals ?? { subtotalCents: doc.totals.subtotalCents, discountCents: doc.totals.discountCents, adjustments: doc.totals.adjustments, taxCents: doc.totals.taxCents, totalCents: doc.totals.totalCents };
+  const totals = priced?.totals ?? doc.totals;
   const schedule = priced?.paymentSchedule ?? doc.paymentSchedule;
   const deposit = data.deposit && schedule.find(m => m.label === data.deposit?.label && m.due === data.deposit.due);
   const state = PROPOSAL_STATE[data.state];
@@ -303,6 +304,9 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       <Card data-testid="card-investment">
         <CardHeader className="pb-2"><CardTitle className="text-base">Investment</CardTitle></CardHeader>
         <CardContent className="space-y-1.5 text-sm">
+          {investmentRows(totals).map((fee, i) => (
+            <div key={i} className="flex justify-between gap-3"><span>{fee.label}</span><span className="tabular-nums">{usd(fee.amountCents)}</span></div>
+          ))}
           <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{usd(totals.subtotalCents)}</span></div>
           {totals.discountCents > 0 && <div className="flex justify-between"><span>Discount</span><span className="tabular-nums">−{usd(totals.discountCents)}</span></div>}
           {totals.adjustments.map((a, n) => <div key={n} className="flex justify-between"><span>{a.label}</span><span className="tabular-nums">{a.amountCents < 0 ? `−${usd(-a.amountCents)}` : usd(a.amountCents)}</span></div>)}

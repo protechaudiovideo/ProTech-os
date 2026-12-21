@@ -129,7 +129,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_snapshot',
-  description: 'Read a saved snapshot’s recorded acceptance method and dates, proposal status, frozen totals, separate service offers and project id. A service choice alone never authorizes billing. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
+  description: 'Read a saved snapshot’s recorded acceptance method and dates, proposal status, frozen totals, project fees when available (already included in equipment and allowance), separate service offers and project id. A service choice alone never authorizes billing. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
   input: { publicationId: recordId },
   handler: ({ publicationId }) => readProposal(async () => {
     const { ctx, tenantId } = source();
@@ -141,7 +141,7 @@ registerTool({
         tier:plan.tier, catalog:plan.catalog, policy:plan.policy, annualCents:plan.annualCents, monthlyCents:plan.monthlyCents,
         explicitChoice:plan.clientChoice===true&&plan.selected, cadence:plan.clientChoice&&plan.selected?plan.cadence:null,
       })),
-      includedItemCount: p.document.includedItemCount, equipmentCents, allowanceCents, laborCents, taxCents, discountCents, adjustmentCents,
+      includedItemCount: p.document.includedItemCount, projectFees: p.document.totals.projectFees, projectFeesCents: p.document.totals.projectFeesCents, equipmentCents, allowanceCents, laborCents, taxCents, discountCents, adjustmentCents,
     };
   }),
 });

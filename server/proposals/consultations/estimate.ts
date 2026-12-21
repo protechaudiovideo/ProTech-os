@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm';
+import { surveySite } from './site-survey';
 import type { Db } from '../../db';
 import type { EstimateReport } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
@@ -103,6 +105,31 @@ export async function estimate(
         transcript,
       });
   const laborTasks = estimateLabor(plan, history, transcript);
+  // Calendar matches alone cannot trigger a public lookup. Require one
+  // exact CRM service address. Never load a customer during blind replay.
+  const wiring = laborTasks.some(t => !!t.newRuns) || !!plan.prewire?.some(r => r.status === 'new');
+  const site = !params.blind && wiring && !match.conflict && match.customerId && match.site && process.env.VERCEL_ENV === 'production'
+    ? (await db.execute<{ plans: boolean }>(sql`
+      select exists(
+        select 1 from core.projects j join layout.plans p on p.core_project_id=j.id
+        join layout.plan_files f on f.plan_id=p.id
+        where j.property_id=a.id and j.customer_id=a.customer_id and p.deleted_at is null and f.status='ready'
+      ) as plans from core.properties a
+      where a.customer_id=${match.customerId} and coalesce(a.address2,'')=''
+      and lower(regexp_replace(concat_ws(' ',a.address1,a.city,a.state,a.postal_code),'[^a-zA-Z0-9]','','g')) =
+          lower(regexp_replace(${match.site},'[^a-zA-Z0-9]','','g')) limit 2`)).rows : [];
+  let siteCost = 0;
+  const survey = await surveySite({
+    transcript, match, blind: params.blind, wiring, routes:plan.prewire, apiKey, deadline, fetch:params.fetch,
+    allowLookup: site.length === 1, hasPlans: site.some(x=>x.plans),
+    onUsage: async (u) => {
+      siteCost = await recordDraftUsage(db,id,u);
+      costMicros += siteCost;
+      inputTokens += u.inputTokens;
+      outputTokens += u.outputTokens;
+    }
+  });
+  if (survey.question) plan.openQuestions.push('Design review · ' + survey.question);
   const rules = await getBusinessRules(db);
   const taxBps = estimateTax(match.site);
   const base = defaultQuoteContent(plan.title);
@@ -187,7 +214,8 @@ export async function estimate(
     stages: [
       { stage: 'Catalog and historical comparisons', costCents: 0 },
       { stage: 'OpenAI estimating', costCents: firstCost / 10000 },
-      { stage: 'OpenAI corrections', costCents: (costMicros - firstCost) / 10000 },
+      { stage: 'OpenAI corrections', costCents: (costMicros - firstCost - siteCost) / 10000 },
+      ...(siteCost ? [{stage:'Property lookup', costCents:siteCost/10000}]:[]),
       { stage: 'Engineering', costCents: engineering.costCents },
     ],
   };
@@ -202,6 +230,8 @@ export async function estimate(
       ...engineering.findings.filter((x) => x.startsWith('Critical')),
     ]),
   ];
+  // Keep any listing link in the private estimator report only.
+  if (survey.note) report.checks.push([survey.note, survey.source].filter(Boolean).join(' '));
   plan.finished = !plan.openQuestions.length;
   return { plan, report, evidence, inputTokens, outputTokens, costMicros, taxBps };
 }

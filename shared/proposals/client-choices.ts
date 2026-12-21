@@ -1,3 +1,4 @@
+import { projectFees, type ProjectFees } from './project-fees';
 import { isMonitoring, policyLines } from './service-plans';
 // What the client may choose on their proposal page (client portal, CLP-020..023): optional items (on/off), one
 // line out of each group of alternates, and the service plan. Choices are keyed by position ("o3" = the proposal's
@@ -86,7 +87,7 @@ export function sameChoices(a: ClientChoices, b: ClientChoices): boolean {
 }
 
 export interface PricedChoices {
-  totals: { subtotalCents: number; discountCents: number; adjustments: { label: string; amountCents: number }[]; taxCents: number; totalCents: number };
+  totals: ProjectFees & { subtotalCents: number; discountCents: number; adjustments: { label: string; amountCents: number }[]; taxCents: number; totalCents: number };
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
   supportMonthlyCents: number;
 }
@@ -96,7 +97,7 @@ export function priceChoices(content: QuoteContent, choices: ClientChoices, rule
   const c = applyChoices(content, choices, rules);
   const t = calculateQuote(c);
   return {
-    totals: { subtotalCents: t.subtotalCents, discountCents: t.discountCents, adjustments: c.adjustments.map((a) => ({ label: a.label, amountCents: a.amountCents })), taxCents: t.taxCents, totalCents: t.totalCents },
+    totals: { ...projectFees(c.lines, t, c.presentation.showItemPrices), subtotalCents: t.subtotalCents, discountCents: t.discountCents, adjustments: c.adjustments.map((a) => ({ label: a.label, amountCents: a.amountCents })), taxCents: t.taxCents, totalCents: t.totalCents },
     paymentSchedule: allocatePayments(t.totalCents, c.paymentSchedule).map((m) => ({ label: m.label, due: m.due, basisPoints: m.basisPoints, amountCents: m.amountCents })),
     supportMonthlyCents: c.supportPlans.filter((p) => p.selected).reduce((s, p) => s + p.monthlyCents, 0),
   };

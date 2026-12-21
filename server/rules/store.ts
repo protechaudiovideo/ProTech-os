@@ -32,6 +32,10 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
       meta.defaults.push(key);
     }
   }
+  // Upgrade only previously saved stock labels. Preserve custom labels and percentages.
+  const pp = rules.proposalPricing;
+  if (pp.pmLabel === 'Project management') pp.pmLabel = DEFAULT_BUSINESS_RULES.proposalPricing.pmLabel;
+  if (pp.mobilizationLabel === 'Mobilization and trash removal') pp.mobilizationLabel = DEFAULT_BUSINESS_RULES.proposalPricing.mobilizationLabel;
   return { rules, meta };
 }
 

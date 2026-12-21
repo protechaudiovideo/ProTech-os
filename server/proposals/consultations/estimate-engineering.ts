@@ -37,7 +37,7 @@ function context(id: string, plan: DraftPlan): EngineeringContext {
       optionGroup: '',
       manualIds: [],
     })),
-    sources: [{ id: 'scope', kind: 'scope', title: 'Proposed scope', text: plan.scope }],
+    sources: [{ id: 'scope', kind: 'scope', title: 'Proposed scope', text: [plan.scope, ...plan.assumptions].join('\n') }],
     warnings: [],
   };
   return ctx;

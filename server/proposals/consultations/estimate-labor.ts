@@ -9,7 +9,7 @@ import {
   routeDemand,
   shadeCable,
 } from './prewire';
-import { isStandardsLaborItem } from './standards-checks';
+import { applyBundledLabor, isBundledAccessory } from './standards-checks';
 import { applyPrewireScope, reconcileWiringScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
 import { laborHundredths } from '@shared/proposals/money';
@@ -93,6 +93,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
     if (!plan.openQuestions.includes(question)) plan.openQuestions.push(question);
     plan.finished = false;
   };
+  applyBundledLabor(plan);
   // Recompute only our own additions after a design changes.
   plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
   // Remove placeholder labor on the estimate copy, even for supply-only and reused cable.
@@ -254,7 +255,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const unpriced = plan.lines.filter(
     (l) =>
       !covered.has(l) &&
-      !isStandardsLaborItem(l) &&
+      !isBundledAccessory(l) &&
       l.laborHoursPerUnit <= 0.01 &&
       !bulkWire(l) &&
       !passive.test(l.name) &&

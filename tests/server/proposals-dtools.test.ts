@@ -8,6 +8,10 @@ import { eq, sql } from 'drizzle-orm';
 import { customers, properties, signDocuments } from '@shared/schema';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { applyPricingRules, checkPricingRules, recommendedTier, scheduleFromTerms } from '@shared/proposals/pricing-rules';
+import { buildCustomerDocument } from '@shared/proposals/document';
+import { choicesView, priceChoices } from '@shared/proposals/client-choices';
+import { companySchema } from '@shared/proposals/schemas';
+import { projectFees } from '@shared/proposals/project-fees';
 import { calculateQuote } from '@shared/proposals/calc';
 import type { QuoteContent, QuoteLine } from '@shared/proposals/schemas';
 import { setProposalsContext } from '../../server/proposals';
@@ -71,6 +75,33 @@ describe('FLD-101..108 pricing rules (pure)', () => {
   let n = 0;
   const newId = (p: string) => `${p}_${++n}`;
 
+  it('moves only automatic fees to the investment summary, preserves hidden prices and reprices options', () => {
+    const input = content();
+    input.lines.push(line({ id: 'ln_manual', kind: 'allowance', name: 'Project management', priceCents: 5000 }));
+    input.lines.push(line({ id: 'ln_opt', name: 'Wall mount', priceCents: 10_000, laborHours: 1, optional: true, selected: false }));
+    const { content: priced } = applyPricingRules(input, RULES, { crew: 'with_alman', newId });
+    const document = () => buildCustomerDocument({
+      content: priced, company: companySchema.parse({ name: 'ProTech' }), projectName: 'Test', number: 'Q1',
+      version: 1, expiresOn: '', client: { name: 'Client', email: '', phone: '', contact: '', address: '' },
+    });
+    const t = calculateQuote(priced);
+    const doc = document();
+    expect(doc.groups.flatMap(g => g.items).filter(l => l.kind === 'allowance').map(l => l.name)).toEqual(['Project management']);
+    expect(doc.totals.projectFees?.map(f => f.label)).toEqual(['Project Management & Coordination (4%)', 'Project Mobilization, Logistics & Closeout (13%)']);
+    expect(doc.totals.projectFeesCents).toBe(t.allowanceCents - 5000);
+    expect(doc.totals.totalCents).toBe(t.totalCents);
+    const choices = choicesView(priced);
+    const updated = priceChoices(priced, { ...choices.current, options: [choices.options[0]!.key] }, RULES);
+    expect(updated.totals.projectFeesCents).toBe(doc.totals.projectFeesCents! + 1580 + 3835);
+    priced.presentation.showItemPrices = false;
+    expect(document().totals.projectFees).toEqual([{ label: 'Project Management & Coordination' }, { label: 'Project Mobilization, Logistics & Closeout' }]);
+    // Existing publications retain their previous fingerprint and legacy grouping.
+    for (const l of priced.lines) delete l.feePercent;
+    expect(document().totals).not.toHaveProperty('projectFees');
+    expect(document().groups.flatMap(g => g.items).filter(l => l.kind === 'allowance')).toHaveLength(3);
+    expect(projectFees(priced.lines, t, true, true).projectFeesCents).toBe(doc.totals.projectFeesCents);
+  });
+
   it('sets the labor rate by crew, UniFi at cost + 40%, PM 4% and mobilization 13%, the payment terms and one recommended plan', () => {
     const { content: c, changes } = applyPricingRules(content(), RULES, { crew: 'with_alman', paymentTermsKey: 'standard', newId });
     expect(c.laborRateCents).toBe(29_500);
@@ -79,7 +110,7 @@ describe('FLD-101..108 pricing rules (pure)', () => {
     expect(unifi).toMatchObject({ priceCents: 42_000, costCents: 30_000, msrpCents: null, ruleKey: 'unifi_markup' });
     const base = calculateQuote({ ...c, lines: c.lines.filter((l) => !['pm', 'mobilization'].includes(l.ruleKey)) });
     expect(c.lines.find((l) => l.ruleKey === 'pm')!.priceCents).toBe(Math.round((base.equipmentCents + base.laborCents) * 0.04));
-    expect(c.lines.find((l) => l.ruleKey === 'mobilization')).toMatchObject({ name: 'Mobilization and trash removal', priceCents: Math.round(base.laborCents * 0.13) });
+    expect(c.lines.find((l) => l.ruleKey === 'mobilization')).toMatchObject({ name: 'Project Mobilization, Logistics & Closeout', feePercent: 13, priceCents: Math.round(base.laborCents * 0.13) });
     expect(c.paymentSchedule.map((m) => [m.id, m.basisPoints])).toEqual([['deposit', 5000], ['equipment', 4000], ['completion', 1000]]);
     expect(c.paymentSchedule[1]!.due).toMatch(/first install day/i);
     expect(c.supportPlans.filter((p) => p.selected)).toHaveLength(1);

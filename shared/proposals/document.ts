@@ -1,4 +1,5 @@
 import { allocatePayments, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
+import { isDocumentFee, projectFees, type ProjectFees } from './project-fees';
 import type { GroupBy, LineKind } from './constants';
 import type { ClientIdentity, Company, QuoteContent, ServiceOfferPolicy } from './schemas';
 
@@ -65,7 +66,7 @@ export interface CustomerDocument {
   /** Standalone installation/service labor lines, shown separately from equipment. */
   services: CustomerDocumentItem[];
   laborHours?: number;
-  totals: {
+  totals: ProjectFees & {
     equipmentCents: number;
     allowanceCents: number;
     laborCents: number;
@@ -140,6 +141,7 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
   const options: CustomerDocumentItem[] = [];
   const services: CustomerDocumentItem[] = [];
   c.lines.forEach((l, i) => {
+    if (isDocumentFee(l)) return;
     const item = toItem(i);
     if (l.optional && !item.included) {
       options.push(item);
@@ -168,6 +170,7 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
     amountCents: m.amountCents,
   }));
 
+  const fees = projectFees(c.lines, totals, showPrices);
   const doc: CustomerDocument = {
     schema: 'fieldline.customer-proposal/1',
     proposal: {
@@ -188,11 +191,12 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
     paymentTerms: c.terms,
     serviceTerms: c.serviceTerms,
     presentation: { groupBy: pres.groupBy, showItemPrices: showPrices, showLaborHours: showHours },
-    includedItemCount: totals.includedLineCount,
+    includedItemCount: totals.includedLineCount - (fees.projectFees?.length ?? 0),
     groups: [...groupsMap.values()],
     options,
     services,
     totals: {
+      ...fees,
       equipmentCents: totals.equipmentCents,
       allowanceCents: totals.allowanceCents,
       laborCents: totals.laborCents,
