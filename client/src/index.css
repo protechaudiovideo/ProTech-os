@@ -615,6 +615,9 @@ html { background: hsl(var(--background)); }
   /* The iPhone keyboard toolbar can expose content below fixed elements.
      The drawer is a sibling of #root. Hide the page without losing its scroll position. */
   :root:has(dialog[data-crm-search][open]) {
+    /* iOS can retain keyboard measurements after the dialog closes. */
+    --drawer-keyboard-top: var(--vv-top, 0px);
+    --drawer-keyboard-inset: max(0px, 100dvh - var(--vv-height, 100dvh) - var(--drawer-keyboard-top));
     background-color: hsl(var(--surface));
     body { background-color: hsl(var(--surface)); }
     body > #root { opacity: 0; }

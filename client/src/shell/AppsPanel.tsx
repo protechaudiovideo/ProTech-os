@@ -310,7 +310,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const canSearch = (user.access.crm ?? 'none') !== 'none';
   // iOS can show the page behind its translucent keyboard toolbar. Keep both
   // backgrounds full height and lift only the controls above the keyboard.
-  const keyboardInset = 'max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px))';
+  const keyboardInset = 'var(--drawer-keyboard-inset, 0px)';
   return createPortal(
     <div ref={rootRef} className="md:relative md:z-[10000]" data-apps-panel-root="" inert={!open}>
       {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
@@ -342,7 +342,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
-          paddingTop: 'var(--vv-top, 0px)',
+          paddingTop: 'var(--drawer-keyboard-top, 0px)',
           paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}

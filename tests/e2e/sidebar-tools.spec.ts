@@ -239,3 +239,34 @@ test('sidebar search and account settings work in the drawer and the collapsed r
   await field.press('Enter');
   await expect(page).toHaveURL(/\/settings$/);
 });
+
+test('phone drawer releases stale keyboard space after CRM search closes', async ({ page }) => {
+  await openPhoneDrawer(page, true);
+  const panel = page.getByTestId('apps-panel');
+  const trigger = panel.getByTestId('button-crm-search');
+  const logo = panel.getByRole('link', { name: 'ProTech home' });
+  const safeArea = () => page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-bottom-safe', '34px'));
+  await safeArea();
+  const footer = panel.locator('[data-sidebar-search-area]');
+  const ready = () => expect(footer).toHaveCSS('padding-bottom', '34px');
+  await ready();
+  const original = (await trigger.boundingBox())!;
+  const top = (await logo.boundingBox())!.y;
+  await trigger.click();
+  await expect(page.getByTestId('input-crm-search')).toBeFocused();
+  // iOS may leave the last keyboard height and scroll offset after dismissal.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--vv-height', '475px');
+    document.documentElement.style.setProperty('--vv-top', '20px');
+  });
+  await expect.poll(async () => (await trigger.boundingBox())!.y).toBeLessThan(495);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('input-crm-search')).toBeHidden();
+  await expect.poll(async () => (await trigger.boundingBox())!.y).toBe(original.y);
+  expect((await logo.boundingBox())!.y).toBe(top);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await page.getByTestId('button-sidebar-toggle').click();
+  await safeArea();
+  await expect.poll(async () => (await trigger.boundingBox())!.y).toBe(original.y);
+});
