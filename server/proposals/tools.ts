@@ -115,13 +115,13 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_history',
-  description: 'Read stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
+  description: 'Read the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
   input: { quoteId: recordId },
   handler: ({ quoteId }, { principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
     const result = await listPublications(ctx, tenantId, quoteId, canRead(principal, 'crm'));
     return {
-      quoteId, quoteStatus: result.quoteStatus, original: result.original, revision: result.revision,
+      quoteId, quoteStatus: result.quoteStatus, estimateReview: result.estimateReview, original: result.original, revision: result.revision,
       publications: result.publications.map(p => snapshot(p, result.current?.fingerprint)),
     };
   }),

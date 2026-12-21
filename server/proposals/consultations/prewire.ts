@@ -2,13 +2,19 @@ import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'>;
-type Route = Omit<PrewireRoute, 'evidence'>;
+type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
 type Access = Route['access'];
 
-export const networkCable = /\b(?:cat(?:egory)?\s*[- ]?[5-8][ae]?|ethernet|data|network|twisted pair)\b/i;
+export const networkCable = /\b(?:cat(?:egory)?\s*[- ]?(?:[5-8][ae]?|six)|ethernet|data|network|twisted pair)\b/i;
 const nonBulk =
   /\b(?:patch|cords?|jumper|hdmi|plugs?|jacks?|adapter|extender|tester|wall plate|usb|connectors?|brackets?|supply|management|organizer|clips?|ties|strippers?|bars?|leads?|harness|pre[- ]?terminated)\b/i;
+const shade = /\b(?:shades?|curtains?|blinds?|drapes?|qsc-m)\b/i;
+export const shadeCable = (l: Part) =>
+  /\bqsc-m\b/i.test(l.name) ||
+  (shade.test(l.name) && !nonBulk.test(l.name) && /\b(?:wire|cable|bulk|spool|reel)\b/i.test(l.name));
+
 export function bulkWire(l: Part) {
+  if (shadeCable(l)) return true;
   return (
     !nonBulk.test(l.name) &&
     /\b(?:cables?|wires?|bulk|spool|box|reel|cmr|cmp|utp|stp)\b/i.test(l.name) &&
@@ -49,6 +55,13 @@ const cuts =
   /\b(?:cut(?:ting)? (?:the |into |through )?(?:drywall|plaster|access holes)|access (?:cuts|openings)|drywall cuts)\b/i;
 
 function site(text: string): Access {
+  // An explanation of how we'd handle a different house says nothing about
+  // the walls at this site. Prefer unresolved access over a speculative tier.
+  text = text
+    .split(/[.!?;\n]/)
+    .filter((s) => !/\b(?:if|typically|hypothetically|for example|on other jobs)\b/i.test(s))
+    .join(' ');
+
   const open = /\b(?:new construction|new build|open (?:studs|walls|framing)|before drywall|pre-drywall)\b/i.test(text);
   const finished =
     /\b(?:retrofit|existing (?:house|home|walls)|finished (?:walls|home|ceiling)|plaster|drywall (?:is )?(?:up|in place|being here))\b/i.test(
@@ -165,7 +178,16 @@ function inferredRoutes(
 
 // An installation line supports a planning allowance only. Keep the transcript-
 // backed routes intact so a review or a repeat run can distinguish inference.
-const networkRoute = (route: Route) => ['ap', 'camera', 'data', 'other'].includes(route.endpoint);
+// "other" can mean shade control or another dedicated low-voltage circuit.
+// It must never consume a network device slot or fund a Cat6 allowance.
+const nonNetwork =
+  /\b(?:shades?|curtains?|blinds?|drapes?|speakers?|coax|hdmi|electrical wiring|alarm wiring|televisions?|tvs?|displays?)\b/i;
+const apMention = /\b(?:access points?|w?aps?)\b/i;
+const cameraMention = /\b(?:cameras?|doorbells?|video entry)\b/i;
+const routeText = (r: Route) => r.room + ' ' + (r.evidence ?? '');
+const shadeRoute = (r: Route) => r.endpoint === 'other' && shade.test(routeText(r));
+const networkRoute = (r: Route) =>
+  ['ap', 'camera', 'data'].includes(r.endpoint) || (r.endpoint === 'other' && !nonNetwork.test(routeText(r)));
 
 const roomKey = (room: string) =>
   room
@@ -189,21 +211,44 @@ function noPull(sentence: string) {
   // A comment about ease of future access isn't a decision to defer the work.
   // Remove only the feasibility phrase so an explicit exclusion still wins.
   const c = sentence
-    .replace(/\b(?:cable (?:box(?:es)?|provider|tv|television|service|modem)|wireless(?! (?:backhaul|uplink|bridge)))\b/gi, '')
+    .replace(/\bcat(?:egory)?[ -]?six\b/gi, 'Cat6')
+    .replace(
+      /\b(?:cable (?:box(?:es)?|provider|tv|television|service|modem)|wireless(?! (?:backhaul|uplink|bridge)))\b/gi,
+      '',
+    )
     .replace(
       /\b(?:easy|simple|straightforward|no problem|no big deal|(?:not|isn['’]t|won['’]t be) (?:a big deal|a problem|difficult|hard)) (?:for |to )?(?:run(?:ning)?|(?:pull|fish)(?:ing)?) (?:more |extra |additional )?(?:cables?|ethernet|cat ?[56]a?) later\b/gi,
       '',
     )
-    .replace(/\b(?:no (?:visible |exposed )?(?:cables?|wires?) (?:showing|visible|being seen|exposed)|(?:do not|don['’]t) want to see (?:any )?(?:cables?|wires?))\b/gi, '');
-  if (!existing.test(c) && !noNewPull.some((pattern) => pattern.test(c))) return false;
-  if (/\b(?:speaker (?:wire|cable)|coax|hdmi|electrical wiring|alarm wiring)\b/i.test(c) && !networkCable.test(c))
+    .replace(
+      /\b(?:no (?:visible |exposed )?(?:cables?|wires?) (?:showing|visible|being seen|exposed)|(?:do not|don['’]t) want to see (?:any )?(?:cables?|wires?))\b/gi,
+      '',
+    );
+  const deferredPull =
+    /\b(?:skip|defer|omit|exclude|optional|no new|no (?:camera|ap|access point)|by others|future only)\b.{0,28}\b(?:cabling|wiring|pulls?|cables?|drops?|pre[ -]?wire|wire)\b|\b(?:cabling|wiring|pulls?|cables?|drops?|pre[ -]?wire)\b.{0,25}\b(?:optional|not now|by others|deferred|excluded)\b/i;
+  if (!deferredPull.test(c) && !existing.test(c) && !noNewPull.some((pattern) => pattern.test(c))) return false;
+  // Avoid extending a display/shade-specific exclusion to every network device.
+  if (
+    nonNetwork.test(c) &&
+    !apMention.test(c) &&
+    !cameraMention.test(c) &&
+    !/\b(?:all (?:wiring|cabling|drops)|no new wiring (?:at all|including)|anywhere|entire (?:house|home)|whole[ -]house)\b/i.test(
+      c,
+    )
+  )
     return false;
   if (/\b(?:not pre[ -]?wired|no existing wiring|can(?:not|['’]t) (?:reuse|use) (?:the )?existing)\b/i.test(c))
     return false;
-  return delegated.test(c) || !uncertainAccess.test(c) || /\b(?:skip|no new|without|cancel|exclude)\b/i.test(c);
+  return (
+    deferredPull.test(c) ||
+    delegated.test(c) ||
+    !uncertainAccess.test(c) ||
+    /\b(?:skip|no new|without|cancel|exclude)\b/i.test(c)
+  );
 }
 
-export const networkCamera = /\b(?:cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|180))\b/i;
+export const networkCamera =
+  /\b(?:cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|entry|180))\b/i;
 
 function provisionNetwork(
   verified: PrewireRoute[],
@@ -236,7 +281,8 @@ function provisionNetwork(
   for (const r of allocated.sort((a, b) => Number(!!b.room) - Number(!!a.room))) {
     const possible = slots.filter((d) => compatible(r, d.endpoint));
     const local = possible.filter((d) => d.key && d.key === roomKey(r.room));
-    if (!local.length && !r.locations) return verified;
+    // An uncounted camera exclusion should not consume the AP allowance.
+    if (!local.length && !r.locations && r.endpoint === 'other') return verified;
     let count = r.locations ?? Infinity;
     for (const d of local.length ? local : possible) {
       const n = Math.min(d.left, count);
@@ -245,13 +291,45 @@ function provisionNetwork(
     }
   }
   if (!slots.some((d) => d.left)) return verified;
-  const clauses = text.split(/(?<=[.!?;\n])|\b(?:but|however)\b/i).map((sentence) => ({
-    sentence,
-    key: ' ' + roomKey(sentence) + ' ',
-  }));
+  const clauses = text
+    .split(
+      /(?<=[.!?;\n])|\b(?:but|however)\b|\band (?=(?:the |our )?(?:electrician|builder|owner|contractor|protech) )/i,
+    )
+    .map((sentence) => ({
+      sentence,
+      key: ' ' + roomKey(sentence) + ' ',
+    }));
   const mentions = (s: string, key: string) => key.length > 2 && s.includes(' ' + key + ' ');
   const conflicts = clauses.filter((c) => noPull(c.sentence));
-  const excluded = new Set<string>();
+  // A customer may confirm existing drops while walking the site, without
+  // saying "reuse". Scope that confirmation to the named device family.
+  const existingDrops =
+    /\b(?:there(?:['’]s| are)|you have|we have|already (?:ran|pulled)) (?:the |existing |ethernet |ceiling |data )*(?:cables?|drops?|wiring|lines?) (?:for|to) (?:the |your )?(?:access points?|w?aps?|cameras?|doorbells?)\b/i;
+  for (let index = 0; index < clauses.length; index++) {
+    const c = clauses[index];
+    if (
+      existingDrops.test(c.sentence) &&
+      !uncertainAccess.test(c.sentence) &&
+      !/\b(?:if|unless|assuming|need new)\b/i.test(c.sentence)
+    )
+      conflicts.push(c);
+    if (!/\b(?:have|got) (?:the |existing )?(?:drops|cables|wiring) for (?:those|them)\b/i.test(c.sentence)) continue;
+    const context = clauses
+      .slice(Math.max(0, index - 3), index)
+      .map((v) => v.sentence)
+      .join(' ');
+    const reply = clauses
+      .slice(index + 1, index + 4)
+      .map((v) => v.sentence)
+      .join(' ');
+    if (
+      !/\b(?:yes|yep|there(?:['’]s| are) (?:only )?(?:one|two|three|four|\d+)|i know where)\b/i.test(reply) ||
+      /\b(?:not sure|no|none|unsure)\b/i.test(reply)
+    )
+      continue;
+    if (apMention.test(context) !== cameraMention.test(context)) conflicts.push({ ...c, sentence: context });
+  }
+  const excluded = new Set<(typeof slots)[number]>();
   for (const clause of conflicts) {
     // Counted reuse or delegated pulls have already consumed their slots.
     if (
@@ -264,9 +342,11 @@ function provisionNetwork(
       )
     )
       continue;
-    const names = slots.filter((d) => mentions(clause.key, d.key));
-    if (!names.length) return verified;
-    for (const d of names) excluded.add(d.key);
+    const ap = apMention.test(clause.sentence);
+    const camera = cameraMention.test(clause.sentence);
+    const affected = slots.filter((d) => ap === camera || (ap ? d.endpoint === 'ap' : d.endpoint === 'camera'));
+    const named = slots.filter((d) => mentions(clause.key, d.key));
+    for (const d of affected) if (!named.length || named.includes(d)) excluded.add(d);
   }
   const partial = known.filter((r) => !allocated.includes(r));
   const defaultAccess = site(text);
@@ -278,11 +358,14 @@ function provisionNetwork(
       .join(' ');
   const additions: Route[] = [];
   for (const d of slots) {
-    if (!d.left || excluded.has(d.key)) continue;
+    if (!d.left || excluded.has(d)) continue;
     // An unnamed line cannot be reconciled to separately named ownership or route evidence.
     if (!d.key && known.some((r) => !!r.room)) continue;
     const route = partial.find((r) => compatible(r, d.endpoint) && d.key && roomKey(r.room) === d.key);
-    if (route && noPull(route.evidence)) continue;
+    if (route && noPull(route.evidence)) {
+      excluded.add(d);
+      continue;
+    }
     const local = matches(d.key);
     const localAccess = site(local);
     const access =
@@ -300,6 +383,14 @@ function provisionNetwork(
       transition: route?.transition || transition.test(context),
       cuts: route?.cuts || cut(context),
     });
+  }
+  if (excluded.size) {
+    const rooms = [...new Set([...excluded].map((d) => d.room).filter(Boolean))].slice(0, 4);
+    ask(
+      'Confirm excluded cable routes' +
+        (rooms.length ? ' in ' + rooms.join(', ') : '') +
+        '. Verify reuse, deferrals and work by others before pricing any additional pulls.',
+    );
   }
   if (!additions.length) return verified;
   ask(
@@ -331,6 +422,34 @@ const cableFinish = 0.25;
 const finalBranch = 0.15;
 const round = (n: number) => Math.round(n * 100) / 100;
 
+export function plannedRoutes(
+  plan: DraftPlan,
+  transcript: string,
+  devices: DraftLine[],
+  ask: (q: string) => void,
+): Route[] {
+  const text = transcript.trim() || (plan.prewire === undefined ? plan.scope : '');
+  if (plan.prewire === undefined) return inferredRoutes(plan, text, devices, plan.lines.filter(bulkWire), ask);
+  return provisionNetwork(plan.prewire, devices, text, ask);
+}
+
+/** Cable demand is measured at destinations. Wire packaging/footage is a separate decision. */
+export function routeDemand(routes: Route[]) {
+  let networkRuns = 0,
+    shadeRuns = 0,
+    provisional = false;
+  for (const r of routes) {
+    if (r.status !== 'new' || !r.locations || !r.cablesPerLocation) continue;
+    const wires = r.locations * r.cablesPerLocation;
+    if (!Number.isSafeInteger(wires) || wires <= 0) continue;
+    if (shadeRoute(r)) shadeRuns += wires;
+    else if (networkRoute(r) && (r.endpoint !== 'other' || networkCable.test(routeText(r)))) networkRuns += wires;
+    else continue;
+    provisional ||= !!r.provisional;
+  }
+  return { networkRuns, shadeRuns, provisional };
+}
+
 export function prewireAllowance(
   plan: DraftPlan,
   history: EstimateHistory,
@@ -342,10 +461,9 @@ export function prewireAllowance(
   const materials = plan.lines.filter(bulkWire);
   // Keep legacy plans on their original material-aware path.
   const inferred = plan.prewire === undefined;
-  const text = transcript.trim() || (inferred ? plan.scope : '');
-  const routes: Route[] = plan.prewire
-    ? provisionNetwork(plan.prewire, devices, text, ask)
-    : inferredRoutes(plan, text, devices, materials, ask);
+  const routes = plannedRoutes(plan, transcript, devices, ask);
+  const { shadeRuns } = routeDemand(routes);
+  let shadeHours = 0;
   const inferredNetwork = routes.length > (plan.prewire?.length ?? routes.length);
   const segments = new Map<string, number>();
   const detail: string[] = [];
@@ -355,12 +473,14 @@ export function prewireAllowance(
     cutsPossible = false,
     newRuns = false;
   const network = routes.every((r) => r.endpoint === 'ap' || r.endpoint === 'camera');
-  for (const r of routes) {
-    if (!inferredNetwork && r.status === 'unknown')
+  // Network carries common trunk time. Shade control gets only the additional
+  // branch and finish on a shared route, plus any incremental access cost.
+  for (const r of [...routes].sort((a, b) => Number(shadeRoute(a)) - Number(shadeRoute(b)))) {
+    if (r.status === 'unknown' && (!inferredNetwork || !networkRoute(r)))
       ask('Confirm responsibility and quantities for unresolved wiring before pricing those drops.');
     if (r.status !== 'new') continue;
     newRuns = true;
-    const access = r.access;
+    const access = r.access === 'unknown' && r.provisional ? site(transcript) : r.access;
     cutsPossible ||= r.cuts || access !== 'open';
     if (
       !r.locations ||
@@ -381,7 +501,10 @@ export function prewireAllowance(
     // Charge a shared path once at its most difficult confirmed access level.
     const trunk = round(rate - cableFinish - finalBranch);
     const key = shared ? 'shared:' + shared : 'route:' + detail.length;
-    segments.set(key, Math.max(segments.get(key) ?? 0, shared ? trunk : n * trunk));
+    const prior = segments.get(key) ?? 0;
+    const current = Math.max(prior, shared ? trunk : n * trunk);
+    segments.set(key, current);
+    if (shadeRoute(r)) shadeHours += current - prior + n * finalBranch + wires * cableFinish;
     if (r.provisional) provisional += wires;
     runs += wires;
     locations += n;
@@ -394,7 +517,7 @@ export function prewireAllowance(
     ].filter(Boolean);
     detail.push((r.room ? r.room + ' ' : '') + n + ' × ' + r.cablesPerLocation + ' (' + flags.join(', ') + ')');
   }
-  if (!runs) return { target: 0, basis: '', newRuns, cutsPossible, runs: 0, provisional: 0, materials };
+  if (!runs) return { target: 0, shadeHours: 0, basis: '', newRuns, cutsPossible, runs: 0, provisional: 0, materials };
   const pathHours = round([...segments.values()].reduce((a, b) => a + b, 0));
   const branches = round(locations * finalBranch);
   const finish = round(runs * cableFinish);
@@ -444,8 +567,17 @@ export function prewireAllowance(
       finish +
       ' for termination, labeling and testing. ';
   }
+  if (shadeRuns) {
+    basis +=
+      shadeRuns + ' dedicated shade runs (' + round(shadeHours) + ' crew h) included separately from network runs. ';
+  }
   basis += detail.join('. ') + '.';
   if (provisional) {
+    const shadeAssumption = shadeRuns
+      ? ' The wiring estimate includes ' +
+        shadeRuns +
+        ' dedicated shade runs. Confirm locations and cable type with the shade installer.'
+      : '';
     const assumption =
       'Provisional wiring allowance for ' +
       provisional +
@@ -453,7 +585,8 @@ export function prewireAllowance(
       (provisional === 1 ? '' : 's') +
       (inferredNetwork
         ? '. This assumes one new cable per uncovered wired network device unless a different count was specified. Verify access, cable counts and who supplies each run before approval. Existing or separately provided wiring may reduce this allowance.'
-        : '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.');
+        : '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.') +
+      shadeAssumption;
     basis += ' ' + assumption;
     if (!plan.assumptions.includes(assumption)) plan.assumptions.push(assumption);
   }
@@ -467,5 +600,5 @@ export function prewireAllowance(
       (runs === 1 ? '' : 's') +
       ', shared pulls, access and terminations before presentation.',
   );
-  return { target, basis, newRuns, cutsPossible, runs, provisional, materials };
+  return { target, shadeHours: round(shadeHours), basis, newRuns, cutsPossible, runs, provisional, materials };
 }

@@ -60,11 +60,11 @@ registerTool({
   prefix: 'inbox',
   access: 'write',
   description:
-    'Record the answer to an open decision or action item (for example when Ben answered in the Grok chat). Approvals (purchase, change order, client message, payment run) can only be answered by a person in ProTech OS and are refused. ' +
+    'Record the answer to an open decision or action item (for example when Ben answered in the Grok chat). Estimate reviews and approvals (purchase, change order, client message, payment run) can only be answered by a person in ProTech OS and are refused. ' +
     `A settled item is returned unchanged (already=true). Statuses: ${INBOX_STATUSES.join(', ')}.`,
   input: { id: z.string().uuid(), answer: z.string().trim().min(1).max(5000) },
   async handler(args, { db, principal }) {
-    const { already } = await answerInboxItem(db, args.id, { answer: args.answer }, actorFrom(principal));
+    const { already } = await answerInboxItem(db, args.id, { answer: args.answer }, actorFrom(principal), { viaTool: true });
     return { already, item: await getInboxItem(db, args.id) };
   },
 });

@@ -29,9 +29,15 @@ Verify a release with read-only discovery. Compare the live revision and the cli
 
 Proposal editors with `proposals:write` can call `proposals_design_standards` with
 `{}` for the current edition and topics. Pass a returned `topic` to inspect its
-guidance and conditional catalog hints. Confirm scope from the consultation and
+guidance and conditional catalog hints. The index includes `designSkus`, the
+exact stock keys the room and system rules can use. Confirm scope from the consultation and
 check active catalog identity, fit and availability before relying on a hint.
-`proposals_estimate_result` lists matched topics for saved reports. Older reports
+`proposals_estimate_result` lists matched topics and a design review count for saved reports.
+Consultation drafts use cited room requirements, local assembly rules and crew
+allowances. A completed run can still contain an incomplete estimate. Check
+`proposals_history.estimateReview` before presenting. A manager resolves a pending
+review in the Inbox by entering “Resolved” and explaining the work verified.
+Edits require a new review. The Inbox tool cannot approve an estimate. Older reports
 may lack this snapshot. Only admins with management scope can read
 `proposals_blind_result`. Paid calibration starts remain outside MCP.
 `proposals_handoff` includes a read-only comparison of accepted scope with the

@@ -159,11 +159,13 @@ export interface AnswerResult {
  * Mission Control → send the answer to Grok); if it fails the item stays open. A settled item is returned as is.
  */
 export async function answerInboxItem(
-  db: Db, id: string, input: { answer?: string; outcome?: string | null }, actor: InboxActor, opts: { runHandler?: boolean; req?: Request } = {},
+  db: Db, id: string, input: { answer?: string; outcome?: string | null }, actor: InboxActor, opts: { runHandler?: boolean; req?: Request; viaTool?: boolean } = {},
 ): Promise<AnswerResult> {
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
   if (item.status !== 'open') return { item, already: true };
+  if (item.handler === 'proposals.estimate-review' && (opts.viaTool || opts.runHandler === false))
+    throw forbidden('A proposal manager must answer the estimate review in ProTech OS.');
   if (isApprovalType(item.type) && actor.kind !== 'person') {
     throw forbidden(actor.kind === 'device' ? 'Open ProTech OS to answer approvals.' : 'Approvals are answered by a person, not a bot.');
   }

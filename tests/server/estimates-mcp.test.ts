@@ -27,6 +27,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   }
   const index = (await call(guide).expect(200)).body.result;
   expect(index.topics).toHaveLength(15);
+  expect(index.designSkus).toEqual(expect.arrayContaining(['NST-CAT6-1000-BLU', 'QC-PROA7PLUS-FA', '0E-WMR8RMS']));
   expect(index).toMatchObject({ principles: 50, lessons: 41 });
   const detail = (await call(guide, { topic: index.topics[1] }).expect(200)).body.result.application;
   expect(detail.topic).toBe(index.topics[1]);

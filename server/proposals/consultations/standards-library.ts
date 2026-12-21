@@ -3,7 +3,7 @@ import { applications, lessons, principles } from './standards-data';
 // Server-only, company-specific. Callers check workspace and sales permissions.
 // This is also the complete allowlist for the internal read-only tool.
 export const designStandards = {
-  version: '2026-12-20.3',
+  version: '2026-12-21.1',
   applications: Object.values(applications),
   principles,
   lessons,
@@ -136,6 +136,7 @@ export function selectStandards(transcript: string): { text: string; topics: str
   let hold = false;
   const clauses = transcript
     .toLowerCase()
+    .replace(/\bcat(?:egory)?[ -]?six\b/g, 'cat6')
     .replace(/\bspeaker[ _-]*\d+\s*:/g, '')
     .replace(/[’‘]/g, "'")
     .split(/[.!?;\n]+|\b(?:but|however|instead)\b|,\s*(?=(?:no|skip|exclude|include|add|remove|omit|install)\b)/);

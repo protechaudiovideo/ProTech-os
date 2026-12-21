@@ -1,0 +1,129 @@
+import { randomUUID } from 'node:crypto';
+import { it, expect, beforeEach } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { quoteLineSchema } from '@shared/proposals/schemas';
+import { db, resetDb, loggedIn, createUser } from './helpers';
+import { setProposalsContext } from '../../server/proposals';
+import { os, systemPrincipal } from '../../server/proposals/os/context';
+import { getTenant } from '../../server/proposals/services/repo';
+import { executeMutation } from '../../server/proposals/services/workspace';
+import { listPublications, publish } from '../../server/proposals/services/publications';
+import { answerInboxItem } from '../../server/inbox/store';
+
+const user = { ...systemPrincipal('protech', 'Editor'), userId: 'human' };
+async function save(command: Record<string, unknown>, requestId?: string) {
+  const { ctx } = await os();
+  return (
+    await executeMutation(ctx, user, {
+      command,
+      requestId,
+      revision: Number((await getTenant(ctx.db, 'protech')).revision),
+    })
+  ).selectedId!;
+}
+beforeEach(async () => {
+  await resetDb();
+  setProposalsContext(undefined);
+  await os();
+  await db.execute(sql`insert into proposals.clients (id,tenant_id,name,rev,created_at,updated_at)
+   values ('c','protech','Test',0,'today','today')`);
+  await db.execute(sql`insert into proposals.opportunities(id,tenant_id,client_id,name,stage,rev,created_at,updated_at)
+   values('o','protech','c','Test','discovery',0,'today','today')`);
+});
+async function draft(incomplete: boolean) {
+  const source = randomUUID(),
+    request = randomUUID();
+  await db.execute(sql`insert into proposals.estimate_runs(tenant_id,kind,source_id,request_id,status,report)
+  values ('protech','native',${source},${request},'completed',${JSON.stringify({ completeness: { status: incomplete ? 'incomplete' : 'review' } })}::jsonb)`);
+  const id = await save({ type: 'quote.create', opportunityId: 'o' }, 'cns:' + source + ':' + request + ':new');
+  const line = quoteLineSchema.parse({ id: 'line', name: 'Test', sku: 'X', priceCents: 15000, quantity: 2 });
+  await save({ type: 'quote.save', quoteId: id, patch: { lines: [line] } });
+  return id;
+}
+it('permits previews and private snapshots but requires a manager decision for the exact incomplete revision', async () => {
+  const admin = await createUser({ email: 'a@review.test', role: 'admin' });
+  const actor = { id: admin.id, kind: 'person' as const, label: 'Manager' };
+  const pm = await createUser({ email: 'b@review.test', role: 'project_manager' });
+  const id = await draft(true);
+  const { ctx } = await os();
+  const history = (q = id) => listPublications(ctx, 'protech', q);
+  const present = async (q = id, via: 'token' | 'session' = 'session') =>
+    publish(
+      ctx,
+      { ...user, via },
+      { quoteId: q, action: 'present', expectedFingerprint: (await history(q)).current!.fingerprint },
+    );
+  expect((await history()).estimateReview).toBe('required');
+  await publish(ctx, user, {
+    quoteId: id,
+    action: 'capture',
+    expectedFingerprint: (await history()).current!.fingerprint,
+  });
+  await expect(present(id, 'token')).rejects.toMatchObject({ code: 'estimate_review' });
+  await expect(present()).rejects.toMatchObject({ code: 'estimate_review' });
+  await expect(present()).rejects.toMatchObject({ code: 'estimate_review' });
+  expect((await history()).estimateReview).toBe('pending');
+  const { rows } = await db.execute<{ id: string }>(
+    sql`select id from core.inbox_items where handler='proposals.estimate-review' and status='open'`,
+  );
+  expect(rows).toHaveLength(1);
+  const item = rows[0]!.id;
+  const input = { answer: 'Resolved wiring and panel requirements' };
+  await expect(answerInboxItem(db, item, input, { ...actor, id: pm.id })).rejects.toThrow(/manager/);
+  await expect(answerInboxItem(db, item, input, { ...actor, kind: 'bot' })).rejects.toThrow(/manager/);
+  await expect(answerInboxItem(db, item, input, actor, { viaTool: true })).rejects.toThrow(/manager/);
+  await expect(answerInboxItem(db, item, { answer: 'OK' }, actor)).rejects.toThrow(/Resolved/);
+  const manager = await loggedIn(admin.email);
+  await manager
+    .post('/api/inbox/' + item + '/answer')
+    .send(input)
+    .expect(200);
+  expect((await history()).estimateReview).toBe('reviewed');
+  const copy = await save({ type: 'quote.duplicate', quoteId: id });
+  expect((await history(copy)).estimateReview).toBe('required');
+  await present();
+  expect((await history()).quoteStatus).toBe('presented');
+  await save({ type: 'quote.transition', quoteId: id, to: 'open' });
+  expect((await history()).estimateReview).toBe('required');
+  await expect(present()).rejects.toMatchObject({ code: 'estimate_review' });
+});
+it('invalidates stale requests after edits and ignores a clientChoice field injected in the request', async () => {
+  const manager = await createUser({ email: 'manager@check.test', role: 'admin' });
+  const quoteId = await draft(true);
+  const { ctx } = await os();
+  const attempt = async () =>
+    publish(ctx, user, {
+      quoteId,
+      action: 'present',
+      clientChoice: true,
+      expectedFingerprint: (await listPublications(ctx, 'protech', quoteId)).current!.fingerprint,
+    });
+  await expect(attempt()).rejects.toMatchObject({ code: 'estimate_review' });
+  const {
+    rows: [item],
+  } = await db.execute<{ id: string }>(
+    sql`select id from core.inbox_items where status='open' and handler='proposals.estimate-review'`,
+  );
+  await save({ type: 'quote.save', quoteId, patch: { title: 'Revised system design' } });
+  await expect(
+    answerInboxItem(
+      db,
+      item!.id,
+      { answer: 'Resolved work included' },
+      { id: manager.id, kind: 'person', label: 'Manager' },
+    ),
+  ).rejects.toThrow(/proposal changed/);
+  await expect(attempt()).rejects.toMatchObject({ code: 'estimate_review' });
+  expect((await db.execute(sql`select status from core.inbox_items where id=${item!.id}`)).rows[0]).toMatchObject({
+    status: 'expired',
+  });
+});
+it('leaves complete and independently reviewed drafts on the normal presentation path', async () => {
+  const id = await draft(false);
+  const { ctx } = await os();
+  const snapshot = await listPublications(ctx, 'protech', id);
+  expect(snapshot.estimateReview).toBeNull();
+  await expect(
+    publish(ctx, user, { quoteId: id, action: 'present', expectedFingerprint: snapshot.current!.fingerprint }),
+  ).resolves.toMatchObject({ statusChanged: true });
+});

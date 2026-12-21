@@ -42,7 +42,7 @@ const cables =
   cable +
   '\\s+){0,2}(?:drops?|runs?|wires?|cables?|lines?|cat(?:egory)?\\s*[- ]?(?:[5-8][ea]?|six)|ethernet|coax|hdmi)';
 const endpoints =
-  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|jacks?|ports?|endpoints?)/
+  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?|jacks?|ports?|endpoints?)/
     .source;
 
 // A count must describe a device or cable, never a floor number, product model or length.
@@ -51,7 +51,7 @@ function supported(n: number, quote: string, kind: 'locations' | 'single' | 'eac
   const token = n === 1 ? '(?:1|one|a|an|single)' : n < numbers.length ? '(' + numbers[n] + '|' + n + ')' : String(n);
   const prefix = '\\b' + token + '\\s+(?:(?:new|ceiling|wired|in[ -]wall|separate|dedicated|poe|additional)\\s+)*';
   const hasEndpointCount =
-    /\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:new |wired |in[ -]wall |ceiling )?(?:tvs?|televisions?|cameras?|displays?|access points?|aps?|waps?|locations?|touch\s?screens?|speakers?)\b/i.test(
+    /\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:new |wired |in[ -]wall |ceiling )?(?:tvs?|televisions?|cameras?|displays?|access points?|aps?|waps?|locations?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?)\b/i.test(
       quote,
     );
   const units = kind === 'locations' ? (hasEndpointCount ? endpoints : '(' + endpoints + '|' + cables + ')') : cables;
@@ -324,13 +324,14 @@ function cancellations(transcript: string[]) {
     });
 }
 const endpointWork =
-  /\b(?:pre[ -]?wire|run (?:new )?(?:cable|wire) to|pull (?:new )?(?:wire|cable) to) (?:for )?(?:the )?(?:(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:new |ceiling |in[ -]wall )?(speakers?|access points?|aps?|waps?|cameras?|tvs?|televisions?|touchscreens?)\b/i;
+  /\b(?:pre[ -]?wire|run (?:new )?(?:cable|wire) to|pull (?:new )?(?:wire|cable) to) (?:for )?(?:the )?(?:(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:new |ceiling |in[ -]wall )?(speakers?|access points?|aps?|waps?|cameras?|tvs?|televisions?|touchscreens?|shades?|curtains?|blinds?|drapes?)\b/i;
 function endpoint(text: string): PrewireRoute['endpoint'] {
   if (/\b(?:access points?|w?aps?)\b/i.test(text)) return 'ap';
   if (/\bcameras?\b/i.test(text)) return 'camera';
   if (/\bspeakers?\b/i.test(text)) return 'speaker';
   if (/\btouchscreens?\b/i.test(text)) return 'touchscreen';
   if (/\b(?:tvs?|displays?|televisions?)\b/i.test(text)) return 'display';
+  if (/\b(?:shades?|curtains?|blinds?|drapes?)\b/i.test(text)) return 'other';
   if (/\b(?:cat ?(?:6|six)|ethernet|network|data)\b/i.test(text)) return 'data';
   return 'other';
 }
@@ -478,7 +479,8 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
   const specific = [...candidates.keys()].some((key) => key !== 'data' && key !== 'other');
   for (const c of candidates.values()) {
     if (!c) continue;
-    if ((c.endpoint === 'other' && candidates.size > 1) || (c.endpoint === 'data' && specific)) {
+    const dedicatedShade = c.endpoint === 'other' && /\b(?:shades?|curtains?|blinds?|drapes?)\b/i.test(c.evidence);
+    if ((c.endpoint === 'other' && !dedicatedShade && candidates.size > 1) || (c.endpoint === 'data' && specific)) {
       uncovered = true;
       continue;
     }
