@@ -8,7 +8,32 @@ import { stripeState } from '../money/stripe';
 import { STRIPE_API_VERSION, STRIPE_TIMEOUT_MS } from '../proposals/services/payments/gateway';
 import { type Authority, type Contract, allocation, dateAt, ref, subscriptionParams } from './billing-rules';
 
-export interface Provider { stripe: Stripe; live: boolean; account: string; writable: boolean }
+// A configured signing secret does not establish that Stripe sends billing events to this deployment.
+const requiredEvents = [
+  'invoice.paid', 'invoice.payment_failed', 'invoice.payment_action_required', 'invoice.voided',
+  'customer.subscription.updated', 'customer.subscription.deleted', 'charge.dispute.created',
+  'charge.dispute.closed', 'charge.refunded', 'setup_intent.succeeded', 'mandate.updated',
+  'payment_method.detached', 'payment_intent.succeeded', 'payment_intent.processing',
+  'payment_intent.payment_failed', 'payment_intent.canceled', 'payment_intent.requires_action',
+  'checkout.session.completed', 'checkout.session.async_payment_succeeded',
+];
+export function serviceWebhookCoverage(
+  endpoints: Pick<Stripe.WebhookEndpoint,'url'|'livemode'|'status'|'enabled_events'>[],
+  live: boolean, base?: string,
+) {
+  const url = base && new URL('/api/webhooks/stripe', base).href;
+  // There is one local signing secret. Never combine the event sets of separate destinations.
+  const matching = endpoints.filter(e => e.url === url && e.livemode === live && e.status === 'enabled');
+  const events = matching[0]?.enabled_events ?? [];
+  const missing = requiredEvents.filter(name => !events.some(event => event === '*' || event === name));
+  return { registered: matching.length > 0, missing, ready: matching.length === 1 && missing.length === 0 };
+}
+export async function serviceWebhookReady(stripe: Stripe, live: boolean) {
+  const endpoints = await stripe.webhookEndpoints.list({limit:100}).catch(() => null);
+  return !!endpoints && !endpoints.has_more && serviceWebhookCoverage(endpoints.data, live, env().APP_URL).ready;
+}
+
+export interface Provider { stripe: Stripe; live: boolean; account: string; writable: boolean; writeBlock?: string }
 export async function serviceProvider(db: Db): Promise<Provider | null> {
   const state = await stripeState(db);
   const account = process.env.STRIPE_SERVICE_ACCOUNT_ID;
@@ -19,8 +44,11 @@ export async function serviceProvider(db: Db): Promise<Provider | null> {
   });
   const current = await stripe.accounts.retrieveCurrent();
   if (current.id !== account) throw new Error('Service Stripe account mismatch');
-  return { stripe, live: state.mode === 'live', account,
-    writable: process.env.SERVICE_COLLECTION_ENABLED === 'true' && current.charges_enabled };
+  const live = state.mode === 'live';
+  const enabled = process.env.SERVICE_COLLECTION_ENABLED === 'true' && current.charges_enabled;
+  const writeBlock = enabled && !await serviceWebhookReady(stripe,live)
+    ? 'Verify one enabled Stripe webhook endpoint and all required service events' : undefined;
+  return { stripe, live, account, writable: enabled && !writeBlock, writeBlock };
 }
 
 export async function methodValid({ stripe, live }: Provider, c: Contract, auth: Authority) {
@@ -51,10 +79,15 @@ export async function providerHistory(db: Db, { stripe }: Provider, c: Contract,
 }
 
 export async function providerReady({ stripe, live }: Provider, c: Contract, product: string) {
-  const customer = await stripe.customers.retrieve(c.stripe_customer);
-  if (customer.deleted || customer.livemode !== live || customer.balance || customer.discount ||
+  const customer = await stripe.customers.retrieve(c.stripe_customer, {expand:['invoice_credit_balance']});
+  if (customer.deleted || customer.livemode !== live || customer.balance || customer.invoice_credit_balance?.usd || customer.discount ||
     (await stripe.invoiceItems.list({ customer: c.stripe_customer, pending: true, limit: 1 })).data.length)
     return 'Review Stripe customer credits, discounts or pending charges';
+  // A future schedule has no subscription yet. Check it separately before reserving and creating.
+  for await (const schedule of stripe.subscriptionSchedules.list({ customer: c.stripe_customer, limit: 100 })) {
+    if (schedule.status === 'not_started' || schedule.status === 'active')
+      return 'Review active or future Stripe subscription schedule before collection';
+  }
   const item = await stripe.products.retrieve(product);
   if (!item.active || item.livemode !== live) return 'Verify service product';
   if (c.tax_status === 'verified') {
@@ -118,7 +151,7 @@ export async function syncInvoice(db: Db, p: Provider, c: Contract, sub: Stripe.
 
 export async function updateSubscription(db: Db, p: Provider, c: Contract, s: Stripe.Subscription, auth: Authority | undefined,
   issue: string | null, resume: boolean) {
-  if (!p.writable || s.status === 'canceled' || s.status === 'incomplete_expired') return;
+  if (!p.writable || s.status === 'incomplete' || s.status === 'canceled' || s.status === 'incomplete_expired') return;
   const changes: Stripe.SubscriptionUpdateParams = { proration_behavior: 'none' };
   const item = s.items.data[0];
   if (c.cancel_on && c.cancellation === 'scheduled' && c.cancel_on > localDate() &&
@@ -169,14 +202,10 @@ export async function serviceBillingStatus(db: Db) {
     stripe.webhookEndpoints.list({limit:100}).catch(() => null),
     stripe.subscriptions.list({status:'all',limit:100}).catch(() => null),
   ]);
-  const endpoint = webhooks?.data.find(e => env().APP_URL && e.url === new URL('/api/webhooks/stripe',env().APP_URL).href &&
-    e.livemode === (mode === 'live') && e.status === 'enabled');
-  const required = ['invoice.paid','invoice.payment_failed','invoice.payment_action_required','customer.subscription.updated',
-    'customer.subscription.deleted','charge.dispute.created','charge.refunded','setup_intent.succeeded','mandate.updated',
-    'payment_method.detached','payment_intent.succeeded','payment_intent.processing','payment_intent.payment_failed'];
+  const routing = serviceWebhookCoverage(webhooks?.data ?? [], mode === 'live', env().APP_URL);
   const statuses: Record<string, number> = {};
   for (const sub of subscriptions?.data ?? []) statuses[sub.status] = (statuses[sub.status] ?? 0) + 1;
-  return { ...identity, webhookRegistered: webhooks ? !!endpoint : null, additionalWebhooks: webhooks?.has_more,
-    missingEvents: endpoint ? required.filter(name => !endpoint.enabled_events.some(e=>e==='*' || e===name)) : null,
+  return { ...identity, webhookRegistered: webhooks ? routing.registered : null, webhookReady: !!webhooks && !webhooks.has_more && routing.ready, additionalWebhooks: webhooks?.has_more,
+    missingEvents: webhooks ? routing.missing : null,
     subscriptions: subscriptions ? statuses : null, additionalSubscriptions: subscriptions?.has_more };
 }

@@ -7,7 +7,7 @@ import { mayDeliver } from '../platform/delivery-controls';
 // (succeeded; a bank payment only once it clears); emitPaymentChanged for every later change of such a payment
 // (refund, dispute, a payment by hand undone). Pending and failed attempts are never announced.
 import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
-import { customers, invoices, paymentRefunds, payments, projects as coreProjects, type Payment } from '@shared/schema';
+import { customers, invoices, paymentRefunds, payments, projects as coreProjects, type Payment, type InvoiceMilestone } from '@shared/schema';
 import { creditedCents, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, type PaymentMethodValue, type PaymentStatusValue } from '@shared/payments';
 import { realGreetingName } from '@shared/money';
 import type { Db } from '../db';
@@ -18,8 +18,9 @@ import { notify } from '../platform/notifications';
 import { notifySlack } from '../integrations/slack';
 import { addTimeline } from '../crm/timeline';
 import { adminIds } from '../lifecycle/approvals';
-import { addDays, localDate } from '../lifecycle/store';
+import { addDays, localDate, updateLifecycle } from '../lifecycle/store';
 import { classifyStripeError } from '../proposals/services/payments/gateway';
+import { lockMilestone, updateMilestone } from './milestones';
 import { recordPayment } from './approvals';
 import { emitPaymentChanged, emitPaymentRecorded, type RecordedPayment } from './events';
 import { loadInvoice, loadMilestoneSafe, payUrlFor, recomputeInvoice } from './invoices';
@@ -224,13 +225,54 @@ export interface ManualPaymentInput {
   provider?: 'manual' | 'quickbooks';
 }
 
+// A direct payment has no invoice to recompute. Hold the same milestone lock as
+// invoice issuance, and never replace imported or independently cleared evidence.
+async function directBalance(db: Db, m: InvoiceMilestone) {
+  const rows = await db.select().from(payments).where(and(eq(payments.milestoneId, m.id),
+    isNull(payments.invoiceId), isNull(payments.voidedAt)));
+  const paid = rows.reduce((n, row) => n + creditedCents(row), 0);
+  if (rows.some(row => row.provider !== 'manual') || (m.paidSource && m.paidSource !== 'manual') ||
+      paid !== (m.paidCents ?? 0) || (m.paidAt && !paid)) {
+    throw conflict('Reconcile the existing milestone payment before changing it.', 'payment_review');
+  }
+  return paid;
+}
+
+async function setDirectBalance(db: Db, m: InvoiceMilestone, paid: number, userId: string | null, received?: ManualPaymentInput) {
+  if (paid === m.amountCents && paid > 0) {
+    await recordPayment(db, m, { amountCents: paid, paidOn: received?.receivedOn, ref: received?.reference?.trim() || null, source: 'manual', actorUserId: userId });
+    return;
+  }
+  await updateMilestone(db, m.id, { paidAt: null, paidCents: paid || null, paidSource: paid ? 'manual' : null, paymentRef: null });
+  if (m.paidAt && m.trigger === 'acceptance') {
+    await updateLifecycle(db, m.jobId, userId, life => {
+      const stageConfirmations = { ...life.stageConfirmations };
+      if (stageConfirmations.deposit_cleared?.byName !== 'Invoicing') return {};
+      delete stageConfirmations.deposit_cleared;
+      return { stageConfirmations };
+    });
+  }
+}
+
 /** A check, cash, wire (or a card taken elsewhere) recorded by a person (MNY-024 goes through here too). */
 export async function recordManualPayment(db: Db, input: ManualPaymentInput): Promise<Payment> {
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw badRequest('The amount must be more than $0.');
+  const row = input.milestoneId && !input.invoiceId
+    ? await db.transaction(async tx => insertManualPayment(tx, input, await lockMilestone(tx, input.milestoneId!)))
+    : await insertManualPayment(db, input, input.milestoneId ? await loadMilestoneSafe(db, input.milestoneId) : null);
+  await announce(db, null, row);
+  if (row.customerId && row.invoiceId) {
+    const inv = await loadInvoice(db, row.invoiceId);
+    await addTimeline(db, { customerId: row.customerId, projectId: row.jobId, kind: 'note', module: 'money', sourceRef: `payment:${row.id}`, title: `Payment recorded: ${usd(row.amountCents)}`, body: `${row.methodDetail} for invoice ${inv.number}`, actorUserId: input.userId });
+  }
+  return row;
+}
+
+async function insertManualPayment(db: Db, input: ManualPaymentInput, milestone: InvoiceMilestone | null) {
   let jobId: string | null = null;
   let customerId: string | null = null;
   let invoiceId: string | null = input.invoiceId ?? null;
-  const milestone = input.milestoneId ? await loadMilestoneSafe(db, input.milestoneId) : null;
+  let directPaid = 0;
   if (input.milestoneId && !milestone) throw notFound('No such milestone.');
   if (!invoiceId && milestone) {
     const [live] = await db.select().from(invoices).where(and(eq(invoices.milestoneId, milestone.id), sql`${invoices.status} <> 'void'`));
@@ -238,12 +280,16 @@ export async function recordManualPayment(db: Db, input: ManualPaymentInput): Pr
   }
   if (invoiceId) {
     const inv = await loadInvoice(db, invoiceId);
+    if (milestone && inv.milestoneId !== milestone.id) throw badRequest('Invoice and milestone do not match.');
     if (inv.status === 'void') throw conflict('This invoice is void.', 'void');
     const open = inv.amountCents - inv.paidCents - inv.pendingCents;
     if (input.amountCents > open) throw badRequest(`That is more than the ${usd(Math.max(0, open))} still owed on ${inv.number}.`, 'too_much');
     jobId = inv.jobId;
     customerId = inv.customerId;
   } else if (milestone) {
+    if (milestone.paidAt) throw conflict('This milestone is already paid.', 'paid');
+    directPaid = await directBalance(db, milestone) + input.amountCents;
+    if (directPaid > milestone.amountCents) throw badRequest('The payment exceeds the remaining milestone balance.', 'too_much');
     jobId = milestone.jobId;
     const [j] = await db.select({ customerId: coreProjects.customerId }).from(coreProjects).where(eq(coreProjects.id, milestone.jobId));
     customerId = j?.customerId ?? null;
@@ -259,32 +305,52 @@ export async function recordManualPayment(db: Db, input: ManualPaymentInput): Pr
     receivedAt, settledAt: receivedAt, recordedById: input.userId,
   }).returning();
   if (invoiceId) await recomputeInvoice(db, invoiceId, input.userId);
-  else if (milestone && !milestone.paidAt) await recordPayment(db, milestone, { paidOn: input.receivedOn ?? null, amountCents: input.amountCents, ref, source: 'manual', actorUserId: input.userId });
-  await announce(db, null, row!);
-  if (customerId && invoiceId) {
-    const inv = await loadInvoice(db, invoiceId);
-    await addTimeline(db, { customerId, projectId: jobId, kind: 'note', module: 'money', sourceRef: `payment:${row!.id}`, title: `Payment recorded: ${usd(row!.amountCents)}`, body: `${detail} for invoice ${inv.number}`, actorUserId: input.userId });
-  }
+  else if (milestone) await setDirectBalance(db, milestone, directPaid, input.userId, input);
   return row!;
+}
+
+// Lock the milestone before re-reading a direct installment. A concurrent
+// refund, void or replacement cannot spend the same balance twice.
+async function changePayment(db: Db, id: string, userId: string,
+  change: (db: Db, p: Payment) => Promise<Payment>) {
+  const [existing] = await db.select().from(payments).where(eq(payments.id, id));
+  if (!existing) throw notFound('No such payment.');
+  if (existing.provider !== 'manual' || existing.invoiceId || !existing.milestoneId) {
+    return change(db, existing);
+  }
+  return db.transaction(async tx => {
+    const m = await lockMilestone(tx, existing.milestoneId!);
+    const [p] = await tx.select().from(payments).where(eq(payments.id, id)).for('update');
+    if (!p) throw notFound('No such payment.');
+    if (p.voidedAt) return change(tx, p);
+    const before = await directBalance(tx, m);
+    const after = await change(tx, p);
+    const balance = before - creditedCents(p) + (after.voidedAt ? 0 : creditedCents(after));
+    await setDirectBalance(tx, m, balance, userId);
+    return after;
+  });
 }
 
 /** An admin takes back a payment recorded by hand (kept, marked failed/undone, never deleted). */
 export async function voidManualPayment(db: Db, id: string, userId: string, note: string | null): Promise<Payment> {
-  const [p] = await db.select().from(payments).where(eq(payments.id, id));
-  if (!p) throw notFound('No such payment.');
-  if (p.provider !== 'manual') throw conflict('Payments made online are taken back with a refund.', 'not_manual');
-  if (p.voidedAt) return p;
-  const [row] = await db.update(payments).set({ status: 'failed', voidedAt: new Date(), failureReason: note ? `Undone: ${note}` : 'Undone by an admin', updatedAt: new Date() }).where(eq(payments.id, id)).returning();
-  if (p.invoiceId) await recomputeInvoice(db, p.invoiceId, userId);
-  await announce(db, p, row!);
-  return row!;
+  return changePayment(db, id, userId, async (db, p) => {
+    if (p.provider !== 'manual') throw conflict('Payments made online are taken back with a refund.', 'not_manual');
+    if (p.voidedAt) return p;
+    const [row] = await db.update(payments).set({ status: 'failed', voidedAt: new Date(), failureReason: note ? `Undone: ${note}` : 'Undone by an admin', updatedAt: new Date() }).where(eq(payments.id, id)).returning();
+    if (p.invoiceId) await recomputeInvoice(db, p.invoiceId, userId);
+    await announce(db, p, row!);
+    return row!;
+  });
 }
 
 // ---------- refunds ----------
 
 export async function refundPayment(db: Db, id: string, input: { amountCents: number; reason: string | null; userId: string }): Promise<Payment> {
-  const [p] = await db.select().from(payments).where(eq(payments.id, id));
-  if (!p) throw notFound('No such payment.');
+  return changePayment(db, id, input.userId, (tx, payment) => applyRefund(tx, payment, input));
+}
+
+async function applyRefund(db: Db, p: Payment, input: { amountCents: number; reason: string | null; userId: string }) {
+  const id = p.id;
   if (p.voidedAt) throw conflict('This payment was undone.', 'voided');
   if (!['succeeded', 'partially_refunded'].includes(p.status)) throw conflict(p.status === 'pending' ? 'A bank payment can be refunded once it has cleared.' : p.status === 'disputed' ? 'This payment is disputed; answer the dispute in Stripe.' : 'This payment cannot be refunded.', 'not_refundable');
   const left = p.amountCents - p.refundedCents;

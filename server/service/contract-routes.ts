@@ -181,7 +181,7 @@ registerTool({
   input: {},
   permitted: finance,
   description:
-    'Payment mode and service gates, pending activations, billing exceptions and provider issues. Does not run billing.',
+    'Read payment mode, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
   handler: (_, { db }) => controls(db),
 });
 registerTool({
@@ -192,7 +192,7 @@ registerTool({
   input: {},
   permitted: (p) => p.isAdmin && finance(p),
   description:
-    'Read Stripe service account, webhook, capability and subscription inventory checks without provider writes.',
+    'Read Stripe account, capabilities, subscription counts and webhook readiness including missing events. Registration does not prove signed delivery. No provider writes.',
   handler: (_, { db }) => serviceBillingStatus(db),
 });
 registerTool({

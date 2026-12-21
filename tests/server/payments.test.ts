@@ -12,7 +12,8 @@ import {
 } from '@shared/schema';
 import { cardFeeCents, creditedCents, invoiceStatusFor } from '@shared/payments';
 import { resetEnvCache } from '../../server/env';
-import { createMilestoneSchedule } from '../../server/money/milestones';
+import { recordManualPayment, refundPayment, voidManualPayment } from '../../server/money/payments';
+import { createMilestoneSchedule, loadMilestone } from '../../server/money/milestones';
 import { issueChangeOrderInvoice, issueInvoice, invoicePayUrl } from '../../server/money/invoices-api';
 import { onInvoiceIssued, onPaymentChanged, onPaymentRecorded, type IssuedInvoice, type RecordedPayment } from '../../server/money/events';
 import { runInvoiceAutomation, onAccepted } from '../../server/money/automation';
@@ -351,6 +352,54 @@ describe('PAY-030 the payments ledger, refunds and disputes', () => {
     expect(changed.map((c) => c.status)).toEqual(['disputed']);
     const notes = await db.select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.kind, 'payment_disputed')));
     expect(notes).toHaveLength(1);
+  });
+
+  it('reconciles direct installments, prevents duplicate invoicing and reopens the work gate after a refund or void', async () => {
+    const { admin, val } = await people();
+    const { job: j } = await job();
+    const { milestones: [m] } = await acceptedSchedule(j.id);
+    const path = `/api/money/milestones/${m!.id}`;
+    const read = () => loadMilestone(db, m!.id);
+    const cleared = () => isDepositCleared(db, { coreProjectId: j.id });
+    const partial = await recordManualPayment(db, { milestoneId: m!.id, method: 'check', amountCents: 100, userId: admin.id });
+    expect(await read()).toMatchObject({ paidAt: null, paidCents: 100 });
+    expect(await cleared()).toBe(false);
+    expect((await val.get(path + '/check')).body.ok).toBe(false);
+    await val.patch(path).send({ amountCents: 50 }).expect(409);
+    await expect(acceptedSchedule(j.id)).rejects.toMatchObject({ code: 'schedule_locked' });
+    await expect(issueInvoice(db, { sourceKey: 'milestone:' + m!.id, label: m!.label, milestoneId: m!.id,
+      amountCents: m!.amountCents, kind: 'deposit', jobId: j.id, customerId: j.customerId })).rejects.toMatchObject({ code: 'partial_payment' });
+    expect(await db.select().from(invoices)).toHaveLength(0);
+
+    await val.post(path + '/paid').send({}).expect(200);
+    expect(recorded.map(p => p.amountCents)).toEqual([100, m!.amountCents - 100]);
+    expect(await cleared()).toBe(true);
+    await refundPayment(db, partial.id, { amountCents: 60, userId: admin.id, reason: 'Fixture' });
+    expect(await read()).toMatchObject({ paidAt: null, paidCents: m!.amountCents - 60 });
+    expect(await cleared()).toBe(false);
+    await voidManualPayment(db, partial.id, admin.id, 'Test reversal');
+    expect(await read()).toMatchObject({ paidAt: null, paidCents: m!.amountCents - 100 });
+    await val.post(path + '/paid').send({ amountCents: 100 }).expect(200);
+    expect(await cleared()).toBe(true);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('serializes competing direct installments and preserves independent settlement evidence', async () => {
+    const { admin } = await people();
+    const { job: j } = await job();
+    const { milestones: [m] } = await acceptedSchedule(j.id);
+    const pay = () => recordManualPayment(db, { milestoneId: m!.id, amountCents: 300_000, method: 'wire', userId: admin.id });
+    const attempts = await Promise.allSettled([pay(), pay()]);
+    expect(attempts.filter(a => a.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.find(a => a.status === 'rejected')).toMatchObject({ reason: { code: 'too_much' } });
+    const rows = await db.select().from(payments);
+    expect(rows).toHaveLength(1);
+    expect(await loadMilestone(db, m!.id)).toMatchObject({ paidAt: null, paidCents: 300_000 });
+    await db.update(invoiceMilestones).set({ paidSource: 'qbo', paidCents: m!.amountCents, paidAt: new Date() })
+      .where(eq(invoiceMilestones.id, m!.id));
+    await expect(voidManualPayment(db, rows[0]!.id, admin.id, 'Fixture')).rejects.toMatchObject({ code: 'payment_review' });
+    expect(await loadMilestone(db, m!.id)).toMatchObject({ paidSource: 'qbo', paidCents: m!.amountCents });
+    expect((await db.select().from(payments))[0]!.voidedAt).toBeNull();
   });
 
   it('Mark paid on a milestone (MNY-024) goes through the ledger; an admin can undo it; a payment made online cannot be undone there', async () => {

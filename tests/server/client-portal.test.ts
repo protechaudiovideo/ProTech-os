@@ -619,13 +619,19 @@ describe('Service agreement acceptance and payer choice', () => {
       vi.stubEnv('STRIPE_SERVICE_ACCOUNT_ID','acct_inprocess');
       resetEnvCache();
       vi.spyOn(Object.getPrototypeOf(sdk.accounts),'retrieveCurrent').mockResolvedValue({id:'acct_inprocess'});
-      vi.spyOn(Object.getPrototypeOf(sdk.customers),'create').mockResolvedValue({id:customer});
+      const destination = {url:'https://os.example.test/api/webhooks/stripe',status:'enabled',livemode:false,enabled_events:['*']};
+      const endpoints=vi.spyOn(Object.getPrototypeOf(sdk.webhookEndpoints),'list').mockResolvedValue({data:[]});
+      const createCustomer=vi.spyOn(Object.getPrototypeOf(sdk.customers),'create').mockResolvedValue({id:customer});
       const create=vi.spyOn(Object.getPrototypeOf(sdk.setupIntents),'create').mockResolvedValue(setup);
       const payment=vi.spyOn(Object.getPrototypeOf(sdk.paymentIntents),'create').mockRejectedValue(new Error('unexpected charge'));
       const pm={id:method,customer:'cus_other',type:'us_bank_account',livemode:false,us_bank_account:{bank_name:'Test Bank',last4:'6789'}};
       vi.spyOn(Object.getPrototypeOf(sdk.setupIntents),'retrieve').mockResolvedValue({...setup,status:'succeeded',payment_method:pm,mandate:'mandate_test'});
       const mandate={id:'mandate_test',payment_method:method,type:'multi_use',status:'inactive',livemode:false};
       vi.spyOn(Object.getPrototypeOf(sdk.mandates),'retrieve').mockResolvedValue(mandate);
+      await request(app).post(url+'/setup').send(body).expect(409);
+      expect(createCustomer).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+      endpoints.mockResolvedValue({data:[destination]});
       await request(app).post(url+'/setup').send(body).expect(200);
       expect(create).toHaveBeenCalledWith(expect.objectContaining({customer,usage:'off_session',allowed_payment_method_types:['card','us_bank_account']}),expect.anything());
       const refresh=async()=>{
@@ -658,6 +664,11 @@ describe('Service agreement acceptance and payer choice', () => {
     for(let i=0;i<2;i++)await request(app).post(url+'/request').send(body).expect(200);
     const tickets=(await request(app).get(url).expect(200)).body.tickets;
     expect(tickets).toHaveLength(1);
+    expect((await db.execute(sql`select state,reason from core.service_billing_work where contract_id=${id}`)).rows)
+      .toEqual([{state:'review',reason:expect.stringContaining('Urgent cancellation request')}]);
+    expect((await db.execute(sql`select id from core.service_actions where contract_id=${id} and action='request_cancel'`)).rowCount).toBe(1);
+    await request(app).post(url+'/request').send({...body,kind:'support'}).expect(409);
+    await request(app).post(url+'/request').send({...body,replyTo:tickets[0].number}).expect(400);
     const followUp={kind:'support',requestId:crypto.randomUUID(),replyTo:tickets[0].number,message:'What is my last covered day?'};
     await request(app).post(url+'/request').send({...followUp,replyTo:followUp.replyTo+1}).expect(404);
     for(let i=0;i<2;i++)await request(app).post(url+'/request').send(followUp).expect(200);

@@ -32,7 +32,7 @@ import {
   buildClientGuide, closeoutView, confirmLineInstalled, getCloseout, mark, saveCloseout, syncRegister, triggerFinalInvoice,
 } from './closeout';
 import { jobLabor, laborOverview, setJobBudget, untaggedHours } from './labor';
-import { checkMilestone, createMilestoneSchedule, loadMilestone, milestoneViews, proposalFacts, updateMilestone } from './milestones';
+import { checkMilestone, createMilestoneSchedule, loadMilestone, lockMilestone, milestoneViews, proposalFacts, updateMilestone } from './milestones';
 import { qboCallback, qboConnectUrl, qboDisconnect, qboStatus, syncQbo } from './qbo';
 import { invoicesForMilestones, invoiceViews } from './invoices';
 import { recordManualPayment, voidManualPayment } from './payments';
@@ -101,23 +101,27 @@ export function moneyRoutes(db: Db) {
   r.patch('/milestones/:id', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office changes invoices.');
-    const m = await loadMilestone(db, uuidParam.parse(req.params.id));
-    const body = parseBody(z.object({
-      label: z.string().trim().min(1).max(100).optional(), amountCents: z.number().int().min(0).max(100_000_000_00).optional(),
-      dueDate: dateStr.nullable().optional(), trigger: z.enum(MILESTONE_TRIGGERS).optional(), invoiceUrl: httpsUrl.optional(),
-    }), req);
-    if (m.invoicedAt && (body.amountCents !== undefined || body.label !== undefined || body.trigger !== undefined)) throw conflict('This milestone is already invoiced; only its due date and link can change.', 'invoiced');
-    const [own] = await invoicesForMilestones(db, [m.id]);
-    if (own && (body.amountCents !== undefined || body.trigger !== undefined)) throw conflict(`Invoice ${own.number} is already issued for this milestone; void it first to change the amount.`, 'invoiced');
-    const patch: Partial<typeof invoiceMilestones.$inferInsert> = {};
-    if (body.label !== undefined) patch.label = body.label;
-    if (body.amountCents !== undefined) { patch.amountCents = body.amountCents; if (m.approvalStatus !== 'none') patch.approvalStatus = 'none'; }
-    if (body.dueDate !== undefined) patch.dueDateManual = body.dueDate;
-    if (body.trigger !== undefined) patch.trigger = body.trigger;
-    if (body.invoiceUrl !== undefined) patch.invoiceUrl = body.invoiceUrl || null;
-    const row = await updateMilestone(db, m.id, patch);
-    await audit(db, req, { module: 'crm', action: 'invoice.milestone_updated', entity: 'invoice_milestone', entityId: m.id, before: { amountCents: m.amountCents, dueDate: m.dueDateManual, label: m.label }, after: body });
-    res.json(row);
+    const result = await db.transaction(async tx => {
+      const m = await lockMilestone(tx, uuidParam.parse(req.params.id));
+      const body = parseBody(z.object({
+        label: z.string().trim().min(1).max(100).optional(), amountCents: z.number().int().min(0).max(100_000_000_00).optional(),
+        dueDate: dateStr.nullable().optional(), trigger: z.enum(MILESTONE_TRIGGERS).optional(), invoiceUrl: httpsUrl.optional(),
+      }), req);
+      if (m.paidCents && (body.amountCents !== undefined || body.trigger !== undefined)) throw conflict('Reconcile payments before changing an amount or trigger.', 'has_payments');
+      if (m.invoicedAt && (body.amountCents !== undefined || body.label !== undefined || body.trigger !== undefined)) throw conflict('This milestone is already invoiced; only its due date and link can change.', 'invoiced');
+      const [own] = await invoicesForMilestones(tx, [m.id]);
+      if (own && (body.amountCents !== undefined || body.trigger !== undefined)) throw conflict(`Invoice ${own.number} is already issued for this milestone; void it first to change the amount.`, 'invoiced');
+      const patch: Partial<typeof invoiceMilestones.$inferInsert> = {};
+      if (body.label !== undefined) patch.label = body.label;
+      if (body.amountCents !== undefined) { patch.amountCents = body.amountCents; if (m.approvalStatus !== 'none') patch.approvalStatus = 'none'; }
+      if (body.dueDate !== undefined) patch.dueDateManual = body.dueDate;
+      if (body.trigger !== undefined) patch.trigger = body.trigger;
+      if (body.invoiceUrl !== undefined) patch.invoiceUrl = body.invoiceUrl || null;
+      const row = await updateMilestone(tx, m.id, patch);
+      await audit(tx, req, { module: 'crm', action: 'invoice.milestone_updated', entity: 'invoice_milestone', entityId: m.id, before: { amountCents: m.amountCents, dueDate: m.dueDateManual, label: m.label }, after: body });
+      return row;
+    });
+    res.json(result);
   });
 
   // @mcp money_milestone_check
@@ -187,25 +191,29 @@ export function moneyRoutes(db: Db) {
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
     if (m.paidAt) throw conflict('This milestone is already paid.', 'paid');
     // MNY-024 goes through the payments ledger (PAY-031): with a ProTech OS invoice the payment goes toward it (the
-    // milestone is paid once the invoice is); without one the milestone is marked paid as before.
+    // milestone is paid once the invoice is); direct installments count toward the remaining milestone balance.
     const [own] = await invoicesForMilestones(db, [m.id]);
-    const amount = body.amountCents ?? (own ? own.amountCents - own.paidCents - own.pendingCents : m.amountCents);
+    const amount = body.amountCents ?? (own ? own.amountCents - own.paidCents - own.pendingCents : m.amountCents - (m.paidCents ?? 0));
     const payment = await recordManualPayment(db, { milestoneId: m.id, invoiceId: own?.id ?? null, amountCents: amount, method: body.method ?? 'check', receivedOn: body.paidOn ?? null, reference: body.ref ?? null, userId: p.userId });
-    await audit(db, req, { module: 'crm', action: 'invoice.paid', entity: 'invoice_milestone', entityId: m.id, after: { ...body, paymentId: payment.id } });
-    res.json(await loadMilestone(db, m.id));
+    const result = await loadMilestone(db, m.id);
+    await audit(db, req, { module: 'crm', action: result.paidAt ? 'invoice.paid' : 'invoice.payment_recorded', entity: 'invoice_milestone', entityId: m.id, after: { ...body, amountCents: payment.amountCents, paymentId: payment.id } });
+    res.json(result);
   });
 
   r.delete('/milestones/:id/paid', async (req, res) => {
     const p = currentPrincipal(req);
     need(p.isAdmin && session(p), 'Only an admin can undo a payment.');
-    const m = await loadMilestone(db, uuidParam.parse(req.params.id));
-    const [own] = await invoicesForMilestones(db, [m.id]);
-    const recorded = await db.select().from(payments).where(and(isNull(payments.voidedAt), own ? or(eq(payments.invoiceId, own.id), eq(payments.milestoneId, m.id)) : eq(payments.milestoneId, m.id)));
-    if (recorded.some((x) => x.provider === 'stripe' && x.status !== 'failed')) throw conflict('This was paid online; refund it on the Payments page instead.', 'paid_online');
-    for (const x of recorded) await voidManualPayment(db, x.id, p.userId, 'Payment undone on the job');
-    const row = await updateMilestone(db, m.id, { paidAt: null, paidCents: null, paidSource: null, paymentRef: null });
-    await audit(db, req, { module: 'crm', action: 'invoice.payment_undone', entity: 'invoice_milestone', entityId: m.id, before: { paidAt: m.paidAt, paidCents: m.paidCents } });
-    res.json(row);
+    const result = await db.transaction(async tx => {
+      const m = await lockMilestone(tx, uuidParam.parse(req.params.id));
+      const [own] = await invoicesForMilestones(tx, [m.id]);
+      const recorded = await tx.select().from(payments).where(and(isNull(payments.voidedAt), own ? or(eq(payments.invoiceId, own.id), eq(payments.milestoneId, m.id)) : eq(payments.milestoneId, m.id)));
+      if (recorded.some((x) => x.provider === 'stripe' && x.status !== 'failed')) throw conflict('This was paid online; refund it on the Payments page instead.', 'paid_online');
+      for (const x of recorded) await voidManualPayment(tx, x.id, p.userId, 'Payment undone on the job');
+      const row = await updateMilestone(tx, m.id, { paidAt: null, paidCents: null, paidSource: null, paymentRef: null });
+      await audit(tx, req, { module: 'crm', action: 'invoice.payment_undone', entity: 'invoice_milestone', entityId: m.id, before: { paidAt: m.paidAt, paidCents: m.paidCents } });
+      return row;
+    });
+    res.json(result);
   });
 
   // ---------- Invoices overview, settings, QuickBooks ----------

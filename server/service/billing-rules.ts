@@ -1,6 +1,8 @@
 import type Stripe from 'stripe';
 import { addDays, localDate } from '../lifecycle/store';
 
+export const cancellationReview = 'Urgent cancellation request. Administrator must verify the next invoice and provider cutoff now.';
+
 export type Cadence = 'monthly' | 'quarterly' | 'annual';
 export interface Contract extends Record<string, unknown> {
   coverage: string; day_one: string | null;
@@ -100,6 +102,6 @@ export function allocation(inv: Stripe.Invoice, pi: Stripe.PaymentIntent | null,
     pi?.status === 'requires_payment_method' && pi.last_payment_error || pi?.status === 'canceled' || charge?.status === 'failed' ||
       inv.status === 'uncollectible' ? 'failed' :
     creditOnly ? 'credited' : inv.status === 'paid' ? paid > 0 && paid === inv.total ? 'paid' : 'review' : 'open';
-  return { start, end, status, fee, refund, discount, tax, paid, net: fee == null || charge?.disputed ? null : paid - refund - fee,
+  return { start, end, status, fee, refund, discount, tax, paid, net: fee == null || charge?.disputed || (!paid && !creditOnly) ? null : paid - refund - fee,
     charge: charge?.id ?? null, paidAt: inv.status_transitions.paid_at ? new Date(inv.status_transitions.paid_at * 1000) : null };
 }
