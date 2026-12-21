@@ -3,7 +3,7 @@ import { applications, lessons, principles } from './standards-data';
 // Server-only, company-specific. Callers check workspace and sales permissions.
 // This is also the complete allowlist for the internal read-only tool.
 export const designStandards = {
-  version: '2026-12-21.3',
+  version: '2026-12-21.4',
   applications: Object.values(applications),
   principles,
   lessons,

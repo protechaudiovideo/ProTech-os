@@ -198,3 +198,17 @@ it('distinguishes a spoken inventory from an opening range, regardless of citati
   const other = 'Pull the shade wire. The window is five or six feet wide.';
   expect(build(other, [{ ...req, cites: [1, 2] }]).parts).not.toContain('Lutron QSC-M');
 });
+
+it('recovers a walkthrough only from verified words and checks negation in the full sentence', () => {
+  const req = { ...requirement('ap', 999, 1), anchor: 'an access point in the office' };
+  expect(build('Install an access point in the office.', [req]).parts).toContain('AN-520-AP-I');
+  expect(build('Do not install an access point in the office.', [req]).parts).toEqual([]);
+  expect(build('Install speakers in the office.', [req]).parts).toEqual([]);
+  const t =
+    'How about the curtains? One, two, three, four, five. Five or six windows. We will run cable to the shades.';
+  const row = { ...requirement('shadeWire', 999, 5, 'Windows', 'unknown'), anchor: 'run cable to the shades' };
+  const r = build(t, [row]);
+  expect(r.parts).toContain('Lutron QSC-M');
+  expect(r.plan.prewire).toMatchObject([{ locations: 5 }]);
+  expect(build(t + ' Skip the shades.', [row]).parts).not.toContain('Lutron QSC-M');
+});
