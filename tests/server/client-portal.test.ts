@@ -4,6 +4,7 @@
 // contract's exact signatures; no email, text or payment ever leaves.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import Stripe from 'stripe';
 import { randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { changeOrders, clientDocuments, customers, notifications, projects, properties, signDocuments, timelineEvents, users } from '@shared/schema';
@@ -462,5 +463,185 @@ describe('CLP-015 reminders', () => {
     expect(status.document.remindersSent).toBe(1);
     expect(status.sends[0]).toMatchObject({ channel: 'email', reminder: true, status: 'held' });
     expect(sent).toHaveLength(0);
+  });
+});
+
+import { monitoringPlans, servicePlansForTotal } from '@shared/proposals/service-plans';
+import { setPayGateway } from '../../server/money/stripe';
+import { createFakeStripe } from '../../server/money/stripe-fake';
+import { issueServiceAccess } from '../../server/service/enrollment';
+
+describe('Service agreement acceptance and payer choice', () => {
+  beforeEach(() => { process.env.SERVICE_ENROLLMENT_ENABLED='true'; });
+  afterEach(() => { delete process.env.SERVICE_ENROLLMENT_ENABLED; setPayGateway(null); });
+
+  it('uses exact boundaries, higher alternatives and direct staff overrides',()=>{
+    expect([999999,1000000,4999999,5000000].map(total=>servicePlansForTotal(total)[0].tier)).toEqual(['essentials_plus','priority','priority','proactive']);
+    expect(servicePlansForTotal(0).map(p=>p.annualCents)).toEqual([74520,182520,268920,528120]);
+    expect(servicePlansForTotal(1000000).map(p=>p.tier)).toEqual(['priority','proactive','signature']);
+    expect(servicePlansForTotal(5000000,'signature').map(p=>p.tier)).toEqual(['signature']);
+  });
+
+  async function sign(pick:boolean,noDeposit=false) {
+    const {pm,customerId}=await setup();
+    const quoteId=await proposal(pm,customerId);
+    const plans=[...servicePlansForTotal(3200000),...monitoringPlans()];
+    plans[0]!.policy={cancellation:'Send a written request through your portal.',noticeDays:14,
+      hours:'Monday through Friday',responseMinutes:90,tripFee:'Reviewed before dispatch',reviewsPerYear:2};
+    await pm.post('/api/proposals/workspace').send({command:{type:'quote.save',quoteId,patch:{supportPlans:plans,...(noDeposit?{paymentSchedule:[{id:'completion',label:'Completion',due:'Substantial completion',basisPoints:10000}]}:{})}},revision:(await ws(pm)).revision}).expect(200);
+    const {url}=(await pm.post('/api/client-portal/proposals/'+quoteId+'/link').send({}).expect(200)).body;
+    const token=tokenOf(url), pub=pubOf(url);
+    const path='/api/public/portal/'+token+'/proposals/'+pub;
+    const detail=(await request(app).get(path).expect(200)).body;
+    expect(detail.choices.current).toMatchObject({plan:null,monitoring:null});
+    expect(detail.choices.plans[0].terms).toContain('Cancellation notice in days · 14');
+    const choices={...detail.choices.current,...(pick?{plan:'p0',monitoring:'p4'}:{})};
+    const accept=await request(app).post(path+'/accept').send({choices,signerName:'Jane Smith'}).expect(200);
+    await signInline(accept.body.signToken);
+    const states=(await db.execute(sql`select result from core.service_choices`)).rows;
+    expect(states).toEqual([{result:pick?'linked':'declined'}]);
+    if(noDeposit){
+      expect(detail.deposit).toBeNull();
+      expect(fake.invoices.size).toEqual(0);
+      await request(app).post('/api/public/portal/'+token+'/proposals/'+accept.body.publicationId+'/deposit').send({}).expect(409);
+      return '';
+    }
+    const deposit=[...fake.invoices.values()].find(i=>i.input.kind==='deposit')!;
+    expect(deposit.input.amountCents).toEqual(detail.document.paymentSchedule[0].amountCents);
+    return '/api/public/pay/'+deposit.payUrl.split('/pay/')[1];
+  }
+
+  it('declining both agreements leaves the project payment intact',async()=>{
+    const stripe=createFakeStripe();setPayGateway(stripe);
+    const path=await sign(false);
+    expect((await request(app).get(path).expect(200)).body.serviceOffers).toEqual([]);
+    expect((await db.execute(sql`select id from core.service_contracts`)).rowCount).toBe(0);
+    const {intentId}=(await request(app).post(path+'/intent').send({method:'card'}).expect(200)).body;
+    expect(stripe.intents.get(intentId)?.setup_future_usage).toBeUndefined();
+  });
+
+  it('never treats completion as a deposit when there is no acceptance milestone', async()=>{
+    await sign(true,true);
+    expect((await db.execute(sql`select "authorization" from core.service_contracts`)).rows).toEqual([{authorization:'missing'},{authorization:'missing'}]);
+  });
+
+  it('lets a payer pay without authorizing a signed service or saving their card', async()=>{
+    const stripe=createFakeStripe();setPayGateway(stripe);
+    const path=await sign(true);
+    const {intentId}=(await request(app).post(path+'/intent').send({method:'card'}).expect(200)).body;
+    const intent=stripe.intents.get(intentId)!;
+    expect(intent.setup_future_usage).toBeUndefined();
+    expect(intent.customer).toBeFalsy();
+    stripe.confirm(intentId,'succeeded');
+    await request(app).post(path+'/refresh').send({intentId}).expect(200);
+    expect((await db.execute(sql`select "authorization" from core.service_contracts`)).rows).toEqual([{authorization:'missing'},{authorization:'missing'}]);
+    expect((await db.execute(sql`select * from core.service_authorizations`)).rowCount).toBe(0);
+    expect((await db.execute(sql`select * from core.service_payers`)).rowCount).toBe(0);
+  });
+
+  it.each(['ach','card'])('charges the deposit only, saves just the authorized method after %s clears',async method=>{
+    const stripe=createFakeStripe();setPayGateway(stripe);
+    const path=await sign(true);
+    const {serviceOffers,pay}=(await request(app).get(path).expect(200)).body;
+    expect(serviceOffers).toHaveLength(2);
+    expect(serviceOffers[0].terms).toContain('$1,825.20');
+    expect(serviceOffers[0].terms).toContain('Send a written request through your portal. Give 14 days of notice.');
+    const [version]=(await db.execute(sql`select snapshot from core.service_versions v
+      join core.service_contracts c on v.contract_id=c.id where c.family='support'`)).rows;
+    expect(version.snapshot).toMatchObject({terms:{noticeDays:14,hours:'Monday through Friday',responseMinutes:90,tripFee:'Reviewed before dispatch',reviewsPerYear:2}});
+    expect(serviceOffers[1].terms).toContain('$60.00');
+    const consent={payer:'Second Payer',email:'second@example.test',offers:[serviceOffers[0].key]};
+    await request(app).post(path+'/intent').send({method,consent:{...consent,offers:['0'.repeat(64)]}}).expect(409);
+    const {intentId}=(await request(app).post(path+'/intent').send({method,consent}).expect(200)).body;
+    expect(stripe.intents.size).toBe(1);
+    expect(stripe.intents.get(intentId)).toMatchObject({amount:pay.amountCents,setup_future_usage:'off_session'});
+    const read=async()=>(await db.execute(sql`select c.authorization,c.amount_cents,c.fire,c.stripe_subscription,c.milestone_id from core.service_contracts c order by number`)).rows;
+    expect((await read())[0].milestone_id).toBeTruthy();
+    expect((await read()).map(c=>c.authorization)).toEqual(['missing','missing']);
+    const refresh=()=>request(app).post(path+'/refresh').send({intentId}).expect(200);
+    stripe.confirm(intentId,method==='ach'?'processing':'succeeded');
+    if(method==='ach'){
+      await refresh();
+      expect((await read())[0].authorization).toBe('missing');
+      stripe.settle(intentId);
+    }
+    await Promise.all([refresh(),refresh()]);
+    expect(await read()).toMatchObject([{authorization:'valid',amount_cents:182520,fire:false,stripe_subscription:null},{authorization:'missing',amount_cents:6000,fire:true,stripe_subscription:null}]);
+    expect((await db.execute(sql`select payer,method_type from core.service_authorizations where verified_at is not null`)).rows).toEqual([{payer:'Second Payer',method_type:method==='card'?'card':'us_bank_account'}]);
+    const [payment]=(await db.execute(sql`select id from core.payments where provider_ref=${intentId}`)).rows;
+    const receipt=await request(app).get(path+'/receipt/'+payment.id).expect(200);
+    expect(receipt.body.authorizations).toEqual([{terms:serviceOffers[0].terms,verified_at:expect.any(String),revoked_at:null}]);
+    expect((await db.execute(sql`select * from core.service_ledger`)).rowCount).toBe(0);
+    await expect(db.execute(sql`update core.service_authorizations set terms='replaced'`)).rejects.toThrow();
+    expect(stripe.intents.size).toBe(1);
+  });
+
+  it('accepts a setup-only agreement without a debit, verifies method ownership and requires an active reusable bank mandate',async()=>{
+    await sign(true,true);
+    const [{id}]=(await db.execute<{id:string}>(sql`select id from core.service_contracts where family='support'`)).rows;
+    await db.execute(sql`update core.service_contracts set job_id=null, milestone_id=null, starts=current_date+30,
+      acceptance='pending',collection='hold' where id=${id}`);
+    const [actor]=await db.select().from(users).where(eq(users.email,'ben@example.com'));
+    const email='jane@example.com';
+    const url='/api'+new URL((await issueServiceAccess(db,id,actor.id,email)).url).pathname;
+    const view=(await request(app).get(url).expect(200)).body;
+    const body={payer:'Jane Smith',email,key:view.offer.key,consent:true,accept:true};
+    await request(app).post(url+'/setup').send({...body,accept:false}).expect(409);
+    await request(app).post(url+'/setup').send({...body,consent:false}).expect(400);
+    const customer='cus_service',intent='seti_private',method='pm_bank';
+    const setup={id:intent,object:'setup_intent',customer,livemode:false,usage:'off_session',client_secret:'test_secret',status:'requires_payment_method'};
+    const sdk=new Stripe('sk_test_inprocess');
+    try{
+      vi.stubEnv('STRIPE_SECRET_KEY','sk_test_inprocess');
+      vi.stubEnv('STRIPE_PUBLISHABLE_KEY','pk_test_inprocess');
+      vi.stubEnv('STRIPE_WEBHOOK_SECRET','whsec_inprocess');
+      vi.stubEnv('STRIPE_SERVICE_ACCOUNT_ID','acct_inprocess');
+      resetEnvCache();
+      vi.spyOn(Object.getPrototypeOf(sdk.accounts),'retrieveCurrent').mockResolvedValue({id:'acct_inprocess'});
+      vi.spyOn(Object.getPrototypeOf(sdk.customers),'create').mockResolvedValue({id:customer});
+      const create=vi.spyOn(Object.getPrototypeOf(sdk.setupIntents),'create').mockResolvedValue(setup);
+      const payment=vi.spyOn(Object.getPrototypeOf(sdk.paymentIntents),'create').mockRejectedValue(new Error('unexpected charge'));
+      const pm={id:method,customer:'cus_other',type:'us_bank_account',livemode:false,us_bank_account:{bank_name:'Test Bank',last4:'6789'}};
+      vi.spyOn(Object.getPrototypeOf(sdk.setupIntents),'retrieve').mockResolvedValue({...setup,status:'succeeded',payment_method:pm,mandate:'mandate_test'});
+      const mandate={id:'mandate_test',payment_method:method,type:'multi_use',status:'inactive',livemode:false};
+      vi.spyOn(Object.getPrototypeOf(sdk.mandates),'retrieve').mockResolvedValue(mandate);
+      await request(app).post(url+'/setup').send(body).expect(200);
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({customer,usage:'off_session',allowed_payment_method_types:['card','us_bank_account']}),expect.anything());
+      const refresh=async()=>{
+        await request(app).post(url+'/refresh').send({id:intent}).expect(200);
+        return (await request(app).get(url).expect(200)).body;
+      };
+      expect((await refresh()).authorization).toBe('missing');
+      pm.customer=customer;
+      expect((await refresh()).authorization).toBe('missing');
+      mandate.status='active';
+      expect(await refresh()).toMatchObject({acceptance:'accepted',authorization:'valid',method:'Test Bank •6789',proof:{terms:view.offer.terms}});
+      expect((await db.execute(sql`select collection from core.service_contracts where id=${id}`)).rows[0].collection).toBe('hold');
+      expect((await db.execute(sql`select * from core.service_ledger`)).rowCount).toBe(0);
+      expect(payment).not.toHaveBeenCalled();
+    } finally {vi.restoreAllMocks();vi.unstubAllEnvs();resetEnvCache();}
+  });
+
+  it('rotates private links, limits the portal to one contract and keeps customer requests idempotent',async()=>{
+    await sign(true);
+    const [{id}]=(await db.execute<{id:string}>(sql`select id from core.service_contracts where family='support'`)).rows;
+    const [actor]=await db.select().from(users).where(eq(users.email,'ben@example.com'));
+    const issue=async()=>'/api'+new URL((await issueServiceAccess(db,id,actor.id,'jane@example.com')).url).pathname;
+    await expect(issueServiceAccess(db,id,actor.id,'stranger@example.com')).rejects.toThrow();
+    const old=await issue(),url=await issue();
+    await request(app).get(old).expect(404);
+    const view=(await request(app).get(url).expect(200)).body;
+    expect(view).toMatchObject({name:'Priority',amount:182520,tickets:[],noticeDays:14,coverageDetails:{reviewsPerYear:2,responseMinutes:90}});
+    await request(app).post(url+'/setup').send({payer:'Another',email:'stranger@example.com',key:view.offer.key,accept:true,consent:true}).expect(409);
+    const body={kind:'cancel',requestId:crypto.randomUUID(),message:'Please cancel when my paid period ends.'};
+    for(let i=0;i<2;i++)await request(app).post(url+'/request').send(body).expect(200);
+    const tickets=(await request(app).get(url).expect(200)).body.tickets;
+    expect(tickets).toHaveLength(1);
+    const followUp={kind:'support',requestId:crypto.randomUUID(),replyTo:tickets[0].number,message:'What is my last covered day?'};
+    await request(app).post(url+'/request').send({...followUp,replyTo:followUp.replyTo+1}).expect(404);
+    for(let i=0;i<2;i++)await request(app).post(url+'/request').send(followUp).expect(200);
+    expect((await request(app).get(url).expect(200)).body.tickets[0].updates).toHaveLength(2);
+    await db.execute(sql`update core.service_access set expires_at=now() - interval '1 second'`);
+    await request(app).get(url).expect(404);
   });
 });

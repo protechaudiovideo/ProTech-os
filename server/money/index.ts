@@ -34,7 +34,7 @@ registerStageAuto('service', async (db, jobId) => {
   const c = await getCloseout(db, jobId);
   if (c.planDecision?.decision === 'declined') return { done: true, detail: `Service plan declined (${c.planDecision.byName})` };
   const job = await jobRef(db, jobId);
-  const plan = await activePlan(db, job?.customerId ?? null);
+  const plan = await activePlan(db, job?.customerId ?? null, null, jobId);
   if (plan) return { done: true, detail: `${planTier(plan.tier)?.name ?? plan.tier} plan` };
   return { done: false, blockers: ['Enroll the client in a service plan, or record that they declined, on the Closeout tab.'] };
 });

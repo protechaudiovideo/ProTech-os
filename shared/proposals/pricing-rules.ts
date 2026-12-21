@@ -1,3 +1,4 @@
+import { servicePlansForTotal, standardPlanRules, isMonitoring } from './service-plans';
 // ProTech pricing rules for proposals (plan 5.9, D-36, D-40). One pure function applies the business rules
 // (Admin → Business rules: labor rates, payment terms, proposal pricing) to a proposal's content, and one checks
 // it. The server applies them (POST /api/proposals/os/quotes/:id/apply-rules); the editor shows the check.
@@ -216,19 +217,32 @@ function ruleLine(opts: ApplyOptions, l: Pick<QuoteLine, 'ruleKey' | 'kind' | 'n
 function planLines(existing: SupportPlan[], rules: PricingRules, totalCents: number, opts: ApplyOptions, changes: string[]): SupportPlan[] {
   const tiers = rules.proposalPricing.servicePlans;
   const rec = tiers[recommendedTier(rules, totalCents)]!;
-  if (existing.length) {
+  const support = existing.filter(p=>!isMonitoring(p));
+  const monitoring = existing.filter(isMonitoring);
+  if (existing.some(p=>p.clientChoice || p.manual || p.policy)) return existing;
+  const standard = tiers.length === standardPlanRules.length && tiers.every((p,i) => {
+    const s=standardPlanRules[i]!;
+    return p.name===s.name && p.monthlyCents===s.monthlyCents && p.neverDefault===s.neverDefault && p.recommendUpToCents===s.recommendUpToCents;
+  }) && rules.proposalPricing.annualDiscountPercent===10;
+  if (standard && (!support.length || support.every(p=>p.catalog))) {
+    const plans=servicePlansForTotal(totalCents);
+    if (plans[0]?.name!==support[0]?.name) changes.push('Recommended service plan: '+plans[0]!.name+'.');
+    return [...plans,...monitoring];
+  }
+  if (support.length) {
+    existing = support;
     // D-03: plans from the library stay; exactly one is marked recommended.
     const byName = existing.findIndex((p) => p.name.trim().toLowerCase() === rec.name.trim().toLowerCase());
     const selected = existing.filter((p) => p.selected);
     const pick = byName >= 0 ? byName : selected.length === 1 ? existing.indexOf(selected[0]!) : existing.reduce((best, p, i) => (p.monthlyCents < existing[best]!.monthlyCents ? i : best), 0);
     const out = existing.map((p, i) => ({ ...p, selected: i === pick }));
     if (out.filter((p) => p.selected).length !== selected.length || !existing[pick]!.selected) changes.push(`Recommended service plan: ${out[pick]!.name}.`);
-    return out;
+    return [...out,...monitoring];
   }
   const start = tiers.indexOf(rec);
   const offered = tiers.slice(start);
   changes.push(`Service plans added: ${rec.name} (recommended)${offered.length > 1 ? `, with ${offered.slice(1).map((t) => t.name).join(', ')} as options` : ''}.`);
-  return offered.map((t, i) => ({
+  return [...offered.map((t, i) => ({
     id: opts.newId('sp'),
     name: t.name,
     description: i === 0 ? 'Recommended for this system.' : '',
@@ -236,7 +250,7 @@ function planLines(existing: SupportPlan[], rules: PricingRules, totalCents: num
     annualCents: annualCents(rules, t.monthlyCents),
     selected: i === 0,
     terms: '',
-  }));
+  })), ...monitoring];
 }
 
 export interface RuleIssue {
@@ -256,8 +270,11 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
   if (c.discountBps > 0) out.push({ key: 'discount', message: `Discounts go in as a "${pp.discountLineLabel}" line, not a percentage.`, blocking: true });
   const minDate = addDays(ctx.today, pp.minValidityDays);
   if (!ctx.expiresOn || compareDateOnly(ctx.expiresOn, minDate) < 0) out.push({ key: 'validity', message: `Proposals are valid for at least ${pp.minValidityDays} days: set “Valid through” to ${minDate} or later.`, blocking: true });
-  const selected = c.supportPlans.filter((p) => p.selected).length;
-  if (selected !== 1) out.push({ key: 'service_plan', message: selected === 0 ? 'Mark one service plan as recommended.' : 'Only one service plan can be the recommended one.', blocking: true });
+  if (c.supportPlans.some(p=>p.policy && (p.policy.noticeDays!=null)!==!!p.policy.cancellation)) {
+    out.push({key:'service_plan',message:'Provide both the approved cancellation policy and notice period, or leave both blank.',blocking:true});
+  }
+  const selected = c.supportPlans.filter((p) => !isMonitoring(p) && p.selected).length;
+  if (selected !== 1 && !c.supportPlans.some(p=>p.clientChoice)) out.push({ key: 'service_plan', message: selected === 0 ? 'Mark one service plan as recommended.' : 'Only one service plan can be the recommended one.', blocking: true });
   const extras = c.lines.filter((l) => isLineIncluded(l) && isExtraPartsLine(l, pp.extraPartsLabel)).length;
   if (extras > 1) out.push({ key: 'extra_parts', message: `Only one "${pp.extraPartsLabel}" line is allowed (${extras} found).`, blocking: true });
   const hasWork = c.lines.some((l) => isLineIncluded(l) && !RULE_LINES.has(l.ruleKey));

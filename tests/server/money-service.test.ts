@@ -428,13 +428,15 @@ describe('SVC service desk', () => {
   it('tickets: the field opens and logs; covered vs billable from the plan; free remote fixes counted; billing approval; amounts office only', async () => {
     const { ben, mike, jules, val, admin } = await people();
     const { job: j, customer } = await job();
-    // Without a plan a ticket is billable.
+    // Without verified site coverage a manager first reviews the work.
     let res = await jules.post('/api/service/tickets').send({ title: 'Kitchen Sonos drops out', customerId: customer.id, jobId: j.id, channel: 'phone' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const t1 = res.body;
-    expect(t1).toMatchObject({ coverage: 'billable', status: 'new', customerName: 'Emil Smith' });
+    expect(t1).toMatchObject({ coverage: 'review', status: 'new', customerName: 'Emil Smith' });
     // Technicians cannot change coverage.
     expect((await jules.patch(`/api/service/tickets/${t1.id}`).send({ coverage: 'covered' })).status).toBe(403);
+    expect((await mike.post(`/api/service/tickets/${t1.id}/billing/prepare`)).body.code).toBe('not_billable');
+    await mike.patch(`/api/service/tickets/${t1.id}`).send({coverage:'billable'}).expect(200);
     // Logging: a free 20-minute remote fix and 45 billable minutes on the phone.
     await jules.post(`/api/service/tickets/${t1.id}/logs`).send({ kind: 'remote_fix', minutes: 20, free: true, note: 'Rebooted the amp' });
     res = await jules.post(`/api/service/tickets/${t1.id}/logs`).send({ kind: 'phone', minutes: 45 });
@@ -463,13 +465,14 @@ describe('SVC service desk', () => {
     expect((await mike.post(`/api/service/tickets/${t1.id}/billing/invoiced`).send({ invoiceNumber: 'S-1' })).status).toBe(403);
     expect((await val.post(`/api/service/tickets/${t1.id}/billing/invoiced`).send({ invoiceNumber: 'S-1' })).body.billingStatus).toBe('invoiced');
 
-    // With a plan, a new ticket starts covered and cannot be billed.
-    expect((await jules.post('/api/service/plans').send({ customerId: customer.id, tier: 'priority', startDate: '2026-12-01' })).status).toBe(403);
-    res = await mike.post('/api/service/plans').send({ customerId: customer.id, tier: 'priority', startDate: '2026-12-01' });
+    // Only a verified site plan covers a new ticket.
+    const siteId = (await mike.post('/api/service/sites').send({ customerId: customer.id, name: 'Garden House' }).expect(201)).body.id;
+    expect((await jules.post('/api/service/plans').send({ customerId: customer.id, siteId, tier: 'priority', startDate: localDate() })).status).toBe(403);
+    res = await mike.post('/api/service/plans').send({ customerId: customer.id, siteId, tier: 'priority', startDate: localDate() });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ billingPeriod: 'annual', priceCents: 182_520, renewalDate: '2027-12-01', billingSetup: 'not_set_up' });
-    expect((await mike.post('/api/service/plans').send({ customerId: customer.id, tier: 'signature', startDate: '2026-12-01' })).status).toBe(409);
-    res = await jules.post('/api/service/tickets').send({ title: 'Camera offline', customerId: customer.id });
+    expect(res.body).toMatchObject({ billingPeriod: 'annual', priceCents: 182_520, billingSetup: 'not_set_up' });
+    expect((await mike.post('/api/service/plans').send({ customerId: customer.id, siteId, tier: 'signature', startDate: localDate() })).status).toBe(409);
+    res = await jules.post('/api/service/tickets').send({ title: 'Camera offline', customerId: customer.id, siteId });
     expect(res.body.coverage).toBe('covered');
     await jules.post(`/api/service/tickets/${res.body.id}/logs`).send({ kind: 'onsite', minutes: 30 });
     expect((await mike.post(`/api/service/tickets/${res.body.id}/billing/prepare`)).body.code).toBe('not_billable');
@@ -492,7 +495,7 @@ describe('SVC service desk', () => {
     const t = await token(ben, va.id, ['service:write']);
     let out = await mcpCall(t, 'service_ticket_create', { title: 'TV has no picture', description: 'Client called', channel: 'voice_line', contactPhone: '215-555-0101', sourceRef: 'call-123' });
     expect(out.isError, out.text).toBe(false);
-    expect(out.json).toMatchObject({ alreadyOpen: false, customerMatched: true, coverage: 'billable' });
+    expect(out.json).toMatchObject({ alreadyOpen: false, customerMatched: true, coverage: 'review' });
     out = await mcpCall(t, 'service_ticket_create', { title: 'TV has no picture (again)', sourceRef: 'call-123' });
     expect(out.json.alreadyOpen).toBe(true);
     expect(await db.select().from(serviceTickets)).toHaveLength(1);

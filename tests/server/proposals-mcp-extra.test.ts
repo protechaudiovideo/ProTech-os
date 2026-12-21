@@ -34,6 +34,12 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
   await run({ type: 'quote.save', quoteId, patch: { lines: [
     { id: 'l1', kind: 'allowance', name: 'Screen', quantity: 1, priceCents: 50_000, location: 'Theater' },
   ] } });
+  const preview=await read('service_offers',{totalCents:3_200_000});
+  expect(preview.support[0]).toMatchObject({tier:'priority',annualCents:182520,recommended:true});
+  expect(preview.monitoring[1]).toMatchObject({tier:'intrusion_fire',monthlyCents:6000});
+  await call('service_offers',{totalCents:100},denied).expect(403);
+  await call('service_offers',{totalCents:100},other).expect(403);
+  await call('service_offers',{totalCents:100,accept:true}).expect(400);
   await call('history', { quoteId }, denied).expect(403);
   await call('history', { quoteId }, other).expect(403);
   await call('history', { quoteId, accept: true }).expect(400);

@@ -27,6 +27,8 @@ export interface PayPaymentMethod {
   us_bank_account?: { bank_name?: string | null; last4?: string | null } | null;
 }
 export interface PayIntent {
+  customer?: string | null;
+  setup_future_usage?: string | null;
   id: string; object: string; livemode: boolean; status: string; amount: number; currency: string;
   metadata: Record<string, string> | null; client_secret: string | null;
   payment_method_types?: string[];
@@ -39,6 +41,7 @@ export interface PayRefund { id: string; status: string | null; amount: number; 
 export interface StripeEventLike { id: string; type: string; livemode: boolean; data: { object: Record<string, unknown> } }
 
 export interface CreateIntentInput {
+  saveFor?: string;
   amountCents: number;
   method: 'card' | 'ach';
   description: string;
@@ -68,12 +71,13 @@ export function createStripePayGateway(secretKey: string): PayGateway {
       const pi = await stripe.paymentIntents.create({
         amount: input.amountCents,
         currency: 'usd',
-        payment_method_types: [ach ? 'us_bank_account' : 'card'],
+        ...(input.saveFor ? {customer:input.saveFor, setup_future_usage:'off_session'} : {}),
+        allowed_payment_method_types: [ach ? 'us_bank_account' : 'card'],
         // Bank payments: instant bank login (Financial Connections), with micro-deposits when the bank is not listed.
         ...(ach ? { payment_method_options: { us_bank_account: { verification_method: 'automatic', financial_connections: { permissions: ['payment_method'] } } } } : {}),
         description: input.description,
         metadata: input.metadata,
-      } as Stripe.PaymentIntentCreateParams, { idempotencyKey });
+      }, { idempotencyKey });
       return pi as unknown as PayIntent;
     },
     async retrievePaymentIntent(id) {

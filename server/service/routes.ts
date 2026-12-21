@@ -5,6 +5,7 @@
 //   finances  admins and Account Balances users: billing amounts and rates, invoice numbers (seesFinances)
 //   prices    admins, Proposals or Account Balances users: plan prices (the lifecycle's seesMoney rule)
 //   approve   admins (Ben) in a signed-in session: service billing and plan renewals (until the inbox is wired)
+import { contractRoutes } from './contract-routes';
 import { actorFrom } from '../inbox/store';
 import { billingKey, renewalKey, settleMoneyItem } from '../inbox/money';
 import { Router, type Request } from 'express';
@@ -49,6 +50,7 @@ export function serviceRoutes(db: Db) {
   const r = Router();
   r.use(requireModule('service', 'view'));
 
+  r.use('/contracts',contractRoutes(db));
   // @mcp service_summary
   r.get('/summary', async (req, res) => {
     res.json({ ...(await serviceSummary(db)), stripe: stripeStatus(), permissions: servicePermissions(currentPrincipal(req)) });
@@ -71,6 +73,7 @@ export function serviceRoutes(db: Db) {
     const p = currentPrincipal(req);
     need(worksTickets(p) && canWrite(p), 'You can view tickets but not open them.');
     const body = parseBody(ticketCreateSchema, req);
+    need(body.channel!=='monitoring'||runsService(p));
     const out = await createTicket(db, { ...body, by: { userId: p.userId, name: p.name, via: p.via === 'token' ? 'bot' : 'person' } });
     await audit(db, req, { module: 'service', action: 'ticket.created', entity: 'service_ticket', entityId: out.ticket.id, after: { number: out.ticket.number, title: out.ticket.title } });
     res.status(201).json(await ticketView(db, out.ticket, seesFinances(p)));
@@ -137,7 +140,9 @@ export function serviceRoutes(db: Db) {
 
   // @mcp service_site_create
   r.post('/sites', async (req, res) => {
-    res.status(201).json(await createSite(db, req, parseBody(siteBody, req)));
+    // Share the MCP idempotency key for a property reviewed in Transition. Ordinary manual entry remains supported.
+    const { requestId, ...site } = parseBody(siteBody.extend({ requestId: z.uuid().optional() }), req);
+    res.status(201).json(await createSite(db, req, site, requestId));
   });
 
   // @mcp service_site_get service_site_equipment

@@ -16,6 +16,8 @@ import { getPublicationDetail, listPublications, type PublicationSummary } from 
 import { readHandoff } from './os/handoff';
 import { storedSharingStatus } from './os/client-link';
 
+import { monitoringPlans, servicePlansForTotal, SERVICE_CATALOG } from '@shared/proposals/service-plans';
+import { PLAN_TIER_KEYS } from '@shared/service';
 import { toCsv } from '@shared/proposals/csv';
 import { PRICING_STATUSES } from '@shared/proposals/constants';
 import { canRead } from '../crm/hub';
@@ -55,7 +57,7 @@ registerTool({
   name: 'proposals_payment_schedule',
   module: 'proposals',
   access: 'read',
-  description: 'The accepted ProTech OS proposal of a job (CRM project id): total and payment milestones (deposit on acceptance, 40% on the first install day = equipment delivery day, completion), each with label, percent, amount in cents, due text and dueEvent. Null when the job has no accepted ProTech OS proposal (e.g. a D-Tools job). Read-only; nothing is invoiced or sent.',
+  description: 'The accepted ProTech OS proposal of a job (CRM project id): one-time project total and payment milestones (deposit on acceptance, 40% on the first install day = equipment delivery day, completion), each with label, percent, amount in cents, due text and dueEvent. Null when the job has no accepted ProTech OS proposal (e.g. a D-Tools job). Recurring fees are separate. Check proposals_snapshot for explicit selections and service_contract_list for coverage. Read only.',
   input: { jobId: z.string().uuid().describe('The CRM project (job) id') },
   async handler({ jobId }, { db }) {
     return { schedule: await getAcceptedPaymentSchedule(db, jobId) };
@@ -87,6 +89,17 @@ async function readProposal<T>(run: () => Promise<T>): Promise<T> {
 }
 
 registerTool({
+  ...read, name: 'proposals_service_offers',
+  description: 'Preview standard residential services at a one-time project total in cents. Includes annual and monthly choices and separate monitoring. An optional staff recommendation override affects the preview only. No authorization, acceptance or billing.',
+  input: { totalCents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), override: z.enum(PLAN_TIER_KEYS).optional() },
+  handler: async ({totalCents,override}) => ({
+    catalog:SERVICE_CATALOG,
+    support:servicePlansForTotal(totalCents,override).map(({tier,name,monthlyCents,annualCents,recommended})=>({tier,name,monthlyCents,annualCents,recommended})),
+    monitoring:monitoringPlans().map(({tier,name,monthlyCents})=>({tier,name,monthlyCents})),
+  }),
+});
+
+registerTool({
   ...read, name: 'proposals_pricing_check',
   description: 'Check an Open proposal against current pricing rules, including crew labor, PM, mobilization, validity, discounts and payment terms. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
   input: { quoteId: recordId.describe('Proposal id from proposals_workspace') },
@@ -116,7 +129,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_snapshot',
-  description: 'Read a saved snapshot’s recorded acceptance method and dates, proposal status, frozen totals and project id. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
+  description: 'Read a saved snapshot’s recorded acceptance method and dates, proposal status, frozen totals, separate service offers and project id. A service choice alone never authorizes billing. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
   input: { publicationId: recordId },
   handler: ({ publicationId }) => readProposal(async () => {
     const { ctx, tenantId } = source();
@@ -124,6 +137,10 @@ registerTool({
     const { equipmentCents, allowanceCents, laborCents, taxCents, discountCents, adjustmentCents } = p.document.totals;
     return {
       ...snapshot(p, p.currentFingerprint), quoteStatus: p.quoteStatus, projectId: p.projectId,
+      serviceOffers:(p.document.supportPlans??[]).map(plan=>({
+        tier:plan.tier, catalog:plan.catalog, policy:plan.policy, annualCents:plan.annualCents, monthlyCents:plan.monthlyCents,
+        explicitChoice:plan.clientChoice===true&&plan.selected, cadence:plan.clientChoice&&plan.selected?plan.cadence:null,
+      })),
       includedItemCount: p.document.includedItemCount, equipmentCents, allowanceCents, laborCents, taxCents, discountCents, adjustmentCents,
     };
   }),

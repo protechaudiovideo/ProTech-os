@@ -23,12 +23,16 @@ import { Chip, hours, longDay, nativeSelect, shortDay, todayYmd, useAct, usd } f
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
 import { Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
+import {Contracts,ContractDetail,TicketActions,SitePicker} from './Contracts';
 import { PlansPage } from './plans';
 
 
 export default function ServiceApp() {
   return (
     <Switch>
+      <Route path="/service/overview"><Contracts overview/></Route>
+      <Route path="/service/contracts"><Contracts/></Route>
+      <Route path="/service/contracts/:id">{p=><ContractDetail key={p.id} id={p.id}/>}</Route>
       <Route path="/service" component={TicketsPage} />
       <Route path="/service/tickets/:id">{(p) => <TicketPage key={p.id} id={p.id} />}</Route>
       <Route path="/service/sites" component={SitesPage} />
@@ -41,7 +45,7 @@ export default function ServiceApp() {
 
 const PRIORITY_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'info'> = { low: 'muted', normal: 'info', high: 'warn', urgent: 'bad' };
 const STATUS_TONE: Record<string, 'muted' | 'warn' | 'good' | 'info'> = { new: 'info', scheduled: 'info', in_progress: 'warn', waiting: 'muted', resolved: 'good', closed: 'muted' };
-const COVERAGE_TONE: Record<string, 'good' | 'warn' | 'info'> = { covered: 'good', billable: 'warn', warranty: 'info' };
+const COVERAGE_TONE: Record<string, 'good' | 'warn' | 'info'> = { covered: 'good', billable: 'warn', warranty: 'info', review:'warn' };
 
 interface TicketRow {
   id: string; number: number; title: string; status: TicketStatus; priority: TicketPriority; channel: TicketChannel; coverage: Coverage; scheduledFor: string | null; createdAt: string;
@@ -66,7 +70,7 @@ function TicketsPage() {
       <ServiceTabs />
       <PageHeader
         title="Service Tickets"
-        description="Calls, texts, emails and the AI voice line, with each client’s plan and whether the work is covered or billable."
+        description="Track calls, messages and visits. Check coverage at the property before billing."
         actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"
       />
@@ -135,14 +139,16 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
   const act = useAct();
   const [, navigate] = useLocation();
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(initialCustomer);
+  const [siteId,pick]=useState('');
   const [form, setForm] = useState({ title: '', description: '', channel: 'phone', priority: 'normal', contactName: '', contactPhone: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>New ticket</DialogTitle><DialogDescription>What the client asked for. Covered or billable follows their plan.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>New ticket</DialogTitle><DialogDescription>What the client asked for. Confirm the property and coverage before billing.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={setCustomer} /></div>
+          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} /></div>
+          {customer&&<SitePicker customer={customer.id} onChange={pick}/>}
           <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="e.g. Kitchen Sonos keeps dropping" data-testid="input-ticket-title" /></div>
           <div className="grid gap-1.5"><Label htmlFor="t-desc">Details</Label><Textarea id="t-desc" rows={3} value={form.description} onChange={set('description')} /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -162,7 +168,7 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={form.title.trim().length < 3} data-testid="button-save-ticket" onClick={async () => {
             const t = await act(() => post<{ id: string }>('/api/service/tickets', {
-              ...form, customerId: customer?.id, description: form.description || undefined, contactName: form.contactName || undefined, contactPhone: form.contactPhone || undefined,
+              ...form, siteId:siteId||undefined, customerId: customer?.id, description: form.description || undefined, contactName: form.contactName || undefined, contactPhone: form.contactPhone || undefined,
             }), 'Ticket opened');
             if (t) { onClose(); navigate(`/service/tickets/${t.id}`); }
           }}>Open ticket</Button>
@@ -177,6 +183,7 @@ interface TicketView {
   customerId: string | null; customerName: string | null; siteId: string | null; siteName: string | null; ovrcUrl: string | null; jobId: string | null; jobName: string | null;
   contactName: string | null; contactPhone: string | null; contactEmail: string | null; assignedUserId: string | null; assignedName: string | null; scheduledFor: string | null;
   rmaUrl: string | null; rmaNote: string | null; resolution: string | null; createdAt: string; createdByName: string | null; createdVia: string;
+  agreement?:{id:string;tier:string};
   plan: { tier: string; billingPeriod: string; renewalDate: string } | null;
   logs: Array<{ id: string; userName: string; kind: WorkKind; minutes: number; free: boolean; note: string | null; workedOn: string }>;
   timeclock: { minutes: number; entries: Array<{ worker: string; date: string; minutes: number }> };
@@ -204,6 +211,7 @@ function TicketPage({ id }: { id: string }) {
         description={`Ticket ${t.number} · ${t.customerName ?? 'Unknown caller'} · opened ${longDay(t.createdAt)}${t.createdVia === 'bot' ? ' by a bot' : t.createdByName ? ` by ${t.createdByName}` : ''}`}
         actions={<div className="flex flex-wrap gap-1.5"><Chip tone={STATUS_TONE[t.status]} testId="text-ticket-status">{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]} testId="text-ticket-coverage">{COVERAGE_LABELS[t.coverage]}</Chip></div>}
       />
+      <TicketActions id={id} customer={t.customerId} site={t.siteId} permissions={perm}/>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Section>
@@ -271,7 +279,7 @@ function TicketPage({ id }: { id: string }) {
             <div className="grid gap-3 px-4 py-3 text-sm">
               <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
                 <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
-                  {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
+                  {(['review','covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
               <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
                 <Input className="h-10 min-w-0 w-full" aria-label="Return / RMA link" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
             </div>
@@ -282,7 +290,7 @@ function TicketPage({ id }: { id: string }) {
             <Pad className="space-y-2">
               {t.customerId ? <Link href={`/customers/${t.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.customerName}</Link> : <div className="text-muted-foreground">Not matched to a customer</div>}
               {(t.contactName || t.contactPhone || t.contactEmail) && <div className="text-muted-foreground">{[t.contactName, t.contactPhone, t.contactEmail].filter(Boolean).join(' · ')}</div>}
-              <div data-testid="text-ticket-plan">{t.plan ? <Chip tone="good">{planTier(t.plan.tier)?.name ?? t.plan.tier} plan</Chip> : <Chip tone="warn">No service plan</Chip>}</div>
+              <div data-testid="text-ticket-plan">{t.agreement?<Link className="text-brand" href={`/service/contracts/${t.agreement.id}`}>{planTier(t.agreement.tier)?.name??t.agreement.tier} · Check inclusions</Link>:t.plan ? <Chip tone="good">{planTier(t.plan.tier)?.name ?? t.plan.tier} plan</Chip> : <Chip tone="warn">Verify coverage</Chip>}</div>
               {t.siteId && <Link href={`/service/sites/${t.siteId}`} className="flex items-center gap-1 text-primary hover:underline"><MapPin className="size-3.5" /> {t.siteName} (equipment)</Link>}
               {t.ovrcUrl && <a href={t.ovrcUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-primary hover:underline">Open in OvrC <ExternalLink className="size-3" /></a>}
               {t.jobId && <Link href={`/projects/${t.jobId}`} className="flex items-center gap-1 text-primary hover:underline"><ClipboardList className="size-3.5" /> {t.jobName}</Link>}

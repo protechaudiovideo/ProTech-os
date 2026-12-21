@@ -1,3 +1,5 @@
+import { sameChoices } from '@shared/proposals/client-choices';
+import { policyLines, recurrence } from '@shared/proposals/service-plans';
 // One proposal on the client's portal (CLP-020..028), mobile first: cover, summary and scope, what's included by
 // area with pictures, optional items and alternates the client can tick (the total follows), the service plan,
 // the investment and payment schedule, terms, then Accept and sign → pay the deposit.
@@ -79,17 +81,18 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const changed = useMemo(() => {
     if (!data?.choices || !choices) return false;
     const a = data.choices.current;
-    return a.plan !== choices.plan || [...a.options].sort().join() !== [...choices.options].sort().join();
+    return !sameChoices(a,choices);
   }, [data, choices]);
 
   // Re-price as the client ticks (debounced).
   useEffect(() => {
-    if (!changed || !choices) { setPriced(null); return; }
+    if (!changed || !choices) { setPriced(null); setPriceError(null); setPricing(false); return; }
+    let stale=false;
     setPricing(true);
     const t = setTimeout(() => {
-      post<PricedChoices>(`${key}/price`, { choices }).then((p) => { setPriced(p); setPriceError(null); }, (e) => setPriceError(e instanceof ApiError ? e.message : 'The total could not update.')).finally(() => setPricing(false));
+      post<PricedChoices>(`${key}/price`, { choices }).then((p) => { if(!stale){ setPriced(p); setPriceError(null); } }, (e) => !stale && setPriceError(e instanceof ApiError ? e.message : 'The total could not update.')).finally(() => {if(!stale) setPricing(false)});
     }, 300);
-    return () => clearTimeout(t);
+    return () => { stale=true; clearTimeout(t); };
   }, [changed, choices, key]);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -104,7 +107,10 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const alternates = [...new Set((data.choices?.options ?? []).filter((o) => o.group).map((o) => o.group))];
   const totals = priced?.totals ?? { subtotalCents: doc.totals.subtotalCents, discountCents: doc.totals.discountCents, adjustments: doc.totals.adjustments, taxCents: doc.totals.taxCents, totalCents: doc.totals.totalCents };
   const schedule = priced?.paymentSchedule ?? doc.paymentSchedule;
+  const deposit = data.deposit && schedule.find(m => m.label === data.deposit?.label && m.due === data.deposit.due);
   const state = PROPOSAL_STATE[data.state];
+  const chosen = live ? doc.supportPlans.flatMap((pl,i)=> choices?.plan==='p'+i || choices?.monitoring==='p'+i
+    ? [{...pl,cadence:choices?.plan==='p'+i && pl.annualCents ? choices.cadence : 'monthly'}] : []) : doc.supportPlans.filter(pl=>pl.clientChoice && pl.selected);
 
   const toggle = (k: string) => setChoices((c) => c && ({ ...c, options: c.options.includes(k) ? c.options.filter((x) => x !== k) : [...c.options, k] }));
   const pickAlternate = (group: string, k: string | null) => setChoices((c) => {
@@ -258,32 +264,41 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
         </Card>
       )}
 
-      {doc.supportPlans.length > 0 && (
-        <Card data-testid="card-plans">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Service plan</CardTitle>
-            <p className="text-sm text-muted-foreground">Keeps your system up to date and supported. Billed separately, not part of the total.</p>
+      {live && [false,true].map(alarm=>{
+        const plans=data.choices!.plans.filter(p=>p.monitoring===alarm);
+        if (!plans.length) return null;
+        const title=alarm?'Alarm monitoring':'Service plan';
+        const selected=alarm?choices?.monitoring:choices?.plan;
+        const pick=(key:string|null)=>setChoices(c=>c && (alarm?{...c,monitoring:key}:{...c,plan:key,cadence:'annual'}));
+        return <Card key={title} data-testid={alarm?'card-monitoring':'card-plans'}>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{title}</CardTitle>
+            <p className="text-sm text-muted-foreground">Optional and billed separately. {alarm?'Activation requires provider confirmation.':'Choose annual or monthly support.'}</p>
           </CardHeader>
-          <CardContent className="space-y-2" role="radiogroup" aria-label="Service plan">
-            {live ? (
-              <>
-                {data.choices!.plans.map((pl) => (
-                  <Choice key={pl.key} kind="radio" selected={choices?.plan === pl.key} disabled={false} onClick={() => setChoices((c) => c && { ...c, plan: pl.key })} testId={`plan-${pl.key}`}>
-                    <span className="flex flex-wrap justify-between gap-2"><span className="font-medium">{pl.name}{data.choices!.current.plan === pl.key && <Badge variant="secondary" className="ml-2">Recommended</Badge>}</span><span className="tabular-nums">{usd(pl.monthlyCents)}/month</span></span>
-                    {pl.annualCents > 0 && <span className="block text-xs text-muted-foreground">or {usd(pl.annualCents)} a year</span>}
-                    {pl.description && <span className="block text-sm text-muted-foreground">{pl.description}</span>}
-                  </Choice>
-                ))}
-                <Choice kind="radio" selected={choices?.plan === null} disabled={false} onClick={() => setChoices((c) => c && { ...c, plan: null })} testId="plan-none"><span className="text-sm">No service plan for now</span></Choice>
-              </>
-            ) : doc.supportPlans.map((pl, n) => (
-              <div key={n} className={cn('rounded-lg border p-3 text-sm', pl.selected && 'border-primary')}>
-                <span className="flex justify-between gap-2"><span className="font-medium">{pl.name}{pl.selected && data.state === 'accepted' ? ' (chosen)' : ''}</span><span className="tabular-nums">{usd(pl.monthlyCents)}/month</span></span>
-              </div>
-            ))}
+          <CardContent className="space-y-2">
+            <div role="radiogroup" aria-label={title} className="space-y-2">
+              {plans.map(pl=><Choice key={pl.key} kind="radio" selected={selected===pl.key} disabled={false} onClick={()=>pick(pl.key)} testId={'plan-'+pl.key}>
+                <span className="flex flex-wrap justify-between gap-2"><span className="font-medium">{pl.name}{pl.recommended && <Badge variant="secondary" className="ml-2">Recommended</Badge>}</span>
+                  <span className="tabular-nums">{pl.annualCents>0?usd(pl.annualCents)+'/year':usd(pl.monthlyCents)+'/month'}</span></span>
+                {pl.annualCents>0 && <span className="block text-sm">{pl.annualCents*10===pl.monthlyCents*108?'Save 10% annually. ':''}Monthly option {usd(pl.monthlyCents)}.</span>}
+                <span className="block whitespace-pre-line break-words text-sm text-muted-foreground">{pl.description} {pl.terms}</span>
+              </Choice>)}
+              <Choice kind="radio" selected={!selected} disabled={false} onClick={()=>pick(null)} testId={alarm?'monitoring-none':'plan-none'}>No {title.toLowerCase()} for now</Choice>
+            </div>
+            {!alarm && plans.some(p=>p.key===selected&&p.annualCents>0&&p.monthlyCents>0) && <label className="block text-sm">Support billing frequency
+              <select className="mt-1 block min-h-11 w-full rounded-md border bg-background p-2" value={choices?.cadence??'annual'} onChange={e=>setChoices(c=>c&&({...c,cadence:e.target.value==='monthly'?'monthly':'annual'}))}>
+                <option value="annual">Annually</option><option value="monthly">Monthly</option>
+              </select>
+            </label>}
           </CardContent>
-        </Card>
-      )}
+        </Card>;
+      })}
+      {!live && doc.supportPlans.length>0 && <Card><CardContent className="space-y-3 py-4">
+        {doc.supportPlans.map((pl,i)=><div key={i} className="text-sm">
+          <strong>{pl.name}{pl.selected && pl.clientChoice?' · Chosen':''}</strong> {pl.selected && pl.clientChoice ? recurrence(pl) : usd(pl.monthlyCents)+'/month'+(pl.annualCents?' or '+usd(pl.annualCents)+'/year':'')}
+          <p>{pl.description} {pl.terms}</p>
+          {policyLines(pl.policy).map(line=><p key={line}>{line}</p>)}
+        </div>)}
+      </CardContent></Card>}
 
       <Card data-testid="card-investment">
         <CardHeader className="pb-2"><CardTitle className="text-base">Investment</CardTitle></CardHeader>
@@ -323,10 +338,17 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
         <Card id="accept" tabIndex={-1} className="scroll-mt-6" data-testid="card-accept">
           <CardHeader className="pb-2"><CardTitle className="text-base">Accept and sign</CardTitle></CardHeader>
           <CardContent>
-            <AcceptAndSign
+            <div className="mb-4 space-y-2 rounded-lg bg-muted/60 p-4 text-sm" aria-live="polite">
+              <p className="font-semibold">Due today · {pricing?'Updating…':usd(deposit?.amountCents??0)}</p>
+              {deposit ? <p>Only the project deposit is due at signing. Any card fee will be shown before payment.</p> : <p>No deposit is due at signing. Ask ProTech for a secure link to set up service payments separately.</p>}
+              <p className="font-semibold">Future recurring payments</p>
+              {chosen.length?chosen.map((pl,i)=><p key={i}>{recurrence(pl)}</p>):<p>None selected.</p>}
+              <p>Signing does not authorize automatic charges. The payer chooses separately at payment.</p>
+            </div>
+            {!pricing && !priceError && choices && <AcceptAndSign
               what="proposal"
               defaultName={doc.preparedFor.contact || doc.preparedFor.name}
-              summary={<>You are accepting <strong>{p.title || p.projectName}</strong> for <strong className="tabular-nums">{usd(totals.totalCents)}</strong>{schedule[0] ? <> with a {schedule[0].label.toLowerCase()} of <strong className="tabular-nums">{usd(schedule[0].amountCents)}</strong> due on acceptance</> : null}.</>}
+              summary={<>You are accepting <strong>{p.title || p.projectName}</strong> for <strong className="tabular-nums">{usd(totals.totalCents)}</strong>{deposit ? <> with a {deposit.label.toLowerCase()} of <strong className="tabular-nums">{usd(deposit.amountCents)}</strong> due on acceptance</> : null}.</>}
               onAccept={async (signerName) => {
                 const r = await post<{ publicationId: string; signToken: string | null }>(`${key}/accept`, { choices: choices ?? undefined, signerName });
                 acceptedPub.current = r.publicationId;
@@ -339,7 +361,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
                 else await qc.invalidateQueries({ queryKey: [key] });
                 window.scrollTo(0, 0);
               }}
-            />
+            />}
           </CardContent>
         </Card>
       )}

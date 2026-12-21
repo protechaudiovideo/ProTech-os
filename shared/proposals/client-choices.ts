@@ -1,3 +1,4 @@
+import { isMonitoring, policyLines } from './service-plans';
 // What the client may choose on their proposal page (client portal, CLP-020..023): optional items (on/off), one
 // line out of each group of alternates, and the service plan. Choices are keyed by position ("o3" = the proposal's
 // fourth line, "p1" = its second plan), so no internal id ever reaches the client; the keys are only valid for the
@@ -23,9 +24,9 @@ export interface ChoiceOption {
   priceCents: number | null;
 }
 
-export interface ChoicePlan { key: string; name: string; description: string; monthlyCents: number; annualCents: number; selected: boolean }
+export interface ChoicePlan { monitoring:boolean; terms:string; recommended:boolean; key: string; name: string; description: string; monthlyCents: number; annualCents: number; selected: boolean }
 
-export interface ClientChoices { options: string[]; plan: string | null }
+export interface ClientChoices { options: string[]; plan: string | null; monitoring?:string|null; cadence?:'monthly'|'annual' }
 
 export interface ChoicesView { options: ChoiceOption[]; plans: ChoicePlan[]; current: ClientChoices }
 
@@ -40,8 +41,10 @@ export function choicesView(content: QuoteContent): ChoicesView {
       priceCents: showPrices ? Math.round(l.quantity * l.priceCents) : null,
     });
   });
-  const plans = content.supportPlans.map((p, i) => ({ key: `p${i}`, name: p.name, description: p.description, monthlyCents: p.monthlyCents, annualCents: p.annualCents, selected: p.selected }));
-  return { options, plans, current: { options: options.filter((o) => o.selected).map((o) => o.key), plan: plans.find((p) => p.selected)?.key ?? null } };
+  const plans = content.supportPlans.map((p, i) => ({ key: `p${i}`, monitoring:isMonitoring(p), terms:[p.terms,...policyLines(p.policy)].filter(Boolean).join('\n'), recommended:p.recommended??p.selected, name: p.name, description: p.description, monthlyCents: p.monthlyCents, annualCents: p.annualCents, selected: p.selected }));
+  const selected = content.supportPlans.findIndex(p=>p.clientChoice && p.selected && !isMonitoring(p));
+  const alarm = content.supportPlans.findIndex(p=>p.clientChoice && p.selected && isMonitoring(p));
+  return { options, plans, current: { options: options.filter((o) => o.selected).map((o) => o.key), plan: plans[selected]?.key ?? null, cadence:content.supportPlans[selected]?.cadence??'annual', monitoring:plans[alarm]?.key??null } };
 }
 
 export class ChoiceError extends Error {}
@@ -70,12 +73,16 @@ export function applyChoices(content: QuoteContent, choices: ClientChoices, rule
   if (choices.plan !== null && !/^p\d+$/.test(choices.plan)) throw new ChoiceError('That service plan is not on this proposal.');
   const planIndex = choices.plan === null ? -1 : Number(choices.plan.slice(1));
   if (planIndex >= c.supportPlans.length) throw new ChoiceError('That service plan is not on this proposal.');
-  c.supportPlans = c.supportPlans.map((p, i) => ({ ...p, selected: i === planIndex }));
+  if (planIndex>=0 && isMonitoring(c.supportPlans[planIndex]!)) throw new ChoiceError('Choose monitoring separately.');
+  const alarm = choices.monitoring == null ? -1 : Number(choices.monitoring.slice(1));
+  if (choices.monitoring != null && (!/^p\d+$/.test(choices.monitoring) || !c.supportPlans[alarm] || !isMonitoring(c.supportPlans[alarm]!))) throw new ChoiceError('That monitoring offer is unavailable.');
+  c.supportPlans = c.supportPlans.map((p, i) => ({ ...p, selected:i===planIndex || i===alarm, clientChoice:true,
+    cadence:i===planIndex && p.annualCents && choices.cadence!=='monthly'?'annual':'monthly' }));
   return repriceRuleLines(c, rules);
 }
 
 export function sameChoices(a: ClientChoices, b: ClientChoices): boolean {
-  return a.plan === b.plan && a.options.length === b.options.length && [...a.options].sort().join() === [...b.options].sort().join();
+  return a.plan === b.plan && (a.monitoring??null)===(b.monitoring??null) && (a.cadence??"annual")===(b.cadence??"annual") && a.options.length === b.options.length && [...a.options].sort().join() === [...b.options].sort().join();
 }
 
 export interface PricedChoices {

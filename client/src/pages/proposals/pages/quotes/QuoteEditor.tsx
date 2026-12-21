@@ -334,7 +334,7 @@ function Editor({ quoteId }: { quoteId: string }) {
           </div>
         )}
         {tab === 'terms' && <TermsSection draft={draft} setDraft={setDraft} disabled={locked} totals={totals} />}
-        {tab === 'plans' && <PlansSection plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
+        {tab === 'plans' && <PlansSection totalCents={totals?.totalCents??0} plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
         {tab === 'protech' && <ProTechTab onFix={key => {
             const target = key === 'validity' || key === 'discount' ? 'overview' : key === 'service_plan' ? 'plans' : 'quoting';
             setTab(target);

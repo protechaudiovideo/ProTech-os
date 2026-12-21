@@ -1,3 +1,4 @@
+import { policyLines, recurrence } from '@shared/proposals/service-plans';
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CustomerDocument, CustomerDocumentItem } from '@shared/proposals/document';
 import { formatBps, formatCents } from '@shared/proposals/money';
@@ -443,7 +444,7 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
               <div key={i} className={`pdoc-plan ${sp.selected ? 'is-selected' : ''}`}>
                 <div className="pdoc-plan-head">
                   <div className="pdoc-plan-name">{sp.name}</div>
-                  <span className={`pdoc-tag ${sp.selected ? 'pdoc-tag-accent' : 'pdoc-tag-muted'}`}>{sp.selected ? 'Recommended selection' : 'Available'}</span>
+                  <span className={`pdoc-tag ${sp.selected ? 'pdoc-tag-accent' : 'pdoc-tag-muted'}`}>{sp.selected ? sp.clientChoice ? 'Chosen' : 'Recommended selection' : 'Available'}</span>
                 </div>
                 <div className="pdoc-plan-price">
                   {formatCents(sp.monthlyCents)}
@@ -456,6 +457,8 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
                   </div>
                 ) : null}
                 {sp.description && <RichText text={sp.description} />}
+                {policyLines(sp.policy).map(line=><p className="pdoc-small" key={line}>{line}</p>)}
+                {sp.clientChoice && sp.selected && <p>{recurrence(sp)}</p>}
                 {sp.terms && (
                   <div className="pdoc-plan-terms">
                     <div className="pdoc-label">Coverage & terms</div>

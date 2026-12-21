@@ -26,7 +26,7 @@ export async function siteDetails(db: Db, id: string, includeHealth: boolean) {
   const site = await loadSite(db, id);
   const [customer] = (await db.execute(sql`select display_name from core.customers where id = ${site.customerId}`)).rows;
   const [jobs, tickets, plan, unifi] = await Promise.all([
-    siteLinks(db, site), listTickets(db, { status: 'all', siteId: site.id }), activePlan(db, site.customerId),
+    siteLinks(db, site), listTickets(db, { status: 'all', siteId: site.id }), activePlan(db, site.customerId,site.id),
     includeHealth ? unifiHealth(db, site.unifiHostId) : null,
   ]);
   return { site, customerName: String(customer?.display_name ?? ''), jobs, tickets: tickets.slice(0, 20), unifi,
@@ -95,6 +95,7 @@ export async function editSite(db: Db, req: Request, id: string, body: z.infer<t
   if (!Object.keys(body).length) throw badRequest('Specify a site change.');
   return db.transaction(async tx => {
     const site = await lockedSite(tx, id);
+    if ((body.propertyId!==undefined && body.propertyId!==site.propertyId || body.address!==undefined && body.address!==site.address) && (await tx.execute(sql`select id from core.service_contracts where site_id=${id}`)).rowCount) throw conflict('A contracted property requires agreement review before reassignment.');
     if (body.propertyId) await validateOwner(tx, site.customerId, body.propertyId);
     const [row] = await tx.update(serviceSites).set({ ...body, ovrcUrl: body.ovrcUrl === '' ? null : body.ovrcUrl,
       updatedAt: editedAt(site.updatedAt, expected) }).where(eq(serviceSites.id, id)).returning();

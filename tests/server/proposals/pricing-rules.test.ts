@@ -67,3 +67,19 @@ describe('UniFi unit cost pricing', () => {
     expect(issues(input)).toHaveLength(0);
   });
 });
+
+describe('Signed service terms',()=>{
+  it('keeps verified terms on reprice, leaves defaults blank and blocks a partial policy',()=>{
+    const q=apply(quote({}));
+    const plan=q.supportPlans[0]!;
+    expect(plan.policy).toBeUndefined();
+    const failures=()=>checkPricingRules(q,rules,{today:'2026-12-15',expiresOn:'2027-01-30'})
+      .filter(issue=>issue.key==='service_plan'&&issue.blocking);
+    plan.policy={noticeDays:0};
+    expect(failures()).toHaveLength(1);
+    plan.policy={noticeDays:0,cancellation:'Request cancellation by email.',hours:'Weekday afternoons',reviewsPerYear:0};
+    expect(failures()).toHaveLength(0);
+    expect(apply(q).supportPlans[0]?.policy).toEqual(plan.policy);
+    expect(()=>quoteContentSchema.parse({...q,supportPlans:[{...plan,policy:{noticeDays:-1}}]})).toThrow();
+  });
+});

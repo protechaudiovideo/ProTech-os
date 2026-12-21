@@ -1,3 +1,4 @@
+import { policyLines, recurrence } from '@shared/proposals/service-plans';
 // The proposal as a PDF for ProTech Sign (plan 5.9): built only from the allowlisted customer document (no costs,
 // margins or internal ids), with an acceptance page whose signature, name and date boxes are where Sign's fields go.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
@@ -159,8 +160,11 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
   if (doc.supportPlans.length) {
     w.heading('Service plans');
     for (const s of doc.supportPlans) {
-      w.row(`${s.name}${s.selected ? ' (recommended)' : ''}`, `${money(s.monthlyCents)}/month${s.annualCents ? ` or ${money(s.annualCents)}/year` : ''}`, { bold: s.selected });
+      w.row(`${s.name}${s.selected ? s.clientChoice ? ' (chosen)' : ' (recommended)' : ''}`, `${money(s.monthlyCents)}/month${s.annualCents ? ` or ${money(s.annualCents)}/year` : ''}`, { bold: s.selected });
       if (s.description) w.text(s.description, { size: 9, color: MUTED, indent: 12 });
+      if (s.terms) w.text(s.terms, {size:9, indent:12});
+      for (const detail of policyLines(s.policy)) w.text(detail, {size:9, indent:12});
+      if (s.selected && s.clientChoice) w.text(recurrence(s), {size:10, bold:true});
     }
     w.text('Service plans are billed separately and are not part of the total above.', { size: 8, color: MUTED });
   }

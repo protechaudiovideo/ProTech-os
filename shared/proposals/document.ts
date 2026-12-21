@@ -1,6 +1,6 @@
 import { allocatePayments, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
 import type { GroupBy, LineKind } from './constants';
-import type { ClientIdentity, Company, QuoteContent } from './schemas';
+import type { ClientIdentity, Company, QuoteContent, ServiceOfferPolicy } from './schemas';
 
 /**
  * The allowlisted customer document. Customer-facing proposal views, fixed
@@ -82,7 +82,7 @@ export interface CustomerDocument {
     totalCents: number;
   };
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
-  supportPlans: { name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
+  supportPlans: { policy?:ServiceOfferPolicy; tier?:string; catalog?:string; cadence?:string; clientChoice?:boolean; name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
   supportMonthlySelectedCents: number;
 }
 
@@ -210,7 +210,11 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
     },
     paymentSchedule: schedule,
     // annualCents only when set, so documents (and fingerprints) of proposals without annual prices are unchanged.
-    supportPlans: c.supportPlans.map((p) => ({ name: p.name, description: p.description, monthlyCents: p.monthlyCents, ...(p.annualCents ? { annualCents: p.annualCents } : {}), selected: p.selected, terms: p.terms })),
+    supportPlans: c.supportPlans.map((p) => ({
+      ...(p.catalog ? {catalog:p.catalog,tier:p.tier} : {}),
+      ...(p.policy ? {policy:p.policy} : {}),
+      ...(p.clientChoice ? {clientChoice:true,...(p.cadence ? {cadence:p.cadence} : {})} : {}),
+      name: p.name, description: p.description, monthlyCents: p.monthlyCents, ...(p.annualCents ? { annualCents: p.annualCents } : {}), selected: p.selected, terms: p.terms })),
     supportMonthlySelectedCents: supportPlanMonthlyTotal(c),
   };
   if (showHours) doc.laborHours = totals.laborHundredths / 100;

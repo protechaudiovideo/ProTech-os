@@ -91,7 +91,7 @@ export const servicePlans = core.table(
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('service_plans_customer_idx').on(t.customerId), uniqueIndex('service_plans_one_active_idx').on(t.customerId).where(sql`status = 'active'`)],
+  (t) => [index('service_plans_customer_idx').on(t.customerId), uniqueIndex('service_plans_per_site').on(t.siteId).where(sql`site_id is not null and status = 'active'`), uniqueIndex('service_plans_unassigned').on(t.customerId).where(sql`site_id is null and status = 'active'`)],
 );
 export type ServicePlan = typeof servicePlans.$inferSelect;
 

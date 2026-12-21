@@ -328,6 +328,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
   const step = (k: string) => data.steps.find((s) => s.key === k)!;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="tab-closeout">
+      <Link className="text-sm text-brand lg:col-span-3" href={`/service/contracts?jobId=${jobId}`}>Service contracts</Link>
       <div className="space-y-4 lg:col-span-2">
         <Card>
           <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4" /> Installed, line by line</CardTitle></CardHeader>

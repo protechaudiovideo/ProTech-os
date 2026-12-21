@@ -1,9 +1,11 @@
+import { policyLabels, monitoringPlans, servicePlansForTotal, isMonitoring } from '@shared/proposals/service-plans';
+import { PLAN_TIERS, type PlanTier } from '@shared/service';
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { validatePaymentSchedule, allocatePayments, supportPlanMonthlyTotal } from '@shared/proposals/calc';
 import { LIMITS } from '@shared/proposals/constants';
 import { formatBps, formatCents, formatHundredthsHours } from '@shared/proposals/money';
-import type { Adjustment, Client, Milestone, Opportunity, SupportPlan } from '@shared/proposals/schemas';
+import type { ServiceOfferPolicy, Adjustment, Client, Milestone, Opportunity, SupportPlan } from '@shared/proposals/schemas';
 import { Banner, Button, Checkbox, Field, Input, Select, Textarea } from '../../../components/ui';
 import { CommitText, MoneyInput, PercentInput } from '../../../components/quote/inputs';
 import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quoteView';
@@ -409,8 +411,13 @@ export function ScheduleEditor({
 // ---------------------------------------------------------------------------
 // Service plans
 // ---------------------------------------------------------------------------
-export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan[]; onChange: (p: SupportPlan[]) => void; disabled: boolean }) {
-  const set = (id: string, patch: Partial<SupportPlan>) => onChange(plans.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+export function PlansSection({ plans, onChange, disabled, totalCents }: { totalCents:number; plans: SupportPlan[]; onChange: (p: SupportPlan[]) => void; disabled: boolean }) {
+  const set = (id: string, patch: Partial<SupportPlan>) => onChange(plans.map((p) => (p.id === id ? { ...p, ...patch, manual:true } : p)));
+  const setPolicy = (p:SupportPlan,key:keyof ServiceOfferPolicy,value:string|number|undefined) => {
+    const policy={...p.policy,[key]:value};
+    if (value===undefined || value==='') delete policy[key];
+    set(p.id,{policy:Object.keys(policy).length?policy:undefined});
+  };
   const monthly = plans.filter((p) => p.selected).reduce((s, p) => s + p.monthlyCents, 0);
   const library = activeItems(useLibrary(), 'service_plan');
   return (
@@ -458,6 +465,21 @@ export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan
           </Button>
         )}
       </div>
+      {!disabled && <div className="stack">
+        <Field label="Replace support offers with standard pricing" hint="Select a tier to recommend it first and show higher tiers only. This replaces any negotiated support offers in this draft.">
+          {f=><Select {...f} value="" onChange={e=>{
+            const selected=e.target.value;
+            if (selected) onChange([...servicePlansForTotal(totalCents, selected==='auto'?undefined:selected as PlanTier), ...plans.filter(isMonitoring)]);
+          }}>
+            <option value="">Choose a recommendation…</option>
+            <option value="auto">By project total ({servicePlansForTotal(totalCents)[0]!.name})</option>
+            {PLAN_TIERS.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}
+          </Select>}
+        </Field>
+        <Checkbox label="Offer separate monthly alarm monitoring" checked={plans.some(isMonitoring)} disabled={!plans.some(isMonitoring)&&plans.length>LIMITS.supportPlans-2}
+          onChange={e=>onChange(e.target.checked?[...plans,...monitoringPlans()]:plans.filter(p=>!isMonitoring(p)))}/>
+        <p className="small muted">Verify the terms, staffed support hours, response times, labor, visits, reviews and cancellation policy before sharing. Clients authorize recurring payments separately.</p>
+      </div>}
       {plans.length === 0 && <p className="muted small">No support plans on this proposal.</p>}
       <div className="qe-plans">
         {plans.map((p) => (
@@ -473,8 +495,31 @@ export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan
             <Field label="Coverage, response times and terms" hint="e.g. hours of coverage, remote vs on-site response, 24/7 only if you provide it.">
               {(f) => <Textarea {...f} rows={3} maxLength={LIMITS.supportTerms} value={p.terms} disabled={disabled} onChange={(e) => set(p.id, { terms: e.target.value })} />}
             </Field>
+            {p.catalog && <details>
+              <summary className="cursor-pointer py-3">Approved cancellation terms and service commitments</summary>
+              <div className="stack">
+                <p className="small muted">Only enter verified commitments. These appear in the signed copy. Live billing requires the cancellation policy and notice period.</p>
+                <Field label="Approved cancellation policy">
+                  {f=><Textarea {...f} rows={3} maxLength={300} disabled={disabled} value={p.policy?.cancellation??''}
+                    onChange={e=>setPolicy(p,'cancellation',e.target.value)}/>}
+                </Field>
+                <div className="grid-2">
+                  {(['noticeDays','responseMinutes','urgentDays','visits','reviewsPerYear'] as const).map(k=>
+                    <Field key={k} label={policyLabels[k]}>
+                      {f=><Input {...f} type="number" min={k==='responseMinutes'||k==='urgentDays'?1:0}
+                        max={{noticeDays:365,responseMinutes:10080,urgentDays:90,visits:365,reviewsPerYear:12}[k]}
+                        value={p.policy?.[k]??''} disabled={disabled}
+                        onChange={e=>setPolicy(p,k,e.target.value===''?undefined:Number(e.target.value))}/>}
+                    </Field>)}
+                </div>
+                {(['channels','hours','supportOwner','priority','labor','tripFee','monitoring','updates'] as const).map(k=>
+                  <Field key={k} label={policyLabels[k]}>
+                    {f=><Input {...f} maxLength={300} disabled={disabled} value={p.policy?.[k]??''} onChange={e=>setPolicy(p,k,e.target.value)}/>}
+                  </Field>)}
+              </div>
+            </details>}
             <div className="row-between">
-              <Checkbox label="Show as the recommended selection" checked={p.selected} disabled={disabled} onChange={(e) => set(p.id, { selected: e.target.checked })} />
+              {!isMonitoring(p) && <Checkbox label="Show as the recommended selection" checked={p.selected} disabled={disabled} onChange={e=>onChange(plans.map(t=>({...t,manual:true,selected:t.id===p.id&&e.target.checked,recommended:t.id===p.id&&e.target.checked})))} />}
               {!disabled && (
                 <Button size="s" variant="danger" icon={<Trash2 aria-hidden />} onClick={() => onChange(plans.filter((x) => x.id !== p.id))}>
                   Remove
