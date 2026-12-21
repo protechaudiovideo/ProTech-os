@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { post } from '@/lib/api';
+import { CalendarDays, Download } from 'lucide-react';
+import { Segmented } from '@/components/ds/segmented';
+import { fieldClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/page-chrome';
 import { ServiceTabs } from './common';
@@ -12,10 +15,10 @@ import { usd } from '../money/common';
 
 const url = '/api/service/contracts';
 const path = '/service/contracts';
-const input = 'min-h-11 min-w-0 w-full rounded-lg border bg-background px-3 py-2 text-sm';
+const input = fieldClass + ' min-h-11 min-w-0 w-full max-w-full px-3 py-2';
 const box = 'min-w-0 rounded-xl border bg-card p-4 space-y-3 [overflow-wrap:anywhere]';
 const link = 'text-brand underline-offset-4 hover:underline inline-flex items-center min-h-10';
-const formGrid = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 [&>label]:min-w-0 [&>label]:grid [&>label]:gap-1';
+const formGrid = 'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] [&>label]:min-w-0 [&>label]:grid [&>label]:content-start [&>label]:gap-1.5 [&>label:has(input[type=checkbox])]:flex [&>label:has(input[type=checkbox])]:items-center [&>label:has(input[type=checkbox])]:min-h-11';
 const day = (d?: string) =>
   d
     ? new Date(d.slice(0, 10) + 'T12:00Z').toLocaleDateString('en-US', {
@@ -137,24 +140,24 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
   if (calendar) matches.sort((a, b) => (a.next_bill || a.ends || 'z').localeCompare(b.next_bill || b.ends || 'z'));
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <input
           aria-label="Search agreements"
           type="search"
-          className={input + ' flex-1 basis-64'}
-          placeholder="Client, address, project or agreement"
+          className={input}
+          placeholder="Search agreements"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <Button variant={calendar ? 'default' : 'outline'} onClick={() => sort(!calendar)} aria-pressed={calendar}>
-          Renewal calendar
+        <Button className="min-h-11!" variant={calendar ? 'default' : 'outline'} onClick={() => sort(!calendar)} aria-pressed={calendar}>
+          <CalendarDays aria-hidden /> Renewal calendar
         </Button>
       </div>
       <details>
-        <summary className="cursor-pointer py-3 text-brand">Filters · {matches.length} agreements</summary>
+        <summary className="cursor-pointer py-2.5 font-medium text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</summary>
         <div className={formGrid}>
           {keys.map((k) => (
-            <label key={k}>
+            <label key={k} className="capitalize">
               {label(k)}
               <select
                 className={input}
@@ -190,7 +193,7 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
           <Link
             key={c.id}
             href={path + '/' + c.id}
-            className="grid min-w-0 gap-2 p-4 hover:bg-muted/50 md:grid-cols-[1.4fr_1fr_1fr_1fr] [&>*]:min-w-0 [overflow-wrap:anywhere]"
+            className="grid min-w-0 gap-3 p-4 hover:bg-muted/50 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr] xl:items-center [&>*]:min-w-0 [overflow-wrap:anywhere]"
           >
             <div>
               <strong>
@@ -312,6 +315,11 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
     <div className="mx-auto max-w-6xl space-y-4 text-sm">
       <ServiceTabs />
       <PageHeader
+        actions={!overview && d?.money && (
+          <a className={link + ' gap-2 text-sm font-medium'} href={url + '/ledger.csv'}>
+            <Download aria-hidden className="size-4" /> Export CPA ledger
+          </a>
+        )}
         title={overview ? 'Service overview' : 'Contracts'}
         description={overview ? 'Open work, upcoming visits and renewals' : 'Coverage and billing by property'}
       />
@@ -323,19 +331,19 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
         <Overview d={d} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            {d.admin &&
-              ['list', 'Transition', 'Enroll'].map((s) => (
-                <Button key={s} variant={s === view ? 'default' : 'outline'} onClick={() => set(s)}>
-                  {s === 'list' ? 'Agreements' : s}
-                </Button>
-              ))}
-            {d.money && (
-              <a className={link + ' ml-auto'} href={url + '/ledger.csv'}>
-                Export CPA ledger
-              </a>
-            )}
-          </div>
+          {d.admin && (
+            <Segmented
+              aria-label="Contract view"
+              className="max-md:[&>button]:flex-auto max-md:[&>button>span]:px-2 [&>button]:min-h-11!"
+              options={[
+                { value: 'list', label: 'Agreements' },
+                { value: 'Transition', label: 'Transition' },
+                { value: 'Enroll', label: 'Enroll' },
+              ]}
+              value={view}
+              onChange={set}
+            />
+          )}
           {view === 'Transition' ? (
             <Transition />
           ) : view === 'Enroll' ? (
@@ -1182,7 +1190,7 @@ export function TicketActions({
               )}
               {p.runs && p.finances && <Field name="cost" title="Cost ($)" type="number" />}
               {['responded', 'confirmed', 'safety', ...(p.runs ? ['visible'] : [])].map((k, i) => (
-                <label key={k}>
+                <label key={k} className="capitalize">
                   <input type="checkbox" name={k} />
                   {['First response made', 'Customer confirmed', 'Safety escalation', 'Show on customer portal'][i]}
                 </label>

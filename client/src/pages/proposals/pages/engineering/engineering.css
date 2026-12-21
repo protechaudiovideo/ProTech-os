@@ -107,3 +107,40 @@
   .fl-root .eng-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fl-root .eng-approvals button { min-height: 44px; }
 }
+
+/* Use the available column width, including split-screen layouts with the rail open. */
+.fl-root .eng-directory {
+  container: engineering / inline-size;
+}
+.fl-root .eng-directory .eng-observations:not([open]) {
+  padding-block: 0;
+}
+.fl-root .eng-directory :is(.eng-settings, .eng-observations, .eng-usage) {
+  padding-inline: 16px;
+}
+.fl-root .eng-directory :is(.eng-settings, .eng-observations, .eng-usage details) > summary {
+  min-height: 46px;
+  align-content: center;
+  padding-block: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fl-primary);
+}
+@container engineering (max-width: 650px) {
+  .fl-root .eng-directory .page-head > .row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .fl-root .eng-directory .page-head > .row > :is(button, a.btn) {
+    min-height: 44px;
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.3;
+    text-align: center;
+  }
+}
+@container engineering (max-width: 325px) {
+  .fl-root .eng-directory .page-head > .row { grid-template-columns: 1fr; }
+}

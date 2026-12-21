@@ -10,7 +10,7 @@
 export const fieldClass =
   'rounded-lg border border-input bg-transparent text-base md:text-sm placeholder:text-muted-foreground transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50';
 
-/** The floating surface of a dropdown menu, a select list and a popover: frosted (glass.tsx) or, without glass, a
+/** The floating surface of a dropdown menu, a select list and a popover: a
  *  solid surface with a hairline edge and one soft shadow. */
 export const menuSurfaceClass =
   'max-md:max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere] rounded-[14px] border border-line bg-popover text-popover-foreground shadow-lg outline-none';
@@ -25,7 +25,7 @@ export const menuLabelClass = 'px-2.5 pb-1 pt-1.5 text-[12px] font-medium leadin
 /** The hairline between groups of menu rows. */
 export const menuSeparatorClass = '-mx-1 my-1 h-px bg-line';
 
-/** The pane of a dialog, an alert and a sheet: the surface colour (frosted while it fits, glass.tsx), 16px corners. */
+/** The pane of a dialog, an alert and a sheet: the surface colour, 16px corners. */
 // Keep a long filename or nowrap control from sizing the whole grid to its intrinsic width.
 export const paneClass = 'grid-cols-1 min-w-0 [overflow-wrap:anywhere] [&>*]:min-w-0 border border-line bg-surface text-ink shadow-lg';
 

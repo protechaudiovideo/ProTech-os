@@ -1666,7 +1666,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
           {itemView === "system" && (
             <button
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:bg-[#242429]/90"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground hover:bg-surface-sunk"
               onClick={() => setIsEditMode(true)}
               aria-label="Edit items"
               data-testid="button-toggle-edit-mode"

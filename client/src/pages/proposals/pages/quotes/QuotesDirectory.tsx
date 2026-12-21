@@ -72,7 +72,7 @@ export default function QuotesDirectory() {
           </div>
         }
       />
-      <div className="row-between dir-controls">
+      <div className="row-between dir-controls quote-controls">
         <Segmented<Filter>
           className="seg-bar"
           label="Status filter"
@@ -88,7 +88,7 @@ export default function QuotesDirectory() {
           ) : (
             <label className="row small dir-versions" style={{ gap: 6 }}>
               <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} data-testid="checkbox-all-versions" />
-              Older versions too
+              Older versions
             </label>
           )}
           <div className="input-affix dir-search" style={{ minWidth: 240 }}>

@@ -235,7 +235,7 @@ export default function Engineering() {
     `${review.title} ${label}`.toLowerCase().includes(search.trim().toLowerCase()));
   matches.sort((a, b) => b.review.critical - a.review.critical || b.review.unresolved - a.review.unresolved);
   return (
-    <div className="stack-l" data-testid="engineering-reviews">
+    <div className="stack-l eng-directory" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
         actions={<><NetworkPlanner /><Link to="/quotes" className="btn btn-primary">Browse proposals</Link></>} />
       {q.data.settings && q.data.usage && <ResearchUsage settings={q.data.settings} usage={q.data.usage} allowance={q.data.allowance} />}
