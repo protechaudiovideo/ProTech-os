@@ -187,20 +187,81 @@ export function compileDesign(
     evidence.push({ lineKey, quote: proof.slice(0, 400) });
   };
 
-  const rows = input.flatMap((r) => {
+  const rows = input.flatMap((raw) => {
+    let r = raw;
     if (sensitive.test(r.room) || sensitive.test(r.model)) {
       ask('Confirm an invalid location or model for ' + r.role + '.');
       return [];
     }
     const citations = [...new Set(r.cites)].map((n) => sentences[n - 1]).filter(Boolean);
-    const quote =
-      citations.find((s) => anchors[r.role].test(s) && !withheld.test(s)) ??
-      citations.find((s) => anchors[r.role].test(s));
-    if (!quote || citations.length !== r.cites.length) {
-      ask('Confirm ' + r.role + ' in ' + r.room + ' against the consultation.');
+    if (!citations.length || r.cites.some((n) => !sentences[n - 1])) {
+      ask('Check the source reference for ' + r.role + ' in ' + r.room + '.');
       return [];
     }
-    const text = citations.join(' ');
+    // A walkthrough often names the device just once and continues with
+    // "one in the hall and one in the bedroom". Bind the short continuation
+    // only inside the same topic, never across a trade or device change.
+    if (
+      !citations.some((c) => anchors[r.role].test(c)) &&
+      ['smoke', 'motion', 'ap', 'outdoorAP', 'camera', 'shadeWire'].includes(r.role)
+    ) {
+      const stop =
+        /\b(?:smokes?|cameras?|access points?|doorbells?|routers?|motion sensors?|shades?|speakers?|thermostats?|electrician|existing|reuse|contractor|owner supplied)\b/i;
+      const location =
+        /\b(?:one|another|two|each|there|here|hallway|bedroom|floor|basement|kitchen|upstairs|downstairs|windows?)\b/i;
+      for (const n of r.cites) {
+        if (!location.test(sentences[n - 1]) || withheld.test(sentences[n - 1])) continue;
+        const prior = sentences
+          .slice(Math.max(0, n - 10), n - 1)
+          .reverse()
+          .find((c) => stop.test(c) || anchors[r.role].test(c));
+        if (prior && anchors[r.role].test(prior) && !withheld.test(prior)) {
+          citations.unshift(prior);
+          ask('Verify the continuing ' + r.role + ' placement in ' + r.room + ' against the marked plan.');
+          break;
+        }
+      }
+    }
+    const quote =
+      citations.find((c) => anchors[r.role].test(c) && !withheld.test(c)) ??
+      citations.find((c) => anchors[r.role].test(c));
+    if (!quote) {
+      if (r.state === 'include') ask('Confirm ' + r.role + ' in ' + r.room + ' against the consultation.');
+      // An unverified exclusion is still a hold on a default accessory.
+      if (r.state !== 'include')
+        return [{ ...r, state: 'unknown' as const, quote: citations[0], text: citations.join(' ') }];
+      return [];
+    }
+    let text = citations.join(' ');
+    if (r.role === 'shadeWire' && ['include', 'unknown'].includes(r.state)) {
+      // Separate an explicit request for wiring from a pending fabric,
+      // motor or opening selection. Use only the low end of a spoken range.
+      const cable = sentences.find(
+        (c) =>
+          /\b(?:run\w*|pull\w*|pre[ -]?wir\w*|wir\w*)\b.{0,42}\b(?:shades?|blinds?|curtains?)\b/i.test(c) &&
+          !withheld.test(c) &&
+          !/\b(?:if|no|not|maybe|electrician|builder|future only)\b/i.test(c),
+      );
+      const countRange =
+        /\b([1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+or\s+|,\s*(?:yeah,\s*)?)([1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
+      const range = citations.map((c) => c.match(countRange)).find(Boolean);
+      if (
+        cable &&
+        range &&
+        !/\b(?:by others|reuse|existing|builder|electrician|owner|optional|defer\w*)\b/i.test(text)
+      ) {
+        const number = (x: string) =>
+          Number(x) ||
+          'zero one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(x.toLowerCase());
+        const low = Math.min(number(range[1]), number(range[2]));
+        if (low > 0 && Math.abs(number(range[1]) - number(range[2])) === 1) {
+          r = { ...r, state: 'include', quantity: low };
+          citations.push(cable);
+          text = citations.join(' ');
+          ask('Provisional shade wiring for ' + low + ' openings. Confirm the final count and who supplies wiring.');
+        }
+      }
+    }
     if (r.state === 'optional') options.push(r.room + ' · ' + r.role);
     if (r.state === 'unknown') ask('Confirm responsibility and quantity for ' + r.role + ' in ' + r.room + '.');
     if (r.state === 'existing' || r.state === 'others')
@@ -342,9 +403,24 @@ export function compileDesign(
     const affected = (plan.prewire ??= []);
     const global = /^(?:whole home|all|site|project|whole house)$/i.test(r.room);
     if (r.state === 'unknown') continue;
+    // A declined TV jack or office drop does not remove AP or camera cabling.
+    const localEndpoint = /\b(?:tvs?|televisions?|displays?|office|computers?|desk|workstations?|shades?|window\w*)\b/i;
+    if (
+      localEndpoint.test(r.room + ' ' + r.text) &&
+      !/\b(?:access points?|cameras?|w?aps?|all wiring|all drops|entire (?:home|house))\b/i.test(r.text)
+    )
+      continue;
+    const endpoint = /\b(?:access points?|w?aps?)\b/i.test(r.text)
+      ? 'ap'
+      : /\b(?:camera\w*|doorbells?)\b/i.test(r.text)
+        ? 'camera'
+        : 'data';
     const status = r.state === 'others' ? 'others' : 'reuse';
     const conflict = affected.filter(
-      (a) => a.status === 'new' && (global || same(a.room, r.room)) && ['data', 'ap', 'camera'].includes(a.endpoint),
+      (a) =>
+        a.status === 'new' &&
+        (global || same(a.room, r.room)) &&
+        (endpoint === 'data' ? ['data', 'ap', 'camera'].includes(a.endpoint) : a.endpoint === endpoint),
     );
     if (conflict.length) {
       for (const a of conflict) a.status = status;
@@ -357,7 +433,7 @@ export function compileDesign(
         locations: global ? null : r.quantity,
         cablesPerLocation: 1,
         status,
-        endpoint: 'data',
+        endpoint,
         path: '',
         access: 'unknown',
         transition: false,
@@ -704,7 +780,14 @@ export function compileDesign(
       groups.set(l.room, group);
     }
     const systems = [...new Set(plan.lines.filter((l) => l.sku !== 'Parts & Materials').map((l) => l.system))];
-    plan.title = systems.slice(0, 5).join(', ').slice(0, 145) + ' installation';
+    const headings = Array.from(
+      new Set(
+        systems.map((s) =>
+          s === 'Network Prewire' || s === 'Wi-Fi' ? 'Network' : s === 'Video Entry' ? 'Surveillance' : s,
+        ),
+      ),
+    );
+    plan.title = headings.join(', ').slice(0, 145) + ' installation';
     plan.summary =
       'Proposed work covers ' +
       systems.join(', ') +
@@ -712,6 +795,23 @@ export function compileDesign(
     plan.scope = Array.from(groups, ([room, actions]) => room + '\n' + [...actions].join('. ') + '.')
       .join('\n\n')
       .slice(0, 9800);
+    // Retain only assumptions traceable to the compiled proposal. Free-form
+    // AI assumptions can promise quantities removed during validation.
+    plan.assumptions = [];
+    if (demand.networkRuns)
+      plan.assumptions.push(
+        'Preliminary data wiring covers ' +
+          demand.networkRuns +
+          ' runs. Confirm pathways, measured cable lengths and trade responsibilities before installation.',
+      );
+    if (quantity('QC-PROSIXCMBOV'))
+      plan.assumptions.push(
+        'The ' +
+          quantity('QC-PROSIXCMBOV') +
+          ' supplemental alarm detectors are separate from the electrical contractor’s required system. Final locations require plan review.',
+      );
+    if (has('UACC-HDD-E-16TB'))
+      plan.assumptions.push('Recorder capacity is provisional pending video quality and retention requirements.');
     if (demand.shadeRuns)
       plan.assumptions.push(
         'Shade prewire covers the wiring only. Finished shades and motors require a separate selection.',

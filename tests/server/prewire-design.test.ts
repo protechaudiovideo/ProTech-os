@@ -170,3 +170,15 @@ it('counts a shared trunk only once across shade control and network routes', ()
   // Open framing first pull 0.6, 5 extra branches @ 0.15, extra terminations @ 0.25
   expect(t).toMatchObject({ newRuns: 6, hours: 2.6 });
 });
+
+it('does not let an uncounted excluded TV outlet or an office jack consume unrelated AP and camera runs', () => {
+  const routes: PrewireRoute[] = ['Office', 'TVs'].map((room) => ({
+    ...route,
+    room,
+    endpoint: 'data',
+    locations: null,
+    status: 'reuse',
+    evidence: 'No Ethernet to the TVs or the office.',
+  }));
+  expect(wiringDemand(network(routes), 'No Ethernet to the TVs or the office.').networkRuns).toBe(8);
+});
