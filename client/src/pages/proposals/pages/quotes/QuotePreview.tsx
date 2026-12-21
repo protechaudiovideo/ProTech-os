@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
+import { PresentButton, presentationSearch } from '../../components/proposal/PresentButton';
+import { ScrollingPresentation } from '../../components/proposal/ScrollingPresentation';
 import { DocFrame } from '../../components/proposal/DocFrame';
 import { ProposalDocument } from '../../components/proposal/ProposalDocument';
 import { fetchPublications, publicationsKey } from '../../components/proposal/api';
@@ -9,13 +11,24 @@ import { Banner, ErrorState, Loading } from '../../components/ui';
 /** Owner-only live preview of the SAVED proposal (never unsaved browser edits). */
 export default function QuotePreview() {
   const { quoteId = '' } = useParams();
+  const [search, setSearch] = useSearchParams();
   const q = useQuery({ queryKey: publicationsKey(quoteId), queryFn: ({ signal }) => fetchPublications(quoteId, signal) });
-  const doc = q.data?.current?.document ?? null;
+  const current = q.data?.current;
+  const doc = current ? { ...current.document, allowances: current.allowances } : null;
+  const exit = () => setSearch({}, { replace: true });
+  if (doc && search.get('present') === 'scroll') {
+    return <ScrollingPresentation doc={doc} onExit={exit}
+      onSlides={() => setSearch(presentationSearch('slides'), { replace: true })} />;
+  }
+  if (doc && search.get('present') === '1') {
+    return <ProposalDocument document={doc} presenting onExitPresentation={exit} />;
+  }
   return (
     <DocFrame
       backTo={`/quotes/${quoteId}`}
       backLabel="Back to editor"
       document={doc}
+      actions={doc && <PresentButton onPresent={format => setSearch(presentationSearch(format), { replace: true })} />}
       label={
         <span className="row" style={{ gap: 6 }}>
           <Lock size={14} aria-hidden /> Private preview · Saved proposal

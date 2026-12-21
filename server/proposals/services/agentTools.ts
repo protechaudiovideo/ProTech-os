@@ -1,3 +1,5 @@
+import { PLAN_TIER_KEYS } from '@shared/service';
+import { recommendPlans, standardOffers } from '@shared/proposals/service-plans';
 import { z } from 'zod';
 import { calculateQuote } from '@shared/proposals/calc';
 import { requestIdSchema } from '@shared/proposals/commands';
@@ -9,7 +11,6 @@ import {
   phoneSchema,
   presentationSchema,
   quantitySchema,
-  supportPlanSchema,
   type QuoteLine,
 } from '@shared/proposals/schemas';
 import { evidenceOccursIn, type TranscriptSegment } from '@shared/proposals/transcript';
@@ -459,7 +460,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, support plans, payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
+    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, choose a standard recommendedServiceTier (auto follows the total, only higher alternatives appear, terms and pricing locked, no consent or billing), payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,
@@ -471,7 +472,7 @@ const editProposalTool = defineTool({
       assumptions: shortText(LIMITS.longText).optional(),
       exclusions: shortText(LIMITS.longText).optional(),
       revisionNote: shortText(LIMITS.revisionNote).optional(),
-      supportPlans: z.array(supportPlanSchema).max(LIMITS.supportPlans).optional(),
+      recommendedServiceTier: z.enum(['auto', ...PLAN_TIER_KEYS]).optional(),
       paymentSchedule: z.array(milestoneSchema).min(1).max(LIMITS.milestones).optional(),
       presentation: presentationSchema.partial().optional(),
       addItems: z.array(addItem).max(100).optional(),
@@ -510,6 +511,9 @@ const editProposalTool = defineTool({
         });
       if (a.addItems?.length) lines = [...lines, ...await linesFromCatalog(env, a.addItems, 'addItems')];
       if (lines.length > LIMITS.quoteLines) throw invalid(`A proposal can have at most ${LIMITS.quoteLines} lines; this edit would leave ${lines.length}.`);
+      if (a.recommendedServiceTier && (!standardOffers(quote.supportPlans) || quote.supportPlans.some(p => p.clientChoice || p.policy))) {
+        throw conflict('Client, negotiated or approved service terms require review in the proposal editor.', 'service_terms_locked');
+      }
       const patch = {
         ...(a.title !== undefined ? { title: a.title } : {}),
         ...(a.summary !== undefined ? { summary: a.summary } : {}),
@@ -519,7 +523,10 @@ const editProposalTool = defineTool({
         ...(a.assumptions !== undefined ? { assumptions: a.assumptions } : {}),
         ...(a.exclusions !== undefined ? { exclusions: a.exclusions } : {}),
         ...(a.revisionNote !== undefined ? { revisionNote: a.revisionNote } : {}),
-        ...(a.supportPlans !== undefined ? { supportPlans: a.supportPlans } : {}),
+        ...(a.recommendedServiceTier ? {
+          supportPlans: recommendPlans(quote.supportPlans, calculateQuote(quote).totalCents,
+            a.recommendedServiceTier === 'auto' ? undefined : a.recommendedServiceTier),
+        } : {}),
         ...(a.paymentSchedule !== undefined ? { paymentSchedule: a.paymentSchedule } : {}),
         ...(a.presentation !== undefined ? { presentation: a.presentation } : {}),
         lines,

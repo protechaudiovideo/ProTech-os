@@ -191,6 +191,10 @@ describe('Proposals images and bot tools', () => {
     const writer = await mint(['proposals:write']);
     const writes = await request(app).get('/api/agent/tools').set('Authorization', `Bearer ${writer}`);
     expect((writes.body as Array<{ name: string }>).map((t) => t.name)).toContain('proposals_draft_proposal');
+    const offers = await request(app).post('/api/agent/tools/proposals_service_offers').set('Authorization', 'Bearer ' + reader).send({ totalCents: 1_000_000 }).expect(200);
+    expect(offers.body.result.support.map((p: {name: string}) => p.name)).toEqual(['Priority', 'Proactive', 'Signature']);
+    await request(app).post('/api/agent/tools/proposals_edit_proposal').set('Authorization', 'Bearer ' + writer)
+      .send({ quoteId: 'invalid', requestId: 'reject-edited-plan', revision: 1, supportPlans: [{ name: 'Edited' }] }).expect(400);
     const created = await request(app)
       .post('/api/agent/tools/proposals_create_client')
       .set('Authorization', `Bearer ${writer}`)

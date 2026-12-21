@@ -1,12 +1,4 @@
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
@@ -17,22 +9,21 @@ import {
   GripVertical,
   Hammer,
   PackagePlus,
-  PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Search,
-  SlidersHorizontal,
+  ChevronsLeft,
   Trash2,
   Wallet,
   X,
-  ChevronsDownUp,
-  ChevronsUpDown,
+  ChevronsDown,
+  ChevronsUp,
   MoveRight,
 } from 'lucide-react';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { isLineIncluded } from '@shared/proposals/calc';
-import { formatCents, formatHundredthsHours } from '@shared/proposals/money';
+import { formatCents, formatHundredthsHours, mulDivRound } from '@shared/proposals/money';
 import type { Product, QuoteLine } from '@shared/proposals/schemas';
 import { LIMITS } from '@shared/proposals/constants';
 import {
@@ -66,6 +57,7 @@ import { CommitText, DecimalInput, MoneyInput, PercentInput } from './inputs';
 import { ProductPicker } from './ProductPicker';
 import './quote.css';
 import { activeItems } from '@shared/proposals/proposalLibrary';
+import { CatalogBar } from './CatalogBar';
 import { useWorkspace } from '../../lib/workspace';
 
 export interface LineEditorProps {
@@ -107,6 +99,10 @@ function Indeterminate({ state, onChange, label, disabled }: { state: 'none' | '
   return <input ref={ref} type="checkbox" className="le-check" checked={state === 'all'} onChange={onChange} aria-label={label} disabled={disabled} />;
 }
 
+const facets = { location: 'Locations', system: 'Systems', phase: 'Phases', category: 'Categories' } as const;
+type Facet = keyof typeof facets;
+const facetKeys = Object.keys(facets) as Facet[];
+
 const KIND_LABEL: Record<QuoteLine['kind'], string> = { equipment: 'Equipment', labor: 'Labor', allowance: 'Allowance' };
 
 /**
@@ -119,6 +115,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set([view.groupBy]));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState('');
   const [confirmRemove, setConfirmRemove] = useState<null | { ids: Set<string>; label: string }>(null);
@@ -154,10 +151,19 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
     return m;
   }, [lines, view.groupBy]);
 
-  const atLimit = lines.length >= LIMITS.quoteLines;
-  const showGroups = view.groupBy !== 'none' && (allGroups.length > 1 || view.groupKey !== null);
+  const atLimit = Object.keys(totals?.lines ?? lines).length >= LIMITS.quoteLines;
+  const browse = useMemo(() => facetKeys.map((by) => ({ by, groups: groupLines(lines, by, totals) })), [lines, totals]);
+  const activeGroup = allGroups.find((g) => g.key === view.groupKey);
+  const chooseGroup = (groupBy: LineGroupBy, groupKey: string | null) => {
+    setView((v) => ({ ...v, groupBy, groupKey }));
+    setOpenGroups((prev) => new Set(prev).add(groupBy));
+    setCollapsed(new Set());
+  };
+  useEffect(() => {
+    if (view.groupKey !== null && !activeGroup) setView((v) => ({ ...v, groupKey: null }));
+  }, [view.groupKey, activeGroup]);
   const filterActive = view.query.trim() !== '' || view.groupKey !== null;
-  const defaultRoom = view.groupBy === 'location' && view.groupKey ? view.groupKey : locations[locations.length - 1] ?? '';
+  const defaultRoom = view.groupBy === 'location' && view.groupKey !== null ? view.groupKey : (locations[locations.length - 1] ?? '');
 
   const update = useCallback(
     (id: string, patch: Partial<QuoteLine>) => {
@@ -167,20 +173,37 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   );
 
   const add = (newLines: QuoteLine[]) => {
-    const room = newLines.length ? newLines[0].location : '';
-    const room2 = room || (view.groupBy === 'location' && view.groupKey ? view.groupKey : '');
-    const room3 = newLines.map((l) => (l.location ? l : { ...l, location: room2 }));
-    const space = LIMITS.quoteLines - lines.length;
-    const accepted = room3.slice(0, Math.max(0, space));
+    const contextualLines = newLines.map((l) => {
+      if (view.groupKey !== null && (view.groupBy === 'system' || view.groupBy === 'phase')) return { ...l, [view.groupBy]: view.groupKey };
+      return l;
+    });
+    const space = LIMITS.quoteLines - Object.keys(totals?.lines ?? lines).length;
+    const accepted = contextualLines.slice(0, Math.max(0, space));
     onChange([...lines, ...accepted]);
-    if (accepted.length < newLines.length) setAnnounce(`Only ${accepted.length} of ${newLines.length} lines were added: a proposal can have at most ${LIMITS.quoteLines} lines.`);
+    if (accepted.length < newLines.length)
+      setAnnounce(`Only ${accepted.length} of ${newLines.length} lines were added: a proposal can have at most ${LIMITS.quoteLines} lines.`);
     else setAnnounce(`Added ${accepted.length} ${accepted.length === 1 ? 'line' : 'lines'}.`);
-    if (accepted.length === 1) setExpanded((s) => new Set(s).add(accepted[0].id));
+    if (accepted.length) {
+      setCollapsed((c) => new Set([...c].filter((key) => !accepted.some((l) => groupKeyOf(l, view.groupBy) === key))));
+      setView((v) => ({
+        ...v,
+        query: '',
+        groupKey: v.groupKey !== null && accepted.every((l) => groupKeyOf(l, v.groupBy) === v.groupKey) ? v.groupKey : null,
+      }));
+    }
+    if (accepted.length === 1 && !accepted[0].productId) {
+      const lineId = accepted[0].id;
+      setExpanded((s) => new Set(s).add(lineId));
+      requestAnimationFrame(() => document.getElementById(lineId + '-details')?.scrollIntoView({ block: 'center' }));
+    }
   };
 
   const onPick = (products: Product[], location: string) => add(products.map((p) => lineFromProduct(p, location)));
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const onDragEnd = (e: DragEndEvent) => {
     const from = String(e.active.id);
     const to = e.over ? String(e.over.id) : null;
@@ -195,130 +218,8 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   const groupSeq = (key: string) => visibleGroups.find((g) => g.key === key)?.lines.map((l) => l.id) ?? [];
 
   return (
-    <div className={`le ${view.paneOpen && showGroups ? 'le-with-pane' : ''}`}>
-      {/* --------------------------------------------------------- toolbar */}
-      <div className="le-toolbar">
-        <div className="le-search input-affix">
-          <span className="affix" aria-hidden>
-            <Search size={14} />
-          </span>
-          <Input
-            aria-label="Search lines"
-            placeholder="Search equipment, room, SKU…"
-            value={view.query}
-            onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
-          />
-        </div>
-        <label className="le-groupby">
-          <span className="sr-only">Group lines by</span>
-          <SlidersHorizontal size={15} aria-hidden />
-          <Select sizeVariant="s" value={view.groupBy} onChange={(e) => setView((v) => ({ ...v, groupBy: e.target.value as LineGroupBy, groupKey: null }))} aria-label="Group lines by">
-            {(Object.keys(GROUP_BY_LABELS) as LineGroupBy[]).map((g) => (
-              <option key={g} value={g}>
-                {g === 'none' ? 'All items (no grouping)' : `Group by ${GROUP_BY_LABELS[g].toLowerCase()}`}
-              </option>
-            ))}
-          </Select>
-        </label>
-        {showGroups && (
-          <>
-            <Button
-              size="s"
-              variant="ghost"
-              icon={view.paneOpen ? <PanelLeftClose aria-hidden /> : <PanelLeftOpen aria-hidden />}
-              onClick={() => setView((v) => ({ ...v, paneOpen: !v.paneOpen }))}
-              aria-pressed={view.paneOpen}
-            >
-              {view.paneOpen ? 'Hide groups' : 'Show groups'}
-            </Button>
-            <Button
-              size="s"
-              variant="ghost"
-              icon={collapsed.size ? <ChevronsUpDown aria-hidden /> : <ChevronsDownUp aria-hidden />}
-              onClick={() => setCollapsed(collapsed.size ? new Set() : new Set(allGroups.map((g) => g.key)))}
-            >
-              {collapsed.size ? 'Expand all' : 'Collapse all'}
-            </Button>
-          </>
-        )}
-        <div className="grow" />
-        {!disabled && (
-          <div className="row">
-            <Button size="s" variant="primary" icon={<PackagePlus aria-hidden />} onClick={() => setPickerOpen(true)} disabled={atLimit}>
-              Add from catalog
-            </Button>
-            <Menu
-              trigger={
-                <Button size="s" icon={<Plus aria-hidden />} disabled={atLimit}>
-                  Add line
-                </Button>
-              }
-              items={[
-                { label: 'Standalone labor (hours)', icon: <Hammer aria-hidden />, onSelect: () => add([laborLine(rates, defaultRoom)]) },
-                { label: 'Custom equipment item', icon: <PackagePlus aria-hidden />, onSelect: () => add([baseLine({ name: 'Custom item', location: defaultRoom })]) },
-                { label: 'Allowance', icon: <Wallet aria-hidden />, onSelect: () => add([baseLine({ name: 'Allowance', kind: 'allowance', location: defaultRoom })]) },
-              ]}
-            />
-          </div>
-        )}
-      </div>
+    <div className={`le ${view.paneOpen ? 'le-with-pane' : ''}`}>
       {atLimit && !disabled && <Banner kind="warn">This proposal has reached the {LIMITS.quoteLines}-line limit.</Banner>}
-
-      {/* --------------------------------------------------------- selection bar */}
-      <div className="le-selbar" role="region" aria-label="Line selection">
-        <label className="check">
-          <Indeterminate
-            state={checkStateOf(selected, visibleIds)}
-            onChange={() => setSelected((s) => toggleMany(s, visibleIds))}
-            label={filterActive ? 'Select all lines matching the current filter' : 'Select all lines'}
-            disabled={!visibleIds.length}
-          />
-          <span>{filterActive ? `Select all ${visibleIds.length} shown` : `Select all ${visibleIds.length}`}</span>
-        </label>
-        <span className="small muted" aria-live="polite">
-          {summary.selected ? (
-            <>
-              {summary.selected} selected
-              {summary.hiddenSelected > 0 && ` (${summary.hiddenSelected} hidden by the current filter — batch actions still apply to them)`}
-            </>
-          ) : filterActive ? (
-            `Showing ${visibleIds.length} of ${lines.length} lines`
-          ) : (
-            `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`
-          )}
-        </span>
-        {summary.selected > 0 && !disabled && (
-          <div className="le-batch">
-            <Input
-              sizeVariant="s"
-              list={`${ids}-rooms`}
-              placeholder="Room name"
-              aria-label="Move selected lines to room"
-              value={moveTarget}
-              onChange={(e) => setMoveTarget(e.target.value)}
-              maxLength={100}
-              style={{ width: 150 }}
-            />
-            <Button
-              size="s"
-              icon={<MoveRight aria-hidden />}
-              disabled={!moveTarget.trim()}
-              onClick={() => {
-                onChange(batchMove(lines, selected, moveTarget.trim()));
-                setAnnounce(`Moved ${selected.size} lines to ${moveTarget.trim()}.`);
-              }}
-            >
-              Move to room
-            </Button>
-            <Button size="s" variant="danger" icon={<Trash2 aria-hidden />} onClick={() => setConfirmRemove({ ids: new Set(selected), label: `${selected.size} selected lines` })}>
-              Remove
-            </Button>
-            <Button size="s" variant="ghost" icon={<X aria-hidden />} onClick={() => setSelected(new Set())}>
-              Clear
-            </Button>
-          </div>
-        )}
-      </div>
       <datalist id={`${ids}-rooms`}>
         {locations.map((l) => (
           <option key={l} value={l} />
@@ -349,39 +250,208 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
       </div>
 
       <div className="le-body">
-        {/* --------------------------------------------------------- group pane */}
-        {view.paneOpen && showGroups && (
-          <nav className="le-pane" aria-label={`Filter by ${GROUP_BY_LABELS[view.groupBy].toLowerCase()}`}>
-            <div className="eyebrow" style={{ padding: '4px 8px 6px' }}>
-              {GROUP_BY_LABELS[view.groupBy]}
+        {view.paneOpen && (
+          <nav className="le-pane" aria-label="View by">
+            <div className="le-pane-title">
+              <span>View by</span>
+              <Button
+                size="s"
+                variant="ghost"
+                iconOnly
+                icon={<ChevronsLeft />}
+                aria-label="Hide groups"
+                onClick={() => setView((v) => ({ ...v, paneOpen: false }))}
+              />
             </div>
-            <button type="button" className="le-pane-item" aria-pressed={view.groupKey === null} onClick={() => setView((v) => ({ ...v, groupKey: null }))}>
-              <span className="grow truncate">All</span>
-              <span className="le-pane-count">{lines.length}</span>
+            <button className="le-pane-item" type="button" aria-pressed={!activeGroup} onClick={() => chooseGroup('location', null)}>
+              All Items <span>{formatCents(allGroups.reduce((n, g) => n + g.subtotalCents, 0))}</span>
             </button>
-            {allGroups.map((g) => (
-              <button key={g.key} type="button" className="le-pane-item" aria-pressed={view.groupKey === g.key} onClick={() => setView((v) => ({ ...v, groupKey: v.groupKey === g.key ? null : g.key }))}>
-                <span className="grow truncate">{g.label}</span>
-                <span className="le-pane-count">{g.count}</span>
-                <span className="le-pane-sub money">{formatCents(g.subtotalCents, { whole: true })}</span>
-              </button>
+            {browse.map(({ by, groups }) => (
+              <div key={by} className="le-facet">
+                <button
+                  type="button"
+                  className="le-facet-toggle"
+                  aria-expanded={openGroups.has(by)}
+                  onClick={() => {
+                    if (!openGroups.has(by)) chooseGroup(by, null);
+                    else setOpenGroups((o) => toggleInSet(o, by));
+                  }}
+                >
+                  {facets[by]} {openGroups.has(by) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                </button>
+                {openGroups.has(by) &&
+                  (groups.length ? (
+                    groups.map((g) => (
+                      <button
+                        key={g.key}
+                        type="button"
+                        className="le-pane-item"
+                        aria-pressed={view.groupBy === by && view.groupKey === g.key}
+                        onClick={() => chooseGroup(by, view.groupBy === by && view.groupKey === g.key ? null : g.key)}
+                      >
+                        <span>{g.label}</span>
+                        <span>{formatCents(g.subtotalCents)}</span>
+                      </button>
+                    ))
+                  ) : (
+                    <small className="muted">No items yet</small>
+                  ))}
+              </div>
             ))}
           </nav>
         )}
-
-        {/* --------------------------------------------------------- groups & rows */}
         <div className="le-main">
+          <div className="le-title">
+            {!view.paneOpen && (
+              <Button
+                size="s"
+                variant="ghost"
+                iconOnly
+                icon={<PanelLeftOpen />}
+                aria-label="Show groups"
+                onClick={() => setView((v) => ({ ...v, paneOpen: true }))}
+              />
+            )}
+            <h2>{activeGroup?.label ?? 'All Items'}</h2>
+            <Select sizeVariant="s" aria-label="Group lines by" value={view.groupBy} onChange={(e) => chooseGroup(e.target.value as LineGroupBy, null)}>
+              {(Object.keys(GROUP_BY_LABELS) as LineGroupBy[]).map((key) => (
+                <option key={key} value={key}>
+                  {key === 'none' ? 'Ungrouped' : 'By ' + (key === 'location' ? 'location' : key)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              sizeVariant="s"
+              className="le-mobile-filter"
+              aria-label="Filter group"
+              value={activeGroup ? allGroups.indexOf(activeGroup) : -1}
+              onChange={(e) => chooseGroup(view.groupBy, allGroups[Number(e.target.value)]?.key ?? null)}
+            >
+              <option value={-1}>All items</option>
+              {view.groupBy !== 'none' &&
+                allGroups.map((g, i) => (
+                  <option value={i} key={g.key}>
+                    {g.label} · {formatCents(g.subtotalCents)}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <div className="le-toolbar">
+            <h3>Items &amp; Labor</h3>
+            {view.groupBy !== 'none' && !!lines.length && (
+              <div className="le-disclosure">
+                <Button size="s" iconOnly icon={<ChevronsDown />} aria-label="Expand all" title="Expand all" onClick={() => setCollapsed(new Set())} />
+                <Button
+                  size="s"
+                  iconOnly
+                  icon={<ChevronsUp />}
+                  aria-label="Collapse all"
+                  title="Collapse all"
+                  onClick={() => setCollapsed(new Set(allGroups.map((g) => g.key)))}
+                />
+              </div>
+            )}
+            <div className="le-search input-affix">
+              <span className="affix" aria-hidden>
+                <Search size={14} />
+              </span>
+              <Input
+                aria-label="Search lines"
+                placeholder="Search quote items"
+                value={view.query}
+                onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
+              />
+            </div>
+            {!disabled && (
+              <Menu
+                trigger={
+                  <Button size="s" variant="ghost" icon={<Plus aria-hidden />} disabled={atLimit}>
+                    New item
+                  </Button>
+                }
+                items={[
+                  { label: 'Standalone labor (hours)', icon: <Hammer aria-hidden />, onSelect: () => add([laborLine(rates, defaultRoom)]) },
+                  {
+                    label: 'Custom equipment item',
+                    icon: <PackagePlus aria-hidden />,
+                    onSelect: () => add([baseLine({ name: 'Custom item', location: defaultRoom })]),
+                  },
+                  {
+                    label: 'Allowance',
+                    icon: <Wallet aria-hidden />,
+                    onSelect: () => add([baseLine({ name: 'Allowance', kind: 'allowance', location: defaultRoom })]),
+                  },
+                ]}
+              />
+            )}
+          </div>
+          {!disabled && <CatalogBar disabled={atLimit} room={defaultRoom} onBrowse={() => setPickerOpen(true)} onAdd={(p) => onPick([p], defaultRoom)} />}
+          {/* --------------------------------------------------------- selection bar */}
+          <div className={summary.selected || filterActive ? 'le-selbar active' : 'le-selbar'} role="region" aria-label="Line selection">
+            <label className="check">
+              <Indeterminate
+                state={checkStateOf(selected, visibleIds)}
+                onChange={() => setSelected((s) => toggleMany(s, visibleIds))}
+                label={filterActive ? 'Select all lines matching the current filter' : 'Select all lines'}
+                disabled={!visibleIds.length}
+              />
+              <span>{filterActive ? `Select all ${visibleIds.length} shown` : `Select all ${visibleIds.length}`}</span>
+            </label>
+            <span className="small muted" aria-live="polite">
+              {summary.selected ? (
+                <>
+                  {summary.selected} selected
+                  {summary.hiddenSelected > 0 && ` (${summary.hiddenSelected} hidden by the current filter — batch actions still apply to them)`}
+                </>
+              ) : filterActive ? (
+                `Showing ${visibleIds.length} of ${lines.length} lines`
+              ) : (
+                `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`
+              )}
+            </span>
+            {summary.selected > 0 && !disabled && (
+              <div className="le-batch">
+                <Input
+                  sizeVariant="s"
+                  list={`${ids}-rooms`}
+                  placeholder="Room name"
+                  aria-label="Move selected lines to room"
+                  value={moveTarget}
+                  onChange={(e) => setMoveTarget(e.target.value)}
+                  maxLength={100}
+                  style={{ width: 150 }}
+                />
+                <Button
+                  size="s"
+                  icon={<MoveRight aria-hidden />}
+                  disabled={!moveTarget.trim()}
+                  onClick={() => {
+                    onChange(batchMove(lines, selected, moveTarget.trim()));
+                    setAnnounce(`Moved ${selected.size} lines to ${moveTarget.trim()}.`);
+                  }}
+                >
+                  Move to room
+                </Button>
+                <Button
+                  size="s"
+                  variant="danger"
+                  icon={<Trash2 aria-hidden />}
+                  onClick={() => setConfirmRemove({ ids: new Set(selected), label: `${selected.size} selected lines` })}
+                >
+                  Remove
+                </Button>
+                <Button size="s" variant="ghost" icon={<X aria-hidden />} onClick={() => setSelected(new Set())}>
+                  Clear
+                </Button>
+              </div>
+            )}
+          </div>
           {lines.length === 0 ? (
             <div className="le-empty">
               <PackagePlus size={26} aria-hidden />
               <div>
                 <strong>No lines yet.</strong> Add products from your catalog, standalone labor, custom items or allowances.
               </div>
-              {!disabled && (
-                <Button variant="primary" icon={<PackagePlus aria-hidden />} onClick={() => setPickerOpen(true)}>
-                  Add from catalog
-                </Button>
-              )}
             </div>
           ) : filtered.length === 0 ? (
             <div className="le-empty">
@@ -400,7 +470,13 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   <section key={g.key} className="le-group" aria-label={view.groupBy === 'none' ? 'All lines' : `${g.label} lines`}>
                     {view.groupBy !== 'none' && (
                       <div className="le-group-head">
-                        <label className="le-hit"><Indeterminate state={checkStateOf(selected, gIds)} onChange={() => setSelected((s) => toggleMany(s, gIds))} label={`Select all shown lines in ${g.label}`} /></label>
+                        <label className="le-hit">
+                          <Indeterminate
+                            state={checkStateOf(selected, gIds)}
+                            onChange={() => setSelected((s) => toggleMany(s, gIds))}
+                            label={`Select all shown lines in ${g.label}`}
+                          />
+                        </label>
                         <button
                           type="button"
                           className="le-group-toggle"
@@ -421,40 +497,78 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                     )}
                     {!isCollapsed && (
                       <SortableContext items={gIds} strategy={verticalListSortingStrategy}>
-                        <ul className="le-rows">
-                          {g.lines.map((l, i) => (
-                            <LineRow
-                              key={l.id}
-                              line={l}
-                              lt={totals?.lines[l.id]}
-                              disabled={!!disabled}
-                              showCosts={showCosts}
-                              checked={selected.has(l.id)}
-                              expanded={expanded.has(l.id)}
-                              first={i === 0}
-                              last={i === g.lines.length - 1}
-                              listIds={ids}
-                              rates={rates}
-                              onToggleCheck={() => setSelected((s) => toggleInSet(s, l.id))}
-                              onToggleExpand={() => setExpanded((s) => toggleInSet(s, l.id))}
-                              onUpdate={update}
-                              onMove={(dir) => {
-                                const next = moveLine(lines, l.id, dir, groupSeq(g.key));
-                                if (next !== lines) {
-                                  onChange(next);
-                                  setAnnounce(`Moved ${l.name} ${dir < 0 ? 'up' : 'down'}.`);
-                                }
-                              }}
-                              onRemove={() => setConfirmRemove({ ids: new Set([l.id]), label: l.name })}
-                            />
-                          ))}
-                        </ul>
+                        <div className={showCosts ? 'le-table' : 'le-table no-costs'}>
+                          <div className="le-columns" aria-hidden>
+                            <span>Item</span>
+                            <span>Qty</span>
+                            {showCosts && <span className="le-labor-cost">Labor Cost</span>}
+                            <span className="le-labor">Labor</span>
+                            {showCosts && <span className="le-unit-cost">Unit Cost</span>}
+                            <span>Unit Price</span>
+                            <span>Extended</span>
+                          </div>
+                          <ul className="le-rows">
+                            {g.lines.map((l, i) => (
+                              <LineRow
+                                key={l.id}
+                                systemLabel={view.groupBy === 'location' && (i === 0 || g.lines[i - 1].system !== l.system) ? l.system : ''}
+                                line={l}
+                                lt={totals?.lines[l.id]}
+                                disabled={!!disabled}
+                                showCosts={showCosts}
+                                checked={selected.has(l.id)}
+                                expanded={expanded.has(l.id)}
+                                first={i === 0}
+                                last={i === g.lines.length - 1}
+                                listIds={ids}
+                                rates={rates}
+                                onToggleCheck={() => setSelected((s) => toggleInSet(s, l.id))}
+                                onToggleExpand={() => setExpanded((s) => toggleInSet(s, l.id))}
+                                onUpdate={update}
+                                onMove={(dir) => {
+                                  const next = moveLine(lines, l.id, dir, groupSeq(g.key));
+                                  if (next !== lines) {
+                                    onChange(next);
+                                    setAnnounce(`Moved ${l.name} ${dir < 0 ? 'up' : 'down'}.`);
+                                  }
+                                }}
+                                onRemove={() => setConfirmRemove({ ids: new Set([l.id]), label: l.name })}
+                              />
+                            ))}
+                          </ul>
+                        </div>
                       </SortableContext>
                     )}
                   </section>
                 );
               })}
             </DndContext>
+          )}
+          {totals && !!lines.length && (
+            <section className="le-summary" aria-label="Labor summary">
+              <h3>
+                Labor Summary <span>Entire proposal</span>
+              </h3>
+              {(['attachedLaborCents', 'standaloneLaborCents'] as const).map((k) => {
+                const hundredths = lines.reduce(
+                  (n, l) =>
+                    n + ((k === 'standaloneLaborCents') === (l.kind === 'labor') && totals.lines[l.id]?.included ? totals.lines[l.id].laborHundredths : 0),
+                  0,
+                );
+                return hundredths || totals[k] ? (
+                  <div key={k}>
+                    <span>{k === 'attachedLaborCents' ? 'Installation' : 'Standalone labor'}</span>
+                    <span>{formatHundredthsHours(hundredths)}</span>
+                    <span>{formatCents(totals[k])}</span>
+                  </div>
+                ) : null;
+              })}
+              <div>
+                <strong>Total</strong>
+                <strong>{formatHundredthsHours(totals.laborHundredths)}</strong>
+                <strong>{formatCents(totals.laborCents)}</strong>
+              </div>
+            </section>
           )}
         </div>
       </div>
@@ -488,6 +602,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
 
 interface LineRowProps {
   line: QuoteLine;
+  systemLabel: string;
   lt?: QuoteTotals['lines'][string];
   disabled: boolean;
   showCosts: boolean;
@@ -504,7 +619,24 @@ interface LineRowProps {
   onRemove: () => void;
 }
 
-const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checked, expanded, first, last, listIds, rates, onToggleCheck, onToggleExpand, onUpdate, onMove, onRemove }: LineRowProps) {
+const LineRow = memo(function LineRow({
+  line: l,
+  systemLabel,
+  lt,
+  disabled,
+  showCosts,
+  checked,
+  expanded,
+  first,
+  last,
+  listIds,
+  rates,
+  onToggleCheck,
+  onToggleExpand,
+  onUpdate,
+  onMove,
+  onRemove,
+}: LineRowProps) {
   // D-01: a line can use one of the library's labor rates.
   const libraryRates = activeItems(useWorkspace().data?.library ?? [], 'labor_rate');
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, setActivatorNodeRef } = useSortable({ id: l.id, disabled });
@@ -516,53 +648,116 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
 
   return (
     <li ref={setNodeRef} style={style} className={`le-row ${isDragging ? 'is-dragging' : ''} ${checked ? 'is-checked' : ''} ${included ? '' : 'is-excluded'}`}>
+      {systemLabel && <div className="le-system">{systemLabel}</div>}
       <div className="le-row-main">
-        <div className="le-row-lead">
-          {!disabled && (
-            <button type="button" className="le-handle" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Drag to reorder ${l.name} (Space to pick up, arrows to move)`}>
-              <GripVertical size={16} aria-hidden />
-            </button>
-          )}
-          <label className="le-hit"><input type="checkbox" className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} /></label>
-          {isLabor ? (
-            <div className="thumb le-labor-icon" aria-hidden>
-              <Hammer size={18} />
+        <div className="le-product">
+          <div className="le-row-lead">
+            {!disabled && (
+              <button
+                type="button"
+                className="le-handle"
+                ref={setActivatorNodeRef}
+                {...attributes}
+                {...listeners}
+                aria-label={`Drag to reorder ${l.name} (Space to pick up, arrows to move)`}
+              >
+                <GripVertical size={16} aria-hidden />
+              </button>
+            )}
+            <label className="le-hit">
+              <input type="checkbox" className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
+            </label>
+            {isLabor ? (
+              <div className="thumb le-labor-icon" aria-hidden>
+                <Hammer size={18} />
+              </div>
+            ) : (
+              <ProductThumb key={l.imageUrl} src={l.imageUrl} alt={l.name} />
+            )}
+          </div>
+          <div className="le-row-info">
+            {disabled ? (
+              <div className="le-name">{l.name}</div>
+            ) : (
+              <CommitText
+                small
+                className="le-name-input"
+                value={l.name}
+                onCommit={(v) => set({ name: v.trim() || l.name })}
+                aria-label="Line name"
+                maxLength={180}
+              />
+            )}
+            <div className="le-sub">
+              <span className="le-desc" title={l.description}>
+                {l.description || [l.manufacturer, l.model || l.sku].filter(Boolean).join(' ') || l.location || l.system}
+              </span>
+              {l.kind !== 'equipment' && (
+                <Badge tone={isLabor ? 'info' : 'signal'} plain>
+                  {KIND_LABEL[l.kind]}
+                </Badge>
+              )}
+              {l.optional && (
+                <Badge tone={included ? 'primary' : 'neutral'} plain>
+                  {included ? 'Option · included' : 'Option · not included'}
+                </Badge>
+              )}
+              {l.optionGroup && <span className="muted xs">Group: {l.optionGroup}</span>}
+              {!l.taxable && <span className="muted xs">Tax-exempt</span>}
             </div>
-          ) : (
-            <ProductThumb src={l.imageUrl} alt={l.name} />
-          )}
-        </div>
-        <div className="le-row-info">
-          {disabled ? (
-            <div className="le-name">{l.name}</div>
-          ) : (
-            <CommitText small className="le-name-input" value={l.name} onCommit={(v) => set({ name: v.trim() || l.name })} aria-label="Line name" maxLength={180} />
-          )}
-          <div className="le-sub">
-            {l.kind !== 'equipment' && <Badge tone={isLabor ? 'info' : 'signal'} plain>{KIND_LABEL[l.kind]}</Badge>}
-            {l.optional && <Badge tone={included ? 'primary' : 'neutral'} plain>{included ? 'Option · included' : 'Option · not included'}</Badge>}
-            {l.optionGroup && <span className="muted xs">Group: {l.optionGroup}</span>}
-            {!l.taxable && <span className="muted xs">Tax-exempt</span>}
-            {l.productId === null && !isLabor && <span className="muted xs">Custom</span>}
           </div>
         </div>
         <div className="le-row-fields">
-          <label className="le-cell le-cell-room">
-            <span className="le-cell-label">Room</span>
-            {disabled ? <span className="le-ro">{l.location || '—'}</span> : <CommitText small aria-label={`Room for ${l.name}`} list={`${listIds}-rooms`} value={l.location} onCommit={(v) => set({ location: v.trim() })} maxLength={100} />}
-          </label>
           <label className="le-cell le-cell-qty">
             <span className="le-cell-label">{isLabor ? 'Hours' : 'Qty'}</span>
-            {disabled ? <span className="le-ro num">{l.quantity}</span> : <DecimalInput small aria-label={`${isLabor ? 'Hours' : 'Quantity'} for ${l.name}`} value={l.quantity} places={4} min={0.01} max={10_000} onCommit={(v) => set({ quantity: v })} />}
+            {disabled ? (
+              <span className="le-ro num">{l.quantity}</span>
+            ) : (
+              <DecimalInput
+                small
+                aria-label={`${isLabor ? 'Hours' : 'Quantity'} for ${l.name}`}
+                value={l.quantity}
+                places={4}
+                min={0.01}
+                max={10_000}
+                onCommit={(v) => set({ quantity: v })}
+              />
+            )}
           </label>
+          {showCosts && (
+            <span className="le-labor-cost" title="Labor cost for this quantity">
+              {lt ? formatCents(isLabor ? lt.extendedCostCents : mulDivRound(lt.laborHundredths, l.laborCostCents ?? rates.laborCostCents, 100)) : '—'}
+            </span>
+          )}
+          <span className="le-labor" title="Total labor">
+            {lt ? formatHundredthsHours(lt.laborHundredths) : '—'}
+          </span>
+          {showCosts && (
+            <span className="le-unit-cost" title="Unit cost">
+              {formatCents(l.costCents)}
+            </span>
+          )}
           <label className="le-cell le-cell-price">
+            {!disabled && (
+              <span className="le-price-read" aria-hidden>
+                {formatCents(l.priceCents)}
+              </span>
+            )}
             <span className="le-cell-label">{isLabor ? 'Rate / hr' : 'Unit price'}</span>
-            {disabled ? <span className="le-ro num">{formatCents(l.priceCents)}</span> : <MoneyInput small aria-label={`${isLabor ? 'Hourly rate' : 'Unit price'} for ${l.name}`} cents={l.priceCents} onCommit={(v) => set(editLinePrice(l, v))} />}
+            {disabled ? (
+              <span className="le-ro num">{formatCents(l.priceCents)}</span>
+            ) : (
+              <MoneyInput
+                small
+                aria-label={`${isLabor ? 'Hourly rate' : 'Unit price'} for ${l.name}`}
+                cents={l.priceCents}
+                onCommit={(v) => set(editLinePrice(l, v))}
+              />
+            )}
           </label>
           <div className="le-cell le-cell-ext">
             <span className="le-cell-label">Extended</span>
             <span className={`money le-ext ${included ? '' : 'muted'}`}>{formatCents(lt?.extendedCents ?? 0)}</span>
-            {!isLabor && lt && lt.laborHundredths > 0 && <span className="xs muted">+{formatHundredthsHours(lt.laborHundredths)} labor</span>}
           </div>
         </div>
         <div className="le-row-actions">
@@ -571,12 +766,6 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
               <input type="checkbox" checked={l.selected} onChange={(e) => set({ selected: e.target.checked })} />
               <span className="xs">Include</span>
             </label>
-          )}
-          {!disabled && (
-            <>
-              <Button size="s" variant="ghost" iconOnly aria-label={`Move ${l.name} up`} disabled={first} onClick={() => onMove(-1)} icon={<ArrowUp aria-hidden />} />
-              <Button size="s" variant="ghost" iconOnly aria-label={`Move ${l.name} down`} disabled={last} onClick={() => onMove(1)} icon={<ArrowDown aria-hidden />} />
-            </>
           )}
           <Button
             size="s"
@@ -588,21 +777,82 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             onClick={onToggleExpand}
             icon={expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
           />
-          {!disabled && <Button size="s" variant="ghost" iconOnly className="ml-2 text-danger" aria-label={`Remove ${l.name}`} onClick={onRemove} icon={<Trash2 aria-hidden />} />}
         </div>
       </div>
       {expanded && (
         <div className="le-details" id={detailsId}>
+          <div className="le-detail-controls">
+            {' '}
+            <div className="le-reorder">
+              {' '}
+              {!disabled && (
+                <>
+                  <Button
+                    size="s"
+                    variant="ghost"
+                    iconOnly
+                    aria-label={`Move ${l.name} up`}
+                    disabled={first}
+                    onClick={() => onMove(-1)}
+                    icon={<ArrowUp aria-hidden />}
+                  />
+                  <Button
+                    size="s"
+                    variant="ghost"
+                    iconOnly
+                    aria-label={`Move ${l.name} down`}
+                    disabled={last}
+                    onClick={() => onMove(1)}
+                    icon={<ArrowDown aria-hidden />}
+                  />
+                </>
+              )}
+            </div>
+            {!disabled && (
+              <Button
+                size="s"
+                variant="ghost"
+                iconOnly
+                className="ml-2 text-danger"
+                aria-label={`Remove ${l.name}`}
+                onClick={onRemove}
+                icon={<Trash2 aria-hidden />}
+              />
+            )}
+          </div>
           <strong className="mb-2 block [overflow-wrap:anywhere]">{l.name}</strong>
           <fieldset disabled={disabled} className="le-details-grid">
             <legend className="sr-only">All fields for {l.name}</legend>
+            <label className="field">
+              <span className="field-label">Room</span>
+              {disabled ? (
+                <span className="le-ro">{l.location || '—'}</span>
+              ) : (
+                <CommitText
+                  small
+                  aria-label={`Room for ${l.name}`}
+                  list={`${listIds}-rooms`}
+                  value={l.location}
+                  onCommit={(v) => set({ location: v.trim() })}
+                  maxLength={100}
+                />
+              )}
+            </label>
+            <label className="field">
+              <span className="field-label">Category</span>
+              <CommitText small list={`${listIds}-categories`} value={l.category} onCommit={(v) => set({ category: v.trim() })} maxLength={100} />
+            </label>
             <label className="field le-span-2">
               <span className="field-label">Customer description</span>
               <CommitText small value={l.description} onCommit={(v) => set({ description: v })} maxLength={3000} />
             </label>
             <label className="field">
               <span className="field-label">Type</span>
-              <select className="select input input-s" value={l.kind} onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'], markupBps: undefined, priceOverride: undefined })}>
+              <select
+                className="select input input-s"
+                value={l.kind}
+                onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'], markupBps: undefined, priceOverride: undefined })}
+              >
                 <option value="equipment">Equipment</option>
                 <option value="allowance">Allowance</option>
                 <option value="labor">Standalone labor (qty = hours)</option>
@@ -665,7 +915,11 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
                   value={libraryRates.find((r) => r.name === l.laborType && r.data.rateCents === l.laborRateCents)?.id ?? ''}
                   onChange={(e) => {
                     const r = libraryRates.find((x) => x.id === e.target.value);
-                    set(r ? { laborType: r.name, laborRateCents: r.data.rateCents, laborCostCents: r.data.costCents } : { laborRateCents: null, laborCostCents: null });
+                    set(
+                      r
+                        ? { laborType: r.name, laborRateCents: r.data.rateCents, laborCostCents: r.data.costCents }
+                        : { laborRateCents: null, laborCostCents: null },
+                    );
                   }}
                 >
                   <option value="">Proposal rate</option>
@@ -681,19 +935,36 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
               <>
                 <div className="field">
                   <span className="field-label">Labor sell rate override</span>
-                  <OverrideMoney value={l.laborRateCents} fallback={rates.laborRateCents} onCommit={(v) => set({ laborRateCents: v })} label="labor sell rate" />
+                  <OverrideMoney
+                    value={l.laborRateCents}
+                    fallback={rates.laborRateCents}
+                    onCommit={(v) => set({ laborRateCents: v })}
+                    label="labor sell rate"
+                  />
                 </div>
                 {showCosts && (
                   <div className="field">
                     <span className="field-label">Labor cost rate override</span>
-                    <OverrideMoney value={l.laborCostCents} fallback={rates.laborCostCents} onCommit={(v) => set({ laborCostCents: v })} label="labor cost rate" />
+                    <OverrideMoney
+                      value={l.laborCostCents}
+                      fallback={rates.laborCostCents}
+                      onCommit={(v) => set({ laborCostCents: v })}
+                      label="labor cost rate"
+                    />
                   </div>
                 )}
               </>
             )}
             <label className="field">
               <span className="field-label">Option group</span>
-              <CommitText small list={`${listIds}-optgroups`} value={l.optionGroup} onCommit={(v) => set({ optionGroup: v.trim() })} maxLength={100} placeholder="Only one included per group" />
+              <CommitText
+                small
+                list={`${listIds}-optgroups`}
+                value={l.optionGroup}
+                onCommit={(v) => set({ optionGroup: v.trim() })}
+                maxLength={100}
+                placeholder="Only one included per group"
+              />
             </label>
             <label className="field le-span-2">
               <span className="field-label">Photo URL</span>
@@ -718,7 +989,12 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             {lt && showCosts && (
               <div className="le-span-2 xs muted">
                 Extended cost {formatCents(lt.extendedCostCents)}
-                {!isLabor && lt.laborHundredths > 0 && <> · attached labor {formatHundredthsHours(lt.laborHundredths)} ≈ {formatCents(lt.laborCents)} (totals group labor by rate)</>}
+                {!isLabor && lt.laborHundredths > 0 && (
+                  <>
+                    {' '}
+                    · attached labor {formatHundredthsHours(lt.laborHundredths)} ≈ {formatCents(lt.laborCents)} (totals group labor by rate)
+                  </>
+                )}
                 {l.productId && <> · copied from catalog; later catalog edits do not change this line</>}
               </div>
             )}

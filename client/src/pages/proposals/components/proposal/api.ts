@@ -35,7 +35,7 @@ export interface PublicationList {
   quoteId: string;
   quoteStatus: 'open' | 'presented' | 'accepted' | 'declined';
   revision: number;
-  current: { fingerprint: string; document: CustomerDocument } | null;
+  current: { fingerprint: string; document: CustomerDocument; allowances?: CustomerDocument['allowances'] } | null;
   currentError: string | null;
   publications: PublicationSummary[];
   limit: number;

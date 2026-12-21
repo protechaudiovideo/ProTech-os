@@ -51,3 +51,32 @@ export function monitoringPlans(): SupportPlan[] {
     terms:'A separate monitoring agreement and confirmed activation are required. Contact emergency services for emergencies.',
   }));
 }
+
+/** A definition is fixed. Agreement-specific policies and choices are stored separately. */
+export function samePlanDefinition(a: SupportPlan, b: SupportPlan) {
+  return a.id === b.id && a.tier === b.tier && a.catalog === b.catalog && a.name === b.name &&
+    a.monthlyCents === b.monthlyCents && a.annualCents === b.annualCents &&
+    a.description === b.description && a.terms === b.terms;
+}
+
+export function standardOffers(plans: SupportPlan[]) {
+  const catalog = [...servicePlansForTotal(0), ...monitoringPlans()];
+  return plans.every(p => catalog.some(row => samePlanDefinition(p, row)));
+}
+
+/** Preserve each retained offer’s approved terms. Monitoring is independent of support. */
+export function recommendPlans(plans: SupportPlan[], total: number, tier?: PlanTier) {
+  const next = servicePlansForTotal(total, tier).map(p => {
+    const policy = plans.find(prev => samePlanDefinition(p, prev))?.policy;
+    return policy ? { ...p, policy } : p;
+  });
+  return [...next, ...plans.filter(isMonitoring)];
+}
+
+/** Never reprice negotiated, already chosen or policy-specific terms when equipment changes. */
+export function syncPlanRecommendation(plans: SupportPlan[], total: number): SupportPlan[] {
+  if (plans.some(p => p.clientChoice) || !standardOffers(plans)) return plans;
+  const support = plans.filter(p => !isMonitoring(p));
+  if (support.some(p => p.manual || p.policy)) return plans;
+  return recommendPlans(plans, total);
+}

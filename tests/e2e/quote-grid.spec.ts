@@ -1,0 +1,116 @@
+/** A synthetic catalog and quote, exercised through the actual workspace API. */
+import { expect, test, type Page } from '@playwright/test';
+import { login } from './login';
+
+async function call(page: Page, method: string, path: string, body?: unknown) {
+  return page.evaluate(
+    async ([m, p, b]) => {
+      const r = await fetch(p as string, { method: m as string, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+      const text = await r.text();
+      return { status: r.status, body: text ? JSON.parse(text) : null };
+    },
+    [method, path, body] as const,
+  );
+}
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+}
+test('quote workspace filters and edits real lines by room without changing project totals on filter', async ({ page }, info) => {
+  test.setTimeout(80000);
+  const name = 'Taylor Residence';
+  const phone = info.project.name === 'phone';
+  if (!phone) await page.setViewportSize({ width: 1536, height: 970 });
+  await page.route('https://catalog.example.test/**', (r) => r.fulfill({ path: 'client/public/rack-art/' + new URL(r.request().url()).pathname.slice(1) }));
+  await login(page, 'pm@e2e.test');
+  const made = await call(page, 'POST', '/api/crm/customers', {
+    displayName: name,
+    email: 'taylor-' + Date.now() + '@example.test',
+    property: { address1: '12 Elm St', city: 'Wayne', state: 'PA', postalCode: '19087' },
+  });
+  expect(made.status).toBe(201);
+  await page.goto('/proposals/quotes');
+  await page.getByRole('button', { name: 'New proposal', exact: true }).click();
+  await page.getByTestId('button-new-for-customer').click();
+  await page.getByTestId('input-customer-search').fill(name);
+  await page
+    .getByRole('option', { name: /Taylor Residence/ })
+    .first()
+    .click();
+  await page.getByTestId('input-proposal-name').fill('Home Theater & Whole Home Audio');
+  await page.getByTestId('button-create-customer-proposal').click();
+  await expect(page).toHaveURL(/\/proposals\/quotes\/[^/?]+\?tab=quoting/);
+  const quoteId = new URL(page.url()).pathname.split('/').pop()!;
+  const sku = 'SOUNDBAR-' + Date.now();
+  const created = await call(page, 'POST', '/api/proposals/workspace', {
+    command: { type: 'product.save', product: { name: 'Theater Soundbar', sku, manufacturer: 'Sonos', priceCents: 99000, costCents: 65000, laborHours: 1, pricingStatus: 'verified', category: 'Audio' } },
+    revision: (await call(page, 'GET', '/api/proposals/workspace')).body.revision,
+  });
+  expect(created.status).toBe(200);
+  const ws = (await call(page, 'GET', '/api/proposals/workspace')).body;
+  const lines = (
+    [
+      ['Denon AVR-X2800H', '7.2 channel 8K AV receiver', 'avr-x2800h', 119900, 1.5],
+      ['Control4 CORE 3', 'Home automation controller', 'core3', 135000, 1],
+      ['Apple TV 4K', '128 GB with Wi-Fi and Ethernet', 'apple-tv', 14900, 0.5],
+      ['WattBox WB-800', 'IP power conditioner, eight outlets', 'wb-800-fp', 64900, 0.75],
+      ['Araknis AN-220', 'Gigabit VPN router', 'an-220-rt', 43900, 1],
+      ['WattBox UPS 1100', 'Battery backup', 'wb-ups-1100', 86900, 0.5],
+      ['Control4 CORE 1', 'Room controller', 'core1', 79900, 1],
+      ['Denon AVR-S970H', 'Surround sound receiver', 'avr-s970h', 89900, 1.5],
+    ] as const
+  ).map(([name, description, asset, priceCents, laborHours], i) => ({
+    id: 'line_' + i,
+    name,
+    description,
+    imageUrl: 'https://catalog.example.test/' + asset + '.webp',
+    priceCents,
+    costCents: priceCents * 0.6,
+    laborHours,
+    quantity: i === 2 ? 2 : 1,
+    location: i < 4 ? 'Media Room' : i < 6 ? 'Equipment Closet' : 'Family Room',
+    system: i === 4 ? 'Network' : 'Audio & Video',
+    category: i === 4 ? 'Routers' : 'Electronics',
+    phase: 'Install',
+  }));
+  const saved = await call(page, 'POST', '/api/proposals/workspace', { command: { type: 'quote.save', quoteId, patch: { lines } }, revision: ws.revision });
+  expect(saved.status, JSON.stringify(saved.body).slice(0, 160)).toBe(200);
+  await page.reload();
+  await expect(page.getByLabel('Quantity for Denon AVR-X2800H')).toBeVisible();
+  await noSidewaysScroll(page);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.allSettled([...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight).map((i) => i.decode()));
+  });
+  if (process.env.QUOTE_SHOTS) await page.screenshot({ path: process.env.QUOTE_SHOTS + '-' + info.project.name + '.png' });
+
+  const amount = page.locator('.qe-aside .qe-grand dd');
+  const original = await amount.innerText();
+  if (phone) await page.getByLabel('Filter group').selectOption('1');
+  else await page.locator('.le-pane-item').filter({ hasText: 'Equipment Closet' }).click();
+  await expect(page.locator('.le-row')).toHaveCount(2);
+  await expect(amount).toHaveText(original);
+  await page.getByLabel('Search lines').fill('Araknis');
+  await expect(page.locator('.le-row')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Show all fields for Araknis AN-220' }).click();
+  await noSidewaysScroll(page);
+  const quantity = page.getByLabel('Quantity for Araknis AN-220');
+  await quantity.fill('3');
+  await quantity.press('Tab');
+  await expect(amount).not.toHaveText(original);
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await expect(page.getByText('All changes saved').first()).toBeAttached();
+  await page.reload();
+  await expect(quantity).toHaveValue('3');
+  await page.getByLabel('Group lines by').selectOption('system');
+  await expect(page.locator('.le-group-label')).toHaveText(['Audio & Video', 'Network']);
+  await noSidewaysScroll(page);
+  await page.getByRole('combobox', { name: 'Find a product to add' }).fill(sku);
+  await page.getByRole('option', { name: /Theater Soundbar/ }).click();
+  await expect(page.getByLabel('Quantity for Theater Soundbar')).toHaveValue('1');
+  await noSidewaysScroll(page);
+  await page.getByRole('button', { name: 'New item', exact: true }).click();
+  await page.getByText('Custom equipment item', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Hide all fields for Custom item' })).toBeVisible();
+});

@@ -48,10 +48,12 @@ test('client questionnaire title clears the sections control', async ({page}) =>
 
 test('one proposal signing action at a time', async ({page}) => {
   await page.route('**/api/public/portal/**', r => r.fulfill({json: {
-    state: 'open', canSign: true, document: {proposal: {title: 'Test proposal', number: 'P01', version: 1},
+    state: 'open', canSign: true, choices: { current: {options: [], plan: null}, options: [], plans: [] },
+    document: {summary: '', paymentTerms: '', serviceTerms: '', preparedBy: {name:'ProTech', logoUrl:''},
+      presentation: {groupBy:'location'}, proposal: {title: 'Test proposal', number: 'P01', version: 1},
       preparedFor: {name: 'Example'}, groups: [], options: [], services: [], supportPlans: [],
       paymentSchedule: [], scope: 'Example scope of work. '.repeat(400),
-      totals: {subtotalCents: 1000, discountCents: 0, adjustments: [], taxCents: 0, totalCents: 1000}},
+      totals: {equipmentCents: 1000, allowanceCents: 0, laborCents: 0, subtotalCents: 1000, discountCents: 0, adjustments: [], taxCents: 0, totalCents: 1000}},
   }}));
   await page.goto('/portal/' + 'a'.repeat(43) + '/proposals/example');
   const jump = page.getByTestId('button-review-sign');

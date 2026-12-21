@@ -98,7 +98,12 @@ test('project fees stay separate from catalog equipment in editor and client sum
   const total = page.getByTestId('text-total');
   await expect(total).toBeAttached();
   await expect(total).toHaveText('$2,428.92');
-  await expect(page.getByText('$2,188.00', { exact: true })).toBeVisible();
+  // The $2,188 base is itemized into equipment and installation, separate from both fees.
+  const summary = page.getByTestId('card-investment');
+  await expect(summary.getByRole('row', { name: /^Equipment/ })).toContainText('$1,008.00');
+  await expect(summary.getByRole('row', { name: /^Installation & labor/ })).toContainText('$1,180.00');
+  await expect(summary.getByRole('row', { name: /Project Management/ })).toContainText('$87.52');
+  await expect(summary.getByRole('row', { name: /Project Mobilization/ })).toContainText('$153.40');
   await expect(page.getByTestId('card-included')).not.toContainText('Project Mobilization');
   await expect(page.getByText('Project Mobilization, Logistics & Closeout (13%)')).toBeVisible();
   expect(

@@ -36,6 +36,7 @@ for (const tool of AGENT_TOOLS) {
     name: toolName(tool.name),
     module: 'proposals',
     access: tool.annotations.readOnlyHint ? 'read' : 'write',
+    strictInput: tool.name === 'fieldline_edit_proposal',
     description: tool.description,
     input: (tool.input as unknown as ZodObject<ZodRawShape>).shape,
     async handler(args, { principal: p }) {
@@ -90,7 +91,7 @@ async function readProposal<T>(run: () => Promise<T>): Promise<T> {
 
 registerTool({
   ...read, name: 'proposals_service_offers',
-  description: 'Preview standard residential services at a one-time project total in cents. Includes annual and monthly choices and separate monitoring. An optional staff recommendation override affects the preview only. No authorization, acceptance or billing.',
+  description: 'Preview standard residential services at a one-time project total in cents. Includes annual and monthly choices and separate monitoring. Preview only. Use recommendedServiceTier with proposals_edit_proposal on internal drafts to change the recommendation. Definitions and pricing are fixed. No authorization, acceptance or billing.',
   input: { totalCents: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), override: z.enum(PLAN_TIER_KEYS).optional() },
   handler: async ({totalCents,override}) => ({
     catalog:SERVICE_CATALOG,

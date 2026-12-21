@@ -1,3 +1,4 @@
+import { syncPlanRecommendation } from '@shared/proposals/service-plans';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { calculateQuote, validateQuoteContent, type ContentIssue, type QuoteTotals } from '@shared/proposals/calc';
 import { quoteContentSchema, type Quote, type QuoteContent, type Workspace } from '@shared/proposals/schemas';
@@ -107,7 +108,12 @@ export function useQuoteDraft(quote: Quote, ws: Workspace) {
   }, [quote.rev, ws.revision]);
 
   const setDraft = useCallback((updater: (d: Draft) => Draft) => {
-    setDraftState((d) => updater(d));
+    setDraftState((d) => {
+      const next = updater(d);
+      const { totals } = validateDraft(next);
+      if (!totals) return next;
+      return { ...next, supportPlans: syncPlanRecommendation(next.supportPlans, totals.totalCents) };
+    });
     setSaveError(null);
   }, []);
 

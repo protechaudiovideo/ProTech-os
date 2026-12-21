@@ -1,5 +1,5 @@
-import { allocatePayments, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
 import { isDocumentFee, projectFees, type ProjectFees } from './project-fees';
+import { allocatePayments, type QuoteTotals, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
 import type { GroupBy, LineKind } from './constants';
 import type { ClientIdentity, Company, QuoteContent, ServiceOfferPolicy } from './schemas';
 
@@ -39,6 +39,37 @@ export interface CustomerDocumentGroup {
   items: CustomerDocumentItem[];
 }
 
+export interface SummaryAllowance {
+  name: string;
+  description: string;
+  amountCents: number | null;
+}
+
+/** Only the extended sell amount is public, even with device prices hidden. */
+export function summaryAllowances(content: QuoteContent, totals: QuoteTotals): SummaryAllowance[] {
+  return content.lines.filter(l => l.kind === 'allowance' && !isDocumentFee(l) && isLineIncluded(l))
+    .map(l => ({ name: l.name, description: l.description, amountCents: totals.lines[l.id].extendedCents }));
+}
+
+/** Read older fixed copies without rewriting their signed data or inventing a price split. */
+export function proposalBreakdown(doc: CustomerDocument) {
+  const legacy: SummaryAllowance[] = [];
+  const groups = doc.groups.flatMap(group => {
+    const items = group.items.filter(item => item.kind !== 'allowance');
+    if (items.length === group.items.length) return [group];
+    let subtotalCents = group.subtotalCents;
+    for (const item of group.items) {
+      if (item.kind !== 'allowance') continue;
+      legacy.push({ name: item.name, description: item.description, amountCents: item.extendedCents ?? null });
+      subtotalCents = subtotalCents !== undefined && item.extendedCents !== undefined ? subtotalCents - item.extendedCents : undefined;
+    }
+    return items.length ? [{ ...group, items, itemCount: items.length, subtotalCents }] : [];
+  });
+  if (legacy.length === 1) legacy[0].amountCents = doc.totals.allowanceCents - (doc.totals.projectFeesCents ?? 0);
+  const allowances = (doc.allowances ?? legacy).map(a => ({ ...a, name: /^mobilization (?:and|&) (?:trash|debris) removal$/i.test(a.name) ? 'Project Mobilization, Logistics & Closeout' : a.name }));
+  return { groups, allowances };
+}
+
 export interface CustomerDocument {
   schema: 'fieldline.customer-proposal/1';
   proposal: {
@@ -61,6 +92,7 @@ export interface CustomerDocument {
   presentation: { groupBy: GroupBy; showItemPrices: boolean; showLaborHours: boolean };
   includedItemCount: number;
   groups: CustomerDocumentGroup[];
+  allowances?: SummaryAllowance[];
   /** Unselected optional alternatives. Never part of the total. */
   options: CustomerDocumentItem[];
   /** Standalone installation/service labor lines, shown separately from equipment. */
@@ -83,7 +115,7 @@ export interface CustomerDocument {
     totalCents: number;
   };
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
-  supportPlans: { policy?:ServiceOfferPolicy; tier?:string; catalog?:string; cadence?:string; clientChoice?:boolean; name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
+  supportPlans: { recommended?: boolean; policy?:ServiceOfferPolicy; tier?:string; catalog?:string; cadence?:string; clientChoice?:boolean; name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
   supportMonthlySelectedCents: number;
 }
 

@@ -1,4 +1,5 @@
 import { isProjectFee } from '@shared/proposals/project-fees';
+import { PresentButton, presentationSearch, type PresentationFormat } from '../../components/proposal/PresentButton';
 import DToolsHistory from '../DToolsHistory';
 import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
@@ -128,6 +129,32 @@ function Editor({ quoteId }: { quoteId: string }) {
     return ok;
   };
 
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const previewDisabled = saving || conflict || commandPending;
+  const openPreview = async (view: PresentationFormat | 'client' | 'print') => {
+    if (previewDisabled || (dirty && !(await save()))) return;
+    const suffix = view === 'client' ? '' : view === 'print' ? '?print=1' : presentationSearch(view);
+    setPreviewPath(`/quotes/${quote.id}/preview${suffix}`);
+  };
+  // Let the saved draft and the navigation guard update before leaving. A cached
+  // preview from an earlier save must not flash on screen or be sent to print.
+  useEffect(() => {
+    if (!previewPath || saving) return;
+    setPreviewPath(null);
+    if (dirty || previewDisabled || blocker.state !== 'unblocked') return;
+    void qc.resetQueries({ queryKey: publicationsKey(quote.id), exact: true });
+    void navigate(previewPath);
+  }, [previewPath, saving, dirty, previewDisabled, blocker.state, qc, quote.id, navigate]);
+
+  const previewActions = (
+    <div className="qe-preview-actions" role="group" aria-label="Proposal views">
+      <PresentButton disabled={previewDisabled} onPresent={openPreview} />
+      <Button size="s" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
+        Client preview
+      </Button>
+    </div>
+  );
+
   // D-43: an imported quote is history; Revise makes the first ProTech OS version of it.
   const revise = async () => {
     const res = await run({ type: 'quote.duplicate', quoteId: quote.id });
@@ -146,7 +173,7 @@ function Editor({ quoteId }: { quoteId: string }) {
   const saveState = imported ? 'Read only' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
 
   return (
-    <div className="qe">
+    <div className={tab === 'quoting' ? 'qe qe-items' : 'qe'}>
       <nav aria-label="Breadcrumb" className="qe-crumbs small">
         <Link to="/quotes">
           <ArrowLeft size={14} aria-hidden /> Proposals
@@ -181,6 +208,9 @@ function Editor({ quoteId }: { quoteId: string }) {
           </div>
         </div>
         <div className="qe-head-actions">
+          {tab === 'quoting' && !phone && <button className="qe-jump" type="button" title="View proposal totals" onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({block:'center'})}>
+            {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
+          </button>}
           <span className={`qe-savestate ${dirty ? 'is-dirty' : ''}`} role="status" aria-live="polite">
             {saveState}
           </span>
@@ -189,6 +219,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               Save
             </Button>
           )}
+          {!quote.original && tab !== 'review' && !phone && previewActions}
           {!phone && !locked && (
             <Button variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
@@ -222,8 +253,8 @@ function Editor({ quoteId }: { quoteId: string }) {
               ...(quote.original ? [
                 { label: 'View original record', icon: <Eye aria-hidden />, onSelect: () => navigate(`/history/quote/${quote.original!.sourceId}`) },
               ] : [
-                { label: 'Preview saved quote', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
-                { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
+                { label: 'Preview saved quote', icon: <Eye aria-hidden />, onSelect: () => void openPreview('client'), disabled: previewDisabled },
+                { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => void openPreview('print'), disabled: previewDisabled },
               ]),
               ...(phone && !locked ? [{ label: 'Create proposal', icon: <Sparkles aria-hidden />, onSelect: () => void createProposal(), disabled: saving, separatorBefore: true }] : []),
               ...(phone && opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
@@ -294,6 +325,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
       )}
 
+      {!quote.original && tab !== 'review' && phone && previewActions}
       <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
@@ -324,7 +356,7 @@ function Editor({ quoteId }: { quoteId: string }) {
                 </Banner>
               )}
             </div>
-            <aside className="qe-aside">
+            <aside className="qe-aside" id="quote-breakdown">
               <div className="card card-pad">
                 {quote.original ? <><span className="muted">Original proposal total</span>
                   <h2 className="money">{formatCents(quote.original.totalCents)}</h2>
@@ -347,7 +379,8 @@ function Editor({ quoteId }: { quoteId: string }) {
             });
           }} quote={quote} draft={draft} dirty={dirty} ws={ws} opportunity={opportunity} project={project ?? oppProject} />}
         {tab === 'review' && (
-          <ReviewTab quote={quote} draft={draft} dirty={dirty} validation={validation} ws={ws} client={client} opportunity={opportunity} onSave={doSave} saving={saving} />
+          <ReviewTab quote={quote} draft={draft} dirty={dirty} validation={validation} ws={ws} client={client} opportunity={opportunity} onSave={doSave} saving={saving}
+            previewActions={previewActions} onPrint={previewDisabled ? undefined : () => void openPreview('print')} />
         )}
       </div>
 
