@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { auditLog, integrationSettings } from '@shared/schema';
+import { crons } from '../../vercel.json';
 import { resetEnvCache } from '../../server/env';
 import { mayDeliver } from '../../server/platform/delivery-controls';
 import { invitationSender } from '../../server/platform/email';
@@ -23,7 +24,10 @@ it('loads all four tabs without network delivery, leaking credentials or changin
   const {body,headers}=await user.get(host).expect(200);
   expect(headers['cache-control']).toContain('no-store');
   expect(body.environment).toBe('Demo');
-  expect(body.jobs).toHaveLength(36);
+  expect(body.jobs.map((j:{name:string})=>'/api/jobs/'+j.name).sort()).toEqual(crons.map(c=>c.path).sort());
+  expect(body.jobs).toContainEqual(expect.objectContaining({
+    name:'service-reconcile',schedule:'*/10 * * * *',enabled:false,active:false,nextRunAt:null,
+  }));
   expect(body.jobs.every((j:{enabled:boolean})=>!j.enabled)).toBe(true);
   expect(body.connections.length).toBeGreaterThan(20);
   expect(body.foundation.every((f:{value:number})=>Number.isInteger(f.value))).toBe(true);
