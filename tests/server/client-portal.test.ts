@@ -503,7 +503,7 @@ describe('Service agreement acceptance and payer choice', () => {
     expect(await offers()).toEqual([...servicePlansForTotal(6_000_000), ...monitoringPlans()]);
   });
 
-  async function sign(pick:boolean,noDeposit=false) {
+  async function sign(pick:boolean,noDeposit=false,fire=true) {
     const {pm,customerId}=await setup();
     const quoteId=await proposal(pm,customerId);
     const plans=[...servicePlansForTotal(3200000),...monitoringPlans()];
@@ -516,7 +516,7 @@ describe('Service agreement acceptance and payer choice', () => {
     const detail=(await request(app).get(path).expect(200)).body;
     expect(detail.choices.current).toMatchObject({plan:null,monitoring:null});
     expect(detail.choices.plans[0].terms).toContain('Cancellation notice in days · 14');
-    const choices={...detail.choices.current,...(pick?{plan:'p0',monitoring:'p4'}:{})};
+    const choices={...detail.choices.current,...(pick?{plan:'p0',monitoring:fire?'p4':'p3'}:{})};
     const accept=await request(app).post(path+'/accept').send({choices,signerName:'Jane Smith'}).expect(200);
     await signInline(accept.body.signToken);
     const states=(await db.execute(sql`select result from core.service_choices`)).rows;
@@ -595,6 +595,35 @@ describe('Service agreement acceptance and payer choice', () => {
     expect((await db.execute(sql`select * from core.service_ledger`)).rowCount).toBe(0);
     await expect(db.execute(sql`update core.service_authorizations set terms='replaced'`)).rejects.toThrow();
     expect(stripe.intents.size).toBe(1);
+  });
+
+  it.each(['card', 'ach'])('authorizes both services separately on one %s deposit', async method => {
+    const stripe = createFakeStripe();
+    setPayGateway(stripe);
+    const fire = method === 'card';
+    const path = await sign(true, false, fire);
+    const { serviceOffers, pay } = (await request(app).get(path).expect(200)).body;
+    expect(serviceOffers).toHaveLength(2);
+    expect(serviceOffers[1].terms).toContain(fire ? '$60.00' : '$50.00');
+    const consent = { payer: 'Alex Lee', email: 'alex@example.test', offers: serviceOffers.map((o: {key:string}) => o.key) };
+    const { intentId } = (await request(app).post(path+'/intent').send({method, consent}).expect(200)).body;
+    expect(stripe.intents.get(intentId)?.amount).toBe(pay.amountCents);
+    const refresh = () => request(app).post(path+'/refresh').send({intentId}).expect(200);
+    const verified = async () => (await db.execute(sql`select amount_cents, fire, stripe_subscription from core.service_contracts
+      where "authorization"='valid' order by number`)).rows;
+    stripe.confirm(intentId, method === 'ach' ? 'processing' : 'succeeded');
+    if (method === 'ach') {
+      await refresh();
+      expect(await verified()).toEqual([]);
+      stripe.settle(intentId);
+    }
+    await Promise.all([refresh(), refresh()]);
+    expect(await verified()).toEqual([
+      { amount_cents: 182520, fire: false, stripe_subscription: null },
+      { amount_cents: fire ? 6000 : 5000, fire, stripe_subscription: null },
+    ]);
+    expect(stripe.intents.size).toBe(1);
+    expect((await db.execute(sql`select * from core.service_ledger`)).rowCount).toBe(0);
   });
 
   it('accepts a setup-only agreement without a debit, verifies method ownership and requires an active reusable bank mandate',async()=>{

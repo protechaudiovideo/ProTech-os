@@ -53,7 +53,9 @@ function masterHold(name: string) {
   // It never enables the worker or releases other schedules, even if controls were copied.
   const mode = process.env.PRODUCTION_JOBS_ENABLED;
   const packagePilot = mode === 'protrack-email-checks' && name === mode;
-  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot && !partnerFeed(name)) {
+  // This permits only the named worker. Its signed-in admin switch and cron credential still apply.
+  const servicePilot = name === 'service-reconcile' && env().SERVICE_RECONCILE_ENABLED === 'true';
+  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot && !partnerFeed(name) && !servicePilot) {
     return 'Production schedules are held for launch review.';
   }
   if (!env().CRON_SECRET) return 'Scheduler credentials are missing.';

@@ -508,3 +508,28 @@ it('does not activate from a paid manual milestone without the matching invoice'
   expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
   expect(await contract()).toMatchObject({day_one:null,coverage:'pending',stripe_subscription:null});
 });
+
+it('checks clearance version, Stripe mode and inclusive rate before reserving the unchanged signed price', async () => {
+  const { api } = await fixture();
+  const rate = { id: 'txr_A', active: true, inclusive: false, livemode: false };
+  const retrieve = vi.fn(async () => rate);
+  Object.assign(api.stripe, { taxRates: { retrieve } });
+  await db.execute(sql`update core.service_contracts set tax_status='verified',
+    clearance_evidence='{"tax":"verified","taxRateId":"txr_A","version":2}'::jsonb`);
+  await runServiceBilling(db);
+  expect(retrieve).not.toHaveBeenCalled();
+  await db.execute(sql`update core.service_contracts set
+    clearance_evidence='{"tax":"verified","taxRateId":"txr_A","version":1}'::jsonb`);
+  await runServiceBilling(db);
+  expect(retrieve).toHaveBeenCalledWith('txr_A');
+  Object.assign(rate, { inclusive: true, livemode: true });
+  await runServiceBilling(db);
+  Object.assign(rate, { active: false, livemode: false });
+  await runServiceBilling(db);
+  expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();
+  rate.active = true;
+  expect(await runServiceBilling(db)).toEqual({ managed: 1 });
+  expect(api.stripe.subscriptions.create.mock.calls[0][0]).toMatchObject({
+    items: [{ tax_rates: ['txr_A'], price_data: { unit_amount: amount, tax_behavior: 'inclusive' } }],
+  });
+});

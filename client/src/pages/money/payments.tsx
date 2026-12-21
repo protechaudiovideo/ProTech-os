@@ -211,12 +211,12 @@ function PaymentSettingsCard() {
               </div>
               <p className="text-muted-foreground" data-testid="text-stripe-label">{s.label}</p>
               {s.issues.map((i) => <p key={i} className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{i}</p>)}
-              <p className="break-all text-xs text-muted-foreground">Webhook address for Stripe: <span className="font-mono">{data.webhookUrl}</span> (events: payment_intent.succeeded, .processing, .payment_failed, charge.refunded, charge.dispute.created, checkout.session.completed).</p>
+              <p className="break-all text-xs text-muted-foreground">Webhook address for Stripe: <span className="font-mono">{data.webhookUrl}</span></p>
             </div>
           </div>
           <div className={`overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 ${rows}`}>
             <label className={toggle}>
-              <span><span className="font-medium">Live payments</span><span className="block text-xs text-muted-foreground">Real cards and bank accounts are charged. Needs live Stripe keys and sending switched on.</span></span>
+              <span><span className="font-medium">Live payments</span><span className="block text-xs text-muted-foreground">Allow real card and bank payments through Stripe. This switch leaves email delivery unchanged.</span></span>
               <Switch checked={draft.livePayments} disabled={!admin} onCheckedChange={(v) => { setLive(v ? 'on' : 'off'); setTyped(''); }} data-testid="switch-live-payments" />
             </label>
             <label className={toggle}><span>Send invoices automatically (otherwise each waits for your approval)</span><Switch checked={draft.autoSendInvoices} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, autoSendInvoices: v })} data-testid="switch-auto-send" /></label>

@@ -6,7 +6,7 @@ import type { Db } from '../db';
 import { addDays, localDate, localTime } from '../lifecycle/store';
 import { stripeState } from '../money/stripe';
 import { STRIPE_API_VERSION, STRIPE_TIMEOUT_MS } from '../proposals/services/payments/gateway';
-import { type Authority, type Contract, allocation, dateAt, ref, subscriptionParams } from './billing-rules';
+import { type Authority, type Contract, allocation, approvedRateId, dateAt, ref, subscriptionParams } from './billing-rules';
 
 // A configured signing secret does not establish that Stripe sends billing events to this deployment.
 const requiredEvents = [
@@ -91,8 +91,10 @@ export async function providerReady({ stripe, live }: Provider, c: Contract, pro
   const item = await stripe.products.retrieve(product);
   if (!item.active || item.livemode !== live) return 'Verify service product';
   if (c.tax_status === 'verified') {
-    const rate = await stripe.taxRates.retrieve(c.terms.taxRateId!);
-    if (!rate.active || !rate.inclusive || rate.livemode !== live) return 'Review inclusive tax mapping';
+    const id = approvedRateId(c);
+    if (!id) return 'Review inclusive tax mapping';
+    const rate = await stripe.taxRates.retrieve(id);
+    if (rate.id !== id || !rate.active || !rate.inclusive || rate.livemode !== live) return 'Review inclusive tax mapping';
   }
   return null;
 }
@@ -184,8 +186,8 @@ export async function updateSubscription(db: Db, p: Provider, c: Contract, s: St
 
 // Admin diagnostics. Do not return email, URLs, keys, customer identifiers or Stripe error payloads.
 export async function serviceBillingStatus(db: Db) {
-  const { mode, ready, fake, webhookConfigured, livePayments, outboundEnabled } = await stripeState(db);
-  const base = { mode, ready, fake, webhookConfigured, livePayments, outboundEnabled, api: STRIPE_API_VERSION,
+  const { mode, ready, fake, webhookConfigured, livePayments, outboundEnabled, stripePaymentsEnabled } = await stripeState(db);
+  const base = { mode, ready, fake, webhookConfigured, livePayments, outboundEnabled, stripePaymentsEnabled, api: STRIPE_API_VERSION,
     enrollment: process.env.SERVICE_ENROLLMENT_ENABLED === 'true', collection: process.env.SERVICE_COLLECTION_ENABLED === 'true',
     accountConfigured: !!process.env.STRIPE_SERVICE_ACCOUNT_ID };
   if (fake || mode === 'off') return { ...base, provider: 'unavailable' };

@@ -5,8 +5,8 @@
 // Modes:
 //   off   no keys (or keys that do not belong together): pay pages show the invoice and how to pay by check.
 //   test  sk_test_/pk_test_ keys: Stripe's sandbox; no real money moves.
-//   live  sk_live_/pk_live_ keys AND an admin switched "Live payments" on AND OUTBOUND_ENABLED=true. Live keys are
-//         refused otherwise (state "blocked"), so a live key pasted early can never charge anyone.
+//   live  Matching live keys, signed-in administrator approval and either the dedicated production
+//         Stripe release with a webhook secret, or an existing deployment with outbound enabled.
 // Card and bank numbers never reach ProTech OS: Stripe's own fields collect them; we keep brand/bank and last 4.
 import Stripe from 'stripe';
 import type { Db } from '../db';
@@ -115,6 +115,7 @@ export interface StripeState {
   liveKeys: boolean;
   livePayments: boolean;
   outboundEnabled: boolean;
+  stripePaymentsEnabled: boolean;
   webhookConfigured: boolean;
   issues: string[];
   label: string;
@@ -132,7 +133,8 @@ export async function stripeState(db: Db): Promise<StripeState> {
   const { sk, pk } = keys();
   const outbound = outboundEnabled();
   const webhookConfigured = !!env().STRIPE_WEBHOOK_SECRET?.trim();
-  const base = { livePayments: settings.livePayments, outboundEnabled: outbound, webhookConfigured };
+  const stripePaymentsEnabled = env().VERCEL_ENV === 'production' && env().STRIPE_PAYMENTS_ENABLED === 'true';
+  const base = { livePayments: settings.livePayments, outboundEnabled: outbound, stripePaymentsEnabled, webhookConfigured };
   const fake = !sk && !pk && (!!override || fakeStripeEnabled());
   if (fake) {
     return { ...base, mode: 'test', ready: true, fake: true, publishableKey: 'pk_test_fake', liveKeys: false, issues: [], label: 'Test mode (a fake Stripe inside ProTech OS: no network, no money).' };
@@ -156,9 +158,12 @@ export async function stripeState(db: Db): Promise<StripeState> {
   if (skTest) {
     return { ...base, mode: 'test', ready: true, fake: false, publishableKey: pk, liveKeys: false, issues, label: 'Test mode: Stripe’s sandbox. No real money moves.' };
   }
-  if (!settings.livePayments || !outbound) {
-    const why = !settings.livePayments ? 'switch “Live payments” on' : 'sending must be switched on for ProTech OS (OUTBOUND_ENABLED)';
-    return { ...base, mode: 'live', ready: false, fake: false, publishableKey: null, liveKeys: true, issues: [`Live keys are set: ${why} to take real payments.`, ...issues], label: `Live keys added, not taking payments: ${why}.` };
+  const hold = !settings.livePayments ? 'An administrator must switch on Live payments.'
+    : stripePaymentsEnabled && !webhookConfigured ? 'Configure the Stripe webhook signing secret first.'
+    : !stripePaymentsEnabled && !outbound ? 'Enable STRIPE_PAYMENTS_ENABLED in production to accept payments separately from email.'
+    : null;
+  if (hold) {
+    return { ...base, mode: 'live', ready: false, fake: false, publishableKey: null, liveKeys: true, issues, label: hold };
   }
   return { ...base, mode: 'live', ready: true, fake: false, publishableKey: pk, liveKeys: true, issues, label: 'Live: real card and bank payments.' };
 }

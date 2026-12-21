@@ -7,6 +7,7 @@ import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody } from '../lib/http';
 import { registerTool } from '../platform/mcp';
+import { getJobHealth } from '../platform/jobs';
 import type { Db } from '../db';
 import { localDate } from '../lifecycle/store';
 import { contractInput, recordContract, changeInput, modify, manager, finance } from './contracts';
@@ -137,13 +138,15 @@ async function readiness(db: Db) {
   return { items: (await db.execute(sql`select * from core.service_readiness order by item`)).rows };
 }
 async function controls(db: Db) {
-  const { mode, ready, fake, webhookConfigured, livePayments } = await stripeState(db);
+  const { mode, ready, fake, webhookConfigured, livePayments, stripePaymentsEnabled, outboundEnabled } = await stripeState(db);
   return {
     mode,
     ready,
     fake,
     webhookConfigured,
     livePayments,
+    stripePaymentsEnabled,
+    outboundEnabled,
     accountPinned: !!process.env.STRIPE_SERVICE_ACCOUNT_ID,
     enrollment: process.env.SERVICE_ENROLLMENT_ENABLED === 'true',
     collection: process.env.SERVICE_COLLECTION_ENABLED === 'true',
@@ -181,7 +184,7 @@ registerTool({
   input: {},
   permitted: finance,
   description:
-    'Read payment mode, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
+    'Read payment mode, separate production Stripe and general outbound permissions, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
   handler: (_, { db }) => controls(db),
 });
 registerTool({
@@ -192,8 +195,11 @@ registerTool({
   input: {},
   permitted: (p) => p.isAdmin && finance(p),
   description:
-    'Read Stripe account, capabilities, subscription counts and webhook readiness including missing events. Registration does not prove signed delivery. No provider writes.',
-  handler: (_, { db }) => serviceBillingStatus(db),
+    'Read Stripe account, capabilities, subscription counts, service schedule and webhook readiness including missing events. Registration does not prove signed delivery. No provider writes.',
+  handler: async (_, { db }) => {
+    const schedule = (await getJobHealth(db)).find(job => job.name === 'service-reconcile');
+    return { ...await serviceBillingStatus(db), schedule: schedule ?? null };
+  },
 });
 registerTool({
   name: 'service_transition',
@@ -218,7 +224,7 @@ registerTool({
   input: { id: z.uuid(), ...changeInput.shape },
   permitted: finance,
   description:
-    'Preview an agreement change without applying it. Use the stamp from service_contract_get as expected. Requires a signed-in administrator to apply.',
+    'Preview an agreement change without applying it. Use the stamp from service_contract_get as expected. For clear with verified inclusive tax on a signed native agreement without a signed rate, supply the finance-approved taxRateId (txr_...). Requires a signed-in administrator to apply.',
   handler: ({ id, ...x }, { db, req }) => modify(db, req, id, x, true),
 });
 registerTool({

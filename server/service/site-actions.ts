@@ -77,7 +77,8 @@ export async function createSite(db: Db, req: Request, body: z.infer<typeof site
   return db.transaction(async tx => {
     await validateOwner(tx, body.customerId, body.propertyId);
     const [row] = await tx.insert(serviceSites).values({ ...body, id: requestId, ovrcUrl: body.ovrcUrl || null, createdById: p.userId })
-      .onConflictDoNothing({ target: serviceSites.id }).returning();
+      // Concurrent retries can hit either the primary key or the (id, customer_id) service contract index.
+      .onConflictDoNothing().returning();
     if (!row) throw conflict('ID already used. Read this requestId with service_site_get before retrying.', 'site_exists');
     await audit(tx, req, { module: 'service', action: 'site.created', entity: 'service_site', entityId: row.id, after: { name: row.name } });
     return row;

@@ -88,9 +88,10 @@ const schema = z.object({
   /** Where Intuit sends the admin back after connecting; defaults to APP_URL + /api/money/qbo/callback. */
   QBO_REDIRECT_URI: z.string().url().optional(),
   QBO_ENVIRONMENT: z.enum(['production', 'sandbox']).default('production'),
-  /** Stripe (docs/features/payments.md): client invoice payments by card and bank (ACH). Test keys (sk_test_/pk_test_)
-   *  work as they are; live keys (sk_live_/pk_live_) are refused until an admin switches "Live payments" on and
-   *  OUTBOUND_ENABLED=true. Service-plan billing is still prepared only. */
+  /** Production-only Stripe permission. Leaves general outbound delivery and jobs unchanged. */
+  STRIPE_PAYMENTS_ENABLED: z.enum(['true', 'false']).default('false'),
+  /** Production may individually arm the recurring billing worker while other jobs are held. */
+  SERVICE_RECONCILE_ENABLED: z.enum(['true', 'false']).default('false'),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z.string().optional(),
   /** Signing secret of the Stripe webhook endpoint /api/webhooks/stripe (whsec_…). Events without a valid signature are refused. */

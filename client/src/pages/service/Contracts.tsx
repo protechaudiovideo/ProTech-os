@@ -709,6 +709,7 @@ function Facts({ data }: { data: Record<string, unknown> }) {
 function Actions({ d }: { d: Details }) {
   const c = d.contract,
     endpoint = url + '/' + c.id;
+  const [tax, setTax] = useState('');
   const [a, set] = useState('handoff'),
     [result, status] = useState('');
   const { preview, clear, footer, message } = usePreview();
@@ -736,6 +737,7 @@ function Actions({ d }: { d: Details }) {
         fire: a === 'commission' ? !!v.fire : undefined,
         invoiceId: v.invoiceId,
         tax: v.tax,
+        taxRateId: a === 'clear' ? v.taxRateId : undefined,
         priorEnd: v.priorEnd,
         priorStopped: v.priorStopped ? true : undefined,
         verifiedCredits: v.verifiedCredits ? true : undefined,
@@ -771,6 +773,7 @@ function Actions({ d }: { d: Details }) {
         value={a}
         onChange={(e) => {
           set(e.target.value);
+          setTax('');
           clear();
           status('');
         }}
@@ -845,12 +848,16 @@ function Actions({ d }: { d: Details }) {
             <>
               <label>
                 Tax decision
-                <select name="tax" required={a === 'clear'} className={input}>
+                <select name="tax" required={a === 'clear'} className={input} onChange={(e) => setTax(e.target.value)}>
                   <option value="">Choose</option>
                   <option value="exempt">Verified exempt</option>
                   <option value="verified">Verified inclusive rate</option>
                 </select>
               </label>
+              {a === 'clear' && tax === 'verified' && c.acceptance === 'accepted' &&
+                c.migration === 'native' && c.billing_owner === 'stripe' && !c.terms.taxRateId && (
+                  <Field name="taxRateId" title="Approved inclusive Stripe tax rate ID (txr_…)" required />
+                )}
               <Field type="date" name="priorEnd" title="Prior billing end" />
               <label>
                 <input type="checkbox" name="priorStopped" required /> No competing collection

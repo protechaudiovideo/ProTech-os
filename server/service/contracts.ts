@@ -9,6 +9,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { addDays, localDate } from '../lifecycle/store';
 import { runsService } from '@shared/service';
 import { seesFinances } from '@shared/money';
+import { approvedRateId } from './billing-rules';
 import { checkNotes } from './operations';
 import { createTicket } from './tickets';
 
@@ -22,6 +23,7 @@ const short = z.string().trim().min(1).max(300);
 const date = z.iso.date();
 const cents = z.number().int().nonnegative().max(1000000000);
 const cadence = z.enum(['annual', 'quarterly', 'monthly']);
+const taxRateId = z.string().trim().max(255).regex(/^txr_[a-zA-Z0-9]+$/);
 const terms = z
   .object({
     signer: short.optional(),
@@ -32,10 +34,7 @@ const terms = z
     benefits: z.array(short).max(40),
     reviewsPerYear: z.number().int().min(0).max(12).default(0),
     tax: short.default('Unresolved'),
-    taxRateId: z
-      .string()
-      .regex(/^txr_[a-zA-Z0-9]+$/)
-      .optional(),
+    taxRateId: taxRateId.optional(),
     responseMinutes: z.number().int().positive().max(10080).optional(),
     hours: short.optional(),
     urgentDays: z.number().int().nonnegative().max(90).optional(),
@@ -222,6 +221,7 @@ export const changeInput = z
     fire: z.boolean().optional(),
     invoiceId: z.uuid().optional(),
     tax: z.enum(['verified', 'exempt']).optional(),
+    taxRateId: taxRateId.optional(),
     priorEnd: date.optional(),
     priorStopped: z.literal(true).optional(),
     verifiedCredits: z.literal(true).optional(),
@@ -259,6 +259,8 @@ export async function modify(db: Db, req: Request, id: string, x: z.infer<typeof
     if (x.expected !== c.stamp) throw conflict('Agreement changed. Refresh and preview again.');
     const today = localDate(),
       a = x.action;
+    if (x.taxRateId && (a !== 'clear' || x.tax !== 'verified'))
+      throw badRequest('A Stripe rate ID is only for inclusive tax clearance.');
     let on = x.effective ?? today,
       impact = 'Coverage unchanged',
       next = c.next_bill,
@@ -363,12 +365,20 @@ export async function modify(db: Db, req: Request, id: string, x: z.infer<typeof
         throw badRequest('Confirm provider, covered system, fire scope and actual activation.');
       update = sql`provider=${x.provider},system_ref=${x.system},provider_active=${on}`;
     } else if (a === 'clear') {
+      // The billing worker also locks the agreement before it reserves an activation.
+      if (x.taxRateId && (c.migration !== 'native' || c.acceptance !== 'accepted' || c.terms.taxRateId))
+        throw conflict('Only an accepted native agreement without a signed rate can receive a tax mapping.');
+      const rate = c.terms.taxRateId ?? x.taxRateId;
+      const changesTax = c.tax_status !== x.tax || (x.tax === 'verified' && rate !== approvedRateId(c));
+      if (changesTax && (c.stripe_subscription || (await tx.execute(sql`select 1 from core.service_billing_work
+        where contract_id=${id} and activation_key is not null`)).rowCount))
+        throw conflict('A reserved or active Stripe subscription cannot change tax mapping here.');
       if (
         c.cancellation !== 'none' ||
         !x.tax ||
         !x.priorStopped ||
         !x.verifiedCredits ||
-        (x.tax === 'verified' && !c.terms.taxRateId) ||
+        (x.tax === 'verified' && !rate) ||
         (c.migration !== 'native' && !x.priorEnd) ||
         (x.priorEnd && x.priorEnd >= today) ||
         c.billing_owner !== 'stripe' ||
@@ -385,7 +395,11 @@ export async function modify(db: Db, req: Request, id: string, x: z.infer<typeof
       )
         throw conflict('Resolve legacy overlap.');
       on = today;
-      update = sql`cleared=true,tax_status=${x.tax},clearance_evidence=${JSON.stringify(x)}::jsonb,collection='pending'`;
+      impact = x.tax === 'verified'
+        ? 'Inclusive tax rate ' + rate + ' will be checked in Stripe before collection. Signed price unchanged.'
+        : 'Tax exemption confirmed. Signed price unchanged.';
+      const proof = { ...x, version: c.version };
+      update = sql`cleared=true,tax_status=${x.tax},clearance_evidence=${JSON.stringify(proof)}::jsonb,collection='pending'`;
     } else if (a === 'manual') {
       if (!x.invoiceId || !x.effective || on > today) throw badRequest('Specify the cleared payment date and invoice.');
       update = sql`manual_clearance=${JSON.stringify({ invoiceId: x.invoiceId, evidence: x.reason, actor: p.userId, clearedOn: on })}::jsonb`;
