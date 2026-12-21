@@ -230,7 +230,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 10,
+    version: 11,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -320,7 +320,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 10,
+    version: 11,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -378,7 +378,7 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(10);
+  expect(run.report.version).toBe(11);
   expect(run.report.standards.applications).toContainEqual(
     expect.objectContaining({ topic: 'Speakers and amplification' }),
   );

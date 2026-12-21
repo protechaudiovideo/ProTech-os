@@ -189,3 +189,12 @@ it('prices a bounded shade prewire separately from optional motors and outlet ex
   expect(r.parts).toContain('Lutron QSC-M');
   expect(r.plan.prewire).toContainEqual(expect.objectContaining({ locations: 5, provisional: true }));
 });
+
+it('distinguishes a spoken inventory from an opening range, regardless of citation order', () => {
+  const t = 'Run wire to the shades. Two, three, four, five, five. Five, six, okay. Those six, yeah, five.';
+  const req = { ...requirement('shadeWire', 1, 5, 'High windows', 'unknown'), cites: [4, 3, 2, 1] };
+  expect(build(t, [req]).plan.prewire).toMatchObject([{ locations: 5, provisional: true }]);
+  expect(build(t, [{ ...req, cites: [2, 1] }]).plan.prewire).toMatchObject([{ locations: 5, provisional: true }]);
+  const other = 'Pull the shade wire. The window is five or six feet wide.';
+  expect(build(other, [{ ...req, cites: [1, 2] }]).parts).not.toContain('Lutron QSC-M');
+});
