@@ -607,6 +607,14 @@ describe('CNS-062, 070..073 access and MCP tools', () => {
     const got = await call('consultations_get', { id: row!.id });
     expect(got.body.result.segments[0].speaker).toBe('Speaker 1');
 
+    const transcript = 'Planning the work. '.repeat(1500) + 'Include the doorbell.';
+    const [legacy] = await db.insert(consultations).values({
+      source: 'paste', title: 'Long turn', transcript,
+      segments: [{ speaker: 'Speaker', start: null, end: null, text: transcript.slice(0, 20_000) }],
+    }).returning();
+    const restored = await call('consultations_get', { id: legacy!.id });
+    expect(restored.body.result.segments[0].text).toBe(transcript);
+
     setEnv({ ANTHROPIC_API_KEY: 'sk-ant-test-key-000000' });
     await catalog();
     await janeSmith();
@@ -618,4 +626,9 @@ describe('CNS-062, 070..073 access and MCP tools', () => {
     expect(drafted.status).toBe(200);
     expect(drafted.body.result).toMatchObject({ source: 'bot', status: 'draft_ready' });
   });
+});
+
+it('keeps the last requirement in a long single-speaker consultation', () => {
+  const text = 'Planning the work. '.repeat(1500) + 'Include the doorbell.';
+  expect(segmentsFromText(text).map((s) => s.text).join(' ')).toBe(text);
 });

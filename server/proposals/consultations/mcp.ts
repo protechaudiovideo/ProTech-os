@@ -37,7 +37,7 @@ registerTool({
   prefix: 'consultations',
   module: 'proposals',
   access: 'write',
-  description: 'One consultation: status and reason, transcript by speaker, the recorder summary, the customer (or suggested customers), the draft (lines with room, quantity and sell price; labor hours), open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
+  description: 'One consultation: status and reason, transcript by speaker including long pasted turns, the recorder summary, the customer (or suggested customers), the draft (lines with room, quantity and sell price; labor hours), open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
   input: { id: z.string().uuid().describe('Consultation id from consultations_list') },
   async handler({ id }, { db }) {
     const row = await getConsultationRow(db, id);
