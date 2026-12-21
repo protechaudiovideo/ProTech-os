@@ -29,6 +29,11 @@ export default function PortalApp({ token }: { token: string }) {
 
   const proposal = /^\/proposals\/([A-Za-z0-9_\-:.]+)$/.exec(rest);
   const co = /^\/change-orders\/([0-9a-f-]{36})$/.exec(rest);
+  if (proposal) return (
+    <main className="proposal-page light">
+      <ProposalPage key={proposal[1]} token={token} id={proposal[1]!} />
+    </main>
+  );
   return (
     <div className="min-h-svh bg-muted/30">
       <header data-portal-header className="top-row-divider sticky top-0 z-20 bg-background">
@@ -38,8 +43,7 @@ export default function PortalApp({ token }: { token: string }) {
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 pb-32 pt-5">
-        {proposal ? <ProposalPage key={proposal[1]} token={token} id={proposal[1]!} />
-          : co ? <ChangeOrderPage key={co[1]} token={token} id={co[1]!} />
+        {co ? <ChangeOrderPage key={co[1]} token={token} id={co[1]!} />
             : <PortalHome token={token} />}
       </main>
     </div>

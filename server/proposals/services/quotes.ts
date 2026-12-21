@@ -1,3 +1,5 @@
+import { isMonitoring, monitoringPlans, samePlanDefinition, servicePlansForTotal, standardOffers, syncPlanRecommendation } from '@shared/proposals/service-plans';
+import { canonicalJson } from '@shared/proposals/document';
 import { repriceRuleLines } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -188,6 +190,9 @@ export async function createQuoteRecord(
     throw invalid(`You have reached the limit of ${LIMITS.aggregateRecords} proposals.`);
   }
   const { content: valid, totals } = validateContentOrThrow(content);
+  if (env.tenantId === PROTECH_TENANT && !extra.parentQuoteId) {
+    valid.supportPlans = syncPlanRecommendation(valid.supportPlans, totals.totalCents);
+  }
   const maxVersion = (
     await env.ctx.db.prepare('SELECT COALESCE(MAX(version), 0) AS v FROM quotes WHERE tenant_id = ? AND opportunity_id = ?').get(env.tenantId, opportunity.id) as { v: number }
   ).v;
@@ -231,6 +236,31 @@ export async function agentCanEdit(db: DB, tenantId: string, id: string, writing
   return guard.status === 'internal';
 }
 
+/** Staff can recommend a tier or offer monitoring, but cannot redefine offers or record client consent. */
+function checkPlanChanges(previous: QuoteContent['supportPlans'], next: QuoteContent['supportPlans']) {
+  if (canonicalJson(previous) === canonicalJson(next)) return;
+  if ([...previous, ...next].some(p => p.clientChoice || p.cadence)) {
+    throw invalid('Client service selections are locked. Only a client can choose their service.');
+  }
+  for (const monitoring of [false, true]) {
+    const before = previous.filter(p => isMonitoring(p) === monitoring);
+    const plans = next.filter(p => isMonitoring(p) === monitoring);
+    if (monitoring && !plans.length) continue;
+    if (standardOffers(plans) && plans.some((p, i) =>
+      p.selected !== (!monitoring && i === 0) || !!p.recommended !== (!monitoring && i === 0))) {
+      throw invalid('Choose one recommendation and offer higher tiers as alternatives. Monitoring is optional.');
+    }
+    // Preserve the original definitions of existing negotiated offers, including historical prices.
+    if (plans.length === before.length && plans.every((p, i) => samePlanDefinition(p, before[i]!))) continue;
+    const standard = monitoring ? monitoringPlans() : servicePlansForTotal(0);
+    const start = monitoring ? 0 : standard.findIndex(p => p.tier === plans[0]?.tier);
+    const expected = standard.slice(start);
+    if (start === -1 || plans.length !== expected.length || !plans.every((p, i) => samePlanDefinition(p, expected[i]!))) {
+      throw invalid('Service plan definitions are locked. Choose a standard recommendation and its higher alternatives.');
+    }
+  }
+}
+
 /** Applies a validated patch to an Open quote. */
 export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: QuoteContentPatch & { expiresOn?: string }, agentEdit = false): Promise<Quote> {
   if (quote.status !== 'open') {
@@ -255,6 +285,10 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
     ? validateContentOrThrow(repriceRuleLines(checked.content,
         await env.ctx.db.transaction(client => getBusinessRules(drizzle(client, { schema })))))
     : checked;
+  if (env.tenantId === PROTECH_TENANT && env.principal.userId !== 'system') {
+    if (patch.supportPlans) checkPlanChanges(quote.supportPlans, content.supportPlans);
+    content.supportPlans = syncPlanRecommendation(content.supportPlans, totals.totalCents);
+  }
   await assertProductRefs(env, content.lines, quote.lines);
   const next: Quote = { ...quote, ...content, expiresOn: expiresOn !== undefined && expiresOn !== '' ? expiresOn : quote.expiresOn };
   await writeQuote(env, next, totals);

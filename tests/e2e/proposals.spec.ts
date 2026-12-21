@@ -165,6 +165,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
 
   await test.step('4. keyboard reorder with explicit move controls', async () => {
     await page.getByLabel('Group lines by').selectOption('none');
+    await page.getByRole('button', { name: `Show all fields for ${ids.ampName}` }).click();
     await page.getByRole('button', { name: `Move ${ids.ampName} down` }).click();
     await expect(page.getByText('Unsaved', { exact: false }).first()).toBeAttached(); // hidden on phones, like the saved state
     await page.getByRole('button', { name: `Move ${ids.ampName} up` }).click();
@@ -327,10 +328,19 @@ test('D-01/D-02/D-03: the library feeds new proposals', async ({ page }, info) =
   const opportunityId = await cmd({ type: 'opportunity.create', clientId, name: `Library job ${run}` });
   const quoteId = await cmd({ type: 'quote.create', opportunityId });
   await page.goto(`/proposals/quotes/${quoteId}?tab=overview`);
-  await expect(page.getByLabel('Labor rate', { exact: true })).toHaveValue(`Standard ${run}`);
+  // New ProTech proposals use the crew's sell rate and keep the library cost.
+  const rate = page.getByLabel('Labor rate', { exact: true });
+  await expect(rate.locator('option:checked')).toContainText('With Alman');
+  await expect(rate.locator('option')).toContainText([`Standard ${run}`]);
+  await expect(page.getByLabel('Labor cost rate')).toHaveValue('90.00');
   await expect(page.getByLabel('Labor sell rate')).toHaveValue('295.00');
   await page.goto(`/proposals/quotes/${quoteId}?tab=plans`);
-  await expect(page.getByLabel('Annual price').first()).toHaveValue('990.00'); // each browser project added one default plan
+  await expect(page.locator('.qe-offer-price').first()).toContainText('$990.00');
+  await expect(page.getByLabel('Annual price')).toHaveCount(0);
+  // Both browser projects share this database. Restore the standard catalog before testing client choices.
+  const library = (await api(page, '/api/workspace')).body.library as { id: string; kind: string; name: string }[];
+  const fixture = library.find(item => item.kind === 'service_plan' && item.name === `Priority ${run}`)!;
+  await command(page, { type: 'library.retire', itemId: fixture.id, kind: fixture.kind, retired: true });
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -522,9 +532,15 @@ test('FLD-060: agent connections: MCP address, tool list, and "Check agent API" 
   const results = page.locator('.check-list');
   await expect(results.locator('li.ok')).toHaveCount(3);
   await expect(results.locator('li.bad')).toHaveCount(0);
-  // Fieldline's four read tools plus the two ProTech OS ones (proposals_payment_schedule, proposals_pricing_check).
-  await expect(results).toContainText('6 Proposals tools');
-  await expect(results).toContainText('6 tools returned');
+  // Check the current read-only tool list, including the locked service offer preview.
+  const discovery = await page.request.get('/api/agent/tools', { headers: { Authorization: 'Bearer ' + token } });
+  const tools = await discovery.json();
+  const names = tools.map((tool: { name: string }) => tool.name).filter((n: string) => n.startsWith('proposals_'));
+  expect(names).toEqual(expect.arrayContaining(['proposals_workspace', 'proposals_service_offers', 'proposals_catalog']));
+  expect(names).not.toContain('proposals_edit_proposal');
+  expect(names).not.toContain('proposals_recording_capacity');
+  await expect(results).toContainText(names.length + ' Proposals tools');
+  await expect(results).toContainText(names.length + ' tools returned');
 });
 
 test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({ page }, info) => {
@@ -597,4 +613,29 @@ test('FLD-077 (changed): old Fieldline hash links still open the right page, und
   await expect(page).toHaveURL(/\/proposals\/studio$/);
   await page.goto('/proposals/#dashboard');
   await expect(page).toHaveURL(/\/proposals\/overview$/);
+});
+
+test('a proposal can recommend a standard service tier without editing the plan or starting billing', async ({ page }, info) => {
+  await login(page, 'pm@e2e.test');
+  const clientId = await command(page, { type: 'client.save', client: { name: 'Service tier ' + tagOf(info) } });
+  const opportunityId = await command(page, { type: 'opportunity.create', clientId, name: 'Kitchen system' });
+  const quoteId = await command(page, { type: 'quote.create', opportunityId });
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=plans');
+  page.on('dialog', d => d.accept());
+  const selector = page.getByLabel('Recommended plan', { exact: true });
+  await selector.selectOption('priority');
+  const names = page.locator('.qe-offer-name');
+  await expect(names).toHaveText(['Priority', 'Proactive', 'Signature']);
+  await page.locator('.qe-offer summary').first().click();
+  await expect(page.locator('.qe-offers input:not([type="checkbox"]), .qe-offers textarea')).toHaveCount(0);
+  await page.getByLabel('Offer separate monthly alarm monitoring').check();
+  await expect(names).toHaveCount(5);
+  await selector.selectOption('signature');
+  await expect(names).toHaveText(['Signature', 'Intrusion monitoring', 'Intrusion and fire monitoring']);
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await expect(page.getByText('All changes saved').last()).toBeAttached();
+  await page.reload();
+  await expect(selector).toHaveValue('signature');
+  await expect(page.getByLabel('Offer separate monthly alarm monitoring')).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

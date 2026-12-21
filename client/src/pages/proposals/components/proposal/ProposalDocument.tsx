@@ -1,10 +1,15 @@
 import { feeRows } from '@shared/proposals/project-fees';
-import { policyLines, recurrence } from '@shared/proposals/service-plans';
-import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
-import type { CustomerDocument, CustomerDocumentItem } from '@shared/proposals/document';
+import { useContext, useState, type ReactNode } from 'react';
+import { proposalBreakdown, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
 import { formatBps, formatCents } from '@shared/proposals/money';
-import { formatDateOnly } from '@shared/proposals/dates';
+import { proposalSections, proposalTextBlocks } from '@shared/proposals/proposal-text';
+import { monitoringOffers, policyLines, recurrence } from '@shared/proposals/service-plans';
+import { Check, ChevronDown } from 'lucide-react';
+import { ProposalCover } from './ProposalCover';
+import { proposalGallery } from '@shared/proposals/artwork';
+import { CurrentChapter, usePresenter } from './presentation';
 import './proposal.css';
+import './presentation.css';
 
 /**
  * Customer-style proposal. Renders ONLY the allowlisted CustomerDocument DTO —
@@ -14,8 +19,19 @@ export interface ProposalDocumentProps {
   document: CustomerDocument;
   /** Optional banner content (e.g. approval context) rendered near the top. */
   notice?: ReactNode;
+  toolbar?: ReactNode;
+  presenting?: boolean;
+  onExitPresentation?: () => void;
   /** Optional slot rendered after the payment schedule (e.g. TEST payment panel). */
   paymentSlot?: ReactNode;
+  optionsSlot?: ReactNode;
+  priceStatus?: ReactNode;
+  planChoice?: {
+    selected: string | null; select: (key: string | null) => void;
+    cadence: 'annual' | 'monthly'; frequency: (value: 'annual' | 'monthly') => void;
+    monitoring: string | null; monitor: (key: string | null) => void;
+  };
+  accepted?: boolean;
 }
 
 const GROUP_NOUN: Record<CustomerDocument['presentation']['groupBy'], [string, string]> = {
@@ -24,15 +40,8 @@ const GROUP_NOUN: Record<CustomerDocument['presentation']['groupBy'], [string, s
   phase: ['phase', 'phases'],
 };
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
-
 function cssString(s: string): string {
   return `"${s.replace(/[\\"]/g, (m) => `\\${m}`).replace(/[\r\n<>]+/g, ' ')}"`;
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] ?? 'F').slice(0, 2)).toUpperCase();
 }
 
 function hours(h: number): string {
@@ -43,51 +52,36 @@ function qty(q: number): string {
   return q.toLocaleString('en-US', { maximumFractionDigits: 4 });
 }
 
-/** Plain text → paragraphs and bullet lists. Text only; never interpreted as HTML. */
-export function RichText({ text, className = '' }: { text: string; className?: string }) {
-  const blocks = text.replace(/\r\n?/g, '\n').trim().split(/\n{2,}/);
+/** Text nodes only. Keep the source numbering and punctuation in legal clauses. */
+export function RichText({ text, className = '', headings = true }: { text: string; className?: string; headings?: boolean }) {
   return (
     <div className={`pdoc-rich ${className}`}>
-      {blocks.map((block, i) => {
-        const lines = block.split('\n');
-        const isList = lines.length > 0 && lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l));
-        if (isList) {
-          const ordered = /^\s*\d+[.)]/.test(lines[0]);
-          const items = lines.map((l, j) => <li key={j}>{l.replace(/^\s*([-*•]|\d+[.)])\s+/, '')}</li>);
-          return ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>;
+      {proposalTextBlocks(text, headings).map((block, i) => {
+        if (block.kind === 'list') {
+          const List = block.ordered ? 'ol' : 'ul';
+          return (
+            <List key={i} role="list">
+              {block.items.map((item, j) => (
+                <li key={j}><span className="pdoc-marker">{item.marker}</span>{' '}{item.text}</li>
+              ))}
+            </List>
+          );
         }
-        return (
-          <p key={i}>
-            {lines.map((l, j) => (
-              <Fragment key={j}>
-                {j > 0 && <br />}
-                {l}
-              </Fragment>
-            ))}
-          </p>
-        );
+        if (block.kind === 'section') return <h3 key={i}>{block.text}</h3>;
+        if (block.kind === 'heading') return <h4 key={i}>{block.text}</h4>;
+        return <p key={i}>{block.text}</p>;
       })}
     </div>
   );
 }
 
-function Photo({ src, alt }: { src: string; alt: string }) {
+export function DevicePhoto({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) {
-    return (
-      <div className="pdoc-photo pdoc-photo-empty" role="img" aria-label="No product photo on file">
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M7 15h.01M11 15h6M7 9h10" />
-        </svg>
-        <span>No photo on file</span>
-      </div>
-    );
-  }
+  if (!src || failed) return null;
   return (
-    <div className="pdoc-photo">
+    <span className="pdoc-photo">
       <img src={src} alt={alt} loading="eager" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-    </div>
+    </span>
   );
 }
 
@@ -108,52 +102,104 @@ function Chips({ item, skip }: { item: CustomerDocumentItem; skip: string }) {
   );
 }
 
-function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentItem; doc: CustomerDocument; variant?: 'equipment' | 'service' | 'option' }) {
+function SummaryRow({ name, amountCents, children }: { name: string; amountCents: number | null; children?: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <tr className="pdoc-summary-row">
+      <th scope="row">
+        {name}
+        {children && <>
+          <button className="pdoc-item-toggle" type="button" aria-expanded={expanded}
+            aria-label={`Details for ${name}`} onClick={() => setExpanded(value => !value)}>
+            Details <ChevronDown size={14} aria-hidden />
+          </button>
+          <div className="pdoc-summary-detail">{children}</div>
+        </>}
+      </th>
+      <td>{amountCents !== null && formatCents(amountCents)}</td>
+    </tr>
+  );
+}
+
+function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentItem; doc: CustomerDocument; variant?: 'equipment' | 'option' }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasDetails = variant === 'equipment' && !!item.description;
   const showPrices = doc.presentation.showItemPrices;
   const showHours = doc.presentation.showLaborHours;
   // Preserve the signed document data. Only display the customer title and description.
   return (
     <li className={`pdoc-item pdoc-item-${variant}`}>
-      {variant !== 'service' && <Photo key={item.imageUrl} src={item.imageUrl} alt={item.name} />}
+      <DevicePhoto key={item.imageUrl} src={item.imageUrl} alt={item.name} />
       <div className="pdoc-item-main">
         <div className="pdoc-item-title">
           <span className="pdoc-item-name">{item.name}</span>
           {item.kind === 'allowance' && <span className="pdoc-tag">Allowance</span>}
           {item.optional && item.included && <span className="pdoc-tag pdoc-tag-accent">Selected option</span>}
           {variant === 'option' && <span className="pdoc-tag pdoc-tag-muted">Not included in total</span>}
+          {hasDetails && (
+            <button className="pdoc-item-toggle" type="button" aria-expanded={expanded}
+              aria-label={`Details for ${item.name}`} onClick={() => setExpanded(value => !value)}>
+              Details <ChevronDown size={14} aria-hidden />
+            </button>
+          )}
         </div>
-        {item.description && <RichText className="pdoc-item-desc" text={item.description} />}
         <Chips item={item} skip={variant === 'equipment' ? doc.presentation.groupBy : ''} />
+        {item.description && <RichText className="pdoc-item-desc" text={item.description} headings={false} />}
         {item.optionGroup && variant === 'option' && <div className="pdoc-item-note">Alternative for: {item.optionGroup}</div>}
       </div>
       <div className="pdoc-item-fig">
-        <div className="pdoc-qty">
-          {variant === 'service' ? hours(item.quantity) : <>Qty {qty(item.quantity)}</>}
-        </div>
+        <div className="pdoc-qty">Qty {qty(item.quantity)}</div>
         {showPrices && item.unitPriceCents !== undefined && (
           <>
             <div className="pdoc-ext">{formatCents(item.extendedCents ?? 0)}</div>
             {item.quantity !== 1 && (
               <div className="pdoc-unit">
-                {formatCents(item.unitPriceCents)} {variant === 'service' ? '/ hr' : 'each'}
+                {formatCents(item.unitPriceCents)} each
               </div>
             )}
           </>
         )}
-        {showHours && variant !== 'service' && item.laborHours !== undefined && item.laborHours > 0 && <div className="pdoc-unit">Install {hours(item.laborHours)}</div>}
+        {showHours && item.laborHours !== undefined && item.laborHours > 0 && <div className="pdoc-unit">Install {hours(item.laborHours)}</div>}
       </div>
     </li>
   );
 }
 
+const sectionIds: Record<string, string> = {
+  equipment: 'card-included', investment: 'card-investment', support: 'card-plans', terms: 'card-terms', options: 'card-options',
+};
+
+/** Keep contract titles intact while giving standard section names a display line. */
+function ChapterTitle({ title, id }: { title: string; id: string }) {
+  const chapter = useContext(CurrentChapter);
+  if (id === 'summary' && /^About ProTech Audio (&|and) Video$/i.test(title)) {
+    return <>About <em>ProTech</em><span className="sr-only"> Audio &amp; Video</span></>;
+  }
+  if (id === 'scope') {
+    const scope = chapter && title.match(/^(Scope of) (Work)(?:\s*[-–—:]\s*(.+))?$/i);
+    return scope ? <>{scope[1]} <em>{scope[2]}</em>{scope[3] && <small>{scope[3]}</small>}</> : <>{title}</>;
+  }
+  const breakAt = title.lastIndexOf(' ');
+  return breakAt > 0 ? <>{title.slice(0,breakAt)} <em>{title.slice(breakAt+1)}</em></> : <>{title}</>;
+}
+
 function Section({ id, eyebrow, title, children, className = '' }: { id: string; eyebrow?: string; title: string; children: ReactNode; className?: string }) {
+  const chapter = useContext(CurrentChapter);
+  if (chapter && chapter.id !== id) return null;
   return (
-    <section className={`pdoc-section ${className}`} aria-labelledby={`pdoc-${id}`}>
+    <section data-chapter={id} data-testid={sectionIds[id]} className={`pdoc-section ${className}`} aria-labelledby={`pdoc-${id}`}>
       <header className="pdoc-section-head">
-        {eyebrow && <div className="pdoc-eyebrow">{eyebrow}</div>}
-        <h2 id={`pdoc-${id}`}>{title}</h2>
+        {chapter && <>
+          <img src={chapter.photo} alt="" referrerPolicy="no-referrer" className="deck-scene" onError={e => { e.currentTarget.hidden = true; }} />
+          <span className="deck-shade" aria-hidden />
+        </>}
+        <div className="pdoc-folio" aria-hidden>
+          {chapter && <span className="deck-numeral">{String(chapter.step).padStart(2, '0')}</span>}
+          {eyebrow && <span className="pdoc-eyebrow">{eyebrow}</span>}
+        </div>
+        <h2 aria-label={id === 'scope' ? undefined : title} tabIndex={-1} id={`pdoc-${id}`}><ChapterTitle title={title} id={id} /></h2>
       </header>
-      {children}
+      <div className="pdoc-section-body" tabIndex={chapter ? 0 : undefined}>{children}{chapter && <span className="deck-end" aria-hidden />}</div>
     </section>
   );
 }
@@ -169,314 +215,130 @@ function ContactLines({ email, phone, website, address }: { email?: string; phon
   );
 }
 
-export function ProposalDocument({ document: doc, notice, paymentSlot }: ProposalDocumentProps) {
-  const accent = HEX.test(doc.preparedBy.accentColor) ? doc.preparedBy.accentColor : '#1d5c4f';
-  const style = { '--doc-accent': accent } as CSSProperties;
+function ServicePlan({ plan, index, choice }: {
+  plan: CustomerDocument['supportPlans'][number]; index: number; choice?: ProposalDocumentProps['planChoice'];
+}) {
+  const key = choice ? 'p' + index : undefined;
+  const alarm = monitoringOffers.some(o => o.key === plan.tier);
+  const active = choice ? (alarm ? choice.monitoring : choice.selected) === key : plan.selected && !!plan.clientChoice;
+  const recommended = plan.recommended ?? (!plan.clientChoice && plan.selected);
+  const pick = alarm ? choice?.monitor : choice?.select;
+  const features = policyLines(plan.policy);
+  const label = active ? 'Chosen' : recommended ? 'Recommended' : plan.recommended === false ? 'Alternative' : 'Available';
+  return (
+    <div className={`pdoc-plan ${recommended ? 'is-recommended' : ''} ${active ? 'is-active' : ''}`}
+      data-testid={key ? `plan-${key}` : undefined} aria-checked={key ? active : undefined}
+      role={key ? 'radio' : undefined} tabIndex={key ? 0 : undefined}
+      aria-label={key ? `${plan.name}, ${label}, ${plan.annualCents ? formatCents(plan.annualCents) + ' per year or ' : ''}${formatCents(plan.monthlyCents)} per month` : undefined}
+      onClick={key ? () => pick?.(key) : undefined}
+      onKeyDown={key ? e => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pick?.(key); }
+      } : undefined}>
+      <div className="pdoc-plan-head">
+        <div className="pdoc-tier">
+          <h3 className="pdoc-plan-name">{plan.name}</h3>
+          <span className="pdoc-tag">{label}</span>
+        </div>
+        <div className="pdoc-plan-pay">
+          <div className="pdoc-plan-price">{formatCents(plan.monthlyCents)}<span> / month</span></div>
+          {!!plan.annualCents && (
+            <div className="pdoc-plan-price pdoc-plan-annual">{formatCents(plan.annualCents)}<span> / year</span></div>
+          )}
+        </div>
+      </div>
+      {plan.description && <RichText text={plan.description} headings={false} />}
+      {!!features.length && (
+        <ul className="pdoc-plan-features" aria-label={`Included in ${plan.name}`}>
+          {features.map((feature, i) => <li key={i}><Check aria-hidden strokeWidth={1.7} size={17}/>{feature}</li>)}
+        </ul>
+      )}
+      {active && plan.clientChoice && <p>{recurrence(plan)}</p>}
+      {plan.terms && (
+        <div className="pdoc-plan-terms">
+          <div className="pdoc-label">Coverage &amp; terms</div>
+          <RichText text={plan.terms} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ProposalDocument({ document: doc, notice, toolbar, presenting = false, onExitPresentation, paymentSlot, optionsSlot, priceStatus, planChoice, accepted }: ProposalDocumentProps) {
   const t = doc.totals;
-  const equipment = t.equipmentCents - (t.projectFeesCents ?? 0);
-  const allowances = t.allowanceCents - (t.projectFeesCents ?? 0);
-  const [groupNoun, groupNounPlural] = GROUP_NOUN[doc.presentation.groupBy];
-  const namedGroups = doc.groups.filter((g) => g.label !== 'General').length;
+  const [groupNoun] = GROUP_NOUN[doc.presentation.groupBy];
   const company = doc.preparedBy;
   const client = doc.preparedFor;
   const p = doc.proposal;
   const running = `${company.name} · Proposal ${p.number} v${p.version} · ${client.name}`;
+
+  const { intro, scope, payment, legal } = proposalSections(doc);
   const hasSchedule = doc.paymentSchedule.length > 0;
   const scheduleTotal = doc.paymentSchedule.reduce((s, m) => s + m.amountCents, 0);
-  const showServicesPrices = doc.presentation.showItemPrices;
+  const { groups, allowances } = proposalBreakdown(doc);
+  const offers = doc.supportPlans.map((plan, index) => ({plan, index, alarm: monitoringOffers.some(o => o.key === plan.tier)}));
+  const summary = [false, true].flatMap(alarm => {
+    const set = offers.filter(o => o.alarm === alarm);
+    const chosen = set.find(({plan, index}) => planChoice ? (alarm ? planChoice.monitoring : planChoice.selected) === 'p'+index : plan.selected && plan.clientChoice);
+    const offer = chosen ?? (!accepted && !alarm ? set.find(({plan}) => plan.recommended ?? (!plan.clientChoice && plan.selected)) : undefined);
+    if (!offer) return [];
+    const annual = !alarm && !!offer.plan.annualCents && (planChoice?.cadence ?? offer.plan.cadence ?? 'annual') === 'annual';
+    return [{ ...offer, chosen: !!chosen, annual }];
+  });
+  const otherAllowances = t.allowanceCents - (t.projectFeesCents ?? 0);
+  const combined = allowances.some(a => a.amountCents === null) || (!allowances.length && otherAllowances > 0);
 
+  const destinations = [
+    [intro.length ? 'summary' : '', intro[0]?.title === 'Summary' ? 'Overview' : 'About'], [doc.scope && 'scope', 'Scope'],
+    [doc.assumptions || doc.exclusions ? 'clarifications' : '', 'Clarifications'],
+    [groups.length ? 'equipment' : '', 'Products'],
+    [optionsSlot || doc.options.length ? 'options' : '', 'Options'], ['investment', 'Pricing'],
+    [doc.supportPlans.length ? 'support' : '', 'Service plans'], [hasSchedule || doc.paymentTerms ? 'payments' : '', 'Payments'],
+    [doc.serviceTerms && 'terms', 'Terms'],
+  ].filter(([id]) => id);
+  const presenter = usePresenter(presenting, destinations.length, onExitPresentation);
+  const step = presenter?.step ?? 0;
+  const gallery = presenter ? proposalGallery(doc, p.coverImageUrl) : [];
+  const currentId = step ? destinations[step - 1][0] : 'cover';
+  // Brand details are illustrative. Other chapters use the client's authorized cover, when available.
+  const detail = currentId === 'summary' ? 'keypad'
+    : currentId === 'equipment' && /audio|theat(?:er|re)|speaker|music|cinema/i.test(p.title) ? 'acoustic' : null;
+  const chapter = presenter ? {
+    id: currentId, step,
+    photo: detail ? '/proposal-art/' + detail + '.webp' : gallery[(step + 1) % gallery.length],
+  } : null;
   return (
-    <article className="pdoc" style={style} aria-label={`Proposal ${p.number} version ${p.version}: ${p.title}`}>
+    <article className={presenter ? 'pdoc proposal-deck' : 'pdoc proposal-paper'} aria-label={`Proposal ${p.number} version ${p.version}: ${p.title}`}>
       <style>{`@page { size: letter; margin: 15mm 13mm 17mm;
   @bottom-left { content: ${cssString(running)}; font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
 }`}</style>
 
-      {/* ------------------------------------------------------------ cover */}
-      <header className="pdoc-cover">
-        <div className="pdoc-masthead">
-          <div className="pdoc-brand">
-            {company.logoUrl ? (
-              <img className="pdoc-logo" src={company.logoUrl} alt={`${company.name} logo`} referrerPolicy="no-referrer" />
-            ) : (
-              <span className="pdoc-monogram" aria-hidden>
-                {initials(company.name)}
-              </span>
-            )}
-            <div>
-              <div className="pdoc-company">{company.name}</div>
-              {company.tagline && <div className="pdoc-tagline">{company.tagline}</div>}
-            </div>
-          </div>
-          <dl className="pdoc-meta">
-            <div>
-              <dt>Proposal</dt>
-              <dd>
-                {p.number} · v{p.version}
-              </dd>
-            </div>
-            <div>
-              <dt>Valid through</dt>
-              <dd>{p.expiresOn ? formatDateOnly(p.expiresOn, 'long') : '—'}</dd>
-            </div>
-          </dl>
-        </div>
+      <ProposalCover presenter={presenter} doc={doc} destinations={destinations} toolbar={toolbar} accepted={accepted} />
 
-        {p.coverImageUrl && (
-          <div className="pdoc-cover-img">
-            <img src={p.coverImageUrl} alt="" referrerPolicy="no-referrer" />
-          </div>
-        )}
-
-        <div className="pdoc-titleblock">
-          <div className="pdoc-eyebrow">Project proposal</div>
-          <h1>{p.title}</h1>
-          {p.projectName && p.projectName !== p.title && <div className="pdoc-subtitle">{p.projectName}</div>}
-        </div>
-
-        <div className="pdoc-parties">
-          <div>
-            <div className="pdoc-label">Prepared for</div>
-            <div className="pdoc-party-name">{client.name}</div>
-            {client.contact && <div>Attn: {client.contact}</div>}
-            <ContactLines email={client.email} phone={client.phone} address={client.address} />
-          </div>
-          <div>
-            <div className="pdoc-label">Prepared by</div>
-            <div className="pdoc-party-name">{company.name}</div>
-            <ContactLines email={company.email} phone={company.phone} website={company.website} address={company.address} />
-          </div>
-        </div>
-
-        <div className="pdoc-invest">
-          <div className="pdoc-invest-total">
-            <div className="pdoc-label">Total investment</div>
-            <div className="pdoc-big">{formatCents(t.totalCents)}</div>
-            <div className="pdoc-small">One-time project investment{t.taxCents > 0 ? ', including tax' : ''}</div>
-          </div>
-          <div className="pdoc-invest-facts">
-            <div>
-              <span className="pdoc-fact">{doc.includedItemCount}</span>
-              <span className="pdoc-fact-label">included {doc.includedItemCount === 1 ? 'item' : 'items'}</span>
-            </div>
-            {namedGroups > 0 && (
-              <div>
-                <span className="pdoc-fact">{namedGroups}</span>
-                <span className="pdoc-fact-label">{namedGroups === 1 ? groupNoun : groupNounPlural}</span>
-              </div>
-            )}
-            {doc.laborHours !== undefined && (
-              <div>
-                <span className="pdoc-fact">{doc.laborHours.toLocaleString('en-US', { maximumFractionDigits: 1 })}</span>
-                <span className="pdoc-fact-label">estimated labor hours</span>
-              </div>
-            )}
-            {doc.supportMonthlySelectedCents > 0 && (
-              <div>
-                <span className="pdoc-fact">{formatCents(doc.supportMonthlySelectedCents)}</span>
-                <span className="pdoc-fact-label">per month support (separate)</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
+      <CurrentChapter.Provider value={chapter}>
       {notice && <div className="pdoc-notice">{notice}</div>}
 
-      {p.revisionNote && (
+      {!presenter && p.revisionNote && (
         <aside className="pdoc-revision" aria-label="Revision note">
           <div className="pdoc-label">What changed in version {p.version}</div>
-          <RichText text={p.revisionNote} />
+          <RichText text={p.revisionNote} headings={false} />
         </aside>
       )}
 
-      {doc.summary && (
-        <Section id="summary" eyebrow="Overview" title="Summary">
-          <RichText className="pdoc-lede" text={doc.summary} />
+      {intro.length > 0 && (
+        <Section id="summary" title={intro[0].title === 'Summary' ? 'Project Overview' : 'About ' + company.name} className="pdoc-about">
+          <div className="pdoc-two">
+            {intro.map(({title, body}, i) => <div key={i}>
+              {title !== 'Summary' && <h3>{title}</h3>}
+              <RichText text={body} />
+            </div>)}
+          </div>
         </Section>
       )}
 
       {doc.scope && (
-        <Section id="scope" eyebrow="What we will do" title="Scope of work">
-          <RichText text={doc.scope} />
-        </Section>
-      )}
-
-      {/* ------------------------------------------------------------ equipment */}
-      {doc.groups.length > 0 && (
-        <Section id="equipment" eyebrow={`By ${groupNoun}`} title="Equipment & design" className="pdoc-break-before">
-          <div className="pdoc-groups">
-            {doc.groups.map((g) => (
-              <div className="pdoc-group" key={g.label}>
-                <div className="pdoc-group-head">
-                  <h3>{g.label}</h3>
-                  <span className="pdoc-group-meta">
-                    {g.itemCount} {g.itemCount === 1 ? 'item' : 'items'}
-                    {g.subtotalCents !== undefined && <> · {formatCents(g.subtotalCents)}</>}
-                  </span>
-                </div>
-                <ul className="pdoc-items">
-                  {g.items.map((it, i) => (
-                    <ItemRow key={i} item={it} doc={doc} />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {doc.services.length > 0 && (
-        <Section id="services" eyebrow="Installation & services" title="Labor and services">
-          <ul className="pdoc-items pdoc-items-compact">
-            {doc.services.map((it, i) => (
-              <ItemRow key={i} item={it} doc={doc} variant="service" />
-            ))}
-          </ul>
-          {!showServicesPrices && <p className="pdoc-small">Labor is included in the investment summary.</p>}
-        </Section>
-      )}
-
-      {doc.options.length > 0 && (
-        <Section id="options" eyebrow="Available upgrades" title="Optional items — not included">
-          <p className="pdoc-small pdoc-options-note">These alternatives are not part of the total investment. Ask us to include any of them in a revised proposal.</p>
-          <ul className="pdoc-items pdoc-items-options">
-            {doc.options.map((it, i) => (
-              <ItemRow key={i} item={it} doc={doc} variant="option" />
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {/* ------------------------------------------------------------ investment */}
-      <Section id="investment" eyebrow="Investment" title="Investment summary" className="pdoc-keep">
-        <table className="pdoc-table pdoc-totals">
-          <tbody>
-            <tr>
-              <th scope="row">Equipment{allowances > 0 ? ' (includes allowances)' : ''}</th>
-              <td>{formatCents(equipment)}</td>
-            </tr>
-            {allowances > 0 && (
-              <tr className="pdoc-sub">
-                <th scope="row">Allowances included above</th>
-                <td>{formatCents(allowances)}</td>
-              </tr>
-            )}
-            <tr>
-              <th scope="row">Installation & labor</th>
-              <td>{formatCents(t.laborCents)}</td>
-            </tr>
-            {feeRows(t).map((fee, i) => (
-              <tr key={i}>
-                <th scope="row">{fee.label}</th>
-                <td>{formatCents(fee.amountCents)}</td>
-              </tr>
-            ))}
-            <tr className="pdoc-rule">
-              <th scope="row">Subtotal</th>
-              <td>{formatCents(t.subtotalCents)}</td>
-            </tr>
-            {t.discountCents > 0 && (
-              <tr>
-                <th scope="row">Discount ({formatBps(t.discountBps)})</th>
-                <td>−{formatCents(t.discountCents)}</td>
-              </tr>
-            )}
-            {t.adjustments.map((a, i) => (
-              <tr key={i}>
-                <th scope="row">{a.label}</th>
-                <td>{a.amountCents < 0 ? `−${formatCents(-a.amountCents)}` : formatCents(a.amountCents)}</td>
-              </tr>
-            ))}
-            {t.equipmentTaxCents > 0 && (
-              <tr>
-                <th scope="row">Equipment tax ({formatBps(t.equipmentTaxBps)})</th>
-                <td>{formatCents(t.equipmentTaxCents)}</td>
-              </tr>
-            )}
-            {t.laborTaxCents > 0 && (
-              <tr>
-                <th scope="row">Labor tax ({formatBps(t.laborTaxBps)})</th>
-                <td>{formatCents(t.laborTaxCents)}</td>
-              </tr>
-            )}
-            <tr className="pdoc-grand">
-              <th scope="row">Total investment</th>
-              <td>{formatCents(t.totalCents)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </Section>
-
-      {hasSchedule && (
-        <Section id="payments" eyebrow="Payments" title="Payment schedule" className="pdoc-keep">
-          <table className="pdoc-table pdoc-schedule">
-            <thead>
-              <tr>
-                <th scope="col">Milestone</th>
-                <th scope="col">When</th>
-                <th scope="col" className="r">
-                  Share
-                </th>
-                <th scope="col" className="r">
-                  Amount
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {doc.paymentSchedule.map((m, i) => (
-                <tr key={i}>
-                  <td className="pdoc-strong">{m.label}</td>
-                  <td>{m.due}</td>
-                  <td className="r">{formatBps(m.basisPoints)}</td>
-                  <td className="r pdoc-strong">{formatCents(m.amountCents)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={2}>Total</td>
-                <td className="r">100%</td>
-                <td className="r">{formatCents(scheduleTotal)}</td>
-              </tr>
-            </tfoot>
-          </table>
-          {paymentSlot && <div className="pdoc-payment-slot">{paymentSlot}</div>}
-        </Section>
-      )}
-
-      {doc.supportPlans.length > 0 && (
-        <Section id="support" eyebrow="After installation" title="Ongoing support options">
-          <p className="pdoc-small">{doc.supportPlans.some((sp) => sp.annualCents) ? 'Support' : 'Monthly support'} is billed separately from the one-time investment above and is not included in the total or the payment schedule. Choosing a plan here does not start billing.</p>
-          <div className="pdoc-plans">
-            {doc.supportPlans.map((sp, i) => (
-              <div key={i} className={`pdoc-plan ${sp.selected ? 'is-selected' : ''}`}>
-                <div className="pdoc-plan-head">
-                  <div className="pdoc-plan-name">{sp.name}</div>
-                  <span className={`pdoc-tag ${sp.selected ? 'pdoc-tag-accent' : 'pdoc-tag-muted'}`}>{sp.selected ? sp.clientChoice ? 'Chosen' : 'Recommended selection' : 'Available'}</span>
-                </div>
-                <div className="pdoc-plan-price">
-                  {formatCents(sp.monthlyCents)}
-                  <span> / month</span>
-                </div>
-                {sp.annualCents ? (
-                  <div className="pdoc-plan-price pdoc-plan-annual">
-                    {formatCents(sp.annualCents)}
-                    <span> / year</span>
-                  </div>
-                ) : null}
-                {sp.description && <RichText text={sp.description} />}
-                {policyLines(sp.policy).map(line=><p className="pdoc-small" key={line}>{line}</p>)}
-                {sp.clientChoice && sp.selected && <p>{recurrence(sp)}</p>}
-                {sp.terms && (
-                  <div className="pdoc-plan-terms">
-                    <div className="pdoc-label">Coverage & terms</div>
-                    <RichText text={sp.terms} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+        <Section id="scope" className="pdoc-prose" title={scope.title}>
+          <RichText text={scope.body} />
         </Section>
       )}
 
@@ -499,44 +361,183 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
         </Section>
       )}
 
-      {(doc.paymentTerms || doc.serviceTerms) && (
-        <Section id="terms" eyebrow="Terms" title="Terms & conditions" className="pdoc-terms">
-          {doc.paymentTerms && (
-            <div>
-              <h3>Payment terms</h3>
-              <RichText text={doc.paymentTerms} />
-            </div>
-          )}
-          {doc.serviceTerms && (
-            <div>
-              <h3>Terms of service</h3>
-              <RichText text={doc.serviceTerms} />
-            </div>
-          )}
+      {/* ------------------------------------------------------------ equipment */}
+      {groups.length > 0 && (
+        <Section id="equipment" eyebrow={`By ${groupNoun}`} title="Products" className="pdoc-break-before">
+          <div className="pdoc-groups">
+            {groups.map((g) => (
+              <details open className="pdoc-group" key={g.label}>
+                <summary className="pdoc-group-head">
+                  <h3>{g.label}</h3>
+                  <span className="pdoc-group-meta">
+                    {g.itemCount} {g.itemCount === 1 ? 'item' : 'items'}
+                    {g.subtotalCents !== undefined && <> · {formatCents(g.subtotalCents)}</>}
+                  </span>
+                  <ChevronDown aria-hidden size={20} strokeWidth={1.25} />
+                </summary>
+                <ul className="pdoc-items">
+                  {g.items.map((it, i) => (
+                    <ItemRow key={i} item={it} doc={doc} />
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
         </Section>
       )}
 
-      <Section id="next" eyebrow="Next steps" title="Moving forward" className="pdoc-keep">
-        <ol className="pdoc-steps">
-          <li>Review the scope, equipment and investment in this proposal.</li>
-          <li>Send us any questions or changes — we will issue a revised version if needed.</li>
-          <li>Let {company.name} know you approve this proposal. We will confirm the schedule and the first payment milestone.</li>
-        </ol>
-        <div className="pdoc-contact">
-          <div>
-            <div className="pdoc-label">Questions? Contact</div>
-            <div className="pdoc-party-name">{company.name}</div>
-          </div>
-          <div className="pdoc-contact-lines">
-            <ContactLines email={company.email} phone={company.phone} website={company.website} />
-          </div>
-        </div>
+      {optionsSlot && <Section id="options" title="Your options">{optionsSlot}</Section>}
+      {doc.options.length > 0 && (
+        <Section id="options" eyebrow="Available upgrades" title="Optional items — not included">
+          <p className="pdoc-small pdoc-options-note">These alternatives are not part of the project total. Ask us to include any of them in a revised proposal.</p>
+          <ul className="pdoc-items pdoc-items-options">
+            {doc.options.map((it, i) => (
+              <ItemRow key={i} item={it} doc={doc} variant="option" />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {/* ------------------------------------------------------------ investment */}
+      <Section id="investment" title="Project Summary" className="pdoc-keep">
+        <table className="pdoc-table pdoc-totals">
+          <tbody>
+            <SummaryRow name="Equipment" amountCents={t.equipmentCents - t.allowanceCents} />
+            <SummaryRow name="Installation & labor" amountCents={t.laborCents} />
+            {feeRows(t).map((fee,i) => <SummaryRow key={'fee-'+i} name={fee.label} amountCents={fee.amountCents} />)}
+            {combined && <SummaryRow name="Allowances" amountCents={otherAllowances} />}
+            {allowances.map((a, i) => (
+              <SummaryRow key={i} name={a.name} amountCents={combined ? null : a.amountCents}>
+                {a.description && <RichText text={a.description} headings={false} />}
+              </SummaryRow>
+            ))}
+            {summary.map(({plan, index, alarm, chosen, annual}) => (
+              <tr key={index} className="pdoc-summary-plan" data-testid={alarm ? 'summary-monitoring' : 'summary-plan'}>
+                <th scope="row">
+                  {plan.name}{!alarm && ' service plan'}
+                  <span>{chosen ? 'Selected · Billed separately' : 'Recommended · Not selected'}</span>
+                </th>
+                <td>{formatCents(annual ? plan.annualCents! : plan.monthlyCents)}<span>/{annual ? 'year' : 'month'}</span></td>
+              </tr>
+            ))}
+            {t.discountCents > 0 && (
+              <tr>
+                <th scope="row">Discount ({formatBps(t.discountBps)})</th>
+                <td>−{formatCents(t.discountCents)}</td>
+              </tr>
+            )}
+            {t.adjustments.map((a, i) => (
+              <tr key={i}>
+                <th scope="row">{a.label}</th>
+                <td>{a.amountCents < 0 ? `−${formatCents(-a.amountCents)}` : formatCents(a.amountCents)}</td>
+              </tr>
+            ))}
+            <tr className="pdoc-rule">
+              <th scope="row">Subtotal</th>
+              <td>{formatCents(t.totalCents - t.taxCents)}</td>
+            </tr>
+            <tr>
+              <th scope="row">Sales tax{t.equipmentTaxBps > 0 && ` (${formatBps(t.equipmentTaxBps)})`}</th>
+              <td>{formatCents(t.taxCents - (t.laborTaxCents || 0))}</td>
+            </tr>
+            {t.laborTaxCents > 0 && (
+              <tr>
+                <th scope="row">Labor tax ({formatBps(t.laborTaxBps)})</th>
+                <td>{formatCents(t.laborTaxCents)}</td>
+              </tr>
+            )}
+            <tr className="pdoc-grand">
+              <th scope="row">Project Total</th>
+              <td data-testid="text-total">{formatCents(t.totalCents)}</td>
+            </tr>
+          </tbody>
+        </table>
+        {priceStatus}
       </Section>
 
-      <footer className="pdoc-foot">
-        Proposal {p.number} v{p.version} · {p.title} · Prepared for {client.name} by {company.name}
-        {p.expiresOn ? ` · Valid through ${formatDateOnly(p.expiresOn, 'long')}` : ''}
-      </footer>
+      {doc.supportPlans.length > 0 && (
+        <Section id="support" eyebrow="After installation" title="Service Plans">
+          <p className="pdoc-small">Service plans are billed separately from the project total and payment schedule. Choosing a plan here does not start billing.</p>
+          {[false, true].map(alarm => {
+            const set = offers.filter(item => item.alarm === alarm);
+            if (!set.length) return null;
+            const title = alarm ? 'Alarm monitoring' : 'Service plan';
+            const selected = alarm ? planChoice?.monitoring : planChoice?.selected;
+            const pick = alarm ? planChoice?.monitor : planChoice?.select;
+            return <div key={title} data-testid={alarm ? 'card-monitoring' : undefined}>
+              {alarm && <h3>Alarm monitoring</h3>}
+              {accepted && !set.some(({plan}) => plan.clientChoice && plan.selected) && <strong>No {title.toLowerCase()} selected.</strong>}
+              <div className="pdoc-plans" role={planChoice ? 'radiogroup' : undefined} aria-label={title}>
+                {set.map(({plan, index}) => <ServicePlan key={index} plan={plan} index={index} choice={planChoice} />)}
+                {pick && <button type="button" role="radio" aria-checked={!selected} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
+                  onClick={() => pick(null)}>No {title.toLowerCase()} for now</button>}
+              </div>
+              {!alarm && planChoice && set.some(({plan,index}) => selected === 'p'+index && plan.annualCents && plan.monthlyCents) &&
+                <label className="my-4 block">Support billing frequency
+                  <select className="mt-1 block min-h-11 w-full rounded-md border bg-white p-2" value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>
+                    <option value="annual">Annually</option><option value="monthly">Monthly</option>
+                  </select>
+                </label>}
+            </div>;
+          })}
+        </Section>
+      )}
+
+      {(hasSchedule || doc.paymentTerms) && (
+        <Section id="payments" eyebrow="Payments" title={payment.title}>
+          {payment.body && <RichText text={payment.body} />}
+          {hasSchedule && (
+            <table data-testid="list-schedule" className="pdoc-table pdoc-schedule pdoc-keep">
+              <thead>
+                <tr>
+                  <th scope="col">Milestone</th>
+                  <th scope="col">When</th>
+                  <th scope="col" className="r">
+                    Share
+                  </th>
+                  <th scope="col" className="r">
+                    Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {doc.paymentSchedule.map((m, i) => (
+                  <tr key={i}>
+                    <td className="pdoc-strong">{m.label}</td>
+                    <td>{m.due}</td>
+                    <td className="r">{formatBps(m.basisPoints)}</td>
+                    <td className="r pdoc-strong">{formatCents(m.amountCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>Total</td>
+                  <td className="r">100%</td>
+                  <td className="r">{formatCents(scheduleTotal)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+          {paymentSlot && <div className="pdoc-payment-slot">{paymentSlot}</div>}
+        </Section>
+      )}
+
+      {doc.serviceTerms && (
+        <Section id="terms" title={legal.title} className="pdoc-terms pdoc-break-before">
+          <RichText text={legal.body} />
+        </Section>
+      )}
+
+      </CurrentChapter.Provider>
+      {!presenter && <footer className="pdoc-foot">
+        <div>
+          <div className="pdoc-label">Prepared by</div>
+          <div className="pdoc-party-name">{company.name}</div>
+          {company.tagline}
+        </div>
+        <div><ContactLines email={company.email} phone={company.phone} website={company.website} address={company.address} /></div>
+      </footer>}
     </article>
   );
 }

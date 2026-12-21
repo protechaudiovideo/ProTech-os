@@ -220,10 +220,11 @@ test('an annual service selection signs with the project, saves only the payer-a
   await login(page, 'admin@e2e.test');
   const run = info.project.name + '-' + Date.now().toString(36);
   const { quoteId } = await newProposal(page, run);
-  await page.goto('/proposals/quotes/' + quoteId + '?tab=plans');
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=terms');
   const terms = page.getByText('Approved cancellation terms and service commitments').first();
   await terms.focus();
   await terms.press('Enter');
+  await terms.locator('..').locator('details summary').first().click();
   await expect(page.getByLabel('Approved cancellation policy').first()).toHaveValue('');
   const { body: { url } } = await call(page, 'POST', '/api/client-portal/proposals/' + quoteId + '/link', {});
   const client = await clientPage(browser, page);

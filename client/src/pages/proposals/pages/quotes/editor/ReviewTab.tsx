@@ -1,8 +1,9 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckCircle2, Eye, FileCheck2, GitCompare, Presentation, ExternalLink } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Camera, CheckCircle2, Eye, FileCheck2, GitCompare, Presentation, ExternalLink, Printer } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { buildCustomerDocument, compareDocuments, SECTION_LABELS, type CustomerDocument } from '@shared/proposals/document';
+import { calculateQuote } from '@shared/proposals/calc';
+import { summaryAllowances, buildCustomerDocument, compareDocuments, SECTION_LABELS, type CustomerDocument } from '@shared/proposals/document';
 import { formatCents } from '@shared/proposals/money';
 import { compareDateOnly, formatInstant, formatDateOnly } from '@shared/proposals/dates';
 import type { Client, Opportunity, Quote, Workspace } from '@shared/proposals/schemas';
@@ -32,6 +33,8 @@ export function ReviewTab({
   opportunity,
   onSave,
   saving,
+  previewActions,
+  onPrint,
 }: {
   quote: Quote;
   draft: Draft;
@@ -42,6 +45,8 @@ export function ReviewTab({
   opportunity: Opportunity | null;
   onSave: () => Promise<boolean>;
   saving: boolean;
+  previewActions: ReactNode;
+  onPrint?: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -55,8 +60,9 @@ export function ReviewTab({
   const localDoc = useMemo<CustomerDocument | null>(() => {
     if (validation.issues.length || !client) return null;
     try {
-      return buildCustomerDocument({
-        content: contentOfDraft(draft),
+      const content = contentOfDraft(draft);
+      const doc = buildCustomerDocument({
+        content,
         number: quote.number,
         version: quote.version,
         expiresOn: draft.expiresOn,
@@ -64,13 +70,14 @@ export function ReviewTab({
         company: ws.company,
         client: { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: client.address },
       });
+      return { ...doc, allowances: summaryAllowances(content, calculateQuote(content)) };
     } catch {
       return null;
     }
   }, [draft, validation.issues.length, client, opportunity, quote.number, quote.version, ws.company]);
 
   const current = pubs.data?.current ?? null;
-  const previewDoc = dirty ? localDoc : current?.document ?? localDoc;
+  const previewDoc = dirty || !current ? localDoc : { ...current.document, allowances: current.allowances };
   const publications = pubs.data?.publications ?? [];
   const matching = publications.find((p) => current && p.fingerprint === current.fingerprint);
 
@@ -116,6 +123,12 @@ export function ReviewTab({
   return (
     <div className="qe-review">
       <div className="stack-l qe-review-side">
+        <div className="card card-pad stack">
+          {previewActions}
+          <p className="small muted">
+            Present opens a scrolling proposal. Use the arrow beside Present to choose animated slides. Both views are private and leave the proposal status unchanged.
+          </p>
+        </div>
         {validation.issues.length > 0 && (
           <Banner kind="danger" title={`${validation.issues.length} issue${validation.issues.length === 1 ? '' : 's'} to fix`}>
             <ul className="qe-issues">
@@ -136,7 +149,7 @@ export function ReviewTab({
           </p>
           {dirty && (
             <Banner kind="warn" title="Unsaved changes" action={<Button size="s" variant="primary" pending={saving} onClick={() => void onSave()}>Save</Button>}>
-              The preview shows your unsaved draft. Snapshot and presentation actions use the saved proposal.
+              The preview here shows your draft. Opening either full-page view or printing saves your changes first.
             </Banner>
           )}
           {status !== 'accepted' && (
@@ -242,9 +255,9 @@ export function ReviewTab({
               Private owner view
             </Badge>
           </div>
-          <Link className="btn btn-s" to={`/quotes/${quote.id}/preview`}>
-            Full-page preview & print
-          </Link>
+          <Button size="s" icon={<Printer aria-hidden />} disabled={!onPrint || !!busy} onClick={onPrint}>
+            Print or save PDF
+          </Button>
         </div>
         {previewDoc ? (
           <div className="qe-preview">

@@ -1,0 +1,5 @@
+/* The format picker and meeting controls exist only on staff routes. */
+.present-button { display: inline-flex; }
+.present-button > button:first-child { flex: 1; border-start-end-radius: 0; border-end-end-radius: 0; }
+.present-button > button:last-child { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline: 9px; border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent); min-width: 36px; }
+.qe-preview-actions .present-button { flex: 1 0 auto; }

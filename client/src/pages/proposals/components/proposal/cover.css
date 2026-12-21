@@ -1,0 +1,188 @@
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url('/proposal-fonts/bodoni-moda-latin-standard-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-variation-settings: "opsz" 12;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url('/proposal-fonts/bodoni-moda-latin-standard-italic.woff2') format('woff2');
+  font-weight: 400 900;
+  font-variation-settings: "opsz" 12;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url('/proposal-fonts/dm-sans-latin-standard-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.pdoc .pc-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  padding: max(5.2svh,env(safe-area-inset-top)) 5.4cqi max(6.9svh,env(safe-area-inset-bottom));
+  background: #1b1a18;
+  color: #ffffff;
+  touch-action: pan-y pinch-zoom;
+  text-shadow: 0 1px 10px #000000a6;
+  outline: none;
+}
+.pc-photos, .pdoc .pc-photos img, .pc-photos::after {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.pc-photos { z-index: -1; overflow: hidden; }
+.pdoc .pc-photos img { object-fit: cover; opacity: 0; }
+.pdoc .pc-photos img.is-current { opacity: 1; }
+.pc-photos::after {
+  content: '';
+  background: linear-gradient(90deg,#00000029,transparent 72%),linear-gradient(#00000077,transparent 32%,#00000008 46%,#000000a3);
+}
+.pc-photos[data-custom=true]::after {
+  background: linear-gradient(90deg,#00000057,transparent 90%),linear-gradient(#00000066,transparent 28%,#0000008c 83%);
+}
+.pc-top,.pc-controls,.pc-gallery,.pc-navigation,.pc-menu-top,.pc-menu nav>button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pc-top { align-items: flex-start; margin-bottom: 10svh; }
+.pdoc .pc-logo { width: clamp(100px,9.1cqi,180px); max-height: 80px; object-fit: contain; filter: drop-shadow(0 1px 6px #00000099); }
+.pdoc :is(.pc-hero,.pc-navigation,.pc-menu) button {
+  display: inline-flex; align-items: center; gap: 1.1em; cursor: pointer; color: inherit; text-shadow: inherit;
+}
+.pdoc :is(.pc-hero,.pc-navigation,.pc-menu) button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.pc-contents { font-size: clamp(14px,1.1cqi,19px); letter-spacing: .17em; min-height: 44px; }
+.pc-contents svg { width: 3em; height: 2.45em; transform: scaleX(1.25); margin-right: -.32em; }
+.pc-top .pc-contents { margin-top: -.26em; }
+.pc-identity { margin-top: auto; }
+.pdoc.pdoc .pc-identity p { font-size: clamp(15px,1.46cqi,28px); letter-spacing: .148em; margin: 0 0 1.1em .19em; line-height: 1.45; }
+.pdoc.pdoc .pc-identity h1 {
+  font: 400 clamp(52px,min(8.82cqi,14svh),200px)/.93 var(--serif);
+  font-variation-settings: "opsz" 13;
+  letter-spacing: -.043em;
+  text-wrap: balance;
+}
+.pdoc.pdoc .pc-identity h1[data-size=medium] { font-size: clamp(42px,min(6.35cqi,10svh),140px); line-height: 1.04; }
+.pdoc.pdoc .pc-identity h1[data-size=long] { font-size: clamp(32px,min(5.2cqi,8svh),108px); line-height: 1.1; }
+.pc-identity em { display: block; font-style: italic; font-weight: 400; letter-spacing: -.032em; }
+.pc-controls { margin-top: 6.9svh; }
+.pdoc .pc-hero .pc-explore { font-size: clamp(16px,1.62cqi,28px); letter-spacing: .1em; gap: .94em; }
+.pc-explore span, .pc-gallery button::before {
+  display: grid; place-items: center; width: 3.55em; height: 3.55em;
+  border: 1.3px solid currentColor; border-radius: 50%;
+}
+.pc-explore svg { width: 2em; height: 2em; }
+.pc-gallery { gap: clamp(9px,1.35cqi,26px); font-size: clamp(13px,1.03cqi,18px); letter-spacing: .17em; font-variant-numeric: tabular-nums; }
+.pc-gallery button { position: relative; width: max(44px,2.85em); height: max(44px,2.85em); justify-content: center; }
+.pc-gallery button::before { content: ''; position: absolute; width: 2.5em; height: 2.5em; }
+.pc-gallery button svg { width: 1.45em; height: 1.45em; }
+.pc-gallery progress {
+  width: clamp(80px,12.5cqi,230px); height: 5px;
+  border: 1px solid #ffffffa3; background: transparent; color: currentColor; appearance: none;
+}
+.pc-gallery progress::-webkit-progress-bar { background: transparent; }
+.pc-gallery progress::-webkit-progress-value { background: currentColor; }
+.pc-gallery progress::-moz-progress-bar { background: currentColor; }
+.pc-navigation {
+  position: sticky; top: 0; z-index: 5;
+  padding: 5px 20px; font-size: 14px;
+}
+.pc-navigation .pc-contents { font-size: 14px; }
+.pc-back { font-variant-numeric: tabular-nums; }
+.pc-details { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; padding: clamp(30px,5cqi,76px) var(--edge); background: transparent; font-size: 15px; }
+.pc-details span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .16em; color: var(--muted); }
+.pc-details strong { display: block; font-size: 1.15em; font-weight: 500; margin-top: .45em; }
+.pdoc .pc-menu {
+  margin: auto 12px auto auto; padding: 0; border: 1px solid #ffffff38; border-radius: 30px; width: min(calc(100% - 24px),500px);
+  max-width: none; height: calc(100dvh - 24px); max-height: none; background: #181816dc; color: #fffefa; backdrop-filter: blur(36px) saturate(100%); overscroll-behavior: contain;
+}
+.pc-menu::backdrop { background: #00000066; }
+.pc-menu nav { display: flex; flex-direction: column; min-height: 100%; padding: 3vh clamp(22px,4vw,52px); }
+.pc-menu-top { margin-bottom: 3vh; letter-spacing: .16em; }
+.pc-menu-top button { min-width: 44px; height: 44px; justify-content: center; }
+.pdoc .pc-menu nav>button {
+  font: 400 clamp(24px,3.65vh,38px)/1.25 var(--serif); letter-spacing: -.04em; text-align: left;
+  width: 100%; border-top: 1px solid #ffffff32; padding: .42em 0; gap: .64em;
+}
+.pc-menu nav>button svg { margin-left: auto; }
+.pc-menu nav>button small,.pc-menu-tail { font: 400 13px/1.6 'DM Sans',sans-serif; color: #c8c7c3; letter-spacing: .07em; }
+.pc-menu-tail { margin-top: auto; padding-top: 22px; }
+body:has(.pc-menu[open]) { overflow: hidden; }
+@container proposal (max-width: 760px) {
+  .pc-navigation { gap: 8px; }
+  .pdoc .pc-navigation button.pc-back { display: none; }
+  .pdoc .pc-navigation .pc-contents { font-size: 13px; gap: .62em; white-space: nowrap; }
+  .pc-contents svg { width: 2.3em; }
+  .pdoc .pc-hero { padding: max(28px,4svh) 6cqi max(32px,5svh); }
+  .pdoc .pc-logo { width: clamp(82px,24cqi,128px); }
+  .pc-photos::after { background: linear-gradient(#00000070,transparent 27%,#0000004d 52%,#000000a6 100%); }
+  .pdoc.pdoc .pc-identity p { font-size: clamp(13px,3.55cqi,18px); letter-spacing: .1em; }
+  .pdoc.pdoc .pc-identity h1 { font-size: 14.7cqi; line-height: 1; }
+  .pdoc.pdoc .pc-identity h1[data-size=medium] { font-size: 10cqi; }
+  .pdoc.pdoc .pc-identity h1[data-size=long] { font-size: 8.8cqi; }
+  .pc-controls { margin-top: 5svh; flex-direction: column; align-items: flex-start; gap: 6svh; }
+  .pc-gallery { width: 100%; gap: 3.5cqi; }
+  .pc-gallery progress { flex: 1; height: 3px; }
+  .pc-gallery button::before { width: 40px; height: 40px; }
+  .pc-top { margin-bottom: 14svh; }
+  .pc-photos img { object-position: 46% center; }
+  .pc-photos[data-custom=true] img { object-position: center; }
+  .pc-menu nav>button { min-height: 48px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes pc-enter { from { opacity: 0; transform: translateY(22px); } }
+  @keyframes pc-open { from { transform: translateX(100%); } }
+  .pc-identity { animation: pc-enter .85s .05s both; }
+  .pc-controls { animation: pc-enter .75s .26s both; }
+  .pc-menu[open] { animation: pc-open .35s cubic-bezier(.2,.7,.28,1); }
+  .pdoc .pc-photos img { transition: opacity .8s, transform 1.6s ease-out; transform: scale(1.05); }
+  .pdoc .pc-photos img.is-current { transform: scale(1); }
+  .pc-gallery progress::-webkit-progress-value { transition: width .5s; }
+  .pc-explore span,.pc-gallery button,.pc-menu nav>button,.pc-contents svg { transition: color .3s, background .3s,transform .3s; }
+  .pc-contents:hover svg { transform: scaleX(.78); }
+  .pc-explore:hover span { color: #1c1b19; background: #fffefa; }
+  .pc-gallery button:hover { transform: scale(1.12); }
+  .pc-menu nav>button:hover { color: #87ceff; transform: translateX(5px); }
+}
+@media print {
+  .pdoc .pc-hero { min-height: 0; height: 48vh; padding: 24pt; }
+  .pdoc.pdoc .pc-identity h1[data-size] { font-size: 32pt; }
+  .pc-top .pc-contents,.pc-controls,.pc-navigation,.pc-menu,.pc-photos img:not(.is-current) { display: none !important; }
+  .pc-details { break-after: page; padding: 20pt; }
+}
+
+/* One material for controls that float over the photograph. */
+.pc-glass,.pdoc .pc-top .pc-contents,.pc-explore span,.pc-gallery button::before {
+  background: linear-gradient(115deg,#ffffff22,#ffffff08 52%,#ffffff12), #1b1b1a78;
+  border: 1px solid #ffffff45;
+  box-shadow: inset 0 1px 0 #ffffff47, inset 0 -1px 1px #ffffff26, 0 8px 32px #00000026;
+  -webkit-backdrop-filter: blur(25px);
+  backdrop-filter: blur(25px);
+  color: #fffefa;
+  border-radius: 999px;
+}
+.pdoc .pc-top .pc-contents { padding: 3px 21px 3px 22px; gap: 14px; font-size: clamp(14px,1.1cqi,17px); letter-spacing: .08em; }
+.pc-gallery button::before { z-index: -1; }
+.pc-gallery button { isolation: isolate; }
+.pc-gallery progress { border: 0; border-radius: 10px; height: 3px; background: #ffffff54; color: #89d2ff; }
+.pc-gallery progress::-webkit-progress-value { border-radius: 10px; }
+.pc-contents svg { transform: none; width: 2em; margin-right: 0; }
+.pc-menu nav > button small { font-variant-numeric: tabular-nums; }
+@container proposal (max-width: 600px) {
+  .pdoc .pc-top .pc-contents { padding: 1px 14px 1px 17px; gap: 10px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pdoc :is(.pc-contents,.pc-gallery button,.deck-nav button,.pc-details button,.pc-menu button,.pc-explore), .proposal-accept-bar button {
+    transition: scale .36s cubic-bezier(.22,1.5,.4,1), background-color .24s, color .24s, box-shadow .24s;
+  }
+  .pdoc :is(.pc-contents,.pc-gallery button,.deck-nav button,.pc-details button,.pc-menu button,.pc-explore):active,
+  .proposal-accept-bar button:active { scale: .94; transition-duration: .12s; }
+  .pdoc .pc-top .pc-contents:hover { background-color: #ffffff30; }
+}

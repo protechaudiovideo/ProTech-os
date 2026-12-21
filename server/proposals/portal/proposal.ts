@@ -1,3 +1,5 @@
+import { calculateQuote } from '@shared/proposals/calc';
+import { summaryAllowances } from '@shared/proposals/document';
 import { flagSignedServiceReview, linkSignedServices, markServiceChoice } from '../../service/service-choices';
 // Proposals through the client portal (CLP-010..028):
 //  - "Send to client": presents the proposal (Share with the client, FLD-116), puts it on the job's portal, and
@@ -143,14 +145,16 @@ export async function portalProposal(db: Db, portal: ClientPortal, publicationId
   const { ctx, tenantId } = await os();
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
-  const choices = detail.canSign
-    ? choicesView(contentOf(await selectableQuote(ctx, tenantId, quoteId, detail.document)))
+  const offered = detail.canSign
+    ? contentOf(await selectableQuote(ctx, tenantId, quoteId, detail.document))
     : null;
   const fresh = (await findDocument(db, 'proposal', quoteId))!;
   return {
     ...detail,
     supersededBy: detail.state === 'accepted' ? null : await newerCopy(quoteId, publicationId),
-    choices,
+    choices: offered ? choicesView(offered) : null,
+    // Enrich this view only. Never change the published copy or its signature fingerprint.
+    document: offered ? { ...detail.document, allowances: summaryAllowances(offered, calculateQuote(offered)) } : detail.document,
     deposit: detail.deposit ? { label: detail.deposit.label, amountCents: detail.deposit.amountCents, due: detail.deposit.due, instructions: detail.deposit.instructions } : null,
     payment: detail.state === 'accepted' ? await depositState(db, fresh) : null,
   };

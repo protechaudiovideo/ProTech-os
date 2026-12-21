@@ -3,7 +3,8 @@ import { withOriginals } from '../os/originals';
 import { unsafeOption } from '../../engineering/options';
 import { z } from 'zod';
 import { LIMITS } from '@shared/proposals/constants';
-import { buildCustomerDocument, canonicalJson, type CustomerDocument } from '@shared/proposals/document';
+import { calculateQuote } from '@shared/proposals/calc';
+import { buildCustomerDocument, canonicalJson, summaryAllowances, type CustomerDocument } from '@shared/proposals/document';
 import { todayIn } from '@shared/proposals/dates';
 import type { AcceptanceSnapshot, ClientIdentity, Quote } from '@shared/proposals/schemas';
 import type { AppContext, Principal } from '../context';
@@ -200,7 +201,11 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
     quoteStatus: view?.status ?? quote.status,
     original: view?.original,
     revision: (await getTenant(ctx.db, tenantId)).revision,
-    current: live ? { fingerprint: live.fingerprint, document: live.document } : null,
+    // Add the allowance breakdown beside the document. Keep the signed bytes and fingerprint untouched.
+    current: live ? {
+      fingerprint: live.fingerprint, document: live.document,
+      allowances: summaryAllowances(quote, calculateQuote(quote)),
+    } : null,
     currentError: liveError,
     estimateReview: live ? (await estimateReview(ctx, tenantId, quote, live.fingerprint))?.status ?? null : null,
     publications: rows.map((r) => summarize(r, events.get(r.id) ?? [])),

@@ -482,6 +482,27 @@ describe('Service agreement acceptance and payer choice', () => {
     expect(servicePlansForTotal(5000000,'signature').map(p=>p.tier)).toEqual(['signature']);
   });
 
+  it('locks plan definitions and client consent while allowing a recommendation and separate monitoring', async () => {
+    const { pm, customerId } = await setup();
+    const quoteId = await proposal(pm, customerId);
+    const save = async (patch: object, status = 200) => {
+      const { revision } = await ws(pm);
+      await pm.post('/api/proposals/workspace').send({ command: { type: 'quote.save', quoteId, patch }, revision }).expect(status);
+    };
+    const plans = [...servicePlansForTotal(0, 'priority'), ...monitoringPlans()];
+    await save({ supportPlans: plans });
+    for (const patch of [{ name: 'Edited' }, { monthlyCents: 10 }, { annualCents: 20 }, { description: 'New' },
+      { terms: 'Edited' }, { clientChoice: true }, { catalog: undefined, tier: undefined }]) {
+      await save({ supportPlans: [{ ...plans[0], ...patch }, ...plans.slice(1)] }, 422);
+    }
+    await save({ supportPlans: [] }, 422);
+    await save({ lines: [line({ id: 'ln_tv', name: 'TV', priceCents: 6_000_000 })] });
+    const offers = async () => (await ws(pm)).quotes.find((q: {id: string}) => q.id === quoteId).supportPlans;
+    expect(await offers()).toEqual(plans);
+    await save({ supportPlans: [...servicePlansForTotal(0), ...monitoringPlans()] });
+    expect(await offers()).toEqual([...servicePlansForTotal(6_000_000), ...monitoringPlans()]);
+  });
+
   async function sign(pick:boolean,noDeposit=false) {
     const {pm,customerId}=await setup();
     const quoteId=await proposal(pm,customerId);

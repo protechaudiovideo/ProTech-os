@@ -1,7 +1,7 @@
 import { projectFees } from '@shared/proposals/project-fees';
-import { policyLabels, monitoringPlans, servicePlansForTotal, isMonitoring } from '@shared/proposals/service-plans';
-import { PLAN_TIERS, type PlanTier } from '@shared/service';
-import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import { policyLabels, policyLines, recommendPlans, standardOffers, monitoringPlans, servicePlansForTotal, isMonitoring } from '@shared/proposals/service-plans';
+import { PLAN_TIERS } from '@shared/service';
+import { LockKeyhole, ChevronRight, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { validatePaymentSchedule, allocatePayments, supportPlanMonthlyTotal } from '@shared/proposals/calc';
 import { LIMITS } from '@shared/proposals/constants';
@@ -15,6 +15,7 @@ import { activeItems } from '@shared/proposals/proposalLibrary';
 import { useWorkspace } from '../../../lib/workspace';
 import { useIsPhone } from '@/components/ds/use-phone';
 import './editor.css';
+import './service-offers.css';
 
 /** Active items of one kind from the proposals library (D-01/D-02/D-03). */
 function useLibrary() {
@@ -280,6 +281,8 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
         </Field>
       </div>
       <div className="stack-l">
+        <AgreementTerms plans={draft.supportPlans} disabled={disabled}
+          onChange={supportPlans => setDraft(d => ({ ...d, supportPlans }))} />
         <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
         <div className="card card-pad stack">
           <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Presentation">Presentation</h2>
@@ -435,92 +438,118 @@ export function ScheduleEditor({
 // ---------------------------------------------------------------------------
 // Service plans
 // ---------------------------------------------------------------------------
-export function PlansSection({ plans, onChange, disabled, totalCents }: { totalCents:number; plans: SupportPlan[]; onChange: (p: SupportPlan[]) => void; disabled: boolean }) {
-  const set = (id: string, patch: Partial<SupportPlan>) => onChange(plans.map((p) => (p.id === id ? { ...p, ...patch, manual:true } : p)));
+type PlansProps = { plans: SupportPlan[]; onChange: (p: SupportPlan[]) => void; disabled: boolean };
+
+export function PlansSection({ plans, onChange, disabled, totalCents }: PlansProps & { totalCents: number }) {
+  const support = plans.filter(p => !isMonitoring(p));
+  const monitoring = plans.filter(isMonitoring);
+  const locked = disabled || plans.some(p => p.clientChoice);
+  const custom = !standardOffers(support);
+  const first = support[0];
+  const selected = support.find(p => p.selected);
+  const automatic = servicePlansForTotal(totalCents)[0]!;
+  const approved = support.some(p => p.policy);
+  const pinned = approved || support.some(p => p.manual);
+  const change = (next: SupportPlan[]) => {
+    if (plans.some(p => (p.policy || !p.catalog) && !next.some(t => t.id === p.id)) &&
+      !window.confirm('This will remove an existing offer and its terms from this draft. Continue?')) return;
+    onChange(next);
+  };
+  return (
+    <div className="qe-offers stack-l">
+      {!locked && (
+        <div className="qe-plan-choice">
+          <Field label="Recommended plan">
+            {props => <Select {...props} value={custom ? 'existing-' + (selected?.id ?? '') : !first ? '' : pinned ? first.tier : 'auto'}
+              onChange={e => {
+                const existing = support.find(p => 'existing-' + p.id === e.target.value);
+                if (existing) {
+                  change([...support.map(p => ({ ...p, selected: p === existing, recommended: p === existing, manual: true })), ...monitoring]);
+                  return;
+                }
+                const tier = PLAN_TIERS.find(t => t.key === e.target.value);
+                change(recommendPlans(plans, totalCents, tier?.key));
+              }}>
+              {custom && !selected && <option disabled value="existing-">Choose an existing offer</option>}
+              {custom && <optgroup label="Existing offers">{support.map(p =>
+                <option key={p.id} value={'existing-' + p.id}>{p.name}</option>)}</optgroup>}
+              {!first && <option value="" disabled>Choose a plan</option>}
+              <option value="auto" disabled={approved}>Auto · {automatic.name}</option>
+              {PLAN_TIERS.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
+            </Select>}
+          </Field>
+          <p className="small muted">
+            {custom ? 'Choosing a standard plan replaces the existing support offers in this draft.' :
+              approved ? 'Agreement terms keep this recommendation fixed as the project total changes.' :
+              pinned ? 'This recommendation stays fixed as the project total changes.' :
+              'Auto follows the project total. Clients see the recommendation and higher tiers only.'}
+          </p>
+        </div>
+      )}
+      {support.length > 0 ? (
+        <div className="qe-offer-list" aria-label="Service plan offers" role="group">
+          {support.map(plan => <OfferRow key={plan.id} plan={plan} />)}
+        </div>
+      ) : <p className="small muted">No service plans on this proposal.</p>}
+      {(!locked || monitoring.length > 0) && (
+        <div className="stack">
+          {locked ? <h2 className="qe-h2">Alarm monitoring</h2> :
+            <Checkbox label="Offer separate monthly alarm monitoring" checked={monitoring.length > 0}
+              disabled={!monitoring.length && support.length > LIMITS.supportPlans - 2}
+              onChange={e => change(e.target.checked ? [...support, ...monitoringPlans()] : support)} />}
+          {monitoring.length > 0 && <div className="qe-offer-list">
+            {monitoring.map(plan => <OfferRow key={plan.id} plan={plan} />)}
+          </div>}
+        </div>
+      )}
+      <p className="small muted qe-offer-note"><LockKeyhole size={14} aria-hidden />
+        <span>Plan names, prices and inclusions are fixed. Billing requires separate client authorization.
+          {!locked && ' Review agreement terms under Scope & terms.'}</span>
+      </p>
+    </div>
+  );
+}
+
+function OfferRow({ plan }: { plan: SupportPlan }) {
+  const label = plan.clientChoice ? (plan.selected ? 'Client choice' : '') :
+    isMonitoring(plan) ? '' : (plan.recommended ?? plan.selected) ? 'Recommended' : 'Alternative';
+  return (
+    <details className="qe-offer">
+      <summary>
+        <ChevronRight className="qe-offer-arrow" size={16} aria-hidden />
+        <span className="qe-offer-name">{plan.name}</span>
+        {label && <span className={plan.selected ? 'qe-offer-picked' : 'muted'}>{label}</span>}
+        <span className="qe-offer-price money">
+          <span>{formatCents(plan.monthlyCents)}<span className="muted"> / mo</span></span>
+          <span>{plan.annualCents > 0 && <>{formatCents(plan.annualCents)}<span className="muted"> / yr</span></>}</span>
+        </span>
+      </summary>
+      <div className="qe-offer-detail small">
+        {plan.description && <p className="prewrap">{plan.description}</p>}
+        {plan.terms && <p className="prewrap muted">{plan.terms}</p>}
+        {policyLines(plan.policy).map(line => <p key={line}>{line}</p>)}
+      </div>
+    </details>
+  );
+}
+
+
+/** These are agreement-specific commitments, independent of the catalog definition. */
+function AgreementTerms({ plans, disabled, onChange }: PlansProps) {
+  const set = (id: string, patch: Partial<SupportPlan>) => onChange(plans.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const setPolicy = (p:SupportPlan,key:keyof ServiceOfferPolicy,value:string|number|undefined) => {
     const policy={...p.policy,[key]:value};
     if (value===undefined || value==='') delete policy[key];
     set(p.id,{policy:Object.keys(policy).length?policy:undefined});
   };
-  const monthly = plans.filter((p) => p.selected).reduce((s, p) => s + p.monthlyCents, 0);
-  const library = activeItems(useLibrary(), 'service_plan');
+  if (!plans.some(p => p.catalog) || plans.some(p => p.clientChoice)) return null;
   return (
-    <div className="stack-l">
-      <details className="small muted">
-        <summary className="cursor-pointer py-2">Support plans are separate from the one-time total.</summary>
-        Plans appear separately and do not affect milestones or tax. Selecting one does not create a recurring charge.
-      </details>
-      <div className="row-between">
-        <div className="small muted">
-          {plans.length} of {LIMITS.supportPlans} plans{monthly ? ` · selected total ${formatCents(monthly)}/month` : ''}
-        </div>
-        {!disabled && library.length > 0 && (
-          <Select
-            sizeVariant="s"
-            aria-label="Add a plan from the library"
-            value=""
-            disabled={plans.length >= LIMITS.supportPlans}
-            onChange={(e) => {
-              const lp = library.find((x) => x.id === e.target.value);
-              if (lp)
-                onChange([
-                  ...plans,
-                  { id: `sp_${newLineId().slice(3)}`, name: lp.name, description: lp.data.description, monthlyCents: lp.data.monthlyCents, annualCents: lp.data.annualCents, selected: false, terms: lp.data.terms },
-                ]);
-            }}
-          >
-            <option value="">Add from library…</option>
-            {library.map((lp) => (
-              <option key={lp.id} value={lp.id}>
-                {lp.name}
-              </option>
-            ))}
-          </Select>
-        )}
-        {!disabled && (
-          <Button
-            variant="primary"
-            size="s"
-            icon={<Plus aria-hidden />}
-            disabled={plans.length >= LIMITS.supportPlans}
-            onClick={() => onChange([...plans, { id: `sp_${newLineId().slice(3)}`, name: 'Support plan', description: '', monthlyCents: 0, annualCents: 0, selected: false, terms: '' }])}
-          >
-            Add support plan
-          </Button>
-        )}
-      </div>
-      {!disabled && <div className="stack">
-        <Field label="Replace support offers with standard pricing" hint="Select a tier to recommend it first and show higher tiers only. This replaces any negotiated support offers in this draft.">
-          {f=><Select {...f} value="" onChange={e=>{
-            const selected=e.target.value;
-            if (selected) onChange([...servicePlansForTotal(totalCents, selected==='auto'?undefined:selected as PlanTier), ...plans.filter(isMonitoring)]);
-          }}>
-            <option value="">Choose a recommendation…</option>
-            <option value="auto">By project total ({servicePlansForTotal(totalCents)[0]!.name})</option>
-            {PLAN_TIERS.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}
-          </Select>}
-        </Field>
-        <Checkbox label="Offer separate monthly alarm monitoring" checked={plans.some(isMonitoring)} disabled={!plans.some(isMonitoring)&&plans.length>LIMITS.supportPlans-2}
-          onChange={e=>onChange(e.target.checked?[...plans,...monitoringPlans()]:plans.filter(p=>!isMonitoring(p)))}/>
-        <p className="small muted">Verify the terms, staffed support hours, response times, labor, visits, reviews and cancellation policy before sharing. Clients authorize recurring payments separately.</p>
-      </div>}
-      {plans.length === 0 && <p className="muted small">No support plans on this proposal.</p>}
-      <div className="qe-plans">
-        {plans.map((p) => (
-          <div key={p.id} className={`card card-pad stack ${p.selected ? 'qe-plan-selected' : ''}`}>
-            <div className="grid-2">
-              <Field label="Plan name">{(f) => <CommitText {...f} value={p.name} disabled={disabled} maxLength={180} onCommit={(v) => set(p.id, { name: v.trim() || p.name })} />}</Field>
-              <Field label="Monthly price">{(f) => <MoneyInput {...f} cents={p.monthlyCents} disabled={disabled} onCommit={(v) => set(p.id, { monthlyCents: v })} />}</Field>
-              <Field label="Annual price" hint="$0.00 if not offered yearly">{(f) => <MoneyInput {...f} cents={p.annualCents ?? 0} disabled={disabled} onCommit={(v) => set(p.id, { annualCents: v })} />}</Field>
-            </div>
-            <Field label="Included services">
-              {(f) => <Textarea {...f} rows={3} maxLength={LIMITS.description} value={p.description} disabled={disabled} onChange={(e) => set(p.id, { description: e.target.value })} />}
-            </Field>
-            <Field label="Coverage, response times and terms" hint="e.g. hours of coverage, remote vs on-site response, 24/7 only if you provide it.">
-              {(f) => <Textarea {...f} rows={3} maxLength={LIMITS.supportTerms} value={p.terms} disabled={disabled} onChange={(e) => set(p.id, { terms: e.target.value })} />}
-            </Field>
-            {p.catalog && <details>
-              <summary className="cursor-pointer py-3">Approved cancellation terms and service commitments</summary>
+    <details className="card card-pad">
+      <summary className="cursor-pointer py-2">Approved cancellation terms and service commitments</summary>
+      <div className="stack">
+        {plans.filter(p => p.catalog).map(p => (
+          <details key={p.id}>
+            <summary className="cursor-pointer py-2">{p.name}</summary>
               <div className="stack">
                 <p className="small muted">Only enter verified commitments. These appear in the signed copy. Live billing requires the cancellation policy and notice period.</p>
                 <Field label="Approved cancellation policy">
@@ -541,18 +570,9 @@ export function PlansSection({ plans, onChange, disabled, totalCents }: { totalC
                     {f=><Input {...f} maxLength={300} disabled={disabled} value={p.policy?.[k]??''} onChange={e=>setPolicy(p,k,e.target.value)}/>}
                   </Field>)}
               </div>
-            </details>}
-            <div className="row-between">
-              {!isMonitoring(p) && <Checkbox label="Show as the recommended selection" checked={p.selected} disabled={disabled} onChange={e=>onChange(plans.map(t=>({...t,manual:true,selected:t.id===p.id&&e.target.checked,recommended:t.id===p.id&&e.target.checked})))} />}
-              {!disabled && (
-                <Button size="s" variant="danger" icon={<Trash2 aria-hidden />} onClick={() => onChange(plans.filter((x) => x.id !== p.id))}>
-                  Remove
-                </Button>
-              )}
-            </div>
-          </div>
+          </details>
         ))}
       </div>
-    </div>
+    </details>
   );
 }

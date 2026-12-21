@@ -171,6 +171,7 @@ describe('agent REST adapter', () => {
     const edit = await call(s.env, s.owner, 'fieldline_edit_proposal', {
       quoteId,
       summary: 'Updated by agent',
+      recommendedServiceTier: 'proactive',
       addItems: [{ productId: s.spkId, quantity: 1, location: 'Kitchen', system: 'Audio' }],
       lineChanges: [{ lineId, quantity: 3 }],
       revision: rev,
@@ -182,9 +183,16 @@ describe('agent REST adapter', () => {
     expect(q.lines.find((l) => l.id === lineId)!.quantity).toBe(3);
     expect(q.lines.find((l) => l.id === lineId)!.priceCents).toBe(69_900);
     expect(q.summary).toBe('Updated by agent');
+    expect(q.supportPlans.map(p => p.name)).toEqual(['Proactive', 'Signature']);
+    const forged = await call(s.env, s.owner, 'fieldline_edit_proposal', {
+      quoteId, supportPlans: [{ ...q.supportPlans[0], name: 'Edited' }],
+      revision: (await ws(s.env, s.owner)).revision, requestId: 'edit-fake-plan-001',
+    });
+    expect(forged.status).toBe(422);
     const replay = await call(s.env, s.owner, 'fieldline_edit_proposal', {
       quoteId,
       summary: 'Updated by agent',
+      recommendedServiceTier: 'proactive',
       addItems: [{ productId: s.spkId, quantity: 1, location: 'Kitchen', system: 'Audio' }],
       lineChanges: [{ lineId, quantity: 3 }],
       revision: rev,
@@ -214,6 +222,7 @@ describe('agent REST adapter', () => {
     expect(locked.status).toBe(409);
     q = (await ws(s.env, s.owner)).quotes[0];
     expect(q.summary).toBe('Updated by agent');
+    expect(q.supportPlans.map(p => p.name)).toEqual(['Proactive', 'Signature']);
     const v2 = await call(s.env, s.owner, 'fieldline_new_version', { quoteId, revision: (await ws(s.env, s.owner)).revision, requestId: 'version-request-1' });
     expect(v2.status).toBe(200);
     const nv = (await ws(s.env, s.owner)).quotes.find((x) => x.id === v2.body.result.selectedId)!;
