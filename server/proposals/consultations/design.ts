@@ -130,6 +130,37 @@ const singular = new Set<Role>([
 ]);
 const count = (lines: DraftLine[]) => lines.reduce((n, l) => n + l.quantity, 0);
 
+// Counting aloud is different from specifying a range. Preserve the final
+// count of an enumeration, and prefer a later bounded correction. Never turn
+// unrelated room numbers, distances or measurements into opening quantities.
+function openingAllowance(lines: string[]) {
+  const names = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+  const num = (s: string) => Number(s) || names.indexOf(s.toLowerCase());
+  const token = /\b(?:[1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi;
+  let resolved: number | undefined;
+  for (const line of lines) {
+    if (
+      /\b(?:feet|inches|volts?|amps?|yards?|floors?|minutes?|years?|months?|hours?|percent|rooms?|cameras?|speakers?)\b/i.test(
+        line,
+      )
+    )
+      continue;
+    const matches = [...line.matchAll(token)];
+    if (matches.length < 2) continue;
+    const separators = matches
+      .slice(1)
+      .map((m, i) => line.slice(matches[i].index! + matches[i][0].length, m.index).trim());
+    if (!separators.every((s) => /^(?:or|,|,\s*(?:yeah|okay),|to)$/i.test(s))) continue;
+    const vals = matches.map((m) => num(m[0]));
+    if (vals.length === 2 && Math.abs(vals[0] - vals[1]) === 1) {
+      resolved = Math.min(...vals);
+    } else if (vals.length >= 3 && vals.every((n, i) => i === 0 || n === vals[i - 1] + 1 || n === vals[i - 1])) {
+      resolved = vals.at(-1);
+    }
+  }
+  return resolved;
+}
+
 export function compileDesign(
   plan: DraftPlan,
   input: Requirement[],
@@ -242,23 +273,19 @@ export function compileDesign(
           !withheld.test(c) &&
           !/\b(?:if|no|not|maybe|electrician|builder|future only)\b/i.test(c),
       );
-      const countRange =
-        /\b([1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+or\s+|,\s*(?:yeah,\s*)?)([1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i;
-      const range = citations.map((c) => c.match(countRange)).find(Boolean);
+      const count = openingAllowance([...new Set(r.cites)].sort((a, b) => a - b).map((n) => sentences[n - 1]));
       if (
         cable &&
-        range &&
+        count &&
         !/\b(?:by others|reuse|existing|builder|electrician|owner|optional|defer\w*)\b/i.test(text)
       ) {
-        const number = (x: string) =>
-          Number(x) ||
-          'zero one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(x.toLowerCase());
-        const low = Math.min(number(range[1]), number(range[2]));
-        if (low > 0 && Math.abs(number(range[1]) - number(range[2])) === 1) {
-          r = { ...r, state: 'include', quantity: low };
+        if (r.quantity && Math.abs(r.quantity - count) > 1) {
+          ask('Resolve conflicting counts for shade openings in ' + r.room + '.');
+        } else {
+          r = { ...r, state: 'include', quantity: count };
           citations.push(cable);
           text = citations.join(' ');
-          ask('Provisional shade wiring for ' + low + ' openings. Confirm the final count and who supplies wiring.');
+          ask('Provisional shade wiring for ' + count + ' openings. Confirm the final count and who supplies wiring.');
         }
       }
     }
@@ -814,7 +841,9 @@ export function compileDesign(
       plan.assumptions.push('Recorder capacity is provisional pending video quality and retention requirements.');
     if (demand.shadeRuns)
       plan.assumptions.push(
-        'Shade prewire covers the wiring only. Finished shades and motors require a separate selection.',
+        'Shade prewire includes ' +
+          demand.shadeRuns +
+          ' provisional runs. Finished shades and motors require a separate selection.',
       );
   }
   if (plan.lines.length)
