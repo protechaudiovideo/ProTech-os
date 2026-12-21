@@ -40,11 +40,12 @@ export const requirements = z
       room: z.string().trim().min(1).max(100),
       quantity: z.int().min(1).max(999).nullable(),
       cites: z.array(z.int().min(1)).min(1).max(8),
+      anchor: z.string().trim().min(4).max(220),
       model: z.string().trim().max(90),
     }),
   )
   .max(120);
-export type Requirement = z.infer<typeof requirements>[number];
+export type Requirement = Omit<z.infer<typeof requirements>[number], 'anchor'> & { anchor?: string };
 type Proof = { lineKey: string; quote: string };
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, '');
 const key = (s: string) => s.trim().toUpperCase();
@@ -224,8 +225,56 @@ export function compileDesign(
       ask('Confirm an invalid location or model for ' + r.role + '.');
       return [];
     }
-    const citations = [...new Set(r.cites)].map((n) => sentences[n - 1]).filter(Boolean);
-    if (!citations.length || r.cites.some((n) => !sentences[n - 1])) {
+    // One bad index must not discard independently supported room placements.
+    // Exact words are checked against complete source sentences, including any
+    // negation outside a quoted fragment. Never accept invented evidence.
+    const ids = new Set(r.cites.filter((n) => Number.isInteger(n) && n > 0 && n <= sentences.length));
+    const anchor = r.anchor?.trim().replace(/^\[\d+\]\s*/, '');
+    if (anchor && anchor.length >= 4) {
+      const words = anchor.toLowerCase();
+      const matches = sentences.flatMap((s, i) => (s.toLowerCase().includes(words) ? [i + 1] : []));
+      if (matches.length === 1) ids.add(matches[0]);
+    }
+    if (r.role === 'shadeWire' && (r.state === 'include' || r.state === 'unknown')) {
+      // Recover a bounded quantity from a consecutive walkthrough only when
+      // an independent cable instruction and one unambiguous opening count
+      // agree. Do not combine disjoint groups or select a motor package.
+      const shadeCable = sentences.findIndex(
+        (c) =>
+          /\b(?:run\w*|pull\w*|pre[ -]?wir\w*|wir\w*)\b.{0,42}\b(?:shades?|blinds?|curtains?)\b/i.test(c) &&
+          !withheld.test(c) &&
+          !/\b(?:if|no|not|maybe|electrician|builder|future only)\b/i.test(c),
+      );
+      const conflicts = sentences.some(
+        (c) =>
+          anchors.shadeWire.test(c) &&
+          /\b(?:omit|skip|defer|cancel|no (?:new )?(?:shades?|shade wiring)|by others|electrician (?:runs?|pulls?)|not (?:doing|wiring))\b/i.test(
+            c,
+          ),
+      );
+      if (
+        shadeCable >= 0 &&
+        !conflicts &&
+        input.filter((a) => a.role === 'shadeWire' && ['include', 'unknown'].includes(a.state)).length === 1
+      ) {
+        const counts = sentences.flatMap((s, i) => {
+          const n = openingAllowance([s]);
+          if (!n) return [];
+          const nearby = sentences.slice(Math.max(i - 8, 0), i + 1).join(' ');
+          return /\b(?:shades?|windows?|curtains?|blinds?|openings?)\b/i.test(nearby) &&
+            !/\b(?:camera\w*|access point\w*|speakers?|detectors?)\b/i.test(nearby)
+            ? [{ n, index: i + 1 }]
+            : [];
+        });
+        if (counts.length && new Set(counts.map((c) => c.n)).size === 1) {
+          ids.add(shadeCable + 1);
+          for (const c of counts) ids.add(c.index);
+        }
+      }
+    }
+    r = { ...r, cites: [...ids].sort((a, b) => a - b) };
+    const citations = r.cites.map((n) => sentences[n - 1]);
+    if (!citations.length) {
       ask('Check the source reference for ' + r.role + ' in ' + r.room + '.');
       return [];
     }

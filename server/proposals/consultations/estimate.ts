@@ -75,7 +75,7 @@ export async function estimate(
     transcript,
     rulesText,
     fetch: params.fetch,
-    signal: AbortSignal.timeout(Math.min(145000, deadline - Date.now())),
+    signal: AbortSignal.timeout(Math.min(175000, deadline - Date.now())),
     onUsage: async (u) => {
       inputTokens += u.inputTokens;
       outputTokens += u.outputTokens;
