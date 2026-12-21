@@ -180,11 +180,12 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     const clean = name === 'cameras' ? clause.replace(/\b(?:door ?bell cameras?|camera door ?bells?)\b/g, '') : clause;
     const match = phrase.exec(clean);
     if (!match || attachment.test(clause) || infrastructure.test(clause)) continue;
-    if (excluded.test(clause) && !replace.test(clause)) {
-      if (
-        /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel)\b/.test(clause) &&
-        !/\b(?:more|extra|additional|other)\b/.test(clause)
-      ) {
+    // Only an instruction directed at this device can revoke its earlier count.
+    // "No, the cameras are license free" answers a different question.
+    const prefix = clean.slice(0, match.index).trimEnd();
+    const cancel = /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel|remove|leave out)(?: (?:the|any|new|those|all|outdoor|indoor|video|security|wired|wireless|monitored|supplemental|\d+))*$/.test(prefix);
+    if ((cancel || excluded.test(clause)) && !replace.test(clause)) {
+      if (cancel && !/\b(?:more|extra|additional|other)\b/.test(clause)) {
         declined = true;
         requested = 0;
         placed.clear();
@@ -230,7 +231,9 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       const prior = placed.get(room[1]) ?? 0;
       placed.set(room[1], n + (additional ? prior : 0));
     }
-    requested = room && !correction ? requested : additional && !correction ? requested + n : n;
+    if (correction) requested = n;
+    else if (!room && additional) requested += n;
+    else if (!room) requested = Math.max(requested, n);
     provisional = !explicit.test(clause);
     declined = false;
   }

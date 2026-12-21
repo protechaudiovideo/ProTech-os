@@ -1,5 +1,6 @@
 // What the Consultations pages, the editor banner and the MCP tools see (CNS-060..CNS-066). Prices are sell prices
 // (Proposals users see those already); costs never leave the server here.
+import { segmentsFromText } from './intake';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { customers } from '@shared/schema';
 import { consultationRuns, consultations, type Consultation } from '@shared/schema/consultations';
@@ -85,10 +86,14 @@ export async function consultationDetail(db: Db, c: Consultation): Promise<Consu
     eligibleRecording(c) ? salesKey(db) : null,
   ]);
   const d = c.draft;
+  // Earlier plain-text imports clipped the displayed speaker turn at 20k.
+  // Reconstruct from the stored original without changing the consultation.
+  const segments = c.source === 'paste' && c.transcript && c.segments.some((s) => s.text.length === 20_000)
+    ? segmentsFromText(c.transcript) : c.segments;
   return {
     ...item(c, names, quotes),
-    transcript: c.segments.length ? null : c.transcript,
-    segments: c.segments,
+    transcript: segments.length ? null : c.transcript,
+    segments,
     summary: c.summary,
     audioUrl: c.audioUrl,
     hasUploadedAudio: Boolean(c.audioFileKey),

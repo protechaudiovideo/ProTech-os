@@ -153,7 +153,7 @@ export function segmentsFromText(text: string): TranscriptSegmentRow[] {
     if (last) last.text = `${last.text} ${line}`;
     else out.push({ speaker: 'Speaker', start: null, end: null, text: line });
   }
-  return out.map((s) => ({ ...s, text: s.text.slice(0, 20_000) }));
+  return out;
 }
 
 function segmentsFromArray(arr: unknown[]): TranscriptSegmentRow[] {

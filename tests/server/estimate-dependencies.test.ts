@@ -203,3 +203,14 @@ it('separates doorbell cameras and installation accessories from surveillance ca
     ).some((g) => g.key === 'scope.cameras'),
   ).toBe(false);
 });
+
+it('keeps counts through unrelated answers, but honors cancellations and corrected totals', () => {
+  const text = 'I think three security cameras for the doors. ';
+  const gap = (tail: string) => check(text + tail, ['IP camera', 2]).some((g) => g.key === 'scope.cameras');
+  expect(gap('No, all cameras are license free. You need a camera app.')).toBe(true);
+  expect(gap('No monthly fee for cameras.')).toBe(true);
+  expect(gap('We have no plans for additional cameras.')).toBe(true);
+  expect(gap('No cameras.')).toBe(false);
+  expect(gap('Skip the security cameras.')).toBe(false);
+  expect(gap('Actually install two cameras.')).toBe(false);
+});
