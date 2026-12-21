@@ -62,6 +62,7 @@ export function createFakeStripe(): FakeStripe {
       const id = rid('pi');
       const pi: PayIntent = {
         id, object: 'payment_intent', livemode: false, status: 'requires_payment_method', amount: input.amountCents, currency: 'usd',
+        ...(input.saveFor ? {customer:input.saveFor, setup_future_usage:'off_session'} : {}),
         metadata: { ...input.metadata }, client_secret: `${id}_secret_${randomBytes(6).toString('hex')}`,
         payment_method_types: [input.method === 'ach' ? 'us_bank_account' : 'card'], payment_method: null, latest_charge: null, next_action: null, last_payment_error: null,
       };

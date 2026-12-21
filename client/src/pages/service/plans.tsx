@@ -1,3 +1,4 @@
+import { SitePicker } from './Contracts';
 // Service plans (SVC-040..046): Essentials+, Priority, Proactive and Signature; annual billing 10% off (the default).
 // Enroll a client, cancel, and (admins) approve or decline a renewal. Stripe billing is prepared only: nothing is
 // charged from ProTech OS. Prices show only for people who see prices (the server leaves them out otherwise).
@@ -88,7 +89,7 @@ export function PlansPage() {
 
 function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: () => void }) {
   const act = useAct();
-  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [siteId,pick]=useState(''); const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [tier, setTier] = useState('priority');
   const [period, setPeriod] = useState('annual');
   const [start, setStart] = useState(todayYmd());
@@ -99,7 +100,7 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Enroll a client</DialogTitle><DialogDescription>Nothing is charged from ProTech OS; this records the plan and its renewal date.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={setCustomer} testId="input-plan-customer" /></div>
+          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></div>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
           <div className="grid gap-1.5"><Label htmlFor="pl-tier">Plan</Label>
             <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></div>
           <div className="grid grid-cols-2 gap-3">
@@ -113,7 +114,7 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
         </p>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!customer} data-testid="button-save-new-plan" onClick={async () => { if (await act(() => post('/api/service/plans', { customerId: customer!.id, tier, billingPeriod: period, startDate: start }), 'Enrolled')) onClose(); }}>Enroll</Button>
+          <Button disabled={!customer} data-testid="button-save-new-plan" onClick={async () => { if (await act(() => post('/api/service/plans', { customerId: customer!.id, siteId:siteId||undefined,tier, billingPeriod: period, startDate: start }), 'Enrolled')) onClose(); }}>Enroll</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

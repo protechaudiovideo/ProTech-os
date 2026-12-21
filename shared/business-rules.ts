@@ -1,3 +1,4 @@
+import { standardPlanRules } from './proposals/service-plans';
 // The business rules (plan 4.2 and Phase 7, SPN-030): one typed settings store that replaces the rules copied
 // across dozens of Notion pages and bot prompts. Each section is validated with zod and has a default taken
 // from Ben's decisions (docs/decisions.md D-36..D-42). The server reads them with getBusinessRules()
@@ -249,12 +250,7 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     minValidityDays: 30,
     discountLineLabel: 'Discount',
     extraPartsLabel: 'Extra parts & materials',
-    servicePlans: [
-      { name: 'Essentials+', monthlyCents: 6_900, recommendUpToCents: 1_500_000, neverDefault: false },
-      { name: 'Priority', monthlyCents: 16_900, recommendUpToCents: 5_000_000, neverDefault: false },
-      { name: 'Proactive', monthlyCents: 24_900, recommendUpToCents: 0, neverDefault: false },
-      { name: 'Signature', monthlyCents: 48_900, recommendUpToCents: 0, neverDefault: true },
-    ],
+    servicePlans: standardPlanRules,
     annualDiscountPercent: 10,
     depositInstructions: 'The deposit is due when you accept. ProTech will send the deposit invoice with payment options; equipment is ordered once it clears.',
     clientOnlinePayments: false,

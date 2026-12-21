@@ -1,3 +1,4 @@
+import { flagSignedServiceReview, linkSignedServices, markServiceChoice } from '../../service/service-choices';
 // Proposals through the client portal (CLP-010..028):
 //  - "Send to client": presents the proposal (Share with the client, FLD-116), puts it on the job's portal, and
 //    emails / texts the client a short message with the link (held unless switched on), or the person copies it.
@@ -168,7 +169,9 @@ function checkChoices(input: unknown): ClientChoices {
   const c = input as ClientChoices;
   if (!c || !Array.isArray(c.options) || c.options.length > 400 || c.options.some((k) => typeof k !== 'string' || !/^o\d{1,4}$/.test(k))) throw badRequest('Those choices are not valid.');
   if (c.plan !== null && (typeof c.plan !== 'string' || !/^p\d{1,3}$/.test(c.plan))) throw badRequest('That service plan is not valid.');
-  return { options: [...new Set(c.options)], plan: c.plan };
+  if (c.monitoring != null && (typeof c.monitoring !== 'string' || !/^p\d{1,3}$/.test(c.monitoring))) throw badRequest('Invalid monitoring choice.');
+  if (c.cadence !== undefined && !['monthly','annual'].includes(c.cadence)) throw badRequest('Invalid billing frequency.');
+  return { options: [...new Set(c.options)], plan: c.plan, monitoring:c.monitoring??null, cadence:c.cadence??'annual' };
 }
 
 /** Totals and payment schedule for the client's ticks, as they tick. */
@@ -235,6 +238,9 @@ export async function acceptProposal(db: Db, req: Request, portal: ClientPortal,
       }
     }
   }
+  if (input.choices!==undefined && quote.supportPlans.length) {
+    await markServiceChoice(db,target,doc.jobId,doc.customerId!);
+  }
   const signed = await requestSignature(db, req, doc.customerId!, target, { signerName: input.signerName });
   if (signed.accepted || !signed.signUrl) return { publicationId: target, signToken: null, accepted: true };
   return { publicationId: target, signToken: signed.signUrl.slice('/sign/'.length), accepted: false };
@@ -245,17 +251,17 @@ export async function acceptProposal(db: Db, req: Request, portal: ClientPortal,
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * The deposit invoice for an accepted proposal: the job's first invoicing milestone (MNY-010, made from the accepted
+ * The deposit invoice for an accepted proposal: the job's acceptance milestone (MNY-010, made from the accepted
  * schedule), issued once (source key "milestone:<id>", the same key milestone invoicing uses) and its pay link.
  */
 export async function ensureDepositInvoice(db: Db, d: ClientDocument): Promise<{ invoiceId: string; payUrl: string }> {
   if (d.invoiceId) return { invoiceId: d.invoiceId, payUrl: await invoicePayUrl(db, d.invoiceId) };
-  const [m] = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, d.jobId), isNull(invoiceMilestones.archivedAt))).orderBy(asc(invoiceMilestones.seq)).limit(1);
+  const [m] = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, d.jobId), eq(invoiceMilestones.trigger, 'acceptance'), isNull(invoiceMilestones.archivedAt))).orderBy(asc(invoiceMilestones.seq)).limit(1);
   let amountCents = m?.amountCents ?? 0;
   let label = m?.label ?? 'Deposit';
   if (!m) {
     const s = await getAcceptedPaymentSchedule(db, d.jobId);
-    const first = s?.paymentSchedule[0];
+    const first = s?.paymentSchedule.find(m => m.dueEvent === 'acceptance');
     if (!first) throw conflict('This proposal has no deposit.', 'no_deposit');
     amountCents = first.amountCents;
     label = first.label;
@@ -274,6 +280,7 @@ export async function proposalDeposit(db: Db, portal: ClientPortal, publicationI
   const d = (await findDocument(db, 'proposal', quoteId))!;
   const detail = await sharedProposalDetail(db, d.customerId!, publicationId);
   if (detail.state !== 'accepted') throw conflict('Accept and sign the proposal first.', 'not_accepted');
+  if (!detail.deposit) throw conflict('This proposal has no deposit.', 'no_deposit');
   try {
     return await ensureDepositInvoice(db, d);
   } catch (e) {
@@ -288,6 +295,12 @@ export async function proposalDeposit(db: Db, portal: ClientPortal, publicationI
 
 onProposalAccepted(async (e) => {
   const db = getDb();
+  try {
+    await linkSignedServices(db,e);
+  } catch {
+    console.warn('[service] Signed choice needs review',e.proposal.quoteId);
+    await flagSignedServiceReview(db,e).catch(()=>console.warn('[service] Review queue unavailable',e.proposal.quoteId));
+  }
   const d = await findDocument(db, 'proposal', e.proposal.quoteId);
   if (!d || d.acceptedAt) return;
   const at = new Date(e.acceptedAt);
@@ -298,7 +311,7 @@ onProposalAccepted(async (e) => {
   if (e.method !== 'e_signature') return;
   let payUrl: string | null = null;
   try {
-    payUrl = (await ensureDepositInvoice(db, doc)).payUrl;
+    if (e.paymentSchedule.some(m => m.dueEvent === 'acceptance' && m.amountCents > 0)) payUrl = (await ensureDepositInvoice(db, doc)).payUrl;
   } catch (err) {
     console.warn('[client-portal] deposit invoice not issued', err instanceof Error ? err.message : err);
   }

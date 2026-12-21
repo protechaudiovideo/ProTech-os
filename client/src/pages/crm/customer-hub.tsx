@@ -317,6 +317,7 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
   const { data: p } = useQuery<{ plans: PlanRow[] }>({ queryKey: ['/api/service/plans?status=all'] });
   if (isLoading || !t) return <Loading />;
   const plans = (p?.plans ?? []).filter((x) => x.customerId === customerId);
+  const {data:agreements}=useQuery<{contracts:Array<{id:string;site:string;tier:string;coverage:string}>}>({queryKey:[`/api/service/contracts?customerId=${customerId}`]});
   const active = plans.find((x) => x.status === 'active');
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -347,7 +348,7 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
       </Card>
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-base">Service plan</CardTitle></CardHeader>
-        <CardContent className="space-y-1 text-sm" data-testid="hub-service-plan">
+        <CardContent className="space-y-1 text-sm" data-testid="hub-service-plan">{agreements?.contracts.map(c=><Link key={c.id} href={`/service/contracts/${c.id}`} className="block text-brand py-2">{c.site} · {planTier(c.tier)?.name??c.tier} · {c.coverage}</Link>)}
           {active ? (
             <>
               <p className="font-medium">{planTier(active.tier)?.name ?? active.tier}</p>
@@ -355,8 +356,8 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
               {active.siteName && <p className="text-muted-foreground">{active.siteName}</p>}
               {active.priceCents != null && <p className="tabular-nums">{money(active.priceCents)}</p>}
             </>
-          ) : <p className="text-muted-foreground">No active plan.{plans.length ? ` ${plans.length} earlier plan${plans.length === 1 ? '' : 's'}.` : ''}</p>}
-          <Link href="/service/plans" className="inline-flex items-center gap-1 pt-1 text-xs text-primary hover:underline">Service plans <ExternalLink className="size-3" /></Link>
+          ) : <p className="text-muted-foreground">No active legacy plan.{plans.length ? ` ${plans.length} earlier plan${plans.length === 1 ? '' : 's'}.` : ''}</p>}
+          <Link className="mr-4 text-sm text-brand" href={`/service/contracts?customerId=${customerId}`}>Contracts</Link><Link href="/service/plans" className="inline-flex items-center gap-1 pt-1 text-xs text-primary hover:underline">Service plans <ExternalLink className="size-3" /></Link>
         </CardContent>
       </Card>
     </div>

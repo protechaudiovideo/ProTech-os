@@ -1,0 +1,1191 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { post } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-chrome';
+import { ServiceTabs } from './common';
+import { Transition } from './Transition';
+import { PLAN_TIERS, planPriceCents, planTier } from '@shared/service';
+import { monitoringOffers } from '@shared/proposals/service-plans';
+import { usd } from '../money/common';
+
+const url = '/api/service/contracts';
+const path = '/service/contracts';
+const input = 'min-h-11 min-w-0 w-full rounded-lg border bg-background px-3 py-2 text-sm';
+const box = 'min-w-0 rounded-xl border bg-card p-4 space-y-3 [overflow-wrap:anywhere]';
+const link = 'text-brand underline-offset-4 hover:underline inline-flex items-center min-h-10';
+const formGrid = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 [&>label]:min-w-0 [&>label]:grid [&>label]:gap-1';
+const day = (d?: string) =>
+  d
+    ? new Date(d.slice(0, 10) + 'T12:00Z').toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : 'Unconfirmed';
+const label = (s: string) =>
+  planTier(s)?.name ?? monitoringOffers.find((o) => o.key === s)?.name ?? s?.replaceAll('_', ' ');
+type Contract = {
+  id: string;
+  number: number;
+  site_id: string;
+  customer_id: string;
+  job_id: string;
+  family: string;
+  tier: string;
+  coverage: string;
+  acceptance: string;
+  starts: string;
+  ends: string;
+  provider: string;
+  system_ref: string;
+  fire: boolean;
+  provider_active: string;
+  day_one: string;
+  free_until: string;
+  cancel_on: string;
+  cancellation: string;
+  site: string;
+  address: string;
+  customer: string;
+  project: string;
+  stamp: string;
+  version: number;
+  cadence: string;
+  terms: Record<string, unknown>;
+  amount_cents: number;
+  credit_cents: number;
+  collection: string;
+  authorization: string;
+  paid_through: string;
+  next_bill: string;
+  proposal_ref: string;
+  source_ref: string;
+  migration: string;
+  billing_owner: string;
+  tax_status: string;
+  disposition: string;
+  method_summary: string;
+  cleared: boolean;
+  reason: string;
+  first_due: string;
+  first_paid: string;
+  cash: string;
+  unpaid: string;
+  instructions: Record<string, unknown>;
+};
+type Review = { id: string; contract_id: string; customer: string; due: string; completed_at?: string };
+type Ticket = {
+  id: string;
+  number: number;
+  title: string;
+  overdue: boolean;
+  scheduled_for: string;
+  assigned_user_id: string;
+  commitment?: { safety: boolean; next_action: string; waiting: string; respond_by: string };
+};
+type Desk = {
+  contracts: Contract[];
+  reviews: Review[];
+  tickets: Ticket[];
+  choices: { customer: string; result: string; job_id: string }[];
+  money: boolean;
+  admin: boolean;
+  today: string;
+  enrollment: boolean;
+};
+type Site = { id: string; customerId: string; name: string; address: string; customerName: string };
+const issue = (c: Contract, today: string) => {
+  if (['cancelled', 'withdrawn'].includes(c.cancellation)) return c.cancellation;
+  if (c.cancellation === 'scheduled') return 'Ends before ' + day(c.cancel_on);
+  if (c.family === 'monitoring' && !c.provider_active) return 'Verify commissioning';
+  if (c.free_until && c.free_until >= today) return 'Free through ' + day(c.free_until);
+  if (c.reason) return c.reason;
+  if (c.collection === 'failed' || c.collection === 'action') return 'Payment needs attention';
+  if (c.migration === 'review') return c.disposition || 'Review provider';
+  if (c.acceptance !== 'accepted') return 'Awaiting agreement';
+  if (c.billing_owner === 'stripe' && c.authorization !== 'valid') return 'Authorization needed';
+  if (c.billing_owner === 'stripe' && !c.cleared) return 'Check tax and prior billing';
+  if (c.ends && c.ends < today) return 'Review expired term';
+  if (c.job_id && !c.day_one && c.family === 'support') return 'Awaiting Day 1';
+  return c.coverage;
+};
+function Filters({ items, money, today }: { items: Contract[]; money: boolean; today: string }) {
+  const [q, setQ] = useState(''),
+    [filters, set] = useState<Record<string, string>>({}),
+    [missing, show] = useState(false),
+    [calendar, sort] = useState(false);
+  const keys: (keyof Contract)[] = [
+    'family',
+    'tier',
+    'coverage',
+    'acceptance',
+    'provider',
+    'cancellation',
+    ...(money ? (['billing_owner', 'collection', 'next_bill'] as const) : []),
+  ];
+  const matches = items.filter(
+    (c) =>
+      [c.customer, c.site, c.address, c.project, c.proposal_ref, c.source_ref, c.number, c.provider, label(c.tier)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()) &&
+      keys.every((k) => !filters[k] || filters[k] === c[k]) &&
+      (!missing || !c.cleared || c.authorization !== 'valid' || c.reason),
+  );
+  if (calendar) matches.sort((a, b) => (a.next_bill || a.ends || 'z').localeCompare(b.next_bill || b.ends || 'z'));
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label="Search agreements"
+          type="search"
+          className={input + ' flex-1 basis-64'}
+          placeholder="Client, address, project or agreement"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <Button variant={calendar ? 'default' : 'outline'} onClick={() => sort(!calendar)} aria-pressed={calendar}>
+          Renewal calendar
+        </Button>
+      </div>
+      <details>
+        <summary className="cursor-pointer py-3 text-brand">Filters · {matches.length} agreements</summary>
+        <div className={formGrid}>
+          {keys.map((k) => (
+            <label key={k}>
+              {label(k)}
+              <select
+                className={input}
+                value={filters[k] ?? ''}
+                onChange={(e) => set({ ...filters, [k]: e.target.value })}
+              >
+                <option value="">All</option>
+                {Array.from(new Set(items.map((c) => String(c[k] ?? ''))))
+                  .filter(Boolean)
+                  .map((v) => (
+                    <option key={v} value={v}>
+                      {label(v)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        {money && (
+          <label className="flex items-center gap-2 py-3">
+            <input type="checkbox" checked={missing} onChange={(e) => show(e.target.checked)} />
+            Missing evidence or unresolved collection
+          </label>
+        )}
+      </details>
+      <div className="divide-y rounded-xl border bg-card">
+        {!matches.length && (
+          <p className="p-5 text-muted-foreground">
+            No matching agreements. Check the filters or review provider records in Transition.
+          </p>
+        )}
+        {matches.map((c) => (
+          <Link
+            key={c.id}
+            href={path + '/' + c.id}
+            className="grid min-w-0 gap-2 p-4 hover:bg-muted/50 md:grid-cols-[1.4fr_1fr_1fr_1fr] [&>*]:min-w-0 [overflow-wrap:anywhere]"
+          >
+            <div>
+              <strong>
+                {calendar ? day(c.next_bill || c.ends) + ' · ' : ''}
+                {c.customer}
+              </strong>
+              <p className="text-muted-foreground">
+                {c.address || c.site} · #{c.number}
+              </p>
+            </div>
+            <div>
+              {label(c.tier)}
+              <p className="text-muted-foreground">{money ? usd(c.amount_cents) + ' / ' + c.cadence : c.family}</p>
+            </div>
+            <div>
+              {money
+                ? c.paid_through
+                  ? 'Paid through ' + day(c.paid_through)
+                  : 'Payment unverified'
+                : 'Coverage through ' + day(c.ends)}
+              <p className="text-muted-foreground">
+                {c.next_bill ? 'Next ' + day(c.next_bill) : c.provider || c.billing_owner}
+              </p>
+            </div>
+            <span className="font-medium text-brand">{issue(c, today)}</span>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
+function Overview({ d }: { d: Desk }) {
+  const soon = new Date(Date.parse(d.today) + 30 * 86400000).toISOString().slice(0, 10);
+  return (
+    <>
+      <section className={box}>
+        <h2 className="text-base font-semibold">Needs attention</h2>
+        {d.tickets.map((t) => (
+          <Link key={t.id} href={'/service/tickets/' + t.id} className="block border-t py-3">
+            <strong>
+              #{t.number} · {t.title}
+            </strong>
+            <p className={t.overdue || t.commitment?.safety ? 'text-destructive' : 'text-muted-foreground'}>
+              {t.commitment?.safety ? 'Urgent safety escalation · ' : t.overdue ? 'Overdue · ' : ''}
+              {t.commitment?.next_action || 'Confirm site and next step'}
+              {!t.assigned_user_id ? ' · Unassigned' : ''}
+              {t.scheduled_for ? ' · Visit ' + day(t.scheduled_for) : ''}
+              {t.commitment?.waiting ? ' · ' + t.commitment.waiting : ''}
+            </p>
+          </Link>
+        ))}
+        {d.choices.map((x, i) => (
+          <Link className={link} key={i} href={'/projects/' + x.job_id}>
+            {x.customer} · {x.result}
+          </Link>
+        ))}
+        {d.contracts
+          .filter(
+            (c) =>
+              !['cancelled', 'withdrawn'].includes(c.cancellation) &&
+              (issue(c, d.today) !== 'active' || (c.next_bill || c.ends) <= soon),
+          )
+          .map((c) => (
+            <Link className="block border-t py-3" href={path + '/' + c.id} key={c.id}>
+              <b>{c.customer}</b> · {label(c.tier)} · {issue(c, d.today)} {c.next_bill && ' · ' + day(c.next_bill)}
+            </Link>
+          ))}
+        {d.reviews.map((r) => (
+          <Link key={r.id} href={path + '/' + r.contract_id} className="block border-t py-3">
+            {r.customer} · Review {day(r.due)}
+          </Link>
+        ))}
+        {!d.tickets.length && !d.contracts.length && !d.choices.length && <p>No open work or agreements yet.</p>}
+      </section>
+      {d.money && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {['support', 'monitoring'].map((f) => {
+            const all = d.contracts.filter((c) => c.family === f);
+            const annual = all
+              .filter(
+                (c) =>
+                  c.acceptance === 'accepted' &&
+                  c.coverage === 'active' &&
+                  c.starts <= d.today &&
+                  c.ends >= d.today &&
+                  c.amount_cents > 0 &&
+                  !['external', 'complimentary'].includes(c.billing_owner) &&
+                  c.migration === 'native' &&
+                  !(c.free_until >= d.today) &&
+                  c.paid_through >= d.today,
+              )
+              .reduce(
+                (v, c) => v + c.amount_cents * (c.cadence === 'annual' ? 1 : c.cadence === 'quarterly' ? 4 : 12),
+                0,
+              );
+            return (
+              <section key={f} className={box}>
+                <h2 className="font-semibold capitalize">{f}</h2>
+                <p>
+                  {usd(Math.round(annual / 12))} monthly · {usd(annual)} annualized
+                </p>
+                <p>
+                  Received {usd(all.reduce((n, c) => n + Number(c.cash), 0))} · Unpaid{' '}
+                  {usd(all.reduce((n, c) => n + Number(c.unpaid), 0))}
+                </p>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+export function Contracts({ overview = false }: { overview?: boolean }) {
+  const query = new URLSearchParams(location.search),
+    [view, set] = useState('list');
+  const { data: d, error } = useQuery<Desk>({ queryKey: [url + '?' + query] });
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 text-sm">
+      <ServiceTabs />
+      <PageHeader
+        title={overview ? 'Service overview' : 'Contracts'}
+        description={overview ? 'Open work, upcoming visits and renewals' : 'Coverage and billing by property'}
+      />
+      {error ? (
+        <p role="alert">Agreements could not be loaded.</p>
+      ) : !d ? (
+        'Loading…'
+      ) : overview ? (
+        <Overview d={d} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {d.admin &&
+              ['list', 'Transition', 'Enroll'].map((s) => (
+                <Button key={s} variant={s === view ? 'default' : 'outline'} onClick={() => set(s)}>
+                  {s === 'list' ? 'Agreements' : s}
+                </Button>
+              ))}
+            {d.money && (
+              <a className={link + ' ml-auto'} href={url + '/ledger.csv'}>
+                Export CPA ledger
+              </a>
+            )}
+          </div>
+          {view === 'Transition' ? (
+            <Transition />
+          ) : view === 'Enroll' ? (
+            <Enroll enabled={d.enrollment} />
+          ) : (
+            <Filters items={d.contracts} money={d.money} today={d.today} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+function values(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault();
+  return Object.fromEntries([...new FormData(e.currentTarget)].filter(([, v]) => v !== '')) as Record<string, string>;
+}
+function Field({
+  name,
+  title,
+  type = 'text',
+  required,
+  defaultValue,
+}: {
+  name: string;
+  title: string;
+  type?: string;
+  required?: boolean;
+  defaultValue?: string | number;
+}) {
+  return (
+    <label>
+      {title}
+      <input
+        className={input}
+        name={name}
+        type={type}
+        step={type === 'number' ? 'any' : undefined}
+        required={required}
+        defaultValue={defaultValue}
+      />
+    </label>
+  );
+}
+function Terms() {
+  return (
+    <>
+      <Field name="document" title="Agreement reference" required />
+      <Field name="signer" title="Signer if already signed" />
+      <Field name="benefits" title="Signed benefits, one per comma" />
+      <Field name="cancellation" title="Cancellation instructions" required />
+      <Field name="noticeDays" type="number" title="Confirmed notice days" />
+      <Field name="taxRateId" title="Inclusive Stripe tax rate ID" />
+      <Field name="visits" type="number" title="Included site visits" />
+      <Field name="reviewsPerYear" type="number" title="Reviews per year" />
+      <Field name="responseMinutes" type="number" title="Response minutes" />
+      <Field name="urgentDays" type="number" title="Urgent visit days" />
+      <Field name="hours" title="Support hours" />
+      <Field name="staffed" title="Staffed weekdays and hours (0–6, e.g. 1–5 9–17)" />
+      {['channels', 'supportOwner', 'authorizationOwner', 'labor', 'tripFee', 'monitoring', 'priority', 'updates'].map(
+        (k) => (
+          <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1')} />
+        ),
+      )}
+      <label>
+        Renewal
+        <select name="renewal" className={input}>
+          <option value="review">Review</option>
+          <option value="automatic">Automatic</option>
+          <option value="fixed">Fixed term</option>
+        </select>
+      </label>
+    </>
+  );
+}
+function readTerms(v: Record<string, string>) {
+  const hours = v.staffed?.match(/^(\d)[–-](\d) (\d{1,2})[–-](\d{1,2})$/);
+  if (v.staffed && !hours) throw Error('Use 1-5 9-17 for weekdays from 9 to 5, or leave staffing unconfirmed.');
+  const staffed = hours
+    ? Array.from({ length: +hours[2] - +hours[1] + 1 }, (_, i) => ({
+        day: i + +hours[1],
+        open: +hours[3],
+        close: +hours[4],
+      }))
+    : undefined;
+  return {
+    ...Object.fromEntries(
+      [
+        'document',
+        'signer',
+        'cancellation',
+        'renewal',
+        'taxRateId',
+        'hours',
+        'channels',
+        'supportOwner',
+        'authorizationOwner',
+        'labor',
+        'tripFee',
+        'monitoring',
+        'priority',
+        'updates',
+      ].map((k) => [k, v[k]]),
+    ),
+    staffed,
+    ...Object.fromEntries(
+      ['reviewsPerYear', 'visits', 'noticeDays', 'responseMinutes', 'urgentDays']
+        .filter((k) => v[k])
+        .map((k) => [k, +v[k]]),
+    ),
+    benefits: v.benefits?.split(',').map((s) => s.trim()) ?? [],
+  };
+}
+function usePreview() {
+  const [status, message] = useState(''),
+    [pending, save] = useState<{ endpoint: string; payload: object; summary: string }>();
+  const [, navigate] = useLocation(),
+    cache = useQueryClient();
+  async function preview(endpoint: string, payload: object) {
+    try {
+      const r = await post<{
+        impact: string;
+        effective: string;
+        next: string;
+        amount: number;
+        credit: number;
+        warnings: string[];
+        existing: boolean;
+        site: string;
+        customer: string;
+        providerCheck: boolean;
+      }>(endpoint + '/preview', payload);
+      if (r.existing) throw Error('Source already linked. Open the existing agreement.');
+      save({
+        endpoint,
+        payload,
+        summary: r.impact
+          ? [
+              r.impact,
+              day(r.effective),
+              'Next payment ' + (r.next ? usd(r.amount) + ' on ' + day(r.next) : 'on hold or unscheduled'),
+              'Credit ' + usd(r.credit),
+              r.providerCheck ? 'Verify changes in Stripe.' : '',
+            ].join(' · ')
+          : [r.customer, r.site, ...r.warnings, 'No payment will be taken.'].join(' · '),
+      });
+      message('');
+    } catch (e) {
+      message((e as Error).message);
+    }
+  }
+  const footer = (
+    <div className="space-y-2">
+      <Button type="submit" variant="outline">
+        Preview
+      </Button>
+      {pending && (
+        <div className={box}>
+          {pending.summary}
+          <br />
+          <Button
+            type="button"
+            onClick={async () => {
+              try {
+                const r = await post<{ id?: string }>(
+                  pending.endpoint + (pending.endpoint === url ? '' : '/apply'),
+                  pending.payload,
+                );
+                save(undefined);
+                message('Saved');
+                await cache.invalidateQueries();
+                if (r.id) navigate(path + '/' + r.id);
+              } catch (e) {
+                message((e as Error).message);
+              }
+            }}
+          >
+            Confirm change
+          </Button>
+        </div>
+      )}
+      <p role="status">{status}</p>
+    </div>
+  );
+  return { preview, footer, clear: () => save(undefined), message };
+}
+function Enroll({ enabled }: { enabled: boolean }) {
+  const { data } = useQuery<{ sites: Site[] }>({ queryKey: ['/api/service/sites'] });
+  const [tier, choose] = useState('priority'),
+    [cadence, period] = useState('annual');
+  const { preview, footer, clear, message } = usePreview();
+  const alarm = monitoringOffers.find((t) => t.key === tier),
+    plan = planTier(tier);
+  return (
+    <form
+      className={box}
+      onChange={clear}
+      onSubmit={(e) => {
+        const v = values(e);
+        try {
+          void preview(url, {
+            ...Object.fromEntries(
+              [
+                'siteId',
+                'jobId',
+                'sourceRef',
+                'proposalRef',
+                'starts',
+                'ends',
+                'provider',
+                'systemRef',
+                'billingOwner',
+                'paidThrough',
+                'freeUntil',
+                'nextBill',
+                'reason',
+              ].map((k) => [k, v[k]]),
+            ),
+            tier: v.tier || tier,
+            family: alarm ? 'monitoring' : 'support',
+            cadence,
+            amountCents: Math.round(+v.price * 100),
+            creditCents: Math.round(+(v.credit || 0) * 100),
+            terms: readTerms(v),
+            fire: !!v.fire,
+            accepted: !!v.accepted,
+            covered: !!v.covered,
+          });
+        } catch (e) {
+          message((e as Error).message);
+        }
+      }}
+    >
+      <h2 className="font-semibold">Standalone agreement</h2>
+      {!enabled && <p>Preview only. Enrollment is off.</p>}
+      <div className={formGrid}>
+        <label>
+          Property
+          <select className={input} name="siteId" required>
+            <option value="">Select a site</option>
+            {data?.sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.customerName} · {s.address || s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Offering
+          <select
+            className={input}
+            value={tier}
+            onChange={(e) => {
+              choose(e.target.value);
+              period(e.target.value.startsWith('intrusion') ? 'monthly' : 'annual');
+            }}
+          >
+            {[...PLAN_TIERS, ...monitoringOffers].map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name}
+              </option>
+            ))}
+            <option value="negotiated">Negotiated support</option>
+          </select>
+        </label>
+        <label>
+          Cadence
+          <select className={input} value={cadence} onChange={(e) => period(e.target.value)}>
+            {!alarm && <option>annual</option>}
+            <option>monthly</option>
+            <option>quarterly</option>
+          </select>
+        </label>
+        <Field
+          key={tier + cadence}
+          name="price"
+          type="number"
+          title="Agreed price ($)"
+          required
+          defaultValue={
+            cadence === 'quarterly'
+              ? undefined
+              : alarm
+                ? alarm.monthlyCents / 100
+                : plan
+                  ? planPriceCents(plan.key, cadence === 'annual' ? 'annual' : 'monthly') / 100
+                  : undefined
+          }
+        />
+        <label>
+          Billing owner
+          <select className={input} name="billingOwner">
+            {['manual', 'external', 'complimentary', 'stripe'].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+        <Field name="sourceRef" title="Unique agreement reference" required />
+        <Field name="proposalRef" title="Proposal reference" />
+        <Field name="jobId" title="Linked project ID" />
+        {['starts', 'ends', 'paidThrough', 'freeUntil', 'nextBill'].map((k) => (
+          <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1')} type="date" />
+        ))}
+        <Field name="credit" title="Remaining credit ($)" type="number" />
+        <Field name="provider" title="Provider" />
+        <Field name="systemRef" title="Covered system" />
+        {alarm && (
+          <label>
+            <input type="checkbox" name="fire" /> Fire explicitly included
+          </label>
+        )}
+        <Terms />
+        <Field name="reason" title="Reason" required />
+        <label>
+          <input type="checkbox" name="accepted" /> Signed evidence verified
+        </label>
+        <label>
+          <input type="checkbox" name="covered" /> Activate verified coverage only
+        </label>
+      </div>
+      {footer}
+    </form>
+  );
+}
+type Details = {
+  contract: Contract;
+  tickets: Ticket[];
+  reviews: Review[];
+  admin: boolean;
+  contacts: Record<string, unknown>[];
+  equipment: Record<string, unknown>[];
+  versions?: Record<string, unknown>[];
+  actions?: Record<string, unknown>[];
+  proof?: Record<string, unknown>[];
+  invoices?: Record<string, unknown>[];
+  drafts?: Record<string, unknown>[];
+};
+function Facts({ data }: { data: Record<string, unknown> }) {
+  return (
+    <dl className="grid gap-2 sm:grid-cols-2">
+      {Object.entries(data)
+        .filter(([, v]) => v != null && v !== '')
+        .map(([k, v]) => (
+          <div className="min-w-0" key={k}>
+            <dt className="text-xs capitalize text-muted-foreground">
+              {k.replaceAll('_', ' ').replace(/([A-Z])/g, ' $1')}
+            </dt>
+            <dd className="whitespace-pre-wrap">
+              {typeof v === 'object' ? (
+                Array.isArray(v) ? (
+                  v.map((x, i) => <div key={i}>{typeof x === 'object' ? <Facts data={x} /> : String(x)}</div>)
+                ) : (
+                  <Facts data={v as Record<string, unknown>} />
+                )
+              ) : k.endsWith('_cents') ? (
+                usd(Number(v))
+              ) : typeof v === 'boolean' ? (
+                v ? (
+                  'Yes'
+                ) : (
+                  'No'
+                )
+              ) : (
+                String(v)
+              )}
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+function Actions({ d }: { d: Details }) {
+  const c = d.contract,
+    endpoint = url + '/' + c.id;
+  const [a, set] = useState('handoff'),
+    [result, status] = useState('');
+  const { preview, clear, footer, message } = usePreview();
+  const cache = useQueryClient();
+  async function act(e: FormEvent<HTMLFormElement>) {
+    const v = values(e);
+    try {
+      if (a === 'link' || a === 'draft') {
+        const data = await post<{ url: string; content: string; status: string }>(
+          endpoint + '/' + a,
+          a === 'link' ? { email: v.email } : { kind: v.kind },
+        );
+        status(data.url || data.content + '\n' + data.status);
+        await cache.invalidateQueries();
+        return;
+      }
+      await preview(endpoint, {
+        action: a,
+        expected: c.stamp,
+        reason: v.reason,
+        effective: v.effective,
+        price: v.price == null ? undefined : Math.round(+v.price * 100),
+        provider: v.provider,
+        system: v.system,
+        fire: a === 'commission' ? !!v.fire : undefined,
+        invoiceId: v.invoiceId,
+        tax: v.tax,
+        priorEnd: v.priorEnd,
+        priorStopped: v.priorStopped ? true : undefined,
+        verifiedCredits: v.verifiedCredits ? true : undefined,
+        reviewId: v.reviewId,
+        tier: v.tier,
+        cadence: v.cadence,
+        terms: ['replace', 'change'].includes(a) ? readTerms(v) : undefined,
+        prorationCents: v.proration ? Math.round(+v.proration * 100) : undefined,
+        approved: v.approved ? true : undefined,
+        handoff:
+          a === 'handoff'
+            ? {
+                contact: v.contact,
+                network: v.network,
+                documentation: v.documentation,
+                punchList: v.punchList,
+                responsibilities: v.responsibilities,
+                estimate: v.estimate,
+              }
+            : undefined,
+      });
+    } catch (e) {
+      status((e as Error).message);
+      message((e as Error).message);
+    }
+  }
+  return (
+    <section className={box}>
+      <h2 className="font-semibold">Manage agreement</h2>
+      <select
+        aria-label="Contract action"
+        className={input}
+        value={a}
+        onChange={(e) => {
+          set(e.target.value);
+          clear();
+          status('');
+        }}
+      >
+        {Object.entries({
+          handoff: 'Handoff and onboarding',
+          link: 'Private enrollment or payment update link',
+          draft: 'Preview communication',
+          replace: 'Schedule external replacement',
+          commission: 'Record provider activation',
+          clear: 'Review billing clearance',
+          manual: 'Document cleared manual payment',
+          credit: 'Record remaining credit',
+          extend: 'Extend coverage',
+          complimentary: 'Grant complimentary days',
+          change: 'Amend plan or renewal',
+          cancel: 'Cancel at term end',
+          withdraw: 'Withdraw before start',
+          hold: 'Hold collection',
+          resume: 'Resume',
+          revoke: 'Record revoked authorization',
+          review: 'Complete a review',
+        }).map(([v, title]) => (
+          <option key={v} value={v}>
+            {title}
+          </option>
+        ))}
+      </select>
+      <form key={a} onSubmit={act} onChange={clear} className="space-y-3">
+        <div className={formGrid}>
+          {a === 'link' ? (
+            <Field name="email" title="Verified contact email" required type="email" />
+          ) : a === 'draft' ? (
+            <label>
+              Template
+              <select name="kind" className={input}>
+                {[
+                  'confirmation',
+                  'upcoming',
+                  'receipt',
+                  'authorization',
+                  'problem',
+                  'renewal',
+                  'cancellation',
+                  'handoff',
+                ].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <Field name="reason" title="Reason and evidence" required />
+          )}
+          {['replace', 'change', 'extend', 'complimentary', 'cancel', 'commission', 'manual'].includes(a) && (
+            <Field
+              name="effective"
+              title={['extend', 'complimentary'].includes(a) ? 'Cover through' : 'Effective date'}
+              type="date"
+              required={!['cancel', 'change'].includes(a)}
+            />
+          )}
+          {a === 'handoff' && (
+            <>
+              {['contact', 'network', 'documentation', 'punchList', 'responsibilities'].map((k) => (
+                <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1') + ' (no credentials)'} required />
+              ))}
+              <Field type="date" name="estimate" title="Estimated Day 1" />
+            </>
+          )}
+          {a === 'manual' && <Field name="invoiceId" title="Settlement invoice ID" required />}
+          {['clear', 'replace'].includes(a) && (
+            <>
+              <label>
+                Tax decision
+                <select name="tax" required={a === 'clear'} className={input}>
+                  <option value="">Choose</option>
+                  <option value="exempt">Verified exempt</option>
+                  <option value="verified">Verified inclusive rate</option>
+                </select>
+              </label>
+              <Field type="date" name="priorEnd" title="Prior billing end" />
+              <label>
+                <input type="checkbox" name="priorStopped" required /> No competing collection
+              </label>
+              <label>
+                <input type="checkbox" name="verifiedCredits" required /> Credits confirmed
+              </label>
+            </>
+          )}
+          {a === 'commission' && (
+            <>
+              <Field name="provider" title="Confirmed monitoring provider" required />
+              <Field name="system" title="System and scope" required />
+              <label>
+                <input type="checkbox" name="fire" /> Fire included and confirmed
+              </label>
+            </>
+          )}
+          {a === 'review' && (
+            <label>
+              Review
+              <select name="reviewId" className={input} required>
+                {d.reviews
+                  .filter((r) => !r.completed_at)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {day(r.due)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {['credit', 'change', 'replace'].includes(a) && (
+            <Field
+              name="price"
+              title={a === 'credit' ? 'Remaining credit ($)' : 'New price ($)'}
+              required
+              type="number"
+            />
+          )}
+          {['change', 'replace'].includes(a) && (
+            <>
+              <Field name="tier" title="Amended tier" defaultValue={c.tier} required />
+              <label>
+                Cadence
+                <select className={input} name="cadence" defaultValue={c.cadence}>
+                  <option>annual</option>
+                  <option>monthly</option>
+                  <option>quarterly</option>
+                </select>
+              </label>
+              {a === 'change' && (
+                <>
+                  <Field name="proration" title="Immediate proration ($)" type="number" />
+                  <label>
+                    <input type="checkbox" name="approved" /> Immediate change approved
+                  </label>
+                </>
+              )}
+              <Terms />
+            </>
+          )}
+        </div>
+        {a === 'link' || a === 'draft' ? (
+          <>
+            <Button type="submit">{a === 'link' ? 'Create private link' : 'Prepare draft'}</Button>
+            <p role="status" className="whitespace-pre-wrap">
+              {result}
+            </p>
+            {a === 'link' && result.startsWith('https://') && (
+              <Button type="button" onClick={() => navigator.clipboard.writeText(result)}>
+                Copy link
+              </Button>
+            )}
+          </>
+        ) : (
+          footer
+        )}
+      </form>
+    </section>
+  );
+}
+export function ContractDetail({ id }: { id: string }) {
+  const { data: d, error } = useQuery<Details>({ queryKey: [url + '/' + id] });
+  if (!d) return <p>{error ? 'Unable to load agreement' : 'Loading…'}</p>;
+  const c = d.contract;
+  const groups = {
+    Contacts: d.contacts,
+    Equipment: d.equipment,
+    Reviews: d.reviews,
+    'Agreement versions': d.versions,
+    'Consent evidence': d.proof,
+    'Invoices and receipts': d.invoices,
+    Timeline: d.actions,
+    'Communication drafts': d.drafts,
+  };
+  return (
+    <div className="mx-auto max-w-5xl space-y-3 text-sm [overflow-wrap:anywhere]">
+      <ServiceTabs />
+      <Link className={link} href={path}>
+        ← Contracts
+      </Link>
+      <PageHeader title={c.customer} description={c.site + ' · ' + (c.address || 'Confirm address')} />
+      <div className="flex flex-wrap gap-4">
+        <Link className={link} href={'/customers/' + c.customer_id}>
+          CRM
+        </Link>
+        <Link className={link} href={'/service/sites/' + c.site_id}>
+          Site
+        </Link>
+        {c.job_id && (
+          <Link className={link} href={'/projects/' + c.job_id}>
+            {c.project}
+          </Link>
+        )}
+      </div>
+      <section className={box}>
+        <h2 className="text-lg font-semibold">
+          #{c.number} · {label(c.tier)}
+        </h2>
+        <p>
+          {c.coverage} · {day(c.starts)} through {day(c.ends)}
+        </p>
+        {c.family === 'monitoring' && (
+          <p>
+            {c.provider || 'Confirm monitoring station'} · {c.system_ref || 'Verify system'} ·{' '}
+            {c.fire ? 'Fire included' : 'Intrusion only'} ·{' '}
+            {c.provider_active ? 'Commissioned ' + day(c.provider_active) : 'Activation unconfirmed'}
+          </p>
+        )}
+        {c.terms && (
+          <p className="font-medium">
+            {usd(c.amount_cents)} / {c.cadence} · {c.billing_owner} · Paid through {day(c.paid_through)} · Next{' '}
+            {day(c.next_bill)}
+          </p>
+        )}
+        <Facts data={c.terms || c.instructions} />
+      </section>
+      {c.terms && (
+        <section className={box}>
+          <h2 className="font-semibold">Billing and activation</h2>
+          <Facts
+            data={Object.fromEntries(
+              Object.entries(c).filter(
+                ([k]) =>
+                  ![
+                    'site_id',
+                    'job_id',
+                    'customer_id',
+                    'id',
+                    'site',
+                    'customer',
+                    'address',
+                    'terms',
+                    'instructions',
+                    'amount_cents',
+                    'stamp',
+                  ].includes(k),
+              ),
+            )}
+          />
+        </section>
+      )}
+      <section className={box}>
+        <h2 className="font-semibold">Site tickets</h2>
+        {!d.tickets.length
+          ? 'No tickets at this property.'
+          : d.tickets.map((t) => (
+              <Link key={t.id} className="block py-2 text-brand" href={'/service/tickets/' + t.id}>
+                #{t.number} · {t.title}
+              </Link>
+            ))}
+      </section>
+      {d.admin && <Actions d={d} />}
+      {Object.entries(groups).map(
+        ([k, items]) =>
+          items && (
+            <details className={box} key={k}>
+              <summary className="cursor-pointer font-medium">
+                {k} · {items.length}
+              </summary>
+              {items.map((x, i) => (
+                <div key={i} className="border-t py-2">
+                  <Facts data={{ ...x }} />
+                </div>
+              ))}
+            </details>
+          ),
+      )}
+    </div>
+  );
+}
+export function SitePicker({ customer, onChange }: { customer: string; onChange: (id: string) => void }) {
+  const { data } = useQuery<{ sites: Site[] }>({ queryKey: ['/api/service/sites'] });
+  return (
+    <label>
+      Property
+      <select className={input} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Check site match</option>
+        {data?.sites
+          .filter((s) => s.customerId === customer)
+          .map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {s.address}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+export function TicketActions({
+  id,
+  customer,
+  site,
+  permissions: p,
+}: {
+  id: string;
+  customer: string | null;
+  site: string | null;
+  permissions: { runs: boolean; works: boolean; finances: boolean };
+}) {
+  const q = useQuery<{ items: Ticket[]; thread: Record<string, unknown>[] }>({ queryKey: [url + '/work/' + id] });
+  const [status, set] = useState('');
+  const [key, newKey] = useState(() => crypto.randomUUID());
+  const t = q.data?.items[0],
+    m = t?.commitment;
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    const f = e.currentTarget,
+      v = values(e);
+    try {
+      await post(url + '/work', {
+        ticketId: id,
+        channel: v.channel,
+        body: v.body,
+        sourceRef: v.sourceRef || key,
+        nextAction: v.nextAction,
+        system: v.system,
+        waiting: v.waiting,
+        escalation: v.escalation,
+        basis: v.basis,
+        parts: v.parts,
+        photoRef: v.photoRef,
+        updateBy: v.updateBy ? new Date(v.updateBy).toISOString() : undefined,
+        responded: !!v.responded,
+        visible: !!v.visible,
+        confirmed: !!v.confirmed,
+        safety: !!v.safety,
+        costCents: v.cost ? Math.round(+v.cost * 100) : undefined,
+      });
+      f.reset();
+      newKey(crypto.randomUUID());
+      set('Update recorded');
+      await q.refetch();
+    } catch (e) {
+      set((e as Error).message);
+    }
+  }
+  return (
+    <section className={box + ' mb-4 text-sm'}>
+      {m?.safety && (
+        <p role="alert" className="font-semibold text-destructive">
+          Urgent safety escalation. Follow the emergency and monitoring provider procedure immediately. This desk cannot
+          dispatch emergency services.
+        </p>
+      )}
+      <p>
+        {m?.next_action || 'Review the next step'}{' '}
+        {m?.respond_by && ' · Response due ' + new Date(m.respond_by).toLocaleString()}
+      </p>
+      {customer && (
+        <Link className={link} href={path + '?' + (site ? 'siteId=' + site : 'customerId=' + customer)}>
+          Check {site ? 'site' : 'client'} contracts
+        </Link>
+      )}
+      <details>
+        <summary className="cursor-pointer py-2">Commitments and conversation · {q.data?.thread.length ?? 0}</summary>
+        {t && <Facts data={t as unknown as Record<string, unknown>} />}
+        {q.data?.thread.map((x, i) => (
+          <div className="my-2 border-t py-2" key={i}>
+            <Facts data={x} />
+          </div>
+        ))}
+        {p.works && (
+          <form className="space-y-3" onSubmit={submit}>
+            <label>
+              Update without credentials
+              <textarea className={input} name="body" required maxLength={1000} />
+            </label>
+            <div className={formGrid}>
+              <label>
+                Channel
+                <select name="channel" className={input}>
+                  {['staff', 'phone', 'text', 'email', 'in_person'].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              {['sourceRef', 'system', 'nextAction', 'waiting', 'escalation', 'parts', 'photoRef'].map((k) => (
+                <Field key={k} title={k.replace(/([A-Z])/g, ' $1')} name={k} />
+              ))}
+              <Field name="updateBy" title="Next update due" type="datetime-local" />
+              {p.runs && (
+                <label>
+                  Coverage basis
+                  <select name="basis" className={input}>
+                    <option value="">Keep current</option>
+                    {[
+                      'review',
+                      'remote',
+                      'visit',
+                      'discount',
+                      'trip fee',
+                      'warranty',
+                      'punch list',
+                      'monitoring',
+                      'billable',
+                    ].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {p.runs && p.finances && <Field name="cost" title="Cost ($)" type="number" />}
+              {['responded', 'confirmed', 'safety', ...(p.runs ? ['visible'] : [])].map((k, i) => (
+                <label key={k}>
+                  <input type="checkbox" name={k} />
+                  {['First response made', 'Customer confirmed', 'Safety escalation', 'Show on customer portal'][i]}
+                </label>
+              ))}
+            </div>
+            <Button type="submit">Record update</Button>
+            <p role="status">{status}</p>
+          </form>
+        )}
+      </details>
+    </section>
+  );
+}

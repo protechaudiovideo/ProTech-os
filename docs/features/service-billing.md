@@ -1,0 +1,43 @@
+# Service billing operations
+
+## Release posture
+
+The three service switches default off. Deployment does not enroll a customer, authorize an automatic charge or send a service message. Never enable a historical import to populate the desk. Keep original contracts and provider records with the private transition report.
+
+| Setting | Effect |
+| --- | --- |
+| `SERVICE_ENROLLMENT_ENABLED` | Allows new signed choices, setup links and payment authorizations. |
+| `SERVICE_COLLECTION_ENABLED` | Allows the service worker to write to Stripe when all other controls pass. This also controls changes to existing subscriptions such as payment-method replacement, pausing collection and scheduling a cancellation. |
+| `SERVICE_MESSAGING_ENABLED` | Reserved for outbound service messages. The current service workflow produces private drafts only. Existing project communications and Stripe's account-level receipt and reminder settings are separate. |
+
+Use the Money module's existing Stripe account, a dedicated test environment and separate webhook signing secret per mode. The pinned SDK uses `2026-10-28.endive`. Set `STRIPE_SERVICE_ACCOUNT_ID` to the verified account ID. Set `STRIPE_SERVICE_PRODUCT_SUPPORT` and `STRIPE_SERVICE_PRODUCT_MONITORING` to the independently verified product IDs in that same mode. Never put credentials in a site, agreement, source file, ticket or log. The existing admin Live payments setting, key pairing and global outbound checks continue to apply in live mode.
+
+Use `service_provider_status` as an authorized administrator to check mode, capability, account suffix and pin match, webhook registration and subscription counts. Null results are unknown. Counts cover up to 100 subscriptions and 100 endpoints. If either additional-results flag is true, reconcile the remaining provider pages before pilot. Confirm the exact account independently, including external schedules and payer IDs. This readback never changes a switch.
+
+Register the signed HTTPS endpoint `/api/webhooks/stripe` on the direct account. Include checkout completion and asynchronous success and failure, setup success and failure, mandate updates, payment method detachments, payment intent processing, action, success, failure and cancellation, invoice creation, payment, action, failure and voids, subscription create/update/delete, charge refunds and disputes, and refund events. Verify a sandbox delivery end to end. Confirm the Stripe Dashboard email configuration, approved copy, notice timing, staffed support, tax treatment, monitoring scope and cancellation rules before collecting. Do not send a duplicate receipt if Stripe sends it.
+
+## How a term is collected
+
+1. Use the private Transition view and external evidence to resolve the site, systems, coverage, current biller, previous automatic collection cutoff, posted credits and prepaid dates. External and migration rows are blocked from automatic billing. Preserve them as evidence. Create a separately authorized replacement with an eligible future start and no overlap.
+2. Verify the signed document, effective benefits and schedule. A fixed term needs an end date. Automatic billing needs an explicit renewal policy, and live billing requires a stated notice period. Missing or disputed terms require review. Collect affirmative permission from the actual payer through Stripe. A debit already enabled elsewhere does not transfer.
+3. Confirm the exempt decision separately for each service, or verify an active, inclusive Stripe tax rate matching the signed gross. Unresolved or additional tax requires review. No project surcharge is added. A credit up to the first installment uses a single-use coupon. Multi-period credits require manual allocation and review.
+4. For project support the first eligible day follows full cleared settlement of the explicitly designated substantial-completion invoice, including dated clearance evidence for manual payments. For standalone support use the confirmed start. For alarm monitoring record the provider, panel, activation and fire scope separately. Respect later paid-through dates, free periods and confirmed future starts. Past-due starts go to review without catch-up debits.
+5. `service-reconcile` scans 20 least recently checked records every 10 minutes. It commits a per-agreement reservation before contacting Stripe to create a subscription, then checks eligibility under lock again. Only Stripe Billing collects the first invoice and subsequent installments. The portal and webhooks cannot submit a second debit.
+6. Inspect the exception queue and the CPA export. Each invoice retains its Stripe ID, site, service period, integer cents, gross, credit or discount, inclusive tax, paid amount, refunds, fee and net when known. No QuickBooks adjustments are posted. A failure or authentication challenge stays on that invoice for Stripe's recovery workflow. Reconcile returns, disputes and refunds against the provider before resuming. A disputed payment never disconnects an alarm.
+
+## Incident procedure
+
+1. If collection may be unintended, notify the designated billing administrator immediately. Turn off new enrollment and service collection and verify effective deployment settings. Stop additional link distribution and keep customer communications held. **Stopping the OS worker does not stop an existing Stripe subscription, retry, open invoice, or debit already processing.**
+2. An authorized administrator checks the exact Stripe account, mode, subscription, pending or open invoices, payment intents, retries and bank transfers directly. With explicit authorization, halt unintended future collection at Stripe and review each already finalized invoice separately. Verify the provider state after each action. Keep monitoring and human support operating. Never issue a provider disconnect or change another subscription's payment method.
+3. Preserve the agreement version, authorization reference, provider object IDs, dates, ledger, audit trail and incident timeline. Do not include bearer links, secrets or card or bank credentials. For an unknown create response, inspect the durable activation key and the original Stripe Customer's subscriptions in the original mode. Reconciliation reattaches a unique matching subscription. Do not delete the key, retry manually, recreate a subscription or issue a replacement charge while the outcome is unknown.
+4. Resolve affected customers individually. Check cancellation cutoff, unused credits and duplicate service periods with management. A refund or correction needs separate authorization. Agree on accounting treatment with the CPA. Verify the exception queue, upcoming invoices and next-day schedules before resuming one reviewed agreement. Any live change requires a separate operational decision.
+
+## Verification boundaries
+
+`tests/server/service-billing.test.ts` uses PostgreSQL with a simulated Stripe SDK. It covers interrupted creation, concurrent processing, two renewal periods, webhook ordering, failure and recovery, bank returns, mandate revocation, partial refunds, disputes, monitoring ownership and cancellation. These tests cannot prove a successful provider debit. In an authorized sandbox, run synthetic card and bank setup, verify the signed webhook, inspect the first invoice and advance a test clock through two renewals. Confirm the ledger against each Stripe object and exercise an authentication challenge and a return. Never conduct this pilot on a production customer.
+
+Provider references include [saved methods](https://docs.stripe.com/payments/save-and-reuse), [ACH](https://docs.stripe.com/payments/ach-direct-debit), [subscription lifecycle](https://docs.stripe.com/billing/subscriptions/overview), [webhooks](https://docs.stripe.com/billing/subscriptions/webhooks) and [sandbox testing](https://docs.stripe.com/billing/testing).
+
+### Optional provider test
+
+The clock case in `tests/server/service-billing.test.ts` is skipped unless `RUN_SERVICE_TEST_CLOCK=synthetic-sandbox-only`. Use a dedicated local test database that can be reset, an isolated Stripe sandbox, and a pre-existing sandbox service product. Supply `SERVICE_CLOCK_KEY`, `SERVICE_CLOCK_ACCOUNT`, and `SERVICE_CLOCK_PRODUCT` through a secret manager. The key must be a test key and the account and product must match the sandbox. Run `npx vitest run tests/server/service-billing.test.ts`. The test creates a fresh synthetic clock, customer and test card, runs the worker with the real SDK, verifies three annual invoices and deletes only its own test clock and fixtures. This test replaces the normal account-selection layer. It does not exercise a real webhook endpoint or an ACH processor.

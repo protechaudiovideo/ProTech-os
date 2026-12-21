@@ -268,7 +268,28 @@ export const presentationSchema = z.object({
 });
 export type Presentation = z.infer<typeof presentationSchema>;
 
+// Optional verified promises only. A missing value is never a promise of zero or an implied SLA.
+const serviceDetail = z.string().trim().min(1).max(300).optional();
+const serviceOfferPolicy = z.object({
+  cancellation: serviceDetail,
+  noticeDays: z.number().int().min(0).max(365).optional(),
+  channels: serviceDetail, hours: serviceDetail, supportOwner: serviceDetail,
+  priority: serviceDetail, labor: serviceDetail, tripFee: serviceDetail,
+  monitoring: serviceDetail, updates: serviceDetail,
+  responseMinutes: z.number().int().min(1).max(10080).optional(),
+  urgentDays: z.number().int().min(1).max(90).optional(),
+  visits: z.number().int().min(0).max(365).optional(),
+  reviewsPerYear: z.number().int().min(0).max(12).optional(),
+}).strict();
+export type ServiceOfferPolicy = z.infer<typeof serviceOfferPolicy>;
 export const supportPlanSchema = z.object({
+  policy: serviceOfferPolicy.optional(),
+  tier: z.enum(['essentials_plus','priority','proactive','signature','intrusion','intrusion_fire']).optional(),
+  catalog: z.literal('residential-2026-12-v1').optional(),
+  cadence: z.enum(['annual','monthly']).optional(),
+  recommended: z.boolean().optional(),
+  manual: z.boolean().optional(),
+  clientChoice: z.boolean().optional(),
   id: idSchema,
   name: name(),
   description: text(LIMITS.description).default(''),

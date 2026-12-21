@@ -14,6 +14,7 @@ import { badRequest, conflict, notFound } from '../lib/http';
 import { getBusinessRules } from '../rules/store';
 import { addTimeline } from '../crm/timeline';
 import { localDate } from '../lifecycle/store';
+import { alertTeam, checkNotes, responseDue, safetyPattern, supportAt } from './operations';
 import { activePlan } from './plans';
 
 type Row = Record<string, unknown>;
@@ -35,13 +36,15 @@ export interface NewTicket {
 export async function matchCustomer(db: Db, phone?: string | null, email?: string | null): Promise<string | null> {
   const digits = (phone ?? '').replace(/\D/g, '').slice(-10);
   if (digits.length === 10) {
-    const [r] = (await db.execute(sql`select id from core.customers where merged_into_id is null and removed_at is null and (right(regexp_replace(coalesce(mobile, ''), '\\D', '', 'g'), 10) = ${digits}
-      or right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 10) = ${digits}) order by created_at limit 1`)).rows as Row[];
-    if (r) return String(r.id);
+    const matches = (await db.execute(sql`select id from core.customers where merged_into_id is null and removed_at is null and (right(regexp_replace(coalesce(mobile, ''), '\\D', '', 'g'), 10) = ${digits}
+      or right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 10) = ${digits}) order by created_at limit 2`)).rows as Row[];
+    if(matches.length>1)return null;
+    if(matches.length) return String(matches[0].id);
   }
   if (email?.includes('@')) {
-    const [r] = (await db.execute(sql`select id from core.customers where merged_into_id is null and removed_at is null and (lower(email) = ${email.toLowerCase()} or lower(secondary_email) = ${email.toLowerCase()}) limit 1`)).rows as Row[];
-    if (r) return String(r.id);
+    const matches = (await db.execute(sql`select id from core.customers where merged_into_id is null and removed_at is null and (lower(email) = ${email.toLowerCase()} or lower(secondary_email) = ${email.toLowerCase()}) limit 2`)).rows as Row[];
+    if(matches.length>1)return null;
+    if(matches.length) return String(matches[0].id);
   }
   return null;
 }
@@ -58,18 +61,29 @@ export async function createTicket(db: Db, t: NewTicket): Promise<{ ticket: Serv
   let siteId = t.siteId ?? null;
   if (!siteId && customerId) {
     const sites = (await db.execute(sql`select id from core.service_sites where customer_id = ${customerId} and archived_at is null`)).rows as Row[];
-    if (sites.length === 1) siteId = String(sites[0]!.id);
+    if(sites.length===1 && !(await db.execute(sql`select 1 from core.properties p where customer_id=${customerId} and not is_billing
+      and p.id is distinct from (select property_id from core.service_sites where id=${sites[0].id})`)).rowCount)siteId=String(sites[0].id);
   }
-  const plan = await activePlan(db, customerId);
+  checkNotes(t.title,t.description);
+  if(siteId && !(await db.execute(sql`select id from core.service_sites where id=${siteId} and customer_id=${customerId} and archived_at is null`)).rowCount)throw badRequest('Client and site do not match.');
+  if(t.jobId && !(await db.execute(sql`select id from core.projects where id=${t.jobId} and customer_id=${customerId} and (${siteId}::uuid is null or property_id is null or property_id=(select property_id from core.service_sites where id=${siteId}))`)).rowCount) throw badRequest('Project belongs to a different client.');
+  const plan = await activePlan(db, customerId,siteId);
+  const contract=await supportAt(db,siteId);
+  const safety=t.channel==='monitoring'||safetyPattern.test(t.title+' '+(t.description??''));
+  const deadline=safety?new Date():responseDue(new Date(),contract?.terms??{});
+  const covered=!!siteId && !!plan && plan.startDate<=localDate() && plan.renewalDate>localDate() && !safety;
   const [row] = await db.insert(serviceTickets).values({
-    customerId, siteId, jobId: t.jobId ?? null, title: t.title, description: t.description ?? null, channel: t.channel, priority: t.priority,
-    coverage: defaultCoverage(!!plan), contactName: t.contactName ?? null, contactPhone: t.contactPhone ?? null, contactEmail: t.contactEmail ?? null,
+    customerId, siteId, jobId: t.jobId ?? null, title: t.title, description: t.description ?? null, channel: t.channel, priority: safety?'urgent':t.priority,
+    coverage: defaultCoverage(covered), contactName: t.contactName ?? null, contactPhone: t.contactPhone ?? null, contactEmail: t.contactEmail ?? null,
     sourceRef: t.sourceRef ?? null, createdVia: t.by.via, createdById: t.by.userId, createdByName: t.by.name,
   }).onConflictDoNothing().returning();
   if (!row) {
     const [dup] = await db.select().from(serviceTickets).where(eq(serviceTickets.sourceRef, t.sourceRef!));
     return { ticket: dup!, deduped: true };
   }
+  await db.execute(sql`insert into core.service_commitments(ticket_id,contract_id,next_action,respond_by,safety,basis)
+    values(${row.id},${contract?.id??null},${safety?'Escalate to the designated human and provider immediately':!siteId?'Confirm the property':!deadline?'Verify hours and response target':'Respond to the client'},${deadline},${safety},${covered?'remote':'review'})`);
+  if(safety)await alertTeam(db,row.id);
   if (customerId) {
     await addTimeline(db, { customerId, projectId: t.jobId ?? null, kind: 'note', module: 'service', sourceRef: `ticket:${row.id}`, title: `Service ticket ${row.number}: ${row.title}`, body: t.description ?? null, actorUserId: t.by.userId });
   }
@@ -110,7 +124,7 @@ export async function workLogs(db: Db, ticketId: string) {
 
 /** The ticket page's data. Billing amounts only when `finances` (seesFinances). */
 export async function ticketView(db: Db, t: ServiceTicket, finances: boolean) {
-  const [logs, tc, plan] = await Promise.all([workLogs(db, t.id), timeclockMinutes(db, t), activePlan(db, t.customerId)]);
+  const [logs, tc, plan,agreement] = await Promise.all([workLogs(db, t.id), timeclockMinutes(db, t), activePlan(db, t.customerId,t.siteId),supportAt(db,t.siteId,localDate(t.createdAt))]);
   const names = (await db.execute(sql`select
       (select display_name from core.customers where id = ${t.customerId}::uuid) as customer_name,
       (select name from core.service_sites where id = ${t.siteId}::uuid) as site_name,
@@ -124,6 +138,7 @@ export async function ticketView(db: Db, t: ServiceTicket, finances: boolean) {
     ...rest,
     ...(finances ? { billingAmountCents, billingRateCents } : {}),
     customerName: s(names.customer_name), siteName: s(names.site_name), ovrcUrl: s(names.ovrc_url), jobName: s(names.job_name), assignedName: s(names.assigned_name),
+    agreement:agreement?{id:String(agreement.id),tier:String(agreement.tier),through:String(agreement.ends)}:null,
     plan: plan ? { id: plan.id, tier: plan.tier, billingPeriod: plan.billingPeriod, renewalDate: plan.renewalDate } : null,
     logs: logs.map((l) => ({ id: l.id, userName: l.userName, kind: l.kind, minutes: l.minutes, free: l.free, note: l.note, workedOn: l.workedOn })),
     timeclock: tc,
@@ -141,7 +156,7 @@ export async function listTickets(db: Db, f: { status?: 'open' | 'closed' | 'all
   if (f.q) where.push(sql`(lower(t.title) like ${`%${f.q.toLowerCase()}%`} or lower(coalesce(c.display_name, '')) like ${`%${f.q.toLowerCase()}%`} or t.number::text = ${f.q.replace(/\D/g, '') || '-1'})`);
   const rows = (await db.execute(sql`select t.id, t.number, t.title, t.status, t.priority, t.channel, t.coverage, t.scheduled_for, t.created_at, t.created_via, t.billing_status,
       c.display_name as customer_name, s.name as site_name, u.name as assigned_name,
-      (select tier from core.service_plans sp where sp.customer_id = t.customer_id and sp.status = 'active' limit 1) as plan_tier
+      coalesce((select c.tier from core.service_commitments m join core.service_contracts c on m.contract_id=c.id where m.ticket_id=t.id and c.family='support'),(select tier from core.service_plans sp where sp.site_id = t.site_id and sp.status = 'active' limit 1)) as plan_tier
     from core.service_tickets t left join core.customers c on c.id = t.customer_id left join core.service_sites s on s.id = t.site_id left join core.users u on u.id = t.assigned_user_id
     where ${sql.join(where, sql` and `)}
     order by case t.priority when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end, t.created_at desc limit 300`)).rows as Row[];
@@ -169,6 +184,7 @@ export async function freeWorkSummary(db: Db, days = 30) {
 export async function prepareBilling(db: Db, t: ServiceTicket) {
   if (['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)) throw conflict('This ticket’s billing is already prepared and sent for approval.', 'billing_locked');
   if (t.coverage !== 'billable') throw badRequest('Covered and warranty work is not billed. Change the ticket to billable first.', 'not_billable');
+  if(!(await db.execute(sql`select 1 from core.service_commitments where ticket_id=${t.id} and basis='billable'`)).rowCount) throw conflict('A manager must confirm billable coverage.');
   const view = await ticketView(db, t, true);
   if (view.minutes.billable <= 0) throw badRequest('There is no billable time on this ticket yet. Log the work or clock it as a service call in Timeclock.');
   const rate = await serviceRateCents(db);

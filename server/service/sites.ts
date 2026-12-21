@@ -7,7 +7,7 @@ import { serviceSites, siteEquipment, type ServiceSite } from '@shared/schema';
 import { splitSerialMac } from '@shared/service';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import type { Db } from '../db';
-import { notFound } from '../lib/http';
+import { conflict, notFound } from '../lib/http';
 import { linkedRecords } from '../spine/links';
 import { jobOr404, localDate } from '../lifecycle/store';
 
@@ -32,10 +32,17 @@ export async function ensureSiteForJob(db: Db, jobId: string, userId: string | n
   if (!job.customerId) throw notFound('This job has no customer, so it has no service site.');
   const [p] = (await db.execute(sql`select property_id from core.projects where id = ${jobId}`)).rows as Row[];
   const propertyWhere = p?.property_id ? sql`id = ${String(p.property_id)}` : sql`customer_id = ${job.customerId}`;
-  const [prop] = (await db.execute(sql`select * from core.properties where ${propertyWhere} order by is_billing asc, created_at asc limit 1`)).rows as Row[];
+  const properties = (await db.execute(sql`select * from core.properties where ${propertyWhere} and customer_id=${job.customerId}`)).rows as Row[];
+  // A separate billing address is not a second installation address.
+  const physical=properties.filter(x=>!x.is_billing);
+  const candidates=physical.length?physical:properties;
+  if (candidates.length>1 || p?.property_id && !candidates.length) throw conflict('Match the project to one property first.');
+  const prop=candidates[0];
   const propertyId = s(prop?.id);
   const existing = await db.select().from(serviceSites).where(and(eq(serviceSites.customerId, job.customerId), isNull(serviceSites.archivedAt)));
-  const match = existing.find((x) => (propertyId ? x.propertyId === propertyId : true)) ?? (propertyId ? existing.find((x) => !x.propertyId) : undefined);
+  const matches=existing.filter(x=>x.propertyId===propertyId);
+  if(matches.length>1 || existing.length && !propertyId && !matches.length) throw conflict('Confirm the project site first.');
+  const match=matches[0];
   if (match) return match;
   const [row] = await db.insert(serviceSites).values({
     customerId: job.customerId, propertyId, name: s(prop?.label) ?? job.customerName ?? job.name, address: addressOf(prop), createdById: userId,
@@ -81,14 +88,14 @@ export function siteEquipmentList(db: Db, siteId: string) {
 /** Sites with their customer, equipment count, plan and open tickets. */
 export async function listSites(db: Db, q?: string, limit = 300, offset = 0) {
   const like = q ? `%${q.toLowerCase()}%` : null;
-  return ((await db.execute(sql`select s.*, c.display_name as customer_name,
+  return ((await db.execute(sql`select s.*, c.display_name as customer_name,c.number as customer_number,
       (select count(*)::int from core.site_equipment e where e.site_id = s.id and e.removed_at is null) as equipment,
       (select count(*)::int from core.service_tickets t where t.site_id = s.id and t.status in ('new', 'scheduled', 'in_progress', 'waiting')) as open_tickets,
-      (select tier from core.service_plans sp where sp.customer_id = s.customer_id and sp.status = 'active' limit 1) as plan_tier
+      (select tier from core.service_plans sp where sp.site_id = s.id and sp.status = 'active' limit 1) as plan_tier
     from core.service_sites s join core.customers c on c.id = s.customer_id
     where s.archived_at is null ${like ? sql`and (lower(s.name) like ${like} or lower(c.display_name) like ${like} or lower(coalesce(s.address, '')) like ${like})` : sql``}
     order by c.display_name, s.name, s.id limit ${limit} offset ${offset}`)).rows as Row[]).map((r) => ({
-    id: String(r.id), name: String(r.name), address: s(r.address), customerId: String(r.customer_id), customerName: String(r.customer_name),
+    id: String(r.id), name: String(r.name), address: s(r.address), customerId: String(r.customer_id), customerNumber:s(r.customer_number), customerName: String(r.customer_name),
     equipment: Number(r.equipment), openTickets: Number(r.open_tickets), planTier: s(r.plan_tier), ovrcUrl: s(r.ovrc_url), unifiHostId: s(r.unifi_host_id),
   }));
 }

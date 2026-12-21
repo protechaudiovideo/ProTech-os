@@ -26,6 +26,7 @@ export const invoiceMilestones = core.table(
     percent: numeric('percent', { precision: 6, scale: 3, mode: 'number' }).notNull(),
     /** acceptance | first_install_day | mid_project | substantial_completion | date (shared/money.ts) */
     trigger: text('trigger').notNull(),
+    isServiceCompletion: boolean('is_service_completion').notNull().default(false),
     /** The schedule's split of the contract total (cents). */
     scheduledCents: bigint('scheduled_cents', { mode: 'number' }).notNull(),
     /** What will be invoiced (cents); equals scheduledCents unless changed by hand (the pre-send check flags it). */

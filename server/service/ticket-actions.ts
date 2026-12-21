@@ -9,6 +9,7 @@ import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { localDate } from '../lifecycle/store';
+import { checkNotes } from './operations';
 import { loadTicket } from './tickets';
 
 const dateStr = z.iso.date();
@@ -58,10 +59,21 @@ export async function updateTicket(db: Db, req: Request, id: string, body: z.inf
       const users = await tx.execute(sql`select id from core.users where id = ${body.assignedUserId} and is_active for share`);
       if (!users.rows.length) throw badRequest('Choose an active user.');
     }
-    if (body.coverage !== undefined && body.coverage !== t.coverage) {
-      if (!runsService(p)) throw forbidden('Only a project manager or an admin can change whether a ticket is covered or billable.');
+    checkNotes(...Object.values(body));
+    if(body.customerId!==undefined||body.siteId!==undefined||body.jobId!==undefined){
+      const site=body.siteId===undefined?t.siteId:body.siteId, customer=body.customerId===undefined?t.customerId:body.customerId, job=body.jobId===undefined?t.jobId:body.jobId;
+      if(site&&!(await tx.execute(sql`select id from core.service_sites where id=${site} and customer_id=${customer} and archived_at is null`)).rowCount || job&&!(await tx.execute(sql`select id from core.projects where id=${job} and customer_id=${customer}`)).rowCount)throw badRequest('Check client, project and site.');
+      if(site!==t.siteId||customer!==t.customerId){
+        if(!runsService(p)||p.via!=='session')throw forbidden();
+        body.coverage='review';
+        await tx.execute(sql`update core.service_commitments set contract_id=null,basis='review',respond_by=null where ticket_id=${id}`);
+      }
+    }
+    if (body.coverage !== undefined) {
+      if (!runsService(p) || p.via !== "session") throw forbidden('Only a project manager or an admin can change whether a ticket is covered or billable.');
       if (['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)) throw conflict('Billing is already prepared for this ticket.', 'billing_locked');
     }
+    if(body.coverage)await tx.execute(sql`insert into core.service_commitments(ticket_id,basis) values(${id},${body.coverage}) on conflict(ticket_id) do update set basis=excluded.basis`);
     const patch: Partial<typeof serviceTickets.$inferInsert> = { ...body, rmaUrl: body.rmaUrl === '' ? null : body.rmaUrl, updatedAt: new Date(Math.max(Date.now(), t.updatedAt.getTime() + 1)) };
     if (body.status && body.status !== t.status) {
       if (['resolved', 'closed'].includes(body.status) && !t.resolvedAt) patch.resolvedAt = new Date();
@@ -80,6 +92,7 @@ export async function logTicketWork(db: Db, req: Request, id: string, body: z.in
   const p = editor(req);
   return db.transaction(async (tx) => {
     const t = await loadTicket(tx, id);
+    checkNotes(body.note);
     const values = { ticketId: t.id, userId: p.userId, userName: p.name, kind: body.kind, minutes: body.minutes,
       free: body.free, note: body.note ?? null, workedOn: body.workedOn ?? localDate() };
     const [row] = await tx.insert(serviceWorkLogs).values({ ...values, id: requestId })

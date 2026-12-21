@@ -68,14 +68,14 @@ export const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 export const PRIORITY_LABELS: Record<TicketPriority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' };
 
-export const TICKET_CHANNELS = ['phone', 'text', 'email', 'voice_line', 'in_person', 'other'] as const;
+export const TICKET_CHANNELS = ['phone', 'text', 'email', 'voice_line', 'in_person', 'other', 'staff', 'portal', 'monitoring'] as const;
 export type TicketChannel = (typeof TICKET_CHANNELS)[number];
-export const CHANNEL_LABELS: Record<TicketChannel, string> = { phone: 'Call', text: 'Text', email: 'Email', voice_line: 'AI voice line', in_person: 'In person', other: 'Other' };
+export const CHANNEL_LABELS: Record<TicketChannel, string> = { phone: 'Call', text: 'Text', email: 'Email', voice_line: 'AI voice line', in_person: 'In person', other: 'Other', staff:'Staff', portal:'Portal', monitoring:'Monitoring alert' };
 
 /** covered: the client's plan covers it; billable: hours × rate; warranty: manufacturer or install warranty. */
-export const COVERAGE = ['covered', 'billable', 'warranty'] as const;
+export const COVERAGE = ['covered', 'billable', 'warranty','review'] as const;
 export type Coverage = (typeof COVERAGE)[number];
-export const COVERAGE_LABELS: Record<Coverage, string> = { covered: 'Covered by plan', billable: 'Billable', warranty: 'Warranty' };
+export const COVERAGE_LABELS: Record<Coverage, string> = { covered: 'Covered by plan', billable: 'Billable', warranty: 'Warranty', review:'Check coverage' };
 
 export const WORK_KINDS = ['remote_fix', 'phone', 'onsite', 'other'] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
@@ -100,9 +100,9 @@ export const ticketCreateSchema = z.object({
   contactEmail: z.string().trim().max(200).optional(),
 });
 
-/** The default coverage: an active plan covers remote and phone help; anything else starts as billable. */
+/** The default coverage: an active plan covers remote and phone help; other work requires review. */
 export function defaultCoverage(hasActivePlan: boolean): Coverage {
-  return hasActivePlan ? 'covered' : 'billable';
+  return hasActivePlan ? 'covered' : 'review';
 }
 
 /** Billable minutes: Timeclock service-call time plus logged work that is not marked free; covered/warranty = 0. */

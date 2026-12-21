@@ -52,7 +52,7 @@ it('discovers active people, assigns and schedules, rejects stale and unauthoriz
   expect(await call(rw, 'service_ticket_update', edit)).toMatchObject({ assignedUserId: technician.id, status: 'scheduled' });
   expect(await call(rw, 'service_ticket_update', { ...edit, assignedUserId: null })).toBeNull();
   const current = await call(ro, 'service_ticket_get', { ticketId });
-  expect(current).toMatchObject({ assignedUserId: technician.id, scheduledFor: edit.scheduledFor, status: edit.status, coverage: 'billable' });
+  expect(current).toMatchObject({ assignedUserId: technician.id, scheduledFor: edit.scheduledFor, status: edit.status, coverage: 'review' });
   for (const key of ['billingAmountCents', 'billingRateCents', 'invoiceNumber', 'invoiceUrl', 'sourceRef']) expect(current).not.toHaveProperty(key);
   const audits = await db.select().from(auditLog).where(eq(auditLog.entityId, ticketId));
   expect(audits).toContainEqual(expect.objectContaining({ action: 'ticket.updated', actorUserId: technician.id, actorKind: 'bot' }));

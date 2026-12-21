@@ -160,7 +160,7 @@ export function SiteDetailPage({ id }: { id: string }) {
         </div>
         <div className="space-y-5">
           <Section title="Plan">
-            <Pad testId="text-site-plan">{data.plan ? <><Chip tone="good">{planTier(data.plan.tier)?.name}</Chip> <span className="text-muted-foreground">renews {longDay(data.plan.renewalDate)}</span></> : <span className="text-muted-foreground">No service plan.</span>}</Pad>
+            <Pad><Link className="text-brand" href={`/service/contracts?siteId=${id}`}>Property contracts</Link></Pad><Pad testId="text-site-plan">{data.plan ? <><Chip tone="good">{planTier(data.plan.tier)?.name}</Chip> <span className="text-muted-foreground">renews {longDay(data.plan.renewalDate)}</span></> : <span className="text-muted-foreground">No legacy plan.</span>}</Pad>
           </Section>
           <Section title="Jobs, logins and racks">
             <Pad className="space-y-2">

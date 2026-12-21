@@ -3,7 +3,7 @@
 // Thirty days before a renewal a reminder is prepared for Ben (approve the renewal, or mark it not renewing); on the
 // renewal date an approved plan rolls to its next period and a declined one ends. Stripe billing is prepared only:
 // nothing is charged from ProTech OS.
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { isNull, ne, and, asc, eq, lte, sql } from 'drizzle-orm';
 import { servicePlans, type ServicePlan } from '@shared/schema';
 import { planPriceCents, renewalDate, RENEWAL_NOTICE_DAYS, type BillingPeriod, type PlanTier } from '@shared/service';
 import type { Db } from '../db';
@@ -13,16 +13,20 @@ import { requestPlanRenewalApproval } from './approvals';
 
 type Row = Record<string, unknown>;
 
-export async function activePlan(db: Db, customerId: string | null): Promise<ServicePlan | null> {
+export async function activePlan(db: Db, customerId: string | null, siteId?:string|null, jobId?:string): Promise<ServicePlan | null> {
   if (!customerId) return null;
-  const [p] = await db.select().from(servicePlans).where(and(eq(servicePlans.customerId, customerId), eq(servicePlans.status, 'active')));
+  const [p] = await db.select().from(servicePlans).where(and(eq(servicePlans.customerId, customerId), eq(servicePlans.status, 'active'),
+    jobId ? eq(servicePlans.jobId,jobId) : siteId ? eq(servicePlans.siteId,siteId) : isNull(servicePlans.siteId)));
+  if(!siteId && !jobId && p && (await db.execute(sql`select 1 from core.service_sites where customer_id=${customerId} and archived_at is null limit 1`)).rowCount) return null;
   return p ?? null;
 }
 
 export async function enrollPlan(db: Db, input: { customerId: string; siteId?: string | null; jobId?: string | null; tier: PlanTier; billingPeriod: BillingPeriod; startDate: string; note?: string; userId: string | null }) {
   const [c] = (await db.execute(sql`select id from core.customers where id = ${input.customerId}`)).rows as Row[];
   if (!c) throw notFound('No such customer.');
-  if (await activePlan(db, input.customerId)) throw conflict('This client already has an active plan. Cancel it first to change tiers.', 'plan_exists');
+  if (input.siteId && !(await db.execute(sql`select 1 from core.service_sites where id=${input.siteId} and customer_id=${input.customerId} and archived_at is null`)).rowCount) throw conflict('Choose a site belonging to this client.');
+  if (!input.siteId && (await db.execute(sql`select 1 from core.service_sites where customer_id=${input.customerId} and archived_at is null`)).rowCount) throw conflict('Choose a property first.');
+  if (await activePlan(db,input.customerId,input.siteId) || (await db.execute(sql`select 1 from core.service_contracts where site_id=${input.siteId??null} and family='support' and acceptance='accepted' and cancellation not in ('withdrawn','cancelled')`)).rowCount) throw conflict('This site already has support.', 'plan_exists');
   const [row] = await db.insert(servicePlans).values({
     customerId: input.customerId, siteId: input.siteId ?? null, jobId: input.jobId ?? null, tier: input.tier, billingPeriod: input.billingPeriod,
     priceCents: planPriceCents(input.tier, input.billingPeriod), startDate: input.startDate, renewalDate: renewalDate(input.startDate, input.billingPeriod),
@@ -47,7 +51,7 @@ export async function listPlans(db: Db, opts: { status?: 'active' | 'cancelled' 
 
 /** Plans renewing within `days` (Today card). */
 export async function plansRenewing(db: Db, days = RENEWAL_NOTICE_DAYS, today = localDate()) {
-  return db.select().from(servicePlans).where(and(eq(servicePlans.status, 'active'), lte(servicePlans.renewalDate, addDays(today, days)))).orderBy(asc(servicePlans.renewalDate));
+  return db.select().from(servicePlans).where(and(eq(servicePlans.status, 'active'), ne(servicePlans.billingSetup,'stripe'), lte(servicePlans.renewalDate, addDays(today, days)))).orderBy(asc(servicePlans.renewalDate));
 }
 
 /** Daily: prepare renewal reminders 30 days out; roll approved plans; end declined ones. */

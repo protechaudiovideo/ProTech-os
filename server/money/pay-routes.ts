@@ -1,3 +1,4 @@
+import { prepareDepositConsent, depositConsentSchema, depositOffers, confirmServiceIntent } from '../service/enrollment';
 // The client's pay page API (PAY-013..PAY-019), public: /api/public/pay/<token>. The token is the invoice's private,
 // unguessable link; nothing here needs a login. Rate-limited, never cached or indexed. It shows one invoice (no
 // internal ids, costs or notes), its payment schedule, and takes a card or bank (ACH) payment through Stripe.
@@ -39,6 +40,7 @@ export async function publicInvoiceView(db: Db, inv: Invoice) {
             : null;
   return {
     business: BUSINESS,
+    serviceOffers: open>0 && !closed ? await depositOffers(db,inv) : [],
     invoice: {
       number: inv.number, kind: inv.kind, kindLabel: INVOICE_KIND_LABELS[inv.kind as InvoiceKindValue] ?? 'Invoice', label: inv.label, status: inv.status,
       issuedOn: localDate(inv.issuedAt), dueDate: inv.dueDate, lines: inv.lines.map((l) => ({ label: l.label, amountCents: l.amountCents, detail: l.detail ?? null })),
@@ -95,7 +97,7 @@ export function publicPayRoutes(db: Db) {
     noStore(res);
     await limit(db, req, 'intent', 40);
     const inv = await invoiceByToken(db, token(req));
-    const body = parseBody(z.object({ method: z.enum(['card', 'ach']) }), req);
+    const body = parseBody(z.object({ method: z.enum(['card', 'ach']), consent:depositConsentSchema.optional() }), req);
     const view = await publicInvoiceView(db, inv);
     if (!view.pay.available) throw conflict(view.pay.reason ?? 'This invoice cannot be paid online right now.', 'not_payable');
     const state = await stripeState(db);
@@ -104,12 +106,18 @@ export function publicPayRoutes(db: Db) {
     const total = amount + fee;
     const key = `protech_${inv.id}_${body.method}_${total}_${fee}_${inv.paidCents}_${inv.pendingCents}_${localDate()}`;
     try {
+      const consent=body.consent ? await prepareDepositConsent(db,inv,body.consent,state) : null;
       const pi = await payGateway(state).createPaymentIntent({
+        ...(consent?{saveFor:consent.customer}:{}),
         amountCents: total, method: body.method,
         description: `${BUSINESS.name} invoice ${inv.number}${fee ? ' (includes card processing fee)' : ''}`,
         metadata: { protech_invoice_id: inv.id, protech_invoice_number: inv.number, protech_card_fee_cents: String(fee), protech_env: state.mode },
-      }, key);
+      }, consent?key+"_"+consent.suffix:key);
       if (!pi.client_secret || pi.amount !== total || pi.metadata?.protech_invoice_id !== inv.id) throw new HttpError(502, 'The payment service returned something unexpected. Nothing was charged.', 'stripe_mismatch');
+      if(consent) {
+        if(pi.customer!==consent.customer || pi.setup_future_usage!=='off_session') throw conflict('Could not confirm the authorization setup.');
+        await consent.record(pi.id);
+      }
       res.json({ intentId: pi.id, clientSecret: pi.client_secret, publishableKey: state.publishableKey, fake: state.fake, method: body.method, amountCents: amount, cardFeeCents: fee, totalCents: total });
     } catch (err) {
       throw stripeFailure(err);
@@ -130,6 +138,9 @@ export function publicPayRoutes(db: Db) {
       const pi = await gateway.retrievePaymentIntent(body.intentId);
       if (pi.metadata?.protech_invoice_id !== inv.id) throw notFound('That payment is not for this invoice.');
       payment = await applyPaymentIntent(db, pi, gateway, state.mode === 'live');
+      if (pi.status==='succeeded' && pi.setup_future_usage==='off_session') {
+        await confirmServiceIntent(db,'payment_intent.succeeded',pi.id,state.mode==='live').catch(()=>console.warn('[service] Method verification pending'));
+      }
       res.json({ status: payment?.status ?? null, providerStatus: payment?.providerStatus ?? null, paymentId: payment?.id ?? null, failure: payment?.failureReason ?? pi.last_payment_error?.message ?? null, view: await publicInvoiceView(db, await invoiceByToken(db, token(req))) });
     } catch (err) {
       throw stripeFailure(err);
@@ -147,6 +158,10 @@ export function publicPayRoutes(db: Db) {
     const view = await publicInvoiceView(db, inv);
     res.json({
       ...view,
+      authorizations: p.provider==='stripe' && inv.kind==='deposit' ? (await db.execute(sql`
+        select a.terms,a.verified_at,a.revoked_at from core.service_authorizations a
+        join core.service_contracts c on c.id=a.contract_id where a.intent_id=${p.providerRef}
+        and c.customer_id=${inv.customerId} and c.job_id=${inv.jobId} order by c.number`)).rows : [],
       receipt: {
         id: p.id, receivedOn: localDate(p.receivedAt), amountCents: p.amountCents, cardFeeCents: p.surchargeCents, appliedCents: p.appliedCents, method: p.method,
         methodLabel: PAYMENT_METHOD_LABELS[p.method as PaymentMethodValue] ?? p.method, methodDetail: p.methodDetail, status: p.status, providerStatus: p.providerStatus,

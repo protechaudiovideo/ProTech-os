@@ -5,6 +5,8 @@
 //  - timeclock-open-clocks (hourly): anyone clocked in for more than 12 hours gets a notification, and so do the
 //    admins (one per open entry).
 import { registerJob } from '../platform/jobs';
+import { runServiceBilling } from '../service/billing';
+import { followUp } from '../service/operations';
 import { runPlanRenewals } from '../service/plans';
 import { alertOpenClocks } from './today';
 import { syncQbo } from './qbo';
@@ -19,6 +21,7 @@ registerJob({
     const automation = await runInvoiceAutomation(db);
     const reminders = await runInvoiceReminders(db);
     const renewals = await runPlanRenewals(db);
+    await followUp(db);
     return JSON.stringify({ invoicesIssued: automation.issued.length, reminders, renewals });
   },
 });
@@ -41,3 +44,5 @@ registerJob({
     return `${n} open clock alert(s).`;
   },
 });
+
+registerJob({name:'service-reconcile',schedule:'*/10 * * * *',leaseSeconds:240,async run({db}){return JSON.stringify(await runServiceBilling(db));}});

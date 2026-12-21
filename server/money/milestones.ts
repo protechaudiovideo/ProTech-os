@@ -89,6 +89,10 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
   } else {
     ({ name, milestones: ms } = termsMilestones(rules, terms));
   }
+  // The invoice UI may infer "final" from a label. Service billing requires a
+  // deliberate designation in this schedule, never a historical label match.
+  const source = terms === 'custom' ? input.milestones! : terms === 'proposal'
+    ? proposal!.schedule! : rules.paymentTerms[terms].milestones;
   const sum = ms.reduce((t, m) => t + m.percent, 0);
   if (Math.abs(sum - 100) > 0.001) throw badRequest(`Milestones add up to ${sum}%; they must add up to 100%.`);
 
@@ -116,6 +120,10 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
     const [schedule] = await tx.insert(invoiceSchedules).values({ jobId: job.id, ...values, createdById: input.userId })
       .onConflictDoUpdate({ target: invoiceSchedules.jobId, set: values }).returning();
     const milestones = await tx.insert(invoiceMilestones).values(ms.map((m, i) => ({
+      isServiceCompletion: m.trigger === 'substantial_completion' && (
+        ('trigger' in source[i] && source[i].trigger === 'substantial_completion') ||
+        /^substantial[ _]completion$/i.test(source[i].due?.trim() ?? '')
+      ),
       jobId, seq: i + 1, label: m.label, percent: m.percent, trigger: m.trigger, scheduledCents: amounts[i]!, amountCents: amounts[i]!, createdById: input.userId,
     }))).returning();
     return { schedule: schedule!, milestones };

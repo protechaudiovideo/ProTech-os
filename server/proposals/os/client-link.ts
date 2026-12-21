@@ -121,7 +121,7 @@ export async function sharedProposalDetail(db: Db, customerId: string, publicati
   const s = await stateOf(ctx, tenantId, r);
   if (s.state !== 'accepted' && await benchHold(ctx, r.quote_id)) throw conflict('Please ask ProTech for the latest proposal.', 'cannot_view');
   const rules = await getBusinessRules(db);
-  const first = document.paymentSchedule.find((m) => milestoneDueEvent({ id: '', label: m.label, due: m.due }) === 'acceptance') ?? document.paymentSchedule[0];
+  const first = document.paymentSchedule.find((m) => milestoneDueEvent({ id: '', label: m.label, due: m.due }) === 'acceptance' && m.amountCents > 0);
   const deposit: DepositInfo | null = first
     ? { label: first.label, amountCents: first.amountCents, due: first.due, instructions: rules.proposalPricing.depositInstructions, online: s.state === 'accepted' && onlinePaymentsOn(ctx, rules.proposalPricing.clientOnlinePayments) }
     : null;
@@ -339,7 +339,7 @@ export async function depositCheckout(db: Db, customerId: string, publicationId:
   const [r] = await sharedRows(ctx, tenantId, customerId, publicationId);
   const project = await projectForQuote(ctx.db, tenantId, r!.quote_id);
   if (!project) throw conflict('The project is still being set up. Try again in a minute.', 'not_ready');
-  const milestone = project.paymentSchedule.find((m) => milestoneDueEvent(m) === 'acceptance') ?? project.paymentSchedule[0];
+  const milestone = project.paymentSchedule.find((m) => milestoneDueEvent(m) === 'acceptance');
   if (!milestone) throw conflict('This proposal has no deposit.', 'no_deposit');
   const principal = systemPrincipal(tenantId, 'Client deposit');
   const request = await createPaymentRequest(ctx, principal, { projectId: project.id, milestone: milestone.id });

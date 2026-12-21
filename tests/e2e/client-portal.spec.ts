@@ -211,3 +211,52 @@ test('an unknown or replaced portal link says so; the settings card shows email 
   await expect(page.getByTestId('switch-client-email')).toHaveAttribute('aria-checked', 'false');
   await noSidewaysScroll(page);
 });
+
+// Run with SERVICE_ENROLLMENT_ENABLED=true APP_URL=https://os.example.test.
+// Playwright's server strips real Stripe keys and uses the in-process gateway.
+test('an annual service selection signs with the project, saves only the payer-authorized method and opens a private agreement', async ({ page, browser }, info) => {
+  test.skip(process.env.SERVICE_ENROLLMENT_ENABLED !== 'true' || !process.env.APP_URL?.startsWith('https://'), 'Requires the service enrollment switch and HTTPS application URL.');
+  test.setTimeout(120_000);
+  await login(page, 'admin@e2e.test');
+  const run = info.project.name + '-' + Date.now().toString(36);
+  const { quoteId } = await newProposal(page, run);
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=plans');
+  const terms = page.getByText('Approved cancellation terms and service commitments').first();
+  await terms.focus();
+  await terms.press('Enter');
+  await expect(page.getByLabel('Approved cancellation policy').first()).toHaveValue('');
+  const { body: { url } } = await call(page, 'POST', '/api/client-portal/proposals/' + quoteId + '/link', {});
+  const client = await clientPage(browser, page);
+  try {
+    await client.goto(new URL(url).pathname);
+    await client.getByRole('radio', { name: /Priority/ }).click();
+    await expect(client.getByTestId('text-total-updated')).toBeVisible();
+    await expect(client.getByTestId('card-accept')).toContainText('$1,825.20');
+    await signHere(client, 'Kim Lee', /Accept and sign the proposal/);
+    await expect(client.getByTestId('card-accepted')).toBeVisible({ timeout: 20_000 });
+    await client.getByTestId('button-pay-deposit').click();
+    const consent = client.getByRole('checkbox', { name: /I authorize ProTech/ });
+    await expect(consent).not.toBeChecked();
+    await consent.check();
+    await client.getByLabel('Payer’s full name').fill('Alex Lee');
+    await client.getByLabel('Payer’s email').fill('alex@example.test');
+    await client.getByTestId('button-pay-card').click();
+    await expect(client.getByTestId('fake-stripe')).toBeVisible();
+    await client.getByTestId('button-submit-payment').click();
+    await expect(client.getByTestId('text-receipt-title')).toContainText('Payment received');
+    await expect(client.getByText(/This receipt covers the deposit only/)).toBeVisible();
+    await noSidewaysScroll(client);
+    const agreements = await call(page, 'GET', '/api/service/contracts?q=' + run);
+    expect(agreements.body.contracts).toMatchObject([{ authorization: 'valid', cadence: 'annual', amount_cents: 182520 }]);
+    const portal = await call(page, 'POST', '/api/service/contracts/' + agreements.body.contracts[0].id + '/link', { email: 'kim-' + run + '@example.test' });
+    expect(portal.status).toBe(200);
+    await client.goto(new URL(portal.body.url).pathname);
+    await expect(client.getByRole('heading', { name: 'Priority' })).toBeVisible();
+    await client.getByLabel(/Message ·/).fill('Our family room audio is cutting out.');
+    await client.getByRole('button', { name: 'Submit request' }).click();
+    await expect(client.getByText(/Request received as ticket/)).toBeVisible();
+    await noSidewaysScroll(client);
+  } finally {
+    await client.context().close();
+  }
+});

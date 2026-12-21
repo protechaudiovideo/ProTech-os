@@ -55,6 +55,7 @@ import { calendarConnectionRoutes } from './integrations/calendar/routes';
 import { lifecycleRoutes } from './lifecycle';
 import { moneyRoutes, publicPayRoutes, stripeWebhookRoutes } from './money';
 import { accountingRoutes } from './accounting';
+import { enrollmentRoutes } from './service/enrollment';
 import { serviceRoutes } from './service';
 import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purchasing';
 import { inboxRoutes } from './inbox/routes';
@@ -142,6 +143,7 @@ export function createApp(db: Db) {
   // A client's proposals on their private customer page (plan 5.9): view, sign with Sign, deposit.
   api.use('/public/customer-link', publicProposalRoutes(db));
   // A client's invoice and its pay page (PAY-013): the private pay link, no login.
+  api.use('/service-access',enrollmentRoutes(db));
   api.use('/public/pay', publicPayRoutes(db));
   // The client portal (docs/features/client-portal.md): one link per job with proposals, change orders and invoices.
   api.use('/public/portal', publicPortalRoutes(db));

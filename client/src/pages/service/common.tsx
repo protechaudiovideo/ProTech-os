@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { LifeBuoy, MapPin, ShieldCheck } from 'lucide-react';
+import { LayoutList,ScrollText,LifeBuoy, MapPin, ShieldCheck } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,8 @@ export function ServiceTabs() {
       label="Service Tickets sections"
       bleed
       tabs={[
+        {href:'/service/overview',label:'Overview',icon:LayoutList,testId:'tab-service-overview'},
+        {href:'/service/contracts',label:'Contracts',icon:ScrollText,testId:'tab-service-contracts'},
         { href: '/service', label: 'Tickets', icon: LifeBuoy, active: location === '/service' || location.startsWith('/service/tickets'), testId: 'tab-service-tickets' },
         { href: '/service/sites', label: 'Sites', icon: MapPin, testId: 'tab-service-sites' },
         { href: '/service/plans', label: 'Plans', icon: ShieldCheck, testId: 'tab-service-plans' },

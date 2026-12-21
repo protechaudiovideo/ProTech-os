@@ -67,6 +67,7 @@ const PurchasingApp = loadApp(() => import('@/pages/purchasing/PurchasingApp'));
 const PaymentsPage = loadApp(async () => ({ default: (await import('@/pages/money/payments')).PaymentsPage }));
 const InvoiceDetailPage = loadApp(async () => ({ default: (await import('@/pages/money/invoice-detail')).InvoiceDetailPage }));
 // The client's pay page (docs/features/payments.md): Stripe's fields load only here.
+const ServicePortal = lazy(() => import('@/pages/service/ServicePortal').then(m=>({default:m.ServicePortal})));
 const PayPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PayPage })));
 const ReceiptPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.ReceiptPage })));
 const PrintableInvoice = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PrintableInvoice })));
@@ -88,6 +89,8 @@ function Routes() {
   const customerLink = /^\/c\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (customerLink) return <CustomerLinkPage token={customerLink[1]!} />;
   // A client's invoice and pay page (private link, no login): /pay/<token>, its receipt and its printable invoice.
+  const serviceAccess=/^\/service-access\/([A-Za-z0-9_-]{32,100})\/?$/.exec(location);
+  if(serviceAccess)return <Suspense fallback={<AppOpening/>}><ServicePortal token={serviceAccess[1]}/></Suspense>;
   const payLink = /^\/pay\/([A-Za-z0-9_-]{40,60})(?:\/(invoice|receipt\/([0-9a-f-]{36})))?\/?$/.exec(location);
   if (payLink) {
     const [, token, sub, receiptId] = payLink;

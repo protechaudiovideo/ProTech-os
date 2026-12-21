@@ -75,3 +75,20 @@ it('keeps equipment scoped to a site, rejects duplicate adds and stale updates, 
   await call(edit, 'equipment_update', { siteId, equipmentId, expectedUpdatedAt: removed.updatedAt, removed: false });
   expect(await register()).toMatchObject([{ id: equipmentId, warrantyUntil: patch.warrantyUntil }]);
 });
+
+it('keeps a reviewed property creation unique on REST retries, including an MCP retry', async () => {
+  const { admin, customerId, propertyId, manage, read } = await setup();
+  const [property] = await db.insert(properties).values({ customerId, address1: 'Example Street' }).returning();
+  const input = { requestId: property.id, propertyId: property.id, customerId, name: 'Example site', address: property.address1 };
+  await admin.post('/api/service/sites').send({ ...input, propertyId }).expect(400);
+  await admin.post('/api/service/sites').send({ ...input, requestId: 'not-a-uuid' }).expect(400);
+  const results = await Promise.all([admin.post('/api/service/sites').send(input), admin.post('/api/service/sites').send(input)]);
+  expect(results.map(r => r.status).sort()).toEqual([201, 409]);
+  const saved = results.find(r => r.status === 201)!.body;
+  expect(saved).toMatchObject({ id: property.id, customerId, propertyId: property.id });
+  expect(await call(manage, 'site_create', input)).toBeNull();
+  expect((await call(read, 'site_get', { siteId: property.id })).site).toMatchObject({ id: property.id, customerId });
+  expect(await db.select().from(serviceSites)).toHaveLength(1);
+  expect(await db.select().from(auditLog).where(eq(auditLog.action, 'site.created'))).toMatchObject([{ entityId: property.id }]);
+  await admin.post('/api/service/sites').send({ customerId, name: 'Manual site' }).expect(201);
+});

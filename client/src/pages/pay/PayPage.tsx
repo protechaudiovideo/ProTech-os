@@ -15,6 +15,7 @@ import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 export interface PublicInvoice {
+  serviceOffers?: Array<{key:string;terms:string}>;
   business: { name: string };
   invoice: {
     number: string; kind: string; kindLabel: string; label: string; status: string; issuedOn: string; dueDate: string | null;
@@ -28,6 +29,7 @@ export interface PublicInvoice {
   pay: { available: boolean; reason: string | null; amountCents: number; mode: string; fake: boolean; publishableKey: string | null; cardFeePercent: number; cardFeeCents: number; achFeeCents: number };
 }
 interface Receipt extends PublicInvoice {
+  authorizations?:Array<{terms:string;verified_at:string|null;revoked_at:string|null}>;
   receipt: { id: string; receivedOn: string; amountCents: number; cardFeeCents: number; appliedCents: number; method: string; methodLabel: string; methodDetail: string | null; status: string; providerStatus: string | null; refundedCents: number; reference: string | null };
 }
 interface Intent { intentId: string; clientSecret: string; publishableKey: string; fake: boolean; method: 'card' | 'ach'; amountCents: number; cardFeeCents: number; totalCents: number }
@@ -74,6 +76,9 @@ export function PayPage({ token }: { token: string }) {
   const key = `/api/public/pay/${token}`;
   const { data, error, isLoading } = useQuery<PublicInvoice>({ queryKey: [key], retry: false, refetchOnWindowFocus: false });
   const [method, setMethod] = useState<'card' | 'ach' | null>(null);
+  const [offers,setOffers]=useState<string[]>([]);
+  const [payer,setPayer]=useState('');
+  const [email,setEmail]=useState('');
   const [intent, setIntent] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -106,11 +111,15 @@ export function PayPage({ token }: { token: string }) {
   }, []);
 
   const start = async (m: 'card' | 'ach') => {
+    if(offers.length && (!payer.trim()||!email.trim())) {
+      setMessage('Enter the payer’s name and email, or uncheck automatic payments to pay only the deposit.');
+      return;
+    }
     setMethod(m);
     setMessage(null);
     setBusy(true);
     try {
-      setIntent(await post<Intent>(`${key}/intent`, { method: m }));
+      setIntent(await post<Intent>(`${key}/intent`, { method: m,...(offers.length?{consent:{offers,payer,email}}:{}) }));
     } catch (e) {
       setMessage(e instanceof ApiError ? e.message : 'Payment could not start. Please try again.');
       setMethod(null);
@@ -172,6 +181,20 @@ export function PayPage({ token }: { token: string }) {
           <CardHeader className="pb-2"><CardTitle className="text-base">Pay {money(data.pay.amountCents)}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {data.pay.mode === 'test' && <p className="rounded bg-sky-500/10 px-2 py-1 text-xs text-sky-800 dark:text-sky-300" data-testid="text-test-mode">Test mode: no real money moves.</p>}
+            {!!data.serviceOffers?.length && <fieldset disabled={busy||!!intent} className="space-y-3 rounded-md border p-3 text-sm">
+              <legend className="px-1 font-semibold">Optional automatic payments</legend>
+              <p>Only your project deposit and any displayed card fee are due today. Leave these unchecked to pay without saving a method for service.</p>
+              {data.serviceOffers.map(o=><label key={o.key} className="flex min-h-11 items-start gap-3">
+                <input type="checkbox" className="mt-1 size-5 shrink-0" checked={offers.includes(o.key)}
+                  onChange={e=>setOffers(e.target.checked?[...offers,o.key]:offers.filter(k=>k!==o.key))}/>
+                {o.terms}
+              </label>)}
+              {!!offers.length&&<>
+                <label className="block">Payer’s full name<input autoComplete="name" value={payer} onChange={e=>setPayer(e.target.value)} className="block min-h-11 w-full rounded border bg-background px-2" /></label>
+                <label className="block">Payer’s email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="block min-h-11 w-full rounded border bg-background px-2" /></label>
+                <p>Only the account holder may authorize. For another payer, request a separate setup link.</p>
+              </>}
+            </fieldset>}
             {!intent && (
               <div className="grid gap-2">
                 <MethodButton icon={<Building2 />} title="Bank transfer (ACH)" note="No fee · log in to your bank, or enter your account details" onClick={() => void start('ach')} busy={busy && method === 'ach'} testId="button-pay-ach" />
@@ -363,6 +386,11 @@ export function ReceiptPage({ token, paymentId }: { token: string; paymentId: st
             {r.refundedCents > 0 && <Row label="Refunded" value={money(r.refundedCents)} />}
             <Row label="Invoice balance now" value={money(data.invoice.balanceCents)} testId="text-receipt-balance" />
           </div>
+          {!!data.authorizations?.length && <section className="space-y-2 border-t pt-3 text-sm">
+            <h2 className="font-semibold">Future recurring payments</h2>
+            <p>This receipt covers the deposit only. No service fees were collected.</p>
+            {data.authorizations.map((a,i)=><p key={i}><strong>{a.revoked_at?'Revoked':a.verified_at?'Authorized':'Verification pending'}</strong> · {a.terms}</p>)}
+          </section>}
           {processing && <p className="text-sm text-muted-foreground">Bank transfers take a few business days to clear. Nothing else is needed from you.</p>}
           <div className="flex flex-wrap gap-2 print:hidden">
             <Button variant="outline" className="h-11" onClick={() => window.print()}><Printer /> Print</Button>

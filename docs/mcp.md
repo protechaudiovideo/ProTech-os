@@ -54,3 +54,9 @@ approve their own suggestions or change a price through this workflow.
 The optional `planning` fields from `proposals_handoff` respect separate Projects,
 Rack Builder and Purchasing permissions. Check work release and deposit clearance
 again at execution. Draft plans and shortages do not authorize an order.
+
+### Service agreements
+
+Use `service_contract_list` and `service_contract_get` to check the site, applicable terms and provider. Check `service_commitments` for follow-ups, reviews and safety escalations. Use `service_interaction` with a stable source ID to attach an authorized inbound contact. Keep credentials out of notes. Escalate alarm issues directly to the designated person and provider.
+
+Financial permissions gate billing status, transition evidence and previews. `service_billing_status` reports exceptions, `service_transition` reads the review queue and `service_contract_preview` computes a proposed change without applying it. `service_provider_status` requires an administrator with finance access and reports configuration without keys. Changes to billing, coverage decisions, agreement approval, payment links, customer messages and provider cancellation are intentionally unavailable to agents. Follow [the service billing runbook](features/service-billing.md) before any pilot.

@@ -109,7 +109,7 @@ describe('FLD-101..108 pricing rules (pure)', () => {
   });
 
   it('recommends a plan by job size, never Signature; whole-home terms are 30/30/30/10', () => {
-    expect(RULES.proposalPricing.servicePlans[recommendedTier(RULES, 1_000_000)]!.name).toBe('Essentials+');
+    expect(RULES.proposalPricing.servicePlans[recommendedTier(RULES, 1_000_000)]!.name).toBe('Priority');
     expect(RULES.proposalPricing.servicePlans[recommendedTier(RULES, 3_000_000)]!.name).toBe('Priority');
     expect(RULES.proposalPricing.servicePlans[recommendedTier(RULES, 90_000_000)]!.name).toBe('Proactive');
     expect(scheduleFromTerms(RULES, 'wholeHome').map((m) => m.basisPoints)).toEqual([3000, 3000, 3000, 1000]);

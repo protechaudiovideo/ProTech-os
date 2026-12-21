@@ -613,7 +613,7 @@ describe('inside ProTech OS', () => {
       'proposals_edit_proposal', 'proposals_estimate_result', 'proposals_handoff',
       'proposals_history', 'proposals_import_transcript', 'proposals_list_estimates',
       'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check',
-      'proposals_proposal', 'proposals_sharing_status', 'proposals_snapshot',
+      'proposals_proposal', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
       'proposals_transcript', 'proposals_workspace',
     ]);
     const call = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'proposals_workspace', arguments: {} } });

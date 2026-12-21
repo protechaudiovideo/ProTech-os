@@ -56,7 +56,7 @@ export interface CloseoutView {
 
 export async function closeoutView(db: Db, jobId: string): Promise<CloseoutView> {
   const job = await jobOr404(db, jobId);
-  const [c, { rows }, unsent, plan, { milestones }] = await Promise.all([getCloseout(db, jobId), jobLines(db, jobId), unsentChangeOrders(db), activePlan(db, job.customerId), getSchedule(db, jobId)]);
+  const [c, { rows }, unsent, plan, { milestones }] = await Promise.all([getCloseout(db, jobId), jobLines(db, jobId), unsentChangeOrders(db), activePlan(db, job?.customerId ?? null, null, jobId), getSchedule(db, jobId)]);
   const lines = rows.map((r) => ({
     id: String(r.id), name: String(r.item_name ?? r.model_part_sku ?? 'Item'), location: s(r.location), required: Number(r.qty_required ?? 0),
     installed: Number(r.qty_installed ?? (String(r.installed) === 'Yes' ? r.qty_required : 0) ?? 0), done: isInstalled(r),
@@ -162,7 +162,7 @@ export async function buildClientGuide(db: Db, jobId: string, withSecrets: boole
     const secret = withSecrets ? revealLogin(l) : null;
     return { label: l.label, kind: l.kind, url: l.url, username: secret?.username ?? null, password: secret?.password ?? null };
   });
-  const plan = await activePlan(db, job.customerId);
+  const plan = await activePlan(db, job?.customerId ?? null, null, jobId);
   return renderClientGuidePdf({
     job: { name: job.name, customerName: job.customerName, address }, madeOn: localDate(), equipment, racks, logins, withSecrets,
     plan: plan ? { tier: planTier(plan.tier)?.name ?? plan.tier, renewalDate: plan.renewalDate } : null,
