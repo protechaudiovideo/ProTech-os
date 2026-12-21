@@ -205,7 +205,7 @@ async function applyClientChoices(db: Db, d: ClientDocument, quoteId: string, ch
     await run(ctx, principal, { type: 'quote.save', quoteId, patch: { lines: next.lines, supportPlans: next.supportPlans } });
     const saved = (await getQuote(ctx.db, tenantId, quoteId))!;
     const live = await liveDocument(ctx, tenantId, saved);
-    const published = await publish(ctx, principal, { quoteId, expectedFingerprint: live.fingerprint, action: 'present' });
+    const published = await publish(ctx, principal, { quoteId, expectedFingerprint: live.fingerprint, action: 'present' }, true);
     const id = published.publication.id;
     await ctx.db.prepare('UPDATE publications SET shared_at = ?, shared_by = ? WHERE tenant_id = ? AND id = ? AND shared_at IS NULL').run(new Date().toISOString(), 'Client choices', tenantId, id);
     return { id, live };

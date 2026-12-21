@@ -1,5 +1,6 @@
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { designSkus } from './design';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
 import { atLeast } from '@shared/modules';
@@ -61,12 +62,12 @@ const kind = z.enum(['studio', 'native']);
 
 registerTool({
   ...read, name: 'proposals_design_standards',
-  description: 'Read the current ProTech estimating guide. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
+  description: 'Read the current ProTech estimating guide and exact catalog keys used by the room and system rules. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
   input: { topic: z.string().trim().min(1).max(100).optional() },
   async handler({ topic }) {
     const { version, applications, principles, lessons } = designStandards;
     const index = {
-      edition: version, topics: applications.map(a => a.topic),
+      edition: version, designSkus, topics: applications.map(a => a.topic),
       principles: Object.keys(principles).length, lessons: Object.keys(lessons).length,
     };
     if (!topic) return index;
@@ -117,6 +118,7 @@ function reportSummary(report: EstimateReport) {
       topics: designStandards.applications.filter(a => Array.isArray(report.standards?.applications) &&
         report.standards.applications.some(b => b?.topic === a.topic)).map(a => a.topic),
     } : null,
+    designReviewCount: Array.isArray(report.questions) ? report.questions.filter(q => typeof q === 'string' && q.startsWith('Design review ·')).length : null,
     version: numeric(report.version), totalCents: numeric(report.totalCents), hours: numeric(report.hours),
     equipmentCents: numeric(report.equipmentCents), laborCents: numeric(report.laborCents),
     feesCents: numeric(report.feesCents), taxCents: numeric(report.taxCents), taxPercent: numeric(report.taxPercent),
@@ -137,7 +139,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read the latest stored sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

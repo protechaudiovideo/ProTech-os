@@ -85,7 +85,11 @@ afterEach(() => {
 it('preserves an explicit notes-only visit without spending, creating a client or filing an estimate', async () => {
   const fetch = fake();
   vi.stubGlobal('fetch', fetch);
-  const data = normalizePlaudPayload({ id: 'notes', title: '[Sales] Visit', transcript: transcript + ' Notes only. No proposal.' });
+  const data = normalizePlaudPayload({
+    id: 'notes',
+    title: '[Sales] Visit',
+    transcript: transcript + ' Notes only. No proposal.',
+  });
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
   const result = await processConsultation(db, consultation.id);
@@ -117,8 +121,10 @@ it('matches a new untagged sales visit, files one priced internal proposal and r
   const quote = JSON.parse(String(rows[0].content));
   expect(quote).toMatchObject({ taxBps: 600, laborTaxBps: 0, crew: 'with_alman', laborRateCents: 29_500 });
   expect(quote.lines.filter((l: { ruleKey: string }) => l.ruleKey)).toHaveLength(2);
-  const tracked = await db.execute(sql`select lines from proposals.estimating_baselines where quote_id=${rec!.quoteId}`);
-  expect(tracked.rows).toMatchObject([{lines:[{sku:'SPK1',quantity:2}]}]);
+  const tracked = await db.execute(
+    sql`select lines from proposals.estimating_baselines where quote_id=${rec!.quoteId}`,
+  );
+  expect(tracked.rows).toMatchObject([{ lines: [{ sku: 'SPK1', quantity: 2 }] }]);
   expect(JSON.stringify(tracked.rows)).not.toContain('priceCents');
 });
 it('isolates Studio from customer, quote, opportunity and billing replay, and denies injected plans', async () => {
@@ -224,7 +230,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 8,
+    version: 9,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -314,7 +320,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 8,
+    version: 9,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -372,8 +378,10 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(8);
-  expect(run.report.standards.applications).toContainEqual(expect.objectContaining({topic: 'Speakers and amplification'}));
+  expect(run.report.version).toBe(9);
+  expect(run.report.standards.applications).toContainEqual(
+    expect.objectContaining({ topic: 'Speakers and amplification' }),
+  );
   expect(run.report.completeness.wiring.runs).toBe(0);
   expect(run.report.previous).toBeUndefined();
   expect(fetch.mock.calls[0][1]?.body).not.toContain('SECRET_V3');
@@ -569,4 +577,62 @@ it('serializes paid blind replays across recordings without blocking normal draf
   expect(await claimEstimate(db, 'studio', keys[1 - win], randomUUID())).toBeTruthy();
   await db.execute(sql`update proposals.estimate_runs set started_at = now()-interval '7 minutes' where kind='studio'`);
   expect(await claimEstimate(db, 'studio', keys[win], randomUUID())).toBeTruthy();
+});
+
+it('builds the consultation from cited functions even when the specialty shortlist misses the components', async () => {
+  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,labor_hours,created_at,updated_at)
+   values ('panel','protech','ProSeries Alarm Panel','Resideo','QC-PROA7PLUS-FA','proa7plus','verified','zzzzz',56000,2.5,'2024','2024'),
+          ('cell','protech','Cellular communicator','Resideo','QC-PROLTE-A2','prolte','verified','zzzzz',12000,0.25,'2024','2024'),
+          ('ap','protech','Indoor Wireless Access Point','Araknis','AN-520-AP-I','an520api','verified','access point',45000,0.5,'2024','2024'),
+          ('wire','protech','Cat 6 Cable (1,000 ft)','Wirepath','NST-CAT6-1000-BLU','nstcat6','verified','zzzzz',35000,0.01,'2024','2024'),
+          ('wrong','protech','Indoor Cat 6 Cable','UniFi','U-CABLE-C6-CMR','ucable','verified','cat 6 cable',25000,0,'2024','2024')`);
+  const fetch = vi.fn(async (_url: string, req?: RequestInit) => {
+    const response = await (await fake()('')).json();
+    const row = response.output[0].content[0];
+    row.text = JSON.stringify({
+      ...JSON.parse(row.text),
+      items: [],
+      requirements: ['alarm', 'ap', 'dataWire'].map((role, i) => ({
+        role,
+        cites: [i + 1],
+        room: 'Den',
+        state: 'include',
+        model: '',
+        quantity: 1,
+      })),
+      prewire: [],
+      options: [],
+      searches: [],
+    });
+    return Response.json(response);
+  });
+  vi.stubGlobal('fetch', fetch);
+  await createUser({ email: 'owner@example.com', role: 'admin' });
+  const admin = await loggedIn('owner@example.com');
+  const result = await admin
+    .post('/api/proposals/os/consultations/estimates/blind')
+    .send({
+      requestId: randomUUID(),
+      transcript:
+        'Install a new alarm system. Install a new access point in the den. Pull one new Cat six cable to the access point before drywall.',
+    })
+    .expect(200);
+  const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+  expect(body.text.format.schema.required).toContain('requirements');
+  const request = JSON.parse(body.input);
+  expect(request.transcript[0]).toBe('[1] Install a new alarm system.');
+  expect(request.products.map((p: { id: string }) => p.id)).not.toContain('cell');
+  const r = result.body.run.report;
+  expect(result.body.run.status, result.body.run.error).toBe('completed');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(r.items.map((i: { sku: string }) => i.sku).sort()).toEqual([
+    'AN-520-AP-I',
+    'NST-CAT6-1000-BLU',
+    'QC-PROA7PLUS-FA',
+    'QC-PROLTE-A2',
+  ]);
+  expect(r.completeness.wiring.runs).toBe(1);
+  expect(r.hours).toBeGreaterThan(3.25);
+  expect(r.questions.join(' ')).not.toContain('Confirm the scope and select');
+  expect(r.completeness.status).toBe('incomplete');
 });

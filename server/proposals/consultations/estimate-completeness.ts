@@ -41,7 +41,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const missingSystems = input.gaps.filter((g) => g.key.startsWith('scope.')).map((g) => g.question);
   blockers.push(...missingSystems);
   const held = plan.openQuestions.filter((q) =>
-    /^(?:Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile unpriced wiring|Reconcile existing standalone labor)/.test(
+    /^(?:Design review ·|Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile unpriced wiring|Reconcile existing standalone labor)/.test(
       q,
     ),
   );

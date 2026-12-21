@@ -1,6 +1,14 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
-import { bulkWire, networkCable as cable, networkCamera, prewireAllowance } from './prewire';
+import {
+  bulkWire,
+  networkCable as cable,
+  networkCamera,
+  plannedRoutes,
+  prewireAllowance,
+  routeDemand,
+  shadeCable,
+} from './prewire';
 import { isStandardsLaborItem } from './standards-checks';
 import { applyPrewireScope, reconcileWiringScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
@@ -28,7 +36,9 @@ function networkWork<T extends Part>(parts: T[]) {
       ) &&
       (/\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|AN-\d+-AP-)\b/i.test(l.name) ||
         (networkCamera.test(l.name) &&
-          /\b(?:poe|ip|wired|ethernet|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|180))\b/i.test(
+          // A wired doorbell may use only the existing low-voltage transformer.
+          (!/\bdoorbells?\b/i.test(l.name) || /\b(?:poe|ethernet)\b/i.test(l.name)) &&
+          /\b(?:poe|ip|wired|ethernet|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|entry|180))\b/i.test(
             l.name + ' ' + l.category,
           ) &&
           !/\b(?:battery|wi[ -]?fi|wireless)\b/i.test(l.name))),
@@ -66,6 +76,17 @@ const tasks = {
   av: 'Display mounting and setup',
 } as const;
 
+const supplyOnly =
+  /\b(?:supply only|equipment only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i;
+
+export function wiringDemand(plan: DraftPlan, transcript: string) {
+  const { endpoints } = networkWork(plan.lines);
+  const wiringOnly =
+    plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
+  if (!wiringOnly && supplyOnly.test(transcript)) return routeDemand([]);
+  return routeDemand(plannedRoutes(plan, transcript, endpoints, () => {}));
+}
+
 export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcript: string): Task[] {
   const result: Task[] = [];
   const ask = (question: string) => {
@@ -82,12 +103,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const evidence = [plan.scope, ...plan.assumptions, transcript].join('\n');
   const wiringOnly =
     plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
-  if (
-    !wiringOnly &&
-    /\b(?:supply only|equipment only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i.test(
-      evidence,
-    )
-  ) {
+  if (!wiringOnly && supplyOnly.test(evidence)) {
     if (allowance(plan.lines))
       ask('Confirm whether equipment installation allowances should be removed for supply-only work.');
     reconcileWiringScope(plan, undefined, manualWiring, ask);
@@ -141,15 +157,14 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         !wiring.materials.includes(l) &&
         /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data)\b/i.test(l.name),
     );
-    add(
-      'cable',
-      wiring.target,
-      [...wiring.materials, ...term],
-      wireTask,
-      wiring.basis,
-      wiring.runs,
-      wiring.provisional,
+    // Credit each class of installed material once. An allowance on shade
+    // control cable cannot make the separate network work disappear.
+    const shade = wiring.materials.filter(shadeCable);
+    const other = [...wiring.materials.filter((l) => !shade.includes(l)), ...term];
+    const target = round(
+      Math.max(wiring.shadeHours, allowance(shade)) + Math.max(wiring.target - wiring.shadeHours, allowance(other)),
     );
+    add('cable', target, [...other, ...shade], wireTask, wiring.basis, wiring.runs, wiring.provisional);
   }
 
   if (wiringOnly) {

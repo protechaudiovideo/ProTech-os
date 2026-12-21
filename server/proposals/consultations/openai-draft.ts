@@ -72,11 +72,11 @@ type Row = {
 export const identity = ({ id, name, manufacturer, sku, model, category }: Row) => ({ id, name, manufacturer, sku, model, category });
 
 // Only the reviewed Proposals catalog is eligible. Linked core products must also be active.
-export async function catalog(db: Db, terms: string[], selected = false, estimating = false) {
+export async function catalog(db: Db, terms: string[], selected = false, estimating = false, exactSku = false) {
   if (!terms.length) return new Map<string, Row>();
   const values = sql.join(terms.map(t => sql`${t}`), sql`, `);
-  const match = selected ? sql`p.id in (${values})` : sql`p.search_text like any(array[${values}])`;
-  const rank = selected ? sql`p.id` : sql`(select count(*) from unnest(array[${values}]::text[]) t where p.search_text like t) desc, p.id`;
+  const match = exactSku ? sql`lower(trim(p.sku)) in (${values})` : selected ? sql`p.id in (${values})` : sql`p.search_text like any(array[${values}])`;
+  const rank = selected || exactSku ? sql`p.id` : sql`(select count(*) from unnest(array[${values}]::text[]) t where p.search_text like t) desc, p.id`;
   const rows = await db.execute<Row>(sql`
     select p.id, p.name, p.manufacturer, p.sku, p.model, p.category, p.supplier, p.unit,
            p.price_cents::float8 as "priceCents", p.cost_cents::float8 as "costCents",

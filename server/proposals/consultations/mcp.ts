@@ -52,7 +52,7 @@ registerTool({
   module: 'proposals',
   access: 'write',
   strictInput: true,
-  description: 'Request a paid internal OpenAI draft with ProTech design standards for a sales consultation with explicit permission. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
+  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies and wiring review for a sales consultation with explicit permission. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
 
   input: {
     revise: z.boolean().optional().describe('Only when an editor explicitly wants another version of a saved internal draft.'),

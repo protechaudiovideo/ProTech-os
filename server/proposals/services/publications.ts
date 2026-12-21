@@ -1,3 +1,4 @@
+import { estimateReview, requireEstimateReview, requestEstimateReview } from '../consultations/presentation-review';
 import { withOriginals } from '../os/originals';
 import { unsafeOption } from '../../engineering/options';
 import { z } from 'zod';
@@ -201,6 +202,7 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
     revision: (await getTenant(ctx.db, tenantId)).revision,
     current: live ? { fingerprint: live.fingerprint, document: live.document } : null,
     currentError: liveError,
+    estimateReview: live ? (await estimateReview(ctx, tenantId, quote, live.fingerprint))?.status ?? null : null,
     publications: rows.map((r) => summarize(r, events.get(r.id) ?? [])),
     limit: LIMITS.snapshotsPerQuote,
     delivery: DELIVERY_STATUS,
@@ -270,7 +272,7 @@ async function bumpRevision(env: WriteEnv) {
  * Same quote + fingerprint returns the existing publication. A changed revision or
  * content rejects the whole operation without writing anything.
  */
-export function publish(ctx: AppContext, principal: Principal, body: unknown) {
+export function publish(ctx: AppContext, principal: Principal, body: unknown, clientChoice = false) {
   const parsed = publishBodySchema.safeParse(body);
   if (!parsed.success) throw fromZod(parsed.error);
   const { quoteId, expectedFingerprint, action, revision } = parsed.data;
@@ -300,6 +302,8 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown) {
       if (isExpired(quote, env.today)) throw invalid(`This proposal expired on ${quote.expiresOn}. Update the expiry date before presenting.`);
       const problem = unsafeOption(quote);
       if (problem) throw conflict(problem, 'unsafe_option');
+      // Client choices are limited to options on an already reviewed, signed-off presentation.
+      if (!clientChoice || principal.userId !== 'system') await requireEstimateReview(ctx, principal, quote, fingerprint);
     }
     let row = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND quote_id = ? AND fingerprint = ?').get(env.tenantId, quote.id, fingerprint) as
       | PublicationRow
@@ -339,7 +343,7 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown) {
       statusChanged,
       revision: created || statusChanged ? env.newRevision : tenantRevision,
     };
-  });
+  }).catch(requestEstimateReview);
 }
 
 /**
