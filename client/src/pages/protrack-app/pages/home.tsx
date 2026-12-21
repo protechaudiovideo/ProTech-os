@@ -1175,7 +1175,7 @@ export default function Home() {
         <div data-floating-bar data-testid="package-dock"
           className="protrack-portal fixed inset-x-4 bottom-[var(--tab-bar-gap)] z-[200] mx-auto flex max-w-md items-center justify-between gap-2 focus-within:bottom-[max(var(--tab-bar-gap),calc(100dvh-var(--vv-height,100dvh)-var(--vv-top,0px)+8px))]">
           {selectionMode ? (
-            <div className="glass-panel flex items-center gap-1.5 rounded-full p-1">
+            <div className="bg-surface border border-line flex items-center gap-1.5 rounded-full p-1">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1251,7 +1251,7 @@ export default function Home() {
                 disabled={selectedPackages.size === 0 || isProcessing}
                 aria-label="Package actions"
                 data-testid="button-bottom-delete"
-                className="glass-panel size-11 rounded-full text-destructive shadow-md hover:text-destructive"
+                className="bg-surface border border-line size-11 rounded-full text-destructive shadow-md hover:text-destructive"
               >
                 <Trash2 className="h-4 w-4" />
               </Button>

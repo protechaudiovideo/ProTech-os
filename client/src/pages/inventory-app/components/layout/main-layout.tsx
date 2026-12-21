@@ -296,7 +296,7 @@ export function MainLayout({ children }: MainLayoutProps) {
             className={cn(
               "w-14 h-14 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ease-out shadow-lg",
               selectMode
-                ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)]"
+                ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground"
             )}
             aria-label={selectMode ? "Done" : "Select and organize"}
@@ -336,7 +336,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
             {/* Center search shortcut */}
             <div 
-              className="glass col-start-2 min-w-0 rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden"
+              className={cn("col-start-2 min-w-0 rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden", selectMode ? "bg-surface border border-line" : "glass")}
               style={{ willChange: "transform" }}
             >
               {!selectMode && inFolder ? (
@@ -399,8 +399,8 @@ export function MainLayout({ children }: MainLayoutProps) {
                 className={cn(
                   "w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-all duration-200 ease-out",
                   selectMode
-                    ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)] backdrop-blur-xl backdrop-saturate-[1.8] border border-white/20"
-                    : "glass text-muted-foreground"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-surface border border-line text-muted-foreground"
                 )}
                 aria-label={selectMode ? "Done" : "Select and organize"}
                 aria-pressed={selectMode}

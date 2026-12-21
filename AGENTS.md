@@ -25,3 +25,8 @@
 - Use the shared registry and business logic, preserve permissions and audit writes. Keep test sends private and require explicit instructions for real sends. Prefer MCP or its authenticated API mirror for operations.
 - Follow `docs/mcp.md` for new routes. Run `npm run check` and relevant permission and behavior tests. After release verify live discovery with the intended credentials when available. Report tool changes and any client refresh or access gaps.
 - For ProTech OS operations, check the live MCP tools first in every session. If a tool appears missing or stale, rediscover with `tools/list` using the configured connection. Use a supported authenticated API for a gap when the same caller is authorized. Verify the result by reading it back and record missing workflows. Avoid opening a browser to operate the app unless Ben specifically asks or the action genuinely requires an interactive step. Explain the gap first. Visual verification of UI changes is separate.
+
+## UI review
+
+- For new pages or changes to existing screens, follow [the shared design guide](docs/design-system/README.md) and the live /design page. Use shared components and tokens. Keep buttons and menus flat. Reserve Liquid Glass for navigation and search bars.
+- Follow the daily and on-demand review checklist in that guide. Show matched before-and-after screenshots for every UI change on phone and desktop.

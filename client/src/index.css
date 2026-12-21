@@ -700,12 +700,6 @@ html { background: hsl(var(--background)); }
 }
 [data-bar-frozen] { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
 
-/* Liquid Glass (D-46, docs/design-system/README.md "Glass", components/ui/glass.tsx).
-   A glass button is at least 36px tall on touch screens (D-47: Ben wants smaller buttons): the glass is the target, and the rule above
-   (UI-030) would otherwise hold it at 40px. Opt out as before with data-tap="inline". */
-@media (pointer: coarse) {
-  [data-glass-button]:not([data-tap="inline"]) { min-height: 36px; }
-}
 /* The phone search pill already has a glass rim. Show focus inside it
    without stacking the global outline and field ring over the glass. */
 [data-apps-panel-root] #global-search-input:focus {

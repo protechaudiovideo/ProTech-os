@@ -3,7 +3,9 @@
  * and fonts follow the ProTech theme, light and dark, like the other modules. Fieldline's own status colours
  * (signal, success, info, test) are kept.
  */
+.fl-root.fl-in-shell,
 .fl-root,
+.dark .fl-root.fl-in-shell,
 .dark .fl-root {
   --fl-font-ui: var(--app-font-sans);
   --fl-font-display: var(--app-font-sans);

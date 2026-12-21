@@ -288,3 +288,31 @@
   }
   .fl-root.fl-in-shell .dir-controls .seg-bar:is([aria-label="Status filter"], [aria-label="Stage filter"]) button { min-height: 36px; }
 }
+
+/* Give the five proposal status choices balanced rows on compact screens. */
+.fl-root.fl-in-shell .quote-controls .dir-versions {
+  min-height: 36px;
+  cursor: pointer;
+}
+.fl-root.fl-in-shell .quote-controls .dir-versions input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--fl-primary);
+}
+@media (max-width: 520px) {
+  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] button {
+    grid-column: span 2;
+    min-height: 40px;
+    padding-inline: 3px;
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] button:nth-child(n+4) {
+    grid-column: span 3;
+  }
+  .fl-root.fl-in-shell .quote-controls .dir-tools :is(.dir-versions, .dir-sort, .input) { min-height: 44px; }
+}

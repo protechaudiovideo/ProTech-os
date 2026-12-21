@@ -2,9 +2,9 @@
 // (components/liquid-glass, bilalgursen/liquid-glass, MIT); this file is the one place the shared components take it
 // from, so the rule for where glass goes lives here:
 //
-// - Glass is for the controls and navigation that float over content: buttons, tabs and segmented controls,
-//   switches, checkboxes, menus, popovers, dialogs and sheets, toasts, the phone tab bar, the + button and the
-//   header search.
+// - Only navigation strips, the navigation pill and the search field may draw glass. Action buttons,
+//   form controls, menus, search results, toasts, dialogs and sheets use their solid CSS presentation.
+//   A device preference can enable the renderer for testing but cannot expand that list.
 // - Content stays solid: list rows, cards with data, tables, inputs, long forms, page backgrounds and the
 //   client-facing proposal document. Nothing inside a table row, a ListRow or an element marked `data-glass-off`
 //   (or wrapped in <NoGlass>) is drawn as glass, so a long list never carries a glass layer per row.
@@ -64,6 +64,13 @@ function reducedTransparency() {
   }
 }
 
+// Test the host itself. A button in a navigation bar is still an ordinary button,
+// and the results next to a search input are still an ordinary menu.
+function isGlassSurface(node: Element): boolean {
+  return node.matches('[data-tab-bar-pill], [role="tablist"]')
+    || !!node.querySelector(':scope > input[type="search"]');
+}
+
 /**
  * Makes the element it is attached to (`ref`) a candidate for glass. `on` is true once the element is in the page,
  * glass was asked for (`wanted`), it is not inside <NoGlass>, a table row, a ListRow or `data-glass-off`, the
@@ -87,7 +94,7 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
   }, []);
   const [allowed, setAllowed] = React.useState(false);
   React.useLayoutEffect(() => {
-    setAllowed(!!node && wanted && context && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency() && glassCapable());
+    setAllowed(!!node && wanted && context && isGlassSurface(node) && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency() && glassCapable());
   }, [node, wanted, context]);
   const covered = useUnderModal(allowed ? node : null);
   return { on: allowed && !!node, ref, node, covered };

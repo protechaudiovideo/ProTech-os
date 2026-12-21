@@ -150,7 +150,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="buttons" title="Buttons" note="One primary (solid blue) per screen. Secondary is tinted with no outline; danger is soft red and always behind a confirm. While working the label changes and the button is disabled.">
+        <Section id="buttons" title="Buttons" note="Use flat buttons throughout the app. Give the main action a solid blue fill, other actions a soft tint and destructive actions a confirmation. Reserve Liquid Glass for navigation and search bars.">
           <div className="flex flex-wrap items-center gap-2">
             <Button data-testid="design-button-primary">Mark delivered</Button>
             <Button variant="secondary">Add note</Button>

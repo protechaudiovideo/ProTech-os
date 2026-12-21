@@ -847,7 +847,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
       </div>
       {!isPhotoDialogOpen && (
         <div className="protrack-portal flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3" data-testid="detail-footer">
-          <div className="glass-panel flex items-center gap-1 rounded-full p-1">
+          <div className="bg-surface border border-line flex items-center gap-1 rounded-full p-1">
             {mobile && (
               <Button type="button" variant="secondary" size="icon" onClick={onClose} aria-label="Back to packages"
                 data-testid="button-detail-cancel" className="size-9 rounded-full">
@@ -875,7 +875,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           <Button type="button" variant="ghost" size="icon" aria-label="Package actions" title="Archive, order canceled or delete"
             data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
             onClick={() => setActionsOpen(true)}
-            className="glass-panel size-11 shrink-0 rounded-full text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
+            className="bg-surface border border-line size-11 shrink-0 rounded-full text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
             <Trash2 className="size-[18px]" />
           </Button>
         </div>
