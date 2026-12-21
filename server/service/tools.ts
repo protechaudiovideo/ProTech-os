@@ -108,7 +108,7 @@ registerTool({
 
 registerTool({
   name: 'service_summary', module: 'service', access: 'read', strictInput: true,
-  description: 'Service dashboard counts for open and urgent tickets, active plans, sites and free work logged in the last 30 days. No prices or billing information.',
+  description: 'Service dashboard counts for open and urgent tickets, active manual plans, sites and free work logged in the last 30 days. Use service_contract_list for agreements and service_billing_status for automatic billing controls when authorized. No prices or billing information.',
   input: {},
   async handler(_, { db }) { return serviceSummary(db); },
 });

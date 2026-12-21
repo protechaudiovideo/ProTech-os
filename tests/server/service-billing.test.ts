@@ -65,6 +65,7 @@ function sandbox(alarm=false) {
       }),
       retrieve:async()=>sub,update:vi.fn(async(_id:string,changes:object)=>Object.assign(sub,changes)),
     },
+    invoicePayments:{list:vi.fn(async()=>({has_more:false,data:[] as any[]}))},
     invoices:{list:()=>[...invoices.values()],retrieve:async(id:string)=>invoices.get(id)},
     paymentIntents:{retrieve:async(id:string)=>intents.get(id)},
   };
@@ -124,6 +125,38 @@ it('recovers a lost create response and two missed annual renewals without anoth
   expect(await ledger()).toHaveLength(3);
   expect(await contract()).toMatchObject({stripe_subscription:api.sub.id,coverage:'active',paid_through:addDays(anniversary(day,'annual',3),-1)});
   expect((await serviceBillingCsv(db)).split('\r\n')).toHaveLength(4);
+});
+
+it.each(['customer.subscription.created','invoice.created'])('recovers %s against a reservation before the local subscription link exists',async type=>{
+  const {api}=await fixture();
+  api.crash=true;
+  expect(await runServiceBilling(db)).toEqual({error:1});
+  expect((await contract()).stripe_subscription).toBeNull();
+  const obj=type.startsWith('invoice.') ? {...api.first.invoice,parent:{subscription_details:{subscription:api.sub.id,metadata:api.sub.metadata}}} : api.sub;
+  const evt={id:'evt_early',type,livemode:false,data:{object:obj}};
+  expect(await handleStripeEvent(db,{...evt,id:'evt_foreign',data:{object:{...obj,customer:'cus_elsewhere'}}})).toBe('ignored');
+  expect(await handleStripeEvent(db,evt)).toBe('processed');
+  expect(await handleStripeEvent(db,evt)).toBe('duplicate');
+  expect((await contract()).stripe_subscription).toBe(api.sub.id);
+  expect(await ledger()).toHaveLength(1);
+  expect(api.stripe.subscriptions.create).toHaveBeenCalledTimes(1);
+});
+
+it('links a renewal intent received before the invoice event and rejects foreign or ambiguous invoice payments',async()=>{
+  const {api}=await fixture();
+  await runServiceBilling(db);
+  const {invoice,pi}=api.advance(1);
+  const link={livemode:false,payment:{payment_intent:pi.id},invoice};
+  const evt={id:'evt_renewal',type:'payment_intent.succeeded',livemode:false,data:{object:pi}};
+  api.stripe.invoicePayments.list.mockResolvedValueOnce({data:[link],has_more:true})
+    .mockResolvedValueOnce({data:[{...link,invoice:{...invoice,customer:'cus_other'}}],has_more:false})
+    .mockResolvedValueOnce({data:[link],has_more:false});
+  expect(await handleStripeEvent(db,{...evt,id:'evt_multiple'})).toBe('ignored');
+  expect(await handleStripeEvent(db,{...evt,id:'evt_other'})).toBe('ignored');
+  expect(await ledger()).toHaveLength(1);
+  expect(await handleStripeEvent(db,evt)).toBe('processed');
+  expect(await ledger()).toHaveLength(2);
+  expect(api.stripe.subscriptions.create).toHaveBeenCalledTimes(1);
 });
 
 it('requires cleared documented project settlement and prevents collection after reversals',async()=>{

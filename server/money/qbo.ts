@@ -222,9 +222,3 @@ export async function matchPaidMilestones(db: Db): Promise<number> {
   }
   return n;
 }
-
-/** Stripe is prepared only (plan 5.7): even with a key, nothing is charged from ProTech OS. */
-export function stripeStatus() {
-  const hasKey = !!env().STRIPE_SECRET_KEY;
-  return { state: 'off' as const, hasKey, label: hasKey ? 'Key added, billing not switched on: nothing is charged from ProTech OS yet.' : 'Off — service-plan billing through Stripe is prepared only.' };
-}

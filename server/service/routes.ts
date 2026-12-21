@@ -31,8 +31,14 @@ import {
 import {
   addEquipment, createSite, editEquipment, editSite, equipmentBody, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
 } from './site-actions';
-import { stripeStatus } from '../money/qbo';
 import { activeAssignees, logTicketWork, optUrl, ticketPatch, updateTicket, workBody } from './ticket-actions';
+
+// Manual plans never start a Stripe subscription. Contracts has separate, permission-scoped billing controls.
+const manualPlanStripe = {
+  scope: 'manual_plans',
+  state: 'off',
+  label: 'These plans use manual billing. See Contracts for automatic Stripe billing.',
+} as const;
 
 const session = (p: Principal) => p.via === 'session';
 const canWrite = (p: Principal) => hasScope(p, 'service', 'edit');
@@ -53,7 +59,7 @@ export function serviceRoutes(db: Db) {
   r.use('/contracts',contractRoutes(db));
   // @mcp service_summary
   r.get('/summary', async (req, res) => {
-    res.json({ ...(await serviceSummary(db)), stripe: stripeStatus(), permissions: servicePermissions(currentPrincipal(req)) });
+    res.json({ ...(await serviceSummary(db)), stripe: manualPlanStripe, permissions: servicePermissions(currentPrincipal(req)) });
   });
 
   /** People a ticket can be assigned to (names only). */
@@ -181,7 +187,7 @@ export function serviceRoutes(db: Db) {
         renewalApproval: String(x.renewal_approval), billingSetup: String(x.billing_setup), jobId: x.job_id ? String(x.job_id) : null,
         ...(prices ? { priceCents: Number(x.price_cents) } : {}),
       })),
-      stripe: stripeStatus(), permissions: servicePermissions(p),
+      stripe: manualPlanStripe, permissions: servicePermissions(p),
     });
   });
 
