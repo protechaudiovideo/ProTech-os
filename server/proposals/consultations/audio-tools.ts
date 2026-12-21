@@ -42,16 +42,16 @@ registerTool({
     longWireRun: z.boolean().optional(),
   },
   async handler({ speakers, ...options }, { db }) {
-    const [rows, pricing, origin] = await Promise.all([
+    const origin = await loadCatalog(db);
+    const [rows, pricing] = await Promise.all([
       catalog(
         db,
-        [...ampSkus, ...speakers.map((s) => s.sku)].map((s) => s.toLowerCase()),
+        [...ampSkus, ...origin.amps.map(a => a.name), ...speakers.map((s) => s.sku)].map((s) => s.toLowerCase()),
         false,
         true,
         true,
       ),
       getBusinessRule(db, 'proposalPricing'),
-      loadCatalog(db),
     ]);
     const products = [...rows.values()].flatMap((p) => {
       const priceCents = productLinePrice(p, pricing);

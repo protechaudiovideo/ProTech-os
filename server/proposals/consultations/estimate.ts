@@ -1,3 +1,5 @@
+import { calculatorVersions } from './calculator-revisions';
+import { loadCatalog } from '../../origin/catalog';
 import { sql } from 'drizzle-orm';
 import { surveySite } from './site-survey';
 import type { Db } from '../../db';
@@ -69,7 +71,9 @@ export async function estimate(
   // Never use learned preferences during blind evaluation, even across clients.
   const preferences = params.blind ? [] : await approvedPreferences(db, transcript, standards.skus);
   if (preferences.length) standards.text += '\nManager-approved preferences for matching scope only. Do not override specific instructions, compatibility or current business rules.\n' + preferences.join('\n');
+  const origin = await loadCatalog(db);
   const options: EstimateOptions = {
+    origin,
     standards,
     blind: params.blind,
     db,
@@ -180,6 +184,7 @@ export async function estimate(
     completeness,
     laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
+    calculators: calculatorVersions(origin),
     standards: {
       edition: designStandards.version,
       ...(preferences.length ? { preferences } : {}),

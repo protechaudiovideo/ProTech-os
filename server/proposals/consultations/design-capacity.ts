@@ -4,9 +4,10 @@ import { MAX_HEIGHT_U, rackTotals, type DeviceSpec, type RackDoc } from '@shared
 
 import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
 import type { NetworkNode, NetworkPlan } from '@shared/network-types';
-import { networkSku, connectNetwork } from '../../engineering/network-map';
+import { networkCoverage } from '@shared/network-coverage';
+import { connectNetwork } from '../../engineering/network-map';
 
-type Item = { sku: string; quantity: number; name?: string };
+type Item = { sku: string; quantity: number; name?: string; model?: string; category?: string; manufacturer?: string };
 const key = (line: Item) => line.sku.trim().toUpperCase();
 const isPower = (sku: string) => /^WB-800-IPVM-(6|12)$/.test(sku);
 
@@ -37,7 +38,7 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     options.wattBox && !lines.some((l) => isPower(key(l))) ? [{ sku: 'WB-800-IPVM-6', quantity: 1 }] : [];
   for (const l of [...lines, ...power]) {
     if (l.quantity <= 0) continue;
-    const sku = networkSku(key(l), l.name);
+    const sku = networkCoverage({ ...l, sku: key(l) })?.sku;
     if (!sku) continue;
     const spec = hardwareFor(sku);
     if (spec && spec.kind !== 'device') continue;

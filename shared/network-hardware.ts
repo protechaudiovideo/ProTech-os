@@ -38,7 +38,7 @@ function bank(
 
 export const NETWORK_HARDWARE: Hardware[] = [];
 function fixed(sku: string, name: string, budget: number, ports: Ports, aliases: string[] = [], source?: string) {
-  const gateway = sku.startsWith('UDM-');
+  const gateway = sku.startsWith('UDM-') || sku === 'AN-220-RT';
   NETWORK_HARDWARE.push({
     sku,
     name,
@@ -52,6 +52,16 @@ function fixed(sku: string, name: string, budget: number, ports: Ports, aliases:
     verified,
   });
 }
+
+// One LAN jack. The dedicated WAN is never counted as a client port.
+fixed(
+  'AN-220-RT',
+  '220 Multi-Gig VPN Router',
+  0,
+  bank(1, 1, multi),
+  [],
+  'https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Networking/SupportDocuments/100_S1_Araknis-220-Series-X20-Multi-Gig-Routers-Data-Sheets_083123.pdf#page=2',
+);
 
 for (const [count, budget] of [
   [8, 64],
@@ -229,7 +239,10 @@ for (const [sku, watts, speed] of [
 }
 for (const [sku, watts, feed, speed, aliases] of [
   ['U6-Pro', 13, 'PoE', 1000],
-  ['U6-LR', 18.5, 'PoE+', 1000],
+  ['U6-LR', 18.5, 'PoE+', 1000, ['U6-LR-US']],
+  ['U6-Plus', 9, 'PoE', 1000, ['U6+', 'U6-Plus-US']],
+  ['UAP-AC-Lite', 6.5, 'PoE', 1000, ['UAP-AC-LITE-US']],
+  ['UAP-AC-Pro', 9, 'PoE', 1000, ['UAP-AC-PRO-US']],
   ['U7-Lite', 13, 'PoE', 2500],
   ['U7-IW', 13, 'PoE', 2500, ['U7 In-Wall']],
   ['U7-Pro', 21, 'PoE+', 2500],
@@ -256,8 +269,8 @@ for (const [sku, watts, feed, speed] of [
   ['UVC-G6-Entry', 16, 'PoE+', 1000],
   ['UVC-G6-Pro-Entry', 18, 'PoE+', 1000],
   ['UP-AI-Speaker', 33, 'PoE++', 1000],
-  ['UA-Hub-Door', 30, 'PoE++', 1000],
-  ['UA-Hub-Door-Mini', 19, 'PoE++', 1000],
+  ['UP-Siren-PoE', 5, 'PoE', 100],
+  ['UCK-G2-SSD', 9.6, 'PoE', 1000],
   ['UA-G3-Intercom', 13, 'PoE', 1000],
   ['UA-G3-Pro', 6, 'PoE', 1000],
   ['UA-G3-Flex', 5, 'PoE', 100],
@@ -272,6 +285,71 @@ for (const [sku, watts, feed, speed] of [
     sku.startsWith('UVC-G6-') || sku.startsWith('UA-G3-') ? [sku + '-B', sku + '-W'] : [],
   );
 }
+// One PoE+ outlet. The 42/68 W combined budget also feeds non-Ethernet terminals.
+NETWORK_HARDWARE.push({
+  sku: 'UP-AlarmHub-Kit',
+  name: 'Alarm Hub Kit',
+  brand: 'UniFi',
+  kind: 'device',
+  ports: [...bank(1, 1, [100, 10], 90, 'copper', true), ...bank(2, 2, [100, 10], 30)],
+  watts: 90,
+  feed: 'PoE++',
+  speed: 100,
+  includesOutputs: true,
+  budgets: { 'PoE++': 42, 'PoE+++': 68 },
+  source: ui('up-alarmhub-kit', 'physical-security'),
+  verified: '2026-12-21',
+});
+// Access hubs remain endpoint loads for automatic switch selection. In the detailed
+// map, assign readers to a hub to validate that branch against the published limits.
+// Reserve its full rated input once, including all outputs. Port 1 is the hub uplink.
+for (const [sku, outputs, budget, rated] of [
+  ['UA-Hub-Gate', 4, 55, 60],
+  ['UA-Hub-Door', 4, 45, 50],
+  ['UA-Hub-Door-Mini', 2, 45, 50],
+] as const) {
+  NETWORK_HARDWARE.push({
+    sku,
+    name: sku.replace(/^UA-/, '').replace(/-/g, ' '),
+    kind: 'device',
+    brand: 'UniFi',
+    ports: [...bank(1, 1, gig, 60, 'copper', true), ...bank(2, outputs + 1, gig, 30)],
+    budgets: { 'PoE++': budget },
+    feed: 'PoE++',
+    watts: rated,
+    includesOutputs: true,
+    speed: 1000,
+    source: ui(sku, 'door-access'),
+    verified: '2026-12-21',
+  });
+}
+device('UC-Display21', 'Connect Display 21.5″', 27, 'PoE++', 1000, ui('uc-display21', 'door-access'), ['UC-Display']);
+// Management connections only. Surge pass-through and PDU auxiliary ports do not add LAN capacity.
+device('UPS-2U-US', 'UPS 2U · management', 0, 'AC', 100, ui('ups-2u-us', 'integrations'), ['UPS 2U']);
+device('UPS-Tower-US', 'UPS Tower · management', 0, 'AC', 100, ui('ups-tower-us', 'integrations'), ['UPS-Tower']);
+device('USP-PDU-Pro', 'Power Distribution Pro · management', 0, 'AC', 100, ui('usp-pdu-pro', 'integrations'), [
+  'Power Distribution Pro',
+]);
+device('UA-Intercom-Viewer', 'Intercom Viewer', 5, 'PoE', 100, ui('ua-intercom-viewer', 'door-access'), [
+  'Intercom Viewer',
+]);
+device('UFP-Viewport', 'Protect Viewport', 9.5, 'PoE', 1000, ui('ufp-viewport', 'physical-security'), ['Viewport']);
+device('USL-Gateway', 'SuperLink Gateway', 3.4, 'PoE', 100, ui('usl-gateway', 'physical-security'), ['UP-SuperLink']);
+device('U5G-Max-Outdoor', '5G Max Outdoor', 14.5, 'PoE', 2500, ui('u5g-max-outdoor', 'cloud-gateways'), [
+  'U5G Max Outdoor',
+]);
+device('UVC-AI-PTZ', 'AI PTZ Industrial', 51, 'PoE++', 1000, ui('uvc-ai-ptz', 'physical-security'), ['UVC-AI-PTZ-B']);
+device('UVC-AI-MS-2', 'AI Multi Sensor 2', 25, 'PoE+', 1000, ui('uvc-ai-ms-2', 'physical-security'), ['UVC-AI-MS-2-W']);
+device('UVC-G6-180', 'G6 180', 15, 'PoE+', 100, ui('uvc-g6-180', 'other'), ['UVC-G6-180-B', 'UVC-G6-180-W', '208358']);
+device('UNVR-G2', 'Network Video Recorder G2', 0, 'AC', 2500, ui('unvr-g2', 'physical-security'));
+device(
+  'UNVR-Instant',
+  'Network Video Recorder Instant · uplink only',
+  0,
+  'AC',
+  1000,
+  ui('unvr-instant', 'physical-security'),
+);
 for (const size of [8, 10]) {
   const sku = 'C4-T4IW' + size;
   device(

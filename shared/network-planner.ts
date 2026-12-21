@@ -1,4 +1,6 @@
 import { hardwareFor } from './network-hardware';
+import { stream } from './network-retention';
+export const NETWORK_VERSION = '2026.12.21.2';
 import type {
   NetworkNode,
   NetworkPlan,
@@ -57,13 +59,18 @@ function rate(s: State, p?: Port) {
     (p?.rates ?? s.upstream?.rates ?? []).find((r) => r <= max && (!s.upstream || s.upstream.rates.includes(r))) ?? 0
   );
 }
+// The Alarm Hub's 90 W maximum is available only with a 90 W feed.
+// Reserve the entire lower input when running on its 60 W supply.
+function alarmDraw(s: State, mode: PowerMode) {
+  return s.hw?.sku === 'UP-AlarmHub-Kit' && preferredFeed(s, mode) === 'PoE++' ? Math.max(60, s.n.watts ?? 0) : s.draw;
+}
 function supports(s: State, p: Port, allowance: number) {
   if (p.input) return false;
   const source = s.source ?? p;
   const mode = 'poe' in source ? source.poe : (source.feed ?? 'none');
   const feed = preferredFeed(s, mode);
   if ((feed === 'AC' || feed === 'none') && !remote(s)) return true;
-  if (tier(mode) < tier(feed) || (s.draw ?? 0) > (source.watts ?? 0)) return false;
+  if (tier(mode) < tier(feed) || (alarmDraw(s, mode) ?? 0) > (source.watts ?? 0)) return false;
   if (!remote(s)) return true;
   const budget = s.hw?.budgets?.[feed];
   return budget != null && budget >= (s.total ?? 0) * allowance - 1e-6;
@@ -90,7 +97,7 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
   const issue = (node: string, level: NetworkIssue['level'], code: string, message: string) =>
     issues.push({ node, level, code, message });
   const result: NetworkResult = {
-    version: '2026.12.21.1',
+    version: NETWORK_VERSION,
     status: 'pass',
     issues,
     devices: 0,
@@ -147,7 +154,28 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
         'Verify voltage, pinout and passive power support for ' + source.sku + ' with ' + n.sku + ' before connection.',
       );
     if (source) usedSupplies.set(source.sku, (usedSupplies.get(source.sku) ?? 0) + 1);
-    if (!hw?.ports) result.devices++;
+    if (!hw?.ports || hw.kind === 'device') result.devices++;
+    if (hw?.sku === 'UAP-AC-Lite' && n.existing)
+      issue(
+        n.id,
+        'review',
+        'revision',
+        'Verify this installed AC Lite revision accepts standard PoE before connecting it.',
+      );
+    if (hw && /^UVC-/i.test(hw.sku) && !stream(hw.sku.toUpperCase()) && !n.trafficMbps)
+      issue(
+        n.id,
+        'review',
+        'camera-rate',
+        'Enter the peak combined recording rate for ' + hw.name + ' before approving uplink capacity.',
+      );
+    if (hw?.sku === 'UNVR-Instant')
+      issue(
+        n.id,
+        'review',
+        'recorder-output',
+        'Only the recorder uplink is mapped. Verify its integrated camera ports, PoE output and recording limits separately.',
+      );
     if (n.feed === 'passive')
       issue(n.id, 'error', 'passive', 'Passive power requires separate voltage, polarity and pinout verification.');
     if (!hw || (!hw.ports && (!hw.feed || hw.watts == null))) {
@@ -290,7 +318,7 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
     const { n } = s;
     const input = ports.find((p) => p.input);
     const pinned = new Set(s.children.map((c) => c.n.port));
-    if (s.hw?.kind === 'switch') {
+    if (s.hw?.kind === 'switch' || input) {
       const copperPorts = ports.filter(copper);
       // Preserve the higher-power banks for powered clients. Spend a faster
       // port on the uplink only where the projected demand warrants it.
@@ -368,6 +396,7 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
         );
       } else {
         c.assignment = p;
+        c.draw = alarmDraw(c, c.source?.feed ?? p.poe);
         s.occupied.add(p.number);
         if (!supports(c, p, 1))
           problems.push(() =>
@@ -402,7 +431,7 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
     // consumed later by another endpoint or a manual assignment.
     for (const explain of problems) explain();
     s.knownDraw = knownDraw;
-    if (input) s.draw = s.total == null ? null : round((s.draw ?? 0) + s.total);
+    if (input && !s.hw?.includesOutputs) s.draw = s.total == null ? null : round((s.draw ?? 0) + s.total);
   }
 
   const links = new Map<State, Link>();
@@ -421,6 +450,17 @@ export function calculateNetwork(plan: NetworkPlan): NetworkResult {
     }
     if (hw?.ports) {
       const budget = hw.budgets?.[feed] ?? 0;
+      if (hw.sku === 'UP-AlarmHub-Kit')
+        issue(
+          n.id,
+          'review',
+          'alarm-auxiliary',
+          'Check alarm sensor and relay loads together with the PoE outlet against the shared ' +
+            budget +
+            ' W output limit on ' +
+            feed +
+            '.',
+        );
       const capacity = hw.ports.filter(copper).length;
       const used = hw.ports.filter(
         (a) => copper(a) && s.occupied.has(a.number) && !(a.media === 'combo' && p?.media === 'fiber'),

@@ -1,3 +1,4 @@
+import { ESTIMATE_VERSION } from '../../server/proposals/consultations/estimate-store';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
@@ -169,6 +170,11 @@ it('isolates Studio from customer, quote, opportunity and billing replay, and de
     report: { customer: 'Taylor Smith', hours: 1, taxPercent: 6, equipmentCents: 10000, laborCents: 29_500 },
   });
   expect(initial.body.run.upgradeAvailable).toBe(false);
+  expect(initial.body.run.report.calculators.Network).toHaveLength(16);
+  const check = await user.get(path+'/recheck').expect(200);
+  expect(check.body.runId).toBe(initial.body.run.id);
+  expect(check.body.issues).toBeInstanceOf(Array);
+  expect(fetch).toHaveBeenCalledOnce();
   expect(initial.body.run.report.previous).toMatchObject({ hours: 0.1, totalCents: 2400, count: 1, costCents: 6 });
   expect(initial.body.run.report.previous.differences.join(' ')).toContain('SECRET_SKU');
   expect(fetch.mock.calls[0][1]?.body).not.toMatch(/SECRET_SKU|DONT_SEND_OLD/);
@@ -230,7 +236,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
   expect(payloads[1]).not.toMatch(/priceCents|costCents|29000|Taylor Smith/);
   expect(row.input_tokens).toBe(1000);
   expect(row.report).toMatchObject({
-    version: 14,
+    version: ESTIMATE_VERSION,
     hours: 1.25,
     equipmentCents: 39000,
     revisions: [{ round: 1, searches: expect.any(Number), added: [expect.stringContaining('T42')] }],
@@ -320,7 +326,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(r?.status, r?.reason ?? undefined).toBe('draft_ready');
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
-    version: 14,
+    version: ESTIMATE_VERSION,
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -378,7 +384,7 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
       hours: 1,
     },
   });
-  expect(run.report.version).toBe(14);
+  expect(run.report.version).toBe(ESTIMATE_VERSION);
   expect(run.report.standards.applications).toContainEqual(
     expect.objectContaining({ topic: 'Speakers and amplification' }),
   );

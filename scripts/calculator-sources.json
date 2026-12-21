@@ -1,0 +1,38 @@
+{
+  "Origin": [
+    "server/origin/engine.ts",
+    "server/proposals/consultations/audio-matching.ts"
+  ],
+  "KGEAR": [
+    "server/kgear/engine.ts",
+    "server/proposals/consultations/audio-matching.ts"
+  ],
+  "Network": [
+    "shared/network-planner.ts",
+    "shared/network-hardware.ts",
+    "server/engineering/network-map.ts",
+    "server/proposals/consultations/design-capacity.ts",
+    "shared/network-coverage.ts"
+  ],
+  "Storage": [
+    "shared/network-retention.ts"
+  ],
+  "Rack": [
+    "shared/rack-placement.ts",
+    "shared/rackbuilder-rules.ts",
+    "server/proposals/consultations/design-capacity.ts"
+  ],
+  "Prewire": [
+    "server/proposals/consultations/prewire.ts",
+    "server/proposals/consultations/prewire-scope.ts",
+    "server/proposals/consultations/prewire-extraction.ts"
+  ],
+  "Design": [
+    "server/proposals/consultations/design.ts",
+    "server/proposals/consultations/estimate-dependencies.ts",
+    "server/proposals/consultations/estimate-completeness.ts"
+  ],
+  "Power": [
+    "shared/network-power.ts"
+  ]
+}

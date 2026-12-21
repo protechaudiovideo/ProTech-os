@@ -76,6 +76,13 @@ test('Network Planner opens from Engineering, a saved proposal, and its Rack Bui
   await expect(page.locator('.np-head')).toContainText('Within limits');
   await page.locator('.np-content').evaluate(el => el.scrollTo(0,0));
   await shot('example');
+  await page.getByRole('button',{name:'Power',exact:true}).click();
+  await page.getByLabel('Load source').selectOption('measured');
+  await page.getByLabel('Total measured watts').fill('300');
+  await expect(page.locator('.np-power-result strong')).toHaveText('7 min');
+  await page.locator('.np-content').evaluate(el => el.scrollTo(0,0));
+  await shot('power');
+  await page.getByRole('button',{name:'Design',exact:true}).click();
   const preview = page.locator('.np-retention');
   await expect(preview).toContainText('3.94 TB');
   await preview.getByLabel('Recording time').selectOption('100');

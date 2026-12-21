@@ -310,3 +310,33 @@ it('authorizes each retest separately and stops after a successful cited answer'
   expect(fake).toHaveBeenCalledTimes(2);
   expect((await admin.get('/api/proposals/os/engineering/reviews')).body.sample).toEqual(report);
 });
+
+it('checks only newly added unknown network models once per day inside the automatic allowance', async () => {
+  const { catalogResearch } = await import('../../server/engineering/catalog-research');
+  const { sql } = await import('drizzle-orm');
+  await db.execute(sql`insert into proposals.tenants (id,name,company,created_at,updated_at) values ('protech','ProTech','{}','now','now') on conflict do nothing`);
+  await db.execute(sql`truncate core.engineering_evidence_cache`);
+  for(const [sku,date] of [['UVC-X99','2026-12-22'], ['UVC-G6-Turret','2026-12-22'],['UVC-X88','2026-12-19']]) {
+    await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,price_cents,created_at,updated_at)
+      values (${sku},'protech','Private kitchen camera','UniFi',${sku},${sku},'verified','camera',5000,${date},${date})`);
+  }
+  const url='https://techspecs.ui.com/unifi/physical-security/uvc-x99';
+  const answer={findings:[{part:0,url,title:'Model reference',excerpt:'UVC-X99 requires alignment',result:'needs_test',detail:'Review the hardware.',nextStep:'Verify on site.',alternatives:[]}]};
+  const handler=vi.fn(async (_url:unknown, init?:RequestInit)=>Response.json({status:'completed',usage:{input_tokens:100,output_tokens:20},output:[
+    {type:'web_search_call',status:'completed',action:{sources:[{url}]}},
+    {type:'message',content:[{type:'output_text',text:JSON.stringify(answer)}]},
+  ]}));
+  const run=()=>catalogResearch(db,new Date('2026-12-23T00:05Z'),handler);
+  await configure(db,{...pilot,apiKey:dedicated});
+  await run();
+  expect(handler).not.toHaveBeenCalled();
+  await configure(db,{...pilot,auto:true,monthlyLimit:1});
+  await Promise.all([run(),run()]);
+  await run();
+  expect(handler).toHaveBeenCalledOnce();
+  const request = String(handler.mock.calls[0][1]?.body);
+  expect(request).toContain('UVC-X99');
+  expect(request).not.toMatch(/private kitchen|UVC-X88|G6-Turret/i);
+  expect((await db.select().from(engineeringRuns))).toMatchObject([{outcome:'completed',searches:1}]);
+  expect((await db.execute(sql`select 1 from core.engineering_evidence_cache`)).rows).toHaveLength(1);
+});

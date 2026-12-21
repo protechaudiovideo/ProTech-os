@@ -46,6 +46,10 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   const posts: unknown[] = [];
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/estimates/studio/test-recording/recheck')) {
+      expect(route.request().method()).toBe('GET');
+      return route.fulfill({json:{runId:'second',notes:['Provisional map'],issues:['Check camera count.']}});
+    }
     if (path.endsWith('/estimates/studio/test-recording')) {
       if (route.request().method() === 'POST') {
         posts.push(route.request().postDataJSON());
@@ -71,6 +75,9 @@ test('independent PLAUD replay shows evidence, comparison and API usage', async 
   await panel.getByRole('button', { name: 'Retry replay' }).click();
   await expect(panel).toContainText('Preparing the estimate');
   await expect(panel).toContainText('$650.00', { timeout: 12000 });
+  await panel.getByRole('button',{name:'Recheck equipment'}).click();
+  await expect(panel.getByText('Check camera count.')).toBeVisible();
+  expect(posts).toHaveLength(2);
   await panel.getByText('Compared with Q-11').click();
   await expect(panel.getByText('Labor allowance changed.')).toBeVisible();
   await expect(panel).toContainText('−$50.00');

@@ -306,3 +306,37 @@ describe('LAN preferences', () => {
     );
   });
 });
+
+describe('independent consultation reconciliation', () => {
+  it('recovers an unambiguous omitted request before calculating network power, storage and mounting', () => {
+    const r = build(
+      'Build a network. Add a rack. Install three security cameras. Include a video doorbell at the front door.',
+      [requirement('network', 1), requirement('rack', 2), requirement('camera', 3, 3)],
+    );
+    expect(r.qty('UVC-G6-Entry')).toBe(1);
+    expect(r.qty('UACC-Camera-JB-W')).toBe(3);
+    expect(r.proof.some((p) => p.quote.includes('video doorbell'))).toBe(true);
+    expect(r.plan.openQuestions.join(' ')).toContain('separately requested doorbell');
+    expect(r.plan.lines.some((l) => /HDD|hard drive/i.test(l.sku))).toBe(true);
+    expect(r.plan.lines.find((l) => l.sku === 'UVC-G6-Entry')?.room).toBe('Front Door');
+  });
+  it('keeps conditional entry out of billed scope even when absent from AI rows', () => {
+    const row = requirement('camera', 1, 2);
+    const tentative = build('Install two cameras. We could do a video doorbell at the entrance.', [row]);
+    expect(tentative.qty('UVC-G6-Entry')).toBe(0);
+    expect(tentative.plan.openQuestions.join(' ')).toContain('additional view');
+    const option = build('Install two cameras. Video doorbell as an option.', [row]);
+    expect(option.qty('UVC-G6-Entry')).toBe(0);
+    expect(option.options.join(' ')).toContain('separate option');
+    const skip = build('Install two cameras. Include a video doorbell. Skip the video doorbell.', [row]);
+    expect(skip.qty('UVC-G6-Entry')).toBe(0);
+    expect(skip.plan.openQuestions.join(' ')).not.toContain('additional view');
+  });
+  it('honors an explicit separate LAN preference, never a camera brand alone', () => {
+    const rows = [requirement('network', 1), requirement('ap', 2)];
+    const scope = 'Install a new network at home. Add one access point. ';
+    expect(build(scope + 'Use UniFi for the network.', rows).parts).toContain('UDM-Pro');
+    expect(build(scope + 'Use UniFi for the cameras.', rows).parts).toContain('AN-220-RT');
+    expect(build(scope + 'Use UniFi for the network. Install a rack.', rows).parts).toContain('RP1U-BLANK-CE');
+  });
+});

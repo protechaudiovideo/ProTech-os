@@ -23,6 +23,7 @@ import { sizeRetention } from '@shared/network-retention';
 import { compareNetwork } from '@shared/network-options';
 import type { NetworkHardware, NetworkNode, NetworkPlan, NetworkResult, PowerMode } from '@shared/network-types';
 import { path, type Snapshot } from './NetworkPlanner';
+import { Power } from './Power';
 import './network.css';
 
 const title = (n: NetworkNode) => n.label || hardwareFor(n.sku)?.name || n.sku;
@@ -56,7 +57,9 @@ type Edit = (changes: Partial<NetworkNode>) => void;
 export default function Workspace({ initial, proposalId, projectId, onBusy }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
   const [working, setWorking] = useState<NetworkPlan>();
-  const [pane, setPane] = useState<'map' | 'compare' | 'wiring'>(projectId && initial.saved ? 'wiring' : 'map');
+  const [pane, setPane] = useState<'map' | 'compare' | 'wiring' | 'power'>(
+    projectId && initial.saved ? 'wiring' : 'map',
+  );
   const [active, setActive] = useState<string | undefined>(
     initial.plan.nodes.find(isBranch)?.id || initial.plan.nodes[0]?.id,
   );
@@ -168,7 +171,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                       : 'Private · Discarded on close'}
           </p>
         </div>
-        {nodes.length > 0 && (
+        {pane !== 'power' && nodes.length > 0 && (
           <div className={'np-badge np-' + result.status} role="status">
             {result.status === 'pass' ? <Check size={15} /> : <AlertTriangle size={15} />}
             {status[result.status]}
@@ -182,6 +185,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
               ['map', 'Design', GitBranch],
               ['compare', 'Compare', ArrowRightLeft],
               ['wiring', 'Port list', Cable],
+              ['power', 'Power', Zap],
             ] as const
           ).map(([id, label, Icon]) => (
             <button key={id} type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>
@@ -208,7 +212,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
               Reset
             </button>
           )}
-          {proposalId && snapshot.canApply && (
+          {pane !== 'power' && proposalId && snapshot.canApply && (
             <button
               type="button"
               className="np-primary"
@@ -383,8 +387,9 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
             <p className="np-note">Add a switch in Design to compare alternatives.</p>
           )
         ) : (
-          <Wiring {...view} />
+          pane === 'wiring' && <Wiring {...view} />
         )}
+        <Power plan={plan} stale={!working && snapshot.stale} visible={pane === 'power'} />
       </fieldset>
     </div>
   );

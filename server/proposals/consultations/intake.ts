@@ -1,3 +1,4 @@
+import { badRequest } from '../../lib/http';
 import { consultationVisit, corroborates } from './estimate-match';
 // Consultation intake (CNS-010..CNS-016): Ben's Zapier Zap (Plaud "new recording / transcript ready" → Webhooks by
 // Zapier POST, JSON or form-encoded), Plaud's developer webhooks (signed events), an uploaded recording, or a pasted
@@ -167,8 +168,11 @@ function segmentsFromArray(arr: unknown[]): TranscriptSegmentRow[] {
     const toSec = (v: unknown, isMs: boolean) => (v === undefined || !Number.isFinite(Number(v)) ? null : Number(v) / (isMs ? 1000 : 1));
     const startMs = pick(m, ['starttimems', 'startms']);
     const endMs = pick(m, ['endtimems', 'endms']);
-    const start = startMs !== undefined ? toSec(startMs, true) : toSec(pick(m, ['start', 'starttime', 'begin']), false);
-    const end = endMs !== undefined ? toSec(endMs, true) : toSec(pick(m, ['end', 'endtime']), false);
+    // Plaud transcript exports with a segment UID use millisecond offsets.
+    // Generic timestamped Zapier payloads continue to use seconds.
+    const exported = m.has('segmentuid') && m.has('starttime') && m.has('endtime');
+    const start = startMs !== undefined ? toSec(startMs, true) : toSec(pick(m, ['start', 'starttime', 'begin']), exported);
+    const end = endMs !== undefined ? toSec(endMs, true) : toSec(pick(m, ['end', 'endtime']), exported);
     out.push({ speaker, start, end, text });
   }
   return out;
@@ -220,6 +224,10 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
   const rawId = str(pick(map, ID_KEYS), 200);
   const externalId = rawId ? `plaud:${rawId.replace(/\s+/g, '')}` : null;
   const arr = findArray(parsed);
+  if (arr && (arr.length > 20000 || pick(map, ['nextcursor']) ||
+    (map.has('contentfingerprint') && (Number(map.get('total')) > arr.length || Number(map.get('offset')) > 0)))) {
+    throw badRequest('Incomplete transcript. Combine all Plaud pages for the same recording before submitting.');
+  }
   let segments: TranscriptSegmentRow[] = arr ? segmentsFromArray(arr) : [];
   let transcript: string | null = null;
   const tv = pick(map, TRANSCRIPT_KEYS);
@@ -232,7 +240,12 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
   const audioRaw = pick(map, AUDIO_KEYS);
   const audioUrl = httpsUrl(audioRaw);
   if (audioRaw !== undefined && !audioUrl) notes.push('The recording link was not an https address, so it was not used.');
-  const recordedAt = parseDate(pick(map, DATE_KEYS));
+  const stamp = pick(map, DATE_KEYS);
+  // Plaud file exports use UTC start_at values without a suffix. Do not
+  // reinterpret them in the worker's local timezone or override an offset.
+  const utcFile = /^f_[a-f0-9]{32}$/i.test(rawId ?? '') && stamp === map.get('startat')
+    && typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(stamp);
+  const recordedAt = parseDate(utcFile ? stamp + 'Z' : stamp);
   const title = str(pick(map, TITLE_KEYS), MAX_TITLE) ?? (recordedAt ? `Consultation ${recordedAt.toISOString().slice(0, 10)}` : 'Consultation recording');
   return {
     externalId,

@@ -1,3 +1,6 @@
+import { networkCoverageReport } from '../../engineering/network-map';
+import { currentVersions } from './calculator-revisions';
+import { recheck } from './recheck';
 import './audio-tools';
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
@@ -65,6 +68,23 @@ const editor: NonNullable<ToolDef['permitted']> = p =>
   atLeast(p.access.proposals ?? 'none', 'edit') && hasScope(p, 'proposals', 'edit');
 const read = { module: 'proposals', access: 'read', strictInput: true, permitted: editor } as const;
 const kind = z.enum(['studio', 'native']);
+
+registerTool({
+  ...read, name: 'proposals_equipment_coverage',
+  description: 'Audit active catalog network equipment for missing engineering profiles, power and camera recording details. Includes current calculator revisions. Does not place orders, update profiles or spend credits. Proposals edit and proposals:write required.',
+  input: { offset: z.int().min(0).optional(), limit: z.int().min(1).max(100).optional() },
+  async handler({offset=0,limit=50},{db}) {
+    const {gaps,...counts}=await networkCoverageReport(db);
+    return {...counts, calculators: await currentVersions(db), missing:gaps.length, gaps:gaps.slice(offset,offset+limit),
+      nextOffset: offset+limit<gaps.length ? offset+limit : null};
+  },
+});
+registerTool({
+  ...read, name: 'proposals_recheck_equipment',
+  description: 'Recheck the latest saved estimate equipment against available consultation scope, current catalog, provisional network, camera storage and speaker matching rules. Does not change the draft, verify final wiring, use AI or start a replay. Requires Proposals edit and proposals:write.',
+  input:{kind,sourceId:source},
+  handler:({kind,sourceId},{db})=>recheck(db,kind,sourceId),
+});
 
 registerTool({
   ...read, name: 'proposals_recording_capacity',
@@ -161,13 +181,13 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read changed calculator names and the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);
     return { run: r ? {
       id: r.id, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt,
-      upgradeAvailable: r.upgradeAvailable ?? null,
+      upgradeAvailable: r.upgradeAvailable ?? null, calculatorUpdates:r.calculatorUpdates,
       report: r.status === 'completed' && r.report ? reportSummary(r.report) : null,
     } : null };
   },
@@ -245,6 +265,11 @@ export function estimateRoutes(r: Router, db: Db) {
     }),
   );
 
+  // @mcp proposals_recheck_equipment
+  r.get('/estimates/:kind/:id/recheck',handler(async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    res.json(await recheck(db,kind.parse(req.params.kind),source.parse(req.params.id)));
+  }));
   // @mcp proposals_estimate_result proposals_list_estimates
   r.get(
     '/estimates/:kind/:id',

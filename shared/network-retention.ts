@@ -7,6 +7,7 @@
 // CMR drive. A priced 6 TB entry alone does not establish an eligible model.
 // https://help.ui.com/hc/en-us/articles/360037340954-UniFi-Storage-Requirements-and-Compatibility
 // https://documents.westerndigital.com/content/dam/doc-library/en_us/assets/public/western-digital/product/internal-drives/wd-purple-pro-hdd/product-brief-wd-purple-pro-sata-hdd.pdf#page=3
+export const RETENTION_VERSION = '2026.12.21.2';
 const drives = [
   { tb: 8, sku: 'UACC-HDD-E-8TB' },
   { tb: 10, sku: '10TB WD Purple Pro Surveillance Internal Hard Drive HDD' },
@@ -32,6 +33,9 @@ const normalize = (s: string) => s.trim().toUpperCase();
 export function stream(sku: string) {
   if (/^UVC-G6-(?:PRO-)?(?:TURRET|BULLET|DOME)(?:-[BW])?$/.test(sku)) return { name: '4K', mbps: 10 };
   if (/^UVC-G6-(?:MINI-DOME|INS)(?:-[BW])?$/.test(sku)) return { name: '4K', mbps: 10 };
+  // Each 4K view uses the same provisional planning allowance. Dual imagers
+  // double the single 4K allowance, irrespective of the number of physical ports.
+  if (/^UVC-(?:AI-MS-2|G6-180)(?:-[BW])?$/.test(sku) || sku === '208358') return { name: 'Dual 4K', mbps: 20 };
   if (sku === 'UVC-G5-BULLET') return { name: '2K', mbps: 5 };
   if (sku === 'UVC-G6-ENTRY') return { name: 'G6 Entry', mbps: 8 };
   if (sku === 'UVC-G6-PRO-ENTRY') return { name: 'G6 Pro Entry', mbps: 16 };
@@ -70,13 +74,13 @@ export function sizeRetention(
     const model = normalize(line.model ?? '');
     const profile = stream(sku) ?? stream(model);
     if (!profile) {
-      if (sku === '208358' || /^UVC-/.test(sku) || /^UVC-/.test(model))
+      if ([sku, model].some((id) => /^UVC-|^G4 DOORBELL PRO$/.test(id)))
         return hold('Include the unrecognized UniFi camera model and its recording rate before sizing storage.');
       continue;
     }
     if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
       return hold('Resolve the number of cameras recording to the UNVR.');
-    devices += line.quantity;
+    devices += line.quantity * (profile.name === 'Dual 4K' ? 2 : 1);
     rate += profile.mbps * line.quantity;
     const label = profile.name + ' at ' + profile.mbps + ' Mbps';
     mix.set(label, (mix.get(label) ?? 0) + line.quantity);

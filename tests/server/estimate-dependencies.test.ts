@@ -146,3 +146,60 @@ it('respects later exclusions and does not source devices from wiring, ownership
   ).toEqual([]);
   expect(check('Install three cameras. Actually install two cameras.', ['Wireless camera', 2])).toEqual([]);
 });
+
+it('reconciles recap counts even after a separate future cable allowance and without selling a doorbell as a camera', () => {
+  const result = check(
+    'I think three security cameras for the doors, and those six access points for Wi-Fi. Budget running cable for additional cameras for the future.',
+    ['UniFi G6 Turret', 2],
+    'Video Doorbell Camera',
+    ['Wireless access point', 5],
+  );
+  expect(result.filter((g) => g.key.startsWith('scope.'))).toMatchObject([
+    { key: 'scope.access points', searches: [] },
+    { key: 'scope.cameras', searches: [] },
+  ]);
+  expect(result.find((g) => g.key === 'scope.cameras')?.question).toContain('one of those views');
+  expect(
+    check('I think three security cameras for the doors.').find((g) => g.key === 'scope.cameras')?.searches,
+  ).toEqual([]);
+});
+it('adds separate room allowances, de-duplicates a recap and respects changed counts', () => {
+  const text = 'Install two cameras in the garage. Install one camera on the porch. Install one camera on the porch.';
+  expect(check(text, ['IP camera', 2]).find((g) => g.key === 'scope.cameras')?.question).toContain('3 or more');
+  expect(check(text, ['IP camera', 3]).some((g) => g.key === 'scope.cameras')).toBe(false);
+  expect(check(text + ' Actually install two cameras.', ['IP camera', 2]).some((g) => g.key === 'scope.cameras')).toBe(
+    false,
+  );
+  expect(
+    check('Install two cameras. Add three more cameras as an option.', ['IP camera', 1]).find(
+      (g) => g.key === 'scope.cameras',
+    )?.question,
+  ).toContain('2 or more');
+});
+it('distinguishes outdoor coverage and supplemental alarm detectors from similar equipment', () => {
+  const result = check(
+    'Install one outdoor access point. Install three supplemental smoke detectors upstairs. Add two monitored smoke detectors downstairs.',
+    'Indoor access point',
+    ['QC-PROSIXCMBOV', 4],
+  );
+  expect(result.filter((g) => g.key.startsWith('scope.'))).toMatchObject([
+    { key: 'scope.outdoor access points', searches: [] },
+    { key: 'scope.supplemental detectors', searches: [] },
+  ]);
+  expect(check('The electrician will install six smoke detectors.')).toEqual([]);
+});
+
+it('separates doorbell cameras and installation accessories from surveillance cameras', () => {
+  expect(check('Install one video doorbell camera.', 'Video Doorbell Camera')).toEqual([]);
+  expect(
+    check('Install two cameras.', 'UACC-Camera-JB-B', 'UVC-G6-Entry', 'UVC-G6-Bullet-B').find(
+      (g) => g.key === 'scope.cameras',
+    )?.question,
+  ).toContain('lists 1');
+  expect(
+    check(
+      'Install two cameras in the garage. Install one camera in the yard.\nInstaller clarification. Install two cameras.',
+      ['UVC-G6-Bullet-B', 2],
+    ).some((g) => g.key === 'scope.cameras'),
+  ).toBe(false);
+});

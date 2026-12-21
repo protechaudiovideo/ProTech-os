@@ -1,3 +1,4 @@
+import { changes, currentVersions } from './calculator-revisions';
 import { sql } from 'drizzle-orm';
 import { conflict } from '../../lib/http';
 import type { Db } from '../../db';
@@ -5,7 +6,7 @@ import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import { micros } from '../../engineering/usage';
 
-export const ESTIMATE_VERSION = 14;
+export const ESTIMATE_VERSION = 15;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
@@ -18,8 +19,10 @@ export async function latestEstimate(db: Db, kind: Kind, source: string, admin: 
     run.status = 'failed';
     run.error = 'This run timed out. Check usage before retrying.';
   }
-  if (kind === 'studio' && run.status === 'completed' && run.report)
-    run.upgradeAvailable = (run.report.version ?? 1) < ESTIMATE_VERSION;
+  if (run.status === 'completed' && run.report) {
+    run.calculatorUpdates = run.report.calculators ? changes(run.report.calculators, await currentVersions(db)) : [];
+    run.upgradeAvailable = !run.report.calculators || (run.report.version ?? 1) < ESTIMATE_VERSION || run.calculatorUpdates.length > 0;
+  }
   if (run.report?.history && !admin) delete run.report.history.crewVariance;
   if (run.report && !admin)
     for (const m of run.report.history?.matches ?? []) {
@@ -61,10 +64,12 @@ export async function claimEstimate(db: Db, kind: Kind, source: string, request:
     await tx.execute(
       sql`update proposals.estimate_runs set status='failed',finished_at=now(),error='Estimate timed out.' where ${same} and status='running' and started_at < now()-interval '6 minutes'`,
     );
+    // Only a completed replay with the same engines can suppress an explicit upgrade.
+    const revisions = kind === 'studio' ? JSON.stringify(await currentVersions(tx)) : null;
     const [claim] = (
       await tx.execute<{ id: string }>(sql`insert into proposals.estimate_runs(tenant_id,kind,source_id,request_id)
       select ${tenant},${kind},${source},${request}::uuid where not exists
-      (select from proposals.estimate_runs where ${same} and (status='running' or (${kind}='studio' and status='completed' and coalesce((report->>'version')::int,1)>=${ESTIMATE_VERSION})))
+      (select from proposals.estimate_runs where ${same} and (status='running' or (${kind}='studio' and status='completed' and coalesce((report->>'version')::int,1)>=${ESTIMATE_VERSION} and report->'calculators'=${revisions}::jsonb)))
       on conflict do nothing returning id`)
     ).rows;
     if (blind && claim) {
