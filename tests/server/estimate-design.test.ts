@@ -164,3 +164,28 @@ describe('design from consultation functions', () => {
     expect(build('A smoke detector.', [requirement('rack', 1), requirement('alarm', 20)]).parts).toEqual([]);
   });
 });
+
+it('keeps placements linked through a walkthrough, with no inferred room count from a different topic', () => {
+  const t =
+    'Install the alarm system. Add two supplemental smoke detectors in the den. Now downstairs. One in the basement. Add some cameras. Put one in the guestroom.';
+  const r = build(t, [
+    requirement('alarm', 1),
+    requirement('smoke', 2, 2, 'Den'),
+    requirement('smoke', 4, 1, 'Basement'),
+    requirement('smoke', 6, 1, 'Guestroom'),
+  ]);
+  expect(r.qty('QC-PROSIXCMBOV')).toBe(3);
+  expect(r.plan.lines.some((l) => l.room === 'Guestroom')).toBe(false);
+});
+it('prices a bounded shade prewire separately from optional motors and outlet exclusions', () => {
+  const t =
+    'Install two access points. Do not run Ethernet to televisions. We will run cable to the shades. Five or six openings.';
+  const r = build(t, [
+    requirement('ap', 1, 2, 'Hall'),
+    requirement('dataWire', 2, 1, 'TVs', 'exclude'),
+    { ...requirement('shadeWire', 3, 5, 'Windows', 'unknown'), cites: [3, 4] },
+  ]);
+  expect(r.parts).toContain('NST-CAT6-1000-BLU');
+  expect(r.parts).toContain('Lutron QSC-M');
+  expect(r.plan.prewire).toContainEqual(expect.objectContaining({ locations: 5, provisional: true }));
+});

@@ -281,6 +281,19 @@ function provisionNetwork(
   for (const r of allocated.sort((a, b) => Number(!!b.room) - Number(!!a.room))) {
     const possible = slots.filter((d) => compatible(r, d.endpoint));
     const local = possible.filter((d) => d.key && d.key === roomKey(r.room));
+    // Suppress only the matching routes for a room-specific exclusion.
+    // A data outlet rejected in a different room consumes no device slots.
+    if (!local.length && (r.status === 'reuse' || r.status === 'others') && r.endpoint === 'data') {
+      if (nonNetwork.test(routeText(r)) && !apMention.test(routeText(r)) && !cameraMention.test(routeText(r))) continue;
+      if (
+        r.room &&
+        !/\b(?:all|network|throughout|site|entire|house|home|everywhere|unspecified|general|project|building)\b/i.test(
+          r.room,
+        ) &&
+        !/\b(?:all|no new|by others|electrician|entire|throughout)\b/i.test(r.evidence)
+      )
+        continue;
+    }
     // An uncounted camera exclusion should not consume the AP allowance.
     if (!local.length && !r.locations && r.endpoint === 'other') return verified;
     let count = r.locations ?? Infinity;
