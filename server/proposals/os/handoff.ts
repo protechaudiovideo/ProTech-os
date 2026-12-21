@@ -19,6 +19,7 @@ import type { Project, QuoteLine } from '@shared/proposals/schemas';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { draftRequests } from '@shared/schema/rackbuilder';
 import { readPlanning } from './handoff-planning';
+import { latestMap, networkTasks } from '../../engineering/network-map';
 import { acceptedPlan } from '../../projects/accepted-plan';
 import { technicianChecklists } from '@shared/schema/projects';
 import { findHandoffManuals } from '../../projects/catalog-linking';
@@ -214,7 +215,8 @@ export async function handOffProject(
 
     // An undated, unassigned draft belongs to the material list. Do not
     // replace an existing checklist, schedule a crew or generate an AI request.
-    await t.insert(technicianChecklists).values(acceptedPlan(listId, (project.contractQuote.scope || '').slice(0, 20000), project.bom))
+    const connections = networkTasks(await latestMap(t as unknown as Db, project.quoteId));
+    await t.insert(technicianChecklists).values(acceptedPlan(listId, (project.contractQuote.scope || '').slice(0, 20000), project.bom, connections))
       .onConflictDoNothing({ target: technicianChecklists.projectId });
 
     // 5. The record of what acceptance created, with the frozen milestones.

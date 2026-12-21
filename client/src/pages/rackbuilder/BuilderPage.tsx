@@ -1,3 +1,4 @@
+import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // The one-screen rack builder (D-42, plan 5.10): left the short device list and "From this job" (Add all); centre the
 // front elevation (tap a device then a U, or drag on desktop); right the totals and the three checks. Every change is
 // saved to the server (no browser drafts); history is kept automatically. Lock for install, then Print.
@@ -445,6 +446,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
           </SheetHeader>
+          {server.job && <NetworkPlanner projectId={server.job.id} className="mb-3 flex min-h-10 items-center gap-2 text-sm font-medium text-brand" />}
           {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}

@@ -1,7 +1,11 @@
 // One versioned set of assignments for the technician view, printed maps and cable labels.
+import { hardwareFor } from './network-hardware';
 import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 
 export interface RackEndpoint {
+  assignedNetwork?: boolean;
+  networkUplink?: number;
+  networkClients?: { number: number; sourceKey: string; label: string; watts: number }[];
   sourceKey: string;
   name: string;
   location: string | null;
@@ -224,7 +228,13 @@ function knownProfile(text: string): Profile | undefined {
 function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
   const { spec, text, sourceKey, deviceId } = unit;
   if (!deviceId || !spec || isPassive(text) || isBattery(text) || (unit.connection && !isPdu(text))) return null;
-  const profile = knownProfile(text);
+  let profile = knownProfile(text);
+  const hw = hardwareFor(spec.model);
+  if (hw?.kind === 'switch' && hw.feed === 'AC' && hw.ports) {
+    const copper = hw.ports.filter(p => p.media === 'copper');
+    profile = { ...profile, count: copper.length, budget: hw.budgets?.AC ?? null,
+      limit: n => copper.find(p => p.number === n)?.watts ?? 0, sfp: hw.ports.length - copper.length };
+  }
   const power = isPdu(text) || (spec.outletCount ?? 0) > 0;
   if (!power && !isSwitch(text) && !profile?.cameraOnly && !((spec.networkPorts ?? 0) > 1 && /networking/i.test(text) && !router.test(text) && !recorder.test(text))) return null;
   const brand = spec.manufacturer?.replace(/ Networks$/i, '');
@@ -251,7 +261,9 @@ function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
   });
   if (!power && !profile?.cameraOnly) {
     // Reserve the last copper port for a conventional router/uplink. Fiber requires verified optics.
-    Object.assign(sockets[count - 1], { reserved: true, label: 'Reserved uplink' });
+    const uplink = unit.endpoint?.networkUplink ?? count;
+    if (uplink <= count) Object.assign(sockets[uplink - 1], { reserved: true, label: 'Reserved uplink' });
+    else warnings.add(name + ' — use the optical uplink on port ' + uplink + ' in Network Planner.');
   }
   return {
     deviceId, sourceKey, name, kind: power ? 'power' : 'network', layout: profile?.layout ?? 'schematic',
@@ -278,7 +290,10 @@ function networkRequest(unit: Unit): Request | null {
   if (isPdu(text) && !/\b(?:ipvm|ipw|ip power|ip surge|managed|ovrc)\b/i.test(text) && !spec?.networkPorts) return null;
   const ap = accessPoint.test(text);
   const cam = !recorder.test(text) && camera.test(text);
-  const draw = endpoint?.poeDrawW ?? spec?.poeDrawW;
+  const rated = hardwareFor(endpoint?.model ?? '') ?? hardwareFor(spec?.model ?? '');
+  const configured = endpoint?.poeDrawW ?? spec?.poeDrawW;
+  const draw = rated?.kind === 'device' && rated.watts != null
+    ? Math.max(configured ?? 0, rated.watts) : configured;
   const wired = /\b(?:wired|ethernet|poe|hardwired|lan|ipvm|ip camera)\b/i.test(text);
   if (!wired && !draw && /\b(?:doorbell|floodlight)\b/i.test(text)) return null;
   if (!ap && !wired && !draw && /\b(?:wi[ -]?fi|wireless|battery|wire[ -]?free|analog|coax|balun|cctv)\b/i.test(text)) return null;
@@ -354,6 +369,23 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     uplink.label = 'Uplink · ' + gateway.label;
     uplink.sourceKey = gateway.sourceKey;
   }
+  // Seed the rack from the accepted patch sheet. Preserve later field swaps.
+  const physical = new Map(previous?.panels.filter(p => p.kind === 'network').flatMap(p =>
+    p.sockets.filter(s => s.sourceKey && !s.reserved).map(s => [s.sourceKey!, { key: p.sourceKey, number: s.number }] as const)));
+  for (const e of endpoints) for (const client of e.networkClients ?? []) {
+    const saved = physical.get(client.sourceKey);
+    const panel = network.find(p => p.sourceKey === (saved?.key ?? e.sourceKey));
+    const socket = panel?.sockets.find(s => s.number === (saved?.number ?? client.number));
+    if (!panel || !socket || socket.reserved || socket.sourceKey || (socket.poeMaxW ?? 0) < client.watts ||
+        (panel.budgetW != null && panel.usedW + client.watts > panel.budgetW)) {
+      warnings.add(client.label + ' — verify the planned port in Network Planner. No substitute assigned.');
+      continue;
+    }
+    Object.assign(socket, { sourceKey: client.sourceKey, label: client.label, watts: client.watts });
+    panel.usedW = Math.round((panel.usedW + client.watts) * 1000) / 1000;
+    if (saved && (saved.key !== e.sourceKey || saved.number !== client.number))
+      warnings.add(client.label + ' — field port differs from the accepted network map.');
+  }
   const data: Request[] = [], loads: Request[] = [];
   const sources = new Set(panels.filter(p => !p.cameraOnly).map(p => p.sourceKey));
   for (const unit of units) {
@@ -374,7 +406,7 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     if (isPassive(unit.text) || isBattery(unit.text)) continue;
     if (unit.connection?.review) warnings.add(unit.label + ' — ' + unit.connection.review);
     const r = networkRequest(unit);
-    if (r && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
+    if (r && !unit.endpoint?.assignedNetwork && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
     if (unit.deviceId && unit.spec && !isPdu(unit.text) && !power.some(p => p.deviceId === unit.deviceId)
         && !r?.poe && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
       loads.push({ unit, watts: unit.spec.watts ?? unit.connection?.acW });

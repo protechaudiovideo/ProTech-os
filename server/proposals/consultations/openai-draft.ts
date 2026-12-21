@@ -93,7 +93,8 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
       // "Internal hard drive" describes the form factor. Recognize only this
       // noun phrase during local assembly lookup. Check the rest of each field
       // as usual and keep all transcript and model-facing filters unchanged.
-      const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive') : value;
+      const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive')
+        .replace(/\b(\d+),(\d{3})(?=\s*(?:w|watts?)\b)/ig, '$1$2') : value;
       return sensitive.test(text.replace(/\b(\d+),(\d{3})(?=\s*(?:ft|feet|foot)\b)/ig, '$1$2'));
     })).map(p => [p.id, p]));
 }

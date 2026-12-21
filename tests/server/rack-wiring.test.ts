@@ -220,3 +220,14 @@ describe('rack wiring', () => {
     expect((await pdf.save()).length).toBeGreaterThan(4000);
   });
 });
+
+it('patches the approved port once and reserves the planned uplink',()=>{
+  const [doc,specs]=rack(sw)
+  const sheet=planWiring(doc,specs,[
+    {...endpoint('sw','Rack',sw.model),networkUplink:20,networkClients:[{number:9,sourceKey:'west',label:'Patio camera',watts:12.5}]},
+    {...cam1,assignedNetwork:true}
+  ])
+  expect(sheet.panels[0].sockets[8]).toMatchObject({label:'Patio camera',watts:12.5})
+  expect(sheet.panels[0].sockets[19].reserved).toBe(true)
+  expect(sheet.panels[0].usedW).toBe(12.5)
+})

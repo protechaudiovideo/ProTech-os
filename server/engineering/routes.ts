@@ -1,3 +1,4 @@
+import { networkRoutes } from './network';
 import { inquiryRoutes } from './inquiries';
 import { observationRoutes } from './observations';
 import { withCorrections, correct } from './corrections';
@@ -32,6 +33,7 @@ const body = z
 
 export function engineeringRoutes(db: Db) {
   const r = Router();
+  r.use('/network-plan', networkRoutes(db));
   r.use(requireModule('proposals', 'edit'), (req, res, next) => {
     if (currentPrincipal(req).via !== 'session') throw forbidden();
     res.setHeader('Cache-Control', 'private, no-store');

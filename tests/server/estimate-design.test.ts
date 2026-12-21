@@ -292,3 +292,17 @@ it('includes one new data route per wired view, leaving optional cameras unprice
   expect(r.plan.assumptions.join(' ')).toContain('9 runs');
   expect(r.qty('UVC-G6-Turret-W')).toBe(2);
 });
+
+describe('LAN preferences', () => {
+  it.each([
+    ['Build a commercial network for a restaurant. Install one access point.', 'UDM-Pro', 'U7-Pro'],
+    ['Install a UniFi network at home. Install one access point.', 'UDM-Pro', 'U7-Pro'],
+    ['Build an Araknis network in the restaurant. Install one access point.', 'AN-220-RT', 'AN-520-AP-I'],
+    ['Install a home network and UniFi cameras. Install one access point.', 'AN-220-RT', 'AN-520-AP-I'],
+  ])('selects the platform without pricing another brand for %s', (text, router, ap) => {
+    const r = build(text, [requirement('network', 1), requirement('ap', 2)]);
+    expect(r.parts).toEqual(
+      expect.arrayContaining([router, ap, router === 'UDM-Pro' ? 'USW-16-POE' : 'AN-220-SW-R-16-POE']),
+    );
+  });
+});

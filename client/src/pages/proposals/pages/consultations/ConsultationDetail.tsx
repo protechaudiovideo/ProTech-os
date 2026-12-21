@@ -1,3 +1,4 @@
+import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // One consultation (CNS-060..CNS-064): the transcript by speaker, the recorder's summary, the customer (pick or
 // change), open questions, the saved draft (by room) and the proposal it became, Retry / Draft again,
 // and each run's time and estimated cost.
@@ -60,6 +61,7 @@ export default function ConsultationDetail() {
         actions={
           <>
             <Link className="btn btn-ghost" to="/consultations"><ArrowLeft aria-hidden /> All consultations</Link>
+            {c.quote && <NetworkPlanner proposalId={c.quote.id} disabled={working} />}
             {c.quote && <Link className="btn btn-primary" to={`/quotes/${c.quote.id}`} data-testid="link-open-draft"><FileText aria-hidden /> Open the draft proposal</Link>}
           </>
         }

@@ -25,6 +25,16 @@ it('lets proposal editors find stored estimates and prior consultation links wit
     for (const token of [reader, denied]) await call(name, {}, token).expect(403);
     await call(name, { start: true }).expect(400);
   }
+  const planner='proposals_network_plan';
+  for(const token of [reader,denied])await call(planner,{},token).expect(403);
+  const plan={ nodes:[{id:'core',sku:'USW-Pro-24-PoE'},{id:'remote',sku:'USW-Flex',parent:'core',port:1},
+    ...[1,2].map(i=>({id:'cam'+i,sku:'UVC-G6-Turret-W',parent:'remote'}))] };
+  await call(planner,{plan,apply:true}).expect(400);
+  const under=(await call(planner,{plan,compareId:'core'}).expect(200)).body.result;
+  expect(under.result.status).toBe('fail');
+  expect(under.alternatives.length).toBeGreaterThan(0);
+  Object.assign(plan.nodes[1], {port:20});
+  expect((await call(planner,{plan}).expect(200)).body.result.result.status).toBe('pass');
   const sizing = 'proposals_recording_capacity';
   const mix = { cameras: [{ sku: 'UVC-G6-Turret-W', quantity: 3 }, { sku: 'UVC-G6-Entry', quantity: 1 }] };
   for (const token of [reader, denied]) await call(sizing, mix, token).expect(403);

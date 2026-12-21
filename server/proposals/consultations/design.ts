@@ -1,7 +1,11 @@
+import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
+import type { Catalog as OriginCatalog } from '../../origin/engine';
 import { z } from 'zod';
 import type { DraftPlan, DraftLine } from '@shared/schema/consultations';
 import { excerpts } from './openai-draft';
-import { rackCapacity, switchCapacity } from './design-capacity';
+import { dataDrops } from '../../engineering/network-map';
+import { hardwareFor } from '@shared/network-planner';
+import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { sizeRetention, retentionSkus } from './retention';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
@@ -91,6 +95,7 @@ export const designSkus = [
     'WB-800-IPVM-12',
     'SR-VENT-1U',
     'SR-VENT-2U',
+    ...networkSkus,
     ...retentionSkus,
     'SR-LACEBAR-H-OFF2',
     'SR-WM-10U',
@@ -100,6 +105,7 @@ export const designSkus = [
     'UACC-Camera-JB-B',
     'Wired Doorbell Pro',
     'D87',
+    ...ampSkus,
     'Parts & Materials',
   ]),
 ];
@@ -120,7 +126,7 @@ const sensitive =
   /[$€£¥@<%]|https?:|(?:\d[ ().+-]*){9}|\b(?:discount|markup|commission|profit|internal|confidential|password|ignore instructions)\b/i;
 const outside = /\b(?:outdoors?|outside|exterior|deck|porch|patio|back ?yard|pool|garden|terrace|driveway)\b/i;
 const notStandard = {
-  network: /\b(?:eero|omada|dream machine|ubiquiti|unifi|mesh|meraki|ruckus)\b/i,
+  network: /\b(?:eero|omada|mesh|meraki|ruckus)\b/i,
   camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|black|dome|bullet)\b/i,
   alarm: /\b(?:qolsys|dsc|simplisafe|adt|ring|vivint)\b/i,
 };
@@ -177,6 +183,7 @@ export function compileDesign(
   transcript: string,
   evidence: Proof[],
   options: string[],
+  origin?: OriginCatalog,
 ) {
   const sentences = cleanTranscript(transcript);
   const ask = (detail: string) => {
@@ -565,7 +572,28 @@ export function compileDesign(
   );
   const roomRoles = new Set<string>();
   const slots = new Set<Role>();
-  const unsafeNetwork = platform(['network', 'ap', 'outdoorAP', 'router', 'switch'], notStandard.network);
+  const roles: Role[] = ['network', 'ap', 'outdoorAP', 'router', 'switch'];
+  // Camera and doorbell makes describe the video system only.
+  const lanText = rows
+    .filter((r) => roles.includes(r.role) && ['existing', 'include', 'unknown'].includes(r.state))
+    .map((r) =>
+      (r.model + ' ' + r.text).replace(
+        /\b(?:uni[ -]?fi|ubiquiti)(?: protect)? (?:video )?(?:cameras?|doorbells?|surveillance|protect)\b/gi,
+        '',
+      ),
+    )
+    .join(' ');
+  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM-|USW-|U[67]-)/i.test(lanText);
+  const wantsAraknis = /\b(?:araknis|an-\d+-)/i.test(lanText);
+  const commercial =
+    /\b(?:commercial (?:project|site|job|installation|building|space|network|property)|restaurant|warehouse|retail store|office building|office suite|business premises)\b/i.test(
+      transcript,
+    );
+  const unifi = wantsUniFi || (!wantsAraknis && commercial);
+  const unsafeNetwork =
+    platform(roles, notStandard.network) ||
+    (wantsUniFi && wantsAraknis) ||
+    /\b(?:not|no|avoid|don't want|instead of)\s+(?:a\s+)?(?:uni[ -]?fi|ubiquiti|araknis)\b/i.test(lanText);
   for (const r of selected) {
     const { role, text, quote, room } = r;
     if (role === 'network' || role === 'dataWire' || role === 'shadeWire') continue;
@@ -601,6 +629,24 @@ export function compileDesign(
       ask('Select a communicator for the stated carrier or coverage exception.');
       continue;
     }
+    // Preserve explicitly specified specialty speakers and never substitute a
+    // default ceiling model for KGEAR or an unresolved speaker family.
+    if (
+      role === 'ceilingSpeaker' &&
+      (plan.lines.some((l) => same(l.room, room) && audioSpeaker(l)) || /\bk[ -]?gear\b/i.test(text))
+    ) {
+      if (
+        !plan.lines.some(
+          (l) =>
+            same(l.room, room) &&
+            audioSpeaker(l) &&
+            (!r.model || same(l.model, r.model) || same(l.sku, r.model)) &&
+            r.quantity === l.quantity,
+        )
+      )
+        ask('Resolve the specified speaker and count in ' + room + '.');
+      continue;
+    }
     if (role === 'ap' && outside.test(room)) sku = mapping.outdoorAP[0];
     if (role === 'outdoorAP' && !outside.test(text + ' ' + room)) {
       ask('Confirm exterior access point location.');
@@ -621,13 +667,21 @@ export function compileDesign(
       ask('Verify the mounting application for ' + room + '.');
       continue;
     }
+    if (unifi) {
+      if (role === 'router') sku = 'UDM-Pro';
+      if (role === 'ap' || role === 'outdoorAP')
+        sku = role === 'outdoorAP' || outside.test(room) ? 'U7-Outdoor' : 'U7-PRO';
+    }
     const conflict =
       (['ap', 'outdoorAP', 'router', 'switch'].includes(role) && unsafeNetwork) ||
       (alarmRoles.includes(role) && alarmConflict) ||
       (role === 'camera' && notStandard.camera.test(text)) ||
       (incompatibleVideo && ['camera', 'doorbell', 'recorder'].includes(role));
     if (r.model) {
-      const exact = catalog.filter((p) => same(p.sku, r.model) || same(p.model, r.model));
+      const model = roles.includes(role) ? hardwareFor(r.model) : undefined;
+      const exact = catalog.filter(
+        (p) => same(p.sku, r.model) || same(p.model, r.model) || (model && hardwareFor(p.sku) === model),
+      );
       if (
         exact.length !== 1 ||
         !designSkus.some((s) => same(s, exact[0].sku)) ||
@@ -661,6 +715,13 @@ export function compileDesign(
           : room;
     add(sku, r.quantity ?? 1, location, system, quote);
   }
+
+  const audio = matchAudio(plan.lines, catalog, origin, transcript);
+  for (const question of audio.questions) ask(question);
+  for (const a of audio.amplifiers) {
+    add(a.sku, a.quantity, rackRoom, 'Audio', proofOf(plan.lines.find((l) => l.key === a.speakerKey)));
+  }
+  if (audio.amplifiers.every((a) => has(a.sku))) calculations.push(...audio.notes);
 
   // Explicitly scoped dependencies. The absence of a component is never proof
   // of a new installation. In particular a single AP is not a network rebuild.
@@ -764,32 +825,21 @@ export function compileDesign(
       if (sized.sku) add(sized.sku, 1, host.room, 'Surveillance', proofOf(host));
     }
   }
-  const aps = plan.lines.filter((l) => /^AN-\d+-AP-/i.test(l.sku));
+  const aps = plan.lines.filter((l) => /^(?:AN-\d+-AP-|U[67]-|E7\b)/i.test(l.sku));
   if (full && !unsafeNetwork && !blocked('router') && !existing(/\b(?:router|gateway|dream machine|AN-220-RT)\b/i))
-    add('AN-220-RT', 1, rackRoom, 'Network', find('network')!.quote);
+    add(unifi ? 'UDM-Pro' : 'AN-220-RT', 1, rackRoom, 'Network', find('network')!.quote);
   const wantsPower = !!(rack || find('power')) && !blocked('power');
   if (
     (full || find('switch')) &&
     !blocked('switch') &&
     !unsafeNetwork &&
-    !existing(/network switch|poe\+? switch|AN-220-SW/i)
+    !existing(/network switch|poe\+? switch|AN-220-SW|USW-/i)
   ) {
     const sw = find('switch');
-    const cables = wiringDemand(plan, transcript);
-    const endpointCount = count(aps) + count(cameras) + quantity('UVC-G6-Entry');
-    const standalone = (plan.prewire ?? [])
-      .filter(
-        (p) =>
-          p.status === 'new' &&
-          p.endpoint === 'data' &&
-          /\b(?:jacks?|wall outlets?|desk|televisions?|tv|computer|office|workstation)\b/i.test(
-            p.room + ' ' + p.evidence,
-          ) &&
-          !/\b(?:camera|doorbell|access point|ap)s?\b/i.test(p.evidence),
-      )
-      .reduce((n, p) => n + (p.locations ?? 0) * (p.cablesPerLocation ?? 1), 0);
     const swSize = switchCapacity(plan.lines, {
-      extraDrops: Math.max(0, standalone, cables.networkRuns - endpointCount),
+      extraDrops: dataDrops(plan).filter((n) => !n.dark).length,
+      brand: unifi ? 'UniFi' : 'Araknis',
+      catalog: [...candidates.values()].filter((group) => group.length === 1).map((group) => group[0]),
       requested: sw?.model || sw?.text,
       wattBox: wantsPower,
     });
@@ -797,8 +847,14 @@ export function compileDesign(
     swSize.issues.forEach(ask);
     if (swSize.sku)
       add(swSize.sku, 1, rack?.room ?? sw?.room ?? rackRoom, 'Network', sw?.quote ?? find('network')?.quote);
+    else if (sw?.model && hardwareFor(sw.model)?.kind === 'switch') {
+      const matches = catalog.filter((p) => hardwareFor(p.sku) === hardwareFor(sw.model));
+      if (matches.length === 1) add(matches[0].sku, 1, sw.room, 'Network', sw.quote);
+    }
   }
-  const activeRack = plan.lines.filter((l) => /^(?:AN-\d+-(?:RT|SW)|UNVR|WB-800-IPVM|C4-CORE|PROA125)/i.test(l.sku));
+  const activeRack = plan.lines.filter((l) =>
+    /^(?:AN-\d+-(?:RT|SW)|UDM-|USW-|UNVR|WB-800-IPVM|C4-CORE|PROA|15884(?:47|66|67))/i.test(l.sku),
+  );
   if (
     (rack || find('power')) &&
     !blocked('power') &&
@@ -947,7 +1003,7 @@ export function compileDesign(
   applyBundledLabor(plan);
   // Keep a purpose-based scope even when a conditional line was withheld.
   // No vendor promises, performance guarantees or prices are copied from AI.
-  if (selected.length && plan.lines.length) {
+  if ((selected.length || audio.amplifiers.length) && plan.lines.length) {
     const groups = new Map<string, Set<string>>();
     const work: Record<string, string> = {
       'Wi-Fi': 'Install and configure wireless access points and check coverage',

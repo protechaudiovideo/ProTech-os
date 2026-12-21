@@ -1,3 +1,5 @@
+import { calculateNetwork } from '@shared/network-planner';
+import type { NetworkPlan } from '@shared/network-types';
 import { sql } from 'drizzle-orm';
 import type { Quote } from '@shared/proposals/schemas';
 import { usersWithAccess } from '../../access/recipients';
@@ -37,8 +39,14 @@ export async function estimateReview(ctx: AppContext, tenant: string, quote: Quo
       order by s.version desc, e.started_at desc limit 1`,
     )
     .get<{ id: string; status: string }>(tenant, quote.id, tenant, tenant, tenant);
-  if (run?.status !== 'incomplete') return null;
-  const key = 'estimate-review:' + sha256Hex(JSON.stringify([tenant, quote.id, quote.rev, fingerprint, run.id]));
+  const network = await ctx.db.prepare('select plan, generation, stale from core.network_plans where quote_id=? and revision=?')
+    .get<{ plan: NetworkPlan; generation: number; stale: boolean }>(quote.id, quote.rev);
+  const checked = network && calculateNetwork(network.plan);
+  const needsNetwork = network && (network.stale || checked?.status !== 'pass');
+  if (run?.status !== 'incomplete' && !needsNetwork) return null;
+  const identity = [tenant, quote.id, quote.rev, fingerprint, run?.id ?? 'network'];
+  if (needsNetwork) identity.push(String(network.generation), checked!.version);
+  const key = 'estimate-review:' + sha256Hex(JSON.stringify(identity));
   const row = await ctx.db
     .prepare(
       `
@@ -93,7 +101,7 @@ export async function requestEstimateReview(error: unknown): Promise<never> {
     createdBy: 'Estimating',
     notify: false,
     title: `Review incomplete estimate ${quote.number} v${quote.version}`,
-    body: 'Check the flagged scope, parts and labor in the saved proposal. After resolving the issues, type “Resolved” followed by what you verified. Only a proposal manager can clear this revision. This does not present or send it.',
+    body: 'Check Network Planner and the flagged scope, parts and labor in the saved proposal. After resolving the issues, type “Resolved” followed by what you verified. Only a proposal manager can clear this revision. This does not present or send it.',
     evidenceUrl: '/proposals/quotes/' + quote.id,
     onAnswer: handler,
     data: { quoteId: quote.id, revision: quote.rev, tenant },

@@ -1,3 +1,4 @@
+import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from './BenchTests';
 import { InquiryAction } from './Inquiries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -223,6 +224,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
         </div>
         <Link className="btn btn-ghost btn-s" to="/engineering">All reviews</Link>
         <div className="row eng-actions">
+          <NetworkPlanner proposalId={quote.id} disabled={dirty} />
           {canEdit && <Button icon={<PencilLine aria-hidden />} disabled={editingDisabled} onClick={() => openEditor()}>Edit intent</Button>}
           {canEdit && <>
             <Button variant={researchEnabled && !automatic ? 'default' : 'primary'} onClick={() => save(false)} disabled={disabled}

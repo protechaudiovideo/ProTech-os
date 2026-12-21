@@ -1,3 +1,4 @@
+import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from './BenchTests';
 import { InquiryQueue } from './Inquiries';
 import { Observations } from './Observations';
@@ -236,7 +237,7 @@ export default function Engineering() {
   return (
     <div className="stack-l" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
-        actions={<Link to="/quotes" className="btn btn-primary">Browse proposals</Link>} />
+        actions={<><NetworkPlanner /><Link to="/quotes" className="btn btn-primary">Browse proposals</Link></>} />
       {q.data.settings && q.data.usage && <ResearchUsage settings={q.data.settings} usage={q.data.usage} allowance={q.data.allowance} />}
       {q.data.settings && (q.data.allowance?.owner === false
         ? <p className="small muted">The administrator who set up research manages the allowance and approves extra reviews.</p>
