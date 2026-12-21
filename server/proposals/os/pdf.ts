@@ -1,3 +1,4 @@
+import { investmentRows } from '@shared/proposals/project-fees';
 import { policyLines, recurrence } from '@shared/proposals/service-plans';
 // The proposal as a PDF for ProTech Sign (plan 5.9): built only from the allowlisted customer document (no costs,
 // margins or internal ids), with an acceptance page whose signature, name and date boxes are where Sign's fields go.
@@ -147,6 +148,7 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
 
   w.heading('Investment');
   const t = doc.totals;
+  for (const fee of investmentRows(t)) w.row(fee.label, money(fee.amountCents));
   w.row('Subtotal', money(t.subtotalCents));
   if (t.discountCents) w.row('Discount', `-${money(t.discountCents)}`);
   for (const a of t.adjustments) w.row(a.label, a.amountCents < 0 ? `-${money(-a.amountCents)}` : money(a.amountCents));

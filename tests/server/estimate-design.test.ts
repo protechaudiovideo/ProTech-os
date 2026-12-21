@@ -91,7 +91,8 @@ describe('design from consultation functions', () => {
         'AN-520-AP-O',
         'AN-220-RT',
         'AN-220-SW-R-16-POE',
-        '0E-WMR8RMS',
+        'SR-WMS-12U',
+        'WB-800-FP',
         'RP1U-BLANK-CE',
         'SR-LACEBAR-H-OFF2',
         'QC-PROA7PLUS-FA',
@@ -100,7 +101,7 @@ describe('design from consultation functions', () => {
         'Lutron QSC-M',
       ]),
     );
-    expect(result.qty('UACC-HDD-E-16TB')).toBe(1);
+    expect(result.qty('UACC-HDD-E-8TB')).toBe(1);
     expect(result.qty('UACC-Camera-JB-W')).toBe(2);
     expect(result.qty('QC-PROSIXCMBOV')).toBe(5);
     expect(result.qty('QC-PROSIXPIRV')).toBe(3);
@@ -108,7 +109,7 @@ describe('design from consultation functions', () => {
     expect(result.proof).toHaveLength(result.plan.lines.length);
     expect(result.plan.lines.every((l) => l.priceCents === 100)).toBe(true);
     expect(result.plan.scope).toContain('Closet');
-    expect(result.plan.openQuestions.join(' ')).toContain('retention');
+    expect(result.plan.assumptions.join(' ')).toContain('62 days');
   });
   it('normalizes spoken cable names without turning a category or Wi-Fi generation into a device count', () => {
     expect(selectStandards('Run Cat six cable.').skus).toContain('NST-CAT6-1000-BLU');
@@ -211,4 +212,83 @@ it('recovers a walkthrough only from verified words and checks negation in the f
   expect(r.parts).toContain('Lutron QSC-M');
   expect(r.plan.prewire).toMatchObject([{ locations: 5 }]);
   expect(build(t + ' Skip the shades.', [row]).parts).not.toContain('Lutron QSC-M');
+});
+
+describe('company design preferences', () => {
+  it('keeps a scoped generic front doorbell on Protect, includes the PoE load, one uplink, and recorder channel', () => {
+    const r = build(
+      'Install six access points. Install two hardwired cameras. The front door would be the Ring. A video doorbell up front. Build a new network. Add a rack. Use a recorder.',
+      [
+        requirement('ap', 1, 6),
+        requirement('camera', 2, 2),
+        { ...requirement('doorbell', 4, 1, 'Front Door'), cites: [3, 4] },
+        requirement('network', 5),
+        requirement('rack', 6),
+        requirement('recorder', 7),
+      ],
+      inventory.filter((l) => l.sku !== 'UACC-HDD-E-8TB'),
+    );
+    expect(r.qty('UVC-G6-Entry')).toBe(1);
+    expect(r.qty('AN-220-SW-R-24-POE')).toBe(1);
+    expect(r.qty('SR-WMS-12U')).toBe(1);
+    expect(r.plan.assumptions.join(' ')).toMatch(/12\/24 ports/);
+    expect(r.plan.assumptions.join(' ')).toContain('10 TB drive');
+    expect(r.plan.openQuestions.join(' ')).not.toMatch(/check at least|labor for|doorbell family|carrier coverage/i);
+    for (const line of r.plan.lines.filter((l) => /HDD|Camera-JB/.test(l.sku))) expect(line.laborHoursPerUnit).toBe(0);
+  });
+  it.each([
+    'Install a video doorbell using the existing doorbell wire.',
+    'We require Ring for the doorbell.',
+    'Only use Nest for the doorbell.',
+  ])('holds conflicting entry conditions %s', (condition) => {
+    const r = build('Install two cameras. ' + condition, [requirement('camera', 1, 2), requirement('doorbell', 2)]);
+    expect(r.parts).not.toContain('UVC-G6-Entry');
+    expect(r.plan.openQuestions.join(' ')).toMatch(/doorbell/);
+  });
+  it('places alarm controls without creating an unrequested secondary or locating a Control4 screen blindly', () => {
+    const r = build('Install a new alarm system. Add a secondary keypad.', [
+      requirement('alarm', 1),
+      requirement('keypad', 2),
+    ]);
+    expect(r.plan.lines.find((l) => l.sku === 'QC-PROA7PLUS-FA')?.room).toBe('Garage Entry');
+    expect(r.plan.lines.find((l) => l.sku === 'QC-PROWLTOUCH')?.room).toBe('Primary Bedroom');
+    expect(r.qty('QC-PROLTE-A2')).toBe(1);
+    const t = build('Install a new alarm. Include Control4 touch panels.', [requirement('alarm', 1)]);
+    expect(t.qty('QC-PROWLTOUCH')).toBe(0);
+    expect(t.plan.openQuestions.join(' ')).toContain('Control4');
+    const v = build('Install a new alarm in the office. Use Verizon cellular.', [
+      requirement('alarm', 1),
+      requirement('cellular', 2),
+    ]);
+    expect(v.qty('QC-PROLTE-A2')).toBe(0);
+    expect(v.plan.lines.find((l) => l.sku === 'QC-PROA7PLUS-FA')?.room).toBe('Office');
+  });
+});
+
+it('includes one new data route per wired view, leaving optional cameras unpriced', () => {
+  const inv = inventory.map((l) => ({
+    ...l,
+    name:
+      (
+        {
+          'UVC-G6-Turret-W': 'UniFi G6 Turret (White)',
+          'UVC-G6-Entry': 'UniFi G6 Entry',
+          'AN-520-AP-I': 'Araknis 520 Indoor Wireless Access Point',
+          'AN-520-AP-O': 'Araknis 520 Outdoor Wireless Access Point',
+        } as Record<string, string>
+      )[l.sku] ?? l.name,
+  }));
+  const r = build(
+    'New construction. Include five indoor access points. Install a backyard access point. Install two security cameras at the doors. Add a front video doorbell. Additional cameras as an option.',
+    [
+      requirement('ap', 2, 5),
+      requirement('outdoorAP', 3, 1, 'Backyard'),
+      requirement('camera', 4, 2, 'Entries'),
+      requirement('doorbell', 5, 1, 'Front'),
+      requirement('camera', 6, 2, 'Back', 'optional'),
+    ],
+    inv,
+  );
+  expect(r.plan.assumptions.join(' ')).toContain('9 runs');
+  expect(r.qty('UVC-G6-Turret-W')).toBe(2);
 });

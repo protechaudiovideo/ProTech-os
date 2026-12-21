@@ -25,6 +25,12 @@ it('lets proposal editors find stored estimates and prior consultation links wit
     for (const token of [reader, denied]) await call(name, {}, token).expect(403);
     await call(name, { start: true }).expect(400);
   }
+  const sizing = 'proposals_recording_capacity';
+  const mix = { cameras: [{ sku: 'UVC-G6-Turret-W', quantity: 3 }, { sku: 'UVC-G6-Entry', quantity: 1 }] };
+  for (const token of [reader, denied]) await call(sizing, mix, token).expect(403);
+  await call(sizing, { ...mix, days: 30 }).expect(400);
+  await call(sizing, { ...mix, customer: 'forbidden' }).expect(400);
+  expect((await call(sizing, mix).expect(200)).body.result.requiredTB).toBe(7.49);
   const index = (await call(guide).expect(200)).body.result;
   expect(index.topics).toHaveLength(15);
   expect(index.designSkus).toEqual(expect.arrayContaining(['NST-CAT6-1000-BLU', 'QC-PROA7PLUS-FA', '0E-WMR8RMS']));

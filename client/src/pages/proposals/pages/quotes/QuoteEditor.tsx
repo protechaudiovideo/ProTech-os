@@ -1,3 +1,4 @@
+import { isProjectFee } from '@shared/proposals/project-fees';
 import DToolsHistory from '../DToolsHistory';
 import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
@@ -303,8 +304,8 @@ function Editor({ quoteId }: { quoteId: string }) {
           <div className="qe-quoting">
             <div style={{ minWidth: 0 }}>
               <LineEditor
-                lines={draft.lines}
-                onChange={(lines) => setDraft((d) => ({ ...d, lines }))}
+                lines={quote.original ? draft.lines : draft.lines.filter(l => !isProjectFee(l))}
+                onChange={(lines) => setDraft((d) => ({ ...d, lines: [...lines, ...d.lines.filter(isProjectFee)] }))}
                 totals={totals}
                 rates={{ laborRateCents: draft.laborRateCents, laborCostCents: draft.laborCostCents }}
                 disabled={locked}

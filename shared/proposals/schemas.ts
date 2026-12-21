@@ -236,6 +236,8 @@ export const quoteLineSchema = z.object({
   model: text(LIMITS.sku).default(''),
   /** ProTech pricing rules (plan 5.9): which rule made or priced this line ('' = typed by a person). */
   ruleKey: z.enum(PRICING_RULE_KEYS).default(''),
+  /** Rate recorded by pricing rules for project-fee presentation only. */
+  feePercent: z.number().min(0).max(100).optional(),
   /** A deliberate line-level markup override. Zero sells at cost. */
   markupBps: z.int().min(0).max(1_000_000).optional(),
   /** Keep an explicitly entered unit price when applying automated pricing. */

@@ -1,3 +1,4 @@
+import { applyBundledLabor } from '../../server/proposals/consultations/standards-checks';
 import { expect, it } from 'vitest';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { standardsGaps } from '../../server/proposals/consultations/standards-checks';
@@ -43,23 +44,13 @@ const drive = item('UACC-HDD-E-16TB', { laborHoursPerUnit: 0 });
 const box = item('UACC-Camera-JB-W', { laborHoursPerUnit: 0.01 });
 const camera = item('UVC-G6-Turret-W');
 
-it('combines missing accessory labor into one review without assigning hours or repricing', () => {
-  const p = draft(box, drive, { ...drive, room: 'Rack' });
-  const before = structuredClone(p);
-  const gaps = standardsGaps(p, '');
-  expect(gaps).toMatchObject([{ key: 'standards.labor', critical: true, searches: [] }]);
-  expect(gaps[0].question).toContain('16 TB drive');
-  expect(gaps[0].question).toContain('white UniFi camera junction box');
-  expect(p).toEqual(before);
-});
-
-it('honors nonzero catalog time, explicit separate labor, unrelated and similar SKUs', () => {
-  const p = draft({ ...box, laborHoursPerUnit: 0.25 }, drive, item('UACC-Camera-JB-B', { laborHoursPerUnit: 0 }));
-  p.labor.push({ key: '1', description: 'Install hard drive', room: 'Office', hours: 0.2, note: '' });
-  expect(keys(p)).toEqual([]);
-  p.labor[0].room = 'Bedroom';
-  expect(keys(p)).toEqual(['standards.labor']);
-  expect(keys(draft({ ...drive, note: 'Labor included in installation' }))).toEqual([]);
+it('includes camera boxes and drive installation with parent equipment, preserving unrelated and manually scoped labor', () => {
+  const p = draft(box, drive, { ...drive, room: 'Rack' }, item('UACC-Camera-JB-B'), item('WD Purple Pro', {name:'Surveillance Hard Drive'}),item('CABLE'));
+  p.labor.push({ key: '1', description: 'Recover existing recordings', room: 'Office', hours: 0.2, note: '' });
+  applyBundledLabor(p);
+  expect(p.lines.map(l => l.laborHoursPerUnit)).toEqual([0,0,0,0,0,1]);
+  expect(p.labor[0].hours).toBe(0.2);
+  expect(keys(p)).not.toContain('standards.labor');
 });
 
 it('checks the camera finish and quantity, defers catalog searches until scope calls for hardware', () => {

@@ -251,7 +251,7 @@ const proposalTool = defineTool({
   name: 'fieldline_proposal',
   title: 'Read proposal',
   description:
-    'Read proposal lines, totals, revision, editability and customer preview. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
+    'Read proposal lines, totals, revision, editability and customer preview. Project fees are separate services included in allowance and equipment totals. Do not add them twice. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
   input: z.object({ quoteId: id }).strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {

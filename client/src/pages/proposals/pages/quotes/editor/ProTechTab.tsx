@@ -145,7 +145,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
             </div>
             {rules.data && (
               <p className="xs muted">
-                PM {rules.data.proposalPricing.pmPercent}% · {rules.data.proposalPricing.mobilizationLabel.toLowerCase()} {rules.data.proposalPricing.mobilizationPercent}% · UniFi at cost + {rules.data.proposalPricing.unifiMarkupPercent}% · valid at least {rules.data.proposalPricing.minValidityDays} days · one recommended service plan. Change these in Admin → Business rules.
+                {rules.data.proposalPricing.pmLabel} {rules.data.proposalPricing.pmPercent}% of equipment and labor · {rules.data.proposalPricing.mobilizationLabel} {rules.data.proposalPricing.mobilizationPercent}% of labor · UniFi at cost + {rules.data.proposalPricing.unifiMarkupPercent}% · valid at least {rules.data.proposalPricing.minValidityDays} days · one recommended service plan. Change these in Admin → Business rules.
               </p>
             )}
             {changes.length > 0 && (

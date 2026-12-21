@@ -1,3 +1,4 @@
+import { projectFees } from '@shared/proposals/project-fees';
 import { policyLabels, monitoringPlans, servicePlansForTotal, isMonitoring } from '@shared/proposals/service-plans';
 import { PLAN_TIERS, type PlanTier } from '@shared/service';
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
@@ -28,8 +29,10 @@ type SetDraft = (u: (d: Draft) => Draft) => void;
 export function TotalsPanel({ totals, draft, compact }: { totals: QuoteTotals | null; draft: Draft; compact?: boolean }) {
   if (!totals) return <Banner kind="warn">Totals cannot be calculated until the highlighted fields are fixed.</Banner>;
   const monthly = supportPlanMonthlyTotal(draft);
+  const { projectFeesCents = 0, projectFees: fees = [] } = projectFees(draft.lines, totals, true, true);
+  const allowances = totals.allowanceCents - projectFeesCents;
   const rows: [string, number, string?][] = [
-    ['Equipment', totals.equipmentCents, totals.allowanceCents ? `incl. ${formatCents(totals.allowanceCents)} allowances` : undefined],
+    ['Equipment', totals.equipmentCents - projectFeesCents, allowances ? `incl. ${formatCents(allowances)} allowances` : undefined],
     ['Labor', totals.laborCents, formatHundredthsHours(totals.laborHundredths)],
     ['Subtotal', totals.subtotalCents],
   ];
@@ -39,7 +42,28 @@ export function TotalsPanel({ totals, draft, compact }: { totals: QuoteTotals | 
   return (
     <div className={`qe-totals ${compact ? 'is-compact' : ''}`} aria-label="Proposal totals">
       <dl>
-        {rows.map(([label, cents, sub]) => (
+        {rows.slice(0, 2).map(([label, cents, sub]) => (
+          <div key={label} className="qe-trow">
+            <dt>{label}{sub && <span className="xs muted">{compact ? '' : ' · '}{sub}</span>}</dt>
+            <dd className="money">{formatCents(cents)}</dd>
+          </div>
+        ))}
+      </dl>
+      {fees.length > 0 && (
+        <section aria-label="Project fees" className="qe-fees">
+          <h3 className="eyebrow">Project fees</h3>
+          <dl>
+            {fees.map((fee, i) => (
+              <div key={i} className="qe-trow">
+                <dt>{fee.label}</dt>
+                <dd className="money">{formatCents(fee.amountCents!)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      <dl>
+        {rows.slice(2).map(([label, cents, sub]) => (
           <div key={label} className="qe-trow">
             <dt>
               {label}

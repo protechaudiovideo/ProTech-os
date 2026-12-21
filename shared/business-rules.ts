@@ -240,9 +240,9 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
   },
   proposalPricing: {
     pmPercent: 4,
-    pmLabel: 'Project management',
+    pmLabel: 'Project Management & Coordination',
     mobilizationPercent: 13,
-    mobilizationLabel: 'Mobilization and trash removal',
+    mobilizationLabel: 'Project Mobilization, Logistics & Closeout',
     invisibleLaborPercent: 0,
     invisibleLaborLabel: 'Site setup and cleanup labor',
     unifiMarkupPercent: 40,

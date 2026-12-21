@@ -5,7 +5,7 @@ import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import { micros } from '../../engineering/usage';
 
-export const ESTIMATE_VERSION = 12;
+export const ESTIMATE_VERSION = 13;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {
@@ -81,9 +81,9 @@ export async function claimEstimate(db: Db, kind: Kind, source: string, request:
 export async function recordDraftUsage(
   db: Db,
   id: string,
-  u: { inputTokens: number; outputTokens: number; cachedTokens: number },
+  u: { inputTokens: number; outputTokens: number; cachedTokens: number; searches?: number },
 ) {
-  const cost = micros({ ...u, searches: 0 });
+  const cost = micros({ ...u, searches: u.searches ?? 0 });
   await db.execute(sql`update proposals.estimate_runs set input_tokens=input_tokens+${u.inputTokens},output_tokens=output_tokens+${u.outputTokens},
     cost_micros=coalesce(cost_micros,0)+${cost} where id=${id} and tenant_id=${tenant} and status='running'`);
   return cost;

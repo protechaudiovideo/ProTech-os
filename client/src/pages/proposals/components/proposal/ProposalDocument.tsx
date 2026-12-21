@@ -1,3 +1,4 @@
+import { feeRows } from '@shared/proposals/project-fees';
 import { policyLines, recurrence } from '@shared/proposals/service-plans';
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CustomerDocument, CustomerDocumentItem } from '@shared/proposals/document';
@@ -172,6 +173,8 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
   const accent = HEX.test(doc.preparedBy.accentColor) ? doc.preparedBy.accentColor : '#1d5c4f';
   const style = { '--doc-accent': accent } as CSSProperties;
   const t = doc.totals;
+  const equipment = t.equipmentCents - (t.projectFeesCents ?? 0);
+  const allowances = t.allowanceCents - (t.projectFeesCents ?? 0);
   const [groupNoun, groupNounPlural] = GROUP_NOUN[doc.presentation.groupBy];
   const namedGroups = doc.groups.filter((g) => g.label !== 'General').length;
   const company = doc.preparedBy;
@@ -350,19 +353,25 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
         <table className="pdoc-table pdoc-totals">
           <tbody>
             <tr>
-              <th scope="row">Equipment{t.allowanceCents > 0 ? ' (includes allowances)' : ''}</th>
-              <td>{formatCents(t.equipmentCents)}</td>
+              <th scope="row">Equipment{allowances > 0 ? ' (includes allowances)' : ''}</th>
+              <td>{formatCents(equipment)}</td>
             </tr>
-            {t.allowanceCents > 0 && (
+            {allowances > 0 && (
               <tr className="pdoc-sub">
                 <th scope="row">Allowances included above</th>
-                <td>{formatCents(t.allowanceCents)}</td>
+                <td>{formatCents(allowances)}</td>
               </tr>
             )}
             <tr>
               <th scope="row">Installation & labor</th>
               <td>{formatCents(t.laborCents)}</td>
             </tr>
+            {feeRows(t).map((fee, i) => (
+              <tr key={i}>
+                <th scope="row">{fee.label}</th>
+                <td>{formatCents(fee.amountCents)}</td>
+              </tr>
+            ))}
             <tr className="pdoc-rule">
               <th scope="row">Subtotal</th>
               <td>{formatCents(t.subtotalCents)}</td>

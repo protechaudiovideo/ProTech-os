@@ -33,6 +33,21 @@ guidance and conditional catalog hints. The index includes `designSkus`, the
 exact stock keys the room and system rules can use. Confirm scope from the consultation and
 check active catalog identity, fit and availability before relying on a hint.
 `proposals_estimate_result` lists matched topics and a design review count for saved reports.
+Editors can call `proposals_recording_capacity` with a `cameras` array of
+`{sku, quantity}` pairs including the video doorbell. Optional `motionPercent`
+and `days` change the scenario. This local estimate requires no online review.
+New estimates use 62 days, 25% recorded time and a 15% reserve unless superseded
+by a longer period or continuous recording. Validate event density and bitrate
+after installation. A later interactive calculator should compare motion, continuous
+and redundant setups against the [UniFi calculator](https://ui.com/us/en/cloud-gateways/resource-calculator)
+and actual Protect history. Recording time and vendor encoding are separate inputs.
+Matched production retrofits without supplied plans or size may use one Sales
+search for an exact CRM address on Zillow or Redfin. Only a matching listing
+can contribute provisional area and a photo reference in the private report.
+Blind runs and new builds do not perform this search. Request scaled plans
+for new construction. Floor area cannot establish individual cable lengths.
+New managed fees appear in the document totals and snapshot as `projectFees`
+and `projectFeesCents`, already included in the equipment and allowance totals.
 Consultation drafts use cited room requirements, local assembly rules and crew
 allowances. A completed run can still contain an incomplete estimate. Check
 `proposals_history.estimateReview` before presenting. A manager resolves a pending
