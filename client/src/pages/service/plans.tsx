@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
 import { planTier } from '@shared/service';
 import { Chip, longDay, nativeSelect, todayYmd, useAct, usd } from '../money/common';
-import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
 import { pillSelect, row, rows, Section } from '../clean-kit';
 
 interface Plan {
@@ -39,7 +39,7 @@ export function PlansPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Service plans" description="Review coverage, renewal dates and pending approvals."
-        actions={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
+        actions={perm?.runs && <Button className="max-sm:min-h-11!" size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
       {data && (
         <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
           {data.tiers.map((t) => (
@@ -52,7 +52,7 @@ export function PlansPage() {
         </Section>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
+        <select className={`${pillSelect} max-sm:min-h-11!`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
         {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">{data.stripe.label}</span>}
       </div>
       {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (
@@ -100,10 +100,10 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
   const price = period === 'annual' ? selected?.annualCents : selected?.monthlyCents;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={`max-w-md ${serviceForm}`}>
         <DialogHeader><DialogTitle>Enroll a client</DialogTitle><DialogDescription>Nothing is charged from ProTech OS; this records the plan and its renewal date.</DialogDescription></DialogHeader>
         <div className="grid min-w-0 gap-3">
-          <div className="grid min-w-0 gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></div>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
+          <div className="grid min-w-0 gap-1.5"><Label htmlFor="input-plan-customer">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></div>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
           <div className="grid min-w-0 gap-1.5"><Label htmlFor="pl-tier">Plan</Label>
             <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></div>
           <div className="grid gap-3 sm:grid-cols-2">

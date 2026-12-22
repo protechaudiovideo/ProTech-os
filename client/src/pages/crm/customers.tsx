@@ -6,7 +6,7 @@ import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { StatusBadge } from '@/components/ds';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
-import { actionRow, FilterSwitch, filterBar, Group, GroupNote } from '../grouped';
+import { actionRow, FilterSwitch, directoryFilters, DirectorySearch, Group, GroupNote } from '../grouped';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { NotFoundPage, PageHeader } from '../main';
@@ -73,11 +73,8 @@ export function CustomersPage() {
         actions={canEdit(level) ? <div className="flex items-center gap-2"><ClientArchive /><Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button></div> : null}
       />
       <div className="mb-4 space-y-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, email, phone, address or number" className="pl-8" aria-label="Search clients" data-testid="input-customer-search" />
-        </div>
-        <div className={`${filterBar} max-md:flex-col max-md:items-stretch max-md:[&>div>button]:flex-1 max-md:[&>div>button]:min-h-10 max-md:[&>div>button]:px-1`}>
+        <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Name, email, phone, address or number" label="Search clients" testId="input-customer-search" />
+        <div className={directoryFilters}>
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
         </div>
       </div>

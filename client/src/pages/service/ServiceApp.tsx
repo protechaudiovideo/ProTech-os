@@ -20,7 +20,7 @@ import {
 } from '@shared/service';
 import { NotFoundPage } from '../main';
 import { Chip, hours, longDay, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
-import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
 import { Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
 import {Contracts,ContractDetail,TicketActions,SitePicker} from './Contracts';
@@ -71,7 +71,7 @@ function TicketsPage() {
       <PageHeader
         title="Service Tickets"
         description="Track calls, messages and visits. Check coverage at the property before billing."
-        actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
+        actions={data?.permissions.works && <Button className="max-sm:min-h-11!" size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"
       />
       {summaryError && error ? null : summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
@@ -144,12 +144,12 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={`max-w-lg ${serviceForm}`}>
         <DialogHeader><DialogTitle>New ticket</DialogTitle><DialogDescription>What the client asked for. Confirm the property and coverage before billing.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="input-customer-search">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} /></div>
           {customer&&<SitePicker customer={customer.id} onChange={pick}/>}
-          <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="e.g. Kitchen Sonos keeps dropping" data-testid="input-ticket-title" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="Kitchen audio cuts out" data-testid="input-ticket-title" /></div>
           <div className="grid gap-1.5"><Label htmlFor="t-desc">Details</Label><Textarea id="t-desc" rows={3} value={form.description} onChange={set('description')} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="t-channel">How it came in</Label>

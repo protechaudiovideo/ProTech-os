@@ -26,18 +26,25 @@ export function ServiceTabs() {
   );
 }
 
+export const serviceForm = 'max-sm:[&_input]:min-h-11! max-sm:[&_select]:min-h-11! max-sm:[&_button:not([aria-label])]:min-h-11!';
+
 /** Search CRM customers by name, email or phone. */
 export function CustomerPicker({ value, onChange, testId = 'input-customer-search' }: { value: { id: string; name: string } | null; onChange: (c: { id: string; name: string } | null) => void; testId?: string }) {
   const [q, setQ] = useState('');
-  const { data } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?q=${encodeURIComponent(q)}`], enabled: q.trim().length >= 2 });
+  const { data, isLoading, isError } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?q=${encodeURIComponent(q)}`], enabled: q.trim().length >= 2 });
   if (value) {
-    return <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"><span data-testid="text-picked-customer">{value.name}</span><Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button></div>;
+    return <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"><span className="min-w-0 [overflow-wrap:anywhere]" data-testid="text-picked-customer">{value.name}</span><Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button></div>;
   }
   return (
     <div className="space-y-1">
-      <Input placeholder="Type a name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} data-testid={testId} />
+      <Input id={testId} placeholder="Name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} data-testid={testId} />
+      {q.trim().length >= 2 && (
+        <div role="status" className="text-sm text-muted-foreground empty:hidden">
+          {isLoading ? 'Searching…' : isError ? 'Could not load clients. Try again.' : !data?.items.length ? 'No clients found. Try another name, email or phone.' : null}
+        </div>
+      )}
       {q.trim().length >= 2 && (data?.items ?? []).slice(0, 6).map((c) => (
-        <button key={c.id} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => onChange({ id: c.id, name: c.displayName })} data-testid={`option-customer-${c.id}`}>
+        <button key={c.id} type="button" className="block min-h-11! w-full rounded-lg bg-surface-sunk px-3 py-2 text-left [overflow-wrap:anywhere] text-sm hover:bg-accent" onClick={() => onChange({ id: c.id, name: c.displayName })} data-testid={`option-customer-${c.id}`}>
           {c.displayName}{c.city ? <span className="text-muted-foreground"> · {c.city}</span> : null}
         </button>
       ))}

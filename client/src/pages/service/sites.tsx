@@ -16,7 +16,7 @@ import { ApiError, patch, post } from '@/lib/api';
 import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/service';
 import { NotFoundPage } from '../main';
 import { Chip, longDay, useAct } from '../money/common';
-import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
 import { FilterBar, Pad, pillInput, rowLink, rows, Section } from '../clean-kit';
 
 interface SiteRow { id: string; name: string; address: string | null; customerId: string; customerName: string; equipment: number; openTickets: number; planTier: string | null; ovrcUrl: string | null }
@@ -29,7 +29,7 @@ export function SitesPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
-        actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
+        actions={data?.permissions.runs && <Button className="max-sm:min-h-11!" size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
       <FilterBar><input className={`${pillInput} w-full sm:w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
@@ -62,10 +62,10 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({ name: '', address: '', ovrcUrl: '' });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={`max-w-lg ${serviceForm}`}>
         <DialogHeader><DialogTitle>New site</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="input-site-customer">Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
           <details>

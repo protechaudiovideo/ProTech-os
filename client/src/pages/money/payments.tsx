@@ -46,15 +46,15 @@ function Payments() {
       <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4"
         actions={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> Export CSV</a></Button>} />
       <DToolsArchive initial="transaction" />
-      {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine items={[
+      {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine wrap items={[
         { label: 'Received', value: usd(data.totals.grossCents), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data.totals.feeCents), testId: 'stat-fees' },
         { label: 'Refunded', value: usd(data.totals.refundedCents), testId: 'stat-refunded' }, { label: 'Net', value: usd(data.totals.netCents), testId: 'stat-net' },
         { label: 'Bank payments clearing', value: usd(data.totals.pendingCents), testId: 'stat-pending' },
       ]} />}
       <div data-testid="payment-filters">
         <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
-          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
-        <FilterBar>
+          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-11 sm:max-w-xs md:h-9" data-testid="input-payment-search" /></div>
+        <FilterBar wrap>
           <label htmlFor="pf-from" className={pill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
           <label htmlFor="pf-to" className={pill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
           <label htmlFor="pf-status" className={pill}><span className="text-ink-muted">Status</span>
