@@ -480,3 +480,27 @@
 @media (max-width: 767px) {
   .fl-root .qe-ms .qe-ms-actions button:last-child { margin-left: auto; }
 }
+
+/* Keep the active section visible beside the tablet sidebar, including on rotation. */
+@media (min-width: 768px) {
+  .fl-root .qe > .tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .fl-root .qe > .tabs .tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .fl-root.fl-in-shell .qe :is(.qe-preview-actions button, .qe-crumbs a, .qe-mobilebar button, .qe-head-actions button, .tabs[aria-label="Proposal sections"] .tab) {
+    min-height: 44px;
+  }
+  .fl-root .qe :is(.present-button > button:last-child, .qe-head-actions button[aria-haspopup]) {
+    min-width: 44px;
+  }
+  .fl-root .qe .qe-preview-actions button { padding-inline: 8px; }
+  .fl-root .qe .qe-mobilebar { padding-block: 3px; }
+}

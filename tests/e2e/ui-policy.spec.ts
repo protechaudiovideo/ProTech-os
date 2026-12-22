@@ -22,3 +22,26 @@ test('glass is reserved for navigation and search even on capable devices', asyn
     await expect(surface).toBeHidden();
   }
 });
+
+test('directory filters and payment summaries stay reachable without sideways scrolling', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  await page.setViewportSize({ width: isMobile ? 320 : 1440, height: 852 });
+  for (const [route, name] of [['customers', 'clients'], ['projects', 'projects'], ['products', 'products']]) {
+    await page.goto('/' + route);
+    const search = page.getByLabel('Search ' + name, { exact: true }).first();
+    await expect(search).toBeVisible();
+    await search.fill('Example');
+    await search.clear();
+    if (route === 'projects') {
+      const stage = page.getByTestId('group-project-stage').locator('select');
+      await expect(stage).toBeInViewport({ ratio: 0.99 });
+      expect((await stage.boundingBox())!.width).toBeGreaterThan(60);
+      await stage.selectOption({ index: 1 });
+      await stage.selectOption('');
+    }
+  }
+  await page.goto('/payments');
+  for (const id of ['stat-pending', 'select-payment-status', 'select-payment-method-filter']) {
+    await expect(page.getByTestId(id)).toBeInViewport({ ratio: 0.99 });
+  }
+});

@@ -81,3 +81,7 @@
     font-size: max(0.92em, 12px);
   }
 }
+
+@media (max-width: 767px) {
+  .fl-root .fl-tab-actions button { min-height: 44px; min-width: 44px; }
+}

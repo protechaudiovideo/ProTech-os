@@ -3,7 +3,7 @@ import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -17,7 +17,7 @@ import { canManage, CrmNav, day, money, Pager, useCrmLevel, useDebounced, type P
 import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { cn } from '@/lib/utils';
-import { FilterSwitch, filterBar } from '../grouped';
+import { FilterSwitch, directoryFilters, DirectorySearch } from '../grouped';
 
 interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
@@ -46,15 +46,12 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Projects" description="Each project is a job, sorted by its stage (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
       <div className="mb-4 space-y-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Project name, number or customer" className="pl-8" aria-label="Search projects" data-testid="input-project-search" />
-        </div>
-        <div className={filterBar}>
+        <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Project name, number or customer" label="Search projects" testId="input-project-search" />
+        <div className={directoryFilters}>
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
             <select value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
-              className="min-h-10 min-w-0 max-w-48 rounded-lg border bg-surface px-2">
+              className="min-h-10 min-w-0 max-w-48 rounded-lg border bg-surface px-2 max-md:h-11 max-md:max-w-none max-md:flex-1">
               <option value="">All ({allCount})</option>
               {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
             </select>
@@ -142,10 +139,7 @@ export function ProductsPage() {
         description="The one product catalog, shared by Proposals, Rack Builder and Inventory. Add and change products here."
         actions={showCost ? <Button size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> New product</Button> : undefined}
       />
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Brand, model, part number or category" className="pl-8" aria-label="Search products" data-testid="input-product-search" />
-      </div>
+      <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" className="mb-4" />
       <Card>
         <CardContent className="p-0">
           <Table>

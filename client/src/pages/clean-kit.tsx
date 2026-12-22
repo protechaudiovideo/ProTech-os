@@ -39,10 +39,11 @@ export const rowLink = `${row} text-inherit no-underline hover:bg-surface-sunk/6
 export interface Stat { label: ReactNode; value: ReactNode; testId?: string; tone?: 'bad' | 'warn' | 'good' }
 
 /** Headline numbers in one slim row (number over label, hairlines between); scrolls sideways when it does not fit. */
-export function StatLine({ items, className }: { items: ReadonlyArray<Stat>; className?: string }) {
+export function StatLine({ items, className, wrap = false }: { wrap?: boolean; items: ReadonlyArray<Stat>; className?: string }) {
   return (
     <div className={cn('no-scrollbar -mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', className)}>
-      <dl className="flex w-max min-w-full divide-x divide-line rounded-xl bg-surface py-2 ring-1 ring-line/70">
+      <dl className={cn('flex w-max min-w-full divide-x divide-line rounded-xl bg-surface py-2 ring-1 ring-line/70',
+        wrap && 'max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:gap-y-3 max-lg:divide-x-0 max-lg:[&>div:last-child:nth-child(odd)]:col-span-2 max-lg:[&_*]:whitespace-normal max-lg:[overflow-wrap:anywhere]')}>
         {items.map((s, i) => (
           <div key={i} className="min-w-0 flex-1 px-3">
             <dd className={cn('whitespace-nowrap text-[15px] font-semibold leading-5 tabular-nums', s.tone === 'bad' ? 'text-danger' : s.tone === 'warn' ? 'text-warn' : s.tone === 'good' ? 'text-ok' : 'text-ink')} data-testid={s.testId}>{s.value}</dd>
@@ -55,10 +56,11 @@ export function StatLine({ items, className }: { items: ReadonlyArray<Stat>; cla
 }
 
 /** One row of filters that scrolls sideways on phones instead of wrapping into boxes. */
-export function FilterBar({ children, className, testId }: { children: ReactNode; className?: string; testId?: string }) {
+export function FilterBar({ children, className, testId, wrap = false }: { wrap?: boolean; children: ReactNode; className?: string; testId?: string }) {
   return (
     <div className={cn('no-scrollbar -mx-4 mb-3 overflow-x-auto px-4 sm:mx-0 sm:px-0', className)}>
-      <div className="flex w-max min-w-full items-center gap-1.5 [&>*]:shrink-0" data-testid={testId}>{children}</div>
+      <div className={cn('flex w-max min-w-full items-center gap-1.5 [&>*]:shrink-0',
+        wrap && 'max-lg:grid max-lg:w-full min-[390px]:max-lg:grid-cols-2 max-lg:[&>label]:h-11 max-lg:[&>label]:min-w-0 max-lg:[&>label>:last-child]:h-11 max-lg:[&>label>:last-child]:flex-1 max-lg:[&>label:focus-within]:ring-1 max-lg:[&>label:focus-within]:ring-ring')} data-testid={testId}>{children}</div>
     </div>
   );
 }
