@@ -3,7 +3,9 @@
 // the bot tools.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { randomBytes } from 'node:crypto';
+import { products, clientDocuments } from '@shared/schema';
+import { fieldPrice } from '@shared/field-change';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   auditLog, changeOrderItems, changeOrders, jobLifecycle, clientComms, customers, intakes, jobLogins, lifecyclePurchaseRequests, notifications, projects as coreProjects, properties,
@@ -569,6 +571,81 @@ describe('Lifecycle MCP reads', () => {
     const queue = await mcpCall(office, 'change_order_unsent', { q: 'smith' });
     expect(queue.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, jobId: j.id, lineCount: 2 }] });
     expect(queue.text).not.toMatch(/Cents|:\s*(?:99999|88888)\b|Private details/);
+    expect(clicksendCalls).toBe(0);
+  });
+});
+
+describe('Mobile field quotes', () => {
+  const input = () => ({ requestId: randomUUID(), kind: 'addition' as const, description: 'Mount the patio TV',
+    minutes: 120, separateTrip: false, schedule: 'This afternoon', items: [], discountCents: 0, reason: '' });
+
+  it('rounds the full crew time once, with ties up and distinct trip minimums', () => {
+    for (const [minutes, cents] of [[0, 0], [5, 12500], [30, 12500], [44, 12500], [45, 25000], [70, 25000], [90, 37500], [105, 50000], [120, 50000]]) {
+      expect(fieldPrice({ ...input(), minutes }).totalCents).toBe(cents);
+    }
+    expect(fieldPrice({ ...input(), minutes: 5, separateTrip: true }).totalCents).toBe(25000);
+  });
+
+  it('isolates approved field scope from draft, rechecks prices and deduplicates taps atomically', async () => {
+    const { mike, jules, val } = await people();
+    const { job: j } = await job();
+    const base = '/api/lifecycle/jobs/' + j.id;
+    const url = base + '/field-change';
+    const [tv] = await db.insert(products).values([{ name: 'TV bracket', model: 'WM1', unitPriceCents: 17900 },
+      { name: 'Old TV bracket', unitPriceCents: 20000, isDiscontinued: true }]).returning();
+    const data = { ...input(), items: [{ productId: tv.id, quantity: 2, unitPriceCents: 17900 }], discountCents: 1000, reason: 'Private gesture' };
+    await jules.post(base + '/change-orders/items').send({ kind: 'scope', description: 'Unrelated speaker' }).expect(201);
+    await jules.get(url + '/products?q=TV').expect(403);
+    await val.post(url).send(data).expect(403);
+    await jules.post(url).send(data).expect(403);
+    expect((await mike.get(url + '/products?q=TV')).body.products).toEqual([{ id: tv.id, name: tv.name, sku: 'WM1', priceCents: 17900 }]);
+    for (const update of [{ reason: '' }, { schedule: '' }, { technicians: 3 }, { discountCents: 100000 }, { description: 'extra parts' }]) {
+      await mike.post(url).send({ ...data, ...update }).expect(400);
+    }
+    await mike.post(url).send({ ...data, items: [{ ...data.items[0], unitPriceCents: 1 }] }).expect(409);
+    const results = await Promise.all([mike.post(url).send(data), mike.post(url).send(data)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 201]);
+    expect(results[0].body.coId).toBe(results[1].body.coId);
+    await mike.post(url).send({ ...data, minutes: 90 }).expect(409);
+    const { changeOrders: orders } = (await mike.get(base + '/change-orders')).body;
+    expect(orders).toMatchObject([{ seq: 2, status: 'approved', totalCents: 84800, field: data },
+      { seq: 1, status: 'draft', lines: [{ description: 'Unrelated speaker' }] }]);
+    expect((await jules.get(base + '/change-orders')).text).not.toMatch(/Private gesture|84800|17900/);
+    expect(await db.select().from(clientDocuments)).toHaveLength(0);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'change_order.field_prepared'))).toHaveLength(1);
+    const extra = { ...input(), kind: 'extension', minutes: 60, parentId: orders[0].id };
+    await mike.post(url).send(extra).expect(409);
+    const now = new Date();
+    await db.insert(clientDocuments).values({ jobId: j.id, customerId: j.customerId, changeOrderId: orders[0].id,
+      refId: orders[0].id, kind: 'change_order', title: 'TV', acceptedAt: now, signedAt: now });
+    expect((await mike.post(url).send(extra).expect(201)).body.totalCents).toBe(25000);
+    expect((await mike.get(base + '/change-orders')).body.changeOrders[1]).toMatchObject({ clientSigned: true, totalCents: 84800 });
+  });
+
+  it('records a free favor just once without a quote or invoice', async () => {
+    const { mike } = await people();
+    const { job: j } = await job();
+    const data = { ...input(), kind: 'courtesy', minutes: 0, schedule: '', description: 'Restart router' };
+    for (const status of [201, 200]) await mike.post('/api/lifecycle/jobs/' + j.id + '/field-change').send(data).expect(status);
+    expect(await db.select().from(changeOrders)).toHaveLength(0);
+    expect(await db.select().from(timelineEvents).where(eq(timelineEvents.body, data.description))).toHaveLength(1);
+  });
+
+  it('allows scoped manager preview and redacted readback but never agent authorization', async () => {
+    const { ben, mike, pm } = await people();
+    const { job: j } = await job();
+    const authorized = await token(ben, pm.id, ['crm:read', 'projects:read', 'proposals:read']);
+    const narrow = await token(ben, pm.id, ['crm:write']);
+    const args = { minutes: 70, separateTrip: false };
+    expect((await mcpCall(narrow, 'change_order_field_preview', args)).isError).toBe(true);
+    expect((await mcpCall(authorized, 'change_order_field_preview', args)).json).toMatchObject({ laborCents: 25000 });
+    expect((await mcpCall(authorized, 'change_order_field_products', { jobId: j.id, q: 'amp' })).json).toEqual({ products: [] });
+    const path = '/api/lifecycle/jobs/' + j.id + '/field-change';
+    await request(app).post(path).set('Authorization', 'Bearer ' + narrow).send(input()).expect(403);
+    await mike.post(path).send(input()).expect(201);
+    const result = await mcpCall(authorized, 'change_order_list', { jobId: j.id, fixedPrice: true });
+    expect(result.json).toMatchObject({ total: 1, changeOrders: [{ fixedPrice: true, status: 'approved' }] });
+    expect(result.text).not.toMatch(/Cents|reason|50000/);
     expect(clicksendCalls).toBe(0);
   });
 });

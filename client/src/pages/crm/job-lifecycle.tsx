@@ -22,10 +22,12 @@ import { ApiError, del, get, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CO_KIND_LABELS, CO_STATUS_LABELS, DAILY_REPORT_TEXT_SECTIONS } from '@shared/lifecycle';
 import { ChangeOrderClientRow } from './change-order-client';
+import { FieldChangeDialog, fieldKinds } from './field-change-dialog';
+import type { FieldChangeInput } from '@shared/field-change';
 
 // ---------- Types (server answers) ----------
 
-export interface Permissions { runsJobs: boolean; field: boolean; money: boolean; approve: boolean; intake: boolean }
+export interface Permissions { runsJobs: boolean; field: boolean; money: boolean; approve: boolean; intake: boolean; canFieldChange?: boolean }
 interface StageState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null; blockers: string[]; canConfirm: boolean }
 interface KickoffState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null }
 export interface LifecycleView {
@@ -47,7 +49,7 @@ interface CoLine {
   source: string; createdByName: string | null; createdAt: string; promise: { note: string; by: string; on: string | null } | null;
   unitPriceCents?: number | null; creditCents?: number | null; amountCents?: number | null;
 }
-interface ChangeOrder { id: string; seq: number; status: string; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null; lines: CoLine[]; laborRateCents?: number; totalCents?: number; unpriced?: number }
+interface ChangeOrder { fixedPrice?: boolean; field?: FieldChangeInput | null; clientSigned?: boolean; clientDeclined?: boolean; id: string; seq: number; status: string; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null; lines: CoLine[]; laborRateCents?: number; totalCents?: number; unpriced?: number }
 interface Report { id: string; date: string; authorName: string; sections: Record<string, string>; toOrder: Array<{ item: string; quantity: number; note?: string }>; scopeChanges: Array<{ description: string; note?: string }>; submittedAt: string }
 interface Login { id: string; label: string; kind: string; url: string | null }
 interface Comm { id: string; kind: string; label: string; channel: string; dueAt: string; status: string; recipient: string | null; subject: string | null; body: string; detail: string | null; kindOn: boolean }
@@ -391,22 +393,42 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
   const proposals = !!user && (user.isAdmin || ['edit', 'manage'].includes(user.access.proposals ?? 'none'));
   const { data: coProposals } = useQuery<{ links: Array<{ changeOrderId: string; url: string }> }>({ queryKey: [`/api/proposals/os/jobs/${jobId}/change-order-proposals`], enabled: proposals });
   const [adding, setAdding] = useState(false);
+  const [quoting, setQuoting] = useState<{ parent?: ChangeOrder } | null>(null);
+  const { data: lifecycle } = useLifecycle(jobId);
+  const refresh = useRefresh(jobId);
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  const schedule = lifecycle?.schedule;
   const p = data.permissions;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">One rolling change order per job. Field changes, daily-report scope changes and orders outside the accepted scope land here.</p>
-        {(p.field || p.runsJobs) && <Button onClick={() => setAdding(true)} data-testid="button-add-change"><Plus /> Add a change</Button>}
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">{p.canFieldChange
+          ? 'Quote a fixed price for client approval or log a courtesy. Add unpriced changes to the office draft.'
+          : 'Capture changes for the office to review and price.'}</p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {p.canFieldChange && <Button className="min-h-11" onClick={() => setQuoting({})} data-testid="button-field-change"><Plus /> New field change</Button>}
+          {(p.field || p.runsJobs) && <Button className="min-h-11" variant={p.canFieldChange ? 'outline' : 'default'} onClick={() => setAdding(true)} data-testid="button-add-change">
+            {p.canFieldChange ? 'Add to office draft' : <><Plus /> Add a change</>}
+          </Button>}
+        </div>
       </div>
       {data.changeOrders.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No change orders yet.</CardContent></Card>}
-      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
+      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} onExtend={() => setQuoting({ parent: co })} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
+      {p.canFieldChange && quoting && (
+        <FieldChangeDialog key={jobId} jobId={jobId} parent={quoting.parent} onClose={() => setQuoting(null)}
+          onSaved={() => { setQuoting(null); void refresh(); }}
+          calendar={schedule ? <>
+            <p>{schedule.installStart ? `Install ${shortDate(schedule.installStart)}${schedule.installEnd && schedule.installEnd !== schedule.installStart ? ` to ${shortDate(schedule.installEnd)}` : ''}` : 'No installation dates set.'}</p>
+            {schedule.crew.length > 0 && <p>{schedule.crew.map(c => c.name).join(', ')}</p>}
+            {schedule.bookings.map(b => <p key={b.id}>{when(b.startsAt)} · {b.title}</p>)}
+          </> : 'Job schedule unavailable.'} />
+      )}
       {adding && <AddChangeDialog jobId={jobId} money={p.money} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: ChangeOrder; p: Permissions; proposalUrl?: string | null }) {
+function ChangeOrderCard({ jobId, co, p, onExtend, proposalUrl }: { onExtend: () => void; jobId: string; co: ChangeOrder; p: Permissions; proposalUrl?: string | null }) {
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const [busy, setBusy] = useState(false);
@@ -425,22 +447,36 @@ function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: Cha
     try { await fn(); await refresh(); } catch (err) { fail(err); } finally { setBusy(false); }
   };
   const editable = co.status === 'draft' || co.status === 'ready';
+  const fieldStatus = co.clientDeclined ? 'Client declined' : co.clientSigned ? 'Client signed' : 'Awaiting signature';
+  const lines = co.field ? co.lines.filter(line => line.kind !== 'note') : co.lines;
   return (
     <Card data-testid={`card-change-order-${co.seq}`}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-base">Change order {co.seq}</CardTitle>
-          <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
+          <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{co.fixedPrice ? (p.canFieldChange ? 'Fixed price' : fieldStatus) : CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
         </div>
         {p.money && co.totalCents != null && <div className="text-sm font-semibold tabular-nums" data-testid={`total-change-order-${co.seq}`}>{usd(co.totalCents)}{co.unpriced ? <span className="ml-1 text-xs font-normal text-amber-700"> · {co.unpriced} to price</span> : null}</div>}
       </CardHeader>
       <CardContent className="space-y-3 p-0">
+        {co.field && (
+          <div className="space-y-1 px-4 text-sm [overflow-wrap:anywhere]">
+            <p className="font-medium">{fieldKinds[co.field.kind]}{co.field.separateTrip && ' · Separate trip'}</p>
+            <p className="whitespace-pre-wrap">{co.field.description}</p>
+            <p className="text-muted-foreground">{co.field.schedule}</p>
+            {p.canFieldChange && co.field.reason && <p className="text-muted-foreground">Private note · {co.field.reason}</p>}
+          </div>
+        )}
         <ul className="divide-y border-y text-sm">
-          {co.lines.map((l) => <CoLineRow key={l.id} line={l} p={p} editable={editable} jobId={jobId} rate={co.laborRateCents} />)}
-          {co.lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">No lines.</li>}
+          {lines.map((l) => <CoLineRow fixedPrice={co.fixedPrice} key={l.id} line={l} p={p} editable={editable} jobId={jobId} rate={co.laborRateCents} />)}
+          {lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">No lines.</li>}
         </ul>
         {co.decisionNote && <p className="px-4 text-xs text-muted-foreground">Ben’s note: {co.decisionNote}</p>}
-        <ChangeOrderClientRow coId={co.id} seq={co.seq} status={co.status} hasLines={co.lines.length > 0} canSend={p.runsJobs && p.money} canApprove={p.approve && p.money} />
+        <ChangeOrderClientRow coId={co.id} seq={co.seq} status={co.status} hasLines={co.lines.length > 0}
+          canSend={p.runsJobs && p.money} canApprove={p.approve && p.money}
+          field={co.fixedPrice || co.clientSigned ? {
+            signed: !!co.clientSigned, declined: !!co.clientDeclined, onExtend: p.canFieldChange ? onExtend : undefined,
+          } : undefined} />
         <div className="flex flex-wrap gap-2 px-4 pb-4">
           {co.status === 'draft' && p.runsJobs && p.money && co.lines.length > 0 && (
             <Button size="sm" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>
@@ -452,10 +488,10 @@ function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: Cha
             </>
           )}
           {co.status === 'ready' && !p.approve && <span className="text-xs text-muted-foreground">Waiting for Ben’s approval.</span>}
-          {co.status === 'approved' && p.runsJobs && p.money && (
+          {!co.fixedPrice && co.status === 'approved' && p.runsJobs && p.money && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/mark-sent`))} data-testid={`button-mark-sent-change-order-${co.seq}`}>Mark sent to client</Button>
           )}
-          {proposalUrl !== undefined && co.status !== 'declined' && co.lines.length > 0 && (
+          {!co.fixedPrice && proposalUrl !== undefined && co.status !== 'declined' && co.lines.length > 0 && (
             proposalUrl
               ? <Button size="sm" variant="outline" asChild><Link href={proposalUrl} data-testid={`link-co-proposal-${co.seq}`}>Open change-order proposal</Link></Button>
               : <Button size="sm" variant="outline" disabled={busy} onClick={() => void makeProposal()} data-testid={`button-co-proposal-${co.seq}`}>Make a change-order proposal</Button>
@@ -469,13 +505,14 @@ function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: Cha
   );
 }
 
-function CoLineRow({ line: l, p, editable, jobId, rate }: { line: CoLine; p: Permissions; editable: boolean; jobId: string; rate?: number }) {
+function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice }: { fixedPrice?: boolean; line: CoLine; p: Permissions; editable: boolean; jobId: string; rate?: number }) {
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const [price, setPrice] = useState(l.unitPriceCents != null ? String(l.unitPriceCents / 100) : '');
   const priceable = p.money && editable && (l.kind === 'scope' || l.kind === 'equipment');
   const detail = l.kind === 'labor'
-    ? `${l.technicians ?? '?'} tech × ${l.hours ?? '?'} h${rate ? ` at ${usd(rate)}/h per tech` : ''}`
+    ? fixedPrice ? `${l.hours} crew hr${rate ? ` at ${usd(rate)}/hr` : ''}`
+      : `${l.technicians ?? '?'} tech × ${l.hours ?? '?'} h${rate ? ` at ${usd(rate)}/h per tech` : ''}`
     : l.kind === 'credit' && l.promise ? `Promised by ${l.promise.by}${l.promise.on ? ` on ${shortDate(l.promise.on)}` : ''}: ${l.promise.note}`
       : l.quantity !== 1 ? `Qty ${l.quantity}` : null;
   return (
@@ -483,7 +520,7 @@ function CoLineRow({ line: l, p, editable, jobId, rate }: { line: CoLine; p: Per
       <div className="flex min-w-0 flex-1 gap-3">
         {l.photoUrl && <a href={l.photoUrl} target="_blank" rel="noreferrer" className="shrink-0"><img src={l.photoUrl} alt="" className="size-12 rounded object-cover" /></a>}
         <div className="min-w-0">
-          <div className="font-medium">{l.description}</div>
+          <div className="font-medium [overflow-wrap:anywhere]">{l.description}</div>
           <div className="text-xs text-muted-foreground">{[CO_KIND_LABELS[l.kind] ?? l.kind, detail, l.note, l.createdByName ? `by ${l.createdByName}` : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>

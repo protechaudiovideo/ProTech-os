@@ -102,3 +102,23 @@ Nothing here sends, orders or pays anything. Client messages are prepared only; 
 - Install start is taken as 9:00 Eastern for the 24-hour text. Times are Eastern.
 - "Start site intake" from a lead: open the lead's customer and use the button there.
 - ProTech OS change orders are separate from Fieldline's (Proposals) change orders, which stay as they are. Since plan 5.9 (FLD-123), a change order can be turned into a change-order proposal on the same job (**Make a change-order proposal** on its card, for people who edit proposals). The "Proposal" stage is also done while a ProTech OS proposal is in progress for the job (FLD-115).
+
+### Fixed-price changes in the field
+
+From a job’s Change orders tab, choose New field change. A signed-in project manager with job management
+and price visibility, or an administrator, can prepare a standalone offer without disturbing the rolling
+office draft. Use standard equipment for a client addition. Distinguish missed scope from a correction.
+To absorb all work, record a courtesy on the job timeline. For a partial reduction enter the discount
+and its private reason. A field authorization does not enable procurement or release the scheduled crew.
+
+Review the crew calendar and enter timing that the client can rely on. The amount includes selected
+catalog equipment and one crew estimate at $250 per hour. Round once to the nearest half hour, with
+ties up. Minimum labor is 30 minutes on site or one hour for a separate trip. On-site equipment alone
+may carry zero minutes. Only the agreed total is presented. No further tax or fee is added at signature.
+The original office draft and historical signed records retain their own labor rules.
+
+Creating an offer sends nothing. Share the private link through the existing portal and verify the
+signature before proceeding. A refusal stops that offer. Finish early and the signed amount stands.
+For additional work, stop and request an additional fixed amount against the signed order. Include only
+the incremental scope. Each accepted offer uses the existing invoicing workflow. Never manually charge
+the original amount again. Changes to a signed amount require a separate documented financial adjustment.

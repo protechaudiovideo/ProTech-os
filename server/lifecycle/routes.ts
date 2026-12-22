@@ -7,6 +7,8 @@
 //   approve    admins (Ben), in a signed-in session: approve or send back a change order
 // Bot tokens may read and add change-order lines (MCP change_order_add_item); they never reveal logins, confirm
 // stages or approve.
+import { fieldChangeSchema } from '@shared/field-change';
+import { fieldProducts, issueFieldChange } from './field-change';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { eq, sql } from 'drizzle-orm';
@@ -54,7 +56,7 @@ function need(ok: boolean, message?: string) {
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export function permissionsFor(p: Principal) {
-  return { runsJobs: runsJobs(p), field: isFieldUser(p), money: seesMoney(p), approve: approvesChangeOrders(p) && session(p), intake: atLeast(p.access.intake ?? 'none', 'edit') };
+  return { canFieldChange: (p.isAdmin || p.roleKey === 'project_manager') && runsJobs(p) && seesMoney(p) && session(p), runsJobs: runsJobs(p), field: isFieldUser(p), money: seesMoney(p), approve: approvesChangeOrders(p) && session(p), intake: atLeast(p.access.intake ?? 'none', 'edit') };
 }
 
 async function jobParam(db: Db, req: Request) {
@@ -312,11 +314,29 @@ export function lifecycleRoutes(db: Db) {
 
   // ---------- Change orders ----------
 
+  // @mcp change_order_field_products
+  r.get('/jobs/:id/field-change/products', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(permissionsFor(p).canFieldChange);
+    await jobParam(db, req);
+    const q = z.string().trim().max(120).parse(req.query.q ?? '');
+    res.json({ products: await fieldProducts(db, q) });
+  });
+
+  // @mcp skip Human PM session required to authorize a fixed price or record a courtesy decision.
+  r.post('/jobs/:id/field-change', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(permissionsFor(p).canFieldChange, 'A signed-in project manager with pricing access must review this change.');
+    const job = await jobParam(db, req);
+    const result = await issueFieldChange(db, req, job, parseBody(fieldChangeSchema, req));
+    res.status(result.repeated ? 200 : 201).json(result);
+  });
+
   // @mcp change_order_list
   r.get('/jobs/:id/change-orders', async (req, res) => {
     const p = currentPrincipal(req);
     const job = await jobParam(db, req);
-    res.json({ changeOrders: await listChangeOrders(db, job.id, seesMoney(p)), permissions: permissionsFor(p) });
+    res.json({ changeOrders: await listChangeOrders(db, job.id, seesMoney(p), permissionsFor(p).canFieldChange), permissions: permissionsFor(p) });
   });
 
   const itemBody = z.object({

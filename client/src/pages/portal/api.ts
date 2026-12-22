@@ -32,6 +32,7 @@ export interface ProposalDetail {
 }
 
 export interface ChangeOrderDetail {
+  fixedScope?: { additional: boolean; description: string; schedule: string; equipment: Array<{ name: string; quantity: number }> };
   id: string;
   number: number;
   title: string;

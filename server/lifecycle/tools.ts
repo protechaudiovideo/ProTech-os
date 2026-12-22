@@ -2,6 +2,9 @@
 // daily reports ("I could just have my main bot check that report"), and add scope changes from call and text
 // summaries to the job's change-order draft. Bots never price, approve or send a change order, never confirm a
 // stage and never see logins.
+import type { Principal } from '../access/permissions';
+import { fieldProducts } from './field-change';
+import { fieldPrice, FIELD_RATE_CENTS } from '@shared/field-change';
 import { jobComms } from './comms';
 import { hasScope } from '../access/middleware';
 import { z } from 'zod';
@@ -17,7 +20,7 @@ import { jobOr404, localDate } from './store';
 
 registerTool({
   name: 'change_order_add_item', module: 'crm', prefix: 'change_order', access: 'write',
-  description: 'Add a scope change to a job’s rolling change-order draft (from a call, text or meeting summary). Name the item or the work; catch-all lines like "extra parts" are refused. The same sourceRef is added once. Labor is billed at the change-order rate per technician-hour from the business rules. The office prices and sends it; nothing reaches the client.',
+  description: 'Add a scope change to a job’s rolling change-order draft (from a call, text or meeting summary). Name the item or the work; catch-all lines like "extra parts" are refused. The same sourceRef is added once. Office draft only, using its technician-hour rule. For Mike’s fixed price use change_order_field_preview without submitting. The office prices and sends it; nothing reaches the client.',
   input: {
     jobId: z.string().uuid().describe('The CRM job (project) id'),
     description: z.string().min(1).max(500).describe('What changed, e.g. "Add 2 in-ceiling speakers in the den"'),
@@ -114,9 +117,10 @@ registerTool({
 
 registerTool({
   name: 'change_order_list', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
+  description: 'Read fixedPrice, clientSigned and clientDeclined for field changes. Approved is internal only. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
   input: {
     jobId: z.string().uuid(), changeOrderId: z.string().uuid().optional(), lineId: z.string().uuid().optional(),
+    fixedPrice: z.boolean().optional().describe('True for field changes only, false for ordinary office change orders.'),
     status: z.enum(['draft', 'ready', 'approved', 'declined', 'sent']).optional(),
     q: z.string().trim().min(1).max(100).optional(), ...pageInput,
   },
@@ -132,14 +136,15 @@ registerTool({
     }));
     const term = args.q?.toLowerCase();
     const selected = orders.filter(order =>
+      (args.fixedPrice === undefined || !!order.fixedPrice === args.fixedPrice) &&
       (!args.changeOrderId || order.id === args.changeOrderId) && (!args.status || order.status === args.status) &&
       ((!args.lineId && !term) || order.lines.some(line =>
         (!args.lineId || line.id === args.lineId) && (!term || line.description.toLowerCase().includes(term)))));
     const result = page(selected, args);
     return {
       jobId: job.id, jobName: job.name, ...result,
-      changeOrders: result.changeOrders.map(({ id, seq, status, readyAt, decidedAt, sentAt, lines }) => ({
-        id, number: seq, status, readyAt, decidedAt, sentAt,
+      changeOrders: result.changeOrders.map(({ id, seq, status, readyAt, decidedAt, sentAt, lines, fixedPrice, clientSigned, clientDeclined }) => ({
+        id, number: seq, status, readyAt, decidedAt, sentAt, fixedPrice, clientSigned, clientDeclined,
         lines: lines.map(({ id, kind, description, quantity, technicians, hours, source, createdAt }) =>
           ({ id, kind, description, quantity, technicians, hours, source, createdAt })),
       })),
@@ -175,5 +180,31 @@ registerTool({
     await jobOr404(db, jobId);
     return (await jobComms(db, jobId)).map(({ id, kind, label, channel, dueAt, status, kindOn }) =>
       ({ id, kind, label, channel, dueAt, status, kindOn }));
+  },
+});
+
+const canPreviewField = (p: Principal) => runsJobs(p) && seesMoney(p) && hasScope(p, 'projects', 'view') && hasScope(p, 'proposals', 'view');
+
+registerTool({
+  permitted: canPreviewField,
+  name: 'change_order_field_products', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
+  description: 'Managers with pricing access can find active field equipment and current sell prices for a job. No costs, discounts, approval or sends.',
+  input: { jobId: z.string().uuid(), q: z.string().trim().min(1).max(120) },
+  async handler({ jobId, q }, { db, principal }) {
+    if (!canPreviewField(principal)) throw forbidden();
+    await jobOr404(db, jobId);
+    return { products: await fieldProducts(db, q) };
+  },
+});
+
+registerTool({
+  permitted: canPreviewField,
+  name: 'change_order_field_preview', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
+  description: 'Preview fixed field labor for a manager. Enter estimated elapsed crew minutes once, regardless of headcount. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
+  input: { minutes: z.number().int().min(0).max(60000), separateTrip: z.boolean() },
+  async handler(args, { principal }) {
+    if (!canPreviewField(principal)) throw forbidden();
+    const { billableMinutes, laborCents } = fieldPrice({ ...args, kind: 'addition', items: [], discountCents: 0 });
+    return { crewRateCents: FIELD_RATE_CENTS, billableMinutes, laborCents, requiresClientSignature: true };
   },
 });
