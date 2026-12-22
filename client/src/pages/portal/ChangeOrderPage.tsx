@@ -77,7 +77,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
             <p className="flex items-start gap-2 font-medium"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.payment && (data.payment.paid
               ? <p className="text-sm" data-testid="text-co-paid">Paid. Thank you!</p>
-              : <Button className="h-12 w-full text-base sm:w-auto" disabled={busy} onClick={() => void pay()} data-testid="button-pay-co"><CreditCard /> Pay {usd(data.totalCents)} by card or bank</Button>)}
+              : <Button size="action" className="w-full sm:w-auto" disabled={busy} onClick={() => void pay()} data-testid="button-pay-co"><CreditCard /> Pay {usd(data.totalCents)} by card or bank</Button>)}
           </CardContent>
         </Card>
       )}
