@@ -25,6 +25,7 @@ const buttonVariants = cva(
         default: 'min-h-9 px-4 py-2',
         sm: 'min-h-8 rounded-lg px-3 text-[13px]',
         lg: 'min-h-10 rounded-lg px-6 text-[15px]',
+        action: 'min-h-12 whitespace-normal px-4 py-2 text-base [overflow-wrap:anywhere]',
         icon: 'h-9 w-9',
       },
     },

@@ -125,7 +125,7 @@ export function FieldChangeDialog({ jobId, parent, calendar, onClose, onSaved }:
             <div className="space-y-1">
               <Label htmlFor="field-description">{courtesy ? 'Private job note' : 'Scope for the client'}</Label>
               <Textarea id="field-description" maxLength={1500} value={description} onChange={e => setDescription(e.target.value)}
-                placeholder={courtesy ? 'Rebooted the router' : 'Mount the patio TV and connect it to the existing system.'} />
+                placeholder={courtesy ? 'Rebooted the router' : 'Mount and connect the patio TV.'} />
               <p className="text-[13px] text-muted-foreground">
                 {courtesy ? 'This stays on the job. No invoice or change order.' : kind === 'addition' ? 'Use standard equipment for client requests.' : parent ? 'Include only the additional work and equipment.' : 'Choose suitable equipment. Apply any discount on the next screen.'}
               </p>

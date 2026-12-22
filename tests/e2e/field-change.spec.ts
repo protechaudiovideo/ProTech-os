@@ -68,6 +68,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   const link = await copyLink(page, 1);
   const client = await browser.newPage({ viewport: page.viewportSize(), isMobile, hasTouch: isMobile });
   try {
+    if (isMobile) await client.setViewportSize({ width: 320, height: 700 });
     await client.goto(link);
     await expect(client.getByTestId('text-co-total')).toContainText('$1,199.00');
     const scope = client.getByTestId('card-co-lines');
@@ -82,7 +83,10 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
     await client.getByTestId('tab-type').click();
     await client.getByTestId('button-apply-signature').click();
     await client.getByTestId('checkbox-consent').click();
-    await client.getByTestId('button-sign-accept').click();
+    const accept = client.getByTestId('button-sign-accept');
+    await expect(accept).toBeVisible();
+    expect(await accept.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await accept.click();
     await expect(client.getByTestId('card-co-accepted')).toBeVisible({ timeout: 30_000 });
   } finally {
     await client.close();
