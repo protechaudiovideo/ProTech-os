@@ -14,7 +14,7 @@ import type { Principal as CorePrincipal } from '../../access/permissions';
 import { getDb, type Db } from '../../db';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/http';
 import { decideChangeOrder, loadChangeOrder, lockForApproval, markChangeOrderSent, totalsFor } from '../../lifecycle/change-orders';
-import { renderChangeOrderPdf } from '../../lifecycle/co-pdf';
+import { fixedScope, renderChangeOrderPdf } from '../../lifecycle/co-pdf';
 import { localDate } from '../../lifecycle/store';
 import { settleChangeOrderItem } from '../../inbox/lifecycle';
 import { actorFrom } from '../../inbox/store';
@@ -46,7 +46,7 @@ async function jobOf(db: Db, jobId: string) {
   return { id: String(r.id), name: String(r.name), number: (r.number as string | null) ?? null, customerId: (r.customer_id as string | null) ?? null, dtools: !!r.dtools_id, priceCents: r.price_cents == null ? null : Number(r.price_cents), customerName: (r.display_name as string | null) ?? null, email: (r.email as string | null) ?? null };
 }
 
-const coTitle = (co: ChangeOrder, jobName: string) => `Change order ${co.seq}: ${co.title?.trim() || jobName}`;
+const coTitle = (co: ChangeOrder, jobName: string) => co.field ? `Change order ${co.seq}` : `Change order ${co.seq}: ${co.title?.trim() || jobName}`;
 
 /**
  * The contract before this change order: the accepted ProTech OS proposal (or the job's price) plus every change order
@@ -69,8 +69,17 @@ async function contractBefore(db: Db, jobId: string, excludeCoId: string): Promi
  * a waiting one directly, which approves it in the same step (recorded as his approval).
  */
 export async function sendChangeOrder(db: Db, req: Request, p: CorePrincipal, coId: string, input: SendInput & { mode: 'send' | 'link' }) {
+  if (input.mode === 'send' && !input.emails.length && !input.phones.length) throw badRequest('Choose at least one email address or mobile number.');
   await assertChangeBench(db, coId);
   let co = await loadChangeOrder(db, coId);
+  const job = await jobOf(db, co.jobId);
+  if (!job.customerId) throw conflict('This job has no customer yet; link it to a customer first.', 'no_customer');
+  if (co.field) {
+    if (co.field.kind === 'courtesy') throw conflict('Courtesy work stays on the job. No signature or invoice is needed.', 'courtesy');
+    const prior = await findDocument(db, 'change_order', coId);
+    if (prior?.acceptedAt || prior?.signedAt) throw conflict('This change order is already signed. Create a separate change for additional work.', 'accepted');
+    if (prior?.declinedAt) throw conflict('The client declined this change order. Prepare a new one to request approval.', 'declined');
+  }
   if (co.status === 'declined') throw conflict('This change order was sent back; its lines are on the job’s draft.', 'declined');
   if (co.status === 'draft' || co.status === 'ready') {
     if (!approvesChangeOrders(p)) throw forbidden('Ben approves change orders before they go to the client.');
@@ -79,19 +88,16 @@ export async function sendChangeOrder(db: Db, req: Request, p: CorePrincipal, co
     await settleChangeOrderItem(db, coId, 'approve', actorFrom(p)).catch(() => undefined);
   }
   if (co.status === 'approved') co = await markChangeOrderSent(db, coId, p.userId);
-  const job = await jobOf(db, co.jobId);
-  if (!job.customerId) throw conflict('This job has no customer yet; link it to a customer first.', 'no_customer');
   const { token } = await portalFor(db, job.id, job.customerId, p.userId);
   const url = portalUrl(token, req, `/change-orders/${co.id}`);
   let doc = await upsertDocument(db, { kind: 'change_order', refId: co.id, changeOrderId: co.id, jobId: job.id, customerId: job.customerId, title: coTitle(co, job.name) });
-  if (doc.declinedAt) doc = await updateDocument(db, doc.id, { declinedAt: null, declineReason: null });
+  if (!co.field && doc.declinedAt) doc = await updateDocument(db, doc.id, { declinedAt: null, declineReason: null, signDocumentId: null });
   const now = new Date();
   if (input.mode === 'link') {
     await recordCopiedLink(db, doc, p.userId);
     doc = await updateDocument(db, doc.id, { firstSentAt: doc.firstSentAt ?? now, lastSentAt: now, sentById: p.userId });
     return { url, sends: [], document: documentStatus(doc) };
   }
-  if (!input.emails.length && !input.phones.length) throw badRequest('Choose at least one email address or mobile number.');
   const settings = await getPortalSettings(db);
   const name = firstName(job.customerName ?? '');
   const message = fillMessage(input.message?.trim() || settings.changeOrderMessage, { firstName: name, name: job.customerName ?? '', title: job.name, number: String(co.seq) });
@@ -132,7 +138,8 @@ export async function portalChangeOrder(db: Db, portal: ClientPortal, coId: stri
   return {
     id: co.id, number: co.seq, title: fresh.title, jobName: job.name, customerName: job.customerName,
     state, reason: state === 'withdrawn' ? 'ProTech is updating this change order. Ask them for the latest version.' : null,
-    lines: t.items.filter((i) => i.kind !== 'note').map((i) => ({
+    ...(co.field ? { fixedScope: fixedScope(co, t.items) } : {}),
+    lines: co.field ? [] : t.items.filter((i) => i.kind !== 'note').map((i) => ({
       kind: i.kind, kindLabel: CO_KIND_LABELS[i.kind] ?? i.kind, description: i.description, quantity: Number(i.quantity),
       detail: i.kind === 'labor' ? `${i.technicians ?? 1} technician${(i.technicians ?? 1) === 1 ? '' : 's'} × ${Number(i.hours ?? 0)} hr` : i.kind === 'credit' ? 'Credit' : Number(i.quantity) !== 1 ? `${Number(i.quantity)} × ${i.unitPriceCents == null ? '' : money(i.unitPriceCents)}` : '',
       amountCents: lineAmountCents(i, t.rate) ?? 0,
@@ -155,7 +162,8 @@ export async function viewChangeOrder(db: Db, portal: ClientPortal, coId: string
 async function changeOrderSignPdf(db: Db, co: ChangeOrder, before: number | null): Promise<{ bytes: Uint8Array; pageCount: number; total: number }> {
   const t = await totalsFor(db, co);
   const s = await getJobSummary(db, co.jobId);
-  const base = await renderChangeOrderPdf({ co, items: t.items, rateCents: t.rate, totalCents: t.totalCents, job: { name: s?.name ?? 'Job', number: s?.number ?? null, customerName: s?.customer?.name ?? null, address: s?.address ?? null } });
+  const base = await renderChangeOrderPdf({ co, items: t.items, rateCents: t.rate, totalCents: t.totalCents, electronicSignature: !!co.field,
+    job: { name: s?.name ?? 'Job', number: s?.number ?? null, customerName: s?.customer?.name ?? null, address: s?.address ?? null } });
   const pdf = await PDFDocument.load(base);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -168,8 +176,9 @@ async function changeOrderSignPdf(db: Db, co: ChangeOrder, before: number | null
   const clean = (v: string) => v.replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
   const lines = [
     `By signing below, the client accepts change order ${co.seq} for ${s?.name ?? 'the job'}: ${money(t.totalCents)}.`,
-    before == null ? '' : `The contract total becomes ${money(before + t.totalCents)} (was ${money(before)}).`,
+    before == null || co.field ? '' : `The contract total becomes ${money(before + t.totalCents)} (was ${money(before)}).`,
     t.totalCents > 0 ? 'The change-order amount is due on acceptance.' : '',
+    co.field ? 'Additional work requires your approval.' : '',
   ].filter(Boolean);
   for (const text of lines) {
     const words = clean(text).split(' ');
@@ -205,6 +214,7 @@ export async function acceptChangeOrder(db: Db, req: Request, portal: ClientPort
   if (d.signDocumentId) {
     const reuse = await db.transaction(async (c) => {
       const [doc] = await c.select().from(signDocuments).where(eq(signDocuments.id, d.signDocumentId!)).for('update');
+      if (doc?.status === 'Completed') throw conflict('This change order has already been signed. Refresh to see the signed copy.', 'accepted');
       if (!doc || !['Sent', 'Viewed'].includes(doc.status) || (doc.expiresAt && doc.expiresAt.getTime() <= Date.now())) return null;
       const [rec] = await c.select().from(signRecipients).where(eq(signRecipients.documentId, doc.id));
       if (!rec || rec.status === 'Signed' || rec.name !== signerName) {
@@ -218,11 +228,17 @@ export async function acceptChangeOrder(db: Db, req: Request, portal: ClientPort
 
   const before = await contractBefore(db, co.jobId, co.id);
   const { bytes, pageCount } = await changeOrderSignPdf(db, co, before);
-  const key = await storeFile(bytes);
   const [customer] = d.customerId ? await db.select().from(customers).where(eq(customers.id, d.customerId)) : [];
   const email = customer?.email?.trim().toLowerCase() ?? '';
   const days = 30;
-  const { url, documentId } = await db.transaction(async (c) => {
+  const url = await db.transaction(async (c) => {
+    // Two devices may start signing the same link. Publish only one active signature
+    // request, in the same transaction that ties it to the change order.
+    const [current] = await c.select().from(clientDocuments).where(eq(clientDocuments.id, d.id)).for('update');
+    if (!current || current.signDocumentId !== d.signDocumentId || current.acceptedAt || current.declinedAt) {
+      throw conflict('This change order has changed. Refresh before signing.', 'changed');
+    }
+    const key = await storeFile(bytes);
     const [doc] = await c.insert(signDocuments).values({
       title: d.title.slice(0, 200), status: 'Sent', originalKey: key, originalHash: hash(bytes), originalName: `change-order-${co.seq}.pdf`,
       preparedKey: key, preparedHash: hash(bytes), pageCount, sequential: false, expirationDays: days,
@@ -237,9 +253,9 @@ export async function acceptChangeOrder(db: Db, req: Request, portal: ClientPort
     }
     await signAudit(c, doc!, 'Document uploaded', 'ProTech OS', req, `Made from change order ${co.seq} (job ${co.jobId}).`);
     await signAudit(c, doc!, 'Sent', 'Client portal', req, 'Opened by the client from their private ProTech page.');
-    return { url: await issueLink(c, doc!, rec!, { sendEmail: false, actor: 'Client portal', req }), documentId: doc!.id };
+    await c.update(clientDocuments).set({ signDocumentId: doc!.id, updatedAt: new Date() }).where(eq(clientDocuments.id, d.id));
+    return issueLink(c, doc!, rec!, { sendEmail: false, actor: 'Client portal', req });
   });
-  await updateDocument(db, d.id, { signDocumentId: documentId });
   return { signToken: new URL(url, 'http://x').pathname.slice('/sign/'.length), accepted: false };
 }
 
@@ -259,7 +275,24 @@ onSignDocumentFinished(async (documentId) => {
 });
 
 async function markDeclined(db: Db, d: ClientDocument, reason: string) {
-  const doc = await updateDocument(db, d.id, { declinedAt: new Date(), declineReason: reason.slice(0, 1000) });
+  const doc = await db.transaction(async (c) => {
+    const [current] = await c.select().from(clientDocuments).where(eq(clientDocuments.id, d.id)).for('update');
+    if (current?.declinedAt) return null;
+    if (!current || current.signDocumentId !== d.signDocumentId || current.acceptedAt) {
+      throw conflict('This change order has changed. Refresh before declining.', 'changed');
+    }
+    if (current.signDocumentId) {
+      const [sign] = await c.select().from(signDocuments).where(eq(signDocuments.id, current.signDocumentId)).for('update');
+      if (sign?.status === 'Completed') throw conflict('This change order is already signed.', 'accepted');
+      if (sign && ['Sent', 'Viewed'].includes(sign.status)) {
+        await c.update(signDocuments).set({ status: 'Voided', updatedAt: new Date() }).where(eq(signDocuments.id, sign.id));
+      }
+    }
+    const [updated] = await c.update(clientDocuments).set({ declinedAt: new Date(), declineReason: reason.slice(0, 1000), updatedAt: new Date() })
+      .where(eq(clientDocuments.id, d.id)).returning();
+    return updated;
+  });
+  if (!doc) return;
   await timeline(db, doc, `declined:${doc.declinedAt!.getTime()}`, `The client declined ${doc.title}`, reason);
   await notifyStep(db, doc, 'declined', reason);
 }
@@ -271,7 +304,6 @@ export async function declineChangeOrder(db: Db, portal: ClientPortal, coId: str
   if (d.declinedAt) return { declined: true };
   const text = reason.trim();
   if (!text) throw badRequest('Tell ProTech why, so they can adjust it.');
-  if (d.signDocumentId) await db.update(signDocuments).set({ status: 'Voided', updatedAt: new Date() }).where(and(eq(signDocuments.id, d.signDocumentId), sql`${signDocuments.status} in ('Sent', 'Viewed')`));
   await markDeclined(db, d, text);
   return { declined: true };
 }
@@ -289,13 +321,16 @@ function actingPrincipal(d: ClientDocument): CorePrincipal {
  * for ProTech OS jobs), the change-order invoice issued, Ben told, and the client thanked with the pay link.
  */
 async function finalizeChangeOrder(db: Db, d: ClientDocument, signedAt: Date) {
-  const claimed = await db.update(clientDocuments).set({ acceptedAt: signedAt, signedAt, updatedAt: new Date() })
-    .where(and(eq(clientDocuments.id, d.id), sql`${clientDocuments.acceptedAt} is null`)).returning();
-  if (!claimed.length) return;
+  if (!d.signDocumentId) return;
   const co = await loadChangeOrder(db, d.changeOrderId!);
   const t = await totalsFor(db, co);
-  const [rec] = d.signDocumentId ? await db.select().from(signRecipients).where(eq(signRecipients.documentId, d.signDocumentId)) : [];
-  let doc = await updateDocument(db, d.id, { signerName: rec?.name ?? null, acceptedTotalCents: t.totalCents });
+  const [rec] = await db.select().from(signRecipients).where(eq(signRecipients.documentId, d.signDocumentId));
+  const [accepted] = await db.update(clientDocuments).set({
+    acceptedAt: signedAt, signedAt, signerName: rec?.name ?? null, acceptedTotalCents: t.totalCents, updatedAt: new Date(),
+  }).where(and(eq(clientDocuments.id, d.id), eq(clientDocuments.signDocumentId, d.signDocumentId),
+    sql`${clientDocuments.acceptedAt} is null and ${clientDocuments.declinedAt} is null`)).returning();
+  if (!accepted) return;
+  let doc = accepted;
   const before = await contractBefore(db, co.jobId, co.id);
   await applyToContract(db, doc, co, t.totalCents).catch((err) => console.warn('[client-portal] change order not applied to the proposal project', err instanceof Error ? err.message : err));
   const body = `Signed by ${doc.signerName ?? 'the client'}. ${money(t.totalCents)}${before == null ? '' : `; contract now ${money(before + t.totalCents)}`}.`;
@@ -332,7 +367,7 @@ async function applyToContract(db: Db, d: ClientDocument, co: ChangeOrder, total
     if (before != null) await db.execute(sql`update core.projects set price_cents = ${before + totalCents}, updated_at = now() where id = ${co.jobId} and dtools_id is null`);
   }
   if (!project) return;
-  const link = await changeOrderProposal(db, actingPrincipal(d), co.id);
+  const link = await changeOrderProposal(db, actingPrincipal(d), co.id, d);
   if (link.kind !== 'change_order') return;
   const principal = systemPrincipal(tenantId, 'Client e-signature');
   const run = async (command: Record<string, unknown>) => {

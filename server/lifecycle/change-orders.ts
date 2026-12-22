@@ -9,7 +9,7 @@ import { assertChangeBench } from '../engineering/bench-sync';
 //    draft. Ben approves it (then it is ready to send, with a PDF) or sends it back (its lines return to the
 //    draft). A person marks it sent to the client.
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
-import { changeOrderItems, changeOrders, type ChangeOrder, type ChangeOrderItem } from '@shared/schema';
+import { clientDocuments, changeOrderItems, changeOrders, type ChangeOrder, type ChangeOrderItem } from '@shared/schema';
 import { changeOrderTotals, isCatchAll, lineAmountCents, normText, type CoItemKind, type CoSource } from '@shared/lifecycle';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
@@ -187,21 +187,32 @@ export interface CoLineView {
 }
 export interface CoView {
   id: string; seq: number; status: string; title: string | null; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null;
+  field?: ChangeOrder['field'];
+  fixedPrice?: boolean;
+  clientSigned?: boolean;
+  clientDeclined?: boolean;
   lines: CoLineView[];
   laborRateCents?: number; totalCents?: number; unpriced?: number;
 }
 
 /** The job's change orders, newest first; prices and totals only for people who see money. */
-export async function listChangeOrders(db: Db, jobId: string, money: boolean): Promise<CoView[]> {
+export async function listChangeOrders(db: Db, jobId: string, money: boolean, canReviewField = false): Promise<CoView[]> {
   const cos = await db.select().from(changeOrders).where(eq(changeOrders.jobId, jobId)).orderBy(desc(changeOrders.seq));
   const defaultRate = money ? await changeOrderRateCents(db) : 0;
+  const docs = cos.length ? await db.select({ changeOrderId: clientDocuments.changeOrderId,
+    signedAt: clientDocuments.signedAt, acceptedAt: clientDocuments.acceptedAt, declinedAt: clientDocuments.declinedAt })
+    .from(clientDocuments).where(and(eq(clientDocuments.jobId, jobId), eq(clientDocuments.kind, 'change_order'))) : [];
+  const byOrder = new Map(docs.map(d => [d.changeOrderId, d]));
   const out: CoView[] = [];
   for (const co of cos) {
     const items = await activeItems(db, co.id);
     if (co.status === 'declined' && !items.length && !money) continue;
     const rate = co.laborRateCents ?? defaultRate;
     const t = money ? changeOrderTotals(items, rate) : null;
+    const doc = byOrder.get(co.id);
     out.push({
+      ...(co.field && { fixedPrice: true, ...(money && canReviewField && { field: co.field }) }),
+      ...(doc && { clientSigned: !!(doc.signedAt && doc.acceptedAt && !doc.declinedAt), clientDeclined: !!doc.declinedAt }),
       id: co.id, seq: co.seq, status: co.status, title: co.title, readyAt: co.readyAt?.toISOString() ?? null, decidedAt: co.decidedAt?.toISOString() ?? null,
       decisionNote: co.decisionNote, sentAt: co.sentAt?.toISOString() ?? null,
       lines: items.map((i) => ({

@@ -1,6 +1,5 @@
-// A change order as a PDF (LIF-046): the ProTech logo, the job and customer, every line with its amount, labor at
-// the change-order rate per technician-hour, credits with their recorded promise, and the total. Generated on
-// demand from the stored lines; nothing is emailed from here.
+// Change-order PDF (LIF-046). Field quotes share a single fixed price, including equipment
+// and installation. Existing itemized change orders retain their line detail.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pdf-lib';
@@ -12,11 +11,33 @@ const ink = rgb(0.1, 0.1, 0.12), muted = rgb(0.45, 0.45, 0.5), rule = rgb(0.85, 
 const safe = (v: unknown) => String(v ?? '').replace(/[‐-―]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/×/g, 'x').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
 const money = (c: number) => `${c < 0 ? '-' : ''}$${(Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** The same explicit client-safe fields for the public page and the signed PDF. */
+export function fixedScope(co: ChangeOrder, items: ChangeOrderItem[]) {
+  if (!co.field) return null;
+  return {
+    additional: co.field.kind === 'extension',
+    description: co.field.description,
+    schedule: co.field.schedule,
+    equipment: items.filter((item) => item.kind === 'equipment').map((item) => ({
+      name: item.description, quantity: Number(item.quantity),
+    })),
+  };
+}
+
 function wrap(font: PDFFont, text: string, size: number, width: number): string[] {
   const out: string[] = [];
   for (const para of safe(text).split('\n')) {
     let line = '';
     for (const word of para.split(/\s+/)) {
+      if (font.widthOfTextAtSize(word, size) > width) {
+        if (line) out.push(line);
+        line = '';
+        for (const ch of word) {
+          if (font.widthOfTextAtSize(line + ch, size) > width) { out.push(line); line = ''; }
+          line += ch;
+        }
+        continue;
+      }
       const next = line ? `${line} ${word}` : word;
       if (font.widthOfTextAtSize(next, size) > width && line) { out.push(line); line = word; } else line = next;
     }
@@ -30,6 +51,7 @@ const logo = () => (logoBytes ??= readFile(path.join(process.cwd(), 'server/asse
 
 export async function renderChangeOrderPdf(input: {
   co: ChangeOrder; items: ChangeOrderItem[]; rateCents: number; totalCents: number;
+  electronicSignature?: boolean;
   job: { name: string; number: string | null; customerName: string | null; address: string | null };
 }): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
@@ -69,8 +91,29 @@ export async function renderChangeOrderPdf(input: {
     page.drawText('Amount', { x: colAmount - bold.widthOfTextAtSize('Amount', 8.5), y, size: 8.5, font: bold, color: muted });
     y -= 14;
   };
-  head();
-  for (const i of input.items.filter((x) => x.kind !== 'note')) {
+  const scope = fixedScope(input.co, input.items);
+  if (scope) {
+    const paragraph = (text: string, font: PDFFont, size: number) => {
+      for (const part of text.split(/\r?\n/)) {
+        for (const line of wrap(font, part, size, W - 2 * M)) {
+          if (y < 90) { page = pdf.addPage([W, H]); y = H - M; }
+          page.drawText(line, { x: M, y, size, font, color: ink });
+          y -= size + 5;
+        }
+      }
+      y -= 5;
+    };
+    paragraph('What changes', bold, 11);
+    if (scope.additional) paragraph('This price covers only the additional work. The previously approved change stays in effect.', regular, 10.5);
+    paragraph(scope.description, regular, 10.5);
+    if (scope.equipment.length) {
+      paragraph('Equipment included', bold, 11);
+      for (const item of scope.equipment) paragraph(`${item.quantity} x ${item.name}`, regular, 10.5);
+    }
+    paragraph('Schedule', bold, 11);
+    paragraph(scope.schedule, regular, 10.5);
+  } else head();
+  for (const i of scope ? [] : input.items.filter((x) => x.kind !== 'note')) {
     const amount = lineAmountCents(i, input.rateCents);
     const detail = i.kind === 'labor'
       ? `${i.technicians} technician${i.technicians === 1 ? '' : 's'} x ${i.hours} h at ${money(input.rateCents)}/h per technician`
@@ -87,10 +130,10 @@ export async function renderChangeOrderPdf(input: {
     y -= 6;
   }
   y -= 6;
-  const total = `Total  ${money(input.totalCents)}`;
+  const total = `${scope ? 'Fixed price' : 'Total'}  ${money(input.totalCents)}`;
   page.drawText(total, { x: colAmount - bold.widthOfTextAtSize(total, 12), y, size: 12, font: bold, color: ink });
   y -= 40;
-  if (y > 110) {
+  if (y > 110 && !input.electronicSignature) {
     page.drawText('Approved by the client:', { x: M, y, size: 9, font: regular, color: muted });
     page.drawLine({ start: { x: M + 110, y: y - 2 }, end: { x: M + 330, y: y - 2 }, thickness: 0.6, color: ink });
     page.drawText('Date:', { x: M + 350, y, size: 9, font: regular, color: muted });

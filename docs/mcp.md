@@ -90,3 +90,20 @@ With Proposals edit and `proposals:write`, use the following read-only tools.
 - `proposals_audio_match` takes `speakers` with SKU, quantity in catalog units and room. Supply KGEAR application and any known tap, stereo, Dante or cable requirements. Review the returned questions before relying on an amp selection.
 
 With Rack Builder read access use `rackbuilder_network_plan` with the core `projectId` to see the accepted map without pricing. A missing map does not imply that an existing installation is verified. Apply wiring from the signed-in proposal editor only. This does not change equipment, make a purchase, send a document or release work. Reopen the planner after an equipment change. The existing acceptance and deposit checks still apply.
+
+### On-site change orders
+
+Use `change_order_list` with the CRM job ID and optional `fixedPrice: true` to find field authorizations.
+An approved or sent order alone does not authorize the work. Check `clientSigned` and `clientDeclined`.
+Missing signature information means the work is still on hold. The tool omits prices and private notes.
+Read the job schedule with `job_lifecycle_get` and review crew commitments in `job_my_day`.
+
+With financial visibility, job management and CRM, Projects and Proposals read scopes,
+`change_order_field_products` returns available catalog sell prices by job and search term.
+`change_order_field_preview` takes elapsed crew minutes and a separate-trip flag. It returns labor only.
+Neither tool writes anything. For a phone call or recording use `change_order_add_item` to capture a
+candidate in the separate office draft. Never use that draft to duplicate work a manager already presented.
+
+Only a signed-in project manager or administrator can issue a field change, log a courtesy, offer a
+discount or present an additional amount for signature. Direct them to the project's Change orders tab.
+No bot approval, delivery, invoice creation, payment or purchase tool was added by this workflow.

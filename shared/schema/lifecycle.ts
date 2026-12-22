@@ -9,6 +9,7 @@
 //    Purchasing module takes these over).
 //  - client_comms: client messages prepared on the job's schedule (each kind off by default).
 //  - lifecycle_settings: small settings (client messages, van sundries template).
+import type { FieldChangeInput } from '../field-change';
 import { sql } from 'drizzle-orm';
 import { date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { core, files, projects, users } from './core';
@@ -76,7 +77,9 @@ export const changeOrders = core.table(
     decisionNote: text('decision_note'),
     sentAt: ts('sent_at'),
     sentById: uuid('sent_by_id'),
-    /** Labor rate per technician-hour when it was locked (cents), from the business rules. */
+    /** Fixed-price field authorization. Internal details must never be serialized to the client portal. */
+    field: jsonb('field').$type<FieldChangeInput>(),
+    /** Office technician-hour or field crew-hour rate at lock, in cents. */
     laborRateCents: integer('labor_rate_cents'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),

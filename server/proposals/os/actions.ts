@@ -1,12 +1,12 @@
 // ProTech OS actions on proposals (plan 5.9): the CRM customer as the client, the pricing rules, a draft job
 // for "Design racks", and change-order proposals from the job's lifecycle change orders.
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { calculateQuote } from '@shared/proposals/calc';
 import { todayIn, compareDateOnly } from '@shared/proposals/dates';
 import { applyPricingRules, checkPricingRules, CREW_LABELS, minimumExpiry, NEW_PROPOSAL_CREW, type RuleIssue } from '@shared/proposals/pricing-rules';
 import { clientInputSchema, type QuoteContentPatch, type QuoteLine, type Adjustment } from '@shared/proposals/schemas';
-import type { CrewKey, PaymentTermsKey } from '@shared/proposals/constants';
-import { changeOrderItems, changeOrders, contacts, customers, properties } from '@shared/schema';
+import { LIMITS, type CrewKey, type PaymentTermsKey } from '@shared/proposals/constants';
+import { changeOrderItems, changeOrders, contacts, customers, products, properties, type ClientDocument } from '@shared/schema';
 import type { Principal as CorePrincipal } from '../../access/permissions';
 import type { Db } from '../../db';
 import { badRequest, conflict, notFound } from '../../lib/http';
@@ -16,10 +16,11 @@ import { changeOrderRateCents } from '../../lifecycle/change-orders';
 import type { AppContext, Principal } from '../context';
 import { linkClientsToCustomers } from '../customers';
 import { newId } from '../ids';
-import { contentOf, getOpportunity, getQuote, getTenant } from '../services/repo';
+import { contentOf, getOpportunity, getProduct, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import { IMPORTED_READ_ONLY } from '../services/quotes';
 import { fieldlinePrincipal, os } from './context';
+import { proposalProductForCore } from './dtools-revise';
 
 type Row = Record<string, unknown>;
 
@@ -177,13 +178,18 @@ export async function ensureJobForQuote(db: Db, p: CorePrincipal, quoteId: strin
  * the contract) when the job came from a ProTech OS proposal, else a small proposal of its own for the job. Lines
  * keep their prices; labor is technicians × hours at the change-order rate ($125/hr per technician, D-41). Once.
  */
-export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleChangeOrderId: string) {
+export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleChangeOrderId: string, signed?: ClientDocument) {
   const { ctx, tenantId } = await os();
   const done = await ctx.db.prepare('SELECT * FROM change_order_links WHERE lifecycle_change_order_id = ?').get(lifecycleChangeOrderId) as Row | undefined;
   if (done) return { kind: String(done.kind) as 'change_order' | 'quote', refId: String(done.ref_id), url: await proposalUrl(ctx, tenantId, String(done.kind), String(done.ref_id)), created: false };
   const [co] = await db.select().from(changeOrders).where(eq(changeOrders.id, lifecycleChangeOrderId));
   if (!co) throw notFound('No such change order.');
   if (co.status === 'declined') throw conflict('This change order was declined.', 'declined');
+  // The only entry for a new field projection is the signed portal document. Never
+  // create a second customer-facing proposal or a second path to acceptance.
+  if (co.field && (!signed?.signedAt || !signed.acceptedAt || signed.changeOrderId !== co.id || signed.jobId !== co.jobId || signed.acceptedTotalCents == null)) {
+    throw conflict('Use the client link on the field change order to request a signature.', 'field_signature_required');
+  }
   const items = await db.select().from(changeOrderItems).where(and(eq(changeOrderItems.changeOrderId, co.id), isNull(changeOrderItems.removedAt))).orderBy(asc(changeOrderItems.createdAt));
   const priced = items.filter((i) => i.kind !== 'note');
   if (!priced.length) throw badRequest('This change order has no lines yet.');
@@ -194,8 +200,35 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
 
   const lines: QuoteLine[] = [];
   const adjustments: Adjustment[] = [];
+  const fieldProducts = co.field?.items.length
+    ? await db.select().from(products).where(inArray(products.id, co.field.items.map(i => i.productId))) : [];
+  if (co.field && signed?.acceptedTotalCents != null) {
+    // A signed price is already all-in. A non-taxable adjustment is applied after
+    // any original proposal discount. Equipment remains on the project BOM.
+    for (let remaining = signed.acceptedTotalCents; remaining > 0; remaining -= LIMITS.adjustmentAbsMax) {
+      adjustments.push({ id: newId('adj', 8), label: `Change order ${co.seq}: ${co.field.description}`.slice(0, 120),
+        amountCents: Math.min(remaining, LIMITS.adjustmentAbsMax), taxable: false });
+    }
+  }
   for (const i of priced) {
     const base = { id: newId('ln', 8), productId: null, sku: '', costCents: 0, laborHours: 0, location: '', system: 'Change order', phase: '', category: '', taxable: false, description: i.note ?? '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '' as const, msrpCents: null };
+    if (co.field) {
+      if (i.kind !== 'equipment') continue;
+      const core = fieldProducts.find(product => product.id === i.sourceRef);
+      const productId = core ? await proposalProductForCore(ctx, tenantId, core) : null;
+      const product = productId ? await getProduct(ctx.db, tenantId, productId) : null;
+      lines.push({
+        ...base, kind: 'equipment', productId, name: i.description.slice(0, LIMITS.name),
+        description: `Included in change order ${co.seq}`, quantity: Number(i.quantity), priceCents: 0, priceOverride: true,
+        sku: (product?.sku || core?.partNumber || core?.model || '').slice(0, LIMITS.sku),
+        model: (product?.model || core?.model || '').slice(0, LIMITS.sku),
+        manufacturer: (product?.manufacturer || core?.brand || '').slice(0, LIMITS.name),
+        category: (product?.category || core?.category || '').slice(0, LIMITS.group),
+        costCents: Math.max(0, core?.unitCostCents ?? product?.costCents ?? 0),
+        taxable: core?.isTaxable ?? product?.taxable ?? true,
+      });
+      continue;
+    }
     if (i.kind === 'equipment') lines.push({ ...base, kind: 'equipment', name: i.description.slice(0, 120), quantity: Number(i.quantity) || 1, priceCents: i.unitPriceCents ?? 0, taxable: true });
     else if (i.kind === 'labor') {
       const hours = Math.round((i.technicians ?? 1) * Number(i.hours ?? 0) * 100) / 100;
@@ -214,6 +247,7 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
     const proposed = JSON.parse(String(fresh.proposed)) as { lines: QuoteLine[]; adjustments: Adjustment[] };
     await run(ctx, principal, { type: 'changeOrder.save', changeOrderId: refId, patch: { lines: [...proposed.lines, ...lines], adjustments: [...proposed.adjustments, ...adjustments] } });
   } else {
+    if (co.field) throw conflict('This change order is recorded directly on the job.', 'field_job_only');
     if (!job.customer_id) throw conflict('This job has no customer yet; link it to a customer first.', 'no_customer');
     const clientId = await clientForCustomer(db, p, String(job.customer_id));
     const opportunityId = (await run(ctx, principal, { type: 'opportunity.create', clientId, name: title, stage: 'discovery' }))!;

@@ -29,6 +29,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (error || !data) return <PortalError error={error} />;
   const state = CO_STATE[data.state];
+  const scope = data.fixedScope;
   const canAct = data.state === 'open' || data.state === 'signing';
   const refresh = async () => { await qc.invalidateQueries({ queryKey: [key] }); await qc.invalidateQueries({ queryKey: [base(token)] }); };
 
@@ -66,7 +67,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
           <div className="flex flex-wrap items-center gap-2"><Badge variant={state.tone} data-testid="badge-co-state">{state.label}</Badge><span className="text-xs text-muted-foreground">{data.jobName}</span></div>
           <h1 className="text-2xl font-semibold leading-tight tracking-tight" data-testid="text-co-title">{data.title}</h1>
           <p className="text-3xl font-semibold tabular-nums" data-testid="text-co-total">{usdSigned(data.totalCents)}</p>
-          <p className="text-sm text-muted-foreground">{data.totalCents < 0 ? 'A credit on your project.' : 'Added to your project.'}</p>
+          <p className="text-sm text-muted-foreground">{scope ? 'Fixed price for this change.' : data.totalCents < 0 ? 'A credit on your project.' : 'Added to your project.'}</p>
         </div>
       </section>
 
@@ -88,29 +89,55 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
       )}
       {message && <p className="text-sm text-amber-700 dark:text-amber-400" role="status" data-testid="text-co-message">{message}</p>}
 
-      <Card data-testid="card-co-lines">
-        <CardHeader className="pb-1"><CardTitle className="text-base">What changes</CardTitle></CardHeader>
-        <CardContent>
-          <ul className="divide-y">
-            {data.lines.map((l, n) => (
-              <li key={n} className="flex justify-between gap-3 py-3 text-sm">
-                <span className="min-w-0"><span className="block font-medium">{l.description}</span><span className="block text-xs text-muted-foreground">{[l.kindLabel, l.detail].filter(Boolean).join(' · ')}</span></span>
-                <span className="shrink-0 tabular-nums">{l.amountCents < 0 ? `−${usd(-l.amountCents)}` : usd(l.amountCents)}</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+      {scope ? (
+        <Card data-testid="card-co-lines">
+          <CardHeader className="pb-2"><CardTitle className="text-base">What changes</CardTitle></CardHeader>
+          <CardContent className="space-y-4 [overflow-wrap:anywhere]">
+            {scope.additional && <p>This price covers only the additional work. The previously approved change stays in effect.</p>}
+            <p className="whitespace-pre-line">{scope.description}</p>
+            {scope.equipment.length > 0 && (
+              <div>
+                <h3 className="font-medium">Equipment included</h3>
+                <ul className="mt-1 divide-y">
+                  {scope.equipment.map((item, i) => (
+                    <li key={i} className="flex gap-2 py-1.5"><span className="shrink-0 tabular-nums text-muted-foreground">{item.quantity} ×</span>{item.name}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div>
+              <h3 className="font-medium">Schedule</h3>
+              <p className="mt-1 whitespace-pre-line">{scope.schedule}</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Card data-testid="card-co-lines">
+            <CardHeader className="pb-1"><CardTitle className="text-base">What changes</CardTitle></CardHeader>
+            <CardContent>
+              <ul className="divide-y">
+                {data.lines.map((l, n) => (
+                  <li key={n} className="flex justify-between gap-3 py-3 text-sm">
+                    <span className="min-w-0"><span className="block font-medium">{l.description}</span><span className="block text-xs text-muted-foreground">{[l.kindLabel, l.detail].filter(Boolean).join(' · ')}</span></span>
+                    <span className="shrink-0 tabular-nums">{l.amountCents < 0 ? `−${usd(-l.amountCents)}` : usd(l.amountCents)}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
 
-      <Card data-testid="card-co-contract">
-        <CardHeader className="pb-2"><CardTitle className="text-base">Your contract</CardTitle></CardHeader>
-        <CardContent className="space-y-1.5 text-sm">
-          {data.contractBeforeCents != null && <div className="flex justify-between"><span>Contract before this change</span><span className="tabular-nums">{usd(data.contractBeforeCents)}</span></div>}
-          <div className="flex justify-between"><span>This change order</span><span className="tabular-nums">{usdSigned(data.totalCents)}</span></div>
-          {data.newContractCents != null && <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>New contract total</span><span className="tabular-nums" data-testid="text-new-contract">{usd(data.newContractCents)}</span></div>}
-          {data.totalCents > 0 && <p className="pt-1 text-xs text-muted-foreground">The change-order amount is due when you accept it.</p>}
-        </CardContent>
-      </Card>
+          <Card data-testid="card-co-contract">
+            <CardHeader className="pb-2"><CardTitle className="text-base">Your contract</CardTitle></CardHeader>
+            <CardContent className="space-y-1.5 text-sm">
+              {data.contractBeforeCents != null && <div className="flex justify-between"><span>Contract before this change</span><span className="tabular-nums">{usd(data.contractBeforeCents)}</span></div>}
+              <div className="flex justify-between"><span>This change order</span><span className="tabular-nums">{usdSigned(data.totalCents)}</span></div>
+              {data.newContractCents != null && <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>New contract total</span><span className="tabular-nums" data-testid="text-new-contract">{usd(data.newContractCents)}</span></div>}
+              {data.totalCents > 0 && <p className="pt-1 text-xs text-muted-foreground">The change-order amount is due when you accept it.</p>}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       {canAct && (
         <Card id="accept" className="scroll-mt-6" data-testid="card-co-accept">
@@ -119,7 +146,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
             <AcceptAndSign
               what="change order"
               defaultName={data.signerDefault}
-              summary={<>You are accepting <strong>{data.title}</strong>: <strong className="tabular-nums">{usdSigned(data.totalCents)}</strong>{data.newContractCents != null ? <>, making your contract <strong className="tabular-nums">{usd(data.newContractCents)}</strong></> : null}.</>}
+              summary={scope ? <>You approve this work for <strong className="tabular-nums">{usd(data.totalCents)}</strong>{data.totalCents > 0 && ', due when you sign'}. Additional work requires your approval.</> : <>You are accepting <strong>{data.title}</strong>: <strong className="tabular-nums">{usdSigned(data.totalCents)}</strong>{data.newContractCents != null ? <>, making your contract <strong className="tabular-nums">{usd(data.newContractCents)}</strong></> : null}.</>}
               onAccept={async (signerName) => (await post<{ signToken: string | null }>(`${key}/accept`, { signerName })).signToken}
               onSigned={async () => { await refresh(); window.scrollTo(0, 0); }}
             />
