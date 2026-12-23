@@ -1,5 +1,6 @@
 // Small shared pieces of the job lifecycle: the job's lifecycle row, its settings, the job reference and
 // "today" in ProTech's time zone.
+import { unsafeJobMessage } from '@shared/job-messages';
 import { eq, sql } from 'drizzle-orm';
 import { jobLifecycle, lifecycleSettings, type JobLifecycle } from '@shared/schema';
 import { commSettingsSchema, DEFAULT_COMM_SETTINGS, DEFAULT_SUNDRIES, sundriesTemplateSchema, type CommSettings } from '@shared/lifecycle';
@@ -61,7 +62,7 @@ export async function jobOr404(db: Db, id: string): Promise<JobRef> {
 export async function getLifecycle(db: Db, jobId: string): Promise<JobLifecycle> {
   const [row] = await db.select().from(jobLifecycle).where(eq(jobLifecycle.jobId, jobId));
   return row ?? {
-    jobId, installStart: null, installEnd: null, crewUserIds: [], stageConfirmations: {}, kickoff: {}, sundries: {},
+    jobId, installStart: null, installDateCleared: false, installEnd: null, crewUserIds: [], stageConfirmations: {}, kickoff: {}, sundries: {},
     updatedById: null, createdAt: new Date(0), updatedAt: new Date(0),
   };
 }
@@ -96,7 +97,13 @@ export async function getCommSettings(db: Db): Promise<CommSettings> {
   const merged = { ...DEFAULT_COMM_SETTINGS, ...(raw as object), kinds: { ...DEFAULT_COMM_SETTINGS.kinds, ...((raw as { kinds?: object }).kinds ?? {}) } };
   const parsed = commSettingsSchema.safeParse(merged);
   const out = parsed.success ? parsed.data : DEFAULT_COMM_SETTINGS;
-  return { ...out, fromEmail: out.fromEmail || BUSINESS_FROM_EMAIL };
+  const kinds = { ...out.kinds };
+  for (const key of Object.keys(kinds) as Array<keyof typeof kinds>) {
+    const entry = kinds[key];
+    // Older saved Wi-Fi requests must not survive a settings merge, even when enabled.
+    if (unsafeJobMessage(entry.subject + ' ' + entry.body)) kinds[key] = { ...DEFAULT_COMM_SETTINGS.kinds[key], enabled: false };
+  }
+  return { ...out, kinds, fromEmail: out.fromEmail || BUSINESS_FROM_EMAIL };
 }
 
 export async function getSundriesTemplate(db: Db): Promise<string[]> {

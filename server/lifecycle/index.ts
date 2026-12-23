@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import { registerJobCount } from '../spine/summary';
 import './jobs';
 import './tools';
+import './kickoff-tools';
 
 const count = async (db: Db, q: SQL) => Number(((await db.execute(q)).rows[0] as { n?: number } | undefined)?.n ?? 0);
 

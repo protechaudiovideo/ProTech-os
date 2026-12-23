@@ -101,7 +101,7 @@ function RouteInquiry({
         : decision === 'project'
           ? !!projectId
           : decision === 'service'
-            ? !!person
+            ? !!person && (!person.properties.length || !!propertyId)
             : decision === 'new_lead' && (!!person || (personId === 'new' && mayCreate));
   return (
     <SectionBand title="Where does this belong?">
@@ -111,7 +111,7 @@ function RouteInquiry({
           <Label htmlFor="inquiry-decision">Next step</Label>
           <select
             id="inquiry-decision"
-            className={fieldClass + ' min-h-11 w-full px-3'}
+            className={fieldClass + ' h-11 w-full px-3'}
             value={decision}
             onChange={(e) => {
               setDecision(e.target.value as typeof decision);
@@ -122,9 +122,12 @@ function RouteInquiry({
             <option value="attach">Add to an existing lead</option>
             <option value="new_lead">Start a separate lead</option>
             <option value="project">File with an active project</option>
-            {item.canService && <option value="service">Create a service ticket</option>}
+            {item.canService && <option value="service">Route to Service</option>}
             <option value="not_inquiry">Not an inquiry</option>
           </select>
+          {decision === 'service' && (
+            <p className="text-small text-ink-muted">Service reuses a matching open ticket or creates a new one.</p>
+          )}
         </div>
         {decision === 'not_inquiry' ? (
           <div className="space-y-1">
@@ -141,7 +144,7 @@ function RouteInquiry({
                 <Label htmlFor="inquiry-person">Contact</Label>
                 <select
                   id="inquiry-person"
-                  className={fieldClass + ' min-h-11 w-full px-3'}
+                  className={fieldClass + ' h-11 w-full px-3'}
                   value={personId}
                   onChange={(e) => pick(e.target.value)}
                 >
@@ -251,7 +254,7 @@ function RouteInquiry({
                 <div className="space-y-1">
                   <Label htmlFor="inquiry-site">Property</Label>
                   <select
-                    className={fieldClass + ' min-h-11 w-full px-3'}
+                    className={fieldClass + ' h-11 w-full px-3'}
                     id="inquiry-site"
                     value={propertyId}
                     onChange={(e) => setPropertyId(e.target.value)}
@@ -278,16 +281,16 @@ function RouteInquiry({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button className="min-h-11" disabled={!valid || save.isPending || loading} onClick={() => save.mutate()}>
+          <Button className="h-11" disabled={!valid || save.isPending || loading} onClick={() => save.mutate()}>
             {save.isPending
               ? 'Saving…'
               : decision === 'service'
-                ? 'Create ticket'
+                ? 'Route to Service'
                 : decision === 'new_lead'
                   ? 'Create lead'
                   : 'Save decision'}
           </Button>
-          <Button variant="outline" className="min-h-11" disabled={save.isPending} onClick={() => void refresh()}>
+          <Button variant="outline" className="h-11" disabled={save.isPending} onClick={() => void refresh()}>
             Refresh
           </Button>
         </div>
@@ -338,6 +341,11 @@ export function InquiryOriginal({ id }: { id: string }) {
           }
         >
           <div className="space-y-3 text-body">
+            {item.appointmentCheck && (
+              <p role="status" className="text-body font-semibold text-ink">
+                {item.appointmentCheck}. Confirm it covers this request before calling.
+              </p>
+            )}
             {f.message && <p className="whitespace-pre-wrap">{f.message}</p>}
             {!!pairs.length && (
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">

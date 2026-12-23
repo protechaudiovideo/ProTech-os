@@ -3,6 +3,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // (order timing from the business rules). Mike or Ben checks the lines, picks vendors where routing could not,
 // and prepares the orders. Jobs not accepted or without a cleared deposit are blocked for their own equipment
 // lines (D-51: nothing waits on a D-Tools comparison any more). Items technicians flagged wait here until Mike or Ben takes them on.
+import { CostReview, EarlyReview, StagingLink } from './procurement';
 import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
@@ -16,16 +17,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { patch, post } from '@/lib/api';
-import { Chip, day, money, nativeSelect, PurchasingTabs, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
+import { Chip, day, money, nativeSelect, PurchasingTabs, ownerSetupMessage, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
 import { pillSelect, Section } from '../clean-kit';
 
 interface ToOrder { jobs: JobBlock[]; other: Request[] }
+const expenseLabel = 'Business expenses';
 
 export function ToOrderPage() {
   const { data, isLoading, error, refetch } = useQuery<ToOrder>({ queryKey: ['/api/purchasing/to-order'] });
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
-  const [selected, setSelected] = useState<string>();
+  // Undefined shows all clients. Null opens requests with no project.
+  const [selected, setSelected] = useState<string | null>();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const clients = useMemo(() => {
@@ -37,41 +40,48 @@ export function ToOrderPage() {
       group.jobs.push(job);
       groups.set(id, group);
     }
-    if (data?.other.length) groups.set('other', { id: 'other', name: 'Business expenses', jobs: [] });
     return [...groups.values()];
   }, [data]);
   const client = clients.find(c => c.id === selected);
-  const matches = clients.filter(c => c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const hasExpenses = !!data?.other.length;
+  const viewingExpenses = selected === null && hasExpenses;
+  const detail = viewingExpenses || !!client;
+  const query = search.trim().toLowerCase();
+  const matches = clients.filter(c => c.name.toLowerCase().includes(query));
+  const showExpenses = !detail && hasExpenses && expenseLabel.toLowerCase().includes(query);
   const pageSize = 10;
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
   const current = Math.min(lastPage, page);
-  const requests = client?.id === 'other' ? data?.other ?? [] : client?.jobs.flatMap(j => j.requests) ?? [];
+  const requests = viewingExpenses ? data?.other ?? [] : client?.jobs.flatMap(j => j.requests) ?? [];
   const units = requests.filter(r => r.status === 'open').reduce((sum, r) => sum + r.quantity, 0);
   const flags = requests.filter(r => r.status === 'flagged').length;
   return (
     <div className="mx-auto max-w-6xl">
       <PurchasingTabs />
-      {client && <Button className="mb-2" size="sm" variant="ghost" onClick={() => setSelected(undefined)}><ArrowLeft /> All clients</Button>}
+      {detail && <Button className="mb-2" size="sm" variant="ghost" onClick={() => setSelected(undefined)}><ArrowLeft /> All clients</Button>}
       <PageHeader
-        title={client?.name ?? 'To order'}
-        description={client
+        title={viewingExpenses ? expenseLabel : client?.name ?? 'To order'}
+        description={detail
           ? `${units} ${units === 1 ? 'unit' : 'units'} to order${flags ? ` · ${flags} flagged for review` : ''}`
-          : 'Select a client to review outstanding items and quantities.'}
-        actions={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
+          : !clients.length && hasExpenses ? 'Review purchases without a project.' : 'Select a client to review outstanding items and quantities.'}
+        actions={(meta?.canEdit || showExpenses) && <>
+          {meta?.canEdit && <Button size="sm" className="max-md:h-11" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
+          {showExpenses && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setSelected(null)}>{expenseLabel}</Button>}
+        </>}
         className="mb-4"
       />
-      {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length ? (
+      {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length && !hasExpenses ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order for active, accepted projects.</p></Section>
-      ) : client ? (
+      ) : detail ? (
         <div className="space-y-4">
-          {client.jobs.map(j => <JobCard key={j.projectId} job={j} />)}
-          {client.id === 'other' && <OtherCard requests={data.other} />}
+          {client?.jobs.map(j => <JobCard key={j.projectId} job={j} />)}
+          {viewingExpenses && <OtherCard requests={data.other} />}
           <p className="text-sm text-muted-foreground">Preparing orders groups selected items by vendor and runs approval checks. GrokBot can place approved orders with vendors.</p>
         </div>
       ) : (
         <div className="space-y-3">
           {(clients.length > pageSize || search) && <Input aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
-          <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          {(matches.length > 0 || !showExpenses) && <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             {matches.slice(current * pageSize, (current + 1) * pageSize).map(c => (
               <button key={c.id} type="button" onClick={() => setSelected(c.id)}
                 className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium hover:bg-surface-sunk focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
@@ -80,7 +90,7 @@ export function ToOrderPage() {
               </button>
             ))}
             {!matches.length && <p className="p-4 text-sm text-muted-foreground">No matching clients.</p>}
-          </div>
+          </div>}
           {lastPage > 0 && <div className="flex items-center justify-between text-sm">
             <Button variant="outline" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>Previous</Button>
             {current + 1} of {lastPage + 1}
@@ -122,6 +132,10 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
           {r.requestedByName && r.source !== 'shortage' ? ` by ${r.requestedByName}` : ''}
         </div>
         {(r.freeStock ?? 0) > 0 && <div className="mt-1 text-xs text-amber-700 dark:text-amber-300">{r.freeStock} free in stock: pull from inventory if you can.</div>}
+        {(r.neededBy || r.issueRef || !!r.ancillaryCents) && <div className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {[r.neededBy && 'Order by ' + day(r.neededBy), r.issueRef && 'Issue ' + r.issueRef,
+            r.ancillaryCents ? money(r.ancillaryCents) + ' tax and shipping' : null].filter(Boolean).join(' · ')}
+        </div>}
         {r.routeNote && <div className="mt-1 text-xs text-muted-foreground">{r.routeNote}</div>}
         {r.note && <div className="mt-1 text-xs text-muted-foreground">{r.note}</div>}
       </div>
@@ -135,6 +149,7 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
             {vendorList.map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         ) : <span className="text-sm">{r.vendor ?? 'No vendor yet'}</span>}
+        {canEdit && !flagged && <CostReview request={r} />}
         {canEdit && flagged && (
           <>
             <Button size="sm" onClick={() => act(() => post(`/api/purchasing/requests/${r.id}/convert`), 'Added to the order list')} data-testid={`button-take-on-${r.id}`}>Take it on</Button>
@@ -175,7 +190,8 @@ function JobCard({ job }: { job: JobBlock }) {
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const selected = picked ?? new Set(open.map((r) => r.id));
   const chosen = open.filter((r) => selected.has(r.id));
-  const blockedForShortages = job.blocked.length > 0 && chosen.some((r) => r.source === 'shortage');
+  const blocked = job.blocked.length > 0;
+  const customerReview = job.gates.some(g => g.customerReviewRequired);
   const canEdit = !!meta?.canEdit;
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-job-${job.projectId}`}>
@@ -192,7 +208,8 @@ function JobCard({ job }: { job: JobBlock }) {
         <GateChips job={job} />
         {canEdit && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {meta?.canApprove && !job.depositRecorded && (
+            <StagingLink projectId={job.projectId} />
+            {meta?.canApprove && !customerReview && !job.depositRecorded && !job.gates.some(g => g.key === 'deposit' && g.managed) && (
               <Button size="sm" variant="outline" data-testid={`button-deposit-${job.projectId}`}
                 onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { depositCleared: !job.depositCleared }), job.depositCleared ? 'Deposit marked not cleared' : 'Deposit marked cleared')}>
                 {job.depositCleared ? 'Deposit not cleared after all' : 'Mark deposit cleared'}
@@ -225,9 +242,13 @@ function JobCard({ job }: { job: JobBlock }) {
         {canEdit && open.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-sunk/40 px-4 py-2.5">
             <p className="text-xs text-muted-foreground">
-              {blockedForShortages ? `Waiting for the deposit before ordering equipment.` : `${chosen.length} of ${open.length} selected. One order per vendor, shipping to ${job.timing.courier ? 'the site by courier' : 'NextFab'}.`}
+              {blocked ? job.blocked.join(' · ') : `${chosen.length} of ${open.length} selected. One order per vendor, shipping to ${job.timing.courier ? 'the site by courier' : 'NextFab'}.`}
             </p>
-            <Button size="sm" disabled={!chosen.length || blockedForShortages} onClick={() => prepare(chosen.map((r) => r.id))} data-testid={`button-prepare-${job.projectId}`}>
+            {!customerReview && job.accepted && !job.depositCleared && meta?.purchaseOwner === 'owner' && <EarlyReview requests={chosen} />}
+            {!customerReview && job.accepted && !job.depositCleared && meta?.purchaseOwner === 'unavailable' && (
+              <p className="text-xs text-muted-foreground">{ownerSetupMessage}</p>
+            )}
+            <Button size="sm" disabled={!chosen.length || blocked} onClick={() => prepare(chosen.map((r) => r.id))} data-testid={`button-prepare-${job.projectId}`}>
               <ShoppingCart /> Prepare {chosen.length === 1 ? 'order' : 'orders'}
             </Button>
           </div>

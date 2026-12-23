@@ -70,9 +70,9 @@ export function ClientPortalCard() {
             <div className="space-y-1"><Label htmlFor="cp-name">From name</Label><Input id="cp-name" value={form.fromName} onChange={(e) => set('fromName', e.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="cp-reply">Replies go to (optional)</Label><Input id="cp-reply" type="email" value={form.replyTo} onChange={(e) => set('replyTo', e.target.value)} /></div>
             <div className="space-y-1">
-              <Label htmlFor="cp-remind">Reminder timing (days, empty = off)</Label>
+              <Label htmlFor="cp-remind">Internal proposal review (days, blank for off)</Label>
               <Input id="cp-remind" inputMode="numeric" value={form.remindAfterDays ?? ''} onChange={(e) => set('remindAfterDays', e.target.value.trim() ? Math.max(1, Math.min(60, Number(e.target.value) || 1)) : null)} data-testid="input-client-remind" />
-              <p className="text-xs text-muted-foreground">Up to {form.remindMax} reminders while not accepted.</p>
+              <p className="text-xs text-muted-foreground">Up to {form.remindMax} private checks before the owner records a conversation. No messages are sent automatically.</p>
             </div>
           </div>
         </div>

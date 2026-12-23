@@ -3,7 +3,10 @@ import { recommendPlans, standardOffers } from '@shared/proposals/service-plans'
 import { z } from 'zod';
 import { calculateQuote } from '@shared/proposals/calc';
 import { requestIdSchema } from '@shared/proposals/commands';
-import { AGENT_TRANSCRIPT_SOURCE_KINDS, LIMITS } from '@shared/proposals/constants';
+import { getDb } from '../../db';
+import { getBusinessRules } from '../../rules/store';
+import { scheduleFromTerms, termsForConstruction } from '@shared/proposals/pricing-rules';
+import { AGENT_TRANSCRIPT_SOURCE_KINDS, CONSTRUCTION_TYPES, LIMITS } from '@shared/proposals/constants';
 import {
   clientInputSchema,
   emailSchema,
@@ -111,6 +114,7 @@ async function quoteState(ctx: AppContext, tenantId: string, quoteId: string) {
     sourceTranscriptId: q.sourceTranscriptId,
     parentQuoteId: q.parentQuoteId,
     expiresOn: q.expiresOn,
+    paymentTermsKey: q.paymentTermsKey, paymentSchedule: q.paymentSchedule,
     lineCount: q.lines.length,
     lines: q.lines.map((l) => ({
       id: l.id,
@@ -156,7 +160,7 @@ const workspaceTool = defineTool({
   name: 'fieldline_workspace',
   title: 'Read Fieldline workspace',
   description:
-    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. With CRM read access, booked opportunities include siteAddress (empty means unknown), and linked imports use the published total, version and recorded status. Read-only. Call this first.',
+    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. With CRM read access, booked opportunities include siteAddress (empty needs review), visitOn and visitResult (use crm_visit to confirm any linked appointment), and linked imports use the published total, version and recorded status. Read-only. Call this first.',
   input: z.object({}).strict(),
   annotations: READ_ONLY,
   async run(ctx, p) {
@@ -170,7 +174,7 @@ const workspaceTool = defineTool({
       company: tenantCompany(t),
       clients: clients.map((c) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone })),
       opportunities: opps.map((o) => ({ id: o.id, name: o.name, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', stage: o.stage, budgetCents: o.budgetCents, targetDate: o.targetDate,
-        ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress } : {}) })),
+        ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress, visitOn: o.visitOn ?? null, visitResult: o.visitResult } : {}) })),
       proposals: (await withOriginals(ctx.db, p.tenantId, await listQuotes(ctx.db, p.tenantId), p.canReadHistory)).map((q) => ({
         id: q.id,
         number: q.number,
@@ -180,7 +184,8 @@ const workspaceTool = defineTool({
         opportunityId: q.opportunityId,
         original: q.original,
         totalCents: q.original?.totalCents ?? calculateQuote(q).totalCents,
-        lineCount: q.lines.length,
+        paymentTermsKey: q.paymentTermsKey, paymentSchedule: q.paymentSchedule,
+    lineCount: q.lines.length,
         expiresOn: q.expiresOn,
         sourceTranscriptId: q.sourceTranscriptId,
         editable: !q.importedFrom && q.status === 'open',
@@ -397,14 +402,16 @@ const draftItem = z
   })
   .strict();
 
+const constructionType = z.enum(CONSTRUCTION_TYPES).optional().describe('Choose new_construction for a confirmed new build, existing for other sites including whole-home renovations. Never infer from size.');
 const draftProposalTool = defineTool({
   name: 'fieldline_draft_proposal',
   title: 'Draft proposal from transcript',
   description:
-    'Creates the one linked Open draft proposal for an imported transcript. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and labor come from the saved catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
+    'Creates the one linked Open draft proposal for an imported transcript. Supply constructionType when established to select the payment schedule. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and labor come from the saved catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
   input: z
     .object({
       transcriptId: id,
+      constructionType,
       title: z.string().trim().min(1).max(LIMITS.name),
       summary: shortText(LIMITS.summary).optional(),
       scope: shortText(LIMITS.longText),
@@ -430,6 +437,7 @@ const draftProposalTool = defineTool({
       if (issues.length) throw invalid(issues[0].message, issues);
       const lines = await linesFromCatalog(env, a.items);
       return createLinkedDraft(env, row.id, {
+        constructionType: a.constructionType,
         title: a.title,
         summary: a.summary,
         scope: a.scope,
@@ -461,7 +469,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, choose a standard recommendedServiceTier (auto follows the total, only higher alternatives appear, terms and pricing locked, no consent or billing), payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
+    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, choose a standard recommendedServiceTier (auto follows the total, only higher alternatives appear, terms and pricing locked, no consent or billing), constructionType for standard terms or an explicit payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Required cable measurements are assigned to the editor on save. Inspect them in proposals_design_review. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,
@@ -474,6 +482,7 @@ const editProposalTool = defineTool({
       exclusions: shortText(LIMITS.longText).optional(),
       revisionNote: shortText(LIMITS.revisionNote).optional(),
       recommendedServiceTier: z.enum(['auto', ...PLAN_TIER_KEYS]).optional(),
+      constructionType,
       paymentSchedule: z.array(milestoneSchema).min(1).max(LIMITS.milestones).optional(),
       presentation: presentationSchema.partial().optional(),
       addItems: z.array(addItem).max(100).optional(),
@@ -515,6 +524,8 @@ const editProposalTool = defineTool({
       if (a.recommendedServiceTier && (!standardOffers(quote.supportPlans) || quote.supportPlans.some(p => p.clientChoice || p.policy))) {
         throw conflict('Client, negotiated or approved service terms require review in the proposal editor.', 'service_terms_locked');
       }
+      if (a.constructionType && a.paymentSchedule) throw invalid('Choose the construction type or supply custom terms.');
+      const paymentTermsKey = a.constructionType && termsForConstruction(a.constructionType);
       const patch = {
         ...(a.title !== undefined ? { title: a.title } : {}),
         ...(a.summary !== undefined ? { summary: a.summary } : {}),
@@ -528,7 +539,8 @@ const editProposalTool = defineTool({
           supportPlans: recommendPlans(quote.supportPlans, calculateQuote(quote).totalCents,
             a.recommendedServiceTier === 'auto' ? undefined : a.recommendedServiceTier),
         } : {}),
-        ...(a.paymentSchedule !== undefined ? { paymentSchedule: a.paymentSchedule } : {}),
+        ...(paymentTermsKey ? { paymentTermsKey, paymentSchedule: scheduleFromTerms(await getBusinessRules(getDb()), paymentTermsKey) }
+          : a.paymentSchedule ? { paymentTermsKey: '' as const, paymentSchedule: a.paymentSchedule } : {}),
         ...(a.presentation !== undefined ? { presentation: a.presentation } : {}),
         lines,
       };

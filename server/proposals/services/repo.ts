@@ -89,6 +89,8 @@ export async function listClients(db: DB, tenantId: string): Promise<Client[]> {
 // ---------------------------------------------------------------------------
 interface OpportunityRow {
   booked_site?: string | null;
+  visit_on?: string | null;
+  visit_result?: Opportunity['visitResult'];
   id: string;
   client_id: string;
   name: string;
@@ -102,7 +104,7 @@ interface OpportunityRow {
   source?: string;
 }
 export const mapOpportunity = (r: OpportunityRow): Opportunity => ({
-  ...(r.booked_site != null ? { siteAddress: r.booked_site } : {}),
+  ...(r.booked_site != null ? { siteAddress: r.booked_site, visitOn: r.visit_on ?? null, visitResult: r.visit_result } : {}),
   ...(r.source === 'dtools' ? { importedFrom: 'dtools' as const } : {}),
   id: r.id,
   clientId: r.client_id,
@@ -115,7 +117,7 @@ export const mapOpportunity = (r: OpportunityRow): Opportunity => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
-const opportunityQuery = `SELECT o.*, booking.address AS booked_site FROM opportunities o ${bookedSiteJoin} WHERE o.tenant_id = ?`;
+const opportunityQuery = `SELECT o.*, booking.address AS booked_site, booking.visit_on, booking.visit_result FROM opportunities o ${bookedSiteJoin} WHERE o.tenant_id = ?`;
 export async function getOpportunity(db: DB, tenantId: string, id: string): Promise<Opportunity | null> {
   const r = await db.prepare(opportunityQuery + ' AND o.id = ?').get(tenantId, id) as OpportunityRow | undefined;
   return r ? mapOpportunity(r) : null;

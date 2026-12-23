@@ -144,3 +144,17 @@
 @container engineering (max-width: 325px) {
   .fl-root .eng-directory .page-head > .row { grid-template-columns: 1fr; }
 }
+
+.fl-root .eng-before { padding: 14px 20px 4px; overflow-wrap: anywhere; min-width: 0; }
+.fl-root .eng-before > header { flex-wrap: wrap; }
+.fl-root .eng-before > p { margin: 6px 0; }
+.fl-root .eng-before .btn { white-space: normal; min-height: 44px; height: auto; }
+.fl-root .eng-before .row-between { flex-wrap: wrap; }
+.fl-root .eng-checks { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.fl-root .eng-checks > details[open] { flex-basis: 100%; }
+.fl-root .eng-checks > details[open] > ul { max-width: 50rem; }
+@media (max-width: 680px) {
+  .fl-root .eng-before { padding-inline: 16px; }
+  .fl-root .eng-checks { display: block; }
+  .fl-root .eng-checks > details + details { border-top: 1px solid var(--fl-line); }
+}

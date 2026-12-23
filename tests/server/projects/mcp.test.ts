@@ -64,13 +64,24 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
   afterAll(removeEmptyUploadDirs);
 
   it("lists exactly the tools each token may call, once each", async () => {
-    const all = (await listTools(full)).filter(t => t.name.startsWith("projects_"));
-    assert.equal(all.length, MCP_TOOL_MANIFEST.length + 3);
-    assert.equal(new Set(all.map(t => t.name)).size, all.length);
-    const readable = (await listTools(read)).filter(t => t.name.startsWith("projects_")).map(t => t.name).sort();
-    const expected = [...MCP_TOOL_MANIFEST.filter(t => t.method === "GET").map(t => `projects_${t.name}`),
-      "projects_get_app_overview", "projects_list_features", "projects_get_data_model"].sort();
-    assert.deepEqual(readable, expected);
+    // The route manifest excludes the three reference tools and a manager's
+    // installation examples. Readiness is reserved for operations:read.
+    const reference = ["projects_get_app_overview", "projects_list_features", "projects_get_data_model"];
+    const tools = async (token: string) =>
+      (await listTools(token)).map(t => t.name).filter(name => name.startsWith("projects_")).sort();
+    const manifest = (readOnly: boolean) => MCP_TOOL_MANIFEST
+      .filter(t => !readOnly || t.method === "GET").map(t => `projects_${t.name}`);
+    const all = await tools(full);
+    assert.deepEqual(all, [...manifest(false), ...reference, "projects_quality_examples"].sort());
+    assert.equal(new Set(all).size, all.length);
+    assert.deepEqual(await tools(read), [...manifest(true), ...reference, "projects_quality_examples"].sort());
+    const examples = await callTool(read, "quality_examples");
+    assert.equal(examples.isError, false, examples.text);
+    assert.equal(examples.json.published, false);
+    const { mint } = await botTokens("Field role", "technician");
+    const field = await mint(["projects:read"]);
+    assert.deepEqual(await tools(field), [...manifest(true), ...reference].sort());
+    assert.equal((await callTool(field, "quality_examples")).isError, true);
   });
 
   it("contact, CompanyCam and site-address fields; no D-Tools scope lock (D-51); scope denial and validation", async () => {

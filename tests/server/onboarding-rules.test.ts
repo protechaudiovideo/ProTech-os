@@ -62,6 +62,7 @@ describe('onboarding rules', () => {
     const base: Parameters<typeof photoGuidance>[0] = {
       id: 'starter', contentItemId: 'lesson', title: 'Job photos', estimatedMinutes: 5, passMark: 80, sources: [],
       summary: null, whyItMatters: null, reviewedAt: null, reviewedByName: null, changeNote: null,
+      ownerApprovedAt: null, ownerApprovedById: null, ownerApprovedByName: null,
       publishedAt: new Date(), retiredAt: null, createdAt: new Date(), updatedAt: new Date(),
       version: 1, status: 'published', publishedByName: 'Launchpad starter curriculum', ownerApproved: false,
       blocks: [{ type: 'checklist', items: [{ id: 'check', text: oldLine }, { id: 'custom', text: custom }] }],

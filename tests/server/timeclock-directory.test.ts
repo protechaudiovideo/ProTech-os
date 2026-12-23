@@ -131,10 +131,11 @@ describe('Timeclock client and job directory', () => {
     await run({ type: 'quote.save', quoteId, patch: { lines: [{ id: 'l1', kind: 'allowance', name: 'Screen allowance', quantity: 1, priceCents: 50_000, location: 'Theater' }] } });
     const list = await pm.get(`/api/proposals/proposals?quoteId=${quoteId}`);
     const fp = list.body.current.fingerprint;
-    const presented = await pm.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
+    const owner = await loggedIn((await createUser({ email: 'release@example.test', role: 'admin' })).email);
+    const presented = await owner.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
     expect(presented.status).toBe(201);
     expect(await picker()).toHaveLength(0);
-    const accepted = await pm.post(`/api/proposals/proposals/${presented.body.publication.id}/accept`).send({ expectedFingerprint: fp, approverName: 'Sam Timeline', note: 'Approved by phone', acknowledgeOffline: true });
+    const accepted = await owner.post(`/api/proposals/proposals/${presented.body.publication.id}/accept`).send({ expectedFingerprint: fp, approverName: 'Sam Timeline', note: 'Approved by phone', acknowledgeOffline: true });
     expect(accepted.status).toBe(200);
 
     expect(await picker()).toEqual([expect.objectContaining({ clientName: 'Timeline Family', address: expect.stringContaining('12 Oak Street') })]);

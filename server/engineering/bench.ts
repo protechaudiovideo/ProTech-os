@@ -20,11 +20,32 @@ import { environment } from './settings';
 import { loadContext } from './context';
 import { activate, addTest, availability, basis, kit } from './bench-sync';
 import { inventory, link, source, sourcing } from './bench-sourcing';
+import { testOrderHold, testPurchasePolicy } from './bench-purchases';
 import { lockProtection } from './protection';
 
 const text = z.string().trim().min(1).max(1500);
 const id = z.string().uuid();
 const key = z.string().min(1).max(120);
+// A route task is resolved by an installer recording actual runs, never by
+// counting a spool, attaching a plan or approving a parts allowance.
+function measuredRuns(observations: string[], equipment: { name: string; quantity: number }) {
+  const [route, cable] = observations;
+  if (!route || !cable || cable.length < 10) return false;
+  const unsure = /[~?]|\b(?:about|approx\w*|estimat\w*|tbd|unknown|guess\w*|unverified|predicted|unmeasured|not measured|to measure|assum\w*|maybe|roughly)\b/i;
+  if (unsure.test(route) || unsure.test(cable) || /[-−–]\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|m|met(?:er|re)s?)\b/i.test(route))
+    return false;
+  if (/\b(?:spools?|boxes|box|reels?|plan|drawing|allowance|scaled)\b/i.test(route)) return false;
+  const runs = route.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+  const devices = /\b(?:cameras?|speakers?|door[ -]?(?:bells?|stations?|access|readers?|strikes?|controllers?)|electric strikes?|access control|readers?|strikes?|controllers?|hubs?|access points?|keypads?|intercoms?)\b/i.test(equipment.name) &&
+    !/\b(?:cables?|wires?|spool|bulk|wire)\b/i.test(equipment.name);
+  if (devices && runs.length < equipment.quantity) return false;
+  return runs.every(run => {
+    const lengths = [...run.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:ft|feet|foot|m|met(?:er|re)s?)\b/gi)];
+    if (lengths.length !== 1 || !(Number(lengths[0][1]) > 0)) return false;
+    const ends = run.replace(lengths[0][0], '').split(/\s+to\s+|\s*(?:→|->)\s*/i);
+    return ends.length === 2 && ends.every(end => /[\p{L}\d]/u.test(end.replace(/\bmeasured\b/ig, '')));
+  });
+}
 const create = z
   .object({
     quoteId: key,
@@ -73,12 +94,12 @@ const filter = z
 const editor = (p: Principal) => atLeast(p.access.proposals, 'edit');
 const field = (p: Principal) => atLeast(p.access.projects, 'edit') || atLeast(p.access.crm, 'edit');
 async function access(db: Db, p: Principal, lock = false) {
-  const q = db.select().from(settings).where(eq(settings.environment, environment()));
+  const q = db.select({ approverId: settings.approverId }).from(settings).where(eq(settings.environment, environment()));
   const [cfg] = await (lock ? q.for('share') : q);
   return {
     editor: editor(p),
     owner: p.isAdmin && p.userId === cfg?.approverId,
-    buyer: editor(p) && atLeast(p.access.purchasing, 'edit'),
+    ...(await testPurchasePolicy(db, p, Boolean(cfg?.approverId))),
     inventory: editor(p) && atLeast(p.access.inventory, 'edit'),
     approver: cfg?.approverId,
   };
@@ -86,7 +107,7 @@ async function access(db: Db, p: Principal, lock = false) {
 
 async function list(db: Db, p: Principal, params: z.infer<typeof filter>): Promise<BenchView> {
   const { quoteId, jobId, materialsId, mine } = params;
-  const { approver, ...rights } = await access(db, p);
+  const { approver, ownerId, ...rights } = await access(db, p);
   const project = jobId
     ? sql`exists(select from core.engineering_job_tests j where j.id=${tests.id} and j.job_id=${jobId})`
     : materialsId
@@ -144,6 +165,7 @@ async function list(db: Db, p: Principal, params: z.infer<typeof filter>): Promi
       .filter((h) => rights.editor || ['passed', 'failed', 'partial', 'unable', 'redesigned'].includes(h.action))
       .map((h) => ({ ...h, actor: names.get(h.actor) ?? 'Former user' }));
     tasks.push({
+      measurement: t.findingId?.startsWith('route:') || undefined,
       canTest: rights.editor || (field(p) && t.assignee === p.userId),
       id: t.id,
       label,
@@ -161,7 +183,16 @@ async function list(db: Db, p: Principal, params: z.infer<typeof filter>): Promi
       stale: snapshot !== t.basis,
       resolved,
       history,
-      orders: rights.buyer ? t.orders : [],
+      orders: rights.buyer
+        ? t.orders.map((o) => {
+            const approvalHold = testOrderHold({ ownerId, purchaseHold: rights.purchaseHold }, o, snapshot !== t.basis);
+            return {
+              ...o,
+              approvalHold,
+              canRecordPlacement: !approvalHold && o.status === 'claimed' && o.claimedBy === p.userId,
+            };
+          })
+        : [],
       units: rights.editor ? t.units : [],
       availability: availabilityLines,
     });
@@ -180,11 +211,13 @@ export function benchRoutes(db: Db) {
     res.setHeader('Cache-Control', 'private, no-store');
     next();
   });
+  // @mcp proposals_test_purchases
   r.get('/', async (req, res) => {
     const parsed = filter.safeParse(req.query);
     if (!parsed.success || Object.keys(parsed.data).length > 1) throw badRequest('Select one Engineering view.');
     res.json(await list(db, currentPrincipal(req), parsed.data));
   });
+  // @mcp skip A signed-in designer defines equipment, steps and critical requirements.
   r.post('/', async (req, res) => {
     const p = currentPrincipal(req);
     if (!editor(p)) throw forbidden();
@@ -209,6 +242,7 @@ export function benchRoutes(db: Db) {
     });
     res.status(201).json({ id: created });
   });
+  // @mcp skip Test evidence, redesigns and decisions on equipment purchases require a signed-in person.
   r.post('/:id', async (req, res) => {
     const user = currentPrincipal(req);
     await rateLimit(db, 'bench:' + user.userId, 60, 60000);
@@ -219,10 +253,10 @@ export function benchRoutes(db: Db) {
       const [target] = await tx.select({ quote: tests.quoteId }).from(tests).where(eq(tests.id, parsed.data));
       if (!target) throw notFound();
       await lockProtection(tx, target.quote);
+      const [task] = await tx.select().from(tests).where(eq(tests.id, parsed.data)).for('update');
       const p = await loadPrincipal(tx, user.userId);
       if (!p) throw forbidden();
       const rights = await access(tx, p, true);
-      const [task] = await tx.select().from(tests).where(eq(tests.id, parsed.data)).for('update');
       if (!task || (!rights.editor && !(task.assignee === p.userId && field(p) && input.action === 'result')))
         throw forbidden();
       if (revision !== task.revision) throw conflict('The test changed. Refresh before continuing.');
@@ -242,7 +276,10 @@ export function benchRoutes(db: Db) {
           throw conflict('The tested equipment changed. Confirm the redesign and create a test for the new design.');
         if (input.observations.length !== task.steps.length)
           throw badRequest('Record the observed result for every step.');
-        if (!task.critical && input.outcome !== 'unable') {
+        if (task.findingId?.startsWith('route:') && input.outcome === 'passed' &&
+            !measuredRuns(input.observations, task.equipment[0]))
+          throw badRequest('Enter one measured run per line, such as “Closet to entry, 65 ft”. Include the cable type and installation notes.');
+        if (!task.critical && !task.findingId?.startsWith('route:') && input.outcome !== 'unable') {
           const have = await availability(tx, task.quoteId);
           if (task.equipment.some((e) => have(e).available < e.quantity))
             throw conflict('Confirm actual equipment quantities before testing.');
@@ -274,15 +311,8 @@ export function benchRoutes(db: Db) {
         event.action = 'redesigned';
         event.note = input.note;
       } else {
-        if (
-          input.action === 'order' &&
-          ['claim', 'placed'].includes(input.decision) &&
-          (!rights.approver || task.orders.find((o) => o.id === input.orderId)?.approvedBy !== rights.approver)
-        )
-          throw forbidden();
-        if (input.action === 'request' && !rights.approver)
-          throw conflict('Configure the Engineering owner before requesting a test purchase.');
-        event.note = await source(tx, task, p, rights.owner, rights.buyer, rights.inventory, input, stale);
+        if (task.findingId?.startsWith('route:')) throw badRequest('A site measurement cannot request equipment.');
+        event.note = await source(tx, task, p, rights, input, stale);
       }
       await tx
         .update(tests)
@@ -298,12 +328,10 @@ export function benchRoutes(db: Db) {
         })
         .where(eq(tests.id, task.id));
       await activate(tx, task.quoteId);
-      if (
-        rights.approver &&
-        (input.action === 'request' || (input.action === 'result' && input.outcome !== 'passed'))
-      ) {
+      const recipient = input.action === 'request' ? rights.ownerId : rights.approver;
+      if (recipient && (input.action === 'request' || (input.action === 'result' && input.outcome !== 'passed'))) {
         return {
-          owner: rights.approver,
+          owner: recipient,
           quoteId: task.quoteId,
           title:
             input.action === 'request'
@@ -326,6 +354,7 @@ export function benchRoutes(db: Db) {
       action: 'engineering.test.' + input.action,
       entity: 'bench',
       entityId: parsed.data,
+      after: input.action === 'order' ? { orderId: input.orderId, decision: input.decision } : undefined,
     });
     res.json({ ok: true });
   });

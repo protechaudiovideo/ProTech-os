@@ -66,5 +66,17 @@ export async function reservationOverview(
     .filter(line => projectId === undefined || line.projectId === projectId)
     .map(({ projectId, projectName, projectItemId, itemName, quantity }) =>
       ({ projectId, projectName, projectItemId, itemName, quantity })) : [];
-  return { folders: [...folders.values()], connected, pending };
+  const rooms = connected ? await database.execute<{ projectId:string; projectName:string; reserved:number; pulled:number }>(sql`
+    select p.id as "projectId", p.name as "projectName",
+      coalesce(sum(c.quantity) filter (where c.state='reserved'),0)::int as reserved,
+      coalesce(sum(c.quantity) filter (where c.state<>'reserved'),0)::int as pulled
+    from purchasing.room_requirements r
+    join purchasing.custody c on c.requirement_id=r.id
+    join projects.items i on i.id=r.item_id and i.project_id=r.project_id
+    join projects.projects p on p.id=i.project_id
+    where r.archived_at is null and lower(trim(coalesce(p.status,'Active'))) not in ('archived','completed','complete')
+      and c.state in ('reserved','picked_up','received','usable','staged','loaded')
+      ${projectId ? sql`and p.id=${projectId}` : sql``}
+    group by p.id,p.name order by p.name,p.id`) : null;
+  return { folders: [...folders.values()], connected, pending, ...(rooms?.rows.length ? {roomStock:rooms.rows} : {}) };
 }

@@ -9,6 +9,8 @@ import {
   applyPricingRules,
   checkPricingRules,
   minimumExpiry,
+  constructionFromScope,
+  termsForConstruction,
   NEW_PROPOSAL_CREW,
 } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
@@ -136,13 +138,16 @@ export async function estimate(
   if (survey.question) plan.openQuestions.push('Design review · ' + survey.question);
   const rules = await getBusinessRules(db);
   const taxBps = estimateTax(match.site);
+  const construction = constructionFromScope(transcript);
+  if (construction) plan.constructionType = construction;
+  else plan.openQuestions.push('Confirm whether this is new construction before presenting the payment schedule.');
   const base = defaultQuoteContent(plan.title);
   base.taxBps = taxBps;
   base.laborTaxBps = 0;
   base.lines = linesFromPlan(plan);
   const { content } = applyPricingRules(base, rules, {
     crew: NEW_PROPOSAL_CREW,
-    paymentTermsKey: 'standard',
+    paymentTermsKey: termsForConstruction(construction ?? 'existing'),
     newId: (p) => newId(p, 8),
   });
   const totals = content.lines.length ? validateContentOrThrow(content).totals : calculateQuote(content);

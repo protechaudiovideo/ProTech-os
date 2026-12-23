@@ -5,6 +5,7 @@ import { getBusinessRules } from '../../rules/store';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
 import type { DB } from '../db';
+import { syncRouteMeasurements } from '../../engineering/route-measurements';
 import { snapshotNetwork } from '../../engineering/network-map';
 import { lockProtection, protection } from '../../engineering/protection';
 import { startTracking, trackSave } from '../feedback/capture';
@@ -181,6 +182,12 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
   }
 }
 
+async function assignMeasurements(env: WriteEnv, q: Quote) {
+  if (env.tenantId !== PROTECH_TENANT || q.status !== 'open') return;
+  await env.ctx.db.transaction(client =>
+    syncRouteMeasurements(drizzle(client, { schema }), env.principal, q.id, env.newRevision, q));
+}
+
 export const IMPORTED_READ_ONLY = 'This proposal was imported and is kept as read-only history. Use Revise to make a new ProTech OS version.';
 
 /** Creates a new Open quote record on an open opportunity. Moves New/Discovery opportunities to Estimating. */
@@ -221,9 +228,10 @@ export async function createQuoteRecord(
   // A version cannot sidestep pending tests or inherit a purchase approval.
   if (extra.parentQuoteId) await env.ctx.db.prepare(
     `INSERT INTO core.engineering_tests(quote_id,quote_rev,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,active_at)
-      SELECT ?,?,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,CASE WHEN critical THEN now() END
+      SELECT ?,?,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,CASE WHEN critical OR finding_id LIKE 'route:%' THEN now() END
       FROM core.engineering_pending_tests WHERE quote_id=?`
   ).run(quote.id, quote.rev, extra.parentQuoteId);
+  await assignMeasurements(env, quote);
   if (opportunity.stage === 'new' || opportunity.stage === 'discovery') {
     await env.ctx.db
       .prepare("UPDATE opportunities SET stage = 'estimating', rev = ?, updated_at = ? WHERE tenant_id = ? AND id = ?")
@@ -296,6 +304,7 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   await assertProductRefs(env, content.lines, quote.lines);
   const next: Quote = { ...quote, ...content, expiresOn: expiresOn !== undefined && expiresOn !== '' ? expiresOn : quote.expiresOn };
   await writeQuote(env, next, totals);
+  await assignMeasurements(env, next);
   await trackSave(env, quote, next, agentEdit);
   return next;
 }

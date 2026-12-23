@@ -5,6 +5,8 @@
 // no network, no money. Each run makes its own invoices, so the desktop and phone runs share the database.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import pg from 'pg';
+import { E2E_DB } from '../../playwright.config';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });
@@ -18,14 +20,29 @@ async function noSideScroll(page: Page) {
 
 const origin = (page: Page) => ({ Origin: new URL(page.url()).origin });
 
-async function theaterJobId(page: Page) {
-  const res = await page.request.get('/api/crm/projects?q=Theater&status=all');
-  return ((await res.json()).items as Array<{ id: string; name: string }>).find((p) => p.name === 'Theater')!.id;
+// An imported job now requires a separate archive review. Use a new native
+// job for ordinary checkout and test the legacy hold in job-archive-invoices.
+async function nativeJobId() {
+  const client = new pg.Client({ connectionString: E2E_DB });
+  await client.connect();
+  try {
+    const fixture = await client.query<{ id: string }>(`
+      with customer as (
+        insert into core.customers (display_name, email)
+        values ('Checkout household', 'checkout@example.test') returning id
+      )
+      insert into core.projects(customer_id, name, status)
+      select id, 'Checkout room', 'active' from customer returning id
+    `);
+    return fixture.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
 }
 
-/** An admin makes an invoice on the Theater job through the API; returns its number and pay page path. */
+/** A signed-in administrator makes an invoice through the office payment flow. */
 async function newInvoice(page: Page, label: string, amountCents: number) {
-  const jobId = await theaterJobId(page);
+  const jobId = await nativeJobId();
   const res = await page.request.post('/api/money/invoices', { headers: origin(page), data: { jobId, kind: 'service', label, amountCents, send: 'none' } });
   expect(res.status(), await res.text()).toBe(201);
   const inv = await res.json() as { id: string; number: string; payUrl: string };
@@ -149,7 +166,7 @@ test('the Payments page: totals, filters, a payment’s details and a partial re
 
 test('the job’s Invoices tab: a new invoice, a check recorded by hand, and the balance', async ({ page }, info) => {
   await login(page, 'admin@e2e.test');
-  const jobId = await theaterJobId(page);
+  const jobId = await nativeJobId();
   await page.goto(`/projects/${jobId}?tab=invoices`);
   await expect(page.getByTestId('card-billing')).toBeVisible();
   await page.getByTestId('button-new-invoice').click();

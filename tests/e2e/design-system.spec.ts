@@ -367,13 +367,17 @@ test('two to four phone tabs share the same gutters and fill the pill evenly', a
   const bar = page.getByTestId('bottom-tab-bar');
   for (const [path, label, count] of [
     ['/photos', 'Photos', 2],
-    ['/service', 'Service Tickets sections', 3],
+    ['/parking-tickets', 'Parking Tickets sections', 3],
+    ['/service', 'Service Tickets sections', 4],
     ['/timeclock', 'Timeclock sections', 4],
     ['/sign', 'Sign sections', 4],
   ] as const) {
     await page.goto(path);
     const tabs = bar.getByRole('tablist', { name: label }).getByRole('tab');
     await expect(tabs).toHaveCount(count);
+    if (path === '/service') {
+      await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(['Overview', 'Contracts', 'Tickets', 'More']);
+    }
     const pill = (await bar.locator('[data-tab-bar-pill]').boundingBox())!;
     expect(pill.x).toBe(16);
     expect(pill.width).toBe(448);
@@ -455,6 +459,10 @@ test('Time Clock keeps Clock in, Timesheets, Reports and More in place through r
     await check();
     await bar.getByTestId(target).tap();
     await expect(bar.getByTestId(target)).toHaveAttribute('aria-current', 'page');
+    if (target === 'nav-reports') {
+      await page.getByRole('dialog', { name: 'Choose a worker' }).getByRole('button', { name: 'All workers' }).tap();
+      await expect(page.getByTestId('reports-page')).toBeVisible();
+    }
     await check();
   }
   await bar.getByTestId('button-user-menu').tap();

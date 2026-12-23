@@ -1,5 +1,6 @@
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
 import { LoadError } from '@/components/load-error';
+import { smsOutcome } from "@shared/autosms/delivery";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -154,7 +155,7 @@ export default function Conversations() {
                               <ArrowDownLeft className="w-3 h-3" />
                             )}
                             <span>{formatDateEST(msg.createdAt, "PP p")}</span>
-                            <span className="capitalize">{msg.status.replace(/_/g, " ")}</span>
+                            <span className="capitalize">{smsOutcome(msg) === "unknown" ? "Check delivery" : msg.status.replace(/_/g, " ")}</span>
                           </div>
                         </div>
                       </div>

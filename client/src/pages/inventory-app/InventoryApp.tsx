@@ -25,6 +25,7 @@ const HomePage = lazySection(() => import("@/pages/inventory-app/pages/home"));
 const LocationPage = lazySection(() => import("@/pages/inventory-app/pages/location"));
 const SearchPage = loadApp(() => import("@/pages/inventory-app/pages/search"));
 const LogsPage = lazySection(() => import("@/pages/inventory-app/pages/logs"));
+const StagingPage = lazySection(() => import("@/pages/inventory-app/pages/staging"));
 const SettingsPage = lazySection(() => import("@/pages/inventory-app/pages/settings"));
 const LowStockPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock"));
 const LowStockLocationPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock-location"));
@@ -73,6 +74,7 @@ function ProtectedRoutes() {
               <SearchPage />
             </Route>
             <Route path="/reservations" component={ReservationsPage} />
+            <Route path="/staging" component={StagingPage} />
             <Route path="/inventory">
               <HomePage />
             </Route>

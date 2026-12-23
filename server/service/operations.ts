@@ -51,7 +51,7 @@ export async function supportAt(db: Db, site: string | null, day = localDate()) 
   return (
     await db.execute(sql`select id,tier,cadence,ends,terms from core.service_contracts where site_id=${site}
  and family='support' and acceptance='accepted' and coverage='active' and starts<=${day} and ends>=${day}
- and (cancel_on is null or cancel_on>${day})`)
+ and cancellation not in ('cancelled','withdrawn') and (cancel_on is null or cancel_on>${day})`)
   ).rows[0];
 }
 export async function alertTeam(db: Db, id: string) {

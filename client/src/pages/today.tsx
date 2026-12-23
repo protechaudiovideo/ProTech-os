@@ -1,6 +1,8 @@
 // The Today page (plan 5.2, TOD-001..TOD-009): the cards the server's providers built for this person, then a compact
 // "All apps" grid. Each card links to the screen it is about; empty cards say so in plain words.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ReviewOperations } from './owner-review';
+import { TodayDecisions } from './today-decisions';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, ExternalLink } from 'lucide-react';
@@ -50,6 +52,8 @@ function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
 /** One card from the server, drawn as a grouped section: a small header (title, count, link), then plain rows. */
 function TodayCardView({ card }: { card: TodayCard }) {
   const tone = card.tone ?? 'default';
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? card.items : card.items.slice(0, 6);
   // A card that is only a status and one action (the clock card: "Not clocked in" · Clock in) is one clean row: the
   // title and its line on the left, a small button on the right, with no box inside the section (D-51).
   if (!card.items.length && !card.empty && card.action && !card.href && card.count == null) {
@@ -102,7 +106,16 @@ function TodayCardView({ card }: { card: TodayCard }) {
       {card.summary && <p className="-mt-1 px-1 pb-1.5 text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
       <div data-glass-off="" className="flex-1 overflow-hidden rounded-xl border border-line bg-surface">
         {card.items.length ? (
-          <ul className="divide-y divide-line">{card.items.map((i) => <ItemRow key={i.id} item={i} cardId={card.id} />)}</ul>
+          <>
+            <ul className="divide-y divide-line">{shown.map((i) => <ItemRow key={i.id} item={i} cardId={card.id} />)}</ul>
+            {card.items.length > 6 && (
+              <Button type="button" variant="ghost" aria-expanded={expanded}
+                className="min-h-11 w-full rounded-none border-t border-line text-brand"
+                onClick={() => setExpanded(value => !value)}>
+                {expanded ? 'Show fewer' : 'Show ' + (card.items.length - 6) + ' more'}
+              </Button>
+            )}
+          </>
         ) : card.empty ? (
           <p className="px-4 py-3 text-small text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
         ) : null}
@@ -125,6 +138,7 @@ export function TodaySection() {
       <PageHeader
         className="mb-4"
         title="Today"
+        actions={data?.canReviewOperations ? <ReviewOperations /> : undefined}
         description={data ? `${data.greeting} · ${longDate(data.date)}` : ' '}
       />
       {isLoading ? (
@@ -137,8 +151,10 @@ export function TodaySection() {
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted" data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</p>
       ) : (
         <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3" data-testid="grid-today" data-role={data.role}>
-          {data.cards.map((c) => c.id === 'calls-to-make'
+          {data.cards.map((c) => !c.error && c.id === 'calls-to-make'
             ? <CallsToMake key={c.id} card={c} date={data.date} />
+            : !c.error && (c.id === 'proposal-calls' || c.id === 'quality-examples')
+              ? <TodayDecisions key={c.id} card={c} today={data.date} />
             : <TodayCardView key={c.id} card={c} />)}
         </div>
       )}

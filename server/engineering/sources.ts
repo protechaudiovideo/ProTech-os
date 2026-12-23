@@ -120,7 +120,8 @@ export async function addJobSources(db: Db, ctx: EngineeringContext, jobId: stri
   if (view('intake')) {
     const rows = await db.select({ id: intakes.id, updated: intakes.updatedAt, answers: intakes.answers })
       .from(intakes).where(and(eq(intakes.coreProjectId, jobId),
-        or(isNull(intakes.customerId), eq(intakes.customerId, customerId)))).orderBy(desc(intakes.updatedAt), asc(intakes.id));
+        eq(intakes.customerId, customerId),
+        sql`exists (select 1 from intake.site_status s where s.id=${intakes.id} and s.state='current')`)).orderBy(desc(intakes.updatedAt), asc(intakes.id));
     for (const row of rows) {
       for (const [key, question] of QUESTIONS) {
         if (!technicalSections.has(question.sectionId) || SENSITIVE_IDS.has(key) || privateQuestions.has(key)) continue;

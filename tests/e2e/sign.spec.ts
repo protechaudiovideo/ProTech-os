@@ -342,12 +342,10 @@ test('a signer sees only their fields, draws a signature, types initials and wat
   await page.getByTestId('button-more').click();
   await page.getByTestId('menu-verify').click();
   await expect(page.getByText('Stored PDF and audit event hash chain both pass integrity verification.').first()).toBeVisible();
-  // The verify toast is still showing; open the menu again until its items appear.
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await page.getByTestId('button-more').click();
-    await expect(page.getByTestId('menu-duplicate')).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
+  // The first menu can still be closing when verification succeeds. Wait for its items to unmount.
+  await expect(page.getByTestId('menu-verify')).toHaveCount(0);
+  await page.getByTestId('button-more').click();
+  await expect(page.getByTestId('menu-duplicate')).toBeVisible();
   await page.getByTestId('menu-duplicate').click();
   await expect(page.getByTestId('input-draft-title')).toHaveValue('Fill-in agreement (copy)');
 });

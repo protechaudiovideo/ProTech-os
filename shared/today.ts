@@ -44,6 +44,7 @@ export interface TodayCard {
 }
 
 export interface TodayView {
+  canReviewOperations?: true;
   role: TodayRole;
   /** yyyy-mm-dd in America/New_York */
   date: string;

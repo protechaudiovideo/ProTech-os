@@ -32,6 +32,7 @@ import { CameraButton, usePhotoAccess } from '../photos/components';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
 
 // Files (docs/features/files.md): loaded when the tab is opened.
+const JobKickoff = lazy(() => import('./job-kickoff'));
 const FilesTab = lazy(() => import('@/pages/drive/FilesTab'));
 
 interface Summary {
@@ -51,10 +52,12 @@ interface EquipmentLine {
 }
 interface TimeEntry { id: string; worker: string | null; clockIn: string; clockOut: string | null; hours: number | null; locationType: string }
 interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
-interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
+interface Documents {
+  intakeReview?: Array<{ id: string; name: string; state: 'previous' | 'review' | 'unresolved'; updatedAt: string }>;
+  sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'photos' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'files' | 'invoices' | 'labor' | 'closeout';
-const TABS: Tab[] = ['overview', 'photos', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'files', 'invoices', 'labor', 'closeout'];
+type Tab = 'overview' | 'photos' | 'kickoff' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'files' | 'invoices' | 'labor' | 'closeout';
+const TABS: Tab[] = ['overview', 'photos', 'kickoff', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'files', 'invoices', 'labor', 'closeout'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
@@ -81,10 +84,18 @@ export function JobHubPage({ id }: { id: string }) {
   const photoAccess = usePhotoAccess();
   const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
   // ?tab=change-orders etc. (notifications link straight to a tab).
-  const [tab, setTab] = useState<Tab>(() => {
+  const [tab, chooseTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
     return t && TABS.includes(t) ? t : 'overview';
   });
+  function setTab(next: Tab) {
+    if (next === 'kickoff' || tab === 'kickoff') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+    chooseTab(next);
+  }
   const [, navigate] = useLocation();
   const { toast } = useToast();
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
@@ -93,6 +104,7 @@ export function JobHubPage({ id }: { id: string }) {
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
     { key: 'photos', label: 'Photos', count: photoCount?.count, show: photoAccess.see },
+    { key: 'kickoff', label: 'Kickoff', show: !!life?.versionedKickoff && !!(life.permissions.canSeeKickoff || life.permissions.assignedKickoff) },
     { key: 'readiness', label: 'Readiness', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
     { key: 'change-orders', label: 'Change orders', count: s?.counts.changeOrderLines, show: !!life && (life.permissions.field || life.permissions.runsJobs || life.permissions.money) },
@@ -149,7 +161,7 @@ export function JobHubPage({ id }: { id: string }) {
         </ExtraActions>
       </div>
       <CrmNav />
-      {life && <StageBar jobId={id} view={life} />}
+      {life && tab !== 'kickoff' && <StageBar jobId={id} view={life} />}
       {phone ? <PhoneSections<Tab> label="Job sections" current={tab} tabs={tabs} choose={setTab} prefix="tab-job-" /> :
       <TabStripNav activeKey={tab} className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
         {tabs.filter((t) => t.show).map((t) => (
@@ -167,7 +179,10 @@ export function JobHubPage({ id }: { id: string }) {
       {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
-      {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}
+      {tab === 'kickoff' && life && ((life.permissions.canSeeKickoff || life.permissions.assignedKickoff) && life.versionedKickoff
+        ? <Suspense fallback={<p className="text-sm text-ink-muted">Loading kickoff…</p>}><JobKickoff jobId={id} assignedOnly={!life.permissions.canSeeKickoff} /></Suspense>
+        : <p role="status" className="text-sm text-ink-muted">No kickoff package is available to you for this job.</p>)}
+      {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} onKickoff={() => setTab('kickoff')} />}
       {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
       {tab === 'change-orders' && <ChangeOrdersTab jobId={id} />}
       {tab === 'reports' && life && <DailyReportsTab jobId={id} view={life} />}
@@ -404,14 +419,27 @@ function DocumentsTab({ id }: { id: string }) {
       )}
       {data.intakes && (
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Intakes</CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-base">Site intakes</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {data.intakes.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
+            {data.intakes.length === 0 && <p className="text-muted-foreground">No intake confirmed for this property.</p>}
             {data.intakes.map((i) => (
-              <Link key={i.id} href="/intake" className="flex items-center justify-between gap-2 hover:underline">
+              <Link key={i.id} href={`/intake?id=${i.id}`} className="flex min-h-11 items-center justify-between gap-2 hover:underline">
                 <span className="truncate">{i.name}</span><span className="text-xs text-muted-foreground">{day(i.updatedAt)}</span>
               </Link>
             ))}
+            {data.intakeReview?.length && (
+              <div className="border-t pt-3">
+                <h3 className="font-medium">{data.intakes.length ? 'Other intakes' : 'Review the site'}</h3>
+                {data.intakeReview.map(i => (
+                  <Link key={i.id} href={`/intake?id=${i.id}`} className="flex min-h-11 items-center justify-between gap-2 py-2 hover:underline">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{i.name}<span className="block text-xs text-muted-foreground">
+                      {i.state === 'previous' ? 'Earlier site · Read only' : i.state === 'unresolved' ? 'Property needed' : 'Site unconfirmed'}
+                    </span></span>
+                    <span className="shrink-0 font-medium text-primary">{i.state === 'previous' ? 'View' : 'Review'}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

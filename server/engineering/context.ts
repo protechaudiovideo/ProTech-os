@@ -13,13 +13,13 @@ import { projects as jobs } from '@shared/schema/core';
 import { productManuals, projects as materials } from '@shared/schema/projects';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
-import { forbidden, notFound } from '../lib/http';
+import { conflict, forbidden, notFound } from '../lib/http';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { addConversations, addJobSources, excerpt } from './sources';
 
 type SavedProposal = {
   opportunityId: string; version: number; revision: number; content: string; source: string; transcriptId: string | null;
-  parentId: string | null;
+  parentId: string | null; acceptedChange: number; verified: boolean;
   customerId: string | null; notes: string; opportunityJob: string | null; projectJob: string | null; handedOffJob: string | null;
 };
 
@@ -97,7 +97,11 @@ export async function loadContext(db: Db, quoteId: string, principal: Principal)
   if (principal.via !== 'session' || !atLeast(principal.access.proposals ?? 'none', 'edit')) throw forbidden();
   const view = (module: string) => atLeast(principal.access[module] ?? 'none', 'view');
   const { rows } = await db.execute<SavedProposal>(sql`
-    select q.opportunity_id as "opportunityId", q.version::int as version, q.rev::float8 as revision, q.content, q.source,
+    select q.opportunity_id as "opportunityId", q.version::int as version, q.rev::float8 as revision,
+      case when q.status='accepted' and p.change_order_revision>0 then core.engineering_quote_content(q.id)::text
+        else q.content end as content, q.source,
+      case when q.status='accepted' then coalesce(p.change_order_revision,0)::int else 0 end as "acceptedChange",
+      (h.core_project_id=p.core_project_id and p.contract_quote::jsonb=core.engineering_quote_content(q.id)) verified,
       q.source_transcript_id as "transcriptId", q.parent_quote_id as "parentId", c.customer_id as "customerId", o.notes,
       o.core_project_id as "opportunityJob", p.core_project_id as "projectJob", h.core_project_id as "handedOffJob"
     from proposals.quotes q
@@ -108,9 +112,11 @@ export async function loadContext(db: Db, quoteId: string, principal: Principal)
     where q.id=${quoteId} and q.tenant_id=${PROTECH_TENANT}`);
   const q = rows[0];
   if (!q) throw notFound('Proposal not found.');
+  if (q.acceptedChange && !q.verified) throw conflict('Verify the approved project changes before checking this design.');
   const content = JSON.parse(q.content) as QuoteContent;
   const ctx: EngineeringContext = {
     quoteId, tenantId: PROTECH_TENANT, opportunityId: q.opportunityId, jobId: null, title: content.title,
+    ...(q.acceptedChange > 0 && { acceptedChange: q.acceptedChange }),
     version: q.version, quoteRevision: q.revision, origin: q.source === 'dtools' ? 'dtools' : 'protech',
     lines: [], materialsListIds: [], sources: [], warnings: [],
   };

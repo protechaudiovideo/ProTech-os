@@ -27,11 +27,13 @@ export interface PublicationSummary {
 export interface DeliveryStatus {
   customerDelivery: 'not_recorded';
   publicAccess: false;
-  onlineSignature: false;
+  onlineSignature: boolean;
   explanation: string;
 }
 
 export interface PublicationList {
+  engineeringHold?: import('@shared/engineering-design').DesignHold;
+  estimateReview?: 'required' | 'pending' | 'reviewed' | null;
   quoteId: string;
   quoteStatus: 'open' | 'presented' | 'accepted' | 'declined';
   revision: number;
@@ -80,6 +82,10 @@ export function fetchPublication(id: string, signal?: AbortSignal) {
 
 export function publishProposal(body: { quoteId: string; expectedFingerprint: string; action: 'capture' | 'present'; revision?: number }) {
   return apiFetch<PublishResult>('/api/proposals', { method: 'POST', body });
+}
+
+export function requestManagerReview(body: { quoteId: string; expectedFingerprint: string; revision: number }) {
+  return apiFetch<{ requested: boolean }>('/api/proposals/estimate-review', { method: 'POST', body });
 }
 
 export function acceptProposal(publicationId: string, body: { expectedFingerprint: string; approverName: string; note: string; acknowledgeOffline: true }) {

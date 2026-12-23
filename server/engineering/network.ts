@@ -6,7 +6,7 @@ import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network
 import { calculatePower, powerSchema, UPS_PROFILES } from '@shared/network-power';
 import { compareNetwork } from '@shared/network-options';
 import type { NetworkPlan } from '@shared/network-types';
-import type { QuoteContent } from '@shared/proposals/schemas';
+import type { QuoteContent, QuoteLine } from '@shared/proposals/schemas';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { getBusinessRule } from '../rules/store';
@@ -88,11 +88,17 @@ function retention(plan: NetworkPlan, drives: { sku: string }[]) {
 
 async function source(db: Db, id: string) {
   const [q] = (
-    await db.execute<{ content: string; rev: number; status: string }>(
-      sql`select content,rev::float8 as rev,status from proposals.quotes where tenant_id=${PROTECH_TENANT} and id=${id}`,
+    await db.execute<{ content: string; rev: number; status: string; verified: boolean }>(
+      sql`select core.engineering_quote_content(q.id)::text as content,q.rev::float8 as rev,q.status,
+        (q.status <> 'accepted' or coalesce(p.change_order_revision,0)=0 or
+          (h.core_project_id=p.core_project_id and p.contract_quote::jsonb=core.engineering_quote_content(q.id))) verified
+        from proposals.quotes q left join proposals.projects p on p.quote_id=q.id and p.tenant_id=q.tenant_id
+        left join proposals.job_handoffs h on h.project_id=p.id and h.quote_id=q.id and h.tenant_id=q.tenant_id
+        where q.tenant_id=${PROTECH_TENANT} and q.id=${id}`,
     )
   ).rows;
   if (!q) throw notFound('Proposal not found.');
+  if (!q.verified) throw conflict('Verify the approved project changes before checking this map.');
   const base = fromQuote((JSON.parse(q.content) as QuoteContent).lines);
   const prev = await latestMap(db, id, q.rev);
   const revision = digest([id, q.rev, prev?.generation, digest(base)]);
@@ -102,19 +108,26 @@ async function source(db: Db, id: string) {
 export async function networkView(db: Db, proposalId?: string, projectId?: string) {
   if (projectId) {
     if (proposalId) throw badRequest('Choose a proposal or a job.');
-    const ids = await db.execute<{ id: string }>(sql`select distinct h.quote_id as id from proposals.job_handoffs h
+    const ids = await db.execute<{ id: string; currentLines: QuoteLine[]; verified: boolean }>(sql`select distinct h.quote_id as id,
+       core.engineering_quote_content(h.quote_id)->'lines' as "currentLines",
+       (h.core_project_id=p.core_project_id and p.contract_quote::jsonb=core.engineering_quote_content(h.quote_id)) verified
+       from proposals.job_handoffs h
        join proposals.quotes q on q.id=h.quote_id and h.tenant_id=q.tenant_id
+       left join proposals.projects p on p.id=h.project_id and p.quote_id=q.id and p.tenant_id=q.tenant_id
        where h.core_project_id=${projectId} and h.tenant_id=${PROTECH_TENANT} and q.status='accepted' limit 2`);
     if (ids.rows.length > 1) throw conflict('Multiple contracts exist. Select the accepted proposal in Engineering.');
+    if (ids.rows.length && !ids.rows[0].verified) throw conflict('Verify the approved project changes before checking this map.');
     const saved = ids.rows.length ? await latestMap(db, ids.rows[0].id) : undefined;
-    const plan = saved?.plan ?? { nodes: [] };
+    const current = ids.rows.length ? fromQuote(ids.rows[0].currentLines) : { nodes: [] };
+    const changed = saved ? saved.basis !== digest(current) : !!current.nodes.length;
+    const plan = changed ? current : saved?.plan ?? { nodes: [] };
     return {
       plan,
-      result: saved?.result ?? calculateNetwork(plan),
+      result: changed ? calculateNetwork(plan) : saved?.result ?? calculateNetwork(plan),
       prices: {},
       revision: '',
       saved: !!saved,
-      stale: saved?.stale ?? false,
+      stale: changed || !!saved?.stale,
       canApply: false,
     };
   }
@@ -286,7 +299,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Read the accepted internal network map and numbered wiring paths for a core project ID. Optional power previews rack W, VA, amps and UPS runtime with measuredWatts OR otherWatts plus poeEfficiency (%) and powerFactor (0.01–1). No pricing, approval, ordering or release of work.',
+    'Read the internal network map for a core project ID. An approved change can make earlier port assignments stale. Recheck stale results before patching. Optional power previews rack W, VA, amps and UPS runtime with measuredWatts OR otherWatts plus poeEfficiency (%) and powerFactor (0.01–1). No pricing, approval, ordering or release of work.',
   input: { projectId: z.guid(), power: powerSchema.optional() },
   async handler({ projectId, power }, { db }) {
     const view = await networkView(db, undefined, projectId);

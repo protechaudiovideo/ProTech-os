@@ -17,7 +17,15 @@ function ClientQuestionnaire({ token }: { token: string }) {
   const { sectionIndex, sidebarOpen, setSidebarOpen, goto, sectionsButton, compact, closeSections } = useSection();
   const url = `/api/public/intake/${token}`;
   const save = useCallback(async (p: Record<string, Answer | null>, opts?: { keepalive?: boolean }) => {
-    await sendJson('PATCH', url, { answers: p }, opts?.keepalive);
+    try {
+      await sendJson('PATCH', url, { answers: p }, opts?.keepalive);
+    } catch (e) {
+      // A revoked link must stop retries and remove the earlier site's answers.
+      if (!(e instanceof Error) || !('status' in e) || e.status !== 404) throw e;
+      setError(e.message);
+      setData(null);
+      setAnswers({});
+    }
   }, [url]);
   const autosave = useAutosave(save);
 

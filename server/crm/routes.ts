@@ -1,6 +1,6 @@
 // CRM core (plan §3): customers → properties → projects, contacts, and the customer timeline.
 import { Router } from 'express';
-import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { contacts, customers, followUps, leads, products, projects, properties, timelineEvents, users } from '@shared/schema';
 import type { Db } from '../db';
@@ -13,15 +13,16 @@ import { compareNames, letterOffsets } from '@shared/alphabet-index';
 import { audit } from '../core/audit';
 import { opt, propertyInput, contactInput, addCustomerRecord, editCustomerRecord } from './customer-records';
 import { directoryClient, visibleCustomer } from './visible';
-import { addTimeline, TIMELINE_KINDS, timelineVisibility } from './timeline';
-import { seesMoney } from '@shared/lifecycle';
+import { addTimeline, TIMELINE_KINDS, timelineContent, timelineVisibility } from './timeline';
+import { canReadScopePrices } from '../access/financial-activity';
+import type { Principal } from '../access/permissions';
 import { registerCustomerHub } from './hub';
 import { registerClientProfiles } from './client-profiles';
 import { registerClientInvoices } from './client-invoices';
 import { canEditCatalog } from '../spine/catalog';
 
 /** A D-Tools job's price is a total: only for people who see scope prices (admins, Proposals, Account Balances). */
-const priceFor = (p: Parameters<typeof seesMoney>[0]) => <T extends { priceCents: number | null }>(row: T): T => (seesMoney(p) ? row : { ...row, priceCents: null });
+const priceFor = (p: Principal) => <T extends { priceCents: number | null }>(row: T): T => (canReadScopePrices(p) ? row : { ...row, priceCents: null });
 
 const PAGE = 50;
 
@@ -67,7 +68,7 @@ export function crmRoutes(db: Db) {
       city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
       openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
       // The customer list's "Last activity" column (plan 5.11): the newest timeline event, read only.
-      lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id" and ${timelineVisibility(currentPrincipal(req),sql`t.module`)})`,
+      lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id" and ${timelineVisibility(currentPrincipal(req), { module: sql`t.module`, ref: sql`t.source_ref` })})`,
     }).from(customers);
     if (q.alphabet) {
       // Use the same natural order across page boundaries as the client. Only this page needs contact and activity details.
@@ -174,18 +175,19 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const before = z.string().datetime().optional().parse(req.query.before);
     const kind = z.enum(TIMELINE_KINDS).optional().parse(req.query.kind || undefined);
-    const conds = [eq(timelineEvents.customerId, id), timelineVisibility(currentPrincipal(req))];
+    const p = currentPrincipal(req);
+    const conds = [eq(timelineEvents.customerId, id), timelineVisibility(p)];
     if (before) conds.push(lt(timelineEvents.occurredAt, new Date(before)));
     if (kind) conds.push(eq(timelineEvents.kind, kind));
     const items = await db
-      .select({ event: timelineEvents, actorName: users.name, projectName: projects.name })
+      .select({ ...getTableColumns(timelineEvents), ...timelineContent(p), actorName: users.name, projectName: projects.name })
       .from(timelineEvents)
       .leftJoin(users, eq(timelineEvents.actorUserId, users.id))
       .leftJoin(projects, eq(timelineEvents.projectId, projects.id))
       .where(and(...conds))
       .orderBy(desc(timelineEvents.occurredAt), desc(timelineEvents.createdAt))
       .limit(51);
-    res.json({ items: items.slice(0, 50).map((i) => ({ ...i.event, actorName: i.actorName, projectName: i.projectName })), hasMore: items.length > 50 });
+    res.set('Cache-Control', 'private, no-store').json({ items: items.slice(0, 50), hasMore: items.length > 50 });
   });
 
   // @mcp crm_add_note

@@ -1,9 +1,11 @@
 // Today, the approvals inbox, search and notification choices in the browser (docs/features/today-inbox.md, TOD-xxx).
 // Runs on desktop and phone against the same database, so every step works on the second run too (dedupe keys and
 // titles carry the project name).
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { login } from './login';
+import { siteTest, confirmedMap } from './schedule-sites';
 import { E2E_DB } from '../../playwright.config';
 
 /** Other specs (automations, payments, the client portal) leave real open inbox items; this test's card counts its own. */
@@ -82,39 +84,99 @@ test('Ben answers a question and approves a purchase from the inbox in one tap; 
   expect(await again.json()).toMatchObject({ created: false, item: { id: qid, status: 'answered' } });
 });
 
-test('a technician’s Today shows today’s job with directions and equipment, without prices or the inbox', async ({ page }, info) => {
+// Earlier room visits put Theater beyond the six-row preview in both cards.
+// One is for the manager alone so expanding the list also checks crew filtering.
+async function planVisits(page: Page, ids: string[], date: string, managerId: string, crew: string[]) {
+  for (const id of ids) {
+    const url = '/api/lifecycle/jobs/' + id + '/visits';
+    const { rooms: [room] } = await (await page.request.get(url)).json();
+    const response = await page.request.post(url + '/plan', {
+      headers: { Origin: new URL(page.url()).origin },
+      data: {
+        requestId: randomUUID(), roomKey: room.key, fingerprint: room.fingerprint,
+        phase: 'initial', visitDate: date, crewUserIds: id === ids[0] ? [managerId] : crew,
+        goal: 'Check the room', leaveWhen: 'Confirm the screen location',
+        materials: [], noMaterialsReason: 'Walkthrough only',
+      },
+    });
+    expect(response.status()).toBe(200);
+  }
+}
+
+siteTest('a technician’s Today shows today’s job with directions and equipment, without prices or the inbox', async ({ page, sites }, info) => {
   if (info.project.name === 'phone') await page.setViewportSize({ width: 390, height: 844 });
   await login(page, 'pm@e2e.test');
-  const jobs = (await (await page.request.get('/api/crm/projects?q=Theater&status=all')).json()).items as Array<{ id: string; name: string }>;
-  const jobId = jobs.find((p) => p.name === 'Theater')!.id;
+  const jobId = sites.confirmed;
   const people = (await (await page.request.get('/api/lifecycle/people')).json()) as Array<{ id: string; name: string }>;
   const crew = people.filter((u) => ['Terry Tech', 'Pat Manager'].includes(u.name)).map((u) => u.id);
-  const saved = await page.request.put(`/api/lifecycle/jobs/${jobId}/schedule`, { headers: { Origin: new URL(page.url()).origin }, data: { installStart: today(), crewUserIds: crew } });
-  expect(saved.ok()).toBe(true);
+  const managerId = people.find(p => p.name === 'Pat Manager')!.id;
+  const date = today();
 
-  // Mike: today's job, the week, packages and low stock; no vendor balances.
-  await page.goto('/');
-  await expect(page.getByTestId('grid-today')).toHaveAttribute('data-role', 'project_manager');
-  await expect(page.getByTestId('card-today-jobs-today')).toContainText('Theater');
-  await expect(page.getByTestId('card-today-jobs-week')).toContainText('Theater');
-  await expect(page.getByTestId('card-today-packages')).toBeVisible();
-  await expect(page.getByTestId('card-today-low-stock')).toBeVisible();
-  await expect(page.getByTestId('card-today-balances')).toHaveCount(0);
-  await expect(page.getByTestId('card-today-inbox')).toHaveCount(0);
-  await logout(page);
+  async function showTheater(id: 'jobs-today' | 'jobs-week') {
+    const card = page.getByTestId('card-today-' + id);
+    const theater = card.locator(`a[href="/projects/${jobId}"]`);
+    await expect(card.getByRole('listitem')).toHaveCount(6);
+    await expect(theater).toHaveCount(0);
+    await card.getByRole('button', { name: /^Show \d+ more$/ }).click();
+    await expect(theater).toContainText('Theater');
+    return card;
+  }
 
-  await login(page, 'tech@e2e.test');
-  await expect(page.getByTestId('grid-today')).toHaveAttribute('data-role', 'technician');
-  const card = page.getByTestId('card-today-jobs-today');
-  await expect(card).toContainText('Theater');
-  await expect(card.getByTestId(`today-item-jobs-today-map-${jobId}`).locator('a')).toHaveAttribute('href', /google\.com\/maps/);
-  await expect(card.getByTestId(`today-item-jobs-today-equipment-${jobId}`).locator('a')).toHaveAttribute('href', `/projects/${jobId}?tab=equipment`);
-  await expect(card.getByTestId('button-today-action-jobs-today')).toHaveAttribute('href', '/my-day');
-  await expect(page.getByTestId('card-today-inbox')).toHaveCount(0);
-  await expect(page.getByTestId('card-today-low-stock')).toHaveCount(0);
-  await expect(page.getByTestId('grid-today').getByText(/\$\d/)).toHaveCount(0);
-  await expect(page.getByTestId('nav-inbox')).toHaveCount(0);
-  await noSideScroll(page);
+  const db = new pg.Client({ connectionString: E2E_DB });
+  await db.connect();
+  let ids: string[] = [];
+  try {
+    const { rows } = await db.query<{ id: string }>(`
+      insert into core.projects(name) select 'Annex ' || i from generate_series(1,7) i returning id`);
+    ids = rows.map(r => r.id);
+    await planVisits(page, ids, date, managerId, crew);
+    for (const id of [jobId, sites.pending]) {
+      const saved = await page.request.put(`/api/lifecycle/jobs/${id}/schedule`, {
+        headers: { Origin: new URL(page.url()).origin }, data: { installStart: date, crewUserIds: crew },
+      });
+      expect(saved.ok()).toBe(true);
+    }
+
+    await page.goto('/');
+    await expect(page.getByTestId('grid-today')).toHaveAttribute('data-role', 'project_manager');
+    const manager = await showTheater('jobs-today');
+    await expect(manager.getByTestId(`today-item-jobs-today-job-${ids[0]}`)).toBeVisible();
+    await expect(manager.getByTestId(`today-item-jobs-today-map-${jobId}`).locator('a')).toHaveAttribute('href', confirmedMap);
+    await expect(manager.getByTestId(`today-item-jobs-today-map-${sites.pending}`)).toHaveCount(0);
+    const review = manager.getByTestId(`today-item-jobs-today-site-${sites.pending}`).locator('a');
+    await expect(review).toHaveAttribute('href', `/projects/${sites.pending}?tab=documents`);
+    const week = await showTheater('jobs-week');
+    const weekly = week.getByTestId(`today-item-jobs-week-${sites.pending}${date}`);
+    await expect(weekly).toContainText('Review installation site');
+    await expect(weekly.locator('a')).toHaveAttribute('href', `/projects/${sites.pending}?tab=documents`);
+    await expect(page.getByTestId('card-today-packages')).toBeVisible();
+    await expect(page.getByTestId('card-today-low-stock')).toBeVisible();
+    await expect(page.getByTestId('card-today-balances')).toHaveCount(0);
+    await expect(page.getByTestId('card-today-inbox')).toHaveCount(0);
+    await review.click();
+    await expect(page.getByText('No intake confirmed for this property.')).toBeVisible();
+    await logout(page);
+
+    await login(page, 'tech@e2e.test');
+    await expect(page.getByTestId('grid-today')).toHaveAttribute('data-role', 'technician');
+    const card = await showTheater('jobs-today');
+    await expect(card.getByTestId(`today-item-jobs-today-job-${ids[0]}`)).toHaveCount(0);
+    await expect(card.getByTestId(`today-item-jobs-today-equipment-${ids[1]}`).locator('a')).toHaveAttribute('href', `/projects/${ids[1]}?tab=readiness`);
+    await expect(card.getByTestId(`today-item-jobs-today-map-${jobId}`).locator('a')).toHaveAttribute('href', confirmedMap);
+    await expect(card.getByTestId(`today-item-jobs-today-map-${sites.pending}`)).toHaveCount(0);
+    await expect(card.getByTestId(`today-item-jobs-today-site-${sites.pending}`).locator('a'))
+      .toHaveAttribute('href', `/projects/${sites.pending}?tab=readiness`);
+    await expect(card.getByTestId(`today-item-jobs-today-equipment-${jobId}`).locator('a')).toHaveAttribute('href', `/projects/${jobId}?tab=equipment`);
+    await expect(card.getByTestId('button-today-action-jobs-today')).toHaveAttribute('href', '/my-day');
+    await expect(page.getByTestId('card-today-inbox')).toHaveCount(0);
+    await expect(page.getByTestId('card-today-low-stock')).toHaveCount(0);
+    await expect(page.getByTestId('grid-today').getByText(/\$\d/)).toHaveCount(0);
+    await expect(page.getByTestId('nav-inbox')).toHaveCount(0);
+    await noSideScroll(page);
+  } finally {
+    try { await db.query('delete from core.projects where id=any($1::uuid[])', [ids]); }
+    finally { await db.end(); }
+  }
 });
 
 test('search finds customers and jobs grouped by kind, and opens one with the keyboard', async ({ page }, info) => {

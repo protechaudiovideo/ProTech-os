@@ -5,13 +5,28 @@ import type { ChoicesView, ClientChoices, PricedChoices } from '@shared/proposal
 export type ProposalState = 'open' | 'signing' | 'accepted' | 'expired' | 'replaced' | 'withdrawn';
 export type CoState = 'open' | 'signing' | 'accepted' | 'declined' | 'withdrawn';
 
+type SettlementState = 'open' | 'partial' | 'processing' | 'review' | 'paid' | 'void' | 'installment_paid';
+type DocumentPayment = { invoiceId: string | null; paid: boolean; paidAt: string | null; state: SettlementState;
+  paidCents: number; pendingCents: number; balanceCents: number };
+
+export function paymentHold(payment: DocumentPayment | null) {
+  switch (payment?.state) {
+    case 'processing': return 'Your payment is processing. Please wait before paying again.';
+    case 'review': return 'Please contact ProTech to review this invoice before paying.';
+    case 'void': return 'This invoice was cancelled. No payment is due on it.';
+    case 'installment_paid': return `The current invoice is paid. ${usd(payment.paidCents)} has been applied to this change.`;
+    default: return null;
+  }
+}
+
 export interface PortalOverview {
+  guide?: boolean;
   customerName: string;
   job: { name: string; number: string | null; address: string | null };
   proposals: Array<{ id: string; title: string; number: string; version: number; totalCents: number; sharedAt: string; state: ProposalState; sentAt: string | null }>;
   changeOrders: Array<{ id: string; number: number; title: string; totalCents: number; state: CoState; sentAt: string | null; paid: boolean }>;
-  invoices: Array<{ id: string; number: string; kind: string; label: string; amountCents: number; paidCents: number; balanceCents: number; dueDate: string | null; issuedAt: string; payUrl: string | null }>;
-  payments: Array<{ id: string; amountCents: number; method: string; status: string; receivedAt: string; invoiceNumber: string | null }>;
+  invoices: Array<{ id: string; number: string; kind: string; label: string; state: SettlementState; amountCents: number; paidCents: number; balanceCents: number; dueDate: string | null; issuedAt: string; payUrl: string | null }>;
+  payments: Array<{ id: string; amountCents: number; surchargeCents: number; refundedCents: number | null; method: string; status: string; receivedAt: string; invoiceNumber: string | null }>;
   signed: Array<{ id: string; title: string; signedAt: string | null }>;
 }
 
@@ -28,7 +43,7 @@ export interface ProposalDetail {
   signedBy: string | null;
   supersededBy: string | null;
   choices: ChoicesView | null;
-  payment: { invoiceId: string | null; paid: boolean; paidAt: string | null } | null;
+  payment: DocumentPayment | null;
 }
 
 export interface ChangeOrderDetail {
@@ -50,7 +65,7 @@ export interface ChangeOrderDetail {
   declinedAt: string | null;
   declineReason: string | null;
   signerDefault: string;
-  payment: { invoiceId: string | null; paid: boolean; paidAt: string | null } | null;
+  payment: DocumentPayment | null;
 }
 
 export type { ChoicesView, ClientChoices, PricedChoices };

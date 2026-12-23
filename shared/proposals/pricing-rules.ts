@@ -1,3 +1,4 @@
+import { triggerFromText, type MilestoneTrigger } from '../money';
 import { servicePlansForTotal, standardPlanRules, isMonitoring } from './service-plans';
 // ProTech pricing rules for proposals (plan 5.9, D-36, D-40). One pure function applies the business rules
 // (Admin → Business rules: labor rates, payment terms, proposal pricing) to a proposal's content, and one checks
@@ -6,7 +7,7 @@ import { servicePlansForTotal, standardPlanRules, isMonitoring } from './service
 import { DEFAULT_BUSINESS_RULES, type BusinessRules } from '../business-rules';
 import { CLIENT_SUPPLIED } from './catalogPricing';
 import { calculateQuote, isLineIncluded, type QuoteTotals } from './calc';
-import type { CrewKey, PaymentTermsKey } from './constants';
+import type { ConstructionType, CrewKey, PaymentTermsKey } from './constants';
 import { addDays, compareDateOnly } from './dates';
 import { mulDivRound } from './money';
 import type { Adjustment, Milestone, Product, QuoteContent, QuoteLine, SupportPlan } from './schemas';
@@ -15,6 +16,16 @@ export type PricingRules = Pick<BusinessRules, 'laborRates' | 'paymentTerms' | '
 
 // New ProTech proposals use the three-person crew. Existing versions retain their selected crew.
 export const NEW_PROPOSAL_CREW = 'with_alman';
+
+export const termsForConstruction = (type: ConstructionType): 'newConstruction' | 'standard' => type === 'new_construction' ? 'newConstruction' : 'standard';
+
+/** Draft suggestion only. Room count, project price, wiring and a whole-home scope cannot identify a new build. */
+export function constructionFromScope(scope: string): ConstructionType | null {
+  const build = /\b(?:new[ -](?:construction|build)|building (?:a |our |the )?(?:new )?(?:home|house)|home under construction)\b/i.test(scope);
+  const existing = /\b(?:existing (?:house|home|building)|retrofit|remodel(?:ing)?|renovation)\b/i.test(scope);
+  if (build && (existing || /\b(?:not|isn['’]t|wasn['’]t|if|unless|unlike|no)\b[^.?!\n]{0,40}\bnew[ -](?:construction|build)\b/i.test(scope))) return null;
+  return build ? 'new_construction' : existing ? 'existing' : null;
+}
 
 export const CREW_LABELS: Record<Exclude<CrewKey, ''>, string> = {
   standard: 'Mike and Jules',
@@ -35,17 +46,13 @@ export function milestoneKey(label: string, index: number): string {
 }
 
 /** When a milestone is due, as an event the invoicing tracker can schedule. */
-export type MilestoneDueEvent = 'acceptance' | 'first_install_day' | 'progress' | 'substantial_completion' | 'other';
+export type MilestoneDueEvent = Exclude<MilestoneTrigger, 'mid_project' | 'date'> | 'progress' | 'other';
 export function milestoneDueEvent(m: Pick<Milestone, 'id' | 'label' | 'due'>): MilestoneDueEvent {
-  const t = `${m.id} ${m.label} ${m.due}`.toLowerCase();
-  if (/accept|deposit|sign/.test(t)) return 'acceptance';
-  if (/install day|delivery|equipment|installation/.test(t)) return 'first_install_day';
-  if (/complet|final/.test(t)) return 'substantial_completion';
-  if (/progress|mid|prewire|rough/.test(t)) return 'progress';
-  return 'other';
+  const trigger = triggerFromText(m.due, m.label);
+  return trigger === 'mid_project' ? 'progress' : trigger === 'date' ? 'other' : trigger;
 }
 
-/** The business-rules payment schedule (standard 50/40/10 or whole-home 30/30/30/10) as proposal milestones. */
+/** Schedules for new drafts. The historical wholeHome key is kept for existing versions only. */
 export function scheduleFromTerms(rules: PricingRules, key: Exclude<PaymentTermsKey, ''>): Milestone[] {
   const terms = rules.paymentTerms[key];
   const out = terms.milestones.map((m, i) => ({ id: milestoneKey(m.label, i), label: m.label, basisPoints: Math.round(m.percent * 100), due: m.due }));
@@ -290,7 +297,7 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
   if (missingCost) out.push({ key: 'unifi_cost', message: `${missingCost} UniFi line${missingCost === 1 ? ' has' : 's have'} no unit cost. Current prices will stay unchanged.`, blocking: false });
   if (mismatched) out.push({ key: 'unifi', message: `${mismatched} UniFi line${mismatched === 1 ? ' needs' : 's need'} repricing at cost plus markup (${pp.unifiMarkupPercent}% unless customized).`, blocking: false });
   if (rules.paymentTerms.neverFullUpfront && c.paymentSchedule.length === 1 && milestoneDueEvent(c.paymentSchedule[0]!) === 'acceptance') {
-    out.push({ key: 'payment_terms', message: 'Projects are never 100% upfront: use the standard (50/40/10) or whole-home (30/30/30/10) schedule.', blocking: false });
+    out.push({ key: 'payment_terms', message: 'Projects are never 100% upfront: use the standard (50/40/10) or new construction (30/30/30/10) schedule.', blocking: false });
   }
   return out;
 }

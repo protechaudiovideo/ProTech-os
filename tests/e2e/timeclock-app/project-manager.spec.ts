@@ -93,6 +93,6 @@ test("admin can assign project manager when editing or creating a user", async (
   expect(writes.at(-1)).toMatchObject({ path: "/api/admin/users/test-tech", body: { role: "project_manager" } });
   // ProTech OS (D-07): new employees are added in ProTech OS; Add User explains that instead of a form.
   await page.getByTestId("button-add-user").click();
-  await expect(page.getByTestId("panel-add-user-protech")).toContainText("Admin → Users");
+  await expect(page.getByTestId("panel-add-user-protech")).toContainText("Settings → People and access → Users");
   await expect(page.getByTestId("select-user-role")).toHaveCount(0);
 });

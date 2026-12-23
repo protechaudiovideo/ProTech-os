@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
@@ -30,6 +30,25 @@ async function copyLink(page: Page, seq: number) {
   return new URL(new URL(link).pathname, page.url()).href;
 }
 
+async function classify(page: Page) {
+  await page.locator('#field-requested-by').fill('Taylor Reed');
+  await page.getByRole('dialog').getByRole('radio', { name: 'No', exact: true }).click();
+}
+
+async function approve(browser: Browser, page: Page, seq: number) {
+  const owner = await browser.newPage({ viewport: page.viewportSize() });
+  try {
+    await login(owner, 'admin@e2e.test');
+    await owner.goto(page.url());
+    const button = owner.getByTestId(`button-approve-change-order-${seq}`);
+    await button.click();
+    await expect(button).toBeHidden();
+  } finally {
+    await owner.close();
+  }
+  await page.reload();
+}
+
 async function fits(page: Page) {
   const excess = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(excess).toBeLessThanOrEqual(1);
@@ -48,6 +67,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await page.goto(`/projects/${(await fieldJob()).id}?tab=change-orders`);
   await page.getByTestId('button-field-change').click();
   const dialog = page.getByRole('dialog');
+  await classify(page);
   await dialog.locator('#field-description').fill('Install amplifier for the patio speakers');
   await dialog.locator('#field-catalog').fill('Sonos Amp');
   await dialog.getByRole('button', { name: /Sonos Amp/ }).click();
@@ -95,6 +115,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await expect(page.getByTestId('client-status-change-order-1')).toContainText('Accepted by Taylor Reed');
   await page.getByTestId('button-extend-change-order-1').click();
   await expect(dialog).toContainText('Pause work');
+  await classify(page);
   await dialog.locator('#field-description').fill('Replace damaged speaker wire');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('checkbox', { name: /Separate trip/ }).click();
@@ -105,7 +126,10 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await dialog.getByRole('button', { name: 'Review price' }).click();
   await expect(dialog).not.toContainText('Office courtesy discount');
   await expect(dialog.getByTestId('field-fixed-price')).toHaveText('$225.00');
-  await dialog.getByRole('button', { name: 'Create change order' }).click();
+  await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
+  await expect(page.getByTestId('status-change-order-2')).toHaveText('Ready for Ben');
+  await expect(page.getByTestId('button-send-client-change-order-2')).toHaveCount(0);
+  await approve(browser, page, 2);
   await expect(page.getByTestId('total-change-order-2')).toContainText('$225.00');
   const extraLink = await copyLink(page, 2);
   const reviewer = await browser.newPage({ viewport: page.viewportSize(), isMobile, hasTouch: isMobile });
@@ -124,24 +148,60 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await expect(page.getByTestId('client-row-change-order-2')).toContainText('Leave this work on hold');
   await expect(page.getByTestId('button-send-client-change-order-2')).toHaveCount(0);
   await expect(page.getByTestId('button-extend-change-order-2')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Revise field change' }).click();
+  await expect(dialog.locator('#field-description')).toHaveValue('Replace damaged speaker wire');
+  await dialog.locator('#field-description').fill('Repair the damaged section near the speaker');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Review price' }).click();
+  await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
+  await expect(page.getByTestId('status-change-order-3')).toHaveText('Ready for Ben');
+  await expect(page.getByTestId('card-change-order-2')).toContainText('A newer revision is on this job');
+  await expect(page.getByTestId('button-send-client-change-order-3')).toHaveCount(0);
   await expect(page.getByTestId('client-status-change-order-1')).toContainText('Accepted by Taylor Reed');
   await expect(page.getByTestId('total-change-order-1')).toContainText('$1,199.00');
 });
 
-test('a small courtesy stays a private job note and does not create a billable order', async ({ page }) => {
+test('a courtesy needs a decision, stays private and cannot be sent or billed', async ({ page, browser }) => {
   await login(page, 'pm@e2e.test');
   const job = await fieldJob();
   await page.goto(`/projects/${job.id}?tab=change-orders`);
   await page.getByTestId('button-field-change').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: /Courtesy/ }).click();
+  await classify(page);
   await dialog.locator('#field-description').fill('Rebooted the router');
-  await expect(dialog.locator('#field-catalog')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Log courtesy' }).click();
-  await expect(dialog).toBeHidden();
-  await page.reload();
-  await expect(page.getByTestId('button-field-change')).toBeVisible();
-  await expect(page.getByTestId(/^card-change-order-/)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.locator('#field-reason').fill('We offered this small favor.');
+  await dialog.getByRole('button', { name: 'Review price' }).click();
+  await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
+  await expect(page.getByTestId('status-change-order-1')).toHaveText('Ready for Ben');
+  await approve(browser, page, 1);
+  await expect(page.getByTestId('status-change-order-1')).toHaveText('No charge recorded');
+  await expect(page.getByTestId('button-send-client-change-order-1')).toHaveCount(0);
   const notes = await page.request.get(`/api/crm/customers/${job.customer_id}/timeline?kind=note`);
   expect((await notes.json()).items).toEqual([expect.objectContaining({ body: 'Rebooted the router', projectId: job.id })]);
+});
+
+test('converting a disputed office issue keeps one active quote and preserves the owner decision', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const job = await fieldJob();
+  const response = await page.request.post(`/api/lifecycle/jobs/${job.id}/change-orders/items`, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { kind:'scope',description:'Extra cable on the patio',review:{ requestedBy:'Taylor Reed',ourMistake:false,exception:'dispute' } },
+  });
+  expect(response.status()).toBe(201);
+  await page.goto(`/projects/${job.id}?tab=change-orders`);
+  await page.getByRole('button', { name:'Quote on site' }).click();
+  await expect(page.locator('#field-exception')).toHaveValue('dispute');
+  await page.locator('#field-exception').selectOption('standard');
+  await page.locator('#field-description').fill('Install additional cable on the patio');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button',{ name:'Next' }).click();
+  await dialog.locator('#field-schedule').fill('During this visit');
+  await dialog.getByRole('button',{ name:'Review price' }).click();
+  await dialog.getByRole('button',{ name:'Ask Ben to review' }).click();
+  await expect(page.getByTestId('status-change-order-2')).toHaveText('Ready for Ben');
+  await expect(page.getByTestId(/^card-change-order-/)).toHaveCount(1);
+  await expect(page.getByTestId('card-change-order-2')).toContainText('Disputed scope');
+  await expect(page.getByTestId('button-send-client-change-order-2')).toHaveCount(0);
 });

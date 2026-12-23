@@ -40,7 +40,8 @@ export const inquiryFacts = z.strictObject({
   referral: short(160).optional(),
   timing: short(160).optional(),
   plansAttached: z.boolean().optional(),
-  estimatedValueCents: z.number().int().nonnegative().max(100_000_000_000).optional(),
+  estimatedValueCents: z.number().int().nonnegative().max(100_000_000_000).optional()
+    .describe('Known estimate for this project only. Never request a budget or use other amounts from a message.'),
   intent: z.enum(['sales', 'service', 'unknown']).optional(),
   message: z
     .string()
@@ -127,6 +128,7 @@ export interface InquiryDetail extends InquiryListRow {
   related: InquiryListRow[];
   originalUrl: string | null;
   canService: boolean;
+  appointmentCheck: string | null;
 }
 export interface MailPreview {
   complete: boolean;

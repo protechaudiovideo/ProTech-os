@@ -7,6 +7,8 @@ import {
   smsEvents, smsInboundMessages, smsMessages, smsRules, smsSettings, smsTemplates, users,
   type SmsEvent, type SmsEventStatus, type SmsMessage, type SmsRule, type SmsSettings, type SmsTemplate,
 } from '@shared/schema';
+import { SMS_UNCERTAIN, smsOutcome } from '@shared/autosms/delivery';
+import { conflict } from '../lib/http';
 import { formatPhone } from '@shared/autosms/format';
 import type { Db } from '../db';
 import { loadPrincipal } from '../access/permissions';
@@ -222,7 +224,14 @@ export async function updateEvent(db: Conn, id: string, data: Partial<typeof sms
 export async function deleteEvents(db: Db, ids: string[]) {
   if (!ids.length) return;
   await db.transaction(async (tx) => {
-    const msgIds = (await tx.select({ id: smsMessages.id }).from(smsMessages).where(inArray(smsMessages.eventId, ids))).map((m) => m.id);
+    // Deletion followed by a calendar refresh must not erase an unresolved claim.
+    await tx.select({id:smsEvents.id}).from(smsEvents).where(inArray(smsEvents.id,ids)).for('update');
+    const messages = await tx.select({id:smsMessages.id,status:smsMessages.status,errorDetails:smsMessages.errorDetails,
+      direction:smsMessages.direction}).from(smsMessages).where(inArray(smsMessages.eventId,ids));
+    if (messages.some(m => m.direction === 'outbound' && (m.status === 'sending' || smsOutcome(m) === 'unknown'))) {
+      throw conflict(SMS_UNCERTAIN, 'delivery_unknown');
+    }
+    const msgIds = messages.map(m => m.id);
     if (msgIds.length) await tx.update(smsInboundMessages).set({ matchedMessageId: null }).where(inArray(smsInboundMessages.matchedMessageId, msgIds));
     await tx.update(smsInboundMessages).set({ matchedEventId: null }).where(inArray(smsInboundMessages.matchedEventId, ids));
     await tx.delete(smsMessages).where(inArray(smsMessages.eventId, ids));

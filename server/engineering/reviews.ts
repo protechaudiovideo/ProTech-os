@@ -1,3 +1,4 @@
+import { syncRouteMeasurements } from './route-measurements';
 import { syncBench } from './bench-sync';
 import { addObservations } from './observations';
 import { randomUUID } from 'node:crypto';
@@ -37,8 +38,11 @@ function scope(p: Principal) {
 }
 function design(ctx: EngineeringContext) {
   // Pricing, display names and revision counters do not change the design.
-  const { quoteRevision, title, ...inputs } = ctx;
+  const { quoteRevision, acceptedChange, title, ...inputs } = ctx;
   return sha256(canonicalJson(inputs));
+}
+function reviewRevision(ctx: EngineeringContext, fingerprint: string, row?: Saved) {
+  return sha256([fingerprint, ctx.quoteRevision, ...(ctx.acceptedChange ? [ctx.acceptedChange] : []), row?.revision, row?.status].join('|'));
 }
 
 export async function readDesign(
@@ -57,7 +61,7 @@ export async function readDesign(
     .from(reviews)
     .where(and(scope(p), eq(reviews.quoteId, id)));
   const fingerprint = design(ctx);
-  const revision = sha256([fingerprint, ctx.quoteRevision, row?.revision, row?.status].join('|'));
+  const revision = reviewRevision(ctx, fingerprint, row);
   return { ctx, row, fingerprint, revision };
 }
 type Design = Awaited<ReturnType<typeof readDesign>>;
@@ -127,7 +131,7 @@ export async function reviewView(db: Db, state: Design): Promise<EngineeringRevi
     stale,
     canEdit: true,
     researchEnabled: online && allowanceStatus !== 'pending' && (!stale || settings.used < settings.monthlyLimit),
-    automatic: online && settings.auto,
+    automatic: !ctx.acceptedChange && online && settings.auto,
     atLimit: online && settings.used >= settings.monthlyLimit,
     allowanceStatus,
     status: stale ? 'local' : timedOut ? 'failed' : (row?.status ?? 'local'),
@@ -166,22 +170,29 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
     row.notes !== notes ||
     canonicalJson(row.answers) !== canonicalJson(answers);
   if (!changed) {
+    // A legacy review can already be complete when its first measurement
+    // becomes due. An explicit recheck can assign it without running research.
+    const reuse = async () => {
+      await db.transaction(tx => syncRouteMeasurements(tx, p, ctx.quoteId, ctx.quoteRevision!));
+      return state;
+    };
     const waiting =
       row.allowanceStatus === 'pending' &&
       row.allowanceEnvironment === environment() &&
       row.allowanceMonth === utcMonth();
     if (row.status === 'queued' || waiting) {
       if (edit.research) throw conflict('This review is already waiting.');
-      return state;
+      return reuse();
     }
     if (
       !edit.research &&
       ((row.status === 'completed' && Date.now() - row.checkedAt.getTime() < lifetime) ||
         (row.allowanceStatus === 'declined' && row.allowanceMonth === utcMonth()))
     )
-      return state;
+      return reuse();
   }
-  const queued = edit.research || (settings.auto && enabled && (changed || row.status !== 'failed'));
+  // Applied contract changes invalidate the earlier design without authorizing new paid work.
+  const queued = edit.research || (!ctx.acceptedChange && settings.auto && enabled && (changed || row.status !== 'failed'));
   // Start the initial check immediately. Subsequent automatic edits replace the
   // waiting version, so a burst of saves uses one reservation at the next tick.
   const delay = queued ? (!edit.research && row && changed ? 120000 : 0) : 300000;
@@ -202,6 +213,7 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
     answers,
     authorId: p.userId,
     quoteRev: ctx.quoteRevision!,
+    designBasis: sql`core.engineering_design_basis(${ctx.quoteId})`,
     fingerprint,
     revision: randomUUID(),
     result,
@@ -216,9 +228,17 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
     allowanceMonth: null,
   };
   const saved = await db.transaction(async (tx) => {
-    const current = await tx.execute(sql`select id from proposals.quotes where tenant_id=${ctx.tenantId}
+    const current = await tx.execute<{ status: string }>(sql`select status from proposals.quotes where tenant_id=${ctx.tenantId}
       and id=${ctx.quoteId} and rev=${values.quoteRev} for share`);
     if (!current.rows.length) throw stale();
+    if (current.rows[0].status === 'accepted') {
+      // Applying a change advances the project revision without rewriting
+      // the quote. Lock both before binding results to the selected design.
+      const { rows } = await tx.execute<{ revision: number }>(sql`
+        select change_order_revision::int as revision from proposals.projects
+        where tenant_id=${ctx.tenantId} and quote_id=${ctx.quoteId} for share`);
+      if ((rows[0]?.revision ?? 0) !== (ctx.acceptedChange ?? 0)) throw stale();
+    }
     const [written] = row
       ? await tx
           .update(reviews)
@@ -240,13 +260,14 @@ export async function saveReview(db: Db, p: Principal, state: Design, edit: Edit
         where quote_id=${ctx.quoteId} and outcome='passed' and finding_id is not null`);
     }
     await indexLessons(tx, written, ctx);
+    await syncRouteMeasurements(tx, p, ctx.quoteId, ctx.quoteRevision!);
     return written;
   });
   return {
     ctx,
     row: saved,
     fingerprint,
-    revision: sha256([fingerprint, ctx.quoteRevision, saved.revision, saved.status].join('|')),
+    revision: reviewRevision(ctx, fingerprint, saved),
   };
 }
 
@@ -382,7 +403,9 @@ export async function listReviews(db: Db, p: Principal): Promise<EngineeringSumm
       case when r.status='researching' and r.next_check<now() then 'failed' else r.status end as status,r.checked_at as "reviewedAt",
       (select count(*)::int from jsonb_array_elements(r.result->'findings') f where ${pending} and f->>'critical'='true') as critical,
       (select count(*)::int from jsonb_array_elements(r.result->'findings') f where ${pending})
-        + case when q.rev<>r.quote_rev or r.checked_at<now()-interval '30 days' then 1 else 0 end as unresolved
+        + case when r.design_basis is distinct from core.engineering_design_basis(q.id)
+          or r.checked_at<now()-interval '30 days' or coalesce(jsonb_array_length(r.result->'findings'),0)=0
+          then 1 else 0 end as unresolved
     from core.engineering_reviews r join proposals.quotes q on q.id=r.quote_id and q.tenant_id=r.tenant_id
     where r.tenant_id=${PROTECH_TENANT} and r.visibility=${visibility(p)}
     order by critical desc, r.checked_at desc`);

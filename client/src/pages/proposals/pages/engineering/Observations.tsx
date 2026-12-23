@@ -12,9 +12,11 @@ function Review({ row }: { row: Observation }) {
   const [parts, set] = useState<Part[]>(row.parts.length ? row.parts : [{ brand: '', model: '' }]);
   const [issue, select] = useState(row.issue);
   const [evidence, record] = useState(row.evidence);
+  const [fix, setFix] = useState(row.review?.fix ?? '');
+  const [standard, setStandard] = useState(row.review?.standardUrl ?? '');
   const [reference, cite] = useState(row.reference || (row.sources.includes('Bench test') ? 'bench-test' : ''));
   const action = useMutation({
-    mutationFn: (status: 'confirmed' | 'retired') =>
+    mutationFn: ({ status, verified }: { status: 'confirmed' | 'retired'; verified?: boolean }) =>
       osFetch(api, {
         body: {
           id: row.id,
@@ -24,6 +26,8 @@ function Review({ row }: { row: Observation }) {
           issue,
           reference,
           evidence,
+          fix,
+          ...(status === 'confirmed' && standard.trim() && { standardUrl: standard.trim(), standardVerified: verified }),
         },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['engineering'] }),
@@ -36,9 +40,12 @@ function Review({ row }: { row: Observation }) {
         <span className="small muted">
           {row.sources.length === 1 ? row.sources[0] : row.sources.length + ' sources'} ·{' '}
           {new Date(row.at).toLocaleDateString()}
+          {row.recheck ? ' · Check again' : row.status === 'confirmed' && row.review?.standardUrl && ' · Standard linked'}
         </span>
       </summary>
       <div className="stack">
+        {row.recheck && <Banner kind="warn">The bench result or configuration changed. Review current proof or retire this check.</Banner>}
+        {row.review && <p className="small">Reviewed by {row.review.owner} · {new Date(row.review.at).toLocaleDateString()}</p>}
         {row.examples.map((e, i) => (
           <div key={i} className="small eng-example">
             {e}
@@ -51,7 +58,7 @@ function Review({ row }: { row: Observation }) {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            action.mutate('confirmed');
+            action.mutate({ status: 'confirmed', verified: new FormData(e.currentTarget).has('standard') });
           }}
         >
           {parts.map((p, i) => (
@@ -120,6 +127,19 @@ function Review({ row }: { row: Observation }) {
               required
             />
           </label>
+          <label>
+            Fix or next test
+            <textarea value={fix} onChange={e => setFix(e.target.value)} maxLength={1200} rows={2}
+              placeholder="Record the working configuration or what still needs proof." />
+          </label>
+          <label>
+            Approved standard in Notion (optional)
+            <Input type="url" placeholder="https://www.notion.so/…" maxLength={500} value={standard}
+              onChange={e => setStandard(e.target.value)} />
+          </label>
+          {!!standard.trim() && <label className="row">
+            <input type="checkbox" key={standard} name="standard" required />I verified the company standard was approved in Notion.
+          </label>}
           <label className="row">
             <input type="checkbox" required />I verified this evidence applies to this equipment.
           </label>
@@ -128,7 +148,7 @@ function Review({ row }: { row: Observation }) {
               {row.status === 'confirmed' ? 'Update check' : 'Confirm check'}
             </Button>
             {row.status !== 'retired' && (
-              <Button type="button" disabled={action.isPending} onClick={() => action.mutate('retired')}>
+              <Button type="button" disabled={action.isPending} onClick={() => action.mutate({ status: 'retired' })}>
                 Retire
               </Button>
             )}
@@ -150,7 +170,8 @@ export function Observations() {
   if (q.isPending) return <Loading label="Checking equipment reports…" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const { observations, impacts } = q.data;
-  const rows = observations.filter((r) => r.status === filter);
+  const status = (row: Observation) => row.recheck ? 'candidate' : row.status;
+  const rows = observations.filter((r) => status(r) === filter);
   return (
     <>
       {impacts.length > 0 && (
@@ -175,11 +196,10 @@ export function Observations() {
         </section>
       )}
       <details className="card card-pad eng-source eng-observations">
-        <summary>Equipment lessons · {observations.filter((r) => r.status === 'candidate').length} to review</summary>
+        <summary>Equipment lessons · {observations.filter((r) => status(r) === 'candidate').length} to review</summary>
         <div className="stack">
           <p className="small muted">
-            Reports flag possible problems. Confirm each check against a test or a technical document before relying on
-            it.
+            Confirm the exact setup with a test or technical document. Confirming a check leaves company standards in Notion unchanged.
           </p>
           <div className="row eng-between">
             {(['candidate', 'confirmed', 'retired'] as const).map((k, i) => (

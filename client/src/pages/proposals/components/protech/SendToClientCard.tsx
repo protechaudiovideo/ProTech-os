@@ -11,11 +11,12 @@ export function SendToClientCard({ quote, disabled }: { quote: Quote; disabled: 
   const [open, setOpen] = useState(false);
   const status = useSendStatus('proposals', quote.id);
   const sent = !!status.data?.document?.firstSentAt;
-  const canSend = quote.status === 'open' || quote.status === 'presented';
+  const canSend = status.data?.canRelease && (quote.status === 'open' || quote.status === 'presented');
+  if (!status.data?.canRelease && !status.data?.document) return null;
   return (
     <section className="card card-pad stack" aria-labelledby="os-send-h" data-testid="card-send-client">
-      <h2 className="qe-h2" id="os-send-h">Send to client</h2>
-      <p className="small muted">Emails (and texts, if you like) the client a short note with a private link to this proposal. They choose options, accept, sign and pay the deposit there. It presents the proposal like Share does.</p>
+      <h2 className="qe-h2" id="os-send-h">{canSend ? 'Send to client' : 'Client activity'}</h2>
+      {canSend && <p className="small muted">Email or text a private link to the proposal. The client can choose options, sign and pay the deposit there.</p>}
       <SendStatusLine status={status.data} />
       {status.data?.link && <p className="xs muted">Client link: <code className="break-all" data-testid="text-send-link">{status.data.link}</code></p>}
       {canSend && quote.status !== 'accepted' && (

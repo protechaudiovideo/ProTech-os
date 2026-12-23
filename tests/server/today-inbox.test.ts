@@ -393,7 +393,7 @@ describe('change orders through the inbox (TOD-025)', () => {
     const [job] = await db.insert(coreProjects).values({ customerId: c!.id, name: 'Kitchen and theater' }).returning();
     await db.insert(pmProjects).values({ name: 'Kitchen list', coreProjectId: job!.id });
     const addAndSend = async () => {
-      await mike.post(`/api/lifecycle/jobs/${job!.id}/change-orders/items`).send({ kind: 'equipment', description: 'Sonos Era 100', quantity: 2, unitPriceCents: 24_900 }).expect(201);
+      await mike.post(`/api/lifecycle/jobs/${job!.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'equipment', description: 'Sonos Era 100', quantity: 2, unitPriceCents: 24_900 }).expect(201);
       const list = (await mike.get(`/api/lifecycle/jobs/${job!.id}/change-orders`).expect(200)).body.changeOrders;
       const draft = list.find((x: { status: string }) => x.status === 'draft');
       const sent = await mike.post(`/api/lifecycle/change-orders/${draft.id}/send`).send({}).expect(200);

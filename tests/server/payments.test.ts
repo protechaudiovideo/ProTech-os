@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import {
-  auditLog, customers, inboxItems, invoiceMilestones, invoiceReminders, invoices, jobLifecycle, notifications, payments, projects as coreProjects, stripeEvents,
+  auditLog, changeOrders, clientDocuments, customers, inboxItems, invoiceMilestones, invoiceReminders, invoices, jobBillingEvidence, jobLifecycle, notifications, payments, projects as coreProjects, stripeEvents,
   userPermissionOverrides,
 } from '@shared/schema';
 import { cardFeeCents, creditedCents, invoiceStatusFor } from '@shared/payments';
@@ -421,6 +421,7 @@ describe('PAY-030 the payments ledger, refunds and disputes', () => {
     expect(changed).toHaveLength(1);
 
     // With an issued invoice, Mark paid pays the invoice; online payments are refunded instead of undone.
+    await db.insert(jobBillingEvidence).values({ jobId: j.id, firstInstallOn: localDate() });
     const second = await issueInvoice(db, { sourceKey: `milestone:${milestones[1]!.id}`, kind: 'progress', jobId: j.id, customerId: null, milestoneId: milestones[1]!.id, label: milestones[1]!.label, amountCents: milestones[1]!.amountCents });
     const { intent } = await payWith(tokenOf(second.payUrl), 'card', 'succeeded');
     await pubPost(`${tokenOf(second.payUrl)}/refresh`, { intentId: intent.intentId });
@@ -503,12 +504,16 @@ describe('PAY-040 progress invoicing', () => {
     expect(await runInvoiceAutomation(db, { jobId: j.id })).toMatchObject({ issued: [] });
     await db.insert(jobLifecycle).values({ jobId: j.id, installStart: addDays(localDate(), 3) }).onConflictDoUpdate({ target: jobLifecycle.jobId, set: { installStart: addDays(localDate(), 3) } });
     expect((await runInvoiceAutomation(db, { jobId: j.id })).issued).toHaveLength(0);
-    const later = await runInvoiceAutomation(db, { jobId: j.id, today: addDays(localDate(), 3) });
+    expect((await runInvoiceAutomation(db, { jobId: j.id, today: addDays(localDate(), 3) })).issued).toEqual([]);
+    await db.insert(jobBillingEvidence).values({ jobId: j.id, firstInstallOn: localDate() });
+    const later = await runInvoiceAutomation(db, { jobId: j.id });
     expect(later.issued).toHaveLength(1);
     expect((await inv(later.issued[0]!.invoiceId)).kind).toBe('progress');
     const ms = await db.select().from(invoiceMilestones).where(eq(invoiceMilestones.jobId, j.id));
     const final = ms.find((m) => m.trigger === 'substantial_completion')!;
     await db.update(invoiceMilestones).set({ triggeredAt: localDate() }).where(eq(invoiceMilestones.id, final.id));
+    expect((await runInvoiceAutomation(db, { jobId: j.id })).issued).toEqual([]);
+    await db.update(jobBillingEvidence).set({ handoverOn: localDate() }).where(eq(jobBillingEvidence.jobId, j.id));
     const fin = await runInvoiceAutomation(db, { jobId: j.id });
     expect((await inv(fin.issued[0]!.invoiceId)).kind).toBe('final');
 
@@ -575,12 +580,20 @@ describe('PAY-045 change orders, reminders, receipts, void', () => {
   it('a change order is invoiced in full by default (or the set share); it goes to Ben as “invoice to send”', async () => {
     const { admin } = await people();
     const { job: j } = await job();
-    const co = await issueChangeOrderInvoice(db, { changeOrderId: 'co-1', jobId: j.id, customerId: null, label: 'Change order 1: extra TV', totalCents: 240_000 });
+    const change = async (seq: number, acceptedTotalCents: number) => {
+      const [row] = await db.insert(changeOrders).values({ jobId: j.id, seq, status: 'sent' }).returning();
+      await db.insert(clientDocuments).values({ kind: 'change_order', jobId: j.id, customerId: j.customerId,
+        title: 'Signed addition', changeOrderId: row!.id, refId: row!.id, signedAt: new Date(), acceptedAt: new Date(), acceptedTotalCents });
+      return row!.id;
+    };
+    const first = await change(1, 240_000);
+    const second = await change(2, 100_001);
+    const co = await issueChangeOrderInvoice(db, { changeOrderId: first, jobId: j.id, customerId: null, label: 'Change order 1: extra TV', totalCents: 240_000 });
     const row = await inv(co.invoiceId);
-    expect(row).toMatchObject({ kind: 'change_order', amountCents: 240_000, changeOrderId: 'co-1', sendState: 'awaiting_approval' });
-    expect((await issueChangeOrderInvoice(db, { changeOrderId: 'co-1', jobId: j.id, customerId: null, label: 'again', totalCents: 1 })).invoiceId).toBe(co.invoiceId);
+    expect(row).toMatchObject({ kind: 'change_order', amountCents: 240_000, changeOrderId: first, sendState: 'awaiting_approval' });
+    expect((await issueChangeOrderInvoice(db, { changeOrderId: first, jobId: j.id, customerId: null, label: 'again', totalCents: 1 })).invoiceId).toBe(co.invoiceId);
     await savePaymentSettings(db, { changeOrderPercent: 50 }, null);
-    const half = await issueChangeOrderInvoice(db, { changeOrderId: 'co-2', jobId: j.id, customerId: null, label: 'Change order 2', totalCents: 100_001 });
+    const half = await issueChangeOrderInvoice(db, { changeOrderId: second, jobId: j.id, customerId: null, label: 'Change order 2', totalCents: 100_001 });
     expect((await inv(half.invoiceId)).amountCents).toBe(50_001);
     const [item] = await db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, `invoice-send:${co.invoiceId}`));
     expect(item).toMatchObject({ type: 'invoice_send', handler: 'money.invoice_send' });
@@ -591,12 +604,15 @@ describe('PAY-045 change orders, reminders, receipts, void', () => {
   it('overdue reminders carry the pay link, for milestones and for other invoices', async () => {
     const { ben } = await people();
     const { job: j, customer } = await job();
-    await acceptedSchedule(j.id, addDays(localDate(), -20));
-    const { issued: [dep] } = await runInvoiceAutomation(db, { jobId: j.id, today: addDays(localDate(), -20) });
+    const today = '2026-06-23';
+    await acceptedSchedule(j.id, addDays(today, -20));
+    const { issued: [dep] } = await runInvoiceAutomation(db, { jobId: j.id, today: addDays(today, -20) });
     await ben.post(`/api/money/invoices/${dep!.invoiceId}/mark-sent`);
-    const co = await issueInvoice(db, { sourceKey: 'co:3', kind: 'change_order', jobId: null, customerId: customer.id, label: 'CO 3', amountCents: 9_000, dueDate: addDays(localDate(), -8) });
+    const co = await issueInvoice(db, { sourceKey: 'service:3', kind: 'service', jobId: null, customerId: customer.id, label: 'Service 3', amountCents: 9_000, dueDate: addDays(today, -8) });
     await ben.post(`/api/money/invoices/${co.invoiceId}/mark-sent`);
-    const out = await runInvoiceReminders(db);
+    await db.update(invoices).set({ sentAt: new Date(addDays(today, -20) + 'T15:00:00Z') }).where(eq(invoices.id, dep!.invoiceId));
+    await db.update(invoices).set({ sentAt: new Date(addDays(today, -8) + 'T15:00:00Z') }).where(eq(invoices.id, co.invoiceId));
+    const out = await runInvoiceReminders(db, today);
     expect(out.prepared).toBe(2);
     const rows = await db.select().from(invoiceReminders);
     const byInvoice = new Map(rows.map((r) => [r.invoiceId, r]));
@@ -604,7 +620,7 @@ describe('PAY-045 change orders, reminders, receipts, void', () => {
     expect(byInvoice.get(dep!.invoiceId)!.level).toBe(14);
     expect(byInvoice.get(co.invoiceId)!.body).toContain(co.payUrl);
     expect(byInvoice.get(co.invoiceId)).toMatchObject({ level: 7, milestoneId: null, status: 'held' });
-    expect((await runInvoiceReminders(db)).prepared).toBe(0);
+    expect((await runInvoiceReminders(db, today)).prepared).toBe(0);
   });
 
   it('receipts are held unless receipt emails and sending are on; then the client gets one', async () => {

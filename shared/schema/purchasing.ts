@@ -57,6 +57,8 @@ export const jobFlags = purchasing.table('job_flags', {
   /** projects.projects.id (the job's materials list). */
   projectId: text('project_id').primaryKey(),
   coreProjectId: uuid('core_project_id').references(() => coreProjects.id, { onDelete: 'set null' }),
+  /** Set by the deposit timestamp trigger, never inferred from a later job assignment. */
+  depositCustomerId: uuid('deposit_customer_id'),
   depositClearedAt: timestamp('deposit_cleared_at', { withTimezone: true }),
   depositClearedByName: text('deposit_cleared_by_name'),
   /** For hand-made lists: a person confirms the project is accepted (D-Tools jobs count as accepted). */
@@ -95,6 +97,9 @@ export const purchaseRequests = purchasing.table(
     requestedByName: text('requested_by_name'),
     /** admin | project_manager | technician | bot | other: used by the approval rules (D-41). */
     requestedByRole: text('requested_by_role'),
+    issueRef: text('issue_ref'),
+    purpose: text('purpose').$type<'standard' | 'unexpected' | 'substitution' | 'test'>().notNull().default('standard'),
+    ancillaryCents: integer('ancillary_cents').notNull().default(0),
     orderId: uuid('order_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -144,6 +149,10 @@ export const purchaseOrders = purchasing.table(
     approvedTotalCents: integer('approved_total_cents'),
     /** Why the order needs Ben (plain language). Empty when it passed every gate. */
     approvalReasons: jsonb('approval_reasons').$type<string[]>().notNull().default([]),
+    reviewBasis: text('review_basis'),
+    earlyApproval: jsonb('early_approval').$type<{ projectId: string; actorId: string; actor: string; at: string; evidence: string; scope: string; depositVersion:string }>(),
+    uncertainAt: timestamp('uncertain_at', { withTimezone: true }),
+    uncertainReason: text('uncertain_reason'),
     approvalNotice: boolean('approval_notice').notNull().default(false),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedByName: text('approved_by_name'),

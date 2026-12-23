@@ -1,102 +1,109 @@
-// The daily report (plan 5.6, LIF-060..065): 8 sections (done, left, went well, didn't go well, notes, to order,
-// change orders, scope changes). On submit:
-//  - "To order" lines become purchase requests through purchasing-hooks.ts (a technician's are "needed" flags);
-//  - "Scope changes" go on the job's rolling change-order draft;
-//  - the report is filed on the job's timeline (the customer's timeline, with the job) and admins are notified.
-// One report per job, day and person; submitting again updates it (and adds only new lines, never twice).
-import { and, desc, eq, sql } from 'drizzle-orm';
-import { dailyReports, type DailyReport } from '@shared/schema';
-import { DAILY_REPORT_TEXT_SECTIONS, normText, runsJobs, type DailyReportInput, type Who } from '@shared/lifecycle';
+// One reviewed report creates work for a job/day. Notes never create work.
+// Report, issue identities and downstream draft writes commit together.
+import { and, desc, eq } from 'drizzle-orm';
+import { dailyReports, timelineEvents, type DailyReport } from '@shared/schema';
+import { DAILY_REPORT_TEXT_SECTIONS, type DailyReportInput } from '@shared/lifecycle';
+import type { ReportReview } from '@shared/daily-reports';
 import type { Db } from '../db';
-import { appendNotes, lockReport, reportNotes } from '../engineering/field-reports';
-import { addTimeline } from '../crm/timeline';
+import { sha256 } from '../lib/crypto';
+import { appendNotes, lockReport } from '../engineering/field-reports';
 import { notify } from '../platform/notifications';
 import { adminIds } from './approvals';
-import { addChangeOrderItem } from './change-orders';
-import { createPurchaseRequest } from './purchasing-hooks';
 import { jobOr404, localDate } from './store';
-
-export interface Author extends Who { userId: string; name: string }
+import { lockDay, reportDay, advanceDay, type Author } from './report-day';
+import { reportSchedule } from './report-schedule';
+import { planReport } from './report-plan';
+import { reportChoices, reportSummary, verifySources } from './report-evidence';
+import { applyIssues, previewIssueEdits } from './report-issues';
 
 export function reportText(r: Pick<DailyReport, 'sections' | 'toOrder' | 'scopeChanges'>): string {
   const parts: string[] = [];
   for (const s of DAILY_REPORT_TEXT_SECTIONS) {
-    const v = (r.sections as unknown as Record<string, string>)[s.key]?.trim();
+    const v = r.sections[s.key]?.trim();
     if (v) parts.push(`${s.label}:\n${v}`);
   }
-  if (r.toOrder.length) parts.push(`To order:\n${r.toOrder.map((t) => `- ${t.quantity} × ${t.item}${t.note ? ` (${t.note})` : ''}`).join('\n')}`);
-  if (r.scopeChanges.length) parts.push(`Scope changes:\n${r.scopeChanges.map((s) => `- ${s.description}${s.note ? ` (${s.note})` : ''}`).join('\n')}`);
+  if (r.toOrder.length) parts.push(`To order:\n${r.toOrder.map(t => `- ${t.quantity} × ${t.item}${t.note ? ` (${t.note})` : ''}`).join('\n')}`);
+  if (r.scopeChanges.length) parts.push(`Scope changes:\n${r.scopeChanges.map(s => `- ${s.description}${s.note ? ` (${s.note})` : ''}`).join('\n')}`);
   return parts.join('\n\n');
+}
+
+export async function previewDailyReport(db: Db, jobId: string, author: Author, input: DailyReportInput) {
+  const day = await reportDay(db, jobId, author, input.date);
+  const { items, removed } = planReport(day, input);
+  appendNotes(input.notes, day.engineering);
+  await previewIssueEdits(db, jobId, { items, removed });
+  await verifySources(db,author,day,items);
+  return { jobId, date: day.date, revision: day.revision,
+    followUps: items.map(({ id, existing, choice, ...item }) => ({ ...item, ...(choice && { choice: choice.action, sources: choice.sourceIds.length }), existingIssueId: existing ? id : null })),
+    withdrawals: removed.map(i => i.id), filed: false };
 }
 
 export async function submitDailyReport(db: Db, jobId: string, author: Author, input: DailyReportInput) {
   const job = await jobOr404(db, jobId);
-  const reportDate = input.date ?? localDate();
-  const report = await db.transaction(async (tx) => {
-    await lockReport(tx, jobId, author.userId, reportDate);
-    const notes = appendNotes(input.notes, await reportNotes(tx, jobId, author.userId, reportDate));
-    const sections = { done: input.done, left: input.left, wentWell: input.wentWell, didntGoWell: input.didntGoWell, notes, changeOrders: input.changeOrders };
-    const [row] = await tx.insert(dailyReports).values({
-      jobId, reportDate, authorId: author.userId, authorName: author.name, sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges,
-    }).onConflictDoUpdate({
-      target: [dailyReports.jobId, dailyReports.reportDate, dailyReports.authorId],
-      set: { sections, toOrder: input.toOrder, scopeChanges: input.scopeChanges, updatedAt: new Date() },
-    }).returning();
-    return row!;
+  const date = input.date;
+  const submissionKey = sha256(JSON.stringify([jobId, author.userId, input]));
+  const result = await db.transaction(async tx => {
+    await lockDay(tx, jobId, date);
+    await lockReport(tx, jobId, author.userId, date);
+    const day = await reportDay(tx, jobId, author, date);
+    if (day.report && day.canFile) {
+      const [saved] = await tx.select().from(dailyReports)
+        .where(and(eq(dailyReports.id, day.report.id), eq(dailyReports.submissionKey, submissionKey)));
+      if (saved) return {
+        report: saved, revision: day.revision, alreadyFiled: true,
+        purchaseRequests: [], changeOrderLines: [],
+      };
+    }
+    const plan = planReport(day, input);
+    const sections = {
+      done: input.done, left: input.left, wentWell: input.wentWell, didntGoWell: input.didntGoWell,
+      notes: appendNotes(input.notes, day.engineering), changeOrders: input.changeOrders,
+    };
+    const review: ReportReview = {
+      ...await reportChoices(tx, author, day, plan.items),
+      decisions: input.decisions, issueIds: plan.items.map(i => i.id), noteIds: day.notes.map(n => n.id),
+      draftId: input.draftId ?? day.report?.review?.draftId,
+    };
+    const content = {
+      sections, review, submissionKey,
+      toOrder: plan.items.filter(i => i.kind === 'part').map(i => ({
+        issueId: i.id, item: i.description, quantity: i.quantity, note: i.note ?? undefined,
+      })),
+      scopeChanges: plan.items.filter(i => i.kind === 'scope').map(i => ({
+        issueId: i.id, description: i.description, note: i.note ?? undefined,
+      })),
+    };
+    const [report] = day.report
+      ? await tx.update(dailyReports).set({ ...content, updatedAt: new Date() }).where(eq(dailyReports.id, day.report.id)).returning()
+      : await tx.insert(dailyReports).values({ ...content, jobId, reportDate: date, authorId: author.userId, authorName: author.name }).returning();
+    const effects = await applyIssues(tx, author, jobId, report!.id, plan);
+    if (job.customerId) {
+      const body = reportText(report!);
+      await tx.insert(timelineEvents).values({
+        customerId: job.customerId, projectId: jobId, kind: 'note', module: 'lifecycle', sourceRef: 'daily-report:' + report!.id,
+        title: `Daily report: ${job.name}, ${date} (${author.name})`, occurredAt: new Date(), body, actorUserId: author.userId,
+      }).onConflictDoUpdate({ target: [timelineEvents.module, timelineEvents.sourceRef], set: { body } });
+    }
+    const dayAfter = await advanceDay(tx, jobId, date);
+    return { report: report!, revision: dayAfter.revision, alreadyFiled: false, ...effects };
   });
 
-  const fieldOnly = !runsJobs(author);
-  const requests = [];
-  for (const t of input.toOrder) {
-    requests.push(await createPurchaseRequest(db, {
-      jobId, description: t.item, quantity: t.quantity, note: t.note ?? null, source: 'daily_report', sourceRef: report.id,
-      dedupeKey: `daily-report:${report.id}:${normText(t.item)}`, requestedBy: { userId: author.userId, name: author.name, fieldOnly },
-    }));
-  }
-  const changes = [];
-  for (const s of input.scopeChanges) {
-    changes.push(await addChangeOrderItem(db, {
-      jobId, kind: 'scope', description: s.description, note: s.note ?? null, source: 'daily_report', sourceRef: report.id,
-      dedupeKey: `daily-report:${report.id}:${normText(s.description)}`, by: { userId: author.userId, name: author.name },
-    }));
-  }
-
-  if (job.customerId) {
-    await addTimeline(db, {
-      customerId: job.customerId, projectId: jobId, kind: 'note', module: 'lifecycle', sourceRef: `daily-report:${report.id}`,
-      title: `Daily report: ${job.name}, ${reportDate} (${author.name})`, body: reportText(report), actorUserId: author.userId,
-    });
-  }
+  const r = result.report;
   await notify(db, {
-    userIds: (await adminIds(db)).filter((id) => id !== author.userId), module: 'crm', kind: 'daily_report',
-    title: `Daily report: ${job.name}`, body: `${author.name}, ${reportDate}${input.toOrder.length ? ` · ${input.toOrder.length} to order` : ''}${input.scopeChanges.length ? ` · ${input.scopeChanges.length} scope change(s)` : ''}`,
-    url: `/projects/${jobId}?tab=reports`, dedupeKey: `daily-report:${report.id}`,
+    userIds: (await adminIds(db)).filter(id => id !== author.userId), module: 'crm', kind: 'daily_report',
+    title: `Daily report: ${job.name}`, body: `${author.name}, ${date}${r.toOrder.length ? ` · ${r.toOrder.length} to order` : ''}${r.scopeChanges.length ? ` · ${r.scopeChanges.length} scope change(s)` : ''}`,
+    url: `/projects/${jobId}?tab=reports`, dedupeKey: 'daily-report:' + r.id,
   });
-  return { report, purchaseRequests: requests, changeOrderLines: changes.map((c) => ({ id: c.item.id, deduped: c.deduped })) };
+  return { ...result, report: { ...r, review: reportSummary(r.review) } };
 }
 
 export async function listDailyReports(db: Db, jobId: string, limit = 60) {
-  return db.select().from(dailyReports).where(eq(dailyReports.jobId, jobId)).orderBy(desc(dailyReports.reportDate), desc(dailyReports.submittedAt)).limit(limit);
+  return db.select().from(dailyReports).where(eq(dailyReports.jobId, jobId))
+    .orderBy(desc(dailyReports.reportDate), desc(dailyReports.submittedAt)).limit(limit);
 }
 
-export async function myReport(db: Db, jobId: string, userId: string, date: string) {
-  const [r] = await db.select().from(dailyReports).where(and(eq(dailyReports.jobId, jobId), eq(dailyReports.authorId, userId), eq(dailyReports.reportDate, date)));
-  return r ?? null;
-}
-
-/**
- * Jobs being installed on a day (the install window covers it, or a calendar "project" booking is that day) that
- * have no daily report for it yet. For the Today page ("missing daily reports").
- */
 export async function missingDailyReports(db: Db, date = localDate()) {
-  const rows = (await db.execute(sql`select p.id, p.name, c.display_name as customer_name from core.projects p
-    left join core.customers c on c.id = p.customer_id left join core.job_lifecycle l on l.job_id = p.id
-    where (
-      (l.install_start is not null and l.install_start <= ${date}::date and coalesce(l.install_end, l.install_start) >= ${date}::date)
-      or exists (select 1 from core.calendar_bookings b where b.project_id = p.id and b.event_type = 'project' and b.status <> 'cancelled'
-        and (b.starts_at at time zone 'America/New_York')::date <= ${date}::date and (b.ends_at at time zone 'America/New_York')::date >= ${date}::date)
-    )
-    and not exists (select 1 from core.daily_reports r where r.job_id = p.id and r.report_date = ${date}::date)
-    order by p.name`)).rows as Array<Record<string, unknown>>;
-  return rows.map((r) => ({ jobId: String(r.id), jobName: String(r.name), customerName: (r.customer_name as string | null) ?? null, date }));
+  return (await reportSchedule(db, date)).filter(r => !r.filed).map(r => ({
+    jobId: r.id, jobName: r.name, customerName: r.customerName, date, leadName: r.leadName, noteCount: r.noteCount,
+  }));
 }

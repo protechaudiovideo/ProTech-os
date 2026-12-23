@@ -83,6 +83,7 @@ class ReviewNeeded extends Error {
     readonly tenant: string,
     readonly quote: Quote,
     readonly reductions: string[],
+    readonly requestedBy: string,
   ) {
     super('Estimate needs review');
   }
@@ -105,14 +106,24 @@ export async function requireEstimateReview(ctx: AppContext, principal: Principa
         detail,
       'estimate_review',
     );
-  throw new ReviewNeeded(review.key, principal.tenantId, quote, review.reductions);
+  throw new ReviewNeeded(review.key, principal.tenantId, quote, review.reductions, principal.userId);
 }
 
 // Wait for publication to roll back before opening the internal decision.
 // No customer data or transcript excerpts enter the shared Inbox.
 export async function requestEstimateReview(error: unknown): Promise<never> {
   if (!(error instanceof ReviewNeeded)) throw error;
-  const { key, quote, tenant, reductions } = error;
+  const detail = await openEstimateReview(error);
+  throw conflict(
+    detail +
+      'Incomplete estimate. Resolve the flagged scope, parts and labor, then answer the review in the Inbox before presenting. Nothing was sent.',
+    'estimate_review',
+  );
+}
+
+export async function openEstimateReview({
+  key, quote, tenant, reductions, requestedBy,
+}: Pick<ReviewNeeded, 'key' | 'quote' | 'tenant' | 'reductions' | 'requestedBy'>) {
   const detail = reductions.length ? 'Reduced coverage since estimation — ' + reductions.join(', ') + '. ' : '';
   const db = getDb();
   await postInboxItem(db, {
@@ -127,16 +138,12 @@ export async function requestEstimateReview(error: unknown): Promise<never> {
       'Check Network Planner and the flagged scope, parts and labor in the saved proposal. After resolving the issues, type “Resolved” followed by what you verified. Only a proposal manager can clear this revision. This does not present or send it.',
     evidenceUrl: '/proposals/quotes/' + quote.id,
     onAnswer: handler,
-    data: { quoteId: quote.id, revision: quote.rev, tenant },
+    data: { quoteId: quote.id, revision: quote.rev, tenant, requestedBy },
   });
   await db.execute(sql`update core.inbox_items set status='expired', remind_at=null, updated_at=now()
     where handler=${handler} and status='open' and data->>'quoteId'=${quote.id}
     and data->>'tenant'=${tenant} and created_by_kind='system' and data->'revision' <= to_jsonb(${quote.rev}::bigint) and dedupe_key<>${key}`);
-  throw conflict(
-    detail +
-      'Incomplete estimate. Resolve the flagged scope, parts and labor, then answer the review in the Inbox before presenting. Nothing was sent.',
-    'estimate_review',
-  );
+  return detail;
 }
 
 registerInboxHandler(handler, async ({ db, item, actor, answer }) => {

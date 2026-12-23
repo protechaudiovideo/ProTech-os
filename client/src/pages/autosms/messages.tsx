@@ -18,6 +18,7 @@ import {
   PauseCircle,
   AlertTriangle,
 } from "lucide-react";
+import { smsOutcome } from "@shared/autosms/delivery";
 import { formatPhone } from "@shared/autosms/format";
 import type { SmsMessage as Message } from "@shared/schema";
 import { formatDateEST } from "./lib/format-date";
@@ -27,6 +28,7 @@ const statusIcon: Record<string, any> = {
   sent: CheckCircle2,
   delivered: CheckCircle2,
   failed: XCircle,
+  unknown: AlertTriangle,
   dry_run: FileText,
   sending: Clock,
   held: PauseCircle,
@@ -38,6 +40,7 @@ const statusColor: Record<string, string> = {
   sent: "text-green-600 dark:text-green-400",
   delivered: "text-green-600 dark:text-green-400",
   failed: "text-red-600 dark:text-red-400",
+  unknown: "text-amber-700 dark:text-amber-300",
   dry_run: "text-blue-600 dark:text-blue-400",
   sending: "text-muted-foreground",
   held: "text-amber-600 dark:text-amber-400",
@@ -55,7 +58,7 @@ export default function Messages() {
 
   const filteredMessages = messages
     .filter((m) => {
-      if (statusFilter !== "all" && m.status !== statusFilter) return false;
+      if (statusFilter !== "all" && smsOutcome(m) !== statusFilter) return false;
       if (directionFilter !== "all" && m.direction !== directionFilter) return false;
       if (searchTerm) {
         const term = searchTerm.toLowerCase();
@@ -105,6 +108,7 @@ export default function Messages() {
             <SelectItem value="sent">Sent</SelectItem>
             <SelectItem value="delivered">Delivered</SelectItem>
             <SelectItem value="failed">Failed</SelectItem>
+            <SelectItem value="unknown">Check delivery</SelectItem>
             <div className="mt-1 border-t px-2 pt-2 text-xs text-ink-muted">Held or simulated</div>
             <SelectItem value="dry_run">Dry Run</SelectItem>
             <SelectItem value="held">Held</SelectItem>
@@ -130,7 +134,8 @@ export default function Messages() {
       ) : (
         <div className="space-y-2">
           {filteredMessages.map((msg) => {
-            const StatusIcon = statusIcon[msg.status] || Clock;
+            const status = smsOutcome(msg);
+            const StatusIcon = statusIcon[status] || Clock;
             return (
               <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={msg.id}>
                 <div className="px-4 py-3">
@@ -148,9 +153,9 @@ export default function Messages() {
                         <Badge variant={msg.direction === "outbound" ? "outline" : "secondary"}>
                           {msg.direction}
                         </Badge>
-                        <span className={`flex items-center gap-1 text-[13px] font-medium ${statusColor[msg.status]}`}>
+                        <span className={`flex items-center gap-1 text-[13px] font-medium ${statusColor[status]}`}>
                           <StatusIcon className="w-3 h-3" />
-                          {msg.status.replace(/_/g, " ")}
+                          {status === "unknown" ? "Check delivery" : status.replace(/_/g, " ")}
                         </span>
                       </div>
                       <p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{msg.body}</p>

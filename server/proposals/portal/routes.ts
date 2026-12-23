@@ -7,13 +7,18 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
+import { staffLedger } from '../../money/agent-views';
+import { documentPayment } from './settlement';
 import { runsJobs, seesMoney } from '@shared/lifecycle';
 import { clientDocuments, clientSends } from '@shared/schema';
 import type { Db } from '../../db';
 import { currentPrincipal, requireAdmin, requireModule } from '../../access/middleware';
+import { isOperationsOwner } from '../../access/owner';
 import type { Principal } from '../../access/permissions';
 import { audit } from '../../core/audit';
-import { forbidden, HttpError, notFound, parseBody, uuidParam } from '../../lib/http';
+import { conflict, forbidden, HttpError, notFound, parseBody, uuidParam } from '../../lib/http';
+import { portalGuide } from '../../service/owner-guide';
+import { serveGuidePdf, serveGuideWeb } from '../../money/guide-pdf';
 import { rateLimit } from '../../lib/rate-limit';
 import { AppError } from '../http/errors';
 import { os } from '../os/context';
@@ -22,13 +27,13 @@ import { documentStatus, findDocument } from './documents';
 import { invoicePay, portalAsset, portalOverview, signedPdf, touchPortal } from './portal';
 import { acceptProposal, portalProposal, priceProposal, proposalDeposit, recipientsFor, sendProposal, sendView, viewProposal } from './proposal';
 import { channelStatus, getPortalSettings, savePortalSettings } from './settings';
+import { canShareDestination } from './release';
+import { deliveryReviews, verifyDelivery } from './delivery';
 import { portalFor, portalForToken, portalLinkForJob, portalUrl } from './tokens';
 import './money-mirror';
 
 const idParam = (v: unknown) => z.string().min(1).max(100).regex(/^[A-Za-z0-9_\-:.]+$/).parse(v);
 const session = (p: Principal) => p.via === 'session';
-/** D-39 / MNY-002: invoices and payments only for admins and Account Balances users. */
-const seesPayments = (p: Principal) => p.isAdmin || atLeast(p.access.balances ?? 'none', 'view');
 
 function translate(err: unknown, _req: Request, _res: Response, next: NextFunction) {
   if (err instanceof AppError) return next(new HttpError(err.status, err.message, err.code));
@@ -40,6 +45,7 @@ const sendBody = z.object({
   message: z.string().max(4000).optional(),
   emails: z.array(z.string().trim().email('Check the email address.').max(254)).max(10).default([]),
   phones: z.array(z.string().trim().min(7).max(30)).max(10).default([]),
+  reviewed: z.array(z.string().uuid()).max(20).optional(),
 });
 
 async function sendsFor(db: Db, documentId: string | null) {
@@ -47,10 +53,10 @@ async function sendsFor(db: Db, documentId: string | null) {
   return (await db.select().from(clientSends).where(eq(clientSends.documentId, documentId)).orderBy(desc(clientSends.createdAt)).limit(30)).map(sendView);
 }
 
-function statusFor(p: Principal, d: Awaited<ReturnType<typeof findDocument>>) {
+async function statusFor(db: Db, p: Principal, d: Awaited<ReturnType<typeof findDocument>>) {
   const s = documentStatus(d);
-  if (s && !seesPayments(p)) return { ...s, paidAt: null };
-  return s;
+  if (!s || !d?.acceptedAt || !staffLedger(p)) return s;
+  return { ...s, paidAt: (await documentPayment(db, d)).paidAt };
 }
 
 export function clientPortalRoutes(db: Db) {
@@ -77,6 +83,7 @@ export function clientPortalRoutes(db: Db) {
 
   // ---------- Proposals ----------
 
+  // @mcp proposals_sharing_status
   r.get('/proposals/:quoteId', requireModule('proposals', 'view'), async (req, res) => {
     const quoteId = idParam(req.params.quoteId);
     const p = currentPrincipal(req);
@@ -85,10 +92,13 @@ export function clientPortalRoutes(db: Db) {
     const ref = await ctx.db.prepare('SELECT c.customer_id FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id JOIN clients c ON c.id = o.client_id WHERE q.tenant_id = ? AND q.id = ?').get(tenantId, quoteId) as { customer_id: string | null } | undefined;
     if (!ref) throw notFound('Proposal not found.');
     const pub = d ? await ctx.db.prepare('SELECT id FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL ORDER BY shared_at DESC, created_at DESC LIMIT 1').get(tenantId, quoteId) as { id: string } | undefined : undefined;
-    const base = d ? await portalLinkForJob(db, d.jobId, req) : null;
+    const canRelease = session(p) && await isOperationsOwner(db, p);
+    const base = d && canRelease ? await portalLinkForJob(db, d.jobId, req) : null;
+    res.setHeader('Cache-Control', 'no-store');
     const settings = await getPortalSettings(db);
     res.json({
-      document: statusFor(p, d), sends: await sendsFor(db, d?.id ?? null), link: base && pub ? `${base}/proposals/${pub.id}` : null,
+      canRelease, document: await statusFor(db, p, d), sends: await sendsFor(db, d?.id ?? null), link: base && pub ? `${base}/proposals/${pub.id}` : null,
+      reviews: canRelease ? await deliveryReviews(db, d) : [],
       recipients: await recipientsFor(db, ref.customer_id), channels: channelStatus(settings), defaultMessage: settings.proposalMessage,
     });
   });
@@ -100,7 +110,9 @@ export function clientPortalRoutes(db: Db) {
       const body = mode === 'send' ? parseBody(sendBody, req) : { emails: [], phones: [] };
       const quoteId = idParam(req.params.quoteId);
       const out = await sendProposal(db, req, p, quoteId, { ...body, mode });
-      await audit(db, req, { module: 'proposals', action: mode === 'send' ? 'client_portal.proposal_sent' : 'client_portal.proposal_link', entity: 'quote', entityId: quoteId, after: { sends: out.sends.map((s) => ({ channel: s.channel, status: s.status })) } });
+      const action = mode === 'link' ? 'client_portal.proposal_link'
+        : out.sends.some(s => s.status === 'sent') ? 'client_portal.proposal_sent' : 'client_portal.proposal_attempted';
+      await audit(db, req, { module: 'proposals', action, entity: 'quote', entityId: quoteId, after: { sends: out.sends.map((s) => ({ channel: s.channel, status: s.status })) } });
       res.json(out);
     });
   }
@@ -111,16 +123,42 @@ export function clientPortalRoutes(db: Db) {
     if (!seesMoney(p) || !(runsJobs(p) || p.isAdmin) || (write && !session(p))) throw forbidden('Only a project manager or an admin can send a change order to the client.');
   };
 
+  // @mcp skip Verifying provider evidence updates the send history and requires the original release authority in a signed-in session. Read stored results through proposals_sharing_status or change_order_list.
+  r.post('/:kind/:id/check-delivery', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!session(p)) throw forbidden('Checking delivery requires a signed-in person.');
+    const kind = z.enum(['proposals', 'change-orders']).parse(req.params.kind);
+    if (kind === 'proposals') {
+      if (!atLeast(p.access.proposals ?? 'none', 'edit') || !await isOperationsOwner(db, p)) throw forbidden();
+    } else coAccess(p, true);
+    const { attemptId } = parseBody(z.object({ attemptId: z.string().uuid() }).strict(), req);
+    const doc = await findDocument(db, kind === 'proposals' ? 'proposal' : 'change_order', idParam(req.params.id));
+    if (!doc) throw notFound('Document not found.');
+    if (kind === 'change-orders' && (!doc.changeOrderId || !doc.customerId ||
+        await customerOfChangeOrder(db, doc.changeOrderId) !== doc.customerId ||
+        !await canShareDestination(db, p, { jobId: doc.jobId }))) throw forbidden();
+    const send = await verifyDelivery(db, doc, attemptId);
+    await audit(db, req, { module: kind === 'proposals' ? 'proposals' : 'crm', action: 'client_portal.delivery_verified',
+      entity: 'client_send', entityId: send.id, after: { channel: send.channel, status: send.status } });
+    res.json({ status: send.status });
+  });
+
+  // @mcp change_order_list
   r.get('/change-orders/:coId', async (req, res) => {
     const p = currentPrincipal(req);
     coAccess(p, false);
+    if (!session(p)) throw forbidden('Private links require an office session.');
     const coId = uuidParam.parse(req.params.coId);
     const d = await findDocument(db, 'change_order', coId);
-    const base = d ? await portalLinkForJob(db, d.jobId, req) : null;
+    const customerId = await customerOfChangeOrder(db, coId);
+    if (d && (!customerId || d.customerId !== customerId || d.changeOrderId !== coId)) throw conflict('Check the original change and its customer.');
+    res.setHeader('Cache-Control','no-store');
+    const base = d && await canShareDestination(db, p, { jobId: d.jobId }) ? await portalLinkForJob(db, d.jobId, req) : null;
     const settings = await getPortalSettings(db);
     res.json({
-      document: statusFor(p, d), sends: await sendsFor(db, d?.id ?? null), link: base ? `${base}/change-orders/${coId}` : null,
-      recipients: await recipientsFor(db, d?.customerId ?? (await customerOfChangeOrder(db, coId))), channels: channelStatus(settings), defaultMessage: settings.changeOrderMessage,
+      document: await statusFor(db, p, d), sends: await sendsFor(db, d?.id ?? null), link: base ? `${base}/change-orders/${coId}` : null,
+      reviews: base ? await deliveryReviews(db, d) : [],
+      recipients: await recipientsFor(db, customerId), channels: channelStatus(settings), defaultMessage: settings.changeOrderMessage,
     });
   });
 
@@ -131,7 +169,9 @@ export function clientPortalRoutes(db: Db) {
       const body = mode === 'send' ? parseBody(sendBody, req) : { emails: [], phones: [] };
       const coId = uuidParam.parse(req.params.coId);
       const out = await sendChangeOrder(db, req, p, coId, { ...body, mode });
-      await audit(db, req, { module: 'crm', action: mode === 'send' ? 'client_portal.change_order_sent' : 'client_portal.change_order_link', entity: 'change_order', entityId: coId, after: { sends: out.sends.map((s) => ({ channel: s.channel, status: s.status })) } });
+      const action = mode === 'link' ? 'client_portal.change_order_link'
+        : out.sends.some(s => s.status === 'sent') ? 'client_portal.change_order_sent' : 'client_portal.change_order_attempted';
+      await audit(db, req, { module: 'crm', action, entity: 'change_order', entityId: coId, after: { sends: out.sends.map((s) => ({ channel: s.channel, status: s.status })) } });
       res.json(out);
     });
   }
@@ -143,7 +183,9 @@ export function clientPortalRoutes(db: Db) {
     if (!(runsJobs(p) || atLeast(p.access.proposals ?? 'none', 'view'))) throw forbidden();
     const jobId = uuidParam.parse(req.params.jobId);
     const docs = await db.select().from(clientDocuments).where(eq(clientDocuments.jobId, jobId)).orderBy(desc(clientDocuments.createdAt));
-    res.json({ link: await portalLinkForJob(db, jobId, req), documents: docs.map((d) => statusFor(p, d)) });
+    const canShare = session(p) && await canShareDestination(db, p, { jobId });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ link: canShare ? await portalLinkForJob(db, jobId, req) : null, documents: await Promise.all(docs.map((d) => statusFor(db, p, d))) });
   });
 
   /** A new link for the job's portal (the old one stops working at once). */
@@ -153,6 +195,7 @@ export function clientPortalRoutes(db: Db) {
     const jobId = uuidParam.parse(req.params.jobId);
     const [job] = (await db.execute<{ customer_id: string | null }>(sqlJob(jobId))).rows;
     if (!job) throw notFound('Job not found.');
+    if (!await canShareDestination(db, p, { jobId })) throw forbidden('Only the owner can replace a link containing a pending proposal.');
     const { token } = await portalFor(db, jobId, job.customer_id, p.userId, { replace: true });
     await audit(db, req, { module: 'crm', action: 'client_portal.link_replaced', entity: 'job', entityId: jobId });
     res.json({ link: portalUrl(token, req) });
@@ -184,10 +227,26 @@ export function publicPortalRoutes(db: Db) {
   const staff = (req: Request) => !!req.principal;
   const signer = z.object({ signerName: z.string().trim().min(2, 'Type your full name.').max(120) });
 
+  // @mcp skip Only a client portal token may access the customer overview
   r.get('/:token', async (req, res) => {
     const pt = await portal(req);
     await touchPortal(db, pt, staff(req));
-    res.json(await portalOverview(db, pt));
+    const [overview,guide] = await Promise.all([portalOverview(db, pt),portalGuide(db,pt)]);
+    res.json({ ...overview, ...(guide ? { guide: true } : {}) });
+  });
+
+  // @mcp skip Existing private portal token and signed-in manager approval required
+  r.get('/:token/guide', async (req,res) => {
+    const guide = await portalGuide(db, await portal(req));
+    if (!guide) throw notFound('Guide unavailable. Contact ProTech for the current guide.');
+    await serveGuideWeb(res,guide,'guide.pdf');
+  });
+
+  // @mcp skip Existing private portal token and signed-in manager approval required
+  r.get('/:token/guide.pdf', async (req,res) => {
+    const guide = await portalGuide(db, await portal(req));
+    if (!guide) throw notFound('Guide unavailable. Contact ProTech for the current guide.');
+    await serveGuidePdf(res,guide);
   });
 
   r.get('/:token/proposals/:id', async (req, res) => {

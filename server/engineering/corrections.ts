@@ -1,3 +1,4 @@
+import { designReview } from './design-review';
 import { recordBenchEvidence, assertBench } from './bench-sync';
 import type { Request } from 'express';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -5,7 +6,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import * as schema from '@shared/schema';
 import type { EngineeringContext, EngineeringReview } from '@shared/engineering';
-import type { DraftCorrectionsState } from '@shared/engineering-corrections';
+import { riskScope, type DraftCorrectionsState } from '@shared/engineering-corrections';
 import { canonicalJson } from '@shared/proposals/document';
 import type { QuoteContent } from '@shared/proposals/schemas';
 import { engineeringDecisions as decisions, engineeringSettings, users } from '@shared/schema';
@@ -65,7 +66,7 @@ async function build(db: Db, actor: Principal, state: Design, view: EngineeringR
   const seen = new Set<string>();
   for (const { d, actor: name } of events) {
     // Job-specific evidence cannot be replayed into a less privileged view.
-    if (d.visibility !== scope && d.test) continue;
+    if (d.visibility !== scope && (d.test || d.risk)) continue;
     const current =
       d.test &&
       !view.stale &&
@@ -80,12 +81,17 @@ async function build(db: Db, actor: Principal, state: Design, view: EngineeringR
       action: d.action,
       summary: d.summary,
       ...(d.preview && d.visibility === scope && { preview: d.preview }),
+      ...(d.risk && { risk: {
+        ...d.risk,
+        current: !view.stale && d.design === design && state.row?.revision === d.risk.reviewRevision &&
+          view.result.findings.some(f => f.id === d.risk!.findingId && f.status === 'needs_information' && !f.critical),
+      } }),
       ...(d.test && { test: { ...d.test, current: !!current } }),
     });
   }
   const busy = view.status === 'queued' || view.status === 'researching';
   const content = contentOf(quote);
-  const candidates = await replacements(db, context, content);
+  const candidates = context.acceptedChange ? [] : await replacements(db, context, content);
   const { status, reasons } = guard;
   const hold =
     status === 'accepted'
@@ -154,7 +160,14 @@ async function build(db: Db, actor: Principal, state: Design, view: EngineeringR
     suggestions,
     undo ?? null,
   ]);
+  // Accepting residual risk records a decision, never replaces proof. Technical
+  // conflicts, critical claims and tests are never eligible for this action.
+  const eligibleRisks = owner && state.row && !hold && ['completed', 'local'].includes(view.status)
+    ? view.result.findings.filter(f => f.status === 'needs_information' && !f.critical && !f.readOnly &&
+        !history.some(d => d.risk?.current && d.risk.findingId === f.id)).map(f => f.id)
+    : [];
   const controls: DraftCorrectionsState = {
+    eligibleRisks,
     token,
     status,
     reasons,
@@ -172,6 +185,7 @@ export async function withCorrections(db: Db, actor: Principal, state: Design) {
   const view = await reviewView(db, state);
   const guard = await protection(db, state.ctx.quoteId);
   view.corrections = (await build(db, actor, state, view, guard)).controls;
+  view.design = await designReview(db, actor, state.ctx.quoteId, view);
   return view;
 }
 
@@ -179,10 +193,11 @@ const inputSchema = z
   .object({
     revision: z.string().length(64),
     token: z.string().length(64),
-    action: z.enum(['presented', 'apply', 'undo', 'request', 'decline', 'dismiss', 'manual-test']),
+    action: z.enum(['accept-risk', 'presented', 'apply', 'undo', 'request', 'decline', 'dismiss', 'manual-test']),
     id: z.string().min(1).max(128).optional(),
     confirmed: z.literal(true).optional(),
     outcome: z.enum(['passed', 'failed', 'partial', 'unable']).optional(),
+    reason: z.string().trim().min(10).max(1500).optional(),
     evidence: z.string().trim().min(10).max(2000).optional(),
   })
   .strict();
@@ -229,6 +244,15 @@ export async function correct(db: Db, req: Request, quoteId: string) {
         await assertBench(tx, quoteId);
         if (!controls.canRecordPresentation || !(await recordPresentation(tx, quoteId, p.userId))) throw stale();
         entry.summary = 'Recorded an offline presentation.';
+      } else if (action === 'accept-risk') {
+        if (!controls.owner) throw forbidden();
+        const finding = view.result.findings.find(f => f.id === id);
+        if (!finding || !controls.eligibleRisks?.includes(finding.id) || !state.row)
+          throw conflict('Only a current advisory warning can be accepted. Resolve any critical findings separately.');
+        if (!input.confirmed || !input.evidence || !input.reason || input.outcome)
+          throw badRequest('Confirm the specific risk, evidence and reason for accepting it.');
+        entry.summary = [riskScope(view, finding), finding.title, finding.detail].filter(Boolean).join(' · ');
+        entry.risk = { findingId: finding.id, reviewRevision: state.row.revision, reason: input.reason, evidence: input.evidence };
       } else if (action === 'manual-test') {
         const f = view.result.findings.find((f) => f.id === id && !f.readOnly && f.status !== 'verified');
         if (!controls.canTest || !f || !input.outcome || !input.evidence)

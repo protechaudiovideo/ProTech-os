@@ -3,14 +3,14 @@
 //  - invoice_milestones: the job's payment schedule (50/40/10 or 30/30/30/10 from the business rules), one row per
 //    milestone with its due point, amount, approval, invoice number/link (D-Tools or QuickBooks stays the invoice
 //    author) and payment.
-//  - invoice_reminders: overdue reminders prepared at 7, 14 and 30 days (sent only with the switch on and
-//    OUTBOUND_ENABLED=true).
+//  - invoice_reminders: one event per agreed level and morning. Only the existing email sender can dispatch.
 //  - qbo_connection / qbo_invoices: the read-only QuickBooks Online link (tokens sealed) and its invoice mirror.
 //  - job_budgets: budgeted labor hours per job (manual, or from the accepted proposal).
 //  - job_closeout: the closeout workflow's state per job.
 //  - money_settings: small settings (reminder template and switch).
+import type { FollowUpHold } from '../money';
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, index, integer, jsonb, numeric, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { core, customers, projects } from './core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -24,16 +24,16 @@ export const invoiceMilestones = core.table(
     seq: integer('seq').notNull(),
     label: text('label').notNull(),
     percent: numeric('percent', { precision: 6, scale: 3, mode: 'number' }).notNull(),
-    /** acceptance | first_install_day | mid_project | substantial_completion | date (shared/money.ts) */
+    /** acceptance | prewire_complete | first_install_day | mid_project | substantial_completion | punch_complete | date (shared/money.ts) */
     trigger: text('trigger').notNull(),
     isServiceCompletion: boolean('is_service_completion').notNull().default(false),
     /** The schedule's split of the contract total (cents). */
     scheduledCents: bigint('scheduled_cents', { mode: 'number' }).notNull(),
     /** What will be invoiced (cents); equals scheduledCents unless changed by hand (the pre-send check flags it). */
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
-    /** Set by hand; otherwise worked out from the trigger (acceptance date, install start, closeout trigger). */
+    /** Office date for agreed exceptions. Work still requires dated evidence. */
     dueDateManual: date('due_date_manual'),
-    /** The final milestone's "substantial completion" date, set by the closeout's final-invoice trigger. */
+    /** Records the handover date when the office was notified. Never independent proof. */
     triggeredAt: date('triggered_at'),
     /** none | pending | approved | declined */
     approvalStatus: text('approval_status').notNull().default('none'),
@@ -42,6 +42,7 @@ export const invoiceMilestones = core.table(
     approvedAt: ts('approved_at'),
     approvedById: uuid('approved_by_id'),
     approvalNote: text('approval_note'),
+    followUpHold: jsonb('follow_up_hold').$type<FollowUpHold>(),
     invoiceNumber: text('invoice_number'),
     invoiceUrl: text('invoice_url'),
     invoicedAt: ts('invoiced_at'),
@@ -68,9 +69,11 @@ export type InvoiceMilestone = typeof invoiceMilestones.$inferSelect;
 /** One per job: the schedule's source (which contract total and which terms). */
 export const invoiceSchedules = core.table('invoice_schedules', {
   jobId: uuid('job_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
-  /** standard | wholeHome | proposal | custom */
+  /** standard | newConstruction | wholeHome (saved) | proposal | custom */
   terms: text('terms').notNull(),
   termsName: text('terms_name').notNull(),
+  /** Payer instructions at agreement. Null on schedules predating the snapshot. */
+  paymentTerms: text('payment_terms'),
   totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
   /** proposal (accepted proposal total) | dtools (D-Tools job price) | manual */
   totalSource: text('total_source').notNull(),
@@ -94,9 +97,15 @@ export const invoiceReminders = core.table(
     /** The ProTech OS invoice the reminder is about (PAY-043), when there is one. */
     invoiceId: uuid('invoice_id'),
     jobId: uuid('job_id').references(() => projects.id, { onDelete: 'cascade' }),
-    /** 7 | 14 | 30 (days past due) */
+    plannedOn: date('planned_on'),
+    action: text('action').notNull().default('legacy_email'),
+    smsStatus: text('sms_status'),
+    smsBody: text('sms_body'),
+    providerId: text('provider_id'),
+    review: jsonb('review').$type<{ decision: string; byId: string; note: string; at: string }>(),
+    /** Morning of follow-up or the original 7, 14 and 30 day email level. */
     level: integer('level').notNull(),
-    /** prepared | sent | held | skipped */
+    /** prepared | sent | held | skipped | draft | review | uncertain | reviewed */
     status: text('status').notNull().default('prepared'),
     detail: text('detail'),
     recipient: text('recipient'),
@@ -108,6 +117,7 @@ export const invoiceReminders = core.table(
   (t) => [
     uniqueIndex('invoice_reminders_one_idx').on(t.milestoneId, t.level),
     uniqueIndex('invoice_reminders_invoice_idx').on(t.invoiceId, t.level).where(sql`milestone_id is null`),
+    uniqueIndex('invoice_reminders_day_idx').on(sql`coalesce(${t.milestoneId}, ${t.invoiceId})`, t.plannedOn).where(sql`planned_on is not null`),
     index('invoice_reminders_status_idx').on(t.status),
   ],
 );
@@ -210,14 +220,22 @@ export const invoices = core.table(
     dueDate: date('due_date'),
     /** The client's private pay link token (unguessable, 43 characters). */
     payToken: text('pay_token').notNull(),
+    /** Public invoice terms frozen at issuance. Null on historical invoices. */
+    paymentTerms: text('payment_terms'),
     issuedAt: ts('issued_at').notNull().defaultNow(),
     sentAt: ts('sent_at'),
     /** email | marked (a person sent the link) */
     sentVia: text('sent_via'),
-    /** none | awaiting_approval | approved | sent | held */
+    /** none | awaiting_approval | approved | sending | uncertain | sent | held */
     sendState: text('send_state').notNull().default('none'),
     sendDetail: text('send_detail'),
+    followUpHold: jsonb('follow_up_hold').$type<FollowUpHold>(),
     sendCount: integer('send_count').notNull().default(0),
+    /** A specific outbound attempt survives runtime restarts. Only its response can resolve the claim. */
+    deliveryAttempt: uuid('delivery_attempt'),
+    deliveryStartedAt: ts('delivery_started_at'),
+    deliveryRecipient: text('delivery_recipient'),
+    deliveryProviderId: text('delivery_provider_id'),
     approvedAt: ts('approved_at'),
     approvedById: uuid('approved_by_id'),
     paidAt: ts('paid_at'),
@@ -297,6 +315,18 @@ export const payments = core.table(
 );
 export type Payment = typeof payments.$inferSelect;
 
+// One durable reservation per actual payment event. No address, message or pay token.
+export const paymentReceipts = core.table('payment_receipts', {
+  paymentId: uuid('payment_id').notNull().references(() => payments.id),
+  phase: text('phase').$type<'processing' | 'paid'>().notNull(),
+  state: text('state').$type<'sending' | 'sent' | 'held' | 'uncertain' | 'recorded'>().notNull(),
+  startedAt: ts('started_at'),
+  finishedAt: ts('finished_at'),
+  providerId: text('provider_id'),
+  detail: text('detail'),
+}, t => [primaryKey({ columns: [t.paymentId, t.phase] })]);
+export type PaymentReceipt = typeof paymentReceipts.$inferSelect;
+
 export const paymentRefunds = core.table(
   'payment_refunds',
   {
@@ -325,4 +355,30 @@ export const stripeEvents = core.table('stripe_events', {
   status: text('status').notNull(),
   detail: text('detail'),
   receivedAt: ts('received_at').notNull().defaultNow(),
+});
+
+/** Job facts, independent of invoice or payment state. Corrections are kept in the audit log. */
+export const jobBillingEvidence = core.table('job_billing_evidence', {
+  jobId: uuid('job_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull().default(1),
+  prewireCompleteOn: date('prewire_complete_on'),
+  prewireReturnOn: date('prewire_return_on'),
+  firstInstallOn: date('first_install_on'),
+  installCanceledOn: date('install_canceled_on'),
+  handoverOn: date('handover_on'),
+  punchCompleteOn: date('punch_complete_on'),
+  prewireProof: jsonb('prewire_proof').$type<CloseoutMark>(),
+  installProof: jsonb('install_proof').$type<CloseoutMark>(),
+  handoverProof: jsonb('handover_proof').$type<CloseoutMark>(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+export type JobBillingEvidence = typeof jobBillingEvidence.$inferSelect;
+
+export const invoiceFollowUpControls = core.table('invoice_follow_up_controls', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  invoiceId: uuid('invoice_id').unique().references(() => invoices.id, { onDelete: 'cascade' }),
+  milestoneId: uuid('milestone_id').unique().references(() => invoiceMilestones.id, { onDelete: 'cascade' }),
+  reviewedReplyAt: ts('reviewed_reply_at'),
+  permittedMobile: text('permitted_mobile'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });

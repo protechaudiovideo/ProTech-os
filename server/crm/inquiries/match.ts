@@ -1,5 +1,14 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { customers, leads, projects, properties, salesInquiries, serviceSites, type InquiryRow } from '@shared/schema';
+import {
+  contacts,
+  customers,
+  leads,
+  projects,
+  properties,
+  salesInquiries,
+  serviceSites,
+  type InquiryRow,
+} from '@shared/schema';
 import type { InquiryCandidate, InquiryFacts } from '@shared/inquiries';
 import type { Db } from '../../db';
 import {
@@ -11,7 +20,8 @@ import {
   sameNameCustomers,
   type MatchResult,
 } from '../matching';
-import { visibleCustomer } from '../visible';
+import { directoryClient, visibleCustomer } from '../visible';
+import { conflictingWork, requestEvidence, writtenSites } from './evidence';
 
 const ids = (m: MatchResult) =>
   m.status === 'matched' ? [m.customerId] : m.status === 'several' ? m.candidateIds : [];
@@ -30,6 +40,7 @@ export async function identify(db: Db, f: InquiryFacts) {
     : unique([...(await sameNameCustomers(db, f.name)), ...(await sameAddressCustomers(db, f.address1))]);
   return {
     exact,
+    identifiers: [ids(email), ids(phone)].filter((matches) => matches.length),
     candidates: exact.length ? exact : hints,
     unknownPhone: !!f.phone && phone.status === 'none',
     unknownEmail: !!f.email && email.status === 'none',
@@ -56,7 +67,7 @@ export async function candidates(db: Db, customerIds: string[]) {
       name: customers.displayName,
       phone: sql<string | null>`coalesce(${customers.mobile},${customers.phone})`,
       email: customers.email,
-      source: customers.source,
+      client: directoryClient(),
       active: customers.isActive,
     })
     .from(customers)
@@ -129,19 +140,21 @@ export const noMatch = 'Check who called and what they need.';
 export const contactConflict = 'Check the contact. More than one person may match.';
 const siteConflict = 'Confirm which property this is for.';
 const workConflict = 'Confirm whether this is the same project.';
-const serviceRequest =
-  /\b(?:warranty|service (?:call|request|issue)|repair|troubleshoot(?:ing)?|technical support|help (?:with|fixing)|support (?:request|issue)|(?:stopped|not|isn.t|is not|is no longer) (?:working|responding)|(?:won.t|doesn.t) (?:turn on|work|connect)|offline|no sound|(?:network|system|wi-?fi|internet) (?:is )?down)\b/i;
-const distinctWork =
-  /\b(?:second|another|different|separate|other)\s+(?:project|job|home|house|office|property|address|location|site)\b/i;
-const salesRequest =
-  /\b(?:estimat(?:e|es|ing)|quot(?:e|es|ation)|consultation|pricing|new (?:house|home|build|construction|project)|renovation|remodel(?:ing)?|interested in|(?:install|add|design) (?:a |some |new )?(?:network|speakers|lighting|cameras|theater|system))\b/i;
+
+async function knownName(db: Db, c: Candidate, name?: string) {
+  const value = normName(name);
+  if (!name) return true;
+  if (!value) return false;
+  if (value === normName(c.name)) return true;
+  const others = await db.select({ name: contacts.name }).from(contacts).where(eq(contacts.customerId, c.id));
+  return others.some((o) => normName(o.name) === value);
+}
 
 export async function propose(db: Db, row: InquiryRow, canService: boolean): Promise<Plan> {
   const f = row.facts;
-  const body = [f.work, f.message].filter(Boolean).join(' ');
-  const service = f.intent === 'service' || serviceRequest.test(body);
-  const sales = f.intent === 'sales' || row.channel === 'website' || row.channel === 'email' || salesRequest.test(body);
-  if (f.intent === 'unknown') return review('Confirm whether this is new work or service.');
+  const { service, newWork, separate, unclear } = requestEvidence(f);
+  const sales = newWork || row.channel === 'website' || row.channel === 'email';
+  if (unclear) return review('Confirm whether this is new work or service.');
   if (f.phone && !usPhone(f.phone)) return review('Check the full telephone number.');
   if (!f.email && !f.phone) return review('Find a phone number or email in the original request.');
   const match = await identify(db, f);
@@ -157,20 +170,23 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
   if ((match.unknownPhone && c.phone) || (match.unknownEmail && c.email)) {
     return review('Confirm the new contact details before linking this request.');
   }
-  if (distinctWork.test(body) && !f.address1 && !f.projectRef)
-    return review('Confirm the property and the separate project.');
-  if (service && (f.intent === 'sales' || (f.intent !== 'service' && salesRequest.test(body)))) {
+  if (separate && !f.projectRef) return review('Confirm the property and the separate project.');
+  if (service && f.intent !== 'service' && newWork) {
     return review('Check whether this request includes both new work and service.');
   }
   const matchingSites = f.address1 ? c.sites.filter((s) => sameSite(s, f)) : c.sites;
   if (matchingSites.length > 1 || (c.sites.length && !matchingSites.length)) return review(siteConflict);
   const site = matchingSites[0];
+  const mentioned = writtenSites(f);
+  if (mentioned.size > 1 || (site && mentioned.size && !mentioned.has(normAddress(site.address1)!)))
+    return review(siteConflict);
   if (f.postalCode && site?.postalCode && normAddress(f.postalCode) !== normAddress(site.postalCode))
     return review(siteConflict);
-  if (f.address1 && !site && (c.source !== 'lead' || c.leads.length)) return review(siteConflict);
+  if (f.address1 && !site && (c.client || c.leads.length)) return review(siteConflict);
   const propertyId = site?.id;
   if (service) {
-    if (!canService || c.source === 'lead') return review('Confirm the client and route to Service.');
+    if (!canService || !c.client) return review('Confirm the client and route to Service.');
+    if (match.unknownPhone || match.unknownEmail || !(await knownName(db, c, f.name))) return review(contactConflict);
     if (c.service.length > 1 && c.service.filter((s) => s.propertyId === propertyId).length !== 1)
       return review(siteConflict);
     return { state: 'service', customerId: c.id, propertyId };
@@ -187,15 +203,12 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
     ) {
       return review('This may belong to an active project. Check the job before starting a lead.');
     }
-    if (!f.projectRef && f.intent !== 'sales' && !salesRequest.test(body)) {
+    if (!f.projectRef && !newWork) {
       return review('Check whether this is about an active project or new work.');
     }
   }
   if (!open.length) {
-    if (
-      !sales ||
-      (c.source !== 'lead' && f.intent !== 'sales' && row.channel !== 'website' && !salesRequest.test(body))
-    ) {
+    if (!sales || (c.client && row.channel !== 'website' && !newWork)) {
       return review('Check whether this client needs service or new work.');
     }
     return { state: 'new', customerId: c.id, propertyId };
@@ -203,8 +216,8 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
   const history = await db
     .select({
       leadId: salesInquiries.leadId,
-      ref: sql<string | null>`${salesInquiries.facts}->>'projectRef'`,
-      postal: sql<string | null>`${salesInquiries.facts}->>'postalCode'`,
+      channel: salesInquiries.channel,
+      facts: salesInquiries.facts,
       at: salesInquiries.receivedAt,
     })
     .from(salesInquiries)
@@ -216,14 +229,17 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
     );
   const work = open.filter((lead) => {
     const evidence = history.filter((h) => h.leadId === lead.id);
-    const refs = evidence.flatMap((h) => (h.ref ? [h.ref] : []));
-    if (f.postalCode && evidence.some((h) => h.postal && h.postal !== f.postalCode)) return false;
-    if (f.projectRef && refs.length) return refs.includes(f.projectRef);
+    const refs = evidence.flatMap((h) => (h.facts.projectRef ? [h.facts.projectRef] : []));
+    if (f.postalCode && evidence.some((h) => h.facts.postalCode && h.facts.postalCode !== f.postalCode)) return false;
+    if (mentioned.size && evidence.some((h) => [...writtenSites(h.facts)].some((s) => !mentioned.has(s)))) return false;
+    if (f.projectRef) return refs.includes(f.projectRef);
+    if (conflictingWork(row, lead.title, evidence)) return false;
     if (f.work && normName(f.work) !== normName(lead.title)) return false;
     if (f.work && normName(f.work) === normName(lead.title)) return true;
     // An unqualified contact can corroborate one recent initial inquiry. A
     // booked opportunity, old lead or competing job needs a person to decide.
     return (
+      open.length === 1 &&
       lead.stage === 'lead' &&
       Math.abs(+row.receivedAt - Math.max(+lead.createdAt, ...evidence.map((h) => +h.at))) <= 14 * 86_400_000
     );
@@ -232,7 +248,9 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
     !work.length &&
     sales &&
     f.projectRef &&
-    open.every((l) => history.some((h) => h.leadId === l.id && h.ref && h.ref !== f.projectRef))
+    open.every((l) =>
+      history.some((h) => h.leadId === l.id && h.facts.projectRef && h.facts.projectRef !== f.projectRef),
+    )
   ) {
     return { state: 'new', customerId: c.id, propertyId };
   }

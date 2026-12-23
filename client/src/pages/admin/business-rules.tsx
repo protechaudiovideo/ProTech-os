@@ -22,7 +22,7 @@ interface RulesResponse { rules: Partial<BusinessRules>; meta: { defaults: Busin
 
 const LABELS: Record<string, string> = {
   standardCents: 'Standard rate (per hour)', standardLabel: 'Standard rate applies to', withAlmanCents: 'Rate with Alman (per hour)', withAlmanLabel: 'Alman rate applies to',
-  changeOrderPerTechCents: 'Change-order labor (per technician per hour)', wholeHome: 'Whole-home schedule', neverFullUpfront: 'Never 100% upfront',
+  changeOrderPerTechCents: 'Change-order labor (per technician per hour)', newConstruction: 'New construction', wholeHome: 'Legacy whole-home schedule (saved proposals)', neverFullUpfront: 'Never 100% upfront',
   primary: 'Delivery address', line1: 'Street', line2: 'Street (line 2)', postalCode: 'ZIP', siteOptionLabel: 'Client-site option name', siteOptionEnabled: 'Offer the client-site option',
   rules: 'Naming guidance', businessExpensesLabel: 'Name for orders not for a job', routes: 'Routes', items: 'Items', steps: 'Vendors, in order',
   autoApproveWhenAll: 'Approved automatically when all of these hold', otherwiseApprover: 'Otherwise approved by', neverWithoutApproval: 'Always needs approval',
@@ -51,7 +51,7 @@ const RULE_USE: Partial<Record<BusinessRuleKey, { label: string; detail: ReactNo
   },
   cardSplit: {
     label: 'Order instructions',
-    detail: 'Above this amount, Purchasing adds a split-payment instruction to the order. No card is charged by this rule.',
+    detail: 'At or above this amount, use the rewards card for the full vendor charge including tax and shipping. Terms accounts keep their terms. No card is charged here.',
   },
   orderTiming: {
     label: 'Shared timing',

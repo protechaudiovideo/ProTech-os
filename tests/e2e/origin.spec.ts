@@ -207,6 +207,8 @@ test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG
   await page.getByTestId('input-search-amplifiers').fill('ProA125.1');
   await expect(items).toHaveCount(2);
   await items.first().click();
+  // A manager opens the edit form first. Cancel leaves the amplifier details expanded.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByText('2Ω per ch').locator('visible=true').first()).toBeVisible();
 });
 

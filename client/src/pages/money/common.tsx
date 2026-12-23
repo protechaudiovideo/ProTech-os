@@ -46,4 +46,4 @@ export function Chip({ tone = 'muted', children, testId }: { tone?: 'muted' | 'w
   return <Tag tone={tone} testId={testId}>{children}</Tag>;
 }
 
-export const MILESTONE_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good' | 'info'> = { not_invoiced: 'muted', invoiced: 'info', paid: 'good', overdue: 'bad' };
+export const MILESTONE_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good' | 'info'> = { not_invoiced: 'muted', issued: 'warn', invoiced: 'info', paid: 'good', overdue: 'bad' };

@@ -4,6 +4,7 @@ import { signDocuments, signRecipients, signFields, type signTemplates } from '@
 import { HttpError } from '../lib/http';
 import { newId, hash, PLACEHOLDER, verifyChain, type Conn, type Doc, type FieldData } from './core';
 import { fileBytes } from './files';
+import { requireIndependentFile } from './portal';
 
 export async function verifyIntegrity(c: Conn, d: Doc) {
   const actual = hash(await fileBytes(d.finalKey ?? d.preparedKey));
@@ -13,6 +14,7 @@ export async function verifyIntegrity(c: Conn, d: Doc) {
 }
 
 export async function duplicate(c: Conn, d: Doc, actorUserId: string, id: string = newId()) {
+  await requireIndependentFile(c, d.preparedKey);
   const [copy] = await c.insert(signDocuments).values({
     id, title: `${d.title} (copy)`.slice(0, 200), originalKey: d.originalKey, originalHash: d.originalHash, originalName: d.originalName, preparedKey: d.preparedKey, preparedHash: d.preparedHash,
     pageCount: d.pageCount, sequential: d.sequential, message: d.message, expirationDays: d.expirationDays, customerId: d.customerId, createdById: actorUserId,
@@ -40,6 +42,7 @@ async function copyRecipientsAndFields(c: Conn, fromId: string, toId: string, wh
 
 export async function fromTemplate(c: Conn, t: typeof signTemplates.$inferSelect, actorUserId: string, id: string = newId()) {
   const data = t.data as { originalKey: string; preparedKey: string; originalHash: string; preparedHash: string; originalName?: string; pageCount: number; sequential: boolean; message: string; expirationDays: number; recipients: Array<{ id: string; role: string; order: number; requireCode: boolean }>; fields: Array<FieldData & { id: string; recipientId: string }> };
+  await requireIndependentFile(c, data.preparedKey);
   const [d] = await c.insert(signDocuments).values({
     id, title: t.name, originalKey: data.originalKey, preparedKey: data.preparedKey, originalHash: data.originalHash, preparedHash: data.preparedHash, originalName: data.originalName ?? null,
     pageCount: data.pageCount, sequential: data.sequential, message: data.message, expirationDays: data.expirationDays, createdById: actorUserId,

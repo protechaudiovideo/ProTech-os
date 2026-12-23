@@ -33,6 +33,7 @@ import { certificate, fileBytes, finalizePdf, MAX_UPLOAD, prepareFile, signature
 import { issueLink, notifyAll, queueEmail } from './mail';
 import { signDocumentFinished } from './hooks';
 import { duplicate, fromTemplate, verifyIntegrity } from './drafts';
+import { requireIndependentFile } from './portal';
 import './tools';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -244,6 +245,7 @@ export function signRoutes(db: Db) {
       if (!isActive(d.status)) throw conflict('This document is no longer awaiting signatures.');
       if (d.expiresAt && d.expiresAt.getTime() <= Date.now()) throw new HttpError(410, 'This document has expired.');
       if (input.action === 'void') {
+        await requireIndependentFile(c, d.preparedKey);
         await c.update(signDocuments).set({ status: 'Voided', updatedAt: new Date() }).where(eq(signDocuments.id, d.id));
         await c.update(signRecipients).set({ tokenHash: null, codeHash: null }).where(eq(signRecipients.documentId, d.id));
         await cancelQueued(c, d.id, ['invitation', 'verification']);
@@ -305,6 +307,7 @@ export function signRoutes(db: Db) {
     const t = await tx(db, async (c) => {
       const d = await loadDocument(c, input.documentId, true);
       const view = await documentView(c, d);
+      if (view.portalManaged) throw conflict('A proposal or change order cannot be reused as a Sign template.');
       if (!view.fields.length) throw badRequest('Prepare fields before saving a template.');
       const data = {
         originalKey: d.originalKey, preparedKey: d.preparedKey, originalHash: d.originalHash, preparedHash: d.preparedHash, originalName: d.originalName, pageCount: d.pageCount,

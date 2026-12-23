@@ -114,12 +114,12 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
       description={`Status: ${co.appliedAt ? 'Applied' : co.status}. Owner-recorded; not a customer signature.`}
       footer={
         <>
-          {editable && (
+          {ws.canRelease && editable && (
             <Button onClick={() => transition('presented')} disabled={pending || stale || issues.length > 0}>
               Mark presented
             </Button>
           )}
-          {co.status === 'presented' && !co.appliedAt && (
+          {ws.canRelease && co.status === 'presented' && !co.appliedAt && (
             <>
               <Button onClick={() => transition('open')} disabled={pending || stale}>
                 Reopen
@@ -132,12 +132,12 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
               </Button>
             </>
           )}
-          {co.status === 'declined' && (
+          {ws.canRelease && co.status === 'declined' && (
             <Button onClick={() => transition('open')} disabled={pending || stale}>
               Reopen
             </Button>
           )}
-          {co.status === 'accepted' && !co.appliedAt && (
+          {ws.canRelease && co.status === 'accepted' && !co.appliedAt && (
             <Button variant="primary" onClick={() => setConfirmApply(true)} disabled={pending || stale}>
               Apply to project
             </Button>

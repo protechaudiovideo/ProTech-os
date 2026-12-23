@@ -7,6 +7,7 @@ import request from 'supertest';
 import { PDFParse } from 'pdf-parse';
 import { eq, sql } from 'drizzle-orm';
 import { queueRackDraft, retryRackDrafts } from '../../server/rackbuilder/lib/acceptance';
+import { ensureSeeded } from '../../server/rackbuilder';
 import { emitProposalAccepted } from '../../server/proposals/os/accepted';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { setStorage, type FileStorage } from '../../server/platform/files';
@@ -504,6 +505,9 @@ describe('Rack Builder API', () => {
   });
 
   describe('from the job, auto-arrange and print (RCK-116, 117, 119)', () => {
+    // Seed once before resetDb clears the catalog. The first test in an isolated run
+    // must be able to create the same fixture models as a full Rack Builder run.
+    beforeAll(async () => { await ensureSeeded(); });
     async function setup() {
       const ups = await device({ manufacturer: 'WattBox', model: 'WB-800-IPVM-12', category: 'power', ru: 2, weightLb: 35, outletCount: 12, msrp: 899 });
       const amp = await device({ manufacturer: 'Episode', model: 'EA-AMP-8D-70A', category: 'amplification', ru: 2, weightLb: 28, watts: 600, msrp: 1499 });
@@ -543,8 +547,12 @@ describe('Rack Builder API', () => {
         [rear.u + 1, 'Strong SR-VENT-2U'], [rear.u + 3, 'WattBox WB-800-FP']]));
       expect(rack.checks.every((c: any) => c.ok)).toBe(true);
       expect(rack.totals).toMatchObject({ ruUsed: 13, ruFree: 11, poeBudgetW: 150, outlets: 12 });
-      // Random ids can contain the digits 899, so compare with the ids taken out.
-      expect(JSON.stringify(created.body).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')).not.toMatch(/msrp|899|1499/);
+      // Both the lock revision and UUIDs can contain 899. Check the revision separately.
+      expect(rack.lockRevision).toMatch(/^[0-9a-f]{64}$/);
+      const response = JSON.stringify(created.body)
+        .replace(rack.lockRevision, '<revision>')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>');
+      expect(response).not.toMatch(/msrp|899|1499/);
       const versions = (await pm.get(`${API}/racks/${rack.id}/versions`)).body;
       expect(versions[0]).toMatchObject({ savedBy: 'GrokBot', byBot: true });
       expect((await call('rackbuilder_rack_list_for_job', { job: j.id })).body.result.racks.map((r: any) => r.name)).toEqual(['Main rack']);

@@ -3,6 +3,8 @@
 // QuickBooks period, the reminder page, and role access. Runs on desktop and phone.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import pg from 'pg';
+import { E2E_DB } from '../../playwright.config';
 import { getAnchoredPayrollPeriod } from '../../shared/timeclock/payroll-period';
 
 // ProTech is in Pennsylvania: the browser runs on Eastern time like the team's phones.
@@ -27,13 +29,33 @@ test('a technician clocks in on-site with GPS, takes a break and clocks out', as
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await fakeStreetLookup(page);
+  // Use the same project-creation permissions as the real field and office roles.
+  const client = `E2E Client ${info.project.name}`;
+  const project = { name: client, clientName: client, address: '4 Beach Ave, Ocean City, NJ' };
+  await login(page, 'admin@e2e.test');
+  const made = await api(page, 'POST', '/projects', project);
+  expect(made.status).toBe(201);
+  // A manual directory row alone cannot stand in for an accepted job at a known property.
+  const db = new pg.Client({ connectionString: E2E_DB });
+  await db.connect();
+  try {
+    await db.query(`with customer as (
+      insert into core.customers (display_name) values ($1) returning id
+    ), site as (
+      insert into core.properties (customer_id, address1, city, state)
+      select id, '4 Beach Ave', 'Ocean City', 'NJ' from customer returning id, customer_id
+    )
+    insert into core.projects (customer_id, property_id, name, dtools_stage)
+      select customer_id, id, $1, 'Deposit Paid' from site`, [client]);
+  } finally { await db.end(); }
+  expect((await api(page, 'POST', '/projects/sync', {})).status).toBe(200);
+  await page.context().clearCookies();
   await login(page, 'tech@e2e.test');
   await page.goto('/timeclock');
   await expect(page.getByTestId('page-timeclock')).toBeVisible();
   await api(page, 'POST', '/time-entries/clock-out', {}); // a clean start on each device project
-  const client = `E2E Client ${info.project.name}`;
-  const made = await api(page, 'POST', '/projects', { name: client, clientName: client, address: '4 Beach Ave, Ocean City, NJ' });
-  expect(made.status).toBe(201);
+  expect((await api(page, 'POST', '/projects', project)).status).toBe(403);
+  expect((await api(page, 'GET', '/projects')).body).toContainEqual(expect.objectContaining({ id: made.body.id, selectable: true }));
   await page.reload();
 
   await expect(page.getByTestId('card-clock-in')).toBeVisible();

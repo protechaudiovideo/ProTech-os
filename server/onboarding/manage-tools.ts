@@ -9,12 +9,11 @@ import { conflict, forbidden, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { accessWaiting } from './apps';
 import { actorOf, canManage, canMentor, sendNotices } from './common';
-import { checkRevision, listContent, listPolicies, previewContent, revisionCheckSchema } from './content';
+import { checkRevision, listContent, listPolicies, previewContent, revisionCheckSchema, safeText } from './content';
 import { listTemplates, resolveTemplate } from './enrollment';
 import { updateHelp } from './help';
 import { assignPath, assignSchema, listPeople, markNotApplicable, personDetail, reopenTask, reviewsQueue } from './people';
 import { practicalContext } from './readiness';
-import { safeText } from './tools';
 
 const mentor = { module: 'onboarding', access: 'read', strictInput: true,
   permitted: (p: Principal) => canMentor(actorOf(p)) && hasScope(p, 'onboarding', 'edit') } as const;
@@ -135,17 +134,20 @@ registerTool({
 
 registerTool({
   ...manager, name: 'onboarding_content_status',
-  description: 'Inspect training content publication and owner-review status. Supply itemId for revision history. Excludes answer keys, draft bodies and reviewer notes.',
+  description: 'Inspect publication, manager review and owner approval of training only. Legacy flags alone are unverified. Supply itemId for revision history. Excludes answer keys, draft bodies and reviewer notes.',
   input: { itemId: id.optional() },
   async handler({ itemId }, { db, principal }) {
     const actor = actorOf(principal);
     const items = (await listContent(db, actor)).filter(i => safeText(i.title) && training.includes(i.kind));
-    if (!itemId) return items.map(({ id, title, kind, published, version, ownerApproved }) => ({ id, title, kind, published, version, ownerApproved }));
+    if (!itemId) return items.map(({ id, title, kind, published, version, ownerApproved, legacyUnverified, reviewedAt, ownerApprovedAt }) =>
+      ({ id, title, kind, published, version, ownerApproved, legacyUnverified, reviewedAt, ownerApprovedAt }));
     const current = items.find(i => i.id === itemId);
     if (!current) throw notFound();
     const { history } = await previewContent(db, actor, itemId);
     return { itemId, title: current.title, published: current.published, ownerApproved: current.ownerApproved,
-      versions: history.map(({ id, version, status, publishedAt }) => ({ id, version, status, publishedAt })) };
+      legacyUnverified: current.legacyUnverified, reviewedAt: current.reviewedAt, ownerApprovedAt: current.ownerApprovedAt,
+      versions: history.map(({ id, version, status, publishedAt, ownerApproved, legacyUnverified, reviewedAt, ownerApprovedAt }) =>
+        ({ id, version, status, publishedAt, ownerApproved, legacyUnverified, reviewedAt, ownerApprovedAt })) };
   },
 });
 
@@ -191,7 +193,7 @@ registerTool({
   },
 });
 
-const publicationActions = ['content.published', 'content.retired', 'content.reviewed', 'policy.published'] as const;
+const publicationActions = ['content.published', 'content.retired', 'content.reviewed', 'content.owner_approved', 'policy.published'] as const;
 registerTool({
   ...manager, name: 'onboarding_publication_audit',
   description: 'Inspect policy publications and training publication, review or retirement events from the latest 200 onboarding audit entries. Filter by action or versionId. Personnel events, actors, reasons and private data are excluded.',

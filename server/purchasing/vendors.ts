@@ -120,17 +120,17 @@ export function shipToFor(rules: Pick<BusinessRules, 'shipTo'>, kind: 'primary' 
   return { kind: 'primary', label: p.name, address: { name: p.name, line1: p.line1, line2: p.line2 || undefined, city: p.city, state: p.state, postalCode: p.postalCode } };
 }
 
-/** Payment method note (terms vs card, and the card split above the threshold). */
+/** Payment method note (terms vs card, and the full card charge at the threshold). */
 export function paymentNoteFor(rules: Pick<BusinessRules, 'cardSplit'>, vendor: string, totalCents: number | null): string {
   const def = vendorDef(vendor);
   if (def?.terms) return def.paymentNote;
   const base = def?.paymentNote ?? 'Card.';
-  if (totalCents != null && totalCents > rules.cardSplit.thresholdCents) {
-    return `${base} Over $${(rules.cardSplit.thresholdCents / 100).toLocaleString('en-US')}: split across cards. ${rules.cardSplit.note}`.trim();
+  if (totalCents != null && totalCents >= rules.cardSplit.thresholdCents) {
+    return 'Use the designated rewards card for the whole vendor charge including tax and shipping. Never split across cards.';
   }
-  return base;
+  return base + ' Include tax and shipping in the final check. Use the designated rewards card at or above $' +
+    (rules.cardSplit.thresholdCents / 100).toLocaleString('en-US') + '. Keep the order together.';
 }
-
 /** Vendor of an email by its sender or subject. */
 export function vendorForEmail(from: string | null | undefined, subject: string | null | undefined, body = ''): VendorDef | null {
   const f = norm(from);

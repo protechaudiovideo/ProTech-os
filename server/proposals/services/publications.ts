@@ -1,6 +1,6 @@
-import { estimateReview, requireEstimateReview, requestEstimateReview } from '../consultations/presentation-review';
+import { estimateReview, openEstimateReview, requireEstimateReview, requestEstimateReview } from '../consultations/presentation-review';
 import { withOriginals } from '../os/originals';
-import { unsafeOption } from '../../engineering/options';
+import { holdCategory, quoteGate } from '../../engineering/design-holds';
 import { z } from 'zod';
 import { LIMITS } from '@shared/proposals/constants';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -9,11 +9,12 @@ import { todayIn } from '@shared/proposals/dates';
 import type { AcceptanceSnapshot, ClientIdentity, Quote } from '@shared/proposals/schemas';
 import type { AppContext, Principal } from '../context';
 import { tx } from '../db';
-import { conflict, fromZod, invalid, notFound, revisionConflict } from '../http/errors';
+import { conflict, forbidden, fromZod, invalid, notFound, revisionConflict } from '../http/errors';
 import { newId, sha256Hex } from '../ids';
 import { IMPORTED_READ_ONLY, isExpired, validateContentOrThrow, writeQuote } from './quotes';
 import { contentOf, getClient, getOpportunity, getQuote, getTenant, projectForQuote, tenantCompany } from './repo';
 import type { WriteEnv } from './env';
+import { requireRelease } from './release';
 
 /**
  * Immutable proposal publications ("fixed snapshots") and reported offline approval.
@@ -25,12 +26,16 @@ import type { WriteEnv } from './env';
  */
 
 export async function benchHold(ctx: AppContext, quoteId: string) {
-  return !!(await ctx.db.prepare('SELECT 1 FROM core.engineering_pending_tests WHERE quote_id = ? AND critical LIMIT 1').get(quoteId));
+  return !!(await quoteGate(ctx.db, quoteId)).reason;
 }
 
 async function requireBench(ctx: AppContext, quoteId: string) {
   await ctx.db.prepare('SELECT id FROM quotes WHERE id = ? FOR UPDATE').get(quoteId);
-  if (await benchHold(ctx, quoteId)) throw conflict('Resolve the critical equipment tests in Engineering before presenting this proposal.', 'engineering_hold');
+  const gate = await quoteGate(ctx.db, quoteId);
+  if (gate.option) throw conflict(gate.option, 'unsafe_option');
+  if (gate.reason) throw conflict(gate.reason === 'test'
+    ? 'Resolve the critical equipment tests in Engineering before presenting this proposal.'
+    : 'Resolve the equipment incompatibility in Engineering before presenting this proposal.', 'engineering_hold');
 }
 
 export const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Fingerprint must be a 64-character lowercase SHA-256 hex string');
@@ -134,7 +139,7 @@ export interface PublicationDetail extends PublicationSummary {
 export interface DeliveryStatus {
   customerDelivery: 'not_recorded';
   publicAccess: false;
-  onlineSignature: false;
+  onlineSignature: boolean;
   explanation: string;
 }
 
@@ -143,7 +148,7 @@ export const DELIVERY_STATUS: DeliveryStatus = {
   publicAccess: false,
   onlineSignature: false,
   explanation:
-    'Fixed snapshots are private, owner-authenticated records. Fieldline has not emailed or shared this proposal with anyone, there is no public customer link, and no online signature is collected. Presented means you recorded that you presented it.',
+    'Saving a snapshot or marking a presentation sends nothing. Check Pricing & client for shared links and message history.',
 };
 
 const mapEvent = (e: EventRow): PublicationEvent => ({
@@ -207,10 +212,11 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
       allowances: summaryAllowances(quote, calculateQuote(quote)),
     } : null,
     currentError: liveError,
+    engineeringHold: live && quote.status !== 'accepted' ? holdCategory(await quoteGate(ctx.db, quote.id)) : null,
     estimateReview: live ? (await estimateReview(ctx, tenantId, quote, live.fingerprint))?.status ?? null : null,
     publications: rows.map((r) => summarize(r, events.get(r.id) ?? [])),
     limit: LIMITS.snapshotsPerQuote,
-    delivery: DELIVERY_STATUS,
+    delivery: { ...DELIVERY_STATUS, onlineSignature: rows.some(r => events.get(r.id)?.some(e => e.kind === 'signed_acceptance')) },
   };
 }
 
@@ -236,9 +242,9 @@ export async function getPublicationDetail(ctx: AppContext, tenantId: string, pu
     quoteStatus: quote.status,
     matchesCurrent,
     currentFingerprint,
-    canAccept: quote.status === 'presented' && !(await benchHold(ctx,quote.id)) && matchesCurrent && !isExpired(quote, today) && !!opp && opp.stage !== 'won' && opp.stage !== 'lost',
+    canAccept: quote.status === 'presented' && !holdCategory(await quoteGate(ctx.db, quote.id)) && matchesCurrent && !isExpired(quote, today) && !!opp && opp.stage !== 'won' && opp.stage !== 'lost',
     projectId: project?.id ?? null,
-    delivery: DELIVERY_STATUS,
+    delivery: { ...DELIVERY_STATUS, onlineSignature: events.some(e => e.kind === 'signed_acceptance') },
   };
 }
 
@@ -271,6 +277,31 @@ async function bumpRevision(env: WriteEnv) {
   await env.ctx.db.prepare('UPDATE tenants SET revision = ?, updated_at = ? WHERE id = ?').run(env.newRevision, env.now, env.tenantId);
 }
 
+// A designer requesting a manager review must never present the proposal,
+// even if a manager resolves it while the request is in flight.
+const estimateRequestSchema = publishBodySchema.pick({ quoteId: true, expectedFingerprint: true, revision: true })
+  .required().strict();
+
+export async function requestManagerReview(ctx: AppContext, principal: Principal, body: unknown) {
+  if (principal.via !== 'session' || principal.userId === 'system') throw forbidden();
+  const input = estimateRequestSchema.safeParse(body);
+  if (!input.success) throw fromZod(input.error);
+  const { quoteId, expectedFingerprint, revision } = input.data;
+  const request = await withEnv(ctx, principal, async (env, currentRevision) => {
+    const quote = await getQuote(ctx.db, principal.tenantId, quoteId);
+    if (!quote) throw notFound('Proposal');
+    if (quote.status !== 'open' || quote.importedFrom === 'dtools' || quote.rev > revision || revision > currentRevision)
+      throw revisionConflict(currentRevision, 'This proposal');
+    const { fingerprint } = await liveDocument(ctx, env.tenantId, quote);
+    if (fingerprint !== expectedFingerprint) throw revisionConflict(currentRevision, 'This proposal');
+    const review = await estimateReview(ctx, env.tenantId, quote, fingerprint);
+    if (!review || review.status !== 'required') return null;
+    return { quote, tenant: env.tenantId, requestedBy: principal.userId, key: review.key, reductions: review.reductions };
+  });
+  if (request) await openEstimateReview(request);
+  return { requested: !!request };
+}
+
 /**
  * capture: preserve a fixed snapshot of the saved proposal.
  * present: capture (or reuse) the snapshot AND record the quote as Presented.
@@ -282,6 +313,8 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown, cl
   if (!parsed.success) throw fromZod(parsed.error);
   const { quoteId, expectedFingerprint, action, revision } = parsed.data;
   return withEnv(ctx, principal, async (env, tenantRevision) => {
+    const approvedOptions = clientChoice && principal.userId === 'system' && principal.via === 'session' && principal.scopes.includes('client-choices');
+    if (action === 'present' && !approvedOptions) await requireRelease(principal);
     if (revision !== undefined && revision !== tenantRevision) {
       const q0 = await getQuote(ctx.db, env.tenantId, quoteId);
       if (q0 && q0.rev > revision) throw revisionConflict(tenantRevision, 'This proposal');
@@ -305,10 +338,8 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown, cl
       if (opp.stage === 'won' || opp.stage === 'lost') throw conflict(`This opportunity is ${opp.stage === 'won' ? 'Won' : 'Lost'}; it cannot be presented.`, 'opportunity_closed');
       if (document.includedItemCount === 0) throw invalid('Add at least one included line before presenting.');
       if (isExpired(quote, env.today)) throw invalid(`This proposal expired on ${quote.expiresOn}. Update the expiry date before presenting.`);
-      const problem = unsafeOption(quote);
-      if (problem) throw conflict(problem, 'unsafe_option');
       // Client choices are limited to options on an already reviewed, signed-off presentation.
-      if (!clientChoice || principal.userId !== 'system') await requireEstimateReview(ctx, principal, quote, fingerprint);
+      if (!approvedOptions) await requireEstimateReview(ctx, principal, quote, fingerprint);
     }
     let row = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND quote_id = ? AND fingerprint = ?').get(env.tenantId, quote.id, fingerprint) as
       | PublicationRow
@@ -360,6 +391,7 @@ export function acceptOffline(ctx: AppContext, principal: Principal, publication
   if (!parsed.success) throw fromZod(parsed.error);
   const { expectedFingerprint, approverName, note } = parsed.data;
   return withEnv(ctx, principal, async (env, tenantRevision) => {
+    await requireRelease(principal);
     const row = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND id = ?').get(env.tenantId, publicationId) as PublicationRow | undefined;
     if (!row) throw notFound('Proposal snapshot');
     const quote = await getQuote(ctx.db, env.tenantId, row.quote_id);
@@ -478,8 +510,9 @@ export async function auditReceipt(ctx: AppContext, tenantId: string, publicatio
       ...(e.kind === 'offline_acceptance' ? { reportedApprover: e.approverName, note: e.note } : {}),
       ...(e.kind === 'signed_acceptance' ? { signedBy: e.approverName, note: e.note } : {}),
     })),
-    statement:
-      'This receipt records a fixed proposal snapshot held privately in Fieldline. No online signature was collected and no delivery to the customer was recorded by Fieldline. Any approval listed was reported by the workspace owner as received outside the application.',
+    statement: detail.delivery.onlineSignature
+      ? 'The client signed this fixed proposal snapshot with ProTech Sign. The signed acceptance event records the signer and date.'
+      : 'No online signature is recorded for this snapshot. Any offline acceptance event records approval reported by the owner. See the client portal history for message delivery.',
     document: detail.document,
   };
 }

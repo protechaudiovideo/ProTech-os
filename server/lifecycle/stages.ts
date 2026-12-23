@@ -9,8 +9,11 @@ import {
 } from '@shared/lifecycle';
 import type { JobLifecycle } from '@shared/schema';
 import type { Db } from '../db';
+import { depositCustomerMatches } from '../projects/accepted-plan';
+import { jobIntakes } from '../intake/sites';
 import { getJobSummary, type JobSummary } from '../spine/summary';
 import { PROJECT_STAGES, STAGE_REACHES } from '@shared/project-stages';
+import { kickoffStatus } from './kickoff';
 import { computeReadiness, type Readiness } from './readiness';
 import { getLifecycle, jobOr404, localDate, prettyDate, type JobRef } from './store';
 
@@ -30,6 +33,8 @@ export interface LifecycleView {
   blocking: string[];
   kickoff: KickoffState[];
   kickoffDone: boolean;
+  versionedKickoff: boolean;
+  kickoffVersion: string | null;
   readyBlockers: string[];
   schedule: { installStart: string | null; installEnd: string | null; crew: Array<{ id: string; name: string }>; bookings: Array<{ id: string; title: string; startsAt: string; status: string }> };
   racks: Racks;
@@ -43,11 +48,25 @@ export async function jobRacks(db: Db, jobId: string): Promise<Racks> {
 
 const byLine = (c: { byName: string; at: string; note?: string }) => `${c.byName}, ${new Date(c.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}${c.note ? ` (${c.note})` : ''}`;
 
-export function kickoffState(life: JobLifecycle, racks: Racks): KickoffState[] {
+export function kickoffState(life: JobLifecycle, racks: Racks, pkg?: Awaited<ReturnType<typeof kickoffStatus>>): KickoffState[] {
   return KICKOFF_ITEMS.map((k) => {
+    const state = (done: boolean, detail: string | null) =>
+      ({ key: k.key, label: k.label, done, how: 'auto' as const, detail });
+    if (pkg) {
+      if (!pkg.canReview) return state(false, pkg.blockers[0]);
+      switch (k.key) {
+        case 'kickoff_meeting': return state(!!pkg.meeting, pkg.meeting ? 'Held ' + prettyDate(pkg.meeting) : 'Record the meeting in Kickoff.');
+        case 'plan_markups': return state(pkg.reviewed, pkg.reviewed ? 'Current package reviewed' : 'Review the current plans in Kickoff.');
+        case 'pm_ack': return state(pkg.accepted, pkg.accepted && pkg.checkedAt ? byLine({ byName: pkg.pm!, at: pkg.checkedAt }) :
+          pkg.checkedAt ? 'The package changed after acceptance.' : 'Waiting for the assigned project manager.');
+        case 'rack_design': return racks.count ? state(pkg.locked === racks.count, pkg.locked + ' of ' + racks.count + ' current rack versions locked')
+          : state(pkg.noRack, pkg.noRack ? 'No rack required · confirmed in review' : 'Confirm whether a rack is needed.');
+      }
+    }
+    if (k.key === 'rack_design' && racks.count)
+      return state(racks.locked === racks.count, racks.locked + ' of ' + racks.count + ' current rack versions locked');
     const m = life.kickoff[k.key];
     if (m) return { key: k.key, label: k.label, done: true, how: 'manual' as const, detail: byLine(m) };
-    if (k.key === 'rack_design' && racks.locked > 0) return { key: k.key, label: k.label, done: true, how: 'auto' as const, detail: `${racks.locked} rack${racks.locked === 1 ? '' : 's'} locked for install in Rack Builder` };
     return { key: k.key, label: k.label, done: false, how: null, detail: k.key === 'rack_design' && racks.count ? `${racks.count} rack${racks.count === 1 ? '' : 's'} drafted, none locked yet` : null };
   });
 }
@@ -120,23 +139,28 @@ export function registerStageAuto(key: StageKey, fn: StageAutoFn) {
 
 export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promise<LifecycleView> {
   const job = await jobOr404(db, jobId);
-  const [life, summary, readiness, racks] = await Promise.all([getLifecycle(db, jobId), getJobSummary(db, jobId), computeReadiness(db, jobId), jobRacks(db, jobId)]);
-  const [intakeRow] = (await db.execute(sql`select count(*)::int as n from intake.intakes where core_project_id = ${jobId}
-    or (${job.customerId}::uuid is not null and customer_id = ${job.customerId}::uuid)`)).rows as Row[];
+  const site = await jobIntakes(db, jobId);
+  const [life, summary, readiness, racks, pkg] = await Promise.all([getLifecycle(db, jobId), getJobSummary(db, jobId, site), computeReadiness(db, jobId), jobRacks(db, jobId), kickoffStatus(db, jobId)]);
   const bookings = ((await db.execute(sql`select id, title, starts_at, status from core.calendar_bookings where project_id = ${jobId} and status <> 'cancelled'
     and event_type = 'project' order by starts_at`)).rows as Row[]).map((b) => ({ id: String(b.id), title: String(b.title), startsAt: new Date(String(b.starts_at)).toISOString(), status: String(b.status) }));
   const [reports] = (await db.execute(sql`select count(*)::int as n from core.daily_reports where job_id = ${jobId}`)).rows as Row[];
-  const kickoff = kickoffState(life, racks);
-  const [dep] = (await db.execute(sql`select 1 from purchasing.job_flags jf join projects.projects p on p.id = jf.project_id
-    where p.core_project_id = ${jobId} and jf.deposit_cleared_at is not null limit 1`)).rows as Row[];
-  const facts: Facts = { job, life, summary: summary!, readiness, racks, kickoff, intakes: Number(intakeRow?.n ?? 0), bookings, dailyReports: Number(reports?.n ?? 0), today: localDate(), depositCleared: !!dep };
+  const kickoff = kickoffState(life, racks, pkg);
+  const [dep] = (await db.execute(sql`select exists(
+    select 1 from purchasing.job_flags jf join projects.projects p on p.id = jf.project_id
+    where p.core_project_id = ${jobId} and jf.deposit_cleared_at is not null) as cleared,
+    ${depositCustomerMatches(sql`${jobId}`)} as matches`)).rows as Row[];
+  const payerConflict = dep?.matches === false;
+  const payerReview = 'Review the original customer and job before releasing work.';
+  const facts: Facts = { job, life, summary: summary!, readiness, racks, kickoff, intakes: site.current, bookings, dailyReports: Number(reports?.n ?? 0), today: localDate(), depositCleared: !!dep?.cleared };
 
   const extra = new Map<StageKey, Awaited<ReturnType<StageAutoFn>>>();
   for (const [key, fn] of stageAutos) extra.set(key, await fn(db, jobId).catch(() => null));
 
   const kickoffDone = kickoff.every((k) => k.done);
   const readyBlockers = [
+    ...(payerConflict ? [payerReview] : []),
     ...kickoff.filter((k) => !k.done).map((k) => `Kickoff: ${k.label.toLowerCase()}.`),
+    ...(pkg?.blockers ?? []),
     ...readiness.blockers,
   ];
   const canRun = who ? runsJobs(who) : false;
@@ -148,12 +172,24 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   const byStage = (i: number) => (i <= reachIdx ? `Project stage: ${reached}` : null);
 
   const stages: StageState[] = STAGES.map((s, i) => {
-    const confirmed = life.stageConfirmations[s.key];
+    // A later project stage or an old confirmation cannot release a different customer's work.
+    if (payerConflict && (s.key === 'deposit_cleared' || s.key === 'ready')) {
+      return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: [payerReview], canConfirm: false };
+    }
+    const confirmation = life.stageConfirmations[s.key];
+    if (s.key === 'intake' && !site.current && (site.blocked || (confirmation && confirmation.intakeSiteKey !== site.propertyKey))) {
+      const reason = !site.propertyId ? 'Match the installation site before confirming the intake.'
+        : site.blocked ? 'Review the intake in Documents or start one for this property.'
+        : 'Confirm the intake again for this property.';
+      return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: [reason],
+        canConfirm: canRun && !!site.propertyId && !site.blocked };
+    }
+    const confirmed = s.key === 'ready' && pkg && confirmation?.kickoffVersion !== pkg.version ? null : confirmation;
     if (s.key === 'ready') {
-      if (readiness.blockers.some(b => b.startsWith('Engineering · '))) return { key:s.key, label:s.label, done:false, how:null,
+      if ((pkg && readyBlockers.length) || readiness.lines.some(line => !line.ready) || readiness.blockers.some(b => b.startsWith('Engineering · '))) return { key:s.key, label:s.label, done:false, how:null,
         detail: confirmed ? 'Previously marked ready by '+byLine(confirmed) : null, blockers:readyBlockers, canConfirm:false };
       if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Marked ready by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
-      if (byStage(i)) return { key: s.key, label: s.label, done: true, how: 'auto', detail: byStage(i), blockers: [], canConfirm: false };
+      if (!pkg && byStage(i)) return { key: s.key, label: s.label, done: true, how: 'auto', detail: byStage(i), blockers: [], canConfirm: false };
       return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: readyBlockers.length ? readyBlockers : ['A project manager marks the job ready.'], canConfirm: canRun && readyBlockers.length === 0 };
     }
     const own = auto(s.key, facts);
@@ -164,7 +200,7 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
     if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Confirmed by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
     const manual = MANUAL_STAGES.includes(s.key);
     const blockers = a?.blockers ?? [`Waiting for a person to confirm “${s.label}”.`];
-    return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers, canConfirm: canRun && manual };
+    return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers, canConfirm: canRun && manual && (s.key !== 'intake' || !!site.propertyId) };
   });
 
   const currentIdx = stages.findIndex((s) => !s.done);
@@ -177,7 +213,7 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
     // Shortened: the kickoff checklist as one line (the Ready stage itself lists every item).
     const openKickoff = kickoff.filter((k) => !k.done).length;
     if (openKickoff) blocking.push(`Before Ready: kickoff checklist, ${openKickoff} of ${kickoff.length} open.`);
-    for (const b of readiness.blockers) if (!blocking.includes(b)) blocking.push(`Before Ready: ${b}`);
+    for (const b of [...(pkg?.blockers ?? []), ...readiness.blockers]) if (!blocking.includes(b)) blocking.push(`Before Ready: ${b}`);
   }
 
   const crewIds = life.crewUserIds ?? [];
@@ -186,7 +222,7 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
     : [];
 
   return {
-    jobId, projectStage: facts.job.dtoolsStage, stages, current, blocking, kickoff, kickoffDone, readyBlockers,
+    jobId, versionedKickoff: !!pkg, kickoffVersion: pkg?.version ?? null, projectStage: facts.job.dtoolsStage, stages, current, blocking, kickoff, kickoffDone, readyBlockers,
     schedule: { installStart: life.installStart, installEnd: life.installEnd, crew, bookings },
     racks,
   };

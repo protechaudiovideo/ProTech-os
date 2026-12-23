@@ -97,12 +97,15 @@ async function usage(db: Pick<Db, 'select'>) {
     );
   return row.used;
 }
-export async function publicSettings(db: Db) {
+// Keep the reservation counter and local connection check shared with the
+// owner's status read. No provider check or external reference lookup here.
+export async function researchSettings(db: Db) {
   const { apiKey, ...s } = await credentials(db);
+  return { ...s, keyConfigured: !!apiKey, used: await usage(db) };
+}
+export async function publicSettings(db: Db) {
   return {
-    ...s,
-    keyConfigured: !!apiKey,
-    used: await usage(db),
+    ...(await researchSettings(db)),
     notionSource: await notionSource(db),
   };
 }

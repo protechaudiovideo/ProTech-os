@@ -9,6 +9,7 @@ import { anthropicEnabled } from '../anthropic-policy';
 import { and, eq } from 'drizzle-orm';
 import { consultationSecrets } from '@shared/schema/consultations';
 import type { Db } from '../../db';
+import { notionPageReader } from '../../platform/notion-reader';
 import { env } from '../../env';
 import { randomToken, safeEqual, sha256 } from '../../lib/crypto';
 import { badRequest } from '../../lib/http';
@@ -134,6 +135,17 @@ async function rulesSource(db: Db) {
   const source = unseal<RulesSource | null>(r.sealed, null);
   if (!source?.pageId || !source.token) throw new Error('Proposal preferences unavailable.');
   return source;
+}
+
+/** Reuse the existing reader only when the fixed handbook reference is the
+ * same configured page. Keep credentials in Consultations, including sealed ones. */
+export async function matchingRulesPage(db: Db, pageId: string) {
+  const source = await rulesSource(db);
+  const key = (source ? source.pageId : process.env.PROPOSAL_RULES_NOTION_PAGE_ID)?.trim();
+  if (!key || key.replaceAll('-', '').toLowerCase() !== pageId) return null;
+  const token = (source ? source.token : process.env.PROPOSAL_RULES_NOTION_TOKEN)?.trim();
+  if (!token || !/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(key)) throw new Error('Unavailable');
+  return notionPageReader(pageId, token);
 }
 
 // Engineering may inspect the approved sections of this same page only.

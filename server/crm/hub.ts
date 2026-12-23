@@ -11,8 +11,7 @@
 import type { Router, Request } from 'express';
 import { sql } from 'drizzle-orm';
 import { atLeast } from '@shared/modules';
-import { seesMoney } from '@shared/lifecycle';
-import { seesFinances } from '@shared/money';
+import { canReadFinances, canReadScopePrices } from '../access/financial-activity';
 import type { Db } from '../db';
 import { forbidden, notFound, uuidParam } from '../lib/http';
 import { currentPrincipal, hasScope, requireModule } from '../access/middleware';
@@ -57,8 +56,8 @@ export async function customerJobs(db: Db, p: Principal, customerId: string) {
   const rows = (await db.execute(sql`select id, name, number, status, dtools_stage_group, dtools_stage, price_cents, project_manager
     from core.projects where customer_id = ${customerId}
     order by (status = 'active') desc, dtools_created_at desc nulls last, created_at desc limit ${JOB_LIMIT}`)).rows as Row[];
-  const money = seesMoney(p);
-  const finances = seesFinances(p);
+  const money = canReadScopePrices(p);
+  const finances = canReadFinances(p);
   const invoices = new Map<string, Row>();
   if (finances && rows.length) {
     const inv = (await db.execute(sql`select s.job_id, s.total_cents,
@@ -120,9 +119,9 @@ export async function customerDocuments(db: Db, p: Principal, customerId: string
   const intake = canRead(p, 'intake');
   const [docs, intakes] = await Promise.all([
     sign ? db.execute(sql`select id, title, status, sent_at, completed_at, updated_at from sign.documents where customer_id = ${customerId} and deleted_at is null order by updated_at desc limit 100`) : null,
-    // The customer's intakes, and intakes started from one of the customer's jobs.
+    // Site history stays with the original customer, even if the job is reassigned.
     intake ? db.execute(sql`select id, name, updated_at from intake.intakes where customer_id = ${customerId}
-      or core_project_id in (select id from core.projects where customer_id = ${customerId}) order by updated_at desc limit 100`) : null,
+      or (customer_id is null and core_project_id in (select id from core.projects where customer_id = ${customerId})) order by updated_at desc limit 100`) : null,
   ]);
   return {
     sign: sign ? ((docs?.rows ?? []) as Row[]).map((d) => ({ id: String(d.id), title: String(d.title), status: String(d.status), sentAt: iso(d.sent_at), completedAt: iso(d.completed_at), updatedAt: iso(d.updated_at) })) : null,
@@ -167,7 +166,7 @@ export function registerCustomerHub(r: Router, db: Db) {
         : null,
       documents: canRead(p, 'sign') || canRead(p, 'intake')
         ? (canRead(p, 'sign') ? await n(sql`select count(*)::int as n from sign.documents where customer_id = ${c.id} and deleted_at is null`) : 0)
-          + (canRead(p, 'intake') ? await n(sql`select count(*)::int as n from intake.intakes where customer_id = ${c.id} or core_project_id in (select id from core.projects where customer_id = ${c.id})`) : 0)
+          + (canRead(p, 'intake') ? await n(sql`select count(*)::int as n from intake.intakes where customer_id = ${c.id} or (customer_id is null and core_project_id in (select id from core.projects where customer_id = ${c.id}))`) : 0)
         : null,
       messages: canRead(p, 'autosms')
         ? phones.length ? await n(sql`select ((select count(*) from autosms.messages where ${last10(sql`phone`)} in (${inList(phones)}))

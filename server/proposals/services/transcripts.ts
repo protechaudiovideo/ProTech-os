@@ -17,7 +17,7 @@ import { newId, sha256Hex } from '../ids';
 import type { WriteEnv } from './env';
 import { getBusinessRule } from '../../rules/store';
 import { getDb } from '../../db';
-import { isUnifiLine, productLinePrice } from '@shared/proposals/pricing-rules';
+import { constructionFromScope, isUnifiLine, productLinePrice } from '@shared/proposals/pricing-rules';
 import { createQuoteRecord, defaultQuoteContent, requireOpenOpportunity } from './quotes';
 import { getClient, getOpportunity, getProducts, getQuote } from './repo';
 
@@ -328,7 +328,7 @@ const bullets = (xs: string[]) => xs.map((x) => `• ${x}`).join('\n');
 export async function createLinkedDraft(
   env: WriteEnv,
   transcriptId: string,
-  fields: { title: string; summary?: string; scope?: string; terms?: string; assumptions?: string; exclusions?: string; lines: QuoteLine[] },
+  fields: { title: string; constructionType?: import('@shared/proposals/constants').ConstructionType; summary?: string; scope?: string; terms?: string; assumptions?: string; exclusions?: string; lines: QuoteLine[] },
 ): Promise<string> {
   const row = await getTranscriptRow(env.ctx, env.tenantId, transcriptId);
   if (row.applied_quote_id) {
@@ -337,7 +337,7 @@ export async function createLinkedDraft(
   }
   const opp = await requireOpenOpportunity(env, row.opportunity_id, 'creating a draft');
   // New drafts start from the proposals library defaults (D-01/D-02/D-03), like proposals made by hand.
-  const base = await withLibraryDefaults(env.ctx.db, env.tenantId, defaultQuoteContent(clip(fields.title, LIMITS.name)), () => newId('sp'));
+  const base = await withLibraryDefaults(env.ctx.db, env.tenantId, defaultQuoteContent(clip(fields.title, LIMITS.name)), () => newId('sp'), fields.constructionType ?? constructionFromScope(row.transcript) ?? undefined);
   const content: QuoteContent = {
     ...base,
     summary: clip(fields.summary ?? '', LIMITS.summary),

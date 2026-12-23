@@ -1,3 +1,4 @@
+import { requireRelease } from './release';
 import { LIMITS, STAGE_LABELS } from '@shared/proposals/constants';
 import { workspaceMutationSchema, type WorkspaceCommand, type WorkspaceMutation } from '@shared/proposals/commands';
 import { todayIn } from '@shared/proposals/dates';
@@ -189,7 +190,7 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
 
     case 'quote.create': {
       const opp = await requireOpenOpportunity(env, cmd.opportunityId, 'creating a proposal');
-      const content = await withLibraryDefaults(db, env.tenantId, defaultQuoteContent(cmd.title ?? opp.name), () => newId('sp'));
+      const content = await withLibraryDefaults(db, env.tenantId, defaultQuoteContent(cmd.title ?? opp.name), () => newId('sp'), cmd.constructionType);
       const q = await createQuoteRecord(env, opp, content);
       await env.activity('quote.created', `Drafted ${q.number} v${q.version} for ${opp.name}`, 'quote', q.id);
       return q.id;
@@ -254,6 +255,11 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
       return quoteFromTranscript(env, cmd);
 
     case 'quote.transition': {
+      // Reopening through the portal is limited to a client's selection of
+      // options on a shared copy. HTTP commands cannot grant this scope.
+      if (!(cmd.to === 'open' && env.principal.userId === 'system' && env.principal.scopes.includes('client-choices'))) {
+        await requireRelease(env.principal);
+      }
       const q = await requireQuote(env, cmd.quoteId);
       env.assertFresh(q.rev, q.number);
       if (q.status === cmd.to) return q.id;

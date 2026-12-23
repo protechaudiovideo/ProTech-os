@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Db } from '../db';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
-import { seesFinances } from '@shared/money';
+import { ledger, staffLedger } from './agent-views';
 import { auditLog } from '@shared/schema';
 import { badRequest, conflict, forbidden, parseBody } from '../lib/http';
 import { seal, unseal, sealingConfigured } from '../lib/seal';
@@ -28,7 +28,7 @@ const query = z.strictObject({
   search: z.string().trim().max(150).optional(),
   offset: z.coerce.number().int().min(0).max(100000).optional(),
 });
-const admin = (p: Principal) => p.isAdmin && hasScope(p, 'crm', 'manage') && hasScope(p, 'balances', 'manage');
+const admin = (p: Principal) => p.via !== 'device' && p.isAdmin && hasScope(p, 'crm', 'manage') && hasScope(p, 'balances', 'manage');
 const id = (entry: Entry) => entry.kind + '/' + entry.key;
 
 async function read(db: Pick<Db, 'execute'>, kind?: Entry['kind']) {
@@ -108,8 +108,27 @@ async function transfer(db: Db, p: Principal, input: z.infer<typeof bundle>) {
   });
 }
 
-async function archive(db: Db, p: Principal, args: z.infer<typeof query>) {
-  if (!seesFinances(p) || !hasScope(p, 'balances', 'view')) throw forbidden('Finance access required.');
+// Archive data is an untyped source snapshot. Never search private fields on behalf of an agent.
+const display = new Set([
+  'accountName', 'accountNumber', 'projectName', 'projectNumber', 'invoiceNumber', 'customerName', 'number',
+  'supplier', 'orderNumber', 'callNumber', 'transactionType', 'type', 'status', 'date', 'dueDate', 'paidDate',
+]);
+const financialAmounts = new Set([
+  'amountCents', 'paidCents', 'balanceCents', 'dueCents', 'totalCents', 'subtotalCents', 'taxCents', 'feeCents',
+  'grossCents', 'netCents', 'depositCents', 'refundedCents', 'refundCents', 'settledCents', 'outstandingCents',
+]);
+function summary(entry: Entry): Entry {
+  const data: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(entry.data)) {
+    if ((display.has(key) || financialAmounts.has(key)) && typeof value === 'number' && Number.isSafeInteger(value)) data[key] = value;
+    if (display.has(key) && typeof value === 'string' && value.length <= 180 && !/(?:@|\/\/|www\.|\/pay\/|[?\x00-\x1f])/i.test(value)) data[key] = value;
+  }
+  const key = /^[a-z0-9#][a-z0-9 ._#-]{0,80}$/i.test(entry.key) ? entry.key : '';
+  return { kind: entry.kind, key, data };
+}
+
+async function archive(db: Db, p: Principal, args: z.infer<typeof query>, agent = p.via === 'token') {
+  if (!(agent ? ledger(p) : staffLedger(p))) throw forbidden('Finance access required.');
   const allowed: readonly string[] = admin(p) ? kinds : money;
   if (!allowed.includes(args.kind)) throw forbidden('Administrator access required.');
   const counts = Object.fromEntries(allowed.map((k) => [k, 0]));
@@ -119,7 +138,7 @@ async function archive(db: Db, p: Principal, args: z.infer<typeof query>) {
   }
   const term = args.search?.toLowerCase();
   const all = (await read(db, args.kind))
-    .map((x) => x.entry)
+    .map((x) => agent ? summary(x.entry) : x.entry)
     .filter((r) => !term || JSON.stringify(r).toLowerCase().includes(term))
     .sort(
       (a, b) =>
@@ -132,13 +151,14 @@ async function archive(db: Db, p: Principal, args: z.infer<typeof query>) {
 
 registerTool({
   name: 'balances_dtools_archive',
+  permitted: ledger,
   module: 'balances',
   access: 'read',
   description:
-    'Search read-only D-Tools history by kind, reference or name. Up to 25 records. Financial history is separate from live billing. Account, service call and PO details require CRM and balances admin access.',
+    'Search read-only D-Tools history by kind, reference or name with CRM and Balances access. Up to 25 summaries without private links, contact details or payment credentials. Historical amounts are separate from live billing. Account, service call and order summaries require an administrator with both write scopes.',
   input: query.shape,
   strictInput: true,
-  handler: (args, ctx) => archive(ctx.db, ctx.principal, args),
+  handler: (args, ctx) => archive(ctx.db, ctx.principal, args, true),
 });
 registerTool({
   name: 'balances_dtools_verify',

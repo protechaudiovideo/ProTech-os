@@ -6,16 +6,13 @@ import { onbHelpRequests } from '@shared/schema';
 import { notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { myApps } from './apps';
-import { looksSecret } from './common';
-import { libraryItem, libraryItems, sensitiveHits } from './content';
+import { getProcedure, procedureTopic } from './procedures';
+import { libraryItem, libraryItems, safeText } from './content';
 import { summarize, taskViewsFor } from './tasks';
 
 const self = { module: 'onboarding', access: 'read', strictInput: true } as const;
 const trainingKinds = new Set(['lesson', 'guide', 'scenario', 'simulation', 'practical', 'quiz']);
 const libraryKinds = new Set(['lesson', 'scenario', 'quiz']);
-export const safeText = (text: string) => !looksSecret(text) && !sensitiveHits(text).length &&
-  !/\b(payroll|accommodations?|benefits|HR|tax forms?|medical|direct deposit|W-?[249]|I-?9)\b/i.test(text);
-
 registerTool({
   ...self, name: 'onboarding_my_training',
   description: 'Check your own assigned training progress, overdue steps, blockers and next task. Optional taskId for one step. Totals cover training only. No paperwork, reviews, assessments or readiness approval.',
@@ -62,17 +59,17 @@ registerTool({
 
 registerTool({
   ...self, name: 'onboarding_library_search',
-  description: 'Find published training library lessons, scenarios and quizzes by title, topic or summary. Check ownerApproved before treating a lesson as approved. Follow nextOffset for further results.',
+  description: 'Find technician training only by title, topic or summary. Owner approval applies to that training version only. Use onboarding_procedure_get for handbook procedures. Follow nextOffset for more.',
   input: { q: z.string().trim().max(80).optional(), offset: z.number().int().min(0).max(2147483647).optional() },
   async handler({ q, offset = 0 }, { db }) {
     const items = (await libraryItems(db, q)).filter(i => libraryKinds.has(i.kind) && safeText([i.title, i.topic, i.summary].join(' ')));
-    return { items: items.slice(offset, offset + 30), nextOffset: items.length > offset + 30 ? offset + 30 : null };
+    return { purpose: 'training', items: items.slice(offset, offset + 30), nextOffset: items.length > offset + 30 ? offset + 30 : null };
   },
 });
 
 registerTool({
   ...self, name: 'onboarding_library_get',
-  description: 'Read a published technician library entry by itemId, including lesson text, callouts and checklists. Quizzes and scenarios return summaries only. No answer keys, grading material or private links.',
+  description: 'Read technician training by itemId. Even approved training cannot replace a handbook procedure. Use onboarding_procedure_get for current instructions. Quizzes and scenarios return summaries only. No answer keys, grading material or private links.',
   input: { itemId: z.string().uuid() },
   async handler({ itemId }, { db }) {
     const entry = await libraryItem(db, itemId);
@@ -84,6 +81,14 @@ registerTool({
       return [];
     }) : [];
     if (!libraryKinds.has(kind) || !safeText([title, topic, summary, ...blocks].join(' '))) throw notFound('Training library entry not found.');
-    return { itemId, kind, topic, title, summary, estimatedMinutes, ownerApproved, version, blocks };
+    return { purpose: 'training', itemId, kind, topic, title, summary, estimatedMinutes, ownerApproved, version, blocks,
+      reviewedAt: entry.reviewedAt, ownerApprovedAt: entry.ownerApprovedAt, legacyUnverified: entry.legacyUnverified };
   },
+});
+
+registerTool({
+  ...self, name: 'onboarding_procedure_get',
+  description: 'Check the current Notion handbook for kickoff, equipment or the daily report. Read-only. Only approved returns steps. Stop on missing, stale or unapproved and ask the owner. Never substitute training, cached instructions or draft pages. This grants no authority to act.',
+  input: { topic: procedureTopic },
+  async handler({ topic }, { db }) { return getProcedure(db, topic); },
 });

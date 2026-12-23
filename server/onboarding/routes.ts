@@ -7,11 +7,12 @@ import { z } from 'zod';
 import { onbAuditEvents, onbEnrollments, onbPeople, onbSettings, onbTeam, onbTemplates, users } from '@shared/schema';
 import type { OnbMeView } from '@shared/onboarding';
 import type { Db } from '../db';
-import { currentPrincipal, requireModule } from '../access/middleware';
-import { parseBody, uuidParam } from '../lib/http';
+import { currentPrincipal, requireAdmin, requireModule } from '../access/middleware';
+import { forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { accessWaiting, managerAccessAction, myApps, technicianAccessAction } from './apps';
 import { actorOf, canManage, canMentor, sendNotices } from './common';
-import { libraryItem, libraryItems, listContent, listPolicies, markReviewed, previewContent, publishPolicy, publishRevision, retireItem, revisionSchema, stepForTrainee } from './content';
+import { approveTraining, versionDecisionSchema, libraryItem, libraryItems, listContent, listPolicies, markReviewed, previewContent, publishPolicy, publishRevision, retireItem, revisionSchema, stepForTrainee } from './content';
+import { decideProcedure, getProcedure, previewProcedure, procedureDecision, procedureTopic } from './procedures';
 import { listTemplates } from './enrollment';
 import {
   acknowledgeEquipment, commentHelp, createHelpRequest, equipmentFor, equipmentSchema, helpDetail, helpSchema, issueEquipment, listHelp, updateEquipmentReturn, updateHelp,
@@ -29,9 +30,34 @@ const edit = requireModule('onboarding', 'edit');
 const manage = requireModule('onboarding', 'manage');
 const id = (req: Request, key = 'id') => uuidParam.parse(req.params[key]);
 
+function reviewer(req: Request) {
+  const p = currentPrincipal(req);
+  if (p.via !== 'session') throw forbidden('A signed-in manager must review this version.');
+  return actorOf(p);
+}
+
+function topic(req: Request) {
+  const result = procedureTopic.safeParse(req.params.topic);
+  if (!result.success) throw notFound('Unknown handbook procedure.');
+  return result.data;
+}
+
 export function onboardingRoutes(db: Db) {
   const r = Router();
   r.use(view);
+  // Keep live handbook reads independent of the training starter seed and its writes.
+  // @mcp onboarding_procedure_get
+  r.get('/procedures/:topic', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await getProcedure(db, topic(req)));
+  });
+  // @mcp skip A signed-in owner must read unpublished source text in the app. Bot reads return approved text only.
+  r.get('/procedures/:topic/preview', manage, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await previewProcedure(db, actorOf(currentPrincipal(req)), topic(req)));
+  });
+  // @mcp skip Owner sign-off and withdrawal require the signed-in owner's decision on a specific Notion revision.
+  r.post('/procedures/:topic/decision', manage, requireAdmin, async (req, res) => {
+    res.json(await decideProcedure(db, actorOf(currentPrincipal(req)), topic(req), parseBody(procedureDecision, req)));
+  });
   r.use(async (_req, _res, next) => {
     try { await ensureOnboardingSeed(db); next(); } catch (err) { next(err); }
   });
@@ -258,11 +284,17 @@ export function onboardingRoutes(db: Db) {
   r.get('/content', manage, async (req, res) => res.json(await listContent(db, actorOf(currentPrincipal(req)))));
   // @mcp onboarding_content_status
   r.get('/content/:id', manage, async (req, res) => res.json(await previewContent(db, actorOf(currentPrincipal(req)), id(req))));
+  // @mcp skip A manager must review the exact training text in the app.
   r.post('/content/:id/review', manage, async (req, res) => {
-    await markReviewed(db, actorOf(currentPrincipal(req)), id(req));
+    await markReviewed(db, reviewer(req), id(req), parseBody(versionDecisionSchema, req).versionId);
     res.json({ ok: true });
   });
-  // onboarding_revision_check validates proposed text only. Publication and reassignment stay with managers in the app.
+  // @mcp skip Only the signed-in owner may approve a reviewed version. Training status is available via onboarding_content_status.
+  r.post('/content/:id/approve', manage, requireAdmin, async (req, res) => {
+    await approveTraining(db, actorOf(currentPrincipal(req)), id(req), parseBody(versionDecisionSchema, req).versionId);
+    res.json({ ok: true });
+  });
+  // @mcp skip Publication and reassignment stay with managers in the app. onboarding_revision_check validates text only.
   r.post('/content/:id/revision', manage, async (req, res) => {
     res.status(201).json(await publishRevision(db, actorOf(currentPrincipal(req)), id(req), parseBody(revisionSchema, req)));
   });

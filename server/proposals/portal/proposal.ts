@@ -13,13 +13,15 @@ import type { Request } from 'express';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { applyChoices, ChoiceError, choicesView, priceChoices, sameChoices, type ClientChoices } from '@shared/proposals/client-choices';
 import type { CustomerDocument } from '@shared/proposals/document';
-import { clientSends, contacts, customers, invoiceMilestones, type ClientDocument } from '@shared/schema';
+import { clientSends, contacts, customers, type ClientDocument } from '@shared/schema';
 import type { Principal as CorePrincipal } from '../../access/permissions';
 import { getDb, type Db } from '../../db';
 import { badRequest, conflict, notFound } from '../../lib/http';
 import { getBusinessRules } from '../../rules/store';
 import { localDate } from '../../lifecycle/store';
+import { customerConflict, requireSignedCustomer } from '../../money/identity';
 import { invoicePayUrl, issueInvoice } from '../../money/invoices-api';
+import { createMilestoneSchedule, getSchedule } from '../../money/milestones';
 import { getAcceptedPaymentSchedule, onProposalAccepted } from '../os/accepted';
 import { ensureJobForQuote } from '../os/actions';
 import { requestSignature, sharedProposalDetail, shareProposal } from '../os/client-link';
@@ -28,8 +30,10 @@ import { benchHold, fingerprintOf, liveDocument, publish } from '../services/pub
 import { contentOf, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import type { AppContext, Principal } from '../context';
+import { documentPayment } from './settlement';
+import { requireOpenBalance } from '../../money/settlement';
 import { documentStatus, findDocument, notifyStep, recordView, timeline, updateDocument, upsertDocument } from './documents';
-import { firstName, recordCopiedLink, sendEmail, sendText } from './outbound';
+import { deliverySummary, firstName, recordCopiedLink, sendReview, sendThanks } from './outbound';
 import { fillMessage, getPortalSettings } from './settings';
 import { portalFor, portalUrl } from './tokens';
 import type { ClientPortal } from '@shared/schema';
@@ -68,13 +72,14 @@ async function quoteRef(quoteId: string): Promise<QuoteRef> {
 
 const proposalTitle = (q: QuoteRef) => `Proposal ${q.number} v${q.version}: ${q.title}`;
 
-export interface SendInput { message?: string; emails: string[]; phones: string[] }
+export interface SendInput { reviewed?: string[]; message?: string; emails: string[]; phones: string[] }
 
 /**
  * "Send to client" (and "Copy link", which sends nothing): presents and shares the proposal, puts it on the job's
  * portal, and emails / texts the link. Each email or text is sent, or held with the reason.
  */
 export async function sendProposal(db: Db, req: Request, p: CorePrincipal, quoteId: string, input: SendInput & { mode: 'send' | 'link' }) {
+  if (input.mode === 'send' && !input.emails.length && !input.phones.length) throw badRequest('Choose at least one email address or mobile number.');
   const shared = await shareProposal(db, req, p, quoteId, { newLink: false, customerLink: false });
   const { coreProjectId: jobId } = await ensureJobForQuote(db, p, quoteId);
   const { token } = await portalFor(db, jobId, shared.customerId, p.userId);
@@ -82,27 +87,20 @@ export async function sendProposal(db: Db, req: Request, p: CorePrincipal, quote
   const q = await quoteRef(quoteId);
   let doc = await upsertDocument(db, { kind: 'proposal', refId: quoteId, jobId, customerId: shared.customerId, title: proposalTitle(q) });
   const settings = await getPortalSettings(db);
-  const now = new Date();
   if (input.mode === 'link') {
     await recordCopiedLink(db, doc, p.userId);
-    doc = await updateDocument(db, doc.id, { firstSentAt: doc.firstSentAt ?? now, lastSentAt: now, sentById: p.userId });
     return { url, sends: [], document: documentStatus(doc) };
   }
-  if (!input.emails.length && !input.phones.length) throw badRequest('Choose at least one email address or mobile number.');
   const name = firstName(q.contact || q.clientName);
   const message = fillMessage(input.message?.trim() || settings.proposalMessage, { firstName: name, name: q.contact || q.clientName, title: q.title, number: q.number });
-  const sends = [];
-  const stamp = now.getTime().toString(36);
-  for (const to of input.emails) {
-    sends.push(await sendEmail(db, settings, doc, { to, subject: `Your proposal from ProTech Audio & Video: ${q.title}`, message, url, buttonLabel: 'View your proposal', sentById: p.userId, idempotencyKey: `client-proposal-${doc.id}-${stamp}-${to}` }));
-  }
-  for (const to of input.phones) {
-    sends.push(await sendText(db, settings, doc, { to, body: `${name ? `Hi ${name}, y` : 'Y'}our proposal from ProTech Audio & Video is ready: ${url}`, sentById: p.userId, dedupeKey: `${doc.id}:${stamp}:${to}` }));
-  }
-  const delivered = sends.some((s) => s.status === 'sent' || s.status === 'queued');
-  doc = await updateDocument(db, doc.id, { firstSentAt: doc.firstSentAt ?? now, lastSentAt: now, sentById: p.userId });
+  const sends = await sendReview(db, settings, doc, p.userId, input, {
+    subject: `Your proposal from ProTech Audio & Video: ${q.title}`, message, url, buttonLabel: 'View your proposal',
+    text: `${name ? `Hi ${name}, y` : 'Y'}our proposal from ProTech Audio & Video is ready: ${url}`,
+  });
+  const stamp = sends[0]!.id;
+  doc = (await findDocument(db, 'proposal', quoteId))!;
   const summary = sends.map((s) => `${s.channel === 'email' ? 'email' : 'text'} to ${s.recipient}: ${s.status}${s.status === 'held' || s.status === 'failed' || s.status === 'skipped' ? ` (${s.detail})` : ''}`).join('; ');
-  await timeline(db, doc, `sent:${stamp}`, `${proposalTitle(q)} ${delivered ? 'sent to the client' : 'ready to send (held)'}`, summary, p.userId);
+  await timeline(db, doc, `sent:${stamp}`, `${proposalTitle(q)} ${deliverySummary(sends)}`, summary, p.userId);
   return { url, sends: sends.map(sendView), document: documentStatus(doc) };
 }
 
@@ -119,7 +117,7 @@ async function documentForPublication(db: Db, portal: ClientPortal, publicationI
   const { ctx, tenantId } = await os();
   const pub = await ctx.db.prepare('SELECT quote_id FROM publications WHERE tenant_id = ? AND id = ? AND shared_at IS NOT NULL').get(tenantId, publicationId) as Row | undefined;
   const doc = pub ? await findDocument(db, 'proposal', String(pub.quote_id)) : null;
-  if (!doc || doc.jobId !== portal.jobId || !doc.customerId) throw notFound('This proposal is not on your page.');
+  if (!doc || doc.jobId !== portal.jobId || !doc.customerId || doc.customerId !== portal.customerId) throw notFound('This proposal is not on your page.');
   return { doc, quoteId: String(pub!.quote_id) };
 }
 
@@ -156,12 +154,8 @@ export async function portalProposal(db: Db, portal: ClientPortal, publicationId
     // Enrich this view only. Never change the published copy or its signature fingerprint.
     document: offered ? { ...detail.document, allowances: summaryAllowances(offered, calculateQuote(offered)) } : detail.document,
     deposit: detail.deposit ? { label: detail.deposit.label, amountCents: detail.deposit.amountCents, due: detail.deposit.due, instructions: detail.deposit.instructions } : null,
-    payment: detail.state === 'accepted' ? await depositState(db, fresh) : null,
+    payment: detail.state === 'accepted' ? await documentPayment(db, fresh, detail.deposit?.amountCents) : null,
   };
-}
-
-async function depositState(db: Db, d: ClientDocument) {
-  return { invoiceId: d.invoiceId, paid: !!d.paidAt, paidAt: d.paidAt?.toISOString() ?? null };
 }
 
 export async function viewProposal(db: Db, portal: ClientPortal, publicationId: string, staff: boolean) {
@@ -200,6 +194,7 @@ export async function priceProposal(db: Db, portal: ClientPortal, publicationId:
 async function applyClientChoices(db: Db, d: ClientDocument, quoteId: string, choices: ClientChoices, offered: CustomerDocument): Promise<string> {
   const { ctx, tenantId } = await os();
   const principal = systemPrincipal(tenantId, 'Client choices');
+  principal.scopes.push('client-choices');
   const rules = await getBusinessRules(db);
   const { id, live } = await ctx.db.transaction(async () => {
     const quote = await selectableQuote(ctx, tenantId, quoteId, offered);
@@ -259,24 +254,30 @@ export async function acceptProposal(db: Db, req: Request, portal: ClientPortal,
  * schedule), issued once (source key "milestone:<id>", the same key milestone invoicing uses) and its pay link.
  */
 export async function ensureDepositInvoice(db: Db, d: ClientDocument): Promise<{ invoiceId: string; payUrl: string }> {
-  if (d.invoiceId) return { invoiceId: d.invoiceId, payUrl: await invoicePayUrl(db, d.invoiceId) };
-  const [m] = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, d.jobId), eq(invoiceMilestones.trigger, 'acceptance'), isNull(invoiceMilestones.archivedAt))).orderBy(asc(invoiceMilestones.seq)).limit(1);
-  let amountCents = m?.amountCents ?? 0;
-  let label = m?.label ?? 'Deposit';
-  if (!m) {
-    const s = await getAcceptedPaymentSchedule(db, d.jobId);
-    const first = s?.paymentSchedule.find(m => m.dueEvent === 'acceptance');
-    if (!first) throw conflict('This proposal has no deposit.', 'no_deposit');
-    amountCents = first.amountCents;
-    label = first.label;
+  if (d.kind !== 'proposal' || !d.acceptedAt || d.declinedAt) throw customerConflict();
+  await requireSignedCustomer(db, d.jobId, d.customerId, d.refId);
+  const target = { kind: 'deposit', jobId: d.jobId, customerId: d.customerId, quoteId: d.refId, changeOrderId: null };
+  if (d.invoiceId) return { invoiceId: d.invoiceId, payUrl: await invoicePayUrl(db, d.invoiceId, target) };
+  let { schedule, milestones } = await getSchedule(db, d.jobId);
+  if (!schedule) {
+    const accepted = await getAcceptedPaymentSchedule(db, d.jobId);
+    if (!accepted?.paymentSchedule.some(m => m.dueEvent === 'acceptance')) throw conflict('This proposal has no deposit.', 'no_deposit');
+    // Recover a missing handoff under the same job lock and source key used by the worker.
+    ({ schedule, milestones } = await createMilestoneSchedule(db, d.jobId, {
+      terms: 'proposal', acceptedOn: localDate(new Date(accepted.acceptedAt)), userId: null,
+    }));
   }
+  const m = milestones.find(item => item.trigger === 'acceptance');
+  if (!m) throw conflict('This proposal has no deposit.', 'no_deposit');
+  const { amountCents, label } = m;
   if (amountCents <= 0) throw conflict('Nothing is due on acceptance.', 'no_deposit');
   const issued = await issueInvoice(db, {
-    sourceKey: m ? `milestone:${m.id}` : `deposit:${d.refId}`, kind: 'deposit', jobId: d.jobId, customerId: d.customerId,
-    label: `${label}: ${d.title}`.slice(0, 200), amountCents, dueDate: localDate(), milestoneId: m?.id ?? null, autoSend: false,
+    sourceKey: `milestone:${m.id}`, kind: 'deposit', jobId: d.jobId, customerId: d.customerId,
+    label: `${label}: ${d.title}`.slice(0, 200), amountCents, dueDate: localDate(), milestoneId: m.id, autoSend: false,
   });
+  const payUrl = await invoicePayUrl(db, issued.invoiceId, { ...target, milestoneId: m.id });
   await updateDocument(db, d.id, { invoiceId: issued.invoiceId });
-  return { invoiceId: issued.invoiceId, payUrl: issued.payUrl };
+  return { invoiceId: issued.invoiceId, payUrl };
 }
 
 export async function proposalDeposit(db: Db, portal: ClientPortal, publicationId: string) {
@@ -286,7 +287,10 @@ export async function proposalDeposit(db: Db, portal: ClientPortal, publicationI
   if (detail.state !== 'accepted') throw conflict('Accept and sign the proposal first.', 'not_accepted');
   if (!detail.deposit) throw conflict('This proposal has no deposit.', 'no_deposit');
   try {
-    return await ensureDepositInvoice(db, d);
+    if (!d.invoiceId) requireOpenBalance(await documentPayment(db, d, detail.deposit.amountCents));
+    const result = await ensureDepositInvoice(db, d);
+    requireOpenBalance(await documentPayment(db, { ...d, invoiceId: result.invoiceId }, detail.deposit.amountCents));
+    return result;
   } catch (e) {
     if ((e as { status?: number }).status) throw e;
     throw conflict('Online payment is not available yet. Please follow the deposit instructions on this page.', 'payments_unavailable');
@@ -299,13 +303,15 @@ export async function proposalDeposit(db: Db, portal: ClientPortal, publicationI
 
 onProposalAccepted(async (e) => {
   const db = getDb();
+  await requireSignedCustomer(db, e.coreProjectId, e.customerId, e.proposal.quoteId);
+  const d = await findDocument(db, 'proposal', e.proposal.quoteId);
+  if (d && (d.customerId !== e.customerId || d.jobId !== e.coreProjectId)) throw customerConflict();
   try {
     await linkSignedServices(db,e);
   } catch {
     console.warn('[service] Signed choice needs review',e.proposal.quoteId);
     await flagSignedServiceReview(db,e).catch(()=>console.warn('[service] Review queue unavailable',e.proposal.quoteId));
   }
-  const d = await findDocument(db, 'proposal', e.proposal.quoteId);
   if (!d || d.acceptedAt) return;
   const at = new Date(e.acceptedAt);
   const doc = await updateDocument(db, d.id, { acceptedAt: at, signedAt: e.method === 'e_signature' ? at : null, signerName: e.signerName || null, jobId: e.coreProjectId });
@@ -326,11 +332,12 @@ onProposalAccepted(async (e) => {
 async function thankYou(db: Db, d: ClientDocument, payUrl: string | null) {
   const settings = await getPortalSettings(db);
   const [last] = await db.select().from(clientSends).where(and(eq(clientSends.documentId, d.id), eq(clientSends.channel, 'email'), eq(clientSends.reminder, false))).orderBy(desc(clientSends.createdAt)).limit(1);
-  if (!last?.recipient) return;
+  if (!last?.recipient || last.status !== 'sent' || !last.providerId?.trim() || !last.sentById ||
+      !(await recipientsFor(db, d.customerId)).some(r => r.email?.trim().toLowerCase() === last.recipient!.trim().toLowerCase())) return;
   const { token } = await portalFor(db, d.jobId, d.customerId, null);
   const url = portalUrl(token);
   const message = `Thank you! ${d.title} is accepted and signed. Your signed copy is on your ProTech page${payUrl ? ', where you can also pay the deposit by card or bank transfer' : ''}.\n\nBen\nProTech Audio & Video`;
-  await sendEmail(db, settings, d, { to: last.recipient, subject: `Thank you: ${d.title}`, message, url, buttonLabel: payUrl ? 'Pay the deposit' : 'Open your page', idempotencyKey: `client-thanks-${d.id}` });
+  await sendThanks(db, settings, d, { to: last.recipient, subject: `Thank you: ${d.title}`, message, url, buttonLabel: payUrl ? 'Pay the deposit' : 'Open your page' });
 }
 
 export { documentStatus };

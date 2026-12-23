@@ -1,4 +1,8 @@
-import { proposalRelease } from '../projects/accepted-plan';
+import { orderCustomer, previewBasis, depositVersion,claimChecks, orderWindow, procurementCheck, purchaseTotal, requestScope } from './procurement';
+import { lockOrder } from './fulfillment-data';
+import { getOperationsOwnerId } from '../access/owner';
+import { requireOwnerActor, requirePurchaseOwner } from './owner';
+import { wirePurchase } from '../engineering/wire-purchase';
 import { activateMaterials } from '../engineering/bench-sync';
 // Prepared orders, approval and GrokBot's claim/report flow (plan 5.4 steps 3–5; D-37, D-39, D-41; PUR-030..PUR-062).
 // The app builds one order per vendor per job batch, applies the approval rules, and then waits: GrokBot claims an
@@ -6,7 +10,7 @@ import { activateMaterials } from '../engineering/bench-sync';
 // placed and proof. The app compares the report with what was approved and flags every difference for Ben.
 // Status reaches the job's equipment lines (Ordered, Couriered, In Transit, NextFab, Onsite) but never Staged or
 // Installed: those need a person (SPN-041).
-import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   itemActivityLog, items as projectItems,
 } from '@shared/schema/projects';
@@ -22,9 +26,7 @@ import { notify } from '../platform/notifications';
 import { postPurchaseApprovalItem } from '../inbox/purchasing';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
-import { freeStock, isAllowance, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
-
-const UNPLACED: readonly string[] = UNPLACED_ORDER_STATUSES;
+import { isAllowance } from './shortage';
 import { paymentNoteFor, poNameFor, shipToFor, vendorDef } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -33,7 +35,7 @@ const dollars = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFr
 export const STATUS_LABELS: Record<string, string> = {
   prepared: 'Prepared',
   needs_approval: "Needs Ben's approval",
-  approved: 'Approved, ready for GrokBot',
+  approved: 'Approved',
   claimed: 'Claimed by GrokBot',
   placed: 'Placed',
   shipped: 'Shipped',
@@ -87,11 +89,17 @@ export interface PrepareInput {
   shipTo?: 'primary' | 'site';
 }
 
-export async function planOrders(db: Db, input: PrepareInput) {
+export interface EarlyPurchase {
+  projectId:string; actorId:string; actor:string; evidence:string; scope:string;
+}
+export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurchase) {
   const ids = [...new Set(input.requestIds)];
   if (!ids.length) throw badRequest('Pick at least one item to order.');
   const reqs = await db.select().from(purchaseRequests).where(inArray(purchaseRequests.id, ids));
   if (reqs.length !== ids.length) throw notFound('Some of those requests no longer exist.');
+  if (early && reqs.some(r=>r.projectId!==early.projectId))
+    throw conflict('Review the exact items and prices again before granting an exception.');
+  if (reqs.some(r=>r.purpose==='test')) throw conflict('Use Engineering for the exact owner-approved test order.');
   const notOpen = reqs.filter((r) => r.status !== 'open');
   if (notOpen.length) throw conflict(`${notOpen.map((r) => r.itemName).join(', ')} ${notOpen.length === 1 ? 'is' : 'are'} not open to order (already on an order, waiting for review, or cancelled).`, 'not_open');
   const noVendor = reqs.filter((r) => !r.vendor?.trim());
@@ -99,9 +107,11 @@ export async function planOrders(db: Db, input: PrepareInput) {
 
   const rules = await getBusinessRules(db);
   if (reqs.some(r => isAllowance(r.itemName, rules))) throw badRequest('The extra parts allowance cannot be ordered.');
+  const wire = await wirePurchase(db, reqs.flatMap(r => r.projectItemId ? [r.projectItemId] : []));
+  for (const { hold } of wire.values()) if (hold) throw conflict(hold, 'measurement_required');
   const groups = new Map<string, PurchaseRequest[]>();
   for (const r of reqs) {
-    const key = `${r.projectId ?? ''}|${norm(r.vendor)}`;
+    const key = `${r.projectId ?? ''}|${norm(vendorDef(r.vendor)?.name ?? r.vendor)}`;
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   // Check every job first, so nothing is created when one is blocked.
@@ -110,12 +120,16 @@ export async function planOrders(db: Db, input: PrepareInput) {
     if (!r.projectId || jobs.has(r.projectId)) continue;
     const job = await loadJob(db, r.projectId);
     if (!job) throw notFound('That job no longer exists.');
+    if (job.customerConflict) throw conflict('Review the original customer and job before ordering.', 'job_blocked');
     if (!job.active || !job.accepted) throw conflict('Only active, accepted projects can be ordered.', 'job_blocked');
     jobs.set(r.projectId, job);
   }
+  if (early && early.scope !== previewBasis(reqs, jobs.get(early.projectId) ?? null))
+    throw conflict('Review the customer, exact items and prices again before granting an exception.');
   for (const [, list] of groups) {
     const job = list[0]!.projectId ? jobs.get(list[0]!.projectId)! : null;
-    if (job && list.some((r) => r.source === 'shortage')) {
+    if (early && job?.depositCleared) throw conflict('The deposit has cleared. Use the standard purchase review.');
+    if (job && !early) {
       const blocked = blockingGates(job);
       if (blocked.length) throw conflict(`${job.jobName} can't be ordered yet: ${blocked.join('; ')}.`, 'job_blocked');
     }
@@ -130,15 +144,36 @@ export async function planOrders(db: Db, input: PrepareInput) {
  * reconciled with D-Tools).
  */
 export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): Promise<PurchaseOrder[]> {
-  const { groups, jobs, rules } = await planOrders(db, input);
+  return prepareReviewed(db,input,actor);
+}
+
+export async function prepareReviewed(db:Db,input:PrepareInput,actor:Actor,early?:EarlyPurchase) {
+  const orders=await db.transaction(async tx=>{
+    const ids=[...new Set(input.requestIds)].sort();
+    // Concurrent submissions serialize on the requests, in a stable order.
+    await tx.select({id:purchaseRequests.id}).from(purchaseRequests).where(inArray(purchaseRequests.id,ids))
+      .orderBy(asc(purchaseRequests.id)).for('update');
+    if (early) {
+      await requireOwnerActor(tx,actor);
+      if (early.actorId !== actor.userId || !early.evidence?.trim()) throw forbidden('The exception must record the owner and evidence.');
+    }
+    return prepareLocked(tx,input,actor,early);
+  });
+  for (const order of orders) {
+    if (order.status==='approved') await emitOrderApproved(db,order);
+  }
+  return orders;
+}
+async function prepareLocked(db:Db,input:PrepareInput,actor:Actor,early?:EarlyPurchase) {
+  const { groups, jobs, rules } = await planOrders(db, input,early);
   const created: PurchaseOrder[] = [];
   for (const [, list] of groups) {
     const job = list[0]!.projectId ? jobs.get(list[0]!.projectId)! : null;
     const vendor = vendorDef(list[0]!.vendor)?.name ?? list[0]!.vendor!.trim();
-    const timing = timingFor(job?.installDate ?? null, rules);
+    const timing = await orderWindow(db,job,list,rules);
     const shipKind = input.shipTo ?? (timing.courier && job ? 'site' : 'primary');
     const shipTo = shipToFor(rules, shipKind, job ? { firstName: firstNameOf(job), address: job.siteAddress } : null);
-    const total = list.every((r) => r.unitCostCents != null) ? list.reduce((t, r) => t + (r.unitCostCents ?? 0) * r.quantity, 0) : null;
+    const total = purchaseTotal(list);
     const route = rules.vendorRouting.routes.find((rt) => rt.steps.some((s) => norm(s).startsWith(norm(vendor))));
     const fallbacks = route ? route.steps.filter((s) => !norm(s).startsWith(norm(vendor)) && !/inventory/i.test(s)) : [];
     const courierNote = timing.courier && job
@@ -160,7 +195,9 @@ export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): 
       courierNote,
       paymentNote: paymentNoteFor(rules, vendor, total),
       expectedShipMethod: timing.courier && job ? 'Courier (Will Call pickup)' : 'Standard shipping',
-      installDate: job?.installDate ?? null,
+      installDate: timing.installDate,
+      reviewBasis: job ? orderCustomer(job) : null,
+      earlyApproval:early && job ? {...early,scope:requestScope(list),depositVersion:await depositVersion(db,job),at:new Date().toISOString()} : null,
       orderBy: timing.orderBy,
       status: 'prepared',
       approvedTotalCents: total,
@@ -173,82 +210,37 @@ export async function prepareOrders(db: Db, input: PrepareInput, actor: Actor): 
     })));
     await db.update(purchaseRequests).set({ status: 'on_order', orderId: order!.id, updatedAt: new Date() }).where(inArray(purchaseRequests.id, list.map((r) => r.id)));
     await addEvent(db, order!.id, 'prepared', actor, `Prepared with ${list.length} ${list.length === 1 ? 'line' : 'lines'} for ${vendor}.`);
-    created.push(await submitOrder(db, order!.id, actor));
+    if (early) await addEvent(db,order!.id,'deposit_exception',actor,'Owner approved this exact order before the deposit cleared.',{scope:requestScope(list),actorId:early.actorId});
+    created.push(await submitOrder(db, order!.id, actor, [],false));
   }
   return created;
 }
 
 // ---------- Approval ----------
 
-export interface ApprovalResult { approved: boolean; reasons: string[]; notice: boolean }
+export interface ApprovalResult { approved: boolean; reasons: string[]; notice: boolean; basis:string }
 
-/**
- * The approval rules (plan 5.4 step 4, D-41 buy-out rules): automatic when the job is accepted, the deposit
- * cleared, the list reconciled and inventory checked; necessary unquoted parts up to $100; named items under $500
- * with a notice to Ben; Mike (Project Manager) and Ben have no set limit for what they ask for themselves (D-41);
- * everything else waits for Ben. Substitutions, backorders and "Call for price" always wait for Ben.
- */
+/** Escalations need a decision. Hard holds also require the source to be corrected,
+ * even after a human approval. The same checks run again at claim and checkout. */
 export async function evaluateApproval(db: Db, order: PurchaseOrder, lines: PurchaseOrderLine[], extraReasons: string[] = []): Promise<ApprovalResult> {
-  const settings = await getPurchasingSettings(db);
-  const reasons = [...extraReasons];
-  let notice = false;
-  const quoted = lines.filter((l) => l.quoted);
-  if (quoted.length && order.projectId) {
-    const job = await loadJob(db, order.projectId);
-    if (!job) reasons.push('The job no longer exists.');
-    else reasons.push(...blockingGates(job));
-    // Inventory check, now: buy only what free stock and other open orders don't already cover.
-    const stock = await freeStock(db, quoted.flatMap((l) => [l.itemName, l.partNumber ?? '']));
-    const itemIds = quoted.map((l) => l.projectItemId).filter((x): x is string => !!x);
-    const pending = await pendingByLine(db, itemIds);
-    const rows = itemIds.length ? await db.select().from(projectItems).where(inArray(projectItems.id, itemIds)) : [];
-    for (const l of quoted) {
-      const item = rows.find((r) => r.id === l.projectItemId);
-      if (!item) { reasons.push(`${l.itemName} is no longer on the job's equipment list.`); continue; }
-      const free = Math.max(stock.get(norm(l.itemName)) ?? 0, stock.get(norm(l.partNumber)) ?? 0);
-      const need = Math.max(0, Number(item.qtyRequired ?? 0) - Number(item.qtyOrdered ?? 0) - Number(item.qtyFromLocker ?? 0));
-      const others = Math.max(0, (pending.get(item.id) ?? 0) - (UNPLACED.includes(order.status) ? l.quantity : 0));
-      const allowed = Math.max(0, need - others - free);
-      if (l.quantity > allowed) {
-        reasons.push(free > 0 && l.quantity <= need - others
-          ? `${l.itemName}: ${free} free in stock now. Order at most ${allowed}, and pull the rest from inventory.`
-          : `${l.itemName}: ${l.quantity} on this order but the job needs ${Math.max(0, need - others)} more.`);
-      }
-    }
-  }
-  const unquoted = lines.filter((l) => !l.quoted);
-  if (unquoted.length) {
-    const reqIds = unquoted.map((l) => l.requestId).filter((x): x is string => !!x);
-    const reqs = reqIds.length ? await db.select().from(purchaseRequests).where(inArray(purchaseRequests.id, reqIds)) : [];
-    const roleOf = (l: PurchaseOrderLine) => reqs.find((r) => r.id === l.requestId)?.requestedByRole ?? 'other';
-    // Ben's own and Mike's own requests have no set limit (D-41).
-    const others = unquoted.filter((l) => !['admin', 'project_manager'].includes(roleOf(l)));
-    if (others.length) {
-      const unknown = others.filter((l) => l.unitCostCents == null);
-      const total = others.reduce((t, l) => t + (l.unitCostCents ?? 0) * l.quantity, 0);
-      const orderTotal = order.approvedTotalCents ?? total;
-      if (unknown.length) reasons.push(`Price not known for ${unknown.map((l) => l.itemName).join(', ')} (not in the accepted scope).`);
-      else if (total <= settings.unquotedAutoLimitCents) { /* necessary unquoted parts: approved */ }
-      else if (others.every((l) => !!l.partNumber?.trim()) && orderTotal < settings.namedItemNoticeLimitCents) notice = true;
-      else reasons.push(`Items not in the accepted scope come to ${dollars(total)} (over ${dollars(settings.unquotedAutoLimitCents)}).`);
-    }
-  }
-  return { approved: reasons.length === 0, reasons: [...new Set(reasons)], notice };
+  const check=await procurementCheck(db,order,lines);
+  const reasons=[...new Set([...extraReasons,...check.holds,...check.reviews])];
+  return {approved:reasons.length===0,reasons,notice:check.notice,basis:check.basis};
 }
 
 /**
  * Asks Ben to approve an order. The approvals inbox (plan 5.2, built separately) will wire into this one function:
- * today it marks the order "Needs Ben's approval", records it, and notifies admins in ProTech OS (once per order).
+ * today it marks the order "Needs Ben's approval", records it, and notifies the company owner (once per order).
  * Ben answers on the Purchasing screens (decidePurchaseApproval). Never sends anything outside the app.
  */
 export async function requestPurchaseApproval(db: Db, order: PurchaseOrder): Promise<{ status: 'pending'; notified: number }> {
   if (order.status !== 'needs_approval') {
     await db.update(purchaseOrders).set({ status: 'needs_approval', updatedAt: new Date() }).where(eq(purchaseOrders.id, order.id));
   }
-  const admins = await purchasingRecipients(db);
+  const ownerId = await getOperationsOwnerId(db);
   const reasons = order.approvalReasons.length ? order.approvalReasons.join(' ') : 'It needs your yes.';
   const notified = await notify(db, {
-    userIds: admins, module: 'purchasing', kind: 'purchase_approval',
+    userIds: ownerId ? [ownerId] : [], module: 'purchasing', kind: 'purchase_approval',
     title: `Approve ${orderTitle(order)}?`, body: reasons, url: `/purchasing/orders/${order.id}`,
     data: { orderId: order.id }, dedupeKey: `purchasing:approval:${order.id}:${order.updatedAt.getTime()}`,
   });
@@ -277,9 +269,9 @@ async function emitOrderApproved(db: Db, order: PurchaseOrder) {
 }
 
 /** Runs the approval rules on a prepared order: approved (ready for GrokBot) or waiting for Ben. */
-export async function submitOrder(db: Db, orderId: string, actor: Actor, extraReasons: string[] = []): Promise<PurchaseOrder> {
+export async function submitOrder(db: Db, orderId: string, actor: Actor, extraReasons: string[] = [],emit=true): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
-  if (!['prepared', 'needs_approval', 'claimed', 'failed'].includes(order.status)) throw conflict('This order is past approval.', 'bad_status');
+  if (!['prepared', 'needs_approval', 'claimed', 'failed','approved'].includes(order.status)) throw conflict('This order is past approval.', 'bad_status');
   const lines = await orderLines(db, orderId);
   if (!lines.length) throw badRequest('The order has no lines.');
   const result = await evaluateApproval(db, order, lines, extraReasons);
@@ -287,38 +279,51 @@ export async function submitOrder(db: Db, orderId: string, actor: Actor, extraRe
   const clearClaim = { claimedBy: null, claimedByName: null, claimedAt: null, claimExpiresAt: null };
   if (result.approved) {
     const [row] = await db.update(purchaseOrders).set({
-      status: 'approved', approvalReasons: [], approvalNotice: result.notice, approvedAt: now, approvedByName: 'Automatic (purchase rules)', approvedAuto: true, updatedAt: now, ...clearClaim,
-    }).where(eq(purchaseOrders.id, orderId)).returning();
+      status: 'approved', reviewBasis:result.basis, approvalReasons: [], approvalNotice: result.notice, approvedAt: now, approvedByName: 'Automatic (purchase rules)', approvedAuto: true, updatedAt: now, ...clearClaim,
+    }).where(and(eq(purchaseOrders.id,orderId),eq(purchaseOrders.status,order.status))).returning();
+    if (!row) throw conflict('The order changed. Refresh and review it again.');
     await addEvent(db, orderId, 'approved', { name: 'Purchase rules', kind: 'system' }, result.notice ? 'Approved by the purchase rules (named items under the notice limit; Ben was told).' : 'Approved by the purchase rules: every gate passed.');
     if (result.notice) {
       await notify(db, { userIds: await purchasingRecipients(db), module: 'purchasing', kind: 'purchase_notice', title: `FYI: ${orderTitle(row!)} was approved`, body: 'Named items under the notice limit.', url: `/purchasing/orders/${orderId}`, dedupeKey: `purchasing:notice:${orderId}` });
     }
-    await emitOrderApproved(db, row!);
+    if (emit) await emitOrderApproved(db, row!);
     return row!;
   }
-  const [row] = await db.update(purchaseOrders).set({ status: 'needs_approval', approvalReasons: result.reasons, approvalNotice: false, approvedAt: null, approvedByName: null, approvedAuto: false, updatedAt: now, ...clearClaim })
-    .where(eq(purchaseOrders.id, orderId)).returning();
+  const [row] = await db.update(purchaseOrders).set({ status: 'needs_approval', reviewBasis:result.basis, approvalReasons: result.reasons, approvalNotice: false, approvedAt: null, approvedByName: null, approvedAuto: false, updatedAt: now, ...clearClaim })
+    .where(and(eq(purchaseOrders.id, orderId),eq(purchaseOrders.status,order.status))).returning();
+  if (!row) throw conflict('The order changed. Refresh and review it again.');
   await addEvent(db, orderId, 'approval_requested', actor, `Needs Ben's approval: ${result.reasons.join(' ')}`);
   await requestPurchaseApproval(db, row!);
   return row!;
 }
 
-/** Ben's answer (Purchasing screens today; the approvals inbox later). Only a person who is an admin. */
+/** The same owner decision applies from Purchasing, Inbox or Mission Control. */
 export async function decidePurchaseApproval(db: Db, orderId: string, decision: 'approve' | 'decline', actor: Actor, note?: string | null): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    await requireOwnerActor(tx,actor);
+    return decidePurchaseApprovalLocked(tx,orderId,decision,actor,note);
+  });
+  if (result.status==='approved') await emitOrderApproved(db,result);
+  return result;
+}
+
+async function decidePurchaseApprovalLocked(db: Db, orderId: string, decision: 'approve' | 'decline', actor: Actor, note?: string | null): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (order.status !== 'needs_approval') throw conflict('This order is not waiting for approval.', 'bad_status');
+  const check=decision==='approve' ? await procurementCheck(db,order,await orderLines(db,orderId),true) : null;
+  if (check?.holds.length) throw conflict(check.holds.join(' '),'job_blocked');
+  if (check && order.reviewBasis && order.reviewBasis!==check.basis) throw conflict('Refresh the approval after the scope, issue or timing changed.');
   const now = new Date();
   const [row] = await db.update(purchaseOrders).set(decision === 'approve'
-    ? { status: 'approved', approvedAt: now, approvedByName: actor.name, approvedAuto: false, decisionNote: note ?? null, updatedAt: now }
+    ? { status: 'approved', reviewBasis:check!.basis, approvedAt: now, approvedByName: actor.name, approvedAuto: false, decisionNote: note ?? null, updatedAt: now }
     : { status: 'declined', declinedAt: now, declinedByName: actor.name, decisionNote: note ?? null, updatedAt: now })
     .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.status, 'needs_approval'))).returning();
   if (!row) throw conflict('Someone else answered first.', 'bad_status');
-  await addEvent(db, orderId, decision === 'approve' ? 'approved' : 'declined', actor, `${decision === 'approve' ? 'Approved' : 'Declined'} by ${actor.name}${note ? `: ${note}` : '.'}`);
+  await addEvent(db, orderId, decision === 'approve' ? 'approved' : 'declined', actor, `${decision === 'approve' ? 'Approved' : 'Declined'} by ${actor.name}${note ? `: ${note}` : '.'}`, {actorId:actor.userId});
   if (decision === 'decline') {
     // The lines go back on the to-order list.
     await db.update(purchaseRequests).set({ status: 'open', orderId: null, updatedAt: now }).where(eq(purchaseRequests.orderId, orderId));
-  } else {
-    await emitOrderApproved(db, row);
   }
   return row;
 }
@@ -331,44 +336,38 @@ export function claimantOf(p: Principal): Claimant {
   return { key: p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`, name: p.tokenName ?? p.name };
 }
 
-// Check again at claim time in the same UPDATE. A reversed deposit must
-// block an already approved quoted order. Separate manual purchases keep their
-// existing approval policy. Never block reporting a purchase already made.
-const depositAllowsClaim = () => sql`(
-  not exists(select 1 from purchasing.order_lines ol where ol.order_id = ${purchaseOrders.id} and ol.quoted)
-  or coalesce(
-    ${proposalRelease(sql`${purchaseOrders.projectId}`)} = 'released',
-    not exists(select 1 from proposals.job_handoffs h where h.materials_project_id = ${purchaseOrders.projectId})
-  )
-)`;
-
-/** Orders GrokBot may place now: approved, or claimed with the claim run out, or claimed by this caller. */
-export async function readyOrders(db: Db, claimant: Claimant): Promise<PurchaseOrder[]> {
-  const now = new Date();
-  return db.select().from(purchaseOrders).where(and(depositAllowsClaim(), or(
-    eq(purchaseOrders.status, 'approved'),
-    and(eq(purchaseOrders.status, 'claimed'), or(lt(purchaseOrders.claimExpiresAt, now), eq(purchaseOrders.claimedBy, claimant.key))),
-  ))).orderBy(asc(purchaseOrders.orderBy), asc(purchaseOrders.createdAt)).limit(50);
+// A claim grants exactly one checkout attempt. Expiry, including expiry
+// during a timeout, cannot prove a remote cart was never submitted.
+export async function readyOrders(db:Db,_claimant:Claimant): Promise<PurchaseOrder[]> {
+  const ready:PurchaseOrder[]=[];
+  const candidates=await db.select().from(purchaseOrders).where(eq(purchaseOrders.status,'approved'))
+    .orderBy(asc(purchaseOrders.orderBy),asc(purchaseOrders.createdAt));
+  for (const order of candidates) {
+    const {holds}=await claimChecks(db,order,await orderLines(db,order.id));
+    if (!holds.length) ready.push(order);
+    if (ready.length===50) break;
+  }
+  return ready;
 }
 
-/** Locks an approved order for one bot, so two bots never place it twice. */
 export async function claimOrder(db: Db, orderId: string, claimant: Claimant): Promise<PurchaseOrder> {
-  const settings = await getPurchasingSettings(db);
-  const now = new Date();
-  const [row] = await db.update(purchaseOrders).set({
-    status: 'claimed', claimedBy: claimant.key, claimedByName: claimant.name, claimedAt: now, claimExpiresAt: new Date(now.getTime() + settings.claimMinutes * 60_000), updatedAt: now,
-  }).where(and(eq(purchaseOrders.id, orderId), depositAllowsClaim(), or(
-    eq(purchaseOrders.status, 'approved'),
-    and(eq(purchaseOrders.status, 'claimed'), or(lt(purchaseOrders.claimExpiresAt, now), eq(purchaseOrders.claimedBy, claimant.key))),
-  ))).returning();
-  if (!row) {
-    const order = await getOrderRow(db, orderId);
-    if (order.status === 'approved') throw conflict('The project deposit must clear before claiming quoted equipment.', 'job_blocked');
-    if (order.status === 'claimed') throw conflict(`Already claimed by ${order.claimedByName ?? 'another bot'} until ${order.claimExpiresAt?.toISOString()}.`, 'already_claimed');
-    throw conflict(`This order can't be claimed: it is "${STATUS_LABELS[order.status] ?? order.status}". Only approved orders can be placed.`, 'not_approved');
-  }
-  await addEvent(db, orderId, 'claimed', { name: claimant.name, kind: 'bot' }, `Claimed by ${claimant.name} for ${settings.claimMinutes} minutes.`);
-  return row;
+  return db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    const order=await getOrderRow(tx,orderId);
+    if (order.status==='claimed') throw conflict('Already claimed. Check the existing vendor result before trying again.', 'already_claimed');
+    if (order.status!=='approved') throw conflict("This order can't be claimed. Only approved orders can be placed.",'not_approved');
+    const {holds}=await claimChecks(tx,order,await orderLines(tx,orderId),true);
+    if (holds.length) throw conflict(holds.join(' '),'job_blocked');
+    const settings=await getPurchasingSettings(tx);
+    const now=new Date();
+    const [row]=await tx.update(purchaseOrders).set({
+      status:'claimed',claimedBy:claimant.key,claimedByName:claimant.name,claimedAt:now,
+      claimExpiresAt:new Date(now.getTime()+settings.claimMinutes*60_000),updatedAt:now,
+    }).where(and(eq(purchaseOrders.id,orderId),eq(purchaseOrders.status,'approved'))).returning();
+    if (!row) throw conflict('Already claimed. Check the existing order.','already_claimed');
+    await addEvent(tx,orderId,'claimed',{name:claimant.name,kind:'bot'},'Claimed once. Check the complete cart before vendor checkout.');
+    return row;
+  });
 }
 
 function requireClaim(order: PurchaseOrder, claimant: Claimant) {
@@ -404,17 +403,19 @@ export function compareReport(order: Pick<PurchaseOrder, 'courier' | 'approvedTo
     if (r.substituteFor) {
       mismatches.push({ kind: 'substitution', message: `Substitution: ${r.name} instead of ${r.substituteFor}. Substitutions need Ben.` });
     }
-    const target = r.substituteFor ?? r.partNumber ?? r.name;
-    const idx = remaining.findIndex((l) => (r.partNumber && l.partNumber && key(l.partNumber) === key(r.partNumber)) || (r.substituteFor && (key(l.partNumber) === key(r.substituteFor) || key(l.itemName) === key(r.substituteFor)))
-      || key(l.itemName) === key(r.name) || (key(target).length >= 4 && (key(l.itemName).includes(key(target)) || key(target).includes(key(l.itemName)))));
+    const byModel = r.partNumber ? remaining.findIndex(l=>l.partNumber && norm(l.partNumber)===norm(r.partNumber)) : -1;
+    const idx = byModel >= 0 ? byModel : remaining.findIndex((l) => (r.substituteFor && (key(l.partNumber) === key(r.substituteFor) || key(l.itemName) === key(r.substituteFor)))
+      || key(l.itemName) === key(r.name));
     if (idx < 0) {
       mismatches.push({ kind: 'extra_line', message: `Extra line not on the approved order: ${r.quantity} × ${r.name}${r.partNumber ? ` (${r.partNumber})` : ''}.` });
       continue;
     }
     const line = remaining.splice(idx, 1)[0]!;
+    if (!r.substituteFor && r.partNumber && line.partNumber && norm(r.partNumber)!==norm(line.partNumber))
+      mismatches.push({kind:'substitution', message:`${line.itemName} has a different model. Review ${r.partNumber} against ${line.partNumber}.`});
     placed.set(line.id, { quantity: r.quantity, unitPriceCents: r.unitPriceCents ?? null });
     if (r.quantity !== line.quantity) mismatches.push({ kind: 'quantity', message: `${line.itemName}: ${r.quantity} placed, ${line.quantity} approved.` });
-    if (r.unitPriceCents != null && line.unitCostCents != null && r.unitPriceCents > line.unitCostCents * (1 + tolerancePercent / 100)) {
+    if (r.unitPriceCents != null && line.unitCostCents != null && r.unitPriceCents > line.unitCostCents) {
       mismatches.push({ kind: 'price', money: true, message: `${line.itemName}: ${dollars(r.unitPriceCents)} each, expected ${dollars(line.unitCostCents)}.` });
     }
   }
@@ -431,27 +432,50 @@ export function compareReport(order: Pick<PurchaseOrder, 'courier' | 'approvedTo
 }
 
 export async function reportPlaced(db: Db, orderId: string, claimant: Claimant, report: PlacedReport): Promise<{ order: PurchaseOrder; mismatches: OrderMismatch[] }> {
+  return db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return placeLocked(tx,orderId,claimant,report);
+  });
+}
+
+// Only a signed-in owner can attach an already-confirmed receipt to an
+// uncertain claim if the original claimant cannot report. The same row lock,
+// one-time placement checks and mismatch review apply. This cannot send a cart.
+export async function recordExistingReceipt(db:Db,orderId:string,principal:Principal,report:PlacedReport) {
+  await lockOrder(db,orderId);
+  await requirePurchaseOwner(db,principal);
+  const order=await getOrderRow(db,orderId);
+  if (order.status!=='claimed' || (!order.uncertainAt && order.claimExpiresAt && order.claimExpiresAt>new Date()))
+    throw conflict('Only an uncertain purchase can be reconciled with a receipt.');
+  return placeLocked(db,orderId,{key:order.claimedBy??'',name:principal.name},report,actorOf(principal));
+}
+
+async function placeLocked(db:Db,orderId:string,claimant:Claimant,report:PlacedReport,recorder?:Actor) {
   const order = await getOrderRow(db, orderId);
-  requireClaim(order, claimant);
+  if (!recorder) requireClaim(order, claimant);
   if (!report.confirmationText?.trim() && !report.confirmationUrl?.trim() && !report.confirmationFileId) {
     throw badRequest('Proof is required: the vendor confirmation text, its link, or an attachment.', 'proof_required');
   }
   const settings = await getPurchasingSettings(db);
   const lines = await orderLines(db, orderId);
   const { mismatches, placed } = compareReport(order, lines, report, settings.totalTolerancePercent);
+  // Evidence must still be recorded when a gate closes after external submission.
+  const {holds}=await claimChecks(db,order,lines);
+  if (holds.length || order.uncertainAt || !order.claimExpiresAt || order.claimExpiresAt<=new Date())
+    mismatches.push({kind:'other',message:'Reconcile this vendor result. Clearance or the claim changed before confirmation.'});
   const now = new Date();
-  const actor: Actor = { name: claimant.name, kind: 'bot' };
+  const actor: Actor = recorder ?? { name: claimant.name, kind: 'bot' };
   const [row] = await db.update(purchaseOrders).set({
-    status: 'placed', vendorOrderNumber: report.vendorOrderNumber.trim(), placedTotalCents: report.totalCents, shipMethod: report.shipMethod,
+    status: 'placed', uncertainAt:null,uncertainReason:null,vendorOrderNumber: report.vendorOrderNumber.trim(), placedTotalCents: report.totalCents, shipMethod: report.shipMethod,
     confirmationText: report.confirmationText?.slice(0, 20_000) ?? null, confirmationUrl: report.confirmationUrl ?? null, confirmationFileId: report.confirmationFileId ?? null,
-    placedAt: now, placedByName: claimant.name, claimExpiresAt: null,
+    placedAt: now, placedByName: recorder ? order.claimedByName : claimant.name, claimExpiresAt: null,
     mismatches: [...order.mismatches, ...mismatches], mismatchStatus: mismatches.length || order.mismatchStatus === 'open' ? 'open' : 'none', updatedAt: now,
   }).where(eq(purchaseOrders.id, orderId)).returning();
   for (const l of lines) {
     const p = placed.get(l.id);
     await db.update(purchaseOrderLines).set({ placedQuantity: p?.quantity ?? 0, placedUnitCostCents: p?.unitPriceCents ?? null }).where(eq(purchaseOrderLines.id, l.id));
   }
-  await addEvent(db, orderId, 'placed', actor, `Placed by ${claimant.name}: vendor order ${report.vendorOrderNumber}, ship method ${report.shipMethod}.`, {
+  await addEvent(db, orderId, 'placed', actor, `${recorder?'Existing receipt recorded by':'Placed by'} ${claimant.name}: vendor order ${report.vendorOrderNumber}, ship method ${report.shipMethod}.`, {
     totalCents: report.totalCents, lines: report.lines, confirmationUrl: report.confirmationUrl ?? null, hasText: !!report.confirmationText, fileId: report.confirmationFileId ?? null,
   });
   // The job's equipment lines: ordered quantity and status (never Staged or Installed).
@@ -475,15 +499,33 @@ export async function reportPlaced(db: Db, orderId: string, claimant: Claimant, 
   return { order: await getOrderRow(db, orderId), mismatches };
 }
 
-export async function reportFailed(db: Db, orderId: string, claimant: Claimant, reason: string): Promise<PurchaseOrder> {
+export async function reportFailed(db: Db, orderId: string, claimant: Claimant, reason: string, uncertain=false): Promise<PurchaseOrder> {
+  return db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return failLocked(tx,orderId,claimant,reason,uncertain);
+  });
+}
+async function failLocked(db:Db,orderId:string,claimant:Claimant,reason:string,uncertain:boolean) {
   const order = await getOrderRow(db, orderId);
   requireClaim(order, claimant);
   const now = new Date();
+  if (order.uncertainAt || uncertain || !order.claimExpiresAt || order.claimExpiresAt<=now ||
+      /timed? ?out|unknown|uncertain|unclear|lost (?:the )?connection|after submit|no response/i.test(reason)) {
+    if (order.uncertainAt) return order;
+    const [held]=await db.update(purchaseOrders).set({uncertainAt:now,uncertainReason:reason,updatedAt:now}).where(eq(purchaseOrders.id,orderId)).returning();
+    await addEvent(db,orderId,'checkout_unknown',{name:claimant.name,kind:'bot'},'Vendor submission uncertain. Reconcile before another checkout.');
+    await notify(db,{userIds:await purchasingRecipients(db),module:'purchasing',kind:'purchase_mismatch',
+      title:orderTitle(order)+' needs a vendor check',body:'Do not retry. Confirm whether the vendor accepted the original order.',
+      url:'/purchasing/orders/'+order.id,dedupeKey:'purchasing:uncertain:'+order.id+':'+order.claimedAt?.getTime()});
+    return held!;
+  }
   const [row] = await db.update(purchaseOrders).set({ status: 'failed', failureReason: reason, claimExpiresAt: null, updatedAt: now }).where(eq(purchaseOrders.id, orderId)).returning();
   await addEvent(db, orderId, 'failed', { name: claimant.name, kind: 'bot' }, `Could not place it: ${reason}`);
+  // Failure text can include checkout prices or private vendor links. The
+  // detailed reason remains on the order behind its line visibility checks.
   await notify(db, {
     userIds: await purchasingRecipients(db, { editors: true }), module: 'purchasing', kind: 'purchase_failed',
-    title: `GrokBot could not place ${orderTitle(row!)}`, body: reason, url: `/purchasing/orders/${orderId}`, dedupeKey: `purchasing:failed:${orderId}:${now.getTime()}`,
+    title: `GrokBot could not place ${orderTitle(row!)}`, body: 'Review the failed checkout in Purchasing.', url: `/purchasing/orders/${orderId}`, dedupeKey: `purchasing:failed:${orderId}:${now.getTime()}`,
   });
   return row!;
 }
@@ -500,11 +542,20 @@ const CHANGE_LABELS: Record<ChangeKind, string> = {
  * is flagged on the order.
  */
 export async function reportChanged(db: Db, orderId: string, claimant: Claimant, changes: Array<{ kind: ChangeKind; item?: string | null; detail: string }>): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return reportChangedLocked(tx,orderId,claimant,changes);
+  });
+  return result;
+}
+
+async function reportChangedLocked(db: Db, orderId: string, claimant: Claimant, changes: Array<{ kind: ChangeKind; item?: string | null; detail: string }>): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   const messages = changes.map((c) => `${CHANGE_LABELS[c.kind]}${c.item ? ` (${c.item})` : ''}: ${c.detail}`);
   const actor: Actor = { name: claimant.name, kind: 'bot' };
   if (order.status === 'claimed') {
     requireClaim(order, claimant);
+    if (order.uncertainAt || !order.claimExpiresAt || order.claimExpiresAt<=new Date()) throw conflict('Reconcile the uncertain checkout first.');
     await addEvent(db, orderId, 'changed', actor, `Reported before placing: ${messages.join(' ')}`, { changes });
     return submitOrder(db, orderId, actor, messages.map((m) => `GrokBot: ${m}`));
   }
@@ -529,19 +580,37 @@ async function flagMismatches(db: Db, order: PurchaseOrder, mismatches: OrderMis
 }
 
 export async function resolveMismatches(db: Db, orderId: string, actor: Actor, note: string | null): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    await requireOwnerActor(tx,actor);
+    return resolveMismatchesLocked(tx,orderId,actor,note);
+  });
+  return result;
+}
+
+async function resolveMismatchesLocked(db: Db, orderId: string, actor: Actor, note: string | null): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (order.mismatchStatus !== 'open') throw conflict('There are no open differences on this order.');
   const [row] = await db.update(purchaseOrders).set({ mismatchStatus: 'accepted', mismatchResolvedByName: actor.name, updatedAt: new Date() }).where(eq(purchaseOrders.id, orderId)).returning();
-  await addEvent(db, orderId, 'mismatch_accepted', actor, `Differences accepted by ${actor.name}${note ? `: ${note}` : '.'}`);
+  await addEvent(db, orderId, 'mismatch_accepted', actor, `Differences accepted by ${actor.name}${note ? `: ${note}` : '.'}`, { actorId: actor.userId });
   return row!;
 }
 
 // ---------- People: receive, cancel, reopen ----------
 
 export async function receiveOrder(db: Db, orderId: string, received: Array<{ lineId: string; quantity: number }>, actor: Actor): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return receiveOrderLocked(tx,orderId,received,actor);
+  });
+  return result;
+}
+
+async function receiveOrderLocked(db: Db, orderId: string, received: Array<{ lineId: string; quantity: number }>, actor: Actor): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (!['placed', 'shipped', 'partial'].includes(order.status)) throw conflict('Only placed orders can be received.', 'bad_status');
   const lines = await orderLines(db, orderId);
+  if (new Set(received.map(r=>r.lineId)).size!==received.length) throw badRequest('Check each order line once.');
   const moved: Array<{ line: PurchaseOrderLine; qty: number }> = [];
   for (const r of received) {
     const line = lines.find((l) => l.id === r.lineId);
@@ -565,6 +634,14 @@ export async function receiveOrder(db: Db, orderId: string, received: Array<{ li
 }
 
 export async function cancelOrder(db: Db, orderId: string, actor: Actor, note: string | null): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return cancelOrderLocked(tx,orderId,actor,note);
+  });
+  return result;
+}
+
+async function cancelOrderLocked(db: Db, orderId: string, actor: Actor, note: string | null): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (!['prepared', 'needs_approval', 'approved', 'failed', 'declined'].includes(order.status)) throw conflict('Placed orders cannot be cancelled here: start a return instead.', 'bad_status');
   const [row] = await db.update(purchaseOrders).set({ status: 'cancelled', decisionNote: note, claimedBy: null, claimExpiresAt: null, updatedAt: new Date() }).where(eq(purchaseOrders.id, orderId)).returning();
@@ -575,14 +652,32 @@ export async function cancelOrder(db: Db, orderId: string, actor: Actor, note: s
 
 /** A failed order goes back through the rules (and to GrokBot if they pass). */
 export async function retryOrder(db: Db, orderId: string, actor: Actor): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return retryOrderLocked(tx,orderId,actor);
+  });
+  if (result.status==='approved') await emitOrderApproved(db,result);
+  return result;
+}
+
+async function retryOrderLocked(db: Db, orderId: string, actor: Actor): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (order.status !== 'failed') throw conflict('Only orders GrokBot could not place can be retried.', 'bad_status');
   await addEvent(db, orderId, 'retry', actor, `${actor.name} sent it back to the purchase rules.`);
-  return submitOrder(db, orderId, actor);
+  return submitOrder(db, orderId, actor, [],false);
 }
 
 /** Changes the ship-to of an order that is not placed yet; it goes through the rules again. */
 export async function changeShipTo(db: Db, orderId: string, kind: 'primary' | 'site', actor: Actor): Promise<PurchaseOrder> {
+  const result=await db.transaction(async tx=>{
+    await lockOrder(tx,orderId);
+    return changeShipToLocked(tx,orderId,kind,actor);
+  });
+  if (result.status==='approved') await emitOrderApproved(db,result);
+  return result;
+}
+
+async function changeShipToLocked(db: Db, orderId: string, kind: 'primary' | 'site', actor: Actor): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
   if (!['prepared', 'needs_approval', 'approved'].includes(order.status)) throw conflict('The ship-to can only change before GrokBot claims the order.', 'bad_status');
   const rules = await getBusinessRules(db);
@@ -590,7 +685,8 @@ export async function changeShipTo(db: Db, orderId: string, kind: 'primary' | 's
   const shipTo = shipToFor(rules, kind, job ? { firstName: firstNameOf(job), address: job.siteAddress } : null);
   await db.update(purchaseOrders).set({ shipToKind: shipTo.kind, shipToLabel: shipTo.label, shipToAddress: shipTo.address, updatedAt: new Date() }).where(eq(purchaseOrders.id, orderId));
   await addEvent(db, orderId, 'ship_to', actor, `Ship-to changed to ${shipTo.label} by ${actor.name}.`);
-  return order.status === 'approved' ? submitOrder(db, orderId, actor) : getOrderRow(db, orderId);
+  return order.status === 'prepared' ? getOrderRow(db, orderId)
+    : submitOrder(db,orderId,actor,['The shipping destination changed.',...order.approvalReasons],false);
 }
 
 // ---------- Equipment lines ----------
@@ -652,9 +748,9 @@ export async function orderEvents(db: Db, orderId: string) {
   return db.select().from(purchaseOrderEvents).where(eq(purchaseOrderEvents.orderId, orderId)).orderBy(desc(purchaseOrderEvents.createdAt));
 }
 
-/** Admins only may answer approvals; bots never. */
+/** Synchronous route guard. decidePurchaseApproval verifies the account ID under the order lock. */
 export function assertApprover(p: Principal) {
-  if (!p.isAdmin || p.via !== 'session') throw forbidden("Only Ben (an admin) can approve or decline orders.");
+  if (!p.isAdmin || p.via !== 'session') throw forbidden("Only the signed-in company owner can approve or decline orders.");
 }
 
 export { getBusinessRules };

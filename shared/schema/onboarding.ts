@@ -112,8 +112,11 @@ export const onbContentVersions = onboarding.table('content_versions', {
   rubric: jsonb('rubric').$type<OnbRubricItem[]>().notNull().default(sql`'[]'::jsonb`),
   steps: jsonb('steps').$type<OnbSimulationStep[]>().notNull().default(sql`'[]'::jsonb`),
   sources: jsonb('sources').$type<OnbSourceRef[]>().notNull().default(sql`'[]'::jsonb`),
-  /** False = proposed default, pending owner review (shown as a label until a manager marks it reviewed). */
+  /** Historical review flag. Only the separate owner signature below proves approval. */
   ownerApproved: boolean('owner_approved').notNull().default(false),
+  ownerApprovedAt: ts('owner_approved_at'),
+  ownerApprovedById: uuid('owner_approved_by_id'),
+  ownerApprovedByName: text('owner_approved_by_name'),
   reviewedAt: ts('reviewed_at'),
   reviewedByName: text('reviewed_by_name'),
   changeNote: text('change_note'),
@@ -123,9 +126,24 @@ export const onbContentVersions = onboarding.table('content_versions', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
+  check('onb_owner_review_evidence', sql`
+    (${t.ownerApprovedAt} IS NULL AND ${t.ownerApprovedById} IS NULL AND ${t.ownerApprovedByName} IS NULL)
+    OR (${t.reviewedAt} IS NOT NULL AND ${t.ownerApprovedAt} IS NOT NULL
+        AND ${t.ownerApprovedById} IS NOT NULL AND ${t.ownerApprovedByName} IS NOT NULL)
+  `),
   uniqueIndex('onb_content_versions_item_version_idx').on(t.contentItemId, t.version),
   uniqueIndex('onb_content_versions_one_published_idx').on(t.contentItemId).where(sql`status = 'published'`),
 ]);
+
+// Notion owns the text. Keep the current sign-off and link each decision to the immutable audit.
+export const onbProcedureDecisions = onboarding.table('procedure_decisions', {
+  topic: text('topic').primaryKey(),
+  decisionId: uuid('decision_id').notNull().defaultRandom(),
+  revision: text('revision').notNull(),
+  approved: boolean('approved').notNull(),
+  actorId: uuid('actor_id').notNull(),
+  decidedAt: ts('decided_at').notNull().defaultNow(),
+});
 
 export const onbQuestions = onboarding.table('questions', {
   id: id(),

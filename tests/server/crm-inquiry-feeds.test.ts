@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
   auditLog,
+  calendarBookings,
   customers,
   inquiryFeeds as feeds,
   leads,
@@ -170,6 +171,11 @@ it('parses the known Wix variants, excludes links and attachments and withholds 
     expect(held?.hold).toBeTruthy();
     expect(held?.input.facts).toEqual({});
   }
+  const quoted = message('quoted', false);
+  quoted.payload.headers![0].value = '"Reed, Jordan" <' + email + '>';
+  expect(parseMail(quoted, 'email', 'Label_sales')?.input.facts.name).toBe('Reed, Jordan');
+  quoted.payload.headers![0].value = 'spoof@fixture.test, <' + email + '>';
+  expect(parseMail(quoted, 'email', 'Label_sales')?.hold).toBeTruthy();
   const plans = message('drawings', false);
   plans.payload.parts![1].filename = 'Kitchen floor plans.pdf';
   expect(parseMail(plans, 'email', 'Label_sales')?.input.facts.plansAttached).toBe(true);
@@ -186,6 +192,14 @@ it('parses the known Wix variants, excludes links and attachments and withholds 
 it('keeps collection off until consent and provides a private preview without changing CRM, provider or grant state', async () => {
   const { admin, requests, records, fake, configure, box } = await fixture();
   records.set('wix', message('wix'));
+  await db.insert(calendarBookings).values({
+    eventType: 'consultation',
+    startsAt: new Date(Date.now() + 86_400_000),
+    endsAt: new Date(Date.now() + 90_000_000),
+    title: 'Private appointment',
+    description: email,
+    status: 'held',
+  });
   await scan();
   await admin.get(api + '/status').expect(200);
   expect(requests).toHaveLength(0);
@@ -200,6 +214,8 @@ it('keeps collection off until consent and provides a private preview without ch
     items: [{ matched: false, originalUrl: 'https://mail.google.com/mail/u/0/#all/wix' }],
   });
   expect(JSON.stringify(preview)).not.toContain('Jordan');
+  expect(preview.items[0].outcome).toContain('Check OS consultation hold');
+  expect(JSON.stringify(preview)).not.toContain('Private appointment');
   expect(requests.find((u) => u.pathname.endsWith('/messages'))?.searchParams.get('q')).toContain('from:' + wixSender);
   expect(await db.select().from(mailboxes)).toEqual([box]);
   expect(await db.select().from(salesInquiries)).toHaveLength(0);
@@ -371,4 +387,131 @@ it('flags unreadable notifications and keeps them available to a reviewer withou
     .send({ version: detail.version, decision: 'not_inquiry', reason: 'Confirmed spoof' })
     .expect(200);
   expect((await report())[0].status).toBe('waiting');
+});
+
+it('reconciles a manual recovery entry with the matching verified provider delivery in either order without repeating a ticket', async () => {
+  const { admin, records, configure, report } = await fixture();
+  await configure('website').expect(200);
+  await db.insert(customers).values({ displayName: 'Jordan Reed', phone: mobile, email });
+  const mail = message('repair');
+  mail.payload.parts![0].body!.data = Buffer.from(
+    formBody.replace('Whole-home lighting.', 'The amplifier stopped working.'),
+  ).toString('base64url');
+  const { input } = parseMail(mail, 'website', null)!;
+  const manual = { ...input, facts: { ...input.facts, phone: mobile, intent: 'service' } };
+  const entered = (await admin.post(api).send(manual).expect(201)).body;
+  expect(entered.state).toBe('service');
+  expect((await report())[0].status).toBe('waiting');
+  records.set(mail.id, mail);
+  const preview = (
+    await admin
+      .post(api + '/preview')
+      .send({ channel: 'website' })
+      .expect(200)
+  ).body;
+  expect(preview.items[0]).toMatchObject({ matched: false, outcome: expect.stringContaining('staff entry') });
+  await scan();
+  expect((await report())[0].status).toBe('connected');
+  expect(await db.select().from(salesInquiries)).toMatchObject([
+    { origin: 'gmail', id: entered.id, ticketId: entered.ticketId },
+  ]);
+  expect((await admin.post(api).send(manual).expect(200)).body).toMatchObject({ id: entered.id, duplicate: true });
+  await admin
+    .post(api)
+    .send({ ...manual, facts: { ...manual.facts, phone: '2675550122' } })
+    .expect(409);
+  expect(await db.select().from(serviceTickets)).toHaveLength(1);
+});
+
+it('keeps conflicting manual and verified entries visible to review without filing a second lead', async () => {
+  const { admin, records, configure } = await fixture();
+  await configure('website').expect(200);
+  const mail = message('unrelated');
+  await admin
+    .post(api)
+    .send({
+      channel: 'website',
+      sourceId: mail.id,
+      receivedAt: new Date().toISOString(),
+      facts: { email: 'other@fixture.test' },
+    })
+    .expect(201);
+  records.set(mail.id, mail);
+  await scan();
+  const rows = await db.select().from(salesInquiries);
+  expect(rows).toHaveLength(2);
+  expect(rows.find((r) => r.origin === 'gmail')).toMatchObject({ state: 'review', facts: { email } });
+  expect(await db.select().from(leads)).toHaveLength(1);
+});
+
+it('files a late support voicemail with service even if the bare missed call first matched a recent lead', async () => {
+  const { configure } = await fixture();
+  await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+  await configure('missed_call', line).expect(200);
+  const [client] = await db.insert(customers).values({ displayName: 'Known customer', phone: mobile }).returning();
+  const [job] = await db.insert(leads).values({ customerId: client.id, title: 'Lighting' }).returning();
+  const data = {
+    contact_number: mobile,
+    justcall_number: line,
+    call_sid: 'support-voicemail',
+    datetime: new Date().toISOString(),
+    call_info: { direction: 'Incoming' },
+  };
+  await post({ type: 'call.missed', data }).expect(200);
+  expect(await db.select().from(salesInquiries)).toMatchObject([{ state: 'lead', leadId: job.id }]);
+  const voicemail = {
+    type: 'call.voicemail',
+    data: { ...data, call_info: { ...data.call_info, voicemail_transcription: 'The amplifier stopped working.' } },
+  };
+  await post(voicemail).expect(200);
+  await post(voicemail).expect(200);
+  expect(await db.select().from(salesInquiries)).toMatchObject([
+    { state: 'service', leadId: null, customerId: client.id },
+  ]);
+  expect(await db.select().from(serviceTickets)).toHaveLength(1);
+  expect(await db.select().from(leads)).toMatchObject([{ id: job.id, status: 'open' }]);
+});
+
+it('keeps a second Wix job in review and groups a verified text fault with an earlier support form only', async () => {
+  const { admin, records, configure } = await fixture();
+  const [client] = await db.insert(customers).values({ displayName: 'Jordan Reed', phone: mobile, email }).returning();
+  await configure('website').expect(200);
+  await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+  await configure('text', line).expect(200);
+  const issue = 'The TV is broken and the network keeps dropping.';
+  for (const [id, scope] of [
+    ['first', 'Lighting quote for 1 Example Road.'],
+    ['other', 'Home theater quote for 2 Example Road.'],
+    ['support', issue],
+  ]) {
+    const mail = message(id);
+    mail.payload.parts![0].body!.data = Buffer.from(
+      formBody.replace('Whole-home lighting.\n\nPlease call me.', scope),
+    ).toString('base64url');
+    records.set(id, mail);
+  }
+  await scan();
+  const when = new Date(Date.now() + 2000).toISOString();
+  await post({
+    type: 'sms.received',
+    data: {
+      contact_number: mobile,
+      justcall_number: line,
+      id: 'support-repeated',
+      direction: 'Incoming',
+      sms_date: when.slice(0, 10),
+      sms_time: when.slice(11, 19),
+      sms_info: { body: issue },
+    },
+  }).expect(200);
+  const rows = await db.select().from(salesInquiries);
+  const bySource = (sourceId: string) => rows.find((row) => row.sourceId === sourceId)!;
+  expect(bySource('first')).toMatchObject({ state: 'lead', customerId: client.id });
+  expect(bySource('other')).toMatchObject({ state: 'review', leadId: null });
+  expect(bySource('support')).toMatchObject({ state: 'service', customerId: client.id, leadId: null });
+  expect(bySource('support-repeated').ticketId).toBe(bySource('support').ticketId);
+  expect(await db.select().from(serviceTickets)).toHaveLength(1);
+  const queue = (await admin.get('/api/crm/calls').expect(200)).body;
+  expect(queue.count).toBe(1);
+  expect(queue.items[0].call.sources).toHaveLength(1);
 });

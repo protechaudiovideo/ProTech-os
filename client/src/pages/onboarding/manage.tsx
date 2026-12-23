@@ -16,8 +16,9 @@ import { post } from '@/lib/api';
 import type { OnbContentBlock } from '@shared/schema';
 import { errorText, Group, Loading, Md, OnbPage, Problem, Row, shortDate, when } from './common';
 import { Blocks } from './step';
+import { HandbookButton, trainingLabel, type TrainingReview } from './handbook';
 
-type ContentRow = { id: string; key: string; kind: string; topic: string | null; title: string; version: number | null; published: boolean; ownerApproved: boolean };
+type ContentRow = TrainingReview & { id: string; key: string; kind: string; topic: string | null; title: string; version: number | null; published: boolean };
 
 export function ContentPage() {
   const { data, isLoading, error } = useQuery<ContentRow[]>({ queryKey: ['/api/onboarding/content'] });
@@ -27,17 +28,17 @@ export function ContentPage() {
   const pending = (data ?? []).filter((c) => c.published && !c.ownerApproved).length;
   return (
     <OnbPage>
-      <PageHeader title="Content" description="The starter curriculum is proposed. Read each item as a technician sees it and mark it reviewed, or edit its text." stats={data ? [{ value: pending, label: 'Pending review', tone: pending ? 'warn' : 'ok' }, { value: data.length, label: 'Items' }] : undefined} />
-      <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Pending review' }, { value: 'all', label: 'All', testId: 'seg-content-all' }, { value: 'retired', label: 'Retired' }]} />
+      <PageHeader title="Content" description="Managers review each training version. Only the owner can approve it." actions={<HandbookButton manage />} stats={data ? [{ value: pending, label: 'Needs approval', tone: pending ? 'warn' : 'ok' }, { value: data.length, label: 'Items' }] : undefined} />
+      <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Needs approval' }, { value: 'all', label: 'All', testId: 'seg-content-all' }, { value: 'retired', label: 'Retired' }]} />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
-      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>{show === 'retired' ? 'Nothing retired.' : 'Everything published has been reviewed.'} <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
+      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>{show === 'retired' ? 'Nothing retired.' : 'The owner has approved all published training.'} <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
       {topics.map((t) => (
         <Group key={t} title={t}>
           {rows.filter((r) => (r.topic ?? 'Other') === t).map((c) => (
             <Row key={c.id} icon={c.kind === 'lesson' ? BookOpen : ClipboardCheck} tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'} title={c.title}
               meta={`${c.kind}${c.version ? ` · version ${c.version}` : ''}`}
-              badge={<StatusBadge tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'}>{!c.published ? 'Retired' : c.ownerApproved ? 'Reviewed' : 'Proposed'}</StatusBadge>}
+              badge={<StatusBadge className="max-w-full whitespace-normal" tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'}>{!c.published ? 'Retired' : trainingLabel(c)}</StatusBadge>}
               href={`/onboarding/content/${c.id}`} testId={`row-content-${c.key}`} />
           ))}
         </Group>
@@ -46,11 +47,22 @@ export function ContentPage() {
   );
 }
 
+type Evidence = TrainingReview & { reviewedByName: string | null; ownerApprovedByName: string | null };
+
+function decisionHistory(v: Evidence, includeLegacy = false) {
+  return [
+    v.reviewedAt ? `Reviewed${v.reviewedByName ? ' by ' + v.reviewedByName : ''} · ${when(v.reviewedAt)}` : null,
+    v.ownerApprovedAt ? `Approved by ${v.ownerApprovedByName} · ${when(v.ownerApprovedAt)}` : null,
+    includeLegacy && v.legacyUnverified ? 'Earlier approval unverified' : null,
+  ].filter(Boolean).join(' · ');
+}
+
 type Preview = {
+  canApprove: boolean;
   item: { id: string; key: string; kind: string; topic: string | null };
-  version: { title: string; summary: string | null; whyItMatters: string | null; estimatedMinutes: number; blocks: OnbContentBlock[]; ownerApproved: boolean; status: string; version: number; reviewedByName: string | null; reviewedAt: string | null; rubric: Array<{ id: string; text: string; critical?: boolean }>; steps: Array<{ id: string; title: string }> };
+  version: Evidence & { id: string; title: string; summary: string | null; whyItMatters: string | null; estimatedMinutes: number; blocks: OnbContentBlock[]; status: string; version: number; rubric: Array<{ id: string; text: string; critical?: boolean }>; steps: Array<{ id: string; title: string }> };
   questions: Array<{ id: string; scenario: string | null; prompt: string; options: { id: string; text: string }[]; correctOptionIds: string[]; explanation: string; critical: boolean }>;
-  history: Array<{ id: string; version: number; status: string; publishedAt: string | null; changeNote: string | null }>;
+  history: Array<Evidence & { id: string; version: number; status: string; publishedAt: string | null; changeNote: string | null }>;
 };
 
 export function ContentItemPage({ id }: { id: string }) {
@@ -58,10 +70,18 @@ export function ContentItemPage({ id }: { id: string }) {
   const { data, isLoading, error } = useQuery<Preview>({ queryKey: [url] });
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Preview | null>(null);
+  const [approving, setApproving] = useState<Preview['version'] | null>(null);
   const [, go] = useLocation();
-  const done = async () => { await qc.invalidateQueries({ queryKey: [url] }); await qc.invalidateQueries({ queryKey: ['/api/onboarding/content'] }); };
-  const review = useMutation({ mutationFn: () => post(`${url}/review`), onSuccess: async () => { await done(); toast({ title: 'Marked reviewed' }); } });
+  const done = async () => {
+    await qc.invalidateQueries({ predicate: q => typeof q.queryKey[0] === 'string' && /^\/api\/onboarding\/(content|library|steps)\b/.test(q.queryKey[0]) });
+  };
+  const decision = useMutation({
+    mutationFn: ({ action, versionId }: { action: 'approve' | 'review'; versionId: string }) => post(`${url}/${action}`, { versionId }),
+    onSuccess: (_, { action }) => { toast({ title: action === 'approve' ? 'Training approved' : 'Reviewed · Awaiting owner approval' }); },
+    onError: e => toast({ title: 'Decision not saved', description: errorText(e), variant: 'destructive' }),
+    onSettled: async () => { setApproving(null); await done(); },
+  });
   const retire = useMutation({ mutationFn: () => post(`${url}/retire`), onSuccess: async () => { await done(); go('/onboarding/content'); }, onError: (e) => toast({ title: 'Not retired', description: errorText(e), variant: 'destructive' }) });
   if (isLoading) return <OnbPage><Loading /></OnbPage>;
   if (error || !data) return <OnbPage><Problem error={error} /></OnbPage>;
@@ -69,11 +89,23 @@ export function ContentItemPage({ id }: { id: string }) {
   return (
     <OnbPage>
       <Link href="/onboarding/content" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Content</Link>
-      <PageHeader title={v.title} description={`${data.item.kind} · version ${v.version} · ${v.estimatedMinutes} min${v.reviewedByName ? ` · Reviewed by ${v.reviewedByName}` : ''}`}
+      <PageHeader title={v.title} description={`${data.item.kind} · version ${v.version} · ${v.estimatedMinutes} min`}
         actions={<>
-          {v.status === 'published' && !v.ownerApproved && <Button size="sm" onClick={() => review.mutate()} disabled={review.isPending} data-testid="button-mark-reviewed"><CheckCircle2 /> Mark reviewed</Button>}
-          {v.status === 'published' && <Button size="sm" variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-content">Edit text</Button>}
+          {v.status === 'published' && !v.reviewedAt && <Button className="min-h-11" onClick={() => decision.mutate({ action: 'review', versionId: v.id })} disabled={decision.isPending} data-testid="button-mark-reviewed"><CheckCircle2 /> Mark reviewed</Button>}
+          {v.status === 'published' && v.reviewedAt && !v.ownerApproved && data.canApprove && <Button className="min-h-11" onClick={() => setApproving(v)} disabled={decision.isPending} data-testid="button-owner-approve">Approve training</Button>}
+          {v.status === 'published' && <Button className="min-h-11" variant="outline" onClick={() => setEditing(data)} disabled={decision.isPending} data-testid="button-edit-content">Edit text</Button>}
         </>} />
+      <div className="mb-4 flex flex-wrap items-center gap-2" aria-live="polite" data-testid="review-status">
+        <StatusBadge className="max-w-full whitespace-normal" tone={v.ownerApproved ? 'ok' : 'warn'}>{trainingLabel(v)}</StatusBadge>
+        {decisionHistory(v) && <span className="text-small text-ink-muted">{decisionHistory(v)}</span>}
+      </div>
+      {approving && <BottomSheet open onOpenChange={o => !o && setApproving(null)} title={`Approve training version ${approving.version}?`}
+        description={approving.title} footer={<>
+          <Button variant="outline" disabled={decision.isPending} onClick={() => setApproving(null)}>Cancel</Button>
+          <Button onClick={() => decision.mutate({ action: 'approve', versionId: approving.id })} disabled={decision.isPending} data-testid="confirm-owner-approval">Approve this version</Button>
+        </>}>
+        <p className="text-body">This records your approval of the training. The team handbook in Notion has a separate review.</p>
+      </BottomSheet>}
       {v.summary && <p className="mb-2 text-body">{v.summary}</p>}
       {v.whyItMatters && <p className="mb-4 text-small text-ink-muted"><span className="font-semibold text-ink">Why it matters: </span>{v.whyItMatters}</p>}
       <h2 className="mb-2 text-sm font-semibold text-ink-muted">Training preview · read only</h2>
@@ -92,7 +124,7 @@ export function ContentItemPage({ id }: { id: string }) {
       )}
       {v.rubric.length > 0 && <Group title="Rubric">{v.rubric.map((r) => <Row key={r.id} title={r.text} meta={r.critical ? 'Critical' : undefined} />)}</Group>}
       {v.steps.length > 0 && <Group title={`Practice day steps (${v.steps.length})`}>{v.steps.map((s) => <Row key={s.id} title={s.title} />)}</Group>}
-      <Group title="Versions">{data.history.map((h) => <Row key={h.id} title={`Version ${h.version} · ${h.status}`} meta={[h.publishedAt ? shortDate(h.publishedAt) : null, h.changeNote].filter(Boolean).join(' · ')} />)}</Group>
+      <Group title="Versions">{data.history.map((h) => <Row key={h.id} title={`Version ${h.version} · ${h.status}`} meta={[h.publishedAt ? shortDate(h.publishedAt) : null, h.changeNote, decisionHistory(h, true)].filter(Boolean).join(' · ')} />)}</Group>
       {v.status === 'published' && (
         <details className="mt-5 rounded-xl border p-3">
           <summary className="cursor-pointer py-1 text-sm font-semibold">Other actions</summary>
@@ -100,7 +132,7 @@ export function ContentItemPage({ id }: { id: string }) {
           <Button variant="outline" className="text-destructive" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button>
         </details>
       )}
-      {editing && <EditSheet preview={data} url={url} onClose={() => setEditing(false)} onDone={done} />}
+      {editing && <EditSheet preview={editing} url={url} onClose={() => setEditing(null)} onDone={done} />}
     </OnbPage>
   );
 }
@@ -115,14 +147,14 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
   const [confirmSensitive, setConfirm] = useState(false);
   const { toast } = useToast();
   const save = useMutation({
-    mutationFn: () => post<{ reassigned: number }>(`${url}/revision`, { title, summary: summary || null, whyItMatters: v.whyItMatters, estimatedMinutes: v.estimatedMinutes, blocks, changeNote: note, reassign, confirmSensitive, ownerApproved: true }),
+    mutationFn: () => post<{ reassigned: number }>(`${url}/revision`, { title, summary: summary || null, whyItMatters: v.whyItMatters, estimatedMinutes: v.estimatedMinutes, blocks, changeNote: note, reassign, confirmSensitive, versionId: v.id }),
     onSuccess: async (r) => { await onDone(); toast({ title: 'Published', description: r.reassigned ? `${r.reassigned} people get the new version.` : 'New assignments get this version.' }); onClose(); },
     onError: (e) => toast({ title: 'Not published', description: errorText(e), variant: 'destructive' }),
   });
   const setMd = (i: number, md: string) => setBlocks((bs) => bs.map((b, j) => (j === i && (b.type === 'text' || b.type === 'callout') ? { ...b, md } : b)));
   const setList = (i: number, text: string) => setBlocks((bs) => bs.map((b, j) => (j === i && b.type === 'checklist' ? { ...b, items: text.split('\n').filter((l) => l.trim()).map((l, k) => ({ id: b.items[k]?.id ?? `${preview.item.key}-${k + 1}`, text: l.trim() })) } : b)));
   return (
-    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-brand md:hidden">Close</button></span>} description="Publishing creates a new version. Questions and rubric stay as they are."  testId="sheet-edit-content"
+    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-brand md:hidden">Close</button></span>} description="Publishing creates a new training version that needs a fresh review and owner approval. Questions and rubric stay the same."  testId="sheet-edit-content"
       footer={<Button className="w-full sm:w-auto" disabled={note.trim().length < 3 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-revision">Publish</Button>}>
       <div className="space-y-3">
         <div><label htmlFor="ed-title" className="mb-1 block text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 text-base md:text-sm" /></div>

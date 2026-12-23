@@ -19,7 +19,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('losing a page bundle preserves navigation and allows a deliberate reload', async ({ page }) => {
-  await page.route(/\/assets\/DriveApp-[^/]+\.js$/, route => route.abort('failed'), { times: 1 });
+  // loadApp retries a rejected import on the next visit. Simulate an outage
+  // through Back and Forward, then restore the bundle for the explicit reload.
+  const driveBundle = /\/assets\/DriveApp-[^/]+\.js$/;
+  await page.route(driveBundle, route => route.abort('failed'));
   await page.goto('/');
   const files = page.locator('main a[href="/files"]:visible').first();
   await files.click();
@@ -29,6 +32,8 @@ test('losing a page bundle preserves navigation and allows a deliberate reload',
   await recovery.getByRole('button', { name: 'Back' }).click();
   await expect(files).toBeVisible();
   await page.goForward();
+  await expect(recovery).toBeVisible();
+  await page.unroute(driveBundle);
   await recovery.getByRole('button', { name: 'Reload page' }).click();
   await expect(page.getByTestId('input-drive-search')).toBeVisible();
   await expect(recovery).toHaveCount(0);

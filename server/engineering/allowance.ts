@@ -13,27 +13,36 @@ import { conflict, forbidden } from '../lib/http';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { currentMonth, environment, month } from './settings';
 
-export async function allowance(db: Db, userId: string): Promise<EngineeringAllowance> {
-  const [row] = await db.select({ id: settings.approverId }).from(settings).where(eq(settings.environment, environment()));
-  const owner = !row?.id || row.id === userId;
+export async function extraAttempts(db: Db) {
   const [extras] = await db
     .select({ used: count() })
     .from(runs)
     .where(and(eq(runs.environment, environment()), eq(runs.extra, true), gte(runs.startedAt, month())));
+  return extras.used;
+}
+
+// The status tool counts the same outstanding decisions without reading titles.
+export const pendingExtras = () => sql`
+    from core.engineering_reviews r join proposals.quotes q on q.tenant_id=r.tenant_id and q.id=r.quote_id
+    where r.tenant_id=${PROTECH_TENANT} and r.allowance_environment=${environment()}
+      and r.allowance_month=${currentMonth} and r.allowance_status='pending' and r.status='local'`;
+
+export async function allowance(db: Db, userId: string): Promise<EngineeringAllowance> {
+  const [row] = await db.select({ id: settings.approverId }).from(settings).where(eq(settings.environment, environment()));
+  const owner = !row?.id || row.id === userId;
+  const extraUsed = await extraAttempts(db);
   const { rows } =
     owner && row?.id
       ? await db.execute<{ id: string; title: string; requestedAt: Date }>(sql`
     select r.revision as id, concat(q.number, ' v', q.version, ' · ', q.content::jsonb->>'title') as title,
       r.allowance_requested_at as "requestedAt"
-    from core.engineering_reviews r join proposals.quotes q on q.tenant_id=r.tenant_id and q.id=r.quote_id
-    where r.tenant_id=${PROTECH_TENANT} and r.allowance_environment=${environment()}
-      and r.allowance_month=${currentMonth} and r.allowance_status='pending' and r.status='local'
+    ${pendingExtras()}
     order by r.allowance_requested_at
   `)
       : { rows: [] };
   return {
     owner,
-    extraUsed: extras.used,
+    extraUsed,
     pending: rows.map((r) => ({ ...r, requestedAt: new Date(r.requestedAt).toISOString() })),
   };
 }

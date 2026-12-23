@@ -529,12 +529,29 @@ Access (ProTech OS roles): admin manage, project manager edit, virtual assistant
 
 Ported as-is (Ben hasn't answered; the app's behaviour today): open question 1 (the send switch starts off and the mode Dry Run, as the app's defaults; texting also stays off in ProTech OS until `OUTBOUND_ENABLED`), 2 (one text per appointment, see A-SMS-15), 4 (Service Call wording says "tomorrow"), 5 (Manual Approval kept; Send Now now approves the queued text, A-SMS-14), 6 (Service Call defaults come back), 7 (auto-replies immediate in Manual Approval), 8 (Send Now stays hidden for events in error), 9 (old pages dropped; parse-test kept as an API route), 11 (moot after Vercel), 12 (the 1-hour late limit stays; the help text is corrected, A-SMS-13). D-09: wording and the date format are unchanged.
 
-Bugs in the app, ported unchanged for Ben to decide:
-- Send Now shows "SMS sent successfully!" even when ClickSend refuses the text (the response is `success: false` with the error, and the event goes to Error). Held texts get their own "SMS held" message.
+Two issues remain for review.
 - A template used by a rule, an event or any past message cannot be deleted (the database refuses); the Templates page shows nothing when that happens. ProTech OS answers 409 with a clear message, but the page, like the app, has no error toast for delete. In practice the seeded templates can never be deleted once a text has used them.
 - Calendar events with an empty description or location count as "updated" on every sync (an empty value is stored as null and compared with ""); harmless apart from the count.
 
 **Phase 6 (data move):** `server/datamove/copiers/autosms.ts` copies the settings row, templates, scheduling rules, appointments, messages, replies and opt-outs with their ids. The app's `timestamp without time zone` values are copied as UTC. Not copied: `clicksend_username`, `clicksend_api_key`, `clicksend_from_number` and `slack_webhook_url` (never even read, A-SMS-03/04, D-16); the Replit seed's demonstration events (SMS-067: hand-made events named John Smith, Sarah Johnson, Williams Residence, Mike Davis or Thompson Home Theater made within an hour of the first templates) and their texts and replies, shown as planned exclusions. Opt-outs are normalized to +1XXXXXXXXXX (A-SMS-05) and two rows for one number become one. ProTech OS's seeded settings row is replaced by production's; its seeded templates and rules are switched off once production's are copied (kept, not deleted; still listed by the "extra" check), so only production's wording and rules are used. Tests: `tests/server/datamove/autosms.test.ts`.
+
+### Appointment reminders and uncertain delivery
+
+Send Now and the scheduler reserve one reminder per appointment and start time. A changed rule
+or repeated tap cannot reserve a second reminder. A rebooked time has its own reservation.
+Approving a held or queued reminder updates the saved message after the current appointment,
+recipient, opt-out and delivery settings are checked again.
+
+A submission needs a nonblank ClickSend reference. On a timeout or missing reference, the
+dashboard and history show **Check delivery**. Verify the outcome in ClickSend. The app blocks
+another submission and preserves the unresolved history. A provider rejection shows **SMS failed**.
+Submission alone does not confirm delivery.
+
+The read-only tools `autosms_events`, `autosms_event_status`, `autosms_history` and
+`autosms_delivery_check` expose `deliveryStatus` without message text, phone numbers or provider IDs.
+Use `autosms_history` with `status: "unknown"` for uncertain attempts. The stored status stays
+`failed` for compatibility. A blocker of `delivery_unknown` or `in_progress` means to check the
+existing attempt. These tools cannot authorize, send or retry a message.
 
 ### Feature → test map
 
@@ -563,7 +580,7 @@ Server tests: `tests/server/autosms.test.ts` ("server"). Browser tests: `tests/e
 | SMS-019 Event list with search | server: list by timeframe…; browser: add an event… (display title, name, Eastern time, phone, search) |
 | SMS-020 Event detail | browser: add an event… (Message History, description); server: skip and delete (messages by event) |
 | SMS-021 Message preview | server: preview uses the scheduler’s template choice; browser: add an event… (preview text) |
-| SMS-022 Send Now | server: Send Now tests (dry run, held, sent, failed, approve); browser: add an event… (dry run); admin… (held) |
+| SMS-022 Send Now | Server and browser tests cover dry runs, holds, rejected texts, uncertain delivery and queued approvals. |
 | SMS-023 Skip | server: skip and delete; browser: add an event… (Skip) |
 | SMS-024 Delete | server: skip and delete (inbound rows unlinked); browser: add an event… (Delete) |
 | SMS-025 Add an event by hand | server: adding an event parses it and sets ready / missing_phone / unknown_type; browser: add an event… |
@@ -572,7 +589,7 @@ Server tests: `tests/server/autosms.test.ts` ("server"). Browser tests: `tests/e
 | SMS-028 Manual scheduler run | server: POST /scheduler/run runs it once |
 | SMS-029 Which events are considered | server: statuses — skipped, sent, confirmed and opted_out are left… |
 | SMS-030 Send window | server: sends inside the window only; late by more than an hour… |
-| SMS-031 Dedupe | server: two runs inside the window (even at once) send one text |
+| SMS-031 Dedupe | Concurrent scheduler runs and Send Now share an appointment claim. Legacy rule keys, overlapping rules and a changed start time are covered. |
 | SMS-032 "All Types" rules | server: "All Types" rules apply to every type; no active rules = nothing runs |
 | SMS-033 Template choice | server: preview uses the scheduler’s template choice; no template = no text |
 | SMS-034 Quiet hours | server: quiet hours hold texts |

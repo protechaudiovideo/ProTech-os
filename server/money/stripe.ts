@@ -3,7 +3,7 @@
 // carries our own idempotency key) and bounded requests.
 //
 // Modes:
-//   off   no keys (or keys that do not belong together): pay pages show the invoice and how to pay by check.
+//   off   no keys (or keys that do not belong together): pay pages show the invoice and direct the payer to the office.
 //   test  sk_test_/pk_test_ keys: Stripe's sandbox; no real money moves.
 //   live  Matching live keys, signed-in administrator approval and either the dedicated production
 //         Stripe release with a webhook secret, or an existing deployment with outbound enabled.

@@ -5,6 +5,7 @@ import { customers, projects, serviceSites } from '@shared/schema';
 import { addDays, localDate } from '../../server/lifecycle/store';
 import { createMilestoneSchedule } from '../../server/money/milestones';
 import { issue } from '../../server/money/invoices';
+import { recordHandoverEvidence, recordInstallationEvidence } from '../../server/money/evidence';
 import { recordManualPayment } from '../../server/money/payments';
 import { setPayGateway } from '../../server/money/stripe';
 import { createFakeStripe } from '../../server/money/stripe-fake';
@@ -101,6 +102,13 @@ async function fixture(project=false,alarm=false,fixedUntil?:string) {
     values(${c.id},1,'Test','payer@example.test','Consent',${JSON.stringify(proof)}::jsonb,'seti_test','cus_one','pm_one','mandate_x',${alarm?'card':'us_bank_account'},false,now())`);
   return {job,site,id:c.id,api:sandbox(alarm)};
 }
+async function completeProject(jobId:string) {
+  const by={userId:null,name:'Synthetic PM'};
+  await db.transaction(async tx=>{
+    await recordInstallationEvidence(tx,jobId,{event:'first_install_day',revision:0,occurredOn:day,note:'First equipment installed'},by);
+    await recordHandoverEvidence(tx,jobId,day,day,by,'Confirmed programming, training and normal use.');
+  });
+}
 const contract=async()=> (await db.execute(sql`select *,day_one::text,ends::text,paid_through::text from core.service_contracts`)).rows[0];
 const ledger=async()=> (await db.execute(sql`select * from core.service_ledger order by period_start`)).rows;
 beforeEach(async()=>{
@@ -168,6 +176,7 @@ it('requires cleared documented project settlement and prevents collection after
     await recordManualPayment(db,{milestoneId:m.id,amountCents:m.amountCents,method:'check',userId:null});
     await runServiceBilling(db);
   }
+  await completeProject(job.id);
   const {invoice}=await issue(db,{sourceKey:'milestone:'+final.id,kind:'final',jobId:job.id,customerId:null,
     milestoneId:final.id,label:'Completion',amountCents:final.amountCents,dispatch:false});
   await runServiceBilling(db);
@@ -489,8 +498,14 @@ it('does not silently approve a label-only final milestone or an unrelated chang
   await runServiceBilling(db);
   expect((await billingExceptions(db))[0]?.reason).toContain('designated completion');
   await db.execute(sql`update core.invoice_milestones set is_service_completion=true,trigger='substantial_completion' where id=${milestones[1].id}`);
-  await issue(db,{sourceKey:'milestone:'+milestones[1].id,kind:'change_order',jobId:job.id,customerId:null,
-    milestoneId:milestones[1].id,label:'Change',amountCents:milestones[1].amountCents,dispatch:false});
+  await completeProject(job.id);
+  const input={sourceKey:'milestone:'+milestones[1].id,jobId:job.id,customerId:null,
+    milestoneId:milestones[1].id,label:'Change',amountCents:milestones[1].amountCents,dispatch:false};
+  await expect(issue(db,{...input,kind:'change_order'})).rejects.toMatchObject({code:'milestone_kind'});
+  await expect(issue(db,{...input,kind:'service'})).rejects.toMatchObject({code:'milestone_kind'});
+  // Historical data may still have an unrelated change order tied to the designated milestone.
+  const {invoice}=await issue(db,{...input,kind:'final'});
+  await db.execute(sql`update core.invoices set kind='change_order' where id=${invoice.id}`);
   await runServiceBilling(db);
   expect((await billingExceptions(db))[0]?.reason).toContain('designated completion');
   expect(api.stripe.subscriptions.create).not.toHaveBeenCalled();

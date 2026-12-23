@@ -14,6 +14,7 @@ import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
+import { bookedSiteJoin } from '../proposals/os/booked-site';
 import { AppError } from '../proposals/http/errors';
 import { canBookCall, canReadCalls, listCalls } from './call-queue';
 import { addTimeline } from './timeline';
@@ -25,6 +26,10 @@ export const callAction = z.strictObject({
   outcome: z.enum(CALL_OUTCOMES),
   retryOn: z.iso.date().optional().describe('Eastern return date. Required for call_later and waiting. No answer defaults to today.'),
   visitOn: z.iso.date().optional().describe('Consultation date already booked, if known. No calendar event is sent.'),
+  propertyId: z.string().uuid().optional().describe('For booked only. Use the exact site from call.sites if confirmed. Omit when unknown.'),
+  opportunityId: z.string().regex(/^[a-zA-Z0-9_:-]{1,100}$/).optional().describe('For booked only. An exact active project from call.opportunities.'),
+  newOpportunity: z.literal(true).optional().describe('When other opportunities are listed, confirm explicitly that this is separate work.'),
+  bookingReviewed: z.literal(true).optional().describe('Confirm that a person reviewed the booking evidence when call.bookingReview is set.'),
   note: z.string().trim().max(500).optional(),
 });
 type Input = z.infer<typeof callAction>;
@@ -43,17 +48,19 @@ async function bookOpportunity(db: Db, p: Principal, lead: typeof leads.$inferSe
     id: string; stage: string; customerId: string | null; jobCustomer: string | null;
     jobSite: string | null; bookedSite: string | null; jobLead: string | null;
   }>(sql`
-    select distinct o.id, o.stage, c.customer_id as "customerId", j.customer_id as "jobCustomer",
-      j.property_id as "jobSite", a.property_id as "bookedSite", j.lead_id as "jobLead"
+    select distinct on (o.id) o.id, o.stage, c.customer_id as "customerId", j.customer_id as "jobCustomer",
+      j.property_id as "jobSite", booking.property_id as "bookedSite", j.lead_id as "jobLead"
     from proposals.opportunities o
     join proposals.clients c on c.id=o.client_id and c.tenant_id=o.tenant_id
+    ${sql.raw(bookedSiteJoin)}
     left join core.projects j on j.id=o.core_project_id
     left join core.lead_call_outcomes a on a.opportunity_id=o.id and a.lead_id=${lead.id}
-    where o.tenant_id=${tenantId} and (a.id is not null or j.lead_id=${lead.id}) limit 2
+    where o.tenant_id=${tenantId} and (a.id is not null or j.lead_id=${lead.id}) order by o.id, a.created_at desc limit 2
   `)).rows;
   if (prior.length) {
     const [match] = prior;
-    if (prior.length !== 1 || ['won', 'lost'].includes(match.stage) || match.customerId !== lead.customerId
+    if (input.newOpportunity || (input.opportunityId && input.opportunityId !== match.id)
+      || prior.length !== 1 || ['won', 'lost'].includes(match.stage) || match.customerId !== lead.customerId
       || (match.jobCustomer && match.jobCustomer !== lead.customerId) || (match.jobLead && match.jobLead !== lead.id)
       || (match.jobSite && match.jobSite !== lead.propertyId) || (match.bookedSite && match.bookedSite !== lead.propertyId)) {
       throw conflict('Check the linked opportunity before booking this lead again.');
@@ -61,20 +68,23 @@ async function bookOpportunity(db: Db, p: Principal, lead: typeof leads.$inferSe
     return match.id;
   }
 
+  if (input.opportunityId) {
+    const selected = call.opportunities.find(o => o.id === input.opportunityId);
+    if (!selected || (selected.propertyId && selected.propertyId !== lead.propertyId)) {
+      throw conflict('Check the existing opportunity and its property before linking this work.');
+    }
+    return selected.id;
+  }
+  if (call.opportunities.length && !input.newOpportunity) throw badRequest('Choose an existing opportunity or confirm separate work.');
+
   const { clientForCustomer } = await import('../proposals/os/actions');
   const { executeMutation } = await import('../proposals/services/workspace');
   const { getTenant } = await import('../proposals/services/repo');
   const clientId = await clientForCustomer(db, p, lead.customerId, lead.propertyId);
-  const notes = [
-    input.visitOn ? `Consultation on ${input.visitOn}` : 'Consultation booked',
-    call.property ? `Site: ${call.property}` : 'Site to confirm',
-    lead.source, lead.notes, input.note,
-  ].filter(Boolean).join('\n');
   const result = await executeMutation(ctx, fieldlinePrincipal(p, tenantId), {
     revision: (await getTenant(ctx.db, tenantId)).revision,
     command: {
       type: 'opportunity.create', clientId, name: lead.title.slice(0, LIMITS.name), stage: 'discovery',
-      targetDate: input.visitOn ?? '', notes: notes.slice(0, LIMITS.notes),
       ...(lead.estimatedValueCents != null ? { budgetCents: lead.estimatedValueCents } : {}),
     },
   });
@@ -85,7 +95,7 @@ async function bookOpportunity(db: Db, p: Principal, lead: typeof leads.$inferSe
 function receipt(row: typeof leadCallOutcomes.$inferSelect, replayed: boolean): CallReceipt {
   return {
     requestId: row.id, leadId: row.leadId, outcome: row.outcome, retryOn: row.retryOn, visitOn: row.visitOn,
-    followUpId: row.followUpId, opportunityId: row.opportunityId, replayed,
+    followUpId: row.followUpId, opportunityId: row.opportunityId, propertyId: row.propertyId, replayed,
   };
 }
 
@@ -97,10 +107,16 @@ export async function recordCall(db: Db, req: Request, leadId: string, input: In
   if (outcome === 'pass' && (p.via !== 'session' || !await isOperationsOwner(db, p))) throw forbidden('Only the signed-in owner can pass on an inquiry.');
   const retry = outcome !== 'booked' && outcome !== 'pass';
   if (!retry && input.retryOn) throw badRequest('Remove the retry date for this outcome.');
-  if (visitOn && outcome !== 'booked') throw badRequest('Only a booking can include a consultation date.');
+  if (outcome !== 'booked' && (visitOn || input.propertyId || input.newOpportunity || input.opportunityId)) {
+    throw badRequest('Only bookings can include a visit, site or opportunity.');
+  }
+  if (input.newOpportunity && input.opportunityId) throw badRequest('Choose one opportunity.');
   if (retry && outcome !== 'no_answer' && !input.retryOn) throw badRequest('Choose a return date.');
   const note = input.note || null;
-  const fingerprint = sha256(JSON.stringify([leadId, p.userId, expectedVersion, outcome, input.retryOn, visitOn, note]));
+  const identity = [leadId, p.userId, expectedVersion, outcome, input.retryOn, visitOn, note];
+  // Preserve the original retry fingerprint for earlier calls.
+  const fingerprint = sha256(JSON.stringify(input.propertyId || input.opportunityId || input.newOpportunity || input.bookingReviewed
+    ? [...identity, input.propertyId, input.opportunityId, input.newOpportunity, input.bookingReviewed] : identity));
 
   async function apply(tx: Db): Promise<CallReceipt> {
     const [lead] = await tx.select().from(leads).where(eq(leads.id, leadId)).for('update');
@@ -121,6 +137,13 @@ export async function recordCall(db: Db, req: Request, leadId: string, input: In
     const current = (await listCalls(tx, p, { scope: 'today', offset: 0, limit: 1, leadId }, today)).items[0]?.call;
     if (!current || current.version !== expectedVersion) throw conflict('This call changed. Refresh Today before recording an outcome.', 'call_changed');
     if (!current.allowedOutcomes.includes(outcome)) throw forbidden('That outcome is unavailable for this stage or assignment.');
+    if (current.bookingReview && !input.bookingReviewed) throw conflict('Check the possible booking before recording this outcome.');
+    if (input.propertyId) {
+      const site = current.sites.find(s => s.id === input.propertyId);
+      if (!site) throw badRequest('Choose a site belonging to this contact.');
+      lead.propertyId = site.id;
+      current.property = site.address;
+    }
     const now = new Date(Math.max(Date.now(), lead.updatedAt.getTime() + 1));
     const opportunityId = outcome === 'booked' ? await bookOpportunity(tx, p, lead, current, input) : null;
 
@@ -142,7 +165,7 @@ export async function recordCall(db: Db, req: Request, leadId: string, input: In
     }
     await tx.update(leads).set({
       updatedAt: now, ownerUserId: lead.ownerUserId ?? p.userId,
-      ...(outcome === 'booked' ? { stage: 'site_consultation', stageChangedAt: now } : {}),
+      ...(outcome === 'booked' ? { stage: 'site_consultation', stageChangedAt: now, propertyId: lead.propertyId } : {}),
       ...(outcome === 'pass' ? { status: 'lost', closedAt: now, closedReason: note ?? 'Pass' } : {}),
     }).where(eq(leads.id, leadId));
     const [saved] = await tx.insert(leadCallOutcomes).values({
@@ -159,7 +182,7 @@ export async function recordCall(db: Db, req: Request, leadId: string, input: In
     }
     const result = receipt(saved, false);
     await audit(tx, req, { module: 'crm', action: 'lead.call_recorded', entity: 'lead', entityId: leadId,
-      before: { stage: lead.stage, status: lead.status }, after: { ...result, settled } });
+      before: { stage: lead.stage, status: lead.status }, after: { ...result, settled, ...(current.fit ? { fit: current.fit.kind } : {}) } });
     return result;
   }
 

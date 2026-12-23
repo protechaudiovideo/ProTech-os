@@ -6,12 +6,14 @@ import { mayDeliver } from '../../platform/delivery-controls';
 import { eq } from 'drizzle-orm';
 import { clientSends, smsOptOuts, type ClientDocument, type ClientSend } from '@shared/schema';
 import type { Db } from '../../db';
-import { emailSender } from '../../platform/email';
+import { deliveryReceipt, emailSender } from '../../platform/email';
 import { getSettings as getSmsSettings } from '../../autosms/core';
 import { claimAndSend, insertOnce } from '../../autosms/outbound';
 import { normalizePhone } from '../../autosms/parser';
 import { escapeHtml } from '../../sign/mail';
 import { emailHoldReason, smsHoldReason, type PortalSettings } from './settings';
+
+import { checkDelivery, finishDelivery, reserveDelivery } from './delivery';
 
 async function record(db: Db, d: ClientDocument, v: Omit<typeof clientSends.$inferInsert, 'documentId' | 'jobId'>): Promise<ClientSend> {
   const [row] = await db.insert(clientSends).values({ ...v, documentId: d.id, jobId: d.jobId }).returning();
@@ -29,51 +31,89 @@ ${paras}
 </div></body></html>`;
 }
 
-export async function sendEmail(db: Db, s: PortalSettings, d: ClientDocument, input: { to: string; subject: string; message: string; url: string; buttonLabel: string; reminder?: boolean; sentById?: string | null; idempotencyKey: string }): Promise<ClientSend> {
-  const base = { channel: 'email', recipient: input.to, subject: input.subject.slice(0, 300), body: input.message, reminder: input.reminder ?? false, sentById: input.sentById ?? null };
+
+type Content = { subject: string; message: string; url: string; buttonLabel: string };
+
+export async function sendReview(db: Db, settings: PortalSettings, doc: ClientDocument, userId: string,
+  destinations: { emails: string[]; phones: string[]; reviewed?: string[] }, content: Content & { text: string }) {
+  const drafts = [
+    ...destinations.emails.map(recipient => ({ channel: 'email' as const, recipient, subject: content.subject.slice(0, 300), body: content.message })),
+    ...destinations.phones.map(recipient => ({ channel: 'sms' as const, recipient, body: content.text })),
+  ];
+  const rows = await reserveDelivery(db, doc, drafts, 'release', userId, destinations.reviewed);
+  const sends: ClientSend[] = [];
+  for (const row of rows) {
+    sends.push(row.channel === 'email' ? await dispatchEmail(db, settings, row, content) : await dispatchText(db, settings, row));
+  }
+  return sends;
+}
+
+export async function sendThanks(db: Db, settings: PortalSettings, doc: ClientDocument, content: Content & { to: string }) {
+  const [row] = await reserveDelivery(db, doc, [{ channel: 'email', recipient: content.to,
+    subject: content.subject.slice(0, 300), body: content.message }], 'thanks', null);
+  return dispatchEmail(db, settings, row!, content);
+}
+
+async function dispatchEmail(db: Db, s: PortalSettings, row: ClientSend, content: Content): Promise<ClientSend> {
+  const to = row.recipient!;
   const held = emailHoldReason(s);
-  const sender = !held && await mayDeliver(db, 'portal', input.to) ? emailSender() : null;
-  if (held || !sender) return record(db, d, { ...base, status: 'held', detail: held ?? 'Sending is switched off. Nothing was sent.' });
+  const sender = !held && await mayDeliver(db, 'portal', to) ? emailSender() : null;
+  if (held || !sender) return finishDelivery(db, row, { status: 'held', detail: held ?? 'Sending is switched off. Nothing was sent.' });
   const from = `${s.fromName.replace(/[\r\n<>"]/g, '').trim() || 'ProTech Audio & Video'} <${s.fromEmail}>`;
   try {
     const result = await sender.send({
-      from, to: input.to, subject: input.subject,
-      html: emailHtml({ fromName: s.fromName || 'ProTech Audio & Video', message: input.message, buttonLabel: input.buttonLabel, url: input.url }),
-      text: `${input.message}\n\n${input.buttonLabel}: ${input.url}`,
+      from, to, subject: content.subject,
+      html: emailHtml({ fromName: s.fromName || 'ProTech Audio & Video', ...content }),
+      text: `${content.message}\n\n${content.buttonLabel}: ${content.url}`,
       ...(s.replyTo ? { reply_to: s.replyTo } : {}),
-    } as Parameters<typeof sender.send>[0], input.idempotencyKey);
-    return record(db, d, { ...base, status: result.ok ? 'sent' : 'failed', detail: result.ok ? null : `The email service answered ${result.status}.`, providerId: result.id ?? null });
-  } catch (err) {
-    return record(db, d, { ...base, status: 'failed', detail: err instanceof Error ? err.message.slice(0, 300) : 'The email could not be sent.' });
+    } as Parameters<typeof sender.send>[0], 'client-portal-' + row.id);
+    const receipt = deliveryReceipt(result);
+    const status = receipt.state === 'held' ? 'failed' : receipt.state;
+    return finishDelivery(db, row, { status, providerId: receipt.providerId,
+      detail: status === 'sent' ? null : status === 'uncertain' ? checkDelivery : `The email service answered ${result.status}.` });
+  } catch {
+    return finishDelivery(db, row, { status: 'uncertain', detail: checkDelivery });
   }
 }
 
-export async function sendText(db: Db, s: PortalSettings, d: ClientDocument, input: { to: string; body: string; reminder?: boolean; sentById?: string | null; dedupeKey: string }): Promise<ClientSend> {
-  const phone = normalizePhone(input.to);
-  const base = { channel: 'sms', recipient: phone ?? input.to, body: input.body, reminder: input.reminder ?? false, sentById: input.sentById ?? null };
-  if (!phone) return record(db, d, { ...base, status: 'skipped', detail: 'That is not a mobile number we can text.' });
+async function dispatchText(db: Db, s: PortalSettings, row: ClientSend): Promise<ClientSend> {
+  const phone = normalizePhone(row.recipient!);
+  if (!phone) return finishDelivery(db, row, { status: 'skipped', detail: 'That is not a mobile number we can text.' });
   const held = smsHoldReason(s);
-  if (held) return record(db, d, { ...base, status: 'held', detail: held });
+  if (held) return finishDelivery(db, row, { status: 'held', detail: held });
   const [optOut] = await db.select().from(smsOptOuts).where(eq(smsOptOuts.phone, phone));
-  if (optOut) return record(db, d, { ...base, status: 'skipped', detail: 'The client opted out of texts.' });
+  if (optOut) return finishDelivery(db, row, { status: 'skipped', detail: 'The client opted out of texts.' });
   const sms = await getSmsSettings(db);
-  const msg = { phone, body: input.body, dedupeKey: `client-portal:${input.dedupeKey}`, sendOffset: 'client_portal' };
+  const msg = { phone, body: row.body!, dedupeKey: 'client-portal:' + row.id, sendOffset: 'client_portal' };
   if (!sms?.globalSendEnabled || sms.sendMode === 'dry_run') {
     await insertOnce(db, { ...msg, direction: 'outbound', status: 'dry_run' });
-    return record(db, d, { ...base, status: 'held', detail: 'Auto SMS is in dry run or switched off: the text is in Auto SMS history, not sent.' });
+    return finishDelivery(db, row, { status: 'held', detail: 'Auto SMS is in dry run or switched off. No text was sent.' });
   }
   if (sms.sendMode === 'manual_approval') {
-    await insertOnce(db, { ...msg, direction: 'outbound', status: 'queued' });
-    return record(db, d, { ...base, status: 'queued', detail: 'Waiting in Auto SMS for someone to approve it.' });
+    const queued = await insertOnce(db, { ...msg, direction: 'outbound', status: 'queued' });
+    return finishDelivery(db, row, queued ? { status: 'queued', detail: 'Waiting for approval in Auto SMS.' }
+      : { status: 'uncertain', detail: checkDelivery });
   }
-  const outcome = await claimAndSend(db, msg, null);
-  if (!outcome) return record(db, d, { ...base, status: 'skipped', detail: 'Already handed to Auto SMS.' });
-  const r = outcome.result;
-  return record(db, d, { ...base, status: r.status, detail: r.status === 'sent' ? null : r.status === 'failed' ? r.error : r.reason, providerId: outcome.message.id });
+  const outcome = await claimAndSend(db, msg, null).catch(() => null);
+  const r = outcome?.result;
+  if (!r || (r.status === 'sent' && !r.messageId) || (r.status === 'failed' && r.uncertain)) {
+    return finishDelivery(db, row, { status: 'uncertain', detail: checkDelivery });
+  }
+  return finishDelivery(db, row, r.status === 'sent' ? { status: 'sent', providerId: r.messageId } :
+    { status: r.status, detail: r.status === 'failed' ? 'The text provider rejected this message.' : r.reason });
 }
 
+
 export async function recordCopiedLink(db: Db, d: ClientDocument, userId: string | null): Promise<ClientSend> {
-  return record(db, d, { channel: 'link', status: 'copied', detail: 'The link was copied to send by hand.', sentById: userId });
+  return record(db, d, { channel: 'link', status: 'copied', detail: 'Private link prepared for manual sharing. No message sent.', sentById: userId });
+}
+
+export function deliverySummary(attempts: ClientSend[]) {
+  if (attempts.some(s => s.status === 'uncertain')) return 'needs a delivery check';
+  if (attempts.some(s => s.status === 'sent')) return 'sent to the client';
+  if (attempts.some(s => s.status === 'queued')) return 'waiting for text approval';
+  if (attempts.some(s => s.status === 'failed')) return 'delivery failed';
+  return 'ready to send (held)';
 }
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';

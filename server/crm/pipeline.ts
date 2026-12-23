@@ -15,6 +15,8 @@ import { addTimeline } from './timeline';
 import { customerInput } from './customer-actions';
 import { visibleCustomer } from './visible';
 import { matchCustomer, normEmail, normPhone } from './matching';
+import { readVisit } from './visits';
+import { updateVisit, visitAction, visitId } from './visit-actions';
 import { callAction, recordCall } from './call-actions';
 import { callPageInput, listCalls } from './call-queue';
 
@@ -44,7 +46,8 @@ export const leadCreate = z
     stage: stage.default('lead'),
     source: z.string().trim().max(40).optional().nullable(),
     ownerUserId: z.string().uuid().optional().nullable(),
-    estimatedValueCents: z.number().int().min(0).max(1e11).optional().nullable(),
+    estimatedValueCents: z.number().int().min(0).max(1e11).optional().nullable()
+      .describe('Known estimate for this project only. Never request a budget or infer it from other amounts.'),
     notes: z.string().trim().max(5000).optional().nullable(),
     followUp: z.object({ dueOn: day, assigneeUserId: z.string().uuid().optional().nullable(), note: z.string().trim().max(500).optional().nullable() }).optional(),
   });
@@ -133,6 +136,11 @@ export async function updateLead(db: Db, req: Request, id: string, input: z.infe
         if (!body.closedReason) throw badRequest('Record how the client confirmed the decline.');
       }
     }
+    if (body.propertyId !== undefined && body.propertyId !== before.propertyId) {
+      const booked = await tx.execute(sql`select 1 from core.lead_call_outcomes
+        where lead_id=${id} and outcome='booked' limit 1`);
+      if (booked.rowCount) throw conflict('Confirm the project site on the booked opportunity.');
+    }
     if (body.propertyId) {
       const [site] = await tx.select({ id: properties.id }).from(properties)
         .where(and(eq(properties.id, body.propertyId), eq(properties.customerId, before.customerId!)));
@@ -204,6 +212,17 @@ export function pipelineRoutes(db: Db) {
   // @mcp crm_record_call
   r.post('/leads/:id/call', edit, async (req, res) => {
     res.json(await recordCall(db, req, uuidParam.parse(req.params.id), parseBody(callAction, req)));
+  });
+
+  // @mcp crm_visit
+  r.get('/visits/:id', view, async (req, res) => {
+    const { visit } = await readVisit(db, currentPrincipal(req), visitId.parse(req.params.id));
+    res.set('Cache-Control', 'private, no-store').json(visit);
+  });
+
+  // @mcp crm_update_visit
+  r.post('/visits/:id', edit, async (req, res) => {
+    res.json(await updateVisit(db, req, visitId.parse(req.params.id), parseBody(visitAction, req)));
   });
 
   // @mcp crm_move_lead

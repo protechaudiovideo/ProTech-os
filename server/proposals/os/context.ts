@@ -9,7 +9,7 @@ export async function os(): Promise<{ ctx: AppContext; tenantId: string }> {
 }
 
 export function fieldlinePrincipal(p: CorePrincipal, tenantId: string): Principal {
-  return { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['owner', 'agent'] };
+  return { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'session' ? 'session' : 'token', scopes: ['owner', 'agent'] };
 }
 
 /** Writes made for the client (their e-signature) or by ProTech OS itself. */

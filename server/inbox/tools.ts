@@ -29,7 +29,7 @@ registerTool({
   module: 'missioncontrol',
   prefix: 'inbox',
   access: 'read',
-  description: 'List inbox items: open ones (default) oldest first and grouped by client, or settled ones (answered, approved, declined, paid, expired).',
+  description: 'List open inbox items by client, oldest first, or include settled items (answered, approved, declined, paid, expired). A deposit check that expired after submission or payment is not an invoice approval.',
   input: {
     status: z.enum(['open', 'settled', 'all']).optional(),
     type: z.string().max(50).optional(),

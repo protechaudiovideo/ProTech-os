@@ -2,6 +2,7 @@
 // run inside ProTech OS as a project manager, plus the role checks ProTech OS adds.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import { reviewEstimate } from './estimate-review';
 
 /** Fieldline's API from inside the page (same origin, signed-in session). */
 function api(page: Page, path: string, opts: { method?: string; body?: unknown } = {}) {
@@ -24,7 +25,7 @@ async function command(page: Page, cmd: object) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
+test('Fieldline walkthrough inside ProTech OS', async ({ page, browser, baseURL }, info) => {
   test.setTimeout(240_000);
   // Both browser projects share one database; a retry gets its own tag so its agent requestIds are new.
   const run = `${info.project.name}${info.retry ? `-r${info.retry}` : ''}`;
@@ -35,7 +36,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
   const ids: Record<string, string> = {};
 
   await test.step('sign in and open Proposals from the module grid', async () => {
-    await login(page, 'pm@e2e.test');
+    await login(page, 'admin@e2e.test');
     await page.getByTestId('card-module-proposals').click();
     await expect(page).toHaveURL(/\/proposals\/overview$/);
     await expect(page.getByText('Sales YTD').first()).toBeVisible();
@@ -184,6 +185,10 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await page.getByRole('button', { name: /^Compare snapshot/ }).first().click();
     await expect(page.getByRole('dialog').getByText('Summary').first()).toBeVisible();
     await page.keyboard.press('Escape');
+  });
+
+  await test.step('review the incomplete network estimate before presentation', async () => {
+    await reviewEstimate(page, browser, baseURL, ids.quote, 'the fixture network capacity and checked the quoted audio quantities and labor.');
   });
 
   await test.step('5. mark presented, record offline approval; the project is created by the "Proposal accepted" automation', async () => {
@@ -576,12 +581,11 @@ test('FLD-074 (changed): Proposals follows the ProTech OS light/dark menu', asyn
   await page.getByRole('menuitemradio', { name: 'Light' }).click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   const light = await paper();
-  // The menu is still closing from the first choice; open it again until its items show.
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await page.getByTestId('button-theme').click();
-    await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
+  // Wait for the previous menu to unmount before another tap. During its exit
+  // animation the old Dark option is still visible but can no longer be chosen.
+  await expect(page.getByRole('menuitemradio', { name: 'Light', includeHidden: true })).toHaveCount(0);
+  await page.getByTestId('button-theme').click();
+  await expect(page.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('menuitemradio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect.poll(paper).not.toBe(light);

@@ -2,12 +2,15 @@
 // (with pay buttons), payments made and signed documents. Everything here is the client's own; nothing internal
 // (costs, margins, notes, ids beyond the ones in their own links) is returned.
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { clientDocuments, clientPortalInvoices, clientPortalPayments, clientPortals, signDocuments, type ClientPortal } from '@shared/schema';
+import { clientDocuments, clientPortalInvoices, payments as ledgerPayments, clientPortals, signDocuments, type ClientPortal, type Payment } from '@shared/schema';
 import type { Db } from '../../db';
 import { conflict, notFound } from '../../lib/http';
 import { hash } from '../../sign/core';
 import { fileBytes } from '../../sign/files';
 import { getJobSummary } from '../../spine/summary';
+import { invoiceIdentity } from '../../money/identity';
+import { invoiceLedgers, requireOpenBalance } from '../../money/settlement';
+import { paymentDocumentFor } from './settlement';
 import { invoicePayUrl } from '../../money/invoices-api';
 import { sharedProposalsFor } from '../os/client-link';
 import { os } from '../os/context';
@@ -39,7 +42,8 @@ async function proposalIdsByQuote(quoteIds: string[]): Promise<Map<string, strin
 
 /** Sign documents the client signed for this job (proposals and change orders), newest first. */
 async function signedDocuments(db: Db, portal: ClientPortal) {
-  const docs = await db.select().from(clientDocuments).where(eq(clientDocuments.jobId, portal.jobId));
+  if (!portal.customerId) throw notFound();
+  const docs = await db.select().from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId),eq(clientDocuments.customerId,portal.customerId)));
   const ids = new Map<string, string>();
   for (const d of docs) if (d.kind === 'change_order' && d.signDocumentId && d.acceptedAt) ids.set(d.signDocumentId, d.title);
   const quoteIds = docs.filter((d) => d.kind === 'proposal').map((d) => d.refId);
@@ -55,10 +59,34 @@ async function signedDocuments(db: Db, portal: ClientPortal) {
   return rows.map((r) => ({ id: r.id, title: ids.get(r.id) ?? r.title, signedAt: r.completedAt?.toISOString() ?? null }));
 }
 
+type PortalBill = typeof clientPortalInvoices.$inferSelect;
+const targetFor = (portal: ClientPortal, i: PortalBill) => ({
+  jobId: portal.jobId, customerId: portal.customerId, kind: i.kind,
+  changeOrderId: i.changeOrderId, milestoneId: i.milestoneId,
+});
+
+async function portalLedger(db: Db, portal: ClientPortal, rows: PortalBill[]) {
+  const ledger = await invoiceLedgers(db, rows.map(row => row.invoiceId));
+  const hasSignedProposal = rows.some(row => row.kind === 'deposit') && !!(await db.select({ id: clientDocuments.id })
+    .from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId), eq(clientDocuments.kind, 'proposal'),
+      sql`${clientDocuments.signedAt} is not null`)).limit(1)).length;
+  for (const row of rows) {
+    const item = ledger.get(row.invoiceId);
+    if (!item) continue;
+    const i = item.invoice;
+    const checkDocument = i.kind === 'change_order' || (hasSignedProposal && i.kind === 'deposit');
+    if (i.status === 'draft' || !(await invoiceIdentity(db, i, targetFor(portal, row))) ||
+        (checkDocument && !(await paymentDocumentFor(db, i)))) {
+      ledger.delete(row.invoiceId);
+    }
+  }
+  return ledger;
+}
+
 export async function portalOverview(db: Db, portal: ClientPortal) {
   const job = await getJobSummary(db, portal.jobId);
-  if (!job) throw notFound('This link is not valid any more. Ask ProTech for a new one.');
-  const docs = await db.select().from(clientDocuments).where(eq(clientDocuments.jobId, portal.jobId)).orderBy(desc(clientDocuments.createdAt));
+  if (!job || !portal.customerId || job.customer?.id !== portal.customerId) throw notFound('This link is not valid any more. Ask ProTech for a new one.');
+  const docs = await db.select().from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId),eq(clientDocuments.customerId,portal.customerId))).orderBy(desc(clientDocuments.createdAt));
 
   // Proposals: the newest copy of each one put on the portal, with its state.
   const proposalDocs = docs.filter((d) => d.kind === 'proposal' && d.customerId);
@@ -77,17 +105,32 @@ export async function portalOverview(db: Db, portal: ClientPortal) {
     if (v) changeOrders.push({ id: v.id, number: v.number, title: v.title, totalCents: v.totalCents, state: v.state, sentAt: v.sentAt, paid: v.payment?.paid ?? false });
   }
 
-  const invoiceRows = await db.select().from(clientPortalInvoices).where(eq(clientPortalInvoices.jobId, portal.jobId)).orderBy(desc(clientPortalInvoices.issuedAt));
+  const invoiceRows = await db.select().from(clientPortalInvoices).where(and(eq(clientPortalInvoices.jobId, portal.jobId),eq(clientPortalInvoices.customerId,portal.customerId))).orderBy(desc(clientPortalInvoices.issuedAt));
+  const ledger = await portalLedger(db, portal, invoiceRows);
   const invoices = [];
-  for (const i of invoiceRows) {
-    const balance = Math.max(0, i.amountCents - i.paidCents);
-    let payUrl: string | null = null;
-    if (balance > 0) payUrl = await invoicePayUrl(db, i.invoiceId).catch(() => null);
-    invoices.push({ id: i.invoiceId, number: i.number, kind: i.kind, label: INVOICE_LABELS[i.kind] ?? 'Invoice', amountCents: i.amountCents, paidCents: i.paidCents, balanceCents: balance, dueDate: i.dueDate, issuedAt: i.issuedAt.toISOString(), payUrl });
+  // Preserve individually recorded milestone receipts. They have no native
+  // invoice and must never be allocated to a proposal or change by guesswork.
+  const receipts: (Payment & { refundPending?: boolean })[] = await db.select().from(ledgerPayments).where(and(eq(ledgerPayments.jobId, portal.jobId),
+    eq(ledgerPayments.customerId, portal.customerId), sql`${ledgerPayments.invoiceId} is null and exists (
+      select 1 from core.invoice_milestones m where m.id=${ledgerPayments.milestoneId}
+        and m.job_id=${portal.jobId} and m.archived_at is null)`));
+  for (const row of invoiceRows) {
+    const entry = ledger.get(row.invoiceId);
+    if (!entry) continue;
+    const { invoice: i, settlement: s } = entry;
+    receipts.push(...entry.payments);
+    const payUrl = s.state === 'open' || s.state === 'partial'
+      ? await invoicePayUrl(db, i.id, targetFor(portal, row)).catch(() => null) : null;
+    invoices.push({ id: i.id, number: i.number, kind: i.kind, label: INVOICE_LABELS[i.kind] ?? 'Invoice',
+      amountCents: i.amountCents, ...s, dueDate: i.dueDate, issuedAt: i.issuedAt.toISOString(), payUrl });
   }
-  const payments = (await db.select().from(clientPortalPayments).where(eq(clientPortalPayments.jobId, portal.jobId)).orderBy(desc(clientPortalPayments.receivedAt)))
-    .filter((p) => p.status !== 'failed')
-    .map((p) => ({ id: p.paymentId, amountCents: p.amountCents, method: p.method, status: p.status, receivedAt: p.receivedAt.toISOString(), invoiceNumber: invoiceRows.find((i) => i.invoiceId === p.invoiceId)?.number ?? null }));
+  const payments = receipts.filter(p => p.customerId === portal.customerId && p.jobId === portal.jobId &&
+      p.status !== 'failed' && !p.voidedAt)
+    .sort((a, b) => +b.receivedAt - +a.receivedAt)
+    .map(p => ({ id: p.id, amountCents: p.amountCents, surchargeCents: p.surchargeCents,
+      refundedCents: p.refundPending ? null : p.refundedCents, method: p.method,
+      status: p.refundPending ? 'refund_pending' : p.status, receivedAt: p.receivedAt.toISOString(),
+      invoiceNumber: p.invoiceId ? ledger.get(p.invoiceId)?.invoice.number ?? null : null }));
 
   return {
     customerName: job.customer?.name ?? '',
@@ -114,10 +157,12 @@ export async function signedPdf(db: Db, portal: ClientPortal, signDocumentId: st
 /** "Pay" on one of this job's invoices. */
 export async function invoicePay(db: Db, portal: ClientPortal, invoiceId: string) {
   const [i] = await db.select().from(clientPortalInvoices).where(and(eq(clientPortalInvoices.invoiceId, invoiceId), eq(clientPortalInvoices.jobId, portal.jobId)));
-  if (!i) throw notFound('This invoice is not on your page.');
-  if (i.paidCents >= i.amountCents) throw conflict('This invoice is paid. Thank you!', 'paid');
+  if (!i || !portal.customerId || i.customerId !== portal.customerId) throw notFound('This invoice is not on your page.');
+  const entry = (await portalLedger(db, portal, [i])).get(invoiceId);
+  if (!entry) throw notFound('This invoice is not on your page.');
+  requireOpenBalance(entry.settlement);
   try {
-    return { payUrl: await invoicePayUrl(db, invoiceId) };
+    return { payUrl: await invoicePayUrl(db, invoiceId, targetFor(portal, i)) };
   } catch {
     throw conflict('Online payment is not available yet. Please use the payment instructions on your invoice.', 'payments_unavailable');
   }
@@ -129,7 +174,8 @@ export async function invoicePay(db: Db, portal: ClientPortal, invoiceId: string
  */
 export async function portalAsset(db: Db, portal: ClientPortal, assetId: string) {
   const { ctx, tenantId } = await os();
-  const docs = await db.select({ refId: clientDocuments.refId }).from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId), eq(clientDocuments.kind, 'proposal')));
+  if (!portal.customerId) throw notFound();
+  const docs = await db.select({ refId: clientDocuments.refId }).from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId), eq(clientDocuments.customerId,portal.customerId), eq(clientDocuments.kind, 'proposal')));
   const needle = `/api/assets/${assetId}`;
   let shown = false;
   for (const d of docs) {

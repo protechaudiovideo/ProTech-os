@@ -1,6 +1,9 @@
 // Auto SMS event parser and template renderer: protech-auto-sms `server/parser.ts`, unchanged except
 //  - normalizePhone is exported, so opt-outs and replies are stored and looked up in the same +1XXXXXXXXXX form (A-SMS-05)
 //  - {timezone} renders the short zone name (EST / EDT) instead of the IANA id (A-SMS-17)
+import { normalizePhone } from '@shared/client-delivery';
+export { normalizePhone };
+
 export interface ParsedEvent {
   firstName: string | null;
   lastName: string | null;
@@ -13,20 +16,6 @@ export interface ParsedEvent {
 }
 
 const PHONE_REGEX = /(?:\+?1?\s*)?(?:\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})/g;
-
-export function normalizePhone(raw: string): string | null {
-  const digits = raw.replace(/\D/g, "");
-  if (digits.length === 10) {
-    return `+1${digits}`;
-  }
-  if (digits.length === 11 && digits.startsWith("1")) {
-    return `+${digits}`;
-  }
-  if (digits.length > 10) {
-    return `+${digits}`;
-  }
-  return null;
-}
 
 function extractPhone(text: string): { raw: string; normalized: string } | null {
   const matches = text.match(PHONE_REGEX);

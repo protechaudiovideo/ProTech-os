@@ -202,8 +202,8 @@ describe('opportunities and proposals', () => {
     });
     expect(q.paymentSchedule.map((m) => [m.id, m.label, m.basisPoints, m.due])).toEqual([
       ['deposit', 'Deposit', 5_000, 'Due on acceptance'],
-      ['installation', 'Installation', 4_000, 'Due before installation begins'],
-      ['final', 'Final', 1_000, 'Due on completion'],
+      ['installation', 'Installation', 4_000, 'First install day (equipment installed on site)'],
+      ['final', 'Final', 1_000, 'Substantial completion'],
     ]);
     const second = (await run(env, owner, { type: 'quote.create', opportunityId })).selectedId!;
     expect((await ws(env, owner)).quotes.find((x) => x.id === second)).toMatchObject({ number: 'Q-1002', version: 2, parentQuoteId: null });
@@ -513,7 +513,8 @@ describe('inside ProTech OS', () => {
     const quoteId = await send({ type: 'quote.create', opportunityId });
     await send({ type: 'quote.save', quoteId, patch: { lines: [{ id: 'l1', kind: 'allowance', name: 'Screen allowance', quantity: 1, priceCents: 50_000 }] } });
     const fp = (await pm.get(`/api/proposals/proposals?quoteId=${quoteId}`)).body.current.fingerprint;
-    const cap = await pm.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
+    const owner = await loggedIn((await createUser({ email: 'owner@example.test', role: 'admin' })).email);
+    const cap = await owner.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
     expect(cap.status).toBe(201);
     return { quoteId, fp, pubId: cap.body.publication.id as string };
   }
@@ -589,7 +590,7 @@ describe('inside ProTech OS', () => {
     const va = await loggedIn('va@example.com');
     const seen = await va.get(`/api/proposals/proposals/${pubId}`);
     expect(seen.status).toBe(200);
-    expect(seen.body).toMatchObject({ id: pubId, quoteStatus: 'presented', canAccept: true });
+    expect(seen.body).toMatchObject({ id: pubId, quoteStatus: 'presented', canAccept: false });
     expect(seen.body.document.preparedFor.name).toBe('Snapshot Family');
     expect((await va.get(`/api/proposals/proposals/${pubId}/receipt`)).status).toBe(200);
     const vaAccept = await va.post(`/api/proposals/proposals/${pubId}/accept`).send({ expectedFingerprint: fp, approverName: 'X', note: 'n', acknowledgeOffline: true });
@@ -609,9 +610,9 @@ describe('inside ProTech OS', () => {
       'proposals_assets', 'proposals_audio_match', 'proposals_catalog', 'proposals_catalog_export',
       'proposals_catalog_import_preview', 'proposals_catalog_imports', 'proposals_catalog_library',
       'proposals_catalog_library_add', 'proposals_catalog_product', 'proposals_change_order_links',
-      'proposals_create_client', 'proposals_create_opportunity', 'proposals_design_standards', 'proposals_draft_proposal',
+      'proposals_create_client', 'proposals_create_opportunity', 'proposals_design_review', 'proposals_design_standards', 'proposals_draft_proposal',
       'proposals_edit_proposal', 'proposals_equipment_coverage', 'proposals_estimate_result', 'proposals_handoff',
-      'proposals_history', 'proposals_import_transcript', 'proposals_list_estimates',
+      'proposals_history', 'proposals_import_transcript', 'proposals_list_estimates', 'proposals_measure_route',
       'proposals_network_plan', 'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check',
       'proposals_proposal', 'proposals_recheck_equipment', 'proposals_recording_capacity', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
       'proposals_transcript', 'proposals_workspace',

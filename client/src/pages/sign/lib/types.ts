@@ -155,6 +155,7 @@ export const DocumentStatus = {
 } as const;
 
 export type Document = DraftInput & ({
+  portalManaged: boolean;
   id: string;
   status: DocumentStatus;
   createdAt: string;

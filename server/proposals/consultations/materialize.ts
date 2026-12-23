@@ -4,7 +4,7 @@
 // recommended plan, payment terms, 30-day validity; FLD-100..111). Every write carries a request id made from the
 // run, so trying again after a failure replays instead of making a second proposal.
 import { initialDrops, dataDrops } from '../../engineering/network-map';
-import { NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
+import { NEW_PROPOSAL_CREW, constructionFromScope, termsForConstruction } from '@shared/proposals/pricing-rules';
 import { QUOTE_DEFAULTS } from '@shared/proposals/constants';
 import { isSafeImageUrl, type QuoteContentPatch, type QuoteLine } from '@shared/proposals/schemas';
 import type { DraftPlan } from '@shared/schema/consultations';
@@ -113,6 +113,9 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
     assumptions: clip(plan.assumptions.map((a) => `• ${a}`).join('\n'), 10_000),
   };
   await initialDrops.run(dataDrops(plan), () => command(tenantId, { type: 'quote.save', quoteId, patch }, req('save')));
-  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : { crew: NEW_PROPOSAL_CREW, paymentTermsKey: 'standard' });
+  const construction = plan.constructionType ?? (estimated ? null : constructionFromScope([plan.title, plan.summary, plan.scope].join(' ')));
+  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : {
+    crew: NEW_PROPOSAL_CREW, paymentTermsKey: termsForConstruction(construction ?? 'existing'),
+  });
   return { quoteId, opportunityId, newVersion, changes: applied.changes };
 }

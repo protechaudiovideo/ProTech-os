@@ -23,22 +23,24 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   await login(page, 'pm@e2e.test');
   await page.goto('/onboarding/people');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('People');
-  await expect(page.getByTestId('group-needs-path').or(page.getByTestId('group-in-training')).first()).toBeVisible();
-  const assign = page.getByTestId('group-needs-path').getByRole('button', { name: 'Assign path' });
-  if (await assign.count()) {
-    await assign.first().click();
+  // Other fixtures can add technicians who still need a path after Terry has started.
+  const terry = page.getByText('Terry Tech', { exact: true });
+  const waiting = page.getByTestId('group-needs-path').getByRole('listitem').filter({ has: terry });
+  const training = page.getByTestId('group-in-training').getByRole('listitem').filter({ has: terry });
+  await expect(waiting.or(training)).toBeVisible();
+  if (await waiting.isVisible()) {
+    await waiting.getByRole('button', { name: 'Assign path' }).click();
     const sheet = page.getByTestId('sheet-assign');
-    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText('Assign a path to Terry Tech');
     await sheet.getByTestId('select-assign-path').selectOption({ label: 'Junior Technician' });
-    const pmOption = await sheet.getByTestId('select-assign-mentor').locator('option', { hasText: 'Pat Manager' }).getAttribute('value');
-    await sheet.getByTestId('select-assign-mentor').selectOption(pmOption!);
-    await sheet.getByTestId('select-assign-manager').selectOption(pmOption!);
+    await sheet.getByTestId('select-assign-mentor').selectOption({ label: 'Pat Manager' });
+    await sheet.getByTestId('select-assign-manager').selectOption({ label: 'Pat Manager' });
     await sheet.getByTestId('button-assign-save').click();
     await expect(page).toHaveURL(/\/onboarding\/people\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terry Tech');
   }
   await page.goto('/onboarding/people');
-  await expect(page.getByTestId('group-in-training')).toContainText('Terry Tech');
+  await expect(training).toContainText('Junior Technician');
   if (phone) await noSideScroll(page);
   await logout(page);
 
@@ -92,7 +94,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   await page.goto('/onboarding/reviews');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reviews');
   if (!phone) {
-    await page.getByTestId('group-review-practicals').getByText('First-week ride-along reflection').click();
+    await page.getByTestId('group-review-practicals').getByRole('link', { name: /First-week ride-along reflection.*Terry Tech/ }).click();
     await expect(page.getByTestId(/^rubric-.*-met$/).first()).toBeVisible();
     for (const met of await page.getByTestId(/^rubric-.*-met$/).all()) await met.click();
     await page.getByTestId('input-practical-comments').fill('Good questions, good conduct on site.');
@@ -100,7 +102,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
     await expect(page).toHaveURL(/\/onboarding\/people\//);
     await expect(page.getByTestId('person-step-practical-ride-along')).toContainText('Done');
   } else {
-    await expect(page.getByText(/says they can log in/).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Slack.*Terry Tech · says they can log in/ })).toBeVisible();
     await noSideScroll(page);
   }
 });

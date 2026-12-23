@@ -413,7 +413,8 @@ test('PRJ-048/049: the item editor creates items and shows Inventory status and 
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByText('Item Details')).toBeVisible();
   await expect(drawer.getByTestId('input-item-name')).toHaveValue('E2E Sonos Amp');
-  await expect(drawer.getByTestId('inventory-status')).toContainText('No Inventory status');
+  await expect(drawer.getByTestId('inventory-status').getByText('Inventory status', { exact: true })).toBeVisible();
+  await expect(drawer.getByTestId('inventory-status').getByText('No update', { exact: true })).toBeVisible();
   if (isMobile) {
     await expect(page.getByTestId('project-accessory')).toBeHidden();
     await expect(drawer.getByRole('tab')).toHaveCount(3);

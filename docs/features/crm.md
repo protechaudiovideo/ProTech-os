@@ -59,6 +59,27 @@ Plan §5.11: *"The customer page becomes the hub, with these tabs: Overview; Job
 | CRM-HUB-009 | Quick actions: **Start intake** (Intake edit), **New proposal** (Proposals edit; opens the new-opportunity form, as Proposals cannot preselect a client yet), **New rack** (Rack Builder edit; the job's racks, or a "Which job?" menu when there are several), **New service ticket** (Service edit; the Service form opens with the customer picked, `/service?new=1&customerId=…`), Lead and Edit (Customers edit) | "Quick actions: Start intake, New proposal, New rack" | `QuickActions`, `ServiceApp.tsx` | B "an admin sees…", B "a technician gets only the tabs and actions of their modules…" |
 | CRM-HUB-010 | Bots: the hub endpoints need Customers view, plus the module's scope for each tab (`hasScope`), like the module's own API | Same rules for people and bots | `canRead` | S (module checks) |
 
+## Customer activity and financial access
+
+The timeline, customer previews, last activity and call queue use the caller’s
+current permissions before paging or counting. Technicians can see that the
+client accepted the proposal or change order, its date and the job. They see
+ordinary job notes and equipment updates. Portal titles, references and text
+with scope prices require Proposals or Account Balances access. Invoices and
+payment events require Account Balances access. Admins have both grants.
+
+Each token also needs the read scope for the module granting that access.
+An admin's `crm:read` token alone gets field-safe job and portal details.
+The same rules cover `crm_get_customer` and `crm_timeline` through MCP and
+the authenticated API mirror. Legacy customer links get generic portal
+steps and no payment activity in their proposal history.
+
+Raw notifications, read receipts and device enrollment require a signed-in
+person. `core_notifications` returns a caller's own permitted metadata with
+`core:read` and the requested module's read scope. It excludes private financial
+events without the corresponding grant, including when an exact ID is supplied.
+Tests live in `tests/server/crm-portal-privacy.test.ts`.
+
 ## Open questions
 
 None. Notion source and opportunities were settled in D-23 and D-24.

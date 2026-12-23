@@ -29,10 +29,16 @@ test('create an intake, answer questions, and they survive a reload on another d
   await expect(page.getByTestId('nav-intake-setup')).toContainText('3/13');
 
   // Another browser, same account: everything is there (it used to live in one browser only).
+  const intakeId = await page.getByTestId('select-intake').inputValue();
   const other = await browser.newPage();
   await login(other, 'pm@e2e.test');
   await other.goto('/intake');
-  await other.getByTestId('select-intake').selectOption({ label: name });
+  // The second device may also use the compact drawer. Its closed picker is inert.
+  const compact = await other.evaluate(() => window.matchMedia('(max-width: 880px)').matches);
+  await openMenuIfPhone(other, compact);
+  await other.getByTestId('select-intake').selectOption(intakeId);
+  await openMenuIfPhone(other, compact);
+  await expect(other.getByTestId('text-intake-name')).toHaveText(name);
   await expect(other.getByTestId('input-client_names')).toHaveValue('Jo Lee');
   await expect(other.getByTestId('other-project_type')).toHaveValue('Boat dock');
   await expect(other.getByTestId('question-scope_breadth').getByText('Whole home', { exact: true })).toHaveAttribute('aria-checked', 'true');

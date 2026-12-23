@@ -5,26 +5,29 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { customers, invoiceSchedules } from '@shared/schema';
-import { seesFinances } from '@shared/money';
 import { INVOICE_KINDS, MANUAL_METHODS, paymentSettingsInput, PAYMENT_METHODS, PAYMENT_STATUSES } from '@shared/payments';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, parseBody, uuidParam } from '../lib/http';
-import { currentPrincipal, hasScope } from '../access/middleware';
+import { currentPrincipal } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { jobOr404, localDate } from '../lifecycle/store';
 import { randomToken } from '../lib/crypto';
 import {
-  appBaseUrl, invoiceViews, issue, kindForMilestone, listInvoices, loadInvoice, markSent, milestoneDueDate, recomputeInvoice, requestSendApproval, scheduleContext, sendInvoice, voidInvoice,
+  appBaseUrl, invoiceViews, issue, kindForMilestone, listInvoices, loadInvoice, markSent, milestoneDueDate, recomputeInvoice, requestSendApproval, reviewInvoiceDelivery, scheduleContext, sendInvoice, voidInvoice,
 } from './invoices';
 import { loadMilestone } from './milestones';
 import { getPaymentSettings, savePaymentSettings } from './payment-settings';
 import { listPayments, paymentDetail, paymentsCsv, recordManualPayment, refundPayment, voidManualPayment, type PaymentFilters } from './payments';
 import { runInvoiceAutomation } from './automation';
+import { archiveReview, jobInvoiceHistory } from './job-archive';
 import { stripeState } from './stripe';
+import * as agent from './agent-views';
+import { invoiceLedger } from './settlement';
+import { cardFeeReview } from './card-fees';
 
 const session = (p: Principal) => p.via === 'session';
-const finances = (p: Principal) => seesFinances(p) && (p.via !== 'token' || hasScope(p, 'balances', 'view'));
+const { staffFinance: finances, staffLedger: ledger } = agent;
 function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
 }
@@ -40,13 +43,13 @@ function filtersFrom(req: Request): PaymentFilters {
   return q.data;
 }
 
-async function billing(db: Db, f: { jobId?: string; customerId?: string }) {
+async function billing(db: Db, f: { jobId?: string; customerId?: string }, token: boolean) {
   const list = await listInvoices(db, f);
   const pays = await listPayments(db, f);
   const live = list.filter((i) => i.status !== 'void');
   return {
-    invoices: list,
-    payments: pays.rows,
+    invoices: token ? list.map(agent.invoice) : list,
+    payments: token ? pays.rows.map(agent.payment) : pays.rows,
     totals: {
       invoicedCents: live.reduce((t, i) => t + i.amountCents, 0), paidCents: live.reduce((t, i) => t + i.paidCents, 0),
       pendingCents: live.reduce((t, i) => t + i.pendingCents, 0), balanceCents: live.reduce((t, i) => t + i.balanceCents, 0),
@@ -63,11 +66,14 @@ export function paymentsRoutes(db: Db) {
 
   // @mcp money_invoices
   r.get('/invoices', async (req, res) => {
-    need(finances(currentPrincipal(req)), 'Invoices are office only.');
+    const p = currentPrincipal(req);
+    need(ledger(p), 'Invoices are office only.');
     const q = z.object({ status: z.string().max(30).optional(), q: z.string().max(100).optional() }).parse(req.query);
-    res.json({ invoices: await listInvoices(db, { status: q.status || undefined, q: q.q || undefined }) });
+    const rows = await listInvoices(db, { status: q.status || undefined, q: q.q || undefined });
+    res.json({ invoices: p.via === 'token' ? rows.map(agent.invoice) : rows });
   });
 
+  // @mcp skip Invoice issuance and delivery controls require a signed-in person. Agents can inspect money_invoices.
   r.post('/invoices', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office makes invoices.');
@@ -75,7 +81,7 @@ export function paymentsRoutes(db: Db) {
       jobId: z.string().uuid().nullable().optional(), customerId: z.string().uuid().nullable().optional(),
       kind: z.enum(INVOICE_KINDS).default('other'), label: z.string().trim().min(1).max(200), amountCents: cents, dueDate: dateStr.nullable().optional(),
       lines: z.array(z.object({ label: z.string().trim().min(1).max(200), amountCents: cents })).max(50).optional(),
-      send: z.enum(['approval', 'now', 'none']).default('approval'),
+      send: z.enum(['approval', 'now', 'none']).default('approval'), archiveReview: archiveReview.optional(),
     }), req);
     if (!body.jobId && !body.customerId) throw badRequest('Pick the job or the customer this invoice is for.');
     if (body.send === 'now' && !p.isAdmin) throw forbidden('Only Ben (an admin) sends invoices straight away; send it for approval instead.');
@@ -84,6 +90,7 @@ export function paymentsRoutes(db: Db) {
       amountCents: body.amountCents, dueDate: body.dueDate ?? null, lines: body.lines, createdById: p.userId, autoSend: body.send === 'now',
       // "none": keep it issued; nothing is asked or sent (e.g. Ben hands the link over himself).
       dispatch: body.send !== 'none',
+      archive: body.archiveReview && { req, review: body.archiveReview },
     });
     await audit(db, req, { module: 'crm', action: 'invoice.issued', entity: 'invoice', entityId: invoice.id, after: { number: invoice.number, kind: invoice.kind, amountCents: invoice.amountCents, send: body.send } });
     res.status(201).json((await invoiceViews(db, [invoice]))[0]);
@@ -92,16 +99,29 @@ export function paymentsRoutes(db: Db) {
   // @mcp money_invoice_get
   r.get('/invoices/:id', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Invoices are office only.');
-    const inv = await loadInvoice(db, uuidParam.parse(req.params.id));
+    need(ledger(p), 'Invoices are office only.');
+    const { invoice: inv, settlement } = await invoiceLedger(db, uuidParam.parse(req.params.id));
     const [view] = await invoiceViews(db, [inv]);
+    if (p.via === 'token') {
+      const items = await listPayments(db, { invoiceId: inv.id });
+      res.json({
+        invoice: { ...agent.invoiceDetail(view!), settlement }, payments: items.rows.map(agent.payment), schedule: await scheduleContext(db, inv.jobId),
+        customer: null, delivery: null, permissions: { admin: false, office: false },
+      });
+      return;
+    }
     const [c] = inv.customerId ? await db.select({ email: customers.email, firstName: customers.firstName }).from(customers).where(eq(customers.id, inv.customerId)) : [];
     res.json({
-      invoice: view, customer: c ?? null, payments: (await listPayments(db, { invoiceId: inv.id })).rows, schedule: await scheduleContext(db, inv.jobId),
+      delivery: p.isAdmin && session(p) ? {
+        attemptId: inv.deliveryAttempt, recipient: inv.deliveryRecipient, providerId: inv.deliveryProviderId,
+        startedAt: inv.deliveryStartedAt, earliest: localDate(inv.deliveryStartedAt ?? inv.issuedAt), today: localDate(),
+      } : null,
+      invoice: { ...view, settlement }, customer: c ?? null, payments: (await listPayments(db, { invoiceId: inv.id })).rows, schedule: await scheduleContext(db, inv.jobId),
       permissions: { admin: p.isAdmin && session(p), office: finances(p) && session(p) },
     });
   });
 
+  // @mcp skip Invoice issuance and delivery controls require a signed-in person. Agents can inspect money_invoices.
   r.post('/invoices/:id/send', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office sends invoices.');
@@ -112,6 +132,39 @@ export function paymentsRoutes(db: Db) {
     res.json({ ...out, invoice: (await invoiceViews(db, [await loadInvoice(db, inv.id)]))[0] });
   });
 
+  // @mcp skip Only a signed-in administrator may verify a provider response. Read status via money_invoice_get.
+  r.post('/invoices/:id/delivery-review', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(p.isAdmin && session(p), 'Only an administrator can verify invoice delivery.');
+    const id = uuidParam.parse(req.params.id);
+    const input = parseBody(z.object({
+      attemptId: z.string().uuid().nullable(), deliveredOn: z.iso.date().nullable(),
+      outcome: z.enum(['sent', 'not_sent']), note: z.string().trim().min(5).max(500),
+    }).strict().refine(v => (v.outcome === 'sent') === !!v.deliveredOn, 'Include the delivery date only for a confirmed message.'), req);
+    const row = await db.transaction(async tx => {
+      const invoice = await reviewInvoiceDelivery(tx, id, p.userId, input);
+      await audit(tx, req, { module: 'balances', action: 'invoice.delivery_review', entity: 'invoice', entityId: id, after: input });
+      return invoice;
+    });
+    res.json({ state: row.sendState });
+  });
+
+  // @mcp skip Deliberate resend requires an administrator, a current recipient, a matching balance and an explicit reason.
+  r.post('/invoices/:id/resend', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(p.isAdmin && session(p), 'Only an administrator may send an additional invoice copy.');
+    const id = uuidParam.parse(req.params.id);
+    const input = parseBody(z.object({
+      attemptId: z.string().uuid().nullable(), recipient: z.string().trim().email().max(320),
+      balanceCents: cents, note: z.string().trim().min(5).max(500),
+    }).strict(), req);
+    const { result, invoice } = await sendInvoice(db, id, { actorUserId: p.userId, auto: false, resend: input });
+    await audit(db, req, { module: 'balances', action: 'invoice.resend', entity: 'invoice', entityId: id,
+      after: { priorAttemptId: input.attemptId, attemptId: invoice.deliveryAttempt, note: input.note, state: result.state } });
+    res.json(result);
+  });
+
+  // @mcp skip Invoice issuance and delivery controls require a signed-in person. Agents can inspect money_invoices.
   r.post('/invoices/:id/mark-sent', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office marks invoices sent.');
@@ -143,17 +196,18 @@ export function paymentsRoutes(db: Db) {
     res.status(201).json(row);
   });
 
-  // Issue a milestone's invoice now, without waiting for its due point (it then goes to Ben or out, per the settings).
+  // @mcp skip Only a signed-in office user can issue an earned invoice.
   r.post('/milestones/:id/issue', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office issues invoices.');
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
     const [s] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, m.jobId));
     const due = await milestoneDueDate(db, m);
-    const today = localDate();
+    const body = parseBody(z.object({ archiveReview: archiveReview.optional() }), req);
     const { invoice } = await issue(db, {
       sourceKey: `milestone:${m.id}`, kind: kindForMilestone(m), jobId: m.jobId, customerId: null, milestoneId: m.id, label: m.label, amountCents: m.amountCents,
-      dueDate: due && due > today ? due : today, createdById: p.userId,
+      dueDate: due, createdById: p.userId,
+      archive: body.archiveReview && { req, review: body.archiveReview },
       lines: [{ label: `${m.label} (${Number(m.percent)}%${s ? ` of $${(s.totalCents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : ''})`, amountCents: m.amountCents }],
     });
     await audit(db, req, { module: 'crm', action: 'invoice.issued', entity: 'invoice', entityId: invoice.id, after: { number: invoice.number, milestoneId: m.id } });
@@ -161,11 +215,14 @@ export function paymentsRoutes(db: Db) {
   });
 
   // Whether the job's schedule issues invoices by itself (PAY-040).
+  // @mcp skip Invoice issuance and delivery controls require a signed-in person. Agents can inspect money_invoices.
   r.put('/jobs/:id/auto-invoice', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office changes invoicing.');
     const job = await jobOr404(db, uuidParam.parse(req.params.id));
     const body = parseBody(z.object({ enabled: z.boolean() }), req);
+    if (body.enabled && await jobInvoiceHistory(db, job.id))
+      throw conflict('Review the earlier invoices and issue any new charge manually from this job.', 'archive_review');
     const [row] = await db.update(invoiceSchedules).set({ autoInvoice: body.enabled, updatedAt: new Date(), updatedById: p.userId }).where(eq(invoiceSchedules.jobId, job.id)).returning();
     if (!row) throw conflict('Set up the invoice schedule first.', 'no_schedule');
     await audit(db, req, { module: 'crm', action: 'invoice.auto_invoice_set', entity: 'job', entityId: job.id, after: body });
@@ -175,16 +232,19 @@ export function paymentsRoutes(db: Db) {
 
   // @mcp money_invoices money_payments
   r.get('/jobs/:id/billing', async (req, res) => {
-    need(finances(currentPrincipal(req)), 'Invoices are office only.');
+    const p = currentPrincipal(req);
+    need(ledger(p), 'Invoices are office only.');
     const job = await jobOr404(db, uuidParam.parse(req.params.id));
     const [s] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, job.id));
-    res.json({ ...(await billing(db, { jobId: job.id })), autoInvoice: s?.autoInvoice ?? null, customerId: job.customerId });
+    const history = agent.reads(p, 'crm') ? (await jobInvoiceHistory(db, job.id))?.history : undefined;
+    res.set('Cache-Control', 'private, no-store').json({ history, ...(await billing(db, { jobId: job.id }, p.via === 'token')), autoInvoice: s?.autoInvoice ?? null, customerId: job.customerId });
   });
 
   // @mcp money_invoices money_payments
   r.get('/customers/:id/billing', async (req, res) => {
-    need(finances(currentPrincipal(req)), 'Invoices are office only.');
-    res.json(await billing(db, { customerId: uuidParam.parse(req.params.id) }));
+    const p = currentPrincipal(req);
+    need(ledger(p), 'Invoices are office only.');
+    res.json(await billing(db, { customerId: uuidParam.parse(req.params.id) }, p.via === 'token'));
   });
 
   // ---------- the ledger ----------
@@ -192,26 +252,31 @@ export function paymentsRoutes(db: Db) {
   // @mcp money_payments
   r.get('/payments', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Payments are office only.');
-    res.json({ ...(await listPayments(db, filtersFrom(req))), permissions: { admin: p.isAdmin && session(p), office: finances(p) && session(p) } });
+    need(ledger(p), 'Payments are office only.');
+    const result = await listPayments(db, { ...filtersFrom(req), publicSearch: p.via === 'token' });
+    res.json({ totals: result.totals, rows: p.via === 'token' ? result.rows.map(agent.payment) : result.rows, permissions: { admin: p.isAdmin && session(p), office: finances(p) && session(p) } });
   });
 
+  // @mcp money_payments
   r.get('/payments.csv', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Payments are office only.');
-    const { rows } = await listPayments(db, { ...filtersFrom(req), limit: 5000 });
+    need(ledger(p), 'Payments are office only.');
+    const { rows } = await listPayments(db, { ...filtersFrom(req), limit: 5000, publicSearch: p.via === 'token' });
     await audit(db, req, { module: 'crm', action: 'payments.exported', after: { rows: rows.length } });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="payments-${localDate()}.csv"`);
     res.setHeader('Cache-Control', 'no-store');
-    res.send(paymentsCsv(rows));
+    res.send(paymentsCsv(p.via === 'token' ? rows.map(row => ({ ...row, methodDetail: null, providerRef: null })) : rows));
   });
 
+  // @mcp money_payment_settings
   r.get('/payments/settings', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p), 'Office only.');
     const state = await stripeState(db);
-    res.json({ settings: await getPaymentSettings(db), stripe: state, webhookUrl: `${appBaseUrl()}/api/webhooks/stripe`, permissions: { admin: p.isAdmin && session(p) } });
+    const settings = await getPaymentSettings(db);
+    if (p.via === 'token') { res.json(agent.paymentSettings(settings, state)); return; }
+    res.json({ settings, cardFee: cardFeeReview(settings, state), stripe: state, webhookUrl: `${appBaseUrl()}/api/webhooks/stripe`, permissions: { admin: p.isAdmin && session(p) } });
   });
 
   r.put('/payments/settings', async (req, res) => {
@@ -239,8 +304,9 @@ export function paymentsRoutes(db: Db) {
   // @mcp money_payment_get
   r.get('/payments/:id', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Payments are office only.');
-    res.json({ ...(await paymentDetail(db, uuidParam.parse(req.params.id))), permissions: { admin: p.isAdmin && session(p) } });
+    need(ledger(p), 'Payments are office only.');
+    const detail = await paymentDetail(db, uuidParam.parse(req.params.id));
+    res.json({ ...(p.via === 'token' ? agent.paymentRecord(detail) : detail), permissions: { admin: p.isAdmin && session(p) } });
   });
 
   r.post('/payments/:id/refund', async (req, res) => {

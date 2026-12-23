@@ -1,8 +1,12 @@
 // Today cards from Money and Service (MNY-080), registered at merge (D-42). Who sees what follows the money module:
 // invoice amounts only for people who see business finances (admins and Account Balances users); tickets for Service
 // users; renewals for Service managers (no prices on the card); open clocks for admins and Timeclock managers.
+import { atLeast } from '@shared/modules';
+import { COLLECTION_ACTIONS } from '@shared/collections';
+import { hasScope } from '../access/middleware';
+import { collectionQueue } from '../money/collections';
 import type { TodayCardItem } from '@shared/today';
-import { invoicesDueCard, openClocksCard, openTicketsCard, plansRenewingCard } from '../money/today';
+import { billingQueue, openClocksCard, openTicketsCard, plansRenewingCard } from '../money/today';
 import { registerTodayProvider } from './registry';
 
 const usd = (c: number | null | undefined) => `$${Math.round((c ?? 0) / 100).toLocaleString('en-US')}`;
@@ -13,18 +17,32 @@ registerTodayProvider({
   module: 'balances',
   level: 'view',
   order: 25,
-  async load({ db }) {
-    const rows = await invoicesDueCard(db);
-    const overdue = rows.filter((r) => r.daysOverdue > 0).length;
+  async load({ db, today, principal }) {
+    const canReview = atLeast(principal.access.crm ?? 'none', 'view') && hasScope(principal, 'crm', 'view');
+    const [billing, follow] = await Promise.all([
+      billingQueue(db, 7, today), canReview ? collectionQueue(db, today) : [],
+    ]);
+    const linked = new Set(follow.map(item => item.milestoneId));
+    const rows = billing.due.filter(item => !linked.has(item.milestoneId));
+    const review = billing.review.filter(item => !linked.has(item.id));
+    const dueThisWeek = rows.filter(r => !r.daysOverdue).length;
+    const overdue = rows.length - dueThisWeek + follow.filter(item => item.day > 0).length;
     return {
       title: 'Invoices due',
-      count: rows.length,
-      summary: rows.length ? `${overdue} overdue · ${rows.length - overdue} due this week` : null,
-      tone: overdue ? 'attention' : 'default',
-      items: rows.slice(0, 6).map((r): TodayCardItem => ({
+      count: rows.length + review.length + follow.length,
+      summary: rows.length || review.length || follow.length ? [
+        ...(follow.length ? [follow.length + ' to follow up'] : []), overdue + ' overdue', dueThisWeek + ' due this week',
+        ...(review.length ? [review.length + ' jobs to review'] : [])].join(' · ') : null,
+      tone: overdue || review.length || follow.length ? 'attention' : 'default',
+      items: [...follow.map((r): TodayCardItem => ({
+        id: 'follow-' + r.id, title: r.customer + (r.invoiceNumber ? ' · ' + r.invoiceNumber : ''),
+        subtitle: COLLECTION_ACTIONS[r.action], href: r.url, badge: r.day ? 'Day ' + r.day : 'Review', tone: 'attention',
+      })), ...review.map((r): TodayCardItem => ({
+        id: r.id, title: r.title, subtitle: r.source, href: r.url, badge: 'Review', tone: 'attention',
+      })), ...rows.map((r): TodayCardItem => ({
         id: r.milestoneId, title: `${r.customerName ?? r.jobName}: ${r.label}`, subtitle: `${usd(r.amountCents)} · due ${r.dueDate}${r.invoiced ? ' · invoiced' : ''}`,
         href: r.url, badge: r.daysOverdue > 0 ? `${r.daysOverdue} days late` : null, tone: r.daysOverdue > 0 ? 'attention' : 'default',
-      })),
+      }))].slice(0, 6),
       href: '/invoices', linkLabel: 'Open invoices',
       empty: 'No invoices due this week.',
     };

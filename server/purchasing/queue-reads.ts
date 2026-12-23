@@ -3,7 +3,8 @@ import { purchaseOrders, purchaseRequests } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
 import type { JobContext } from './context';
-import { computeShortages, isAllowance } from './shortage';
+import { computeShortages, isAllowance, timingFor } from './shortage';
+import { itemTimings } from './fulfillment-data';
 
 export function orderFilters(q: { status?: string; flag?: 'mismatch' | 'date_moved'; projectId?: string }) {
   return and(
@@ -28,5 +29,16 @@ export async function jobDemand(db: Db, job: JobContext, rules: BusinessRules) {
   const byItem = new Map(shortages.map(s => [s.line.id, s]));
   const requests = (await queuedRequests(db, job.projectId, rules)).filter(r =>
     r.source !== 'shortage' || (r.projectItemId && byItem.has(r.projectItemId)));
+  // A manager may have moved a visit since the last purchasing refresh.
+  // Project current dates for generated needs and keep manual dates intact.
+  const ids = requests.flatMap(r => r.source === 'shortage' && r.projectItemId ? [r.projectItemId] : []);
+  if (ids.length) {
+    const windows = await itemTimings(db, ids, job.coreProjectId, job.installDate, rules);
+    const base = timingFor(job.installDate, rules);
+    for (const request of requests) {
+      if (request.source === 'shortage' && request.projectItemId)
+        request.neededBy = (windows.get(request.projectItemId) ?? base).orderBy;
+    }
+  }
   return { shortages, byItem, requests };
 }

@@ -58,12 +58,72 @@ async function newProposal(page: Page, run: string) {
   return { quoteId, customerName };
 }
 
+test('a designer keeps a private draft and preview while release stays with the owner', async ({ page }, info) => {
+  await login(page, 'pm@e2e.test');
+  const { quoteId } = await newProposal(page, `draft-${info.project.name}-${Date.now().toString(36)}`);
+  await page.goto(`/proposals/quotes/${quoteId}?tab=protech`);
+  await expect(page.getByTestId('owner-review-required')).toBeVisible();
+  await expect(page.getByTestId('button-open-send-client')).toHaveCount(0);
+  await expect(page.getByTestId('button-share-client')).toHaveCount(0);
+  await page.goto(`/proposals/quotes/${quoteId}?tab=review`);
+  await expect(page.getByRole('button', { name: 'Preserve fixed snapshot' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Mark as presented/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Present', exact: true }).first()).toBeEnabled();
+  await noSidewaysScroll(page);
+});
+
+test('a recipient needs a confirmed outcome and deliberate approval before another send', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  const run = 'receipt-' + info.project.name + '-' + Date.now().toString(36);
+  const { quoteId } = await newProposal(page, run);
+  const path = '/api/client-portal/proposals/' + quoteId;
+  const recipient = 'kim-' + run + '@example.test';
+  const attemptId = 'ba1f6e2f-d120-458e-b061-418a6e3c3556';
+  const requests: unknown[] = [];
+  let checks = 0;
+  // Provider histories are synthetic. The UI can verify a receipt but never
+  // call a provider or submit a real send from this fixture.
+  await page.route('**' + path, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, reviews: [{
+      id: attemptId, channel: 'email', recipient, status: checks < 2 ? 'uncertain' : 'sent',
+      blocked: checks < 2, canCheck: checks < 2, createdAt: '2026-12-20T16:15:00Z',
+    }] } });
+  });
+  await page.route('**' + path + '/check-delivery', async route => {
+    expect(route.request().postDataJSON()).toEqual({ attemptId });
+    checks++;
+    await route.fulfill(checks === 1 ? { status: 409, json: { error: 'Still waiting for receipt' } } : { json: { status: 'sent' } });
+  });
+  await page.route('**' + path + '/send', async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { sends: [] } });
+  });
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=protech');
+  await page.getByTestId('button-open-send-client').click();
+  const send = page.getByTestId('button-send-client');
+  await expect(send).toBeDisabled();
+  await page.getByTestId('check-delivery').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(send).toBeDisabled();
+  await page.getByTestId('check-delivery').click();
+  await expect(page.getByTestId('review-resend')).toBeVisible();
+  await expect(send).toBeDisabled();
+  expect(requests).toHaveLength(0);
+  await page.getByTestId('review-resend').click();
+  await noSidewaysScroll(page);
+  await send.click();
+  await expect(send).toBeHidden();
+  expect(requests).toEqual([expect.objectContaining({ emails: [recipient], reviewed: [attemptId] })]);
+});
+
 test('a proposal: Send to client (held) → the client ticks options, accepts and signs → deposit → their portal', async ({ page, browser }, info) => {
   test.setTimeout(240_000);
   const run = `${info.project.name}-${Date.now().toString(36)}`;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await login(page, 'pm@e2e.test');
+  await login(page, 'admin@e2e.test');
   const { quoteId } = await newProposal(page, run);
 
   let link = '';
@@ -74,7 +134,7 @@ test('a proposal: Send to client (held) → the client ticks options, accepts an
     await expect(page.getByTestId('text-held-warning')).toContainText('Client email is switched off');
     await expect(page.getByTestId('input-send-message')).toHaveValue(/\{firstName\}/);
     await page.getByTestId('button-send-client').click();
-    await expect(page.getByTestId('client-send-status')).toBeVisible();
+    await expect(page.getByTestId('client-send-status')).toContainText('No confirmed send');
     await expect(page.getByTestId('badge-held').first()).toBeVisible();
     link = await page.getByTestId('text-send-link').innerText();
     expect(link).toMatch(/\/portal\/[A-Za-z0-9_-]{43}\/proposals\/pub_/);
@@ -135,15 +195,15 @@ test('a proposal: Send to client (held) → the client ticks options, accepts an
   await client.context().close();
 });
 
-test('a change order: Ben sends it, the client sees the new contract total, signs it; another is declined with a reason', async ({ page, browser }, info) => {
+test('a change order: Ben copies the link, the client sees the new contract total, signs it; another is declined with a reason', async ({ page, browser }, info) => {
   test.setTimeout(240_000);
   const run = `${info.project.name}-co-${Date.now().toString(36)}`;
   await login(page, 'admin@e2e.test');
   const { quoteId } = await newProposal(page, run);
   const job = await call(page, 'POST', `/api/proposals/os/quotes/${quoteId}/job`, {});
   const jobId = job.body.coreProjectId as string;
-  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'equipment', description: 'Second subwoofer', quantity: 1, unitPriceCents: 150_000 })).status).toBe(201);
-  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'labor', description: 'Run wire to the sub', technicians: 2, hours: 1 })).status).toBe(201);
+  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'equipment', description: 'Second subwoofer', quantity: 1, unitPriceCents: 150_000 })).status).toBe(201);
+  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'labor', description: 'Run wire to the sub', technicians: 2, hours: 1 })).status).toBe(201);
 
   let link = '';
   await test.step('“Approve and send to client” on the job (copy the link; nothing is emailed)', async () => {
@@ -153,7 +213,7 @@ test('a change order: Ben sends it, the client sees the new contract total, sign
     link = await page.getByTestId('text-portal-link').innerText();
     expect(link).toMatch(/\/portal\/[A-Za-z0-9_-]{43}\/change-orders\/[0-9a-f-]{36}$/);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('status-change-order-1')).toHaveText('Sent to client');
+    await expect(page.getByTestId('status-change-order-1')).toHaveText('Link ready');
     await noSidewaysScroll(page);
   });
 
@@ -175,7 +235,7 @@ test('a change order: Ben sends it, the client sees the new contract total, sign
   });
 
   await test.step('change order 2 is declined with a reason; Ben sees it on the job', async () => {
-    expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'equipment', description: 'Outdoor speakers', quantity: 2, unitPriceCents: 40_000 })).status).toBe(201);
+    expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'equipment', description: 'Outdoor speakers', quantity: 2, unitPriceCents: 40_000 })).status).toBe(201);
     await page.reload();
     await page.getByTestId('button-send-client-change-order-2').click();
     await page.getByTestId('button-copy-portal-link').click();

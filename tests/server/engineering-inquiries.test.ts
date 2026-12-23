@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import request from 'supertest';
 import { sql } from 'drizzle-orm';
 import { auditLog, customers, engineeringInquiries, engineeringReviews, engineeringSettings } from '@shared/schema';
 import { users as mailboxes } from '@shared/schema/protrack';
@@ -9,7 +10,7 @@ import { resetEnvCache } from '../../server/env';
 import { setEmailSender, type EmailSender } from '../../server/platform/email';
 import { sealToken, setGoogleFetch } from '../../server/protrack/gmail';
 import { setProposalsContext } from '../../server/proposals';
-import { createUser, db, loggedIn, resetDb } from './helpers';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 const base = '/api/proposals/os/engineering';
 const inquiries = base + '/inquiries';
@@ -187,6 +188,65 @@ it('blocks held destinations, handles ambiguous delivery and never retries autom
   await inquiryTick(db);
   expect(send).toHaveBeenCalledTimes(1);
 });
+it.each([
+  { ok: true, status: 200 },
+  { ok: true, status: 202, id: '   ' },
+  { ok: false, status: 422, id: 'contradictory-receipt' },
+])('holds a conflicting or missing supplier receipt ($status) without a reminder, follow-up or retry', async (result) => {
+  const { actor, approval, input, ref } = await fixture();
+  send.mockResolvedValueOnce(result);
+  const { body: row } = await actor
+    .post(inquiries + '/action')
+    .send({ ...approval, watch: true })
+    .expect(200);
+  expect(row).toMatchObject({
+    state: 'uncertain',
+    dueAt: null,
+    watching: false,
+    events: [{ kind: 'approved' }, { kind: 'uncertain' }],
+  });
+  expect(row.events[1].providerId).toBe(result.id?.trim() || undefined);
+  const current = { ...ref, version: row.version };
+  await actor.post(inquiries + '/action').send(approval).expect(409);
+  await actor.post(inquiries + '/action').send({ ...approval, ...current }).expect(409);
+  await actor.post(inquiries + '/draft').send({ ...input, previous: current }).expect(409);
+  await inquiryTick(db);
+  await inquiryTick(db);
+  const [stored] = await db.select().from(engineeringInquiries);
+  expect(stored).toMatchObject({ ...current, state: 'uncertain', pollAt: null, dueAt: null });
+  expect(stored.events.map((event) => event.kind)).toEqual(['approved', 'uncertain']);
+  const actions = (await db.select().from(auditLog)).filter((a) => a.entityId === ref.id).map((a) => a.action);
+  expect(actions).toContain('engineering.inquiry.uncertain');
+  expect(actions).not.toContain('engineering.inquiry.sent');
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('distinguishes a definite refusal from an accepted supplier message and keeps receipt evidence owner-only', async () => {
+  const { actor, owner, approval, input, ref } = await fixture();
+  send.mockResolvedValueOnce({ ok: false, status: 422 }).mockResolvedValueOnce({
+    ok: true, status: 202, id: '  supplier-provider-id  ',
+  });
+  const { body: refused } = await actor.post(inquiries + '/action').send(approval).expect(200);
+  expect(refused).toMatchObject({ state: 'failed', dueAt: null, watching: false });
+  const { body: draft } = await actor.post(inquiries + '/draft')
+    .send({ ...input, previous: { ...ref, version: refused.version } }).expect(200);
+  expect(send).toHaveBeenCalledTimes(1);
+  const { body: accepted } = await actor.post(inquiries + '/action')
+    .send({ ...approval, version: draft.version }).expect(200);
+  expect(accepted.state).toBe('sent');
+  expect(accepted.events.at(-1)).toMatchObject({ kind: 'sent', providerId: 'supplier-provider-id' });
+  expect(Date.parse(accepted.dueAt)).toBeGreaterThan(Date.now());
+  const { body: { token } } = await actor.post('/api/admin/tokens')
+    .send({ name: 'Private supplier check', scopes: ['proposals:write'], userId: owner.id }).expect(201);
+  const auth = 'Bearer ' + token;
+  await request(app).get(inquiries).set('Authorization', auth).expect(403);
+  await request(app).post(inquiries + '/action').set('Authorization', auth).send(approval).expect(403);
+  const review = await request(app).post('/api/agent/tools/proposals_design_review')
+    .set('Authorization', auth).send({ quoteId: input.quoteId }).expect(200);
+  expect(JSON.stringify(review.body.result)).not.toMatch(/supplier-provider-id|service@brand.test/);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
 it('matches the sender, authentication, date and thread, deduplicates notifications and keeps replies advisory', async () => {
   const { actor, owner, thread, approval } = await fixture();
   await db

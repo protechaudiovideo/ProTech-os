@@ -34,6 +34,7 @@ import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/htt
 import { notify } from '../platform/notifications';
 import { usersWithAccess } from '../access/recipients';
 import { audit } from '../core/audit';
+import { requireOwnerActor } from '../purchasing/owner';
 
 export interface InboxActor {
   /** The person (or bot token's user); null for the system or a screen. */
@@ -164,6 +165,11 @@ export async function answerInboxItem(
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
   if (item.status !== 'open') return { item, already: true };
+  if (item.type === 'purchase_approval' || item.handler === 'purchasing.approve') {
+    if (opts.viaTool || opts.runHandler === false)
+      throw forbidden('The company owner must decide this purchase in ProTech OS.');
+    await requireOwnerActor(db, { kind: actor.kind, userId: actor.id });
+  }
   if (item.handler === 'proposals.estimate-review' && (opts.viaTool || opts.runHandler === false))
     throw forbidden('A proposal manager must answer the estimate review in ProTech OS.');
   if (isApprovalType(item.type) && actor.kind !== 'person') {

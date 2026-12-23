@@ -97,11 +97,18 @@ it('rejects missing, malformed, stale and future references before any database 
 });
 
 it('never presents a truncated result as a successful overlap check', async () => {
-  await db.execute(sql`
-    insert into protrack.users(id) values ('target');
-    insert into protrack.packages(user_id,tracking_number,carrier)
-      select 'target', (123456780000+n)::text, 'fedex' from generate_series(1,25001) n
-  `);
+  await db.execute(sql`insert into protrack.users(id) values ('target')`);
+  // The deletion guard holds one advisory lock per distinct tracking number until commit.
+  // Use separate transactions so a stock PostgreSQL instance can load the full boundary case.
+  const count = 25_001;
+  for (let start = 1; start <= count; start += 1_000) {
+    await db.execute(sql`
+      insert into protrack.packages(user_id,tracking_number,carrier)
+        select 'target', (123456780000+n)::text, 'fedex'
+        from generate_series(${start}::int, ${Math.min(start + 999, count)}::int) n
+    `);
+  }
+  expect((await db.execute(sql`select count(*)::int n from protrack.packages`)).rows[0].n).toBe(count);
   expect(await packageParity(db)).toEqual({ status:'over-limit', source:0, matched:0, missing:0, deliveryGaps:0, osOnly:0 });
   await expect(parcelSnapshot(db, false, await parcelSnapshot(db, true))).rejects.toThrow('Parcel snapshot over limit');
 });

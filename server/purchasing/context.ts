@@ -1,12 +1,13 @@
 // What purchasing needs to know about a job (PUR-001..PUR-004): the job is a Projects materials list
 // (projects.projects, where the equipment lines and the install date live), joined to its CRM job and customer
 // when the spine linked it. Also the purchasing settings and dates in ProTech's time zone.
-import { proposalRelease } from '../projects/accepted-plan';
+import { depositCustomerMatches, proposalRelease, settledDeposit } from '../projects/accepted-plan';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { DEFAULT_PURCHASING_SETTINGS, jobFlags, purchasingSettings, type PurchasingSettingsValue, type ShipToAddress } from '@shared/schema';
 import type { Db } from '../db';
 import { isProjectReconciled } from '../projects/dtools-merge';
+import { jobInstallDate } from '../lifecycle/install-date';
 
 export const TIME_ZONE = 'America/New_York';
 
@@ -40,8 +41,9 @@ export interface JobContext {
   projectId: string;
   name: string;
   status: string;
-  /** Install date (the materials list's project date), yyyy-mm-dd. */
+  /** Job schedule or, for older jobs, the materials list's project date. Room visits take precedence. */
   installDate: string | null;
+  installDateCleared?: boolean;
   coreProjectId: string | null;
   jobName: string;
   customer: { id: string; kind: string; displayName: string; companyName: string | null; firstName: string | null } | null;
@@ -52,7 +54,9 @@ export interface JobContext {
   fromProposal: boolean;
   active: boolean;
   accepted: boolean;
+  managedDeposit?: boolean;
   depositRecorded: boolean;
+  customerConflict?: boolean;
   depositCleared: boolean;
   depositClearedByName: string | null;
   /** null when the list did not come from D-Tools (nothing to reconcile). */
@@ -69,18 +73,21 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
   if (ids && !ids.length) return [];
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
   const rows = (await db.execute(sql`
-    select p.id, p.name, p.status, to_char(p.project_date, 'YYYY-MM-DD') as project_date, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
+    select p.id, p.name, p.status, to_char(${jobInstallDate(sql`p.project_date`)}, 'YYYY-MM-DD') as install_date,
+      jl.install_date_cleared, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
       cp.status as core_status, cp.completed_at, cp.dtools_stage, cp.dtools_stage_group,
-      jl.stage_confirmations as confirmations, ${proposalRelease(sql`p.id`)} as proposal_release,
+      ${settledDeposit(sql`cp.id`)} as settled_deposit, jl.stage_confirmations as confirmations, owner.matches,
+      ${proposalRelease(sql`p.id`, sql`owner.matches`)} as proposal_release,
       exists(select 1 from proposals.job_handoffs h where h.core_project_id = cp.id) as handed_off,
       cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
       c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
     from projects.projects p
     left join core.projects cp on cp.id = p.core_project_id
+    cross join lateral (select ${depositCustomerMatches(sql`cp.id`)} as matches) owner
     left join core.job_lifecycle jl on jl.job_id = cp.id
     left join core.customers c on c.id = cp.customer_id
     where ${where}
-    order by p.project_date asc nulls last, p.name asc`)).rows as Row[];
+    order by install_date asc nulls last, p.name asc`)).rows as Row[];
   if (!rows.length) return [];
   const flags = await db.select().from(jobFlags).where(inArray(jobFlags.projectId, rows.map((r) => String(r.id))));
   const out: JobContext[] = [];
@@ -98,7 +105,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     // Scheduling or starting installation is not proof of payment.
     // Invoicing confirmations can survive a refund. For native jobs, the current
     // acceptance milestones or a manual clearance determine release.
-    const depositRecorded = r.proposal_release == null
+    const customerConflict = r.matches === false;
+    const depositRecorded = customerConflict || r.settled_deposit===false ? false : r.proposal_release == null
       ? !!confirmations.deposit_cleared?.at || stage === 'deposit paid'
       : r.proposal_release === 'released' && !!confirmations.deposit_cleared?.at;
     const linkedFlags = !f?.coreProjectId || f.coreProjectId === r.core_project_id;
@@ -108,11 +116,11 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     const customerId = r.customer_id ? String(r.customer_id) : null;
     let siteAddress: ShipToAddress | null = null;
     if (customerId) {
-      const where2 = r.property_id ? sql`id = ${String(r.property_id)}` : sql`customer_id = ${customerId}`;
+      const where2 = r.property_id ? sql`id = ${String(r.property_id)} and customer_id = ${customerId}` : sql`customer_id = ${customerId}`;
       const [a] = (await db.execute(sql`select * from core.properties where ${where2} order by is_billing asc, created_at asc limit 1`)).rows as Row[];
       if (a) siteAddress = { name: String(r.display_name ?? ''), line1: String(a.address1), line2: (a.address2 as string) || undefined, city: String(a.city ?? ''), state: String(a.state ?? ''), postalCode: String(a.postal_code ?? '') };
     }
-    if (!siteAddress && r.site_address) siteAddress = { name: String(r.client_name ?? r.name), line1: String(r.site_address), city: '', state: '', postalCode: '' };
+    if (!customerConflict && !siteAddress && r.site_address) siteAddress = { name: String(r.client_name ?? r.name), line1: String(r.site_address), city: '', state: '', postalCode: '' };
     const [latest] = (await db.execute(sql`select trigger from projects.dtools_diff_reports where project_id = ${projectId} order by created_at desc limit 1`)).rows as Row[];
     const hasReport = fromDTools || !!latest;
     const fromProposal = latest?.trigger === 'proposal';
@@ -121,7 +129,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       projectId,
       name: String(r.name),
       status: String(r.status ?? 'Active'),
-      installDate: r.project_date ? String(r.project_date) : null,
+      installDate: r.install_date ? String(r.install_date) : null,
+      installDateCleared: !!r.install_date_cleared,
       coreProjectId: r.core_project_id ? String(r.core_project_id) : null,
       jobName: String(r.core_name ?? r.name),
       customer: customerId ? { id: customerId, kind: String(r.kind ?? 'residential'), displayName: String(r.display_name ?? ''), companyName: (r.company_name as string | null) ?? null, firstName: (r.first_name as string | null) ?? null } : null,
@@ -129,8 +138,9 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       siteAddress,
       fromDTools,
       fromProposal,
-      active, accepted, depositRecorded,
-      depositCleared: r.proposal_release == null
+      active, accepted, depositRecorded, managedDeposit:r.settled_deposit!=null,
+      customerConflict,
+      depositCleared: customerConflict || r.settled_deposit===false ? false : r.proposal_release == null
         ? depositRecorded || (linkedFlags && !!f?.depositClearedAt) : r.proposal_release === 'released',
       depositClearedByName: f?.depositClearedByName ?? null,
       reconciled,
@@ -152,10 +162,11 @@ export function firstNameOf(job: JobContext): string | null {
 }
 
 /** The job gates for purchasing its quoted lines (plan 5.4 step 4; D-41 buy-out rules). */
-export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' | 'reconciled'; ok: boolean; label: string }> {
+export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' | 'reconciled'; ok: boolean; label: string; managed?: boolean; customerReviewRequired?: boolean }> {
   return [
     { key: 'accepted', ok: job.accepted, label: job.accepted ? 'Project accepted' : 'Project not marked accepted' },
-    { key: 'deposit', ok: job.depositCleared, label: job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },
+    { key: 'deposit', ok: job.depositCleared, managed: job.managedDeposit,
+      customerReviewRequired: !!job.customerConflict, label: job.customerConflict ? 'Review the original customer and job' : job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },
     // D-51: nothing is compared with D-Tools any more, so this gate no longer blocks: the equipment list in
     // ProTech OS is the master. The stored difference reports stay as provenance (job.reconciled).
     {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { PDFDocument } from 'pdf-lib';
 import { quoteLineSchema } from '@shared/proposals/schemas';
-import { customers, projects, timelineEvents } from '@shared/schema/core';
+import { customers, projects, properties, timelineEvents } from '@shared/schema/core';
 import { intakes } from '@shared/schema/intake';
 import { consultations } from '@shared/schema/consultations';
 import { featureSettings, productManuals, projects as materials } from '@shared/schema/projects';
@@ -139,7 +139,13 @@ describe('Engineering saved proposal sources', () => {
       { ...call, projectId: jobId, body: 'Recording: https://sensitive.invalid\nCall notes: Change den to TV' },
       { ...call, projectId: jobId, module: 'import:fireflies', body: 'Action items:\n- Check network\nAttendees: sensitive' },
     ]);
-    await db.insert(intakes).values({ name: 'Intake', coreProjectId: jobId, customerId, sealed: 'sensitive', answers: {
+    const [address] = await db.insert(properties).values({ customerId, address1: 'Test property' }).returning();
+    await db.update(projects).set({ propertyId: address!.id }).where(eq(projects.id, jobId));
+    const propertyKey = (await db.execute(sql`select property_key from intake.property_keys where id=${address!.id}`)).rows[0]!.property_key as string;
+    await db.insert(intakes).values({ name: 'Unconfirmed', coreProjectId: jobId, customerId,
+      answers: { existing_av: { value: 'Wrong property' } } });
+    await db.insert(intakes).values({ name: 'Intake', coreProjectId: jobId, customerId, siteJobId: jobId,
+      propertyId: address!.id, propertyKey, sealed: 'sensitive', answers: {
       existing_av: { value: 'Control4 Core' }, wifi_password: { value: 'sensitive' }, wifi_ssid: { value: 'sensitive' },
     } });
     const [site] = await db.insert(serviceSites).values({ customerId, name: 'A' }).returning();
@@ -154,7 +160,7 @@ describe('Engineering saved proposal sources', () => {
       expect.objectContaining({ kind: 'service', text: expect.stringContaining('Existing amplifier') }),
       expect.objectContaining({ kind: 'layout' }),
     ]));
-    expect(JSON.stringify(context)).not.toMatch(/Wrong job|Unattributed|sensitive/);
+    expect(JSON.stringify(context)).not.toMatch(/Wrong job|Wrong property|Unattributed|sensitive/);
     expect(context.warnings.join()).toContain('no confirmed job');
     const restricted = await loadContext(db, 'quote', { ...editor, access: { proposals: 'edit' } });
     expect(restricted.sources.map(s => s.kind)).toEqual(['scope', 'opportunity']);

@@ -8,7 +8,7 @@ import { and, asc, gte, lte, sql } from 'drizzle-orm';
 import { smsEvents, smsOptOuts, smsRules, type SmsSettings } from '@shared/schema';
 import type { Db } from '../db';
 import { ensureSeeded, getSettings, listTemplates, log, pickTemplate, renderFor, updateEvent } from './core';
-import { claimAndSend, insertOnce } from './outbound';
+import { submitReminder, insertOnce } from './outbound';
 import { excludedAppointment } from './exclusions';
 
 export interface SchedulerResult {
@@ -122,38 +122,13 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
         continue;
       }
       const body = renderFor(template.body, event, settings);
-      const base = { eventId: event.id, templateId: template.id, phone: event.phoneNormalized, body, sendOffset, dedupeKey, scheduledAt: sendTime };
-
-      if (settings.sendMode === 'dry_run' || !settings.globalSendEnabled) {
-        const row = await insertOnce(db, { ...base, direction: 'outbound', status: 'dry_run', sentAt: new Date() });
-        if (!row) continue;
-        await updateEvent(db, event.id, { status: 'sent' });
-        result.sent++;
-        log(`[DRY RUN] SMS for event ${event.id}`, 'scheduler');
-        continue;
-      }
-
-      if (settings.sendMode === 'manual_approval') {
-        const row = await insertOnce(db, { ...base, direction: 'outbound', status: 'queued' });
-        if (!row) continue;
-        await updateEvent(db, event.id, { status: 'scheduled' });
-        result.sent++;
-        continue;
-      }
-
-      const outcome = await claimAndSend(db, base, event);
+      const outcome = await submitReminder(db,event,{templateId:template.id,body,sendOffset,scheduledAt:sendTime},
+        {manual:false,rule},settings,at);
       if (!outcome) continue;
-      if (outcome.result.status === 'sent') {
-        await updateEvent(db, event.id, { status: 'sent' });
-        result.sent++;
-      } else if (outcome.result.status === 'held') {
-        // Waits like a Manual Approval text: Send Now sends it once texting is on.
-        await updateEvent(db, event.id, { status: 'scheduled' });
-        result.held++;
-      } else {
-        await updateEvent(db, event.id, { status: 'error' });
-        result.errors++;
-      }
+      if (outcome.status === 'held') result.held++;
+      else if (outcome.status === 'failed') result.errors++;
+      else result.sent++; // Existing scheduler counter includes recorded dry runs and queued approvals.
+      break; // One confirmation for this occurrence, regardless of how many rules match.
     }
   }
 

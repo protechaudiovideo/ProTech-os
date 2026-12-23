@@ -11,6 +11,7 @@ import { addTimeline } from '../crm/timeline';
 import { audit, hash, settings, type Tx, type Conn, type Doc, type FieldData, type Recipient } from './core';
 import { fileBytes } from './files';
 import { issueLink } from './mail';
+import { requireIndependentFile } from './portal';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -29,6 +30,7 @@ export async function linkCustomer(c: Conn, d: Doc) {
 }
 
 export async function checkDraft(c: Tx, d: Doc, recipients: Recipient[]) {
+  await requireIndependentFile(c, d.preparedKey);
   if (d.status !== 'Draft') throw conflict('Document has already been sent.');
   const s = await settings(c);
   if (!EMAIL.test(s.senderEmail)) throw badRequest('Set a verified Resend sender address in Settings first.');

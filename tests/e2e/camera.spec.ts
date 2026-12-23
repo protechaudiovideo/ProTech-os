@@ -65,8 +65,12 @@ async function openCamera(page: Page) {
   await page.goto('/photos');
   await page.getByTestId('button-take-photos').first().click();
   const dialog = page.getByTestId('dialog-take-photos');
+  // Billing and other fixtures can add more jobs containing "Theater".
+  const { items } = await (await page.request.get('/api/crm/projects?q=Theater&status=all')).json();
+  const job = items.find((item: { name: string }) => item.name === 'Theater');
+  expect(job?.id).toBeTruthy();
   await dialog.getByTestId('input-job-search').fill('Theater');
-  await dialog.locator('[data-testid^="pick-job-"]').first().click();
+  await dialog.getByTestId(`pick-job-${job.id}`).click();
   await dialog.getByTestId('button-open-camera').click();
   await expect(page.getByTestId('in-app-camera')).toBeVisible();
 }

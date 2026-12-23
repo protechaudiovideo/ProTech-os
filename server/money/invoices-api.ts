@@ -3,6 +3,7 @@
 import type { Db } from '../db';
 import type { InvoiceKind } from './events';
 import { issue, loadInvoice, payUrlFor } from './invoices';
+import { requireInvoiceIdentity, type InvoiceTarget } from './identity';
 import { getPaymentSettings } from './payment-settings';
 
 /** Issues (creates and numbers) a ProTech OS invoice; returns the client's pay link. Idempotent per (source key). */
@@ -12,8 +13,10 @@ export async function issueInvoice(db: Db, input: { sourceKey: string; kind: Inv
 }
 
 /** The client's pay link for an existing invoice (public, unguessable token). */
-export async function invoicePayUrl(db: Db, invoiceId: string): Promise<string> {
-  return payUrlFor((await loadInvoice(db, invoiceId)).payToken);
+export async function invoicePayUrl(db: Db, invoiceId: string, target?: InvoiceTarget): Promise<string> {
+  const invoice = await loadInvoice(db, invoiceId);
+  await requireInvoiceIdentity(db, invoice, target);
+  return payUrlFor(invoice.payToken);
 }
 
 /**

@@ -14,6 +14,7 @@ import { useGlassHost } from '@/components/ui/glass';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { SlidingHighlight } from '@/components/ui/sliding-highlight';
 import { useTabStrip } from '@/components/page-chrome';
+import { VisitPanel, visitTitle } from './VisitPanel';
 import './opportunities.css';
 
 type View = 'board' | 'list';
@@ -260,6 +261,14 @@ function StagePicker({ stages, opportunities, picked, onPick }: {
   );
 }
 
+function VisitSummary({ opportunity: o }: { opportunity: Opportunity }) {
+  if (o.siteAddress === undefined || o.stage === 'won' || o.stage === 'lost') return null;
+  return <span className="xs muted block">
+    {visitTitle({ result: o.visitResult ?? 'booked', visitOn: o.visitOn ?? null })}
+    {!o.siteAddress && <strong> · Review site</strong>}
+  </span>;
+}
+
 function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) => void; onMove: (id: string, s: OpportunityStage) => void }) {
   const ws = useWs();
   const client = ws.clients.find((c) => c.id === o.clientId);
@@ -278,6 +287,7 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
       <button type="button" className="opp-card-main" onClick={() => onOpen(o.id)}>
         <span className="opp-name">{o.name}</span>
         <span className="xs muted truncate">{client?.name}</span>
+        <VisitSummary opportunity={o} />
         {o.targetDate && <span className="xs muted opp-date">Decision {formatDateOnly(o.targetDate)}</span>}
         {(latest || project) && (
           <span className="row xs muted opp-linked" style={{ gap: 8, marginTop: 4 }}>
@@ -337,6 +347,7 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
                 <td>
                   <button type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}>
                     <span className="opp-name">{o.name}</span>
+                    <VisitSummary opportunity={o} />
                   </button>
                 </td>
                 <td className="opp-client">{idx.clients.get(o.clientId)?.name}{o.targetDate && <span className="md:hidden"> · {formatDateOnly(o.targetDate)}</span>}</td>
@@ -560,7 +571,7 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
             </Banner>
           )}
           <Field label="Name">{(p) => <Input {...p} value={form.name} maxLength={180} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-          <Field label="Client" hint={o.siteAddress !== undefined ? o.siteAddress || 'Site to confirm' : clientLocked ? 'The client is fixed after presentation or acceptance.' : undefined}>
+          <Field label="Client" hint={o.siteAddress !== undefined ? o.siteAddress || 'Review site. No property confirmed.' : clientLocked ? 'The client is fixed after presentation or acceptance.' : undefined}>
             {(p) => (
               <Select {...p} value={form.clientId} disabled={clientLocked} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
                 {ws.clients.map((c) => (
@@ -571,6 +582,7 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
               </Select>
             )}
           </Field>
+          {o.siteAddress !== undefined && <VisitPanel opportunity={o} dirty={dirty || pending} onSaved={setBaseRevision} />}
           <div className="grid-2">
             <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
           </div>

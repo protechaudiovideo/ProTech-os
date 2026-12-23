@@ -5,6 +5,17 @@ import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import { SITE_NAMES, REASON_LABELS, isSiteId, type SiteData, type SiteReason } from '@shared/balances/types';
 import { JOB_LINK_REVIEW_PREFIX } from '@shared/job-links';
 import type { Db } from '../db';
+import type { VisitView } from '@shared/field-visits';
+import type { TodayContext } from './registry';
+import { lineReadiness } from '../lifecycle/readiness';
+import { getSundriesTemplate } from '../lifecycle/store';
+import { useListDate } from '../lifecycle/install-date';
+import { fieldReader } from '../lifecycle/visit-checks';
+import { scheduleDirections } from '../lifecycle/site-directions';
+import { visitBoard } from '../lifecycle/visits';
+import { fulfillmentEvidence } from '../purchasing/fulfillment';
+import { isAllowance } from '../purchasing/shortage';
+import { getBusinessRules } from '../rules/store';
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
@@ -59,55 +70,141 @@ const pkg = (r: Row): PackageRow => ({
 });
 
 export interface WeekJob {
-  /** core.projects id (the job) */
   jobId: string;
   name: string;
   customer: string | null;
   address: string | null;
-  /** yyyy-mm-dd: the first day in the range the job is on the schedule */
+  hasContract: boolean;
+  propertyId: string | null;
+  /** Next day in the range, falling back to a past date for completed calendar entries. */
   date: string;
-  /** The first Projects materials list of the job (checklist and materials), when there is one. */
   listId: string | null;
-  lines: number;
-  notStaged: number;
-  /** The job's crew (job lifecycle); empty = not assigned. */
   crew: string[];
+  visits: string[];
+  sundries: Record<string, unknown>;
+  bench: boolean;
 }
 
-/**
- * Jobs on the schedule between two days (yyyy-mm-dd, inclusive), from every place a job gets a date: the job's install
- * window (job lifecycle), a calendar booking (project or service call) and the Projects materials list's job date.
- * Field-safe counts only: equipment lines and lines not staged yet.
- */
-export async function jobsBetween(db: Db, from: string, to: string): Promise<WeekJob[]> {
+/** Keep multi-day work on the upcoming list even if it started earlier in the week. */
+export async function jobsBetween(db: Db, from: string, to: string, today = from, crewUserId?: string): Promise<WeekJob[]> {
+  // Confirmed attendance supersedes today's visit, then the install crew.
+  // Apply the same visibility rule before other crews consume the preview.
+  const crew = sql`coalesce(nullif(a.attendee_ids, '{}'), v.crew, l.crew_user_ids, '{}')`;
+  const visible = crewUserId === undefined ? sql`` :
+    sql`where cardinality(${crew}) = 0 or ${crewUserId}::uuid = any(${crew})`;
   const rows = (await db.execute(sql`
     with dated as (
       select p.core_project_id as job_id, p.project_date as d from projects.projects p
-        where p.core_project_id is not null and p.project_date between ${from}::date and ${to}::date and coalesce(p.status, 'Active') <> 'Archived'
+        left join core.job_lifecycle jl on jl.job_id = p.core_project_id
+        where ${useListDate} and p.core_project_id is not null and p.project_date between ${from}::date and ${to}::date and coalesce(p.status, 'Active') <> 'Archived'
       union all
-      select l.job_id, greatest(l.install_start, ${from}::date) from core.job_lifecycle l
+      select v.job_id, v.visit_date from core.field_visits v
+        where v.cancelled_at is null and v.visit_date between ${from}::date and ${to}::date
+      union all
+      select l.job_id, greatest(l.install_start, ${from}::date, least(${today}::date, coalesce(l.install_end, l.install_start)))
+        from core.job_lifecycle l
         where l.install_start is not null and l.install_start <= ${to}::date and coalesce(l.install_end, l.install_start) >= ${from}::date
       union all
-      select b.project_id, greatest((b.starts_at at time zone 'America/New_York')::date, ${from}::date) from core.calendar_bookings b
+      select b.project_id, greatest((b.starts_at at time zone 'America/New_York')::date, ${from}::date,
+        least(${today}::date, ((b.ends_at - interval '1 microsecond') at time zone 'America/New_York')::date))
+        from core.calendar_bookings b
         where b.project_id is not null and b.event_type in ('project', 'service_call') and b.status <> 'cancelled'
-          and (b.starts_at at time zone 'America/New_York')::date <= ${to}::date and (b.ends_at at time zone 'America/New_York')::date >= ${from}::date
-    ), jobs as (select job_id, min(d) as d from dated group by job_id)
-    select cp.id as job_id, cp.name, c.display_name as customer, j.d::text as date, coalesce(array_to_json(l.crew_user_ids), '[]'::json) as crew_user_ids,
-      (select pl.id from projects.projects pl where pl.core_project_id = cp.id order by pl.created_at limit 1) as list_id,
-      (select pl.site_address from projects.projects pl where pl.core_project_id = cp.id and coalesce(pl.site_address, '') <> '' order by pl.created_at limit 1) as site_address,
-      (select concat_ws(', ', pr.address1, pr.city, concat_ws(' ', pr.state, pr.postal_code)) from core.properties pr
-        where pr.id = cp.property_id or (cp.property_id is null and pr.customer_id = cp.customer_id) order by pr.is_billing asc, pr.created_at asc limit 1) as address,
-      (select count(*)::int from projects.items i join projects.projects pl on pl.id = i.project_id where pl.core_project_id = cp.id and ${sql.raw(COUNTED_ITEM_SQL)}) as lines,
-      (select count(*)::int from projects.items i join projects.projects pl on pl.id = i.project_id where pl.core_project_id = cp.id and ${sql.raw(COUNTED_ITEM_SQL)}
-        and coalesce(i.in_bin_ready, 'No') = 'No' and coalesce(i.installed, 'No') <> 'Yes' and coalesce(i.item_type, '') <> 'Sundries') as not_staged
+          and (b.starts_at at time zone 'America/New_York')::date <= ${to}::date
+          and ((b.ends_at - interval '1 microsecond') at time zone 'America/New_York')::date >= ${from}::date
+    ), jobs as (select job_id, coalesce(min(d) filter (where d >= ${today}::date), min(d)) as d from dated group by job_id)
+    select cp.id as job_id, cp.name, c.display_name as customer, j.d::text as date, l.sundries,
+      ${crew} crew, v.days,
+      exists(select from core.engineering_pending_tests t join core.engineering_job_tests e on e.id=t.id where e.job_id=cp.id) bench,
+      (select pl.id from projects.projects pl where pl.core_project_id = cp.id and coalesce(pl.status,'Active') <> 'Archived' order by pl.created_at limit 1) as list_id,
+      site.address, site.has_contract, site.property_id
     from jobs j join core.projects cp on cp.id = j.job_id left join core.customers c on c.id = cp.customer_id
+    left join intake.job_sites site on site.job_id=cp.id
     left join core.job_lifecycle l on l.job_id = cp.id
-    order by j.d, cp.name limit 50`)).rows as Row[];
+    left join core.daily_report_days a on a.job_id=cp.id and a.report_date=j.d
+    left join lateral (
+      select array_agg(distinct f.visit_date::text) days,
+        case when bool_or(f.visit_date=j.d) then coalesce(array_agg(distinct u.id) filter (where f.visit_date=j.d and u.id is not null),'{}') end crew
+      from core.field_visits f left join lateral unnest(f.crew_user_ids) u(id) on true
+      where f.job_id=cp.id and f.cancelled_at is null and f.visit_date between j.d and ${to}::date
+    ) v on true
+    ${visible}
+    order by j.d < ${today}::date, j.d, cp.name limit 50`)).rows as Row[];
   return rows.map((r) => ({
-    jobId: String(r.job_id), name: String(r.name), customer: str(r.customer), address: str(r.address) || str(r.site_address),
-    date: String(r.date), listId: str(r.list_id), lines: Number(r.lines ?? 0), notStaged: Number(r.not_staged ?? 0),
-    crew: ((r.crew_user_ids as string[] | null) ?? []).map(String),
+    jobId: String(r.job_id), name: String(r.name), customer: str(r.customer), address: str(r.address),
+    propertyId: str(r.property_id), hasContract: !!r.has_contract,
+    date: String(r.date), listId: str(r.list_id), crew: r.crew as string[], visits: (r.days ?? []) as string[],
+    sundries: (r.sundries ?? {}) as Record<string, unknown>, bench: !!r.bench,
   }));
+}
+
+export type Staging = { pending: number; issue: string | null; badge: string | null; exempt?: boolean };
+const hold = (issue: string, badge: string): Staging => ({ pending: 0, issue, badge });
+
+/** A no-material visit is an exception for that visit only. Never infer an exemption
+ * from an empty list, a cancelled visit or a plan awaiting manager release. */
+type VisitSupply = {
+  dispatched: boolean;
+  plan: Pick<VisitView['plan'], 'noMaterialsReason'>;
+  materials: Pick<VisitView['materials'][number], 'needed' | 'staged' | 'installed' | 'hold'>[];
+};
+export function visitStaging(visits: VisitSupply[]): Staging {
+  if (!visits.length) return hold('Check the room plan with the project manager.', 'Check plan');
+  const lines = visits.flatMap(v => v.materials);
+  const pending = lines.filter(l => l.hold || Math.max(l.installed, l.staged) < l.needed);
+  if (pending.length) return { pending: pending.length, issue: pending[0]!.hold, badge: null };
+  if (visits.some(v => !v.dispatched)) return hold('Waiting for the project manager to release the visit.', 'Not released');
+  if (visits.some(v => !v.materials.length && !v.plan.noMaterialsReason.trim()))
+    return hold('Confirm equipment needs for this visit.', 'Check scope');
+  if (!lines.length) return { pending: 0, issue: null, badge: 'No equipment', exempt: true };
+  return { pending: 0, issue: null, badge: null };
+}
+
+// Today, the week and the risk card share one field-safe read per request. No
+// prices, supplier notes or private visit evidence leave this adapter.
+async function scheduledWork(ctx: TodayContext) {
+  const { db, principal, week, today } = ctx;
+  const manager = principal.isAdmin || principal.access.projects === 'manage';
+  const jobs = manager ? await jobsBetween(db, week.start, week.end, today)
+    : await jobsBetween(db, today, today, today, principal.userId);
+  if (!jobs.length) return [];
+  const ids = sql.join(jobs.map(j => sql`${j.jobId}`), sql`,`);
+  const [{ rows }, rules, template, directions] = await Promise.all([
+    db.execute<Row>(sql`
+      select pl.core_project_id job_id, i.id, i.item_name, i.item_type, i.qty_required, i.qty_ordered, i.qty_from_locker,
+        i.qty_staged, i.qty_installed, i.in_bin_ready, i.installed, i.last_updated_status_1 as status
+      from projects.items i join projects.projects pl on pl.id=i.project_id
+      where pl.core_project_id in (${ids}) and coalesce(pl.status,'Active') <> 'Archived'
+        and ${sql.raw(COUNTED_ITEM_SQL)} and coalesce(i.item_name,'') not like '[Add %'`),
+    getBusinessRules(db), getSundriesTemplate(db), scheduleDirections(db, principal, jobs),
+  ]);
+  const equipment = rows.filter(i => !isAllowance(String(i.item_name ?? ''), rules)
+    && String(i.item_type ?? '').trim().toLowerCase() !== 'sundries');
+  // Visits use their exact room and phase allocations below. Only consult whole-list
+  // counts for jobs without a visit in one of the two time windows.
+  const whole = new Set(jobs.filter(j => !j.visits.length || (j.date === today && !j.visits.includes(today))).map(j => j.jobId));
+  const counts = await fulfillmentEvidence(db, equipment.filter(i => whole.has(String(i.job_id))).map(i => String(i.id)));
+  return Promise.all(jobs.map(async j => {
+    const lines = equipment.filter(i => i.job_id === j.jobId).map(i => lineReadiness(i, counts.get(String(i.id))));
+    const missing = lines.filter(l => l.required > 0 && (!l.staged || !l.ready));
+    const visits = j.visits.length && fieldReader(principal)
+      ? (await visitBoard(db, j.jobId, principal)).visits.filter(v => !v.cancelled && j.visits.includes(v.visitDate)) : [];
+    function assess(day?: string): Staging {
+      if (j.visits.some(d => !day || d === day)) return visitStaging(visits.filter(v => !day || v.visitDate === day));
+      if (!j.listId) return hold('No materials list is linked to this job.', 'No list');
+      if (missing.length) return { pending: missing.length, issue: missing[0]!.hold, badge: null };
+      if (!lines.length || lines.some(l => l.required <= 0)) return hold('Confirm the required equipment quantities.', 'Check list');
+      if (j.bench) return hold('Finish the engineering checks.', 'Check tests');
+      if (template.some(item => !j.sundries[item])) return hold('Check the van sundries.', 'Check sundries');
+      return { pending: 0, issue: null, badge: null };
+    }
+    return { ...j, ...directions.get(j.jobId)!, lines: rows.filter(i => i.job_id === j.jobId).length, daily: assess(today), weekly: assess() };
+  }));
+}
+
+const schedule = new WeakMap<TodayContext, ReturnType<typeof scheduledWork>>();
+export function todayWork(ctx: TodayContext) {
+  if (!schedule.has(ctx)) schedule.set(ctx, scheduledWork(ctx));
+  return schedule.get(ctx)!;
 }
 
 /** Racks of these jobs that are not locked for install. */

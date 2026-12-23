@@ -12,6 +12,7 @@ export const engineeringReviews = core.table('engineering_reviews', {
   visibility: text('visibility').notNull(),
   authorId: uuid('author_id').notNull(),
   fingerprint: text('fingerprint').notNull(),
+  designBasis: jsonb('design_basis').$type<{ intent: string; equipment: Record<string, string> }>(),
   revision: uuid('revision').notNull().defaultRandom(),
   quoteRev: bigint('quote_rev', { mode: 'number' }).notNull(),
   notes: text('notes').notNull().default(''),

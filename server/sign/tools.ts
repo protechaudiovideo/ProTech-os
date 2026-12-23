@@ -14,6 +14,7 @@ import { checkDraft, sendDraft } from './delivery';
 import { registerTool } from '../platform/mcp';
 import { duplicate, fromTemplate, verifyIntegrity } from './drafts';
 import { audit, hash, loadDocument, type Tx, isActive, shownStatus } from './core';
+import { portalManaged } from './portal';
 
 const read = { module: 'sign', access: 'read', strictInput: true } as const;
 const documentId = z.string().uuid();
@@ -32,7 +33,7 @@ function safeLabel(column: typeof docs.title | typeof signTemplates.name | typeo
 }
 const title = safeLabel(docs.title);
 const fields = {
-  id: docs.id, title, status: docs.status, version: docs.version, pageCount: docs.pageCount,
+  id: docs.id, title, status: docs.status, version: docs.version, pageCount: docs.pageCount, portalManaged,
   createdAt: docs.createdAt, updatedAt: docs.updatedAt, sentAt: docs.sentAt,
   expiresAt: docs.expiresAt, completedAt: docs.completedAt, lastReminderAt: docs.lastReminderAt,
 };
@@ -80,7 +81,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'sign_get_document',
-  description: 'Read one Sign document’s status, dates, page count, sequential signing setting and aggregate signing progress. Excludes recipient details, document content, links and signatures.',
+  description: 'Read one Sign document’s status, dates, page count, sequential signing setting and aggregate signing progress. If portalManaged, this is a proposal or change. Sent then means open for signing, without independent email evidence. Use the original client portal workflow. No independent invitations, links or copies. Excludes recipient details, document content, links and signatures.',
   input: { documentId },
   async handler({ documentId }, { db }) {
     const [row] = await db.select({
@@ -209,7 +210,7 @@ const requestId = z.string().uuid().describe('New UUID per intended draft. Reuse
 
 registerTool({
   ...edit, name: 'sign_duplicate_document',
-  description: 'Create one unsent draft from a Sign document, retaining recipients and field layout. Use the version from sign_get_document. No signatures, links or email are generated.',
+  description: 'Create one unsent draft from a standalone Sign document, retaining recipients and field layout. Excludes portal-managed proposals and changes. Use the version from sign_get_document. No signatures, links or email are generated.',
   input: { documentId, expectedVersion: z.number().int().positive(), requestId },
   async handler({ documentId, expectedVersion, requestId }, { db, principal, req }) {
     return signAction(db, async c => {
@@ -274,7 +275,7 @@ for (const send of [false, true]) {
     ...edit, name: send ? 'sign_send_document' : 'sign_review_delivery',
     permitted: p => atLeast(p.access.crm ?? 'none', 'edit') && hasScope(p, 'crm', 'edit'),
     description: send
-      ? 'Queue signature invitations for a reviewed draft ONLY when explicitly instructed to send this version to every listed recipient. Never use for a test. Requires Sign and CRM write. Recheck status with sign_get_document before retrying. No signing links returned.'
+      ? 'Queue signature invitations for a reviewed standalone draft ONLY when explicitly instructed to send this version to every listed recipient. Excludes portal-managed proposals and changes. Never use for a test. Requires Sign and CRM write. Recheck status with sign_get_document before retrying. No signing links returned.'
       : 'Validate a draft version, exact signer email list, signature fields, PDF and delivery controls without queuing invitations. Requires Sign and CRM write. Does not authorize sending.',
     input: { ...deliveryInput, confirmSend: send ? z.literal(true) : z.literal(false) },
     handler: (args, { db, req }) => signAction(db, async c => {

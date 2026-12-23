@@ -17,7 +17,7 @@ import { systemClock, type AppContext, type Principal } from './context';
 import { createDb } from './db';
 import { createLogger } from './log';
 import { ensureTenant, PROTECH_TENANT } from './services/tenants';
-import { linkClientsToCustomers } from './customers';
+import { addProposalTimeline, linkClientsToCustomers } from './customers';
 import { handOffProject } from './os/handoff';
 import { emitQuoteAccepted } from './os/accepted';
 
@@ -94,7 +94,7 @@ export function proposalsRoutes(): Router {
         tenantId,
         displayName: p.name,
         email: p.email,
-        via: p.via === 'token' ? 'token' : 'session', // a Mission Control screen never reaches Proposals (deviceGuard)
+        via: p.via === 'session' ? 'session' : 'token',
         // 'owner' opens Fieldline's browser endpoints, 'agent' its agent tools; the module level above decides
         // what this person may do.
         scopes: ['owner', 'agent'],
@@ -123,9 +123,12 @@ export function proposalsRoutes(): Router {
       if (response.status < 400 && req.method !== 'GET' && req.method !== 'HEAD') {
         // Keep every Fieldline client tied to its CRM customer and its proposal history on the customer's
         // timeline (plan §3: everything hangs off the customer).
-        await linkClientsToCustomers(ctx, tenantId).catch((e) => ctx.log.warn('proposals.customer_link_failed', { message: e instanceof Error ? e.message : String(e) }));
-        // Plan 5.9: a project made from an accepted proposal creates the job and its equipment list.
         const command = (req.body as { command?: { type?: unknown } } | undefined)?.command?.type;
+        const accepting = command === 'opportunity.win' || /^\/proposals\/[^/]+\/accept$/.test(req.path);
+        // Acceptance records the existing agreement. It must never reconcile an unlinked payer by contact details.
+        await (accepting ? addProposalTimeline : linkClientsToCustomers)(ctx, tenantId)
+          .catch((e) => ctx.log.warn('proposals.customer_link_failed', { message: e instanceof Error ? e.message : String(e) }));
+        // Plan 5.9: a project made from an accepted proposal creates the job and its equipment list.
         if (req.path === '/workspace' && command === 'quote.save' && p.via==='session' && typeof req.body.command.quoteId==='string') {
           onProposalSaved(getDb(),req.body.command.quoteId,p.userId);
         }

@@ -53,6 +53,7 @@ import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import { calendarConnectionRoutes } from './integrations/calendar/routes';
+import { publicJobAccessRoutes } from './lifecycle/job-access';
 import { lifecycleRoutes } from './lifecycle';
 import { moneyRoutes, publicPayRoutes, stripeWebhookRoutes } from './money';
 import { accountingRoutes } from './accounting';
@@ -148,7 +149,7 @@ export function createApp(db: Db) {
   api.use('/public/pay', publicPayRoutes(db));
   // The client portal (docs/features/client-portal.md): one link per job with proposals, change orders and invoices.
   api.use('/public/portal', publicPortalRoutes(db));
-  api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
+  api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db), publicJobAccessRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
   api.use('/admin/datamove/files', datamoveFileRoutes(db));

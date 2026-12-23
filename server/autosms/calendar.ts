@@ -17,8 +17,10 @@ import { ensureSeeded, getSettings, log, parsedFields, statusFromParse, updateEv
 import { parseEvent } from './parser';
 import { excludedAppointment, type InviteDetails } from './exclusions';
 import { now } from './scheduler';
+import { mayLinkAttendees, refreshVisitLinks, type GuestCheck } from '../crm/inquiries/visit-links';
 
 export interface GCalEvent extends InviteDetails {
+  attendees?: GuestCheck['guests'] | null;
   id?: string | null;
   summary?: string | null;
   status?: string | null;
@@ -189,6 +191,7 @@ export async function refreshCalendar(db: Db, force = false) {
   const seenCalendarEventIds = new Set<string>();
   const excludedIds = new Set<string>();
   let partial = missing;
+  const visits = (await mayLinkAttendees(db).catch(() => false)) ? new Map<string, GuestCheck>() : null;
 
   for (const { id: calendarId, summary: calendarName } of calendars) {
     try {
@@ -223,6 +226,10 @@ export async function refreshCalendar(db: Db, force = false) {
           const description = gcalEvent.description || '';
           const location = gcalEvent.location || '';
           const parsed = parseEvent(title, description);
+          if (visits && !excluded && gcalEvent.start?.dateTime && gcalEvent.attendees?.length &&
+              (parsed.eventType === 'consultation' || /\bconsult(?:ation)?\b/i.test(title))) {
+            visits.set(gcalEvent.id, { calendarId, guests: gcalEvent.attendees });
+          }
 
           if (existing) {
             if (!excluded) eligibleIds.add(existing.id);
@@ -237,7 +244,7 @@ export async function refreshCalendar(db: Db, force = false) {
               existingEndTime !== newEndTime;
             if (needsUpdate) {
               let status = existing.status;
-              if (timeChanged && ['sent', 'confirmed', 'scheduled'].includes(existing.status)) {
+              if (timeChanged && ['sent', 'confirmed', 'scheduled', 'error', 'reschedule_requested'].includes(existing.status)) {
                 status = 'ready';
                 log(`  [${existing.id}] Rescheduled — resetting to ready for new SMS`, 'calendar-sync');
               }
@@ -292,6 +299,15 @@ export async function refreshCalendar(db: Db, force = false) {
     }
   }
 
+  if (visits) {
+    const local = new Map<string, GuestCheck>();
+    for (const [id, visit] of visits) {
+      const event = byCalendarId.get(id);
+      if (event) local.set(event.id, visit);
+    }
+    // An optional CRM check must never change reminder eligibility or delivery.
+    await refreshVisitLinks(db, local, eligibleIds, start).catch(() => log('Inquiry appointment check unavailable.', 'calendar-sync'));
+  }
   await updateSettings(db, { lastSyncAt: new Date() });
   log(`Calendar sync complete: ${result.created} created, ${result.updated} updated, ${result.deleted} deleted, ${result.skippedByFilter} filtered out, ${result.total} total from Google Calendar`, 'calendar-sync');
   return { result, eligibleIds };

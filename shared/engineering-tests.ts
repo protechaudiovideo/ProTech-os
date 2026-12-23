@@ -48,6 +48,7 @@ export interface TestUnit {
 }
 export interface BenchTask {
   canTest: boolean;
+  measurement?: boolean;
   id: string;
   quoteId: string;
   label: string;
@@ -63,7 +64,7 @@ export interface BenchTask {
   outcome: TestOutcome | 'redesigned' | null;
   stale: boolean;
   resolved: boolean;
-  orders: TestOrder[];
+  orders: Array<TestOrder & { approvalHold: string | null; canRecordPlacement: boolean }>;
   units: TestUnit[];
   history: TestEvent[];
   availability: Array<{
@@ -80,6 +81,8 @@ export interface BenchView {
   owner: boolean;
   editor: boolean;
   buyer: boolean;
+  purchaseOwner: boolean;
+  purchaseHold: string | null;
   inventory: boolean;
   people: { id: string; name: string }[];
 }

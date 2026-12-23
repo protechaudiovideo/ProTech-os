@@ -20,11 +20,11 @@ const button = (url: string, label: string) =>
 export function invoiceEmail(i: { number: string; label: string; amountCents: number; balanceCents: number; dueDate: string | null; firstName: string; jobName: string | null; payUrl: string }) {
   const due = prettyDate(i.dueDate);
   const subject = `Invoice ${i.number} from ProTech Audio & Video${i.jobName ? ` — ${i.jobName}` : ''}`;
-  const text = `Hi ${i.firstName},\n\nHere is invoice ${i.number} for ${i.label}${i.jobName ? ` (${i.jobName})` : ''}: ${usd(i.balanceCents)}${due ? `, due ${due}` : ''}.\n\nView and pay online by card or bank transfer (ACH):\n${i.payUrl}\n\nThank you,\nProTech Audio & Video`;
+  const text = `Hi ${i.firstName},\n\nHere is invoice ${i.number} for ${i.label}${i.jobName ? ` (${i.jobName})` : ''}: ${usd(i.balanceCents)}${due ? `, due ${due}` : ''}.\n\nView and pay online by bank transfer (ACH) or card:\n${i.payUrl}\n\nThank you,\nProTech Audio & Video`;
   const html = frame(`Invoice ${i.number}`, `<p>Hi ${esc(i.firstName)},</p>
 <p>Here is invoice <strong>${esc(i.number)}</strong> for ${esc(i.label)}${i.jobName ? ` (${esc(i.jobName)})` : ''}.</p>
 <p style="font-size:24px;font-weight:bold;margin:8px 0">${usd(i.balanceCents)}</p>${due ? `<p style="color:#555;margin:0">Due ${esc(due)}</p>` : ''}
-${button(i.payUrl, 'View and pay')}<p style="color:#555;font-size:13px">Pay by card or by bank transfer (ACH). The link opens your invoice; no login needed.</p>`);
+${button(i.payUrl, 'View and pay')}<p style="color:#555;font-size:13px">Pay by bank transfer (ACH) or card. The link opens your invoice; no login needed.</p>`);
   return { subject, text, html };
 }
 

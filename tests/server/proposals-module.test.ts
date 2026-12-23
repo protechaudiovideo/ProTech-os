@@ -131,9 +131,10 @@ describe('Proposals and the CRM', () => {
     await run({ type: 'quote.save', quoteId, patch: { lines: [{ id: 'l1', kind: 'allowance', name: 'Screen allowance', quantity: 1, priceCents: 50_000, location: 'Theater' }] } });
     const list = await pm.get(`/api/proposals/proposals?quoteId=${quoteId}`);
     const fp = list.body.current.fingerprint;
-    const presented = await pm.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
+    const owner = await loggedIn((await createUser({ email: 'release@example.test', role: 'admin', name: 'Pat Owner' })).email);
+    const presented = await owner.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: fp, action: 'present' });
     expect(presented.status).toBe(201);
-    const accepted = await pm.post(`/api/proposals/proposals/${presented.body.publication.id}/accept`).send({ expectedFingerprint: fp, approverName: 'Sam Timeline', note: 'Approved by phone', acknowledgeOffline: true });
+    const accepted = await owner.post(`/api/proposals/proposals/${presented.body.publication.id}/accept`).send({ expectedFingerprint: fp, approverName: 'Sam Timeline', note: 'Approved by phone', acknowledgeOffline: true });
     expect(accepted.status).toBe(200);
 
     const [customer] = await db.select().from(customers).where(eq(customers.email, 'timeline@example.com'));
@@ -144,7 +145,7 @@ describe('Proposals and the CRM', () => {
     expect(proposalEvents.map((e) => e.title).sort()).toEqual(['Proposal Q-1001 v1 accepted: job created', 'Proposal Q-1001 v1 approved', 'Proposal Q-1001 v1: fixed copy saved']);
     // The deposit invoice's own entry (money) is written by its listener and may land a moment later: at most one.
     expect(events.filter((e) => e.module !== 'proposals').every((e) => /^Invoice INV-\d+: Deposit/.test(e.title))).toBe(true);
-    expect(events.find((e) => e.title.endsWith('approved'))!.body).toBe('Approval reported by Sam Timeline, recorded by Pat Manager.');
+    expect(events.find((e) => e.title.endsWith('approved'))!.body).toBe('Approval reported by Sam Timeline, recorded by Pat Owner.');
     expect(proposalEvents.every((e) => e.kind === (e.title.endsWith('job created') ? 'project' : 'proposal'))).toBe(true);
   });
 });

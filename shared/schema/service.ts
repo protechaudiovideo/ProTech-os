@@ -40,8 +40,17 @@ export const siteEquipment = core.table(
     id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
     siteId: uuid('site_id').notNull().references(() => serviceSites.id, { onDelete: 'cascade' }),
     jobId: uuid('job_id').references(() => projects.id, { onDelete: 'set null' }),
-    /** The Projects line it came from (projects.items.id); one register row per line and site. */
+    /** The Projects line it came from (projects.items.id); one register row per confirmed unit and site. */
     sourceItemId: text('source_item_id'),
+    sourceUnit: integer('source_unit').notNull().default(1),
+    custodyId: uuid('custody_id'),
+    custodyUnit: integer('custody_unit'),
+    replacesId: uuid('replaces_id'),
+    configurationRef: text('configuration_ref'),
+    guideTopic: text('guide_topic'),
+    manualUrl: text('manual_url'),
+    sourceCurrent: boolean('source_current').notNull().default(true),
+    fieldReviewed: boolean('field_reviewed').notNull().default(false),
     name: text('name').notNull(),
     brand: text('brand'),
     model: text('model'),
@@ -57,7 +66,13 @@ export const siteEquipment = core.table(
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('site_equipment_site_idx').on(t.siteId), uniqueIndex('site_equipment_source_idx').on(t.siteId, t.sourceItemId)],
+  (t) => [
+    index('site_equipment_site_idx').on(t.siteId),
+    uniqueIndex('site_equipment_source_idx').on(t.siteId, t.sourceItemId, t.sourceUnit).where(sql`${t.custodyId} is null`),
+    uniqueIndex('site_equipment_custody_idx').on(t.custodyId, t.custodyUnit),
+    uniqueIndex('site_equipment_replaces_idx').on(t.replacesId),
+    index('site_equipment_job_idx').on(t.jobId),
+  ],
 );
 export type SiteEquipment = typeof siteEquipment.$inferSelect;
 

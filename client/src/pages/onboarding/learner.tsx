@@ -16,10 +16,11 @@ import { ACCESS_LABEL, EQUIPMENT_TYPES, HELP_CATEGORIES, type OnbAccessState } f
 import type { OnbContentBlock } from '@shared/schema';
 import { errorText, Group, Loading, Md, newKey, OnbPage, Problem, Row, shortDate, useOnbAccess, when } from './common';
 import { Blocks } from './step';
+import { HandbookButton, trainingLabel, type TrainingReview } from './handbook';
 
 // ---------------------------------------------------------------- library
 
-type LibItem = { itemId: string; kind: string; topic: string | null; title: string; summary: string | null; minutes: number; ownerApproved: boolean };
+type LibItem = TrainingReview & { itemId: string; kind: string; topic: string | null; title: string; summary: string | null; minutes: number };
 
 export function LibraryPage() {
   const [q, setQ] = useState('');
@@ -30,7 +31,7 @@ export function LibraryPage() {
   const topics = [...new Set((data ?? []).map((i) => i.topic ?? 'Other'))];
   return (
     <OnbPage>
-      <PageHeader title="Library" description="Every published lesson, scenario set and quiz, to come back to any time." />
+      <PageHeader title="Library" description="Use the handbook for current procedures. Find training lessons and quizzes below." actions={<HandbookButton />} />
       <div className="relative mb-2">
         <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" className="h-10 pl-9 text-base md:text-sm" data-testid="input-library-search" />
@@ -41,7 +42,7 @@ export function LibraryPage() {
       {topics.map((t) => (
         <Group key={t} title={t}>
           {data!.filter((i) => (i.topic ?? 'Other') === t).map((i) => (
-            <Row key={i.itemId} icon={i.kind === 'lesson' ? BookOpen : ClipboardCheck} tone="info" title={i.title} meta={[`${i.minutes} min`, i.summary].filter(Boolean).join(' · ')} href={`/onboarding/library/${i.itemId}`} testId={`row-library-${i.itemId}`} />
+            <Row key={i.itemId} icon={i.kind === 'lesson' ? BookOpen : ClipboardCheck} tone="info" title={i.title} meta={[`${i.minutes} min`, trainingLabel(i), i.summary].filter(Boolean).join(' · ')} href={`/onboarding/library/${i.itemId}`} testId={`row-library-${i.itemId}`} />
           ))}
         </Group>
       ))}
@@ -50,13 +51,13 @@ export function LibraryPage() {
 }
 
 export function LibraryItemPage({ id }: { id: string }) {
-  const { data, isLoading, error } = useQuery<{ kind: string; topic: string | null; title: string; summary: string | null; whyItMatters: string | null; estimatedMinutes: number; blocks: OnbContentBlock[]; ownerApproved: boolean }>({ queryKey: [`/api/onboarding/library/${id}`] });
+  const { data, isLoading, error } = useQuery<TrainingReview & { kind: string; topic: string | null; title: string; summary: string | null; whyItMatters: string | null; estimatedMinutes: number; blocks: OnbContentBlock[] }>({ queryKey: [`/api/onboarding/library/${id}`] });
   if (isLoading) return <OnbPage><Loading /></OnbPage>;
   if (error || !data) return <OnbPage><Problem error={error} /></OnbPage>;
   return (
     <OnbPage>
       <Link href="/onboarding/library" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Library</Link>
-      <PageHeader title={data.title} description={[data.topic, `${data.estimatedMinutes} min`, data.ownerApproved ? null : 'Proposed, pending owner review'].filter(Boolean).join(' · ')} />
+      <PageHeader title={data.title} description={[data.topic, `${data.estimatedMinutes} min`, trainingLabel(data)].filter(Boolean).join(' · ')} />
       <p className="mb-3 text-sm text-ink-muted">Library reference · Use <Link href="/onboarding" className="text-brand underline">My training</Link> to complete assigned steps.</p>
       {data.summary && <p className="mb-2 text-body">{data.summary}</p>}
       {data.whyItMatters && <p className="mb-4 text-small text-ink-muted"><span className="font-semibold text-ink">Why it matters: </span>{data.whyItMatters}</p>}

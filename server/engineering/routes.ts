@@ -1,3 +1,4 @@
+import { measureInput, measureRoute, previewPlan } from './design-review';
 import { networkRoutes } from './network';
 import { inquiryRoutes } from './inquiries';
 import { observationRoutes } from './observations';
@@ -80,14 +81,29 @@ export function engineeringRoutes(db: Db) {
     const entries = await productLessons(db, [id.parse(req.params.id)]);
     res.json({ lessons: entries.map((r) => r.lesson) });
   });
+  // @mcp proposals_design_review layout_get_plan
+  r.get('/quotes/:id/layout/:planId', async (req, res) => {
+    const { id: quoteId, planId } = req.params;
+    res.json(await previewPlan(db, currentPrincipal(req), id.parse(quoteId), z.uuid().parse(planId),
+      z.coerce.number().int().min(1).parse(req.query.version)));
+  });
+  // @mcp proposals_measure_route
+  r.post('/quotes/:id/measurement', async (req, res) => {
+    const p = currentPrincipal(req);
+    await rateLimit(db, 'engineering-measurement:' + p.userId, 30, 60000);
+    res.json(await measureRoute(db, p, req, id.parse(req.params.id), parseBody(measureInput, req)));
+  });
+  // @mcp skip Owner decisions, test proof and draft corrections require a signed-in person reviewing the evidence.
   r.post('/quotes/:id/corrections', async (req, res) => {
     await rateLimit(db, 'engineering-decision:' + currentPrincipal(req).userId, 30, 60000);
     res.json(await correct(db, req, id.parse(req.params.id)));
   });
+  // @mcp proposals_design_review
   r.get('/quotes/:id', async (req, res) => {
     const state = await readDesign(db, id.parse(req.params.id), currentPrincipal(req));
     res.json(await withCorrections(db, currentPrincipal(req), state));
   });
+  // @mcp skip An explicit designer session is required to save intent or request paid research.
   r.post('/quotes/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const quoteId = id.parse(req.params.id);

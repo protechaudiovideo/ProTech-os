@@ -146,9 +146,9 @@ function Editor({ quoteId }: { quoteId: string }) {
     void navigate(previewPath);
   }, [previewPath, saving, dirty, previewDisabled, blocker.state, qc, quote.id, navigate]);
 
-  const previewActions = (
+  const previewActions = (held = false) => (
     <div className="qe-preview-actions" role="group" aria-label="Proposal views">
-      <PresentButton disabled={previewDisabled} onPresent={openPreview} />
+      <PresentButton disabled={previewDisabled || held} onPresent={openPreview} />
       <Button size="s" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
         Client preview
       </Button>
@@ -219,7 +219,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               Save
             </Button>
           )}
-          {!quote.original && tab !== 'review' && !phone && previewActions}
+          {!quote.original && tab !== 'review' && !phone && previewActions()}
           {!phone && !locked && (
             <Button variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
@@ -263,8 +263,8 @@ function Editor({ quoteId }: { quoteId: string }) {
               { label: 'Save as template…', icon: <FileStack aria-hidden />, onSelect: () => setDialog('template') },
               { label: 'Ask a connected agent…', icon: <Bot aria-hidden />, onSelect: () => setDialog('agent'), disabled: quote.status !== 'open' },
               ...(quote.sourceTranscriptId ? [{ label: 'Open source transcript', icon: <Mic aria-hidden />, onSelect: () => navigate(`/studio/${quote.sourceTranscriptId}`) }] : []),
-              ...(quote.status === 'presented' && !imported ? [{ label: 'Mark declined…', icon: <ThumbsDown aria-hidden />, onSelect: () => setDialog('decline'), separatorBefore: true }] : []),
-              ...((quote.status === 'presented' || quote.status === 'declined') && !imported
+              ...(ws.canRelease && quote.status === 'presented' && !imported ? [{ label: 'Mark declined…', icon: <ThumbsDown aria-hidden />, onSelect: () => setDialog('decline'), separatorBefore: true }] : []),
+              ...(ws.canRelease && (quote.status === 'presented' || quote.status === 'declined') && !imported
                 ? [{ label: 'Reopen for editing…', icon: <RotateCcw aria-hidden />, onSelect: () => setDialog('reopen'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' }]
                 : []),
             ]}
@@ -325,7 +325,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
       )}
 
-      {!quote.original && tab !== 'review' && phone && previewActions}
+      {!quote.original && tab !== 'review' && phone && previewActions()}
       <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>

@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   automationFirings, customers, inboxItems, invoiceMilestones, jobLifecycle, notifications, projects as coreProjects, properties,
-  purchaseOrderLines, purchaseOrders,
+  purchaseOrderLines, purchaseOrders, purchaseRequests,
 } from '@shared/schema';
 import * as P from '@shared/schema/projects';
 import { projects as tcProjects, timeEntries, users as workers } from '@shared/schema/timeclock';
@@ -100,9 +100,10 @@ async function presentedProposal(a: Agent, customerId: string) {
   expect((await a.post('/api/proposals/workspace').send({ command: { type: 'quote.save', quoteId, patch: { lines: LINES } }, revision: (await ws(a)).revision })).status).toBe(200);
   await a.post(`/api/proposals/os/quotes/${quoteId}/apply-rules`).send({});
   const lists = await a.get(`/api/proposals/proposals?quoteId=${quoteId}`);
-  const present = await a.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: lists.body.current.fingerprint, action: 'present' });
+  const owner = await loggedIn('ben@example.com');
+  const present = await owner.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: lists.body.current.fingerprint, action: 'present' });
   expect(present.status).toBeLessThan(300);
-  const accept = () => a.post(`/api/proposals/proposals/${present.body.publication.id}/accept`)
+  const accept = () => owner.post(`/api/proposals/proposals/${present.body.publication.id}/accept`)
     .send({ expectedFingerprint: lists.body.current.fingerprint, approverName: 'Jane Smith', note: 'Signed paper copy', acknowledgeOffline: true });
   return { quoteId: quoteId as string, accept };
 }
@@ -183,6 +184,37 @@ describe('AUT-010..016 proposal accepted → job set up', () => {
     expect(f!.summary).toMatch(/deposit invoice needs/);
   });
 
+  it.each(['settled', 'submitted'])('retires only the original deposit check once %s', async (reason) => {
+    const { asBen, asMike } = await people();
+    const c = await customer({ email: '', firstName: null });
+    const { accept } = await presentedProposal(asMike, c.id);
+    expect((await accept()).status).toBe(200);
+    const [deposit] = await db.select().from(invoiceMilestones).where(eq(invoiceMilestones.trigger, 'acceptance'));
+    const path = `/api/money/milestones/${deposit!.id}`;
+    const key = `automation:deposit-check:${deposit!.id}`;
+    const original = () => db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, key)).then(r => r[0]!);
+    const item = await original();
+    expect(item.status).toBe('open');
+    await asBen.post(path + '/request-approval').send({}).expect(409);
+    expect((await original()).status).toBe('open');
+    await db.insert(inboxItems).values({ type: 'action_item', dedupeKey: key + ':other', source: item.source,
+      coreProjectId: item.coreProjectId, customerId: c.id, data: item.data, title: 'Unrelated follow-up', body: 'Keep this.' });
+    if (reason === 'settled') {
+      await asBen.post(path + '/paid').send({ method: 'ach', amountCents: 1 }).expect(200);
+      expect((await original()).status).toBe('open');
+      await asBen.post(path + '/paid').send({ method: 'ach' }).expect(200);
+      await asBen.post(path + '/paid').send({ method: 'ach' }).expect(409);
+    } else {
+      await db.update(customers).set({ firstName: 'Emil', email: 'client@example.com' }).where(eq(customers.id, c.id));
+      await asBen.post(path + '/request-approval').send({}).expect(200);
+      expect((await db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, `invoice:${deposit!.id}`)))[0]!.status).toBe('open');
+    }
+    expect(await original()).toMatchObject({ id: item.id, status: 'expired', answeredByLabel: 'ProTech OS', remindAt: null });
+    const settled = await asBen.post('/api/agent/tools/inbox_list').send({ status: 'settled', type: 'action_item' }).expect(200);
+    expect(settled.body.result.items).toMatchObject([{ id: item.id, status: 'expired' }]);
+    expect((await db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, key + ':other')))[0]!.status).toBe('open');
+  });
+
   it('switched off: recording approval does only what it did before (no project, nothing else)', async () => {
     const { ben, asBen, asMike } = await people();
     expect((await asBen.put('/api/automations/proposal_accepted').send({ enabled: false })).status).toBe(200);
@@ -224,18 +256,20 @@ describe('AUT-010..016 proposal accepted → job set up', () => {
 // ---------- Order approved → GrokBot ----------
 
 async function orderNeedingBen(name = 'Smith') {
-  const [job] = await db.insert(coreProjects).values({ name: `${name} theater` }).returning();
+  const [job] = await db.insert(coreProjects).values({ name: `${name} theater`, dtoolsStage:'Deposit Paid' }).returning();
+  const [list]=await db.insert(P.projects).values({name:name+' list',coreProjectId:job!.id,projectDate:'2027-01-15'}).returning();
   const [o] = await db.insert(purchaseOrders).values({
-    coreProjectId: job!.id, jobName: `${name} theater`, customerName: `${name} Residence`, vendor: 'Snap One Partner Store', poName: name,
+    projectId:list!.id, coreProjectId: job!.id, jobName: `${name} theater`, customerName: `${name} Residence`, vendor: 'Snap One Partner Store', poName: name,
     shipToLabel: 'NextFab', status: 'needs_approval', installDate: '2027-01-15', orderBy: '2027-01-01', approvedTotalCents: 120_000, approvalReasons: ['Substitution'],
   }).returning();
-  await db.insert(purchaseOrderLines).values([
-    { orderId: o!.id, itemName: 'Araknis switch', quantity: 2, unitCostCents: 30_000 },
-    { orderId: o!.id, itemName: 'UniFi U7 Pro', quantity: 3, unitCostCents: 20_000 },
-  ]);
+  for(const line of [{itemName:'Araknis switch',quantity:2,unitCostCents:30_000},{itemName:'UniFi U7 Pro',quantity:3,unitCostCents:20_000}]) {
+    const [request]=await db.insert(purchaseRequests).values({...line,source:'manual',status:'on_order',orderId:o!.id,
+      projectId:list!.id,coreProjectId:job!.id,vendor:o!.vendor,requestedByRole:'project_manager'}).returning();
+    await db.insert(purchaseOrderLines).values({...line,orderId:o!.id,requestId:request!.id});
+  }
   return { job: job!, order: o! };
 }
-const benActor = { name: 'Ben', kind: 'person' as const };
+const benActor = (userId: string) => ({ name: 'Ben', kind: 'person' as const, userId });
 const grokOn = () => {
   process.env.GROK_WEBHOOK_URL = webhookUrl;
   process.env.GROK_WEBHOOK_KEY = 'test-webhook-only';
@@ -244,12 +278,12 @@ const grokOn = () => {
 
 describe('AUT-020..024 order approved → GrokBot push', () => {
   it('is off by default: the push is recorded and held, nothing is sent', async () => {
-    await people();
+    const { ben } = await people();
     grokOn();
     process.env.OUTBOUND_ENABLED = 'true';
     resetEnvCache();
     const { order } = await orderNeedingBen();
-    await decidePurchaseApproval(db, order.id, 'approve', benActor);
+    await decidePurchaseApproval(db, order.id, 'approve', benActor(ben.id));
     const [f] = await firings('order_approved_grokbot');
     expect(f).toMatchObject({ status: 'held', jobName: 'Smith theater' });
     expect(f!.summary).toMatch(/GrokBot switch is off/);
@@ -264,7 +298,7 @@ describe('AUT-020..024 order approved → GrokBot push', () => {
     grokOn();
     await setRuleSwitch(db, 'order_approved_grokbot', true, { id: ben.id, name: 'Ben' });
     const { order } = await orderNeedingBen();
-    await decidePurchaseApproval(db, order.id, 'approve', benActor);
+    await decidePurchaseApproval(db, order.id, 'approve', benActor(ben.id));
     expect((await firings('order_approved_grokbot'))[0]!.summary).toMatch(/OUTBOUND_ENABLED/);
     expect(captures).toHaveLength(0);
     process.env.OUTBOUND_ENABLED = 'true';
@@ -284,7 +318,7 @@ describe('AUT-020..024 order approved → GrokBot push', () => {
     resetEnvCache();
     await setRuleSwitch(db, 'order_approved_grokbot', true, { id: ben.id, name: 'Ben' });
     const { order } = await orderNeedingBen();
-    const approved = await decidePurchaseApproval(db, order.id, 'approve', benActor);
+    const approved = await decidePurchaseApproval(db, order.id, 'approve', benActor(ben.id));
     expect(captures).toHaveLength(1);
     // A repeat of the same approval (webhook retry, listener called again) does nothing.
     const { pushApprovedOrder } = await import('../../server/automations/grokbot');
@@ -295,8 +329,9 @@ describe('AUT-020..024 order approved → GrokBot push', () => {
     // The purchase rules approving an order themselves pushes too (small necessary parts: approved automatically).
     const { order: o2 } = await orderNeedingBen('Jones');
     await db.update(purchaseOrders).set({ status: 'prepared', approvalReasons: [], approvedTotalCents: 2_500 }).where(eq(purchaseOrders.id, o2.id));
+    await db.update(purchaseRequests).set({unitCostCents:500}).where(eq(purchaseRequests.orderId,o2.id));
     await db.update(purchaseOrderLines).set({ unitCostCents: 500 }).where(eq(purchaseOrderLines.orderId, o2.id));
-    expect((await submitOrder(db, o2.id, benActor)).status).toBe('approved');
+    expect((await submitOrder(db, o2.id, benActor(ben.id))).status).toBe('approved');
     expect(captures).toHaveLength(2);
     expect(captures[1]!.body).toMatchObject({ order_id: o2.id, approved_by: 'purchase rules' });
   });
@@ -305,7 +340,7 @@ describe('AUT-020..024 order approved → GrokBot push', () => {
     const { ben } = await people();
     grokOn();
     const { order } = await orderNeedingBen();
-    await decidePurchaseApproval(db, order.id, 'approve', benActor);
+    await decidePurchaseApproval(db, order.id, 'approve', benActor(ben.id));
     await db.update(purchaseOrders).set({ status: 'cancelled' }).where(eq(purchaseOrders.id, order.id));
     await setRuleSwitch(db, 'order_approved_grokbot', true, { id: ben.id, name: 'Ben' });
     process.env.OUTBOUND_ENABLED = 'true';
@@ -323,7 +358,7 @@ describe('AUT-020..024 order approved → GrokBot push', () => {
     await setRuleSwitch(db, 'order_approved_grokbot', true, { id: ben.id, name: 'Ben' });
     replyStatus = 503;
     const { order } = await orderNeedingBen();
-    const row = await decidePurchaseApproval(db, order.id, 'approve', benActor);
+    const row = await decidePurchaseApproval(db, order.id, 'approve', benActor(ben.id));
     expect(row.status).toBe('approved');
     expect((await firings('order_approved_grokbot'))[0]).toMatchObject({ status: 'queued' });
     replyStatus = 200;

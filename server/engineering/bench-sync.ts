@@ -11,6 +11,7 @@ import { conflict } from '../lib/http';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { loadPrincipal } from '../access/permissions';
 import { loadContext } from './context';
+import { designGate, holdCategory } from './design-holds';
 
 type Tx = Pick<Db, 'execute' | 'select' | 'insert' | 'update'>;
 export type Task = typeof tests.$inferSelect;
@@ -34,7 +35,7 @@ export function kit(ctx: EngineeringContext, ids: string[]): TestEquipment[] {
 
 export async function addTest(
   tx: Tx,
-  ctx: EngineeringContext,
+  ctx: Pick<EngineeringContext, 'quoteId' | 'quoteRevision'>,
   assignee: string,
   critical: boolean,
   title: string,
@@ -61,7 +62,7 @@ export async function addTest(
       equipment,
       alternatives,
       assignee,
-      activeAt: critical ? new Date() : null,
+      activeAt: critical || findingId?.startsWith('route:') ? new Date() : null,
     })
     .onConflictDoNothing()
     .returning();
@@ -154,11 +155,12 @@ export async function assertBench(db: Pick<Db, 'execute'>, quoteId: string) {
 }
 
 export async function assertChangeBench(db: Pick<Db, 'execute'>, changeId: string) {
-  const result =
-    await db.execute(sql`select 1 from proposals.change_order_links c join core.engineering_pending_tests t on t.quote_id=c.ref_id
- where c.kind='quote' and c.lifecycle_change_order_id=${changeId} and t.critical limit 1`);
-  if (result.rows.length)
-    throw conflict('This change order needs an update before it can be shared.', 'engineering_hold');
+  const { rows } = await db.execute<{ id: string }>(sql`select ref_id as id from proposals.change_order_links
+    where kind='quote' and lifecycle_change_order_id=${changeId}`);
+  for (const { id } of rows) {
+    if (holdCategory(await designGate(db, id)))
+      throw conflict('This change order needs an update before it can be shared.', 'engineering_hold');
+  }
 }
 
 export async function engineeringBlockers(db: Pick<Db, 'execute'>, jobId: string) {
@@ -187,8 +189,11 @@ export async function receipts(db: Pick<Db, 'execute'>, quoteId: string) {
     part: string;
   }>(sql`
  select l.line_id as "lineId",i.id as "itemId",coalesce(i.model_part_sku,'') as part,
- greatest(coalesce(i.qty_staged,0),coalesce(i.qty_installed,0),coalesce(i.qty_from_locker,0)+
- (select coalesce(sum(o.received_quantity),0)::int from purchasing.order_lines o where o.project_item_id=i.id)) as received,
+ case when exists (select 1 from purchasing.room_requirements r where r.item_id=i.id and r.archived_at is null) then
+   (select coalesce(sum(c.quantity),0)::int from purchasing.custody c join purchasing.room_requirements r on r.id=c.requirement_id
+     where r.item_id=i.id and r.archived_at is null and c.state in ('usable','staged','loaded','installed') and c.bench_passed is not false)
+ else greatest(coalesce(i.qty_staged,0),coalesce(i.qty_installed,0),coalesce(i.qty_from_locker,0)+
+ (select coalesce(sum(o.received_quantity),0)::int from purchasing.order_lines o where o.project_item_id=i.id)) end as received,
  (lower(coalesce(i.last_updated_status_1,'')) in ('staples','nextfab','delivered','received','onsite')
   or exists (select from projects.package_item_links pl join protrack.packages pkg on pkg.id=pl.package_id
     where pl.project_item_id=i.id and pkg.status in ('delivered','picked_up') and not pkg.is_return and pkg.is_archived is not true)) as pickup

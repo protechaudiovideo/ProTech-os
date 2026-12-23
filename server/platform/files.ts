@@ -6,7 +6,7 @@ import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { files } from '@shared/schema';
+import { files, purchaseOrderLines } from '@shared/schema';
 import { isModuleKey } from '@shared/modules';
 import type { Db } from '../db';
 import { env } from '../env';
@@ -254,6 +254,15 @@ async function loadAllowed(db: Db, req: import('express').Request, level: 'view'
   const [row] = await db.select().from(files).where(and(eq(files.id, id)));
   // Same answer for "missing" and "not yours", so file ids cannot be probed.
   if (!row || !atLeast(p.access[row.module] ?? 'none', level) || !hasScope(p, row.module, level)) throw notFound();
+  // The same line-level boundary applies to a confirmation downloaded directly
+  // by ID. A shared return label is a different record with its own visibility.
+  if (!p.isAdmin && row.module === 'purchasing' && row.entity === 'purchase_order') {
+    const orderId = z.string().uuid().safeParse(row.entityId);
+    if (!orderId.success) throw notFound();
+    const lines = await db.select({ quoted: purchaseOrderLines.quoted, item: purchaseOrderLines.projectItemId, sundry: purchaseOrderLines.isSundry })
+      .from(purchaseOrderLines).where(eq(purchaseOrderLines.orderId, orderId.data));
+    if (!lines.length || lines.some(l => (l.quoted || l.item) && !l.sundry)) throw notFound();
+  }
   return row;
 }
 

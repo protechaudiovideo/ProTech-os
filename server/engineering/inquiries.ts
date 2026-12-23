@@ -19,7 +19,7 @@ import type { Db } from '../db';
 import { badRequest, forbidden, conflict, notFound, parseBody } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
 import { getCommSettings } from '../lifecycle/store';
-import { emailSender } from '../platform/email';
+import { deliveryReceipt, emailSender } from '../platform/email';
 import { mayDeliver } from '../platform/delivery-controls';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { BUSINESS_MAILBOX } from '../purchasing/ledger-mail';
@@ -307,13 +307,10 @@ async function send(db: Db, req: Request, row: Thread, quoteId: string, watch: b
       html: '<p>' + d.body.replace(/\n/g, '<br>') + '</p>',
     };
     const result = await sender.send(message, 'engineering-' + row.id + '-' + claimed.version);
+    const { state, providerId } = deliveryReceipt(result);
     receipt = {
-      kind: result.ok
-        ? 'sent'
-        : result.status >= 400 && result.status < 500 && ![408, 409].includes(result.status)
-          ? 'failed'
-          : 'uncertain',
-      providerId: result.id,
+      kind: state === 'held' ? 'failed' : state,
+      providerId: providerId ?? undefined,
       at: new Date().toISOString(),
     };
   } catch {

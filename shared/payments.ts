@@ -24,13 +24,20 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethodValue, string> = {
 /** Payments a person records by hand (the rest come from Stripe). */
 export const MANUAL_METHODS = ['check', 'cash', 'wire', 'ach', 'card', 'other'] as const;
 
+export interface ReceiptEmailEvidence {
+  phase: 'processing' | 'paid' | 'earlier';
+  state: 'sending' | 'sent' | 'held' | 'uncertain' | 'recorded';
+  startedAt: string | null;
+  detail: string | null;
+}
+
 export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'refunded', 'partially_refunded', 'disputed'] as const;
 export type PaymentStatusValue = (typeof PAYMENT_STATUSES)[number];
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatusValue, string> = {
   pending: 'Processing', succeeded: 'Paid', failed: 'Failed', refunded: 'Refunded', partially_refunded: 'Partly refunded', disputed: 'Disputed',
 };
 
-/** Card processing fees (surcharges) are capped by the card networks at 3% and not allowed everywhere. */
+/** Upper bound on the saved percentage. This limit does not establish eligibility. */
 export const MAX_CARD_FEE_PERCENT = 3;
 /** Stripe's smallest charge. */
 export const MIN_PAYMENT_CENTS = 50;
@@ -42,12 +49,12 @@ export const paymentSettingsSchema = z.object({
   emailInvoices: z.boolean(),
   /** Email receipts to clients after a payment. Also needs OUTBOUND_ENABLED=true and a send-from address. */
   emailReceipts: z.boolean(),
-  /** A card processing fee added to card payments (never to bank payments). Off by default. */
+  /** Saved preference. Eligibility is determined separately for checkout. */
   cardFeeEnabled: z.boolean(),
   cardFeePercent: z.number().min(0).max(MAX_CARD_FEE_PERCENT),
   /** Share of an accepted change order invoiced on acceptance (100 = in full). */
   changeOrderPercent: z.number().min(1).max(100),
-  /** Shown on every invoice. */
+  /** Frozen on new schedules and on new standalone invoices. */
   terms: z.string().trim().max(2000),
   /** Stripe live mode (admin, signed in, confirmed, audited). Live keys are refused while this is off. */
   livePayments: z.boolean(),
@@ -60,13 +67,20 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   cardFeeEnabled: false,
   cardFeePercent: 3,
   changeOrderPercent: 100,
-  terms: 'Payment is due by the date shown. Pay online by card or by bank transfer (ACH), or by check made out to ProTech Audio & Video. Thank you for your business.',
+  terms: 'Payment is due by the date shown. We prefer bank transfer (ACH). You can also pay by card. Thank you for your business.',
   livePayments: false,
 };
 /** What an admin may change with the ordinary settings save (live mode has its own confirmed switch). */
-export const paymentSettingsInput = paymentSettingsSchema.omit({ livePayments: true });
+export const paymentSettingsInput = paymentSettingsSchema.omit({ livePayments: true })
+  .partial({ cardFeeEnabled: true, cardFeePercent: true });
 
-/** The card fee for an amount (cents), or 0 when the fee is off. */
+export type CardFeeReview = {
+  status: 'off' | 'unverified' | 'simulation';
+  customerPercent: number;
+  simulatedPercent: number;
+};
+
+/** Rounding helper only. Public checkout must first establish the effective rate on the server. */
 export function cardFeeCents(amountCents: number, s: Pick<PaymentSettings, 'cardFeeEnabled' | 'cardFeePercent'>): number {
   if (!s.cardFeeEnabled || s.cardFeePercent <= 0) return 0;
   return Math.round((amountCents * Math.min(s.cardFeePercent, MAX_CARD_FEE_PERCENT)) / 100);

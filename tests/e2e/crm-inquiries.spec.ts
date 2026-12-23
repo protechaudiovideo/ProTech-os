@@ -117,6 +117,52 @@ test('records a manual message, resolves it to an existing lead and shows the re
   }
 });
 
+test('Route to Service links a repeat text to the same open ticket as the original email', async ({ page, isMobile }, info) => {
+  await login(page, 'admin@e2e.test');
+  const tag = info.project.name;
+  const name = 'Service review ' + tag;
+  const phone = isMobile ? '2675550142' : '2675550141';
+  const email = 'help-' + tag + '@service.fixture';
+  const message = 'The kitchen speakers stopped working.';
+  const receivedAt = new Date().toISOString();
+  const headers = { Origin: new URL(page.url()).origin };
+  const create = async (path: string, data: object) => {
+    const response = await page.request.post(path, { headers, data });
+    expect(response.status()).toBe(201);
+    return response.json();
+  };
+  const site = '17 Sample Road';
+  const client = await create('/api/crm/customers', { displayName: name, email, phone, property: { address1: site } });
+  const first = await create(base, { channel: 'email', sourceId: 'help-' + tag, receivedAt, facts: { email, message } });
+  const repeat = await create(base, {
+    channel: 'text',
+    sourceId: 'repeat-' + tag,
+    receivedAt,
+    facts: { name, phone, message, intent: 'unknown' },
+  });
+  expect(first.ticketId).toBeTruthy();
+  expect(repeat.state).toBe('review');
+  await page.goto('/pipeline?inquiry=' + repeat.id);
+  await page.getByLabel('Next step').selectOption({ label: 'Route to Service' });
+  const submit = page.getByRole('button', { name: 'Route to Service', exact: true });
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText('Service reuses a matching open ticket or creates a new one.')).toBeVisible();
+  await page.getByLabel('Contact', { exact: true }).selectOption(client.id);
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('Property', { exact: true }).selectOption({ label: site });
+  await expect(submit).toBeEnabled();
+  expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await fits(page);
+  await submit.click();
+  const ticket = page.getByRole('link', { name: 'Service ticket', exact: true });
+  await expect(ticket).toHaveAttribute('href', '/service/tickets/' + first.ticketId);
+  await page.reload();
+  await expect(ticket).toHaveAttribute('href', '/service/tickets/' + first.ticketId);
+  await expect(page.getByTestId('inquiry-' + first.id)).toBeVisible();
+  await expect(page.getByTestId('inquiry-' + repeat.id)).toBeVisible();
+  await fits(page);
+});
+
 test('field viewers cannot see the original inbox or configure a source', async ({ page }) => {
   await login(page, 'tech@e2e.test');
   await page.goto('/pipeline');

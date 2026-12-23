@@ -5,6 +5,7 @@ import { revealCrmControl } from './crm-sections';
 // other), so every step is written to work on the second run too.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import { siteTest, confirmedMap, confirmedAddress } from './schedule-sites';
 
 async function logout(page: Page) {
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });
@@ -87,6 +88,15 @@ test('change order: a technician captures a change, the project manager prices a
     await other.locator('[data-testid^="button-save-price-"]').click();
     await expect(other).toContainText('$100.00');
   }
+  const pending = pmCard.getByRole('button', { name: 'Record requester' });
+  for (let count = await pending.count(); count > 0; count--) {
+    await pending.first().click();
+    const details = page.getByRole('dialog');
+    await details.locator('#office-requested-by').fill('Taylor Reed');
+    await details.getByRole('radio', { name: 'No', exact: true }).click();
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(pending).toHaveCount(count - 1);
+  }
   await pmCard.locator('[data-testid^="button-send-change-order-"]').click();
   await expect(pmCard.locator('[data-testid^="status-change-order-"]')).toHaveText('Ready for Ben');
   await logout(page);
@@ -104,6 +114,15 @@ test('a technician files the daily report and reads a login a project manager sa
   const label = `Wi-Fi ${info.project.name}`;
   await login(page, 'pm@e2e.test');
   const jobId = await theaterJobId(page);
+  const dayUrl = '/api/lifecycle/jobs/' + jobId + '/daily-reports/';
+  const day = await (await page.request.get(dayUrl + 'day')).json();
+  if (!day.filed) {
+    const tech = day.people.find((p: { name: string }) => p.name === 'Terry Tech');
+    const assigned = await page.request.put(dayUrl + 'lead', { data: {
+      date: day.date, revision: day.revision, leadId: tech.id, attendeeIds: [tech.id],
+    } });
+    expect(assigned.ok()).toBeTruthy();
+  }
   await page.goto(`/projects/${jobId}?tab=logins`);
   await page.getByTestId('button-add-login').click();
   await page.getByTestId('input-login-label').fill(label);
@@ -125,22 +144,30 @@ test('a technician files the daily report and reads a login a project manager sa
   await page.getByTestId('tab-job-reports').click();
   await page.getByTestId('button-new-report').click();
   await page.getByTestId('input-report-done').fill(`Racked the theater (${info.project.name})`);
+  await page.getByTestId('report-toOrder-none').click();
+  await page.getByTestId('report-changeOrders-none').click();
   await page.getByTestId('button-add-scope').click();
-  await page.getByTestId('input-scope-0').fill(`Second keypad by the door ${info.project.name}`);
+  await page.locator('[data-testid^="input-scope-"]').last().fill(`Second keypad by the door ${info.project.name}`);
   await page.getByTestId('button-submit-report').click();
   await expect(page.locator('[data-testid^="card-report-"]').first()).toContainText(`Racked the theater (${info.project.name})`);
   await noSideScroll(page);
 });
 
-test('My Day on a phone: today’s job, directions, checklist, equipment and logins, no prices', async ({ page }, info) => {
+siteTest('My Day on a phone: today’s job, directions, checklist, equipment and logins, no prices', async ({ page, sites }, info) => {
   if (info.project.name === 'phone') await page.setViewportSize({ width: 390, height: 844 });
   await login(page, 'pm@e2e.test');
-  const jobId = await theaterJobId(page);
+  const jobId = sites.confirmed;
   const people = (await (await page.request.get('/api/lifecycle/people')).json()) as Array<{ id: string; name: string }>;
   const terry = people.find((u) => u.name === 'Terry Tech')!;
   const pat = people.find((u) => u.name === 'Pat Manager')!;
-  const saved = await page.request.put(`/api/lifecycle/jobs/${jobId}/schedule`, { data: { installStart: today(), crewUserIds: [terry.id, pat.id] } });
-  expect(saved.ok()).toBe(true);
+  for (const id of [jobId, sites.pending]) {
+    const saved = await page.request.put(`/api/lifecycle/jobs/${id}/schedule`, { data: { installStart: today(), crewUserIds: [terry.id, pat.id] } });
+    expect(saved.ok()).toBe(true);
+  }
+  await page.goto('/my-day');
+  const pending = page.getByTestId(`my-day-job-${sites.pending}`);
+  await expect(pending.getByTestId('link-site-review')).toHaveAttribute('href', `/projects/${sites.pending}?tab=documents`);
+  await expect(pending.getByTestId('link-directions')).toHaveCount(0);
   await logout(page);
 
   await login(page, 'tech@e2e.test');
@@ -149,8 +176,12 @@ test('My Day on a phone: today’s job, directions, checklist, equipment and log
   await expect(page).toHaveURL(/\/my-day$/);
   await expect(page.getByTestId('text-page-title')).toHaveText('My Day');
   const job = page.getByTestId(`my-day-job-${jobId}`);
-  await expect(job.getByTestId('text-day-job-name')).toHaveText('Theater');
-  await expect(job.getByTestId('link-directions')).toHaveAttribute('href', /google\.com\/maps/);
+  await expect(job.getByTestId('text-day-job-name')).toHaveText('Theater installation');
+  await expect(job.getByTestId('link-directions')).toHaveText(confirmedAddress);
+  await expect(job.getByTestId('link-directions')).toHaveAttribute('href', confirmedMap);
+  await expect(pending.getByTestId('link-site-review')).toHaveAttribute('href', `/projects/${sites.pending}?tab=readiness`);
+  await expect(pending.getByTestId('link-directions')).toHaveCount(0);
+  await expect(pending).not.toContainText(/Birch Lane|Oak Road|Former Place/);
   await expect(job.getByTestId('link-clock')).toHaveAttribute('href', '/timeclock');
   await expect(job.getByTestId('card-sundries')).toBeVisible();
   await expect(job.getByText('Logins and Wi-Fi')).toBeVisible();

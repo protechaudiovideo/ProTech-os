@@ -7,10 +7,11 @@
 //
 // Milestones are the accepted proposal's own schedule with amounts allocated from its total (they always add up
 // to the total; the last milestone takes the rounding), each with a dueEvent the tracker can schedule:
-// 'acceptance' (deposit), 'first_install_day' (the 40% equipment invoice: first install day = equipment
-// delivery day, D-40), 'progress', 'substantial_completion' or 'other'.
+// acceptance, actual prewire completion, first equipment installation, usable handover, final punch
+// or the signed agreement's own progress/date terms.
+import { billingIdentity } from '../../money/identity';
 import { sql } from 'drizzle-orm';
-import type { MilestoneDueEvent } from '@shared/proposals/pricing-rules';
+import { milestoneDueEvent, type MilestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Db } from '../../db';
 
 export interface AcceptedMilestone {
@@ -58,8 +59,10 @@ export async function emitProposalAccepted(e: ProposalAcceptedEvent): Promise<vo
 
 /** The accepted proposal's payment schedule for a job (most recent acceptance), or null. */
 export async function getAcceptedPaymentSchedule(db: Db, coreProjectId: string): Promise<ProposalAcceptedEvent | null> {
+  const owner = await billingIdentity(db, coreProjectId);
+  if (!owner.valid) return null;
   const [r] = (await db.execute(sql`
-    select h.*, p.number as project_number, p.contract_cents, p.accepted, q.number as quote_number, q.version as quote_version,
+    select h.*, p.number as project_number, p.base_contract_cents, p.accepted, q.number as quote_number, q.version as quote_version,
            cp.customer_id
       from proposals.job_handoffs h
       join proposals.projects p on p.id = h.project_id
@@ -67,18 +70,22 @@ export async function getAcceptedPaymentSchedule(db: Db, coreProjectId: string):
       left join core.projects cp on cp.id = h.core_project_id
      where h.core_project_id = ${coreProjectId}
      order by h.created_at desc limit 1`)).rows as Array<Record<string, unknown>>;
-  if (!r) return null;
+  if (!r || !owner.customerId || r.customer_id !== owner.customerId || !owner.quoteIds.includes(String(r.quote_id))) return null;
   const accepted = JSON.parse(String(r.accepted ?? '{}')) as { acceptedAt?: string | null };
   return {
     coreProjectId,
     customerId: r.customer_id ? String(r.customer_id) : null,
     materialsProjectId: r.materials_project_id ? String(r.materials_project_id) : null,
     proposal: { quoteId: String(r.quote_id), number: String(r.quote_number), version: Number(r.quote_version), projectId: String(r.project_id), projectNumber: String(r.project_number) },
-    totalCents: Number(r.contract_cents),
+    totalCents: Number(r.base_contract_cents),
     acceptedAt: accepted.acceptedAt ?? String(r.created_at),
     method: r.method === 'e_signature' ? 'e_signature' : 'offline_acceptance',
     signerName: String(r.signer_name ?? ''),
-    paymentSchedule: JSON.parse(String(r.milestones ?? '[]')) as AcceptedMilestone[],
+    // Legacy handoffs may have classified "prewire complete" as substantial completion.
+    // Re-read the original clause without writing back to the signed record.
+    paymentSchedule: (JSON.parse(String(r.milestones ?? '[]')) as AcceptedMilestone[]).map(m => ({
+      ...m, dueEvent: milestoneDueEvent({ id: m.key, label: m.label, due: m.due ?? '' }),
+    })),
   };
 }
 

@@ -1,7 +1,8 @@
 // Appointment diagnostics only. The normal router seeds defaults on entry, so reads here call the
 // side-effect-free queries directly. No provider requests, recipient lookups by phone or sends.
-import { and, asc, desc, eq, gte, ilike, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { smsOutcome, uncertainReasons } from '@shared/autosms/delivery';
 import { SMS_TIMEZONES } from '@shared/autosms/format';
 import { EVENT_STATUSES, EVENT_TYPES, MESSAGE_STATUSES, smsEvents, smsMessages, smsRules, type SmsEvent } from '@shared/schema';
 import type { Db } from '../db';
@@ -12,7 +13,7 @@ import { isCalendarConnected } from './calendar';
 import { clicksendConfigured } from './clicksend';
 import { eventById, getSettings, listTemplates, renderFor } from './core';
 import { excludedAppointment } from './exclusions';
-import { eventStats, eventTimeframe, isOptedOut, previewTemplate, waitingMessage } from './reads';
+import { eventStats, eventTimeframe, isOptedOut, previewTemplate, appointmentBlocker, reminderState, withReminderStatus } from './reads';
 import { now } from './scheduler';
 
 const id = z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -49,7 +50,7 @@ function eventSummary(e: SmsEvent) {
 
 registerTool({
   name: 'autosms_events', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
+  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Includes deliveryStatus for the current appointment time. Unknown needs provider verification. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
   input: { q: name.optional(), timeframe: z.enum(['upcoming', 'past', 'all']).optional(),
     eventType: z.enum(EVENT_TYPES).optional(), status: z.enum(EVENT_STATUSES).optional(), ...paging },
   async handler({ q, timeframe = 'upcoming', eventType, status, from, until, limit = 25, offset = 0 }, { db }) {
@@ -58,37 +59,41 @@ registerTool({
       q ? ilike(smsEvents.fullName, '%' + q + '%') : undefined, eventType && eq(smsEvents.eventType, eventType),
       status && eq(smsEvents.status, status), start && gte(smsEvents.eventStart, start), end && lt(smsEvents.eventStart, end)))
       .orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`).limit(limit + 1).offset(offset);
-    return { events: rows.slice(0, limit).map(eventSummary), nextOffset: rows.length > limit ? offset + limit : null };
+    const events = await withReminderStatus(db,rows.slice(0,limit));
+    return { events: events.map(e => ({...eventSummary(e), deliveryStatus:e.deliveryStatus})), nextOffset: rows.length > limit ? offset + limit : null };
   },
 });
 
 registerTool({
   name: 'autosms_event_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect one appointment, exclusion and current opt-out status by internal event ID. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
+  description: 'Inspect one appointment, exclusion, current opt-out and reminder deliveryStatus by internal event ID. Unknown or sending requires verification before further action. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
   input: eventInput,
   async handler({ eventId }, { db }) {
     const event = await loadEvent(db, eventId);
     // Do not let a database exception echo a bound recipient into the protocol error response.
     const optedOut = event.phoneNormalized ? await isOptedOut(db, event.phoneNormalized)
       .catch(() => { throw new Error('Opt-out status unavailable.'); }) : null;
-    return { ...eventSummary(event), optedOut };
+    const { deliveryStatus } = await reminderState(db,event);
+    return { ...eventSummary(event), optedOut, deliveryStatus };
   },
 });
 
 registerTool({
   name: 'autosms_history', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Review delivery history newest first, optionally by appointment, direction, message status and creation time. Distinguishes dry runs, queued, held, missed and failed records. Omits texts, phone numbers and provider details.',
-  input: { eventId: id.optional(), status: z.enum(MESSAGE_STATUSES).optional(), direction: z.enum(['inbound', 'outbound']).optional(), ...paging },
+  description: 'Review delivery history newest first, optionally by appointment, direction, message status and creation time. Distinguishes dry runs, queued, held, missed and failed records. Use deliveryStatus for the outcome. A failed record can be unknown. Filter status=unknown for uncertain results. Verify provider history before any retry. Omits texts, phone numbers and provider details.',
+  input: { eventId: id.optional(), status: z.enum([...MESSAGE_STATUSES,'unknown']).optional(), direction: z.enum(['inbound', 'outbound']).optional(), ...paging },
   async handler({ eventId, direction, status, from, until, limit = 25, offset = 0 }, { db }) {
     const { start, end } = timeRange(from, until);
     if (eventId) await loadEvent(db, eventId);
     const m = smsMessages;
     const rows = await db.select({ id: m.id, eventId: m.eventId, templateId: m.templateId, status: m.status,
-      direction: m.direction, createdAt: m.createdAt, scheduledAt: m.scheduledAt, sentAt: m.sentAt })
+      direction: m.direction, createdAt: m.createdAt, scheduledAt: m.scheduledAt, sentAt: m.sentAt, errorDetails:m.errorDetails })
       .from(m).where(and(eventId ? eq(m.eventId, eventId) : undefined, direction && eq(m.direction, direction),
-        status && eq(m.status, status), start && gte(m.createdAt, start), end && lt(m.createdAt, end)))
+        status === 'unknown' ? and(eq(m.status,'failed'),inArray(m.errorDetails,uncertainReasons)) : status && eq(m.status, status), start && gte(m.createdAt, start), end && lt(m.createdAt, end)))
       .orderBy(desc(m.createdAt), sql`${m.id} collate "C"`).limit(limit + 1).offset(offset);
-    return { messages: rows.slice(0, limit), nextOffset: rows.length > limit ? offset + limit : null };
+    const messages = rows.slice(0,limit).map(({errorDetails,...row}) =>
+      ({...row,deliveryStatus:smsOutcome({status:row.status,errorDetails})}));
+    return { messages, nextOffset: rows.length > limit ? offset + limit : null };
   },
 });
 
@@ -139,7 +144,7 @@ registerTool({
 
 registerTool({
   name: 'autosms_delivery_check', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Check one saved appointment for local delivery blockers, held or queued texts, and dry-run mode. Does not refresh the calendar, authorize a send, expose the phone or body, or run the scheduler.',
+  description: 'Check one saved appointment for local delivery blockers, the current reminder deliveryStatus, held or queued texts, and dry-run mode. Delivery unknown and in progress block repeat submissions. Does not refresh the calendar, authorize a send, expose the phone or body, or run the scheduler.',
   input: eventInput,
   async handler({ eventId }, { db }) {
     const e = await loadEvent(db, eventId);
@@ -147,13 +152,14 @@ registerTool({
     if (excludedAppointment(e)) blockers.push('excluded');
     if (!e.phoneNormalized) blockers.push('missing_phone');
     else if (await isOptedOut(db, e.phoneNormalized).catch(() => { throw new Error('Opt-out status unavailable.'); })) blockers.push('opted_out');
-    if (e.calendarEventId && ['sent','confirmed'].includes(e.status)) blockers.push('already_sent');
+    const {waiting,blocker,deliveryStatus} = await reminderState(db,e);
+    for (const reason of [appointmentBlocker(e,now()),blocker]) {
+      if (reason && !blockers.includes(reason)) blockers.push(reason);
+    }
     const s = await getSettings(db);
-    const waiting = await waitingMessage(db, e);
-    if (waiting && waiting.phone !== e.phoneNormalized) blockers.push('stale_phone');
     if (!waiting && !await previewTemplate(db, e)) blockers.push('missing_template');
     const dryRun = !s?.globalSendEnabled || s.sendMode === 'dry_run';
     if (!dryRun && (!clicksendConfigured() || !outboundEnabled())) blockers.push('delivery_disabled');
-    return { eventId, blockers, dryRun, waitingStatus: waiting?.status ?? null, needsCalendarCheck: !!e.calendarEventId };
+    return { eventId, blockers, dryRun, deliveryStatus, waitingStatus: waiting?.status ?? null, needsCalendarCheck: !!e.calendarEventId };
   },
 });

@@ -40,7 +40,7 @@ Recorded offline approval (Fieldline's own **Record approval** + **Create projec
 | FLD-105 | At most one "Extra parts & materials" line: several are merged into one. | Notion: one extra P&M line | same | S |
 | FLD-106 | Valid at least 30 days: applying sets "Valid through" to today + 30 when shorter; sharing is refused when shorter (counted from the day it is presented). | §5.9 | `minimumExpiry`, `shareProposal` | S |
 | FLD-107 | One recommended service plan by job size (Essentials+ up to $15,000, Priority up to $50,000, then Proactive; never Signature by default), higher tiers as options; plans already on the proposal (D-03 library) are kept and exactly one is marked. | Notion S66; D-03 | `planLines`, `recommendedTier` | S "recommends a plan by job size…" |
-| FLD-108 | Payment schedules from the business rules: Standard 50/40/10 or Whole-home 30/30/30/10 with milestone names (Deposit on acceptance, Equipment on the first install day = equipment delivery day, Progress, Completion). | D-40 | `scheduleFromTerms` | S |
+| FLD-108 | New construction uses 30/30/30/10 for acceptance, completed prewire, first on-site installation and handover. Other projects use 50/40/10 with no separate prewire installment. The accepted terms remain frozen. | D-40 | `scheduleFromTerms` | S |
 | FLD-109 | Rule check: crew, labor rate, discount, validity, one recommended plan, one extra-parts line, PM, mobilization, UniFi, never 100% upfront. Blocking ones stop sharing. Shown live on the tab; `GET /api/proposals/os/rules?quoteId=`. | "pricing rules built in" | `checkPricingRules` | S, B |
 | FLD-110 | Proposals use the CRM customer: pick an existing customer; the Proposals client is a thin link (`clients.customer_id`), one per customer, never a second customer. `POST /api/proposals/os/proposals`. | §5.9 "use the CRM customer" | `server/proposals/os/actions.ts` `clientForCustomer`, `newProposalForCustomer` | S "creates a proposal for an existing CRM customer…", B |
 | FLD-111 | **Apply pricing rules** saves through Fieldline's own save (Open only, every check of FLD-035 holds). `POST /api/proposals/os/quotes/:id/apply-rules`. | One engine | `applyRules` | S, B |
@@ -86,3 +86,9 @@ The D-Tools move-out ([dtools-move.md](dtools-move.md)) brings D-Tools opportuni
 - **Older Fieldline projects** are not handed off automatically (to avoid creating jobs for history that D-Tools already has); their page offers **Create the job and equipment list**.
 - Consultations (wave 4B, D-43): recorded consultations become draft proposals made by Claude from the catalog, then the pricing rules above are applied — see [consultations.md](consultations.md).
 - Not built: server-sent proposal emails (by design), ADI ordering without D-Tools (needs the ADI API or emailed POs, §5.9), editing the customer's details from Proposals (the CRM stays the place).
+
+### Check the equipment list after acceptance
+
+The accepted quote and the Proposals project use the same handoff view. The original line count describes the handoff. **Refresh list** compares the current materials with the accepted scope and approved changes. Resolve missing identifiers, locations, quantities and changed rows with the project manager before ordering. A match leaves stock, deposit, purchasing approvals and room readiness to their own checks.
+
+If the linked customer or job has changed, both views hide the previous job and milestones. Check the customer against the agreement and select **Check again**. Only a successful lookup with no handoff can offer an editor the option to create one. The signed-in view needs CRM access for the job shortcut. The read-only assistant tool uses the same comparison and conflict checks.

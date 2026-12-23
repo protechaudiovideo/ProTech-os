@@ -4,33 +4,43 @@ import { AskEngineering } from '@/components/engineering/AskEngineering';
 // schedule and the crew, the address with directions, clock in/out, the daily report, a field change capture,
 // the van sundries and pull list, the equipment with where it is (no prices) and the job's logins.
 import { LoadError } from '@/components/load-error';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CheckCircle2, Clock, ExternalLink, MapPin, NotebookPen, Phone, Ticket } from 'lucide-react';
 import { StatusBadge } from '@/components/ds';
+import { FieldVisits } from './crm/field-visits';
+import { CrewSummary, ReportOrganizer } from './crm/daily-reports';
+import { dayLabel, IssueList } from './crm/report-controls';
+import type { ReportIssue, ReportSummary, ReportText } from '@shared/daily-reports';
 import { Group } from './grouped';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from './crm/light-card';
 import { useToast } from '@/hooks/use-toast';
+import { get } from '@/lib/api';
 import { PageHeader } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
 import { AddChangeDialog, DailyReportForm, errorText, LoginsList, PullList, ReadinessLines, SundriesCard, type Readiness } from './crm/job-lifecycle';
 
 interface DayJob {
   id: string; name: string; customerName: string | null; customerPhone: string | null; address: string | null; mapsUrl: string | null; assignedToMe: boolean;
+  siteReview: { title: string; subtitle: string; href: string } | null;
   installStart: string | null; installEnd: string | null; bookedAt: string | null;
   readiness: Pick<Readiness, 'lines' | 'totals' | 'pullList' | 'sundries'>;
   logins: Array<{ id: string; label: string; kind: string; url: string | null }>;
-  reportSubmitted: boolean;
+  reportSubmitted: boolean; report: ReportSummary;
+  previous: { date: string; author: string; sections: ReportText } | null;
 }
-interface MyDay { date: string; jobs: DayJob[]; upcoming: Array<{ id: string; name: string; customerName: string | null; installStart: string }> }
+interface MyDay { date: string; jobs: DayJob[]; issues: ReportIssue[]; dictationEnabled: boolean; upcoming: Array<{ id: string; name: string; customerName: string | null; installStart: string }> }
 
 const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export function MyDayPage() {
   const { user } = useAuth();
-  const { data, isLoading, error, refetch } = useQuery<MyDay>({ queryKey: ['/api/lifecycle/my-day'] });
+  const [reporting, setReporting] = useState<string | null>(null);
+  const { data, isLoading, error, refetch } = useQuery<MyDay>({
+    queryKey: ['/api/lifecycle/my-day', user?.id], queryFn: () => get('/api/lifecycle/my-day'), enabled: !!user,
+  });
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -42,11 +52,15 @@ export function MyDayPage() {
       />
       {error && !data ? <LoadError label="your day" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
+          <ReportOrganizer key={user?.id + data.date} date={data.date} jobs={data.jobs.filter(j => j.report.canFile && !j.report.filed)}
+            enabled={data.dictationEnabled} openJob={setReporting} />
+          <IssueList issues={data.issues.filter(issue => issue.jobId !== reporting)} showJob />
           <BenchTests mine />
           {data.jobs.length === 0 && (
             <Card><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
           )}
-          {data.jobs.map((j) => <DayJobCard key={j.id} j={j} />)}
+          {data.jobs.map((j, i) => <DayJobCard key={user?.id + j.id} j={j} date={data.date} primary={i === 0 && !reporting}
+            reporting={reporting === j.id} setReporting={open => setReporting(open ? j.id : null)} />)}
           {data.upcoming.length > 0 && (
             <Group title="Coming up">
               {data.upcoming.map((u) => (
@@ -63,10 +77,13 @@ export function MyDayPage() {
   );
 }
 
-function DayJobCard({ j }: { j: DayJob }) {
+function DayJobCard({ j, date, primary, reporting, setReporting }: {
+  j: DayJob; date: string; primary: boolean; reporting: boolean; setReporting: (open: boolean) => void;
+}) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [reporting, setReporting] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (reporting) anchor.current?.scrollIntoView({ block: 'start' }); }, [reporting]);
   const [capturing, setCapturing] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/lifecycle/my-day'] });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' });
@@ -82,16 +99,32 @@ function DayJobCard({ j }: { j: DayJob }) {
             </div>
             {j.assignedToMe && <StatusBadge tone="info" dot={false} className="mt-1">Your job</StatusBadge>}
           </div>
-          {j.address && (
-            <a href={j.mapsUrl ?? '#'} target="_blank" rel="noreferrer" className="flex min-h-8 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">
+          {j.address && j.mapsUrl && (
+            <a href={j.mapsUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">
               <MapPin className="mt-0.5 size-4 shrink-0" /><span className="break-words">{j.address}</span>
             </a>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          {j.siteReview && (
+            <Link href={j.siteReview.href} data-testid="link-site-review" className="flex min-h-11 items-start gap-2">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-warn" />
+              <span className="min-w-0">
+                <span className="block text-[15px] font-medium text-brand">{j.siteReview.title}</span>
+                <span className="block text-small text-ink-muted">{j.siteReview.subtitle}</span>
+              </span>
+            </Link>
+          )}
+          <div className="space-y-1 border-t border-line pt-3">
+            <CrewSummary summary={j.report} />
+            {j.report.canFile && !j.report.filed && <p className="text-small text-ink-muted">Before clocking out, file the report or arrange a paid handoff. Record your actual hours.</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-2 [&_a]:min-h-11 [&_button]:min-h-11 [&_button]:whitespace-normal [&_button]:px-2">
             <Button variant="outline" asChild><Link href="/timeclock" data-testid="link-clock"><Clock /> Clock in/out</Link></Button>
-            {j.reportSubmitted
-              ? <Button variant="outline" onClick={() => setReporting((r) => !r)} data-testid="button-day-report"><CheckCircle2 className="text-green-600" /> Report filed</Button>
-              : <Button onClick={() => setReporting((r) => !r)} data-testid="button-day-report"><NotebookPen /> Daily report</Button>}
+            <Button variant={primary && !j.reportSubmitted ? 'default' : 'outline'}
+              onClick={() => setReporting(!reporting)} aria-expanded={reporting} data-testid="button-day-report">
+              {j.reportSubmitted ? <CheckCircle2 className="text-ok" /> : <NotebookPen />}
+              {reporting ? 'Close report' : j.reportSubmitted ? 'Report filed' : j.report.canFile ? 'Daily report'
+                : j.report.canManage && !j.report.lead ? 'Assign lead' : 'Crew notes'}
+            </Button>
             <Button variant="outline" onClick={() => setCapturing(true)} data-testid="button-day-change"><Camera /> Add-on / change</Button>
             <AskEngineering jobId={j.id} />
             {j.customerPhone
@@ -101,7 +134,20 @@ function DayJobCard({ j }: { j: DayJob }) {
           {j.customerPhone && <Link href={`/projects/${j.id}`} className="inline-flex min-h-8 items-center text-small font-medium text-brand hover:underline" data-testid="link-open-job">Open the job</Link>}
         </CardContent>
       </Card>
-      {reporting && <DailyReportForm jobId={j.id} onDone={() => { setReporting(false); void refresh(); }} />}
+      {reporting && <div ref={anchor} className="space-y-4">
+        <DailyReportForm jobId={j.id} date={date} onDone={() => { setReporting(false); void refresh(); }} />
+      </div>}
+      <FieldVisits jobId={j.id} date={date} />
+      {j.previous && <Card><CardContent className="py-3">
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-body-strong">Last visit · {dayLabel(j.previous.date)} · {j.previous.author}</summary>
+          {(['done','left','didntGoWell','notes','changeOrders'] as const).map((k, index) => j.previous!.sections[k] &&
+            <div key={k} className="my-2 text-body">
+              <p className="text-small text-ink-muted">{['Finished','Work left','Trouble','Notes','Change orders'][index]}</p>
+              <p className="whitespace-pre-wrap break-words">{j.previous!.sections[k]}</p>
+            </div>)}
+        </details>
+      </CardContent></Card>}
       {capturing && <AddChangeDialog jobId={j.id} money={false} onClose={() => setCapturing(false)} />}
 
       <Group title="Equipment" aside={<span data-testid="text-day-equipment">{t.ready} of {t.lines} here</span>} divided={false}>

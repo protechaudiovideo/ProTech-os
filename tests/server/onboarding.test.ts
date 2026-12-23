@@ -356,18 +356,19 @@ describe('content and policies (ONB-090)', () => {
     const itemId = lessonA!.contentItemId!;
     const oldVersion = lessonA!.contentVersionId!;
     const [cv] = await db.select().from(onbContentVersions).where(eq(onbContentVersions.id, oldVersion));
-    const base = { title: `${cv!.title} (rev)`, summary: cv!.summary, whyItMatters: cv!.whyItMatters, estimatedMinutes: cv!.estimatedMinutes, blocks: cv!.blocks, changeNote: 'wording', reassign: false, confirmSensitive: false, ownerApproved: true };
+    const base = { title: `${cv!.title} (rev)`, summary: cv!.summary, whyItMatters: cv!.whyItMatters, estimatedMinutes: cv!.estimatedMinutes, blocks: cv!.blocks, changeNote: 'wording', reassign: false, confirmSensitive: false, versionId: oldVersion };
 
     const tech = await person('technician');
     await expect(publishRevision(db, tech.actor, itemId, base)).rejects.toThrow(/manage/);
     await expect(publishRevision(db, admin.actor, itemId, { ...base, summary: 'Dealer cost and margin for this rack' })).rejects.toThrow(/financial/);
 
-    await publishRevision(db, admin.actor, itemId, base);
+    const first = await publishRevision(db, admin.actor, itemId, base);
     let [t] = await db.select().from(onbTasks).where(eq(onbTasks.id, lessonA!.id));
     expect(t!.contentVersionId).toBe(oldVersion);
     expect(t!.supersededAt).toBeNull();
 
-    const r = await publishRevision(db, admin.actor, itemId, { ...base, reassign: true });
+    await expect(publishRevision(db, admin.actor, itemId, base)).rejects.toThrow(/version changed/);
+    const r = await publishRevision(db, admin.actor, itemId, { ...base, versionId: first.versionId, reassign: true });
     expect(r.reassigned).toBeGreaterThanOrEqual(2);
     [t] = await db.select().from(onbTasks).where(eq(onbTasks.id, lessonA!.id));
     expect(t!.supersededAt).not.toBeNull();
@@ -392,13 +393,14 @@ describe('content and policies (ONB-090)', () => {
     expect((await db.select().from(onbTasks).where(eq(onbTasks.id, ack.id)))[0]!.status).toBe('completed');
   });
 
-  it('the library shows published content only, and "mark reviewed" removes the proposed label', async () => {
+  it('the library shows only published content and keeps manager review separate from owner approval', async () => {
     const admin = await person('admin');
     const items = await libraryItems(db);
     expect(items.length).toBeGreaterThan(20);
     const one = items.find((i) => !i.ownerApproved)!;
-    await markReviewed(db, admin.actor, one.itemId);
-    expect((await libraryItems(db)).find((i) => i.itemId === one.itemId)!.ownerApproved).toBe(true);
+    const [published] = await db.select().from(onbContentVersions).where(and(eq(onbContentVersions.contentItemId, one.itemId), eq(onbContentVersions.status, 'published')));
+    await markReviewed(db, admin.actor, one.itemId, published!.id);
+    expect((await libraryItems(db)).find((i) => i.itemId === one.itemId)).toMatchObject({ reviewedAt: expect.any(String), ownerApproved: false });
     const [first] = await db.select().from(onbContentItems).where(eq(onbContentItems.key, 'meet-the-team'));
     await db.update(onbContentVersions).set({ status: 'retired' }).where(eq(onbContentVersions.contentItemId, first!.id));
     expect((await libraryItems(db)).some((i) => i.itemId === first!.id)).toBe(false);

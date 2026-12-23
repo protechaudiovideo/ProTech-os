@@ -1,4 +1,12 @@
+import { isLineIncluded } from '@shared/proposals/calc';
 import type { QuoteLine } from '@shared/proposals/schemas';
+
+const RULE_ONLY = new Set(['pm', 'mobilization', 'invisible_labor', 'extra_parts']);
+
+/** The proposal lines that become the job's equipment list. */
+export function equipmentLinesOf(bom: QuoteLine[]): QuoteLine[] {
+  return bom.filter((l) => isLineIncluded(l) && l.kind === 'equipment' && !RULE_ONLY.has(l.ruleKey ?? '') && l.quantity > 0);
+}
 
 type Expected = Pick<QuoteLine, 'id' | 'sku' | 'model' | 'name' | 'location' | 'quantity'>;
 export type ReceivedEquipment = {

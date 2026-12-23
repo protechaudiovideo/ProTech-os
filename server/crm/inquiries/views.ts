@@ -9,6 +9,7 @@ import type { Principal } from '../../access/permissions';
 import { hasScope } from '../../access/middleware';
 import { notFound } from '../../lib/http';
 import { sha256 } from '../../lib/crypto';
+import { inquiryAppointment } from './bookings';
 import { candidates, identify, publicCandidate } from './match';
 
 export const canRouteService = (p: Principal) => worksTickets(p) && hasScope(p, 'service', 'edit');
@@ -80,24 +81,30 @@ export async function listInquiries(db: Db, p: Principal, q: z.infer<typeof list
   return { items: rows.map((r) => summary(r, p)), total: count.total };
 }
 
-export async function currentChoices(db: Db, row: InquiryRow, extraId?: string) {
-  const ids = row.state === 'review' ? (await identify(db, row.facts)).candidates : [];
+export async function currentChoices(db: Db, p: Principal, row: InquiryRow, extraId?: string) {
+  const matches = row.state === 'review' ? await identify(db, row.facts) : null;
+  const ids = [...(matches?.candidates ?? [])];
   if (row.customerId) ids.push(row.customerId);
   if (extraId && row.state === 'review') ids.push(extraId);
   const people = await candidates(db, ids);
-  const version = sha256(JSON.stringify([row, people]));
-  return { people, version };
+  const confirmed = row.customerId ?? (matches?.exact.length === 1 ? matches.exact[0] : undefined);
+  const appointmentCheck =
+    row.state === 'review' || row.state === 'lead' ? await inquiryAppointment(db, p, row, confirmed) : null;
+  const version = sha256(JSON.stringify([row, people, appointmentCheck]));
+  return { people, version, appointmentCheck, identifiers: matches?.identifiers ?? [] };
 }
 
 export async function inquiryDetail(db: Db, p: Principal, id: string, extraId?: string): Promise<InquiryDetail> {
   const [row] = await db.select().from(messages).where(eq(messages.id, id));
   if (!row) throw notFound('Inquiry not found.');
-  const { people, version } = await currentChoices(db, row, extraId);
+  const { people, version, appointmentCheck } = await currentChoices(db, p, row, extraId);
   const group = row.leadId
     ? eq(messages.leadId, row.leadId)
     : row.projectId
       ? eq(messages.projectId, row.projectId)
-      : null;
+      : row.ticketId && row.customerId && canReadService(p)
+        ? and(eq(messages.ticketId, row.ticketId), eq(messages.customerId, row.customerId))
+        : null;
   const related = group
     ? await db.select(fields).from(messages).where(group).orderBy(desc(messages.receivedAt), messages.id).limit(50)
     : [];
@@ -108,6 +115,7 @@ export async function inquiryDetail(db: Db, p: Principal, id: string, extraId?: 
     facts: row.facts,
     originalUrl: row.origin === 'gmail' ? gmailLink(row.sourceId) : null,
     canService: canRouteService(p),
+    appointmentCheck,
     version,
     candidates: people.map(publicCandidate),
     related: related.map((r) => summary(r, p)),

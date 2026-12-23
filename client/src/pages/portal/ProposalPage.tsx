@@ -15,7 +15,7 @@ import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { DevicePhoto, ProposalDocument } from '@/pages/proposals/components/proposal/ProposalDocument';
 import { AcceptAndSign } from './AcceptAndSign';
-import { base, day, imageUrl, openPayLink, usd, type ClientChoices, type PricedChoices, type ProposalDetail } from './api';
+import { base, day, imageUrl, openPayLink, paymentHold, usd, type ClientChoices, type PricedChoices, type ProposalDetail } from './api';
 import { PortalError, PROPOSAL_STATE } from './PortalHome';
 
 function Choice({ selected, disabled, onClick, kind, children, testId }: { selected: boolean; disabled: boolean; onClick: () => void; kind: 'check' | 'radio'; children: React.ReactNode; testId: string }) {
@@ -48,7 +48,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const key = `${base(token)}/proposals/${id}`;
   const qc = useQueryClient();
   const [, navigate] = useLocation();
-  const { data, error, isLoading } = useQuery<ProposalDetail>({ queryKey: [key], retry: false });
+  const { data, error, isLoading } = useQuery<ProposalDetail>({ queryKey: [key], retry: false, staleTime: 0, gcTime: 0 });
   const [choices, setChoices] = useState<ClientChoices | null>(null);
   const [estimate, setEstimate] = useState<{ choices: ClientChoices; price?: PricedChoices; error?: string } | null>(null);
   const [payMessage, setPayMessage] = useState<string | null>(null);
@@ -109,6 +109,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const alternates = [...new Set((data.choices?.options ?? []).filter((o) => o.group).map((o) => o.group))];
   const totals = { ...doc.totals, ...priced?.totals, adjustments: doc.totals.adjustments };
   const schedule = priced?.paymentSchedule ?? doc.paymentSchedule;
+  const hold = paymentHold(data.payment);
   const deposit = data.deposit && schedule.find(m => m.label === data.deposit?.label && m.due === data.deposit.due);
   const state = PROPOSAL_STATE[data.state];
   const chosen = live ? doc.supportPlans.flatMap((pl,i)=> choices?.plan==='p'+i || choices?.monitoring==='p'+i
@@ -198,11 +199,14 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
           <CardContent className="space-y-3 py-5">
             <p className="flex items-start gap-2 font-medium" data-testid="text-accepted"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.deposit && (
-              data.payment?.paid ? <p className="text-sm" data-testid="text-deposit-paid">Your deposit of {usd(data.deposit.amountCents)} is paid. We will be in touch to schedule.</p> : (
+              data.payment?.paid ? <p className="text-sm" data-testid="text-deposit-paid">Your deposit of {usd(data.deposit.amountCents)} is paid. We will be in touch to schedule.</p>
+              : hold ? <p role="status" className="text-sm">{hold}</p> : (
                 <div className="space-y-2 rounded-lg bg-muted/60 p-4">
-                  <p className="text-sm text-muted-foreground">{data.deposit.label} due now</p>
-                  <p className="text-2xl font-semibold tabular-nums">{usd(data.deposit.amountCents)}</p>
-                  <Button className="h-12 w-full text-base sm:w-auto" disabled={paying} onClick={() => void payDeposit()} data-testid="button-pay-deposit"><CreditCard /> Pay the deposit by card or bank</Button>
+                  <p className="text-sm text-muted-foreground">{data.payment?.paidCents
+                    ? `${usd(data.payment.paidCents)} applied to your deposit · Remaining balance`
+                    : `${data.deposit.label} due now`}</p>
+                  <p className="text-2xl font-semibold tabular-nums">{usd(data.payment?.balanceCents ?? data.deposit.amountCents)}</p>
+                  <Button className="h-12 w-full text-base sm:w-auto" disabled={paying} onClick={() => void payDeposit()} data-testid="button-pay-deposit"><CreditCard /> {data.payment?.paidCents ? 'Pay the balance' : 'Pay the deposit'} by card or bank</Button>
                   {payMessage && <p className="text-sm text-amber-700 dark:text-amber-400" role="status" data-testid="text-pay-message">{payMessage}</p>}
                   <p className="text-xs text-muted-foreground" data-testid="text-deposit-instructions">{data.deposit.instructions}</p>
                 </div>

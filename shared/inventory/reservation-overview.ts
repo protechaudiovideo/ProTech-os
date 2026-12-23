@@ -13,6 +13,7 @@ export type ReservationOverview = {
     links: Array<{ projectId: string; projectName: string; lineCount: number }>;
   }>;
   connected: boolean;
+  roomStock?: Array<{ projectId:string; projectName:string; reserved:number; pulled:number }>;
   pending: Array<{
     projectId: string;
     projectName: string;

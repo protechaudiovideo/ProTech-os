@@ -6,6 +6,9 @@ import type { Db } from '../../db';
 import { badRequest, conflict, HttpError } from '../../lib/http';
 import { getGmailClientForUser, type GmailClient } from '../../protrack/gmail';
 import { BUSINESS_MAILBOX } from '../../purchasing/ledger-mail';
+import { loadPrincipal } from '../../access/permissions';
+import { appointmentChecks, type AppointmentSubject } from './bookings';
+import { identify } from './match';
 import { capture } from './store';
 import { environment, failed, mailboxOwner, unchanged } from './feeds';
 import { parseMail, wixSender, type Mail, type MailChannel, type ParsedMessage } from './mail-parser';
@@ -123,6 +126,7 @@ async function read(db: Db, gmail: GmailClient, p: ReadParams, accept: (message:
 export async function previewMail(db: Db, userId: string, channel: MailChannel, label?: string): Promise<MailPreview> {
   const signal = AbortSignal.timeout(15_000);
   const items: MailPreview['items'] = [];
+  const subjects: AppointmentSubject[] = [];
   try {
     const { gmail } = await account(db, userId, signal);
     const labelId = channel === 'email' ? await selectedLabel(gmail, label) : null;
@@ -131,10 +135,28 @@ export async function previewMail(db: Db, userId: string, channel: MailChannel, 
       gmail,
       { channel, labelId, since: new Date(Date.now() - 30 * 86_400_000), through: new Date(), signal, preview: true },
       async ({ input, hold }) => {
-        const [found] = await db
-          .select({ state: salesInquiries.state })
+        const records = await db
+          .select({ state: salesInquiries.state, origin: salesInquiries.origin })
           .from(salesInquiries)
-          .where(eq(salesInquiries.sourceKey, 'gmail:' + input.sourceId));
+          .where(
+            inArray(salesInquiries.sourceKey, [
+              'gmail:' + input.sourceId,
+              'staff:' + input.channel + ':' + input.sourceId,
+            ]),
+          );
+        const found = records.find((entry) => entry.origin === 'gmail');
+        const manual = records.some((entry) => entry.origin === 'staff');
+        if (!hold) {
+          const { exact } = await identify(db, input.facts);
+          subjects.push({
+            id: input.sourceId,
+            createdAt: input.receivedAt,
+            customerId: exact.length === 1 ? exact[0] : null,
+            propertyId: null,
+            email: input.facts.email,
+            phone: input.facts.phone,
+          });
+        }
         const destination =
           found?.state === 'lead'
             ? 'Linked to a lead'
@@ -149,10 +171,20 @@ export async function previewMail(db: Db, userId: string, channel: MailChannel, 
           receivedAt: input.receivedAt,
           matched: !!found,
           originalUrl: gmailLink(input.sourceId),
-          outcome: found ? destination : (hold ?? 'Read successfully. No CRM record yet.'),
+          outcome: found
+            ? destination
+            : (hold ??
+              (manual ? 'Check the staff entry with this message ID.' : 'Read successfully. No CRM record yet.')),
         });
       },
     );
+    const owner = await loadPrincipal(db, userId);
+    if (!owner?.isAdmin || !(await mailboxOwner(db, userId))) throw reconnect();
+    const checks = await appointmentChecks(db, owner, subjects);
+    for (const [id, check] of checks) {
+      const item = items.find((item) => item.originalUrl === gmailLink(id));
+      if (item) item.outcome += ' · ' + check;
+    }
     return { complete, items };
   } catch (e) {
     if (e instanceof HttpError) throw e;

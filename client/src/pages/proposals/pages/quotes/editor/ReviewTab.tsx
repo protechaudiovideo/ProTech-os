@@ -15,6 +15,7 @@ import {
   publicationKey,
   publicationsKey,
   publishProposal,
+  requestManagerReview,
   shortFingerprint,
   type PublicationSummary,
 } from '../../../components/proposal/api';
@@ -45,13 +46,14 @@ export function ReviewTab({
   opportunity: Opportunity | null;
   onSave: () => Promise<boolean>;
   saving: boolean;
-  previewActions: ReactNode;
+  previewActions: (held: boolean) => ReactNode;
   onPrint?: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const pubs = useQuery({ queryKey: publicationsKey(quote.id), queryFn: ({ signal }) => fetchPublications(quote.id, signal) });
-  const [busy, setBusy] = useState<null | 'capture' | 'present'>(null);
+  const pubs = useQuery({ queryKey: publicationsKey(quote.id), queryFn: ({ signal }) => fetchPublications(quote.id, signal),
+    refetchOnMount: 'always' });
+  const [busy, setBusy] = useState<null | 'capture' | 'present' | 'review'>(null);
   const [confirmPresent, setConfirmPresent] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [compare, setCompare] = useState<{ a: string; b: string } | null>(null);
@@ -77,12 +79,29 @@ export function ReviewTab({
   }, [draft, validation.issues.length, client, opportunity, quote.number, quote.version, ws.company]);
 
   const current = pubs.data?.current ?? null;
+  const engineeringHold = pubs.data?.engineeringHold;
+  const estimate = pubs.data?.estimateReview;
+  const preventPresentation = !!engineeringHold || pubs.isError || pubs.isFetching || estimate === 'pending' || estimate === 'required';
   const previewDoc = dirty || !current ? localDoc : { ...current.document, allowances: current.allowances };
   const publications = pubs.data?.publications ?? [];
   const matching = publications.find((p) => current && p.fingerprint === current.fingerprint);
 
   const refresh = async () => {
     await Promise.all([qc.invalidateQueries({ queryKey: publicationsKey(quote.id) }), qc.invalidateQueries({ queryKey: WORKSPACE_KEY })]);
+  };
+
+  const requestReview = async () => {
+    if (!current || !pubs.data || estimate !== 'required' || busy || dirty) return;
+    setBusy('review');
+    try {
+      const result = await requestManagerReview({ quoteId: quote.id, expectedFingerprint: current.fingerprint, revision: pubs.data.revision });
+      if (result.requested) toast.show({ kind: 'success', message: 'Estimate review requested in Inbox. Nothing was presented or sent.' });
+    } catch (e) {
+      toast.show({ kind: 'error', message: errorMessage(e) });
+    } finally {
+      await pubs.refetch();
+      setBusy(null);
+    }
   };
 
   const doPublish = async (action: 'capture' | 'present') => {
@@ -124,10 +143,29 @@ export function ReviewTab({
     <div className="qe-review">
       <div className="stack-l qe-review-side">
         <div className="card card-pad stack">
-          {previewActions}
-          <p className="small muted">
+          {previewActions(preventPresentation)}
+          {engineeringHold ? (
+            <Banner kind="danger" title="Presentation on hold">
+              <Link to={'/quotes/' + quote.id + '?tab=engineering'}>Review the saved design in Engineering</Link>
+            </Banner>
+          ) : estimate === 'required' || estimate === 'pending' ? (
+            <Banner kind="warn" title="Estimate needs review">
+              {estimate === 'pending' ? 'A proposal manager must resolve the review in Inbox.'
+                : 'Check network capacity, coverage, parts and labor. Request a proposal manager’s review in Inbox before presenting.'}
+            </Banner>
+          ) : <p className="small muted">
             Present opens a scrolling proposal. Use the arrow beside Present to choose animated slides. Both views are private and leave the proposal status unchanged.
-          </p>
+          </p>}
+          {!engineeringHold && estimate === 'required' && (
+            <Button disabled={dirty || !current || pubs.isFetching || !!busy} pending={busy === 'review'} onClick={() => void requestReview()}>
+              Request estimate review
+            </Button>
+          )}
+          {!engineeringHold && estimate === 'pending' && (
+            <Button disabled={!!busy} pending={pubs.isFetching} onClick={() => void pubs.refetch()}>
+              Check review status
+            </Button>
+          )}
         </div>
         {validation.issues.length > 0 && (
           <Banner kind="danger" title={`${validation.issues.length} issue${validation.issues.length === 1 ? '' : 's'} to fix`}>
@@ -142,8 +180,8 @@ export function ReviewTab({
         <div className="card card-pad stack">
           <h2 className="qe-h2">Status & actions</h2>
           <p className="small muted">
-            {status === 'open' && 'Open draft. Preserve snapshots as you go; mark it presented once you have shown it to the client.'}
-            {status === 'presented' && 'Presented (recorded internally). Record approval you received outside ProTech OS, mark it declined, or reopen it to edit.'}
+            {status === 'open' && (ws.canRelease ? 'Open draft. Save a snapshot as you go. Mark it presented after showing it to the client.' : 'You can save a snapshot or preview this draft privately. Ben reviews and releases the final proposal.')}
+            {status === 'presented' && (ws.canRelease ? 'Presented. Record the client’s decision or reopen the proposal to edit it.' : 'Presented. Ben records the client’s decision or reopens the proposal for editing.')}
             {status === 'declined' && 'Declined. Reopen it to make changes, or create a new version.'}
             {status === 'accepted' && 'Accepted. The approved snapshot is preserved and the proposal can no longer change.'}
           </p>
@@ -157,13 +195,13 @@ export function ReviewTab({
               <Button icon={<Camera aria-hidden />} disabled={blockers.length > 0 || !current} pending={busy === 'capture'} onClick={() => void doPublish('capture')}>
                 Preserve fixed snapshot
               </Button>
-              {status === 'open' && (
-                <Button variant="primary" icon={<Presentation aria-hidden />} disabled={presentBlockers.length > 0 || !current} onClick={() => setConfirmPresent(true)}>
+              {ws.canRelease && status === 'open' && (
+                <Button variant="primary" icon={<Presentation aria-hidden />} disabled={preventPresentation || presentBlockers.length > 0 || !current} onClick={() => setConfirmPresent(true)}>
                   Mark as presented…
                 </Button>
               )}
-              {status === 'presented' && (
-                <Button variant="primary" icon={<FileCheck2 aria-hidden />} disabled={dirty || !matching} onClick={() => setApprovalOpen(true)}>
+              {ws.canRelease && status === 'presented' && (
+                <Button variant="primary" icon={<FileCheck2 aria-hidden />} disabled={preventPresentation || dirty || !matching} onClick={() => setApprovalOpen(true)}>
                   Record offline approval…
                 </Button>
               )}
@@ -181,9 +219,15 @@ export function ReviewTab({
             <div className="qe-accepted">
               <CheckCircle2 aria-hidden />
               <div className="small">
-                Approval reported by <strong>{quote.acceptanceSnapshot.approverName}</strong>, recorded by {quote.acceptanceSnapshot.recordedBy} on{' '}
-                {formatInstant(quote.acceptanceSnapshot.acceptedAt)}.
-                <div className="xs muted">Offline approval record — not an electronic signature.</div>
+                {quote.acceptanceSnapshot.method === 'e_signature' ? (
+                  <>Signed by <strong>{quote.acceptanceSnapshot.approverName}</strong> with ProTech Sign on {formatInstant(quote.acceptanceSnapshot.acceptedAt)}.</>
+                ) : (
+                  <>
+                    Approval reported by <strong>{quote.acceptanceSnapshot.approverName}</strong>, recorded by {quote.acceptanceSnapshot.recordedBy} on{' '}
+                    {formatInstant(quote.acceptanceSnapshot.acceptedAt)}.
+                    <div className="xs muted">Offline approval record — not an electronic signature.</div>
+                  </>
+                )}
                 {quote.acceptedPublicationId && (
                   <Link to={`/proposal/${quote.acceptedPublicationId}`} className="xs">
                     Open approved snapshot
@@ -192,7 +236,7 @@ export function ReviewTab({
               </div>
             </div>
           )}
-          <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Snapshots are private owner records. Nothing is emailed or shared by ProTech OS.'}</p>
+          <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Saving a snapshot sends nothing.'}</p>
         </div>
 
         <details className="card" open={publications.length > 0 || pubs.isError}>
@@ -252,7 +296,7 @@ export function ReviewTab({
             <Eye size={16} aria-hidden />
             <strong className="small">{dirty ? 'Preview of unsaved draft' : 'Preview of saved proposal'}</strong>
             <Badge tone="info" plain>
-              Private owner view
+              Private staff view
             </Badge>
           </div>
           <Button size="s" icon={<Printer aria-hidden />} disabled={!onPrint || !!busy} onClick={onPrint}>
@@ -280,7 +324,7 @@ export function ReviewTab({
             <Button onClick={() => setConfirmPresent(false)} disabled={!!busy}>
               Cancel
             </Button>
-            <Button variant="primary" pending={busy === 'present'} onClick={() => void doPublish('present')}>
+            <Button variant="primary" disabled={preventPresentation || presentBlockers.length > 0 || !current} pending={busy === 'present'} onClick={() => void doPublish('present')}>
               Mark presented
             </Button>
           </>
@@ -295,7 +339,7 @@ export function ReviewTab({
       </Dialog>
 
       <ApprovalDialog
-        open={approvalOpen}
+        open={approvalOpen && !engineeringHold}
         onOpenChange={setApprovalOpen}
         publications={publications}
         currentFingerprint={current?.fingerprint ?? null}

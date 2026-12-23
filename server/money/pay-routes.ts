@@ -7,36 +7,46 @@ import { Router, type Request } from 'express';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, payments, type Invoice } from '@shared/schema';
-import { cardFeeCents, INVOICE_KIND_LABELS, MAX_CARD_FEE_PERCENT, MIN_PAYMENT_CENTS, PAYMENT_METHOD_LABELS, type InvoiceKindValue, type PaymentMethodValue } from '@shared/payments';
+import { INVOICE_KIND_LABELS, MIN_PAYMENT_CENTS, PAYMENT_METHOD_LABELS, type InvoiceKindValue, type PaymentMethodValue } from '@shared/payments';
 import type { Db } from '../db';
 import { badRequest, clientIp, conflict, HttpError, notFound, parseBody } from '../lib/http';
 import { rateLimit } from '../lib/rate-limit';
 import { localDate } from '../lifecycle/store';
 import { classifyStripeError } from '../proposals/services/payments/gateway';
-import { invoiceByToken, scheduleContext } from './invoices';
-import { getPaymentSettings } from './payment-settings';
+import { invoiceIdentity } from './identity';
+import { invoiceByToken, requireInvoiceEvidence, scheduleContext } from './invoices';
+import { earlierInstructions, getPaymentSettings } from './payment-settings';
 import { applyPaymentIntent } from './payments';
-import { fakeStripeEnabled, payGateway, stripeState } from './stripe';
+import { fakeStripeEnabled, payGateway, stripeState, type StripeState } from './stripe';
+import { checkoutFees } from './card-fees';
 import { fakeStripe, type FakeOutcome } from './stripe-fake';
 import { handleStripeEvent } from './webhooks';
 
 const BUSINESS = { name: 'ProTech Audio & Video', email: null as string | null };
 
-export async function publicInvoiceView(db: Db, inv: Invoice) {
+export async function publicInvoiceView(db: Db, inv: Invoice, provider?: StripeState) {
   const settings = await getPaymentSettings(db);
-  const state = await stripeState(db);
+  const state = provider ?? await stripeState(db);
   const [c] = inv.customerId ? await db.select({ name: customers.displayName, firstName: customers.firstName }).from(customers).where(eq(customers.id, inv.customerId)) : [];
   const schedule = await scheduleContext(db, inv.jobId);
-  const jobName = inv.jobId ? ((await db.execute<{ name: string; number: string | null }>(sqlJob(inv.jobId))).rows[0] ?? null) : null;
+  const jobName = inv.jobId ? ((await db.execute<{ name: string; number: string | null }>(sqlJob(inv.jobId, inv.customerId))).rows[0] ?? null) : null;
   const rows = await db.select().from(payments).where(and(eq(payments.invoiceId, inv.id), isNull(payments.voidedAt))).orderBy(asc(payments.receivedAt));
+  if ((inv.jobId && !jobName) || rows.some(p => (p.customerId && p.customerId !== inv.customerId) ||
+      (p.jobId && p.jobId !== inv.jobId)) || !(await invoiceIdentity(db, inv)))
+    throw notFound('This payment link is not valid. Ask ProTech for a new one.');
   const balance = inv.status === 'void' ? 0 : Math.max(0, inv.amountCents - inv.paidCents);
   const open = Math.max(0, balance - inv.pendingCents);
   const closed = ['void', 'paid', 'draft'].includes(inv.status);
+  // A corrected observation can withdraw the earned milestone before delivery. A received
+  // invoice remains payable on its original terms unless the office voids it.
+  const underReview = !closed && !inv.sentAt && !!inv.milestoneId &&
+    !(await requireInvoiceEvidence(db, inv).then(() => true, () => false));
   const reason = inv.status === 'void' ? 'This invoice was cancelled.' : inv.status === 'paid' ? 'This invoice is paid. Thank you!'
+    : underReview ? 'This installment is under review. Please contact the office.'
     : inv.status === 'draft' ? 'This invoice is not ready yet.'
       : open <= 0 && inv.pendingCents > 0 ? 'Your bank payment is processing. Nothing else is due right now.'
         : open < MIN_PAYMENT_CENTS ? 'Nothing is due online right now.'
-          : !state.ready ? 'Online payment is not available yet. Please pay by check, or call us.'
+          : !state.ready ? 'Online payment is not available right now. Please contact our office for help.'
             : null;
   return {
     business: BUSINESS,
@@ -44,7 +54,7 @@ export async function publicInvoiceView(db: Db, inv: Invoice) {
     invoice: {
       number: inv.number, kind: inv.kind, kindLabel: INVOICE_KIND_LABELS[inv.kind as InvoiceKindValue] ?? 'Invoice', label: inv.label, status: inv.status,
       issuedOn: localDate(inv.issuedAt), dueDate: inv.dueDate, lines: inv.lines.map((l) => ({ label: l.label, amountCents: l.amountCents, detail: l.detail ?? null })),
-      amountCents: inv.amountCents, paidCents: inv.paidCents, pendingCents: inv.pendingCents, balanceCents: balance, terms: settings.terms,
+      amountCents: inv.amountCents, paidCents: inv.paidCents, pendingCents: inv.pendingCents, balanceCents: balance, terms: inv.paymentTerms ?? (await earlierInstructions(db)).terms,
       overdue: balance > 0 && !closed && !!inv.dueDate && inv.dueDate < localDate(),
     },
     customer: { name: c?.name ?? null, firstName: c?.firstName ?? null },
@@ -57,12 +67,12 @@ export async function publicInvoiceView(db: Db, inv: Invoice) {
     })),
     pay: {
       available: !closed && !reason, reason, amountCents: open, mode: state.mode, fake: state.fake, publishableKey: state.ready ? state.publishableKey : null,
-      cardFeePercent: settings.cardFeeEnabled ? Math.min(settings.cardFeePercent, MAX_CARD_FEE_PERCENT) : 0, cardFeeCents: cardFeeCents(open, settings), achFeeCents: 0,
+      ...checkoutFees(open, settings, state),
     },
   };
 }
 
-const sqlJob = (jobId: string) => sql`select name, number from core.projects where id = ${jobId}`;
+const sqlJob = (jobId: string, customerId: string | null) => sql`select name, number from core.projects where id = ${jobId} and customer_id is not distinct from ${customerId}`;
 
 async function limit(db: Db, req: Request, bucket: string, n: number) {
   await rateLimit(db, `pay:${bucket}:${clientIp(req)}`, n, 15 * 60_000);
@@ -85,6 +95,7 @@ export function publicPayRoutes(db: Db) {
   const r = Router();
   const token = (req: Request) => z.string().max(80).parse(req.params.token);
 
+  // @mcp skip Only a payer using the private invoice link can see checkout details or initiate payment.
   r.get('/:token', async (req, res) => {
     noStore(res);
     await limit(db, req, 'view', 300);
@@ -92,15 +103,16 @@ export function publicPayRoutes(db: Db) {
     res.json(await publicInvoiceView(db, inv));
   });
 
-  // Starts a card or bank payment for the open balance (the card fee, when switched on, only on cards).
+  // Use the same provider state to quote and create the intent. The client never supplies a rate or amount.
+  // @mcp skip Only a payer using the private invoice link can see checkout details or initiate payment.
   r.post('/:token/intent', async (req, res) => {
     noStore(res);
     await limit(db, req, 'intent', 40);
     const inv = await invoiceByToken(db, token(req));
     const body = parseBody(z.object({ method: z.enum(['card', 'ach']), consent:depositConsentSchema.optional() }), req);
-    const view = await publicInvoiceView(db, inv);
-    if (!view.pay.available) throw conflict(view.pay.reason ?? 'This invoice cannot be paid online right now.', 'not_payable');
     const state = await stripeState(db);
+    const view = await publicInvoiceView(db, inv, state);
+    if (!view.pay.available) throw conflict(view.pay.reason ?? 'This invoice cannot be paid online right now.', 'not_payable');
     const amount = view.pay.amountCents;
     const fee = body.method === 'card' ? view.pay.cardFeeCents : 0;
     const total = amount + fee;
@@ -113,7 +125,8 @@ export function publicPayRoutes(db: Db) {
         description: `${BUSINESS.name} invoice ${inv.number}${fee ? ' (includes card processing fee)' : ''}`,
         metadata: { protech_invoice_id: inv.id, protech_invoice_number: inv.number, protech_card_fee_cents: String(fee), protech_env: state.mode },
       }, consent?key+"_"+consent.suffix:key);
-      if (!pi.client_secret || pi.amount !== total || pi.metadata?.protech_invoice_id !== inv.id) throw new HttpError(502, 'The payment service returned something unexpected. Nothing was charged.', 'stripe_mismatch');
+      if (!pi.client_secret || pi.amount !== total || pi.metadata?.protech_invoice_id !== inv.id ||
+        Number(pi.metadata?.protech_card_fee_cents ?? 0) !== fee) throw new HttpError(502, 'The payment service returned something unexpected. Nothing was charged.', 'stripe_mismatch');
       if(consent) {
         if(pi.customer!==consent.customer || pi.setup_future_usage!=='off_session') throw conflict('Could not confirm the authorization setup.');
         await consent.record(pi.id);

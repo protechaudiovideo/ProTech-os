@@ -12,6 +12,7 @@ import { automationFirings, purchaseOrders, type PurchaseOrder } from '@shared/s
 import type { Db } from '../db';
 import { outboundEnabled } from '../env';
 import { assertWebhookConfigured, postToWebhook } from '../missioncontrol/webhook';
+import { claimChecks } from '../purchasing/procurement';
 import { onOrderApproved, orderLines } from '../purchasing/orders';
 import { finishFiring, isRuleOn, runSafely } from './store';
 
@@ -50,11 +51,18 @@ export async function orderPayload(db: Db, order: PurchaseOrder): Promise<Record
     approved_at: order.approvedAt?.toISOString() ?? null,
     approved_by: order.approvedAuto ? 'purchase rules' : order.approvedByName,
     claim_with: { list: 'purchasing_orders_ready', claim: 'purchasing_order_claim' },
-    text: `Order ${order.number} (${order.vendor}, PO "${order.poName}") is approved and ready to place. Read it with purchasing_orders_ready and claim it with purchasing_order_claim before placing it.`,
+    text: `Order ${order.number} (${order.vendor}, PO "${order.poName}") was approved. Check purchasing_orders_ready. Only for an authorized purchase, claim once and run purchasing_order_check_checkout before submitting. Reconcile uncertain vendor results before retrying.`,
   };
 }
 
 /** Why a push is held right now, or null when it may be sent. */
+async function readyToNotify(db:Db,snapshot:PurchaseOrder) {
+  const [order]=await db.select().from(purchaseOrders).where(eq(purchaseOrders.id,snapshot.id));
+  if (!order || order.status!=='approved' || orderPushKey(order)!==orderPushKey(snapshot)) return false;
+  const {holds}=await claimChecks(db,order,await orderLines(db,order.id));
+  return !holds.length;
+}
+
 async function holdReason(db: Db): Promise<string | null> {
   if (!(await isRuleOn(db, RULE))) return 'the GrokBot switch is off';
   if (!outboundEnabled()) return 'sending is off (OUTBOUND_ENABLED)';
@@ -78,7 +86,7 @@ export async function pushApprovedOrder(db: Db, order: PurchaseOrder): Promise<v
   await runSafely(db, RULE, orderPushKey(order), { id: order.coreProjectId, name: order.jobName ?? order.customerName }, async () => {
     const payload = await orderPayload(db, order);
     const label = describe(order, Number(payload.line_count));
-    const held = await holdReason(db);
+    const held = await holdReason(db) ?? (await readyToNotify(db,order) ? null : 'the approval or a purchase condition changed');
     if (held) return { status: 'held', summary: `${label}: held, not sent (${held}).`, patch: { payload, detail: { orderId: order.id } } };
     const out = await attempt(payload, label);
     return { ...out, patch: { ...out.patch, payload, detail: { orderId: order.id } } };
@@ -102,11 +110,11 @@ export async function sendQueuedPushes(db: Db): Promise<{ sent: number; waiting:
       dropped++;
       continue;
     }
-    if (held) {
+    if (held || !await readyToNotify(db,order)) {
       waiting++;
       continue;
     }
-    const out = await attempt(f.payload ?? (await orderPayload(db, order)), describe(order, Number(f.payload?.line_count ?? 0)));
+    const out = await attempt(await orderPayload(db, order), describe(order, Number(f.payload?.line_count ?? 0)));
     await finishFiring(db, f.id, out.status, out.summary, { ...out.patch, attempts: f.attempts + 1 });
     if (out.status === 'sent') sent++;
     else waiting++;

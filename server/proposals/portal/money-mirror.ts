@@ -1,46 +1,65 @@
-// The job's invoices and payments for the client portal (CLP-043..045), kept from the money events (P1 emits them,
-// server/money/events.ts). A payment on a deposit or change-order invoice marks that document paid, tells Ben and
-// goes on the customer's timeline.
-import { and, eq, sql } from 'drizzle-orm';
-import { clientDocuments, clientPortalInvoices, clientPortalPayments } from '@shared/schema';
+// The mirror is a delivery aid. Replaying a receipt, refund or void must use the
+// current native ledger and must never regress to the original event's amounts.
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { clientDocuments, clientPortalInvoices, clientPortalPayments, invoices, payments, type Payment } from '@shared/schema';
 import type { Db } from '../../db';
 import { onInvoiceIssued, onPaymentChanged, onPaymentRecorded, type RecordedPayment } from '../../money/events';
-import { notifyStep, timeline, updateDocument } from './documents';
+import { onInvoiceVoided } from '../../money/invoices';
+import { invoiceLedgers } from '../../money/settlement';
+import { notifyStep, timeline } from './documents';
+import { linkedSettlement, paymentDocumentFor } from './settlement';
 
 const money = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-const COUNTED = ['succeeded', 'partially_refunded', 'disputed'];
 
-onInvoiceIssued(async (db, e) => {
-  const values = {
-    number: e.number, kind: e.kind, jobId: e.jobId, customerId: e.customerId, amountCents: e.amountCents, dueDate: e.dueDate,
-    issuedAt: new Date(e.issuedAt), milestoneId: e.milestoneId ?? null, changeOrderId: e.changeOrderId ?? null, updatedAt: new Date(),
-  };
-  await db.insert(clientPortalInvoices).values({ invoiceId: e.invoiceId, ...values }).onConflictDoUpdate({ target: clientPortalInvoices.invoiceId, set: values });
-  // The deposit or change-order invoice of a document the client accepted (when P1 issued it on its own).
-  if (e.kind === 'change_order' && e.changeOrderId) {
-    await db.update(clientDocuments).set({ invoiceId: e.invoiceId, updatedAt: new Date() })
-      .where(and(eq(clientDocuments.kind, 'change_order'), eq(clientDocuments.refId, e.changeOrderId), sql`${clientDocuments.invoiceId} is null`));
-  }
-  if (e.kind === 'deposit' && e.jobId) {
-    await db.update(clientDocuments).set({ invoiceId: e.invoiceId, updatedAt: new Date() })
-      .where(and(eq(clientDocuments.kind, 'proposal'), eq(clientDocuments.jobId, e.jobId), sql`${clientDocuments.acceptedAt} is not null and ${clientDocuments.invoiceId} is null`));
-  }
-});
-
-async function onPayment(db: Db, e: RecordedPayment) {
-  const values = { invoiceId: e.invoiceId, jobId: e.jobId, customerId: e.customerId, amountCents: e.amountCents, method: e.method, status: e.status, receivedAt: new Date(e.receivedAt), updatedAt: new Date() };
-  await db.insert(clientPortalPayments).values({ paymentId: e.paymentId, ...values }).onConflictDoUpdate({ target: clientPortalPayments.paymentId, set: values });
-  if (!e.invoiceId) return;
-  const [paid] = (await db.execute(sql`select coalesce(sum(amount_cents), 0)::bigint as n from core.client_portal_payments where invoice_id = ${e.invoiceId} and status in ('succeeded', 'partially_refunded', 'disputed')`)).rows as Array<{ n: string }>;
-  await db.update(clientPortalInvoices).set({ paidCents: Number(paid?.n ?? 0), updatedAt: new Date() }).where(eq(clientPortalInvoices.invoiceId, e.invoiceId));
-  if (!COUNTED.includes(e.status)) return;
-  const [d] = await db.select().from(clientDocuments).where(eq(clientDocuments.invoiceId, e.invoiceId));
-  if (!d || d.paidAt) return;
-  const doc = await updateDocument(db, d.id, { paidAt: new Date(e.receivedAt) });
-  const body = `${money(e.amountCents)} by ${e.method === 'ach' ? 'bank transfer (ACH)' : e.method}.`;
-  await timeline(db, doc, 'paid', `${doc.kind === 'proposal' ? 'Deposit' : 'Change order'} paid: ${doc.title}`, body);
-  await notifyStep(db, doc, 'paid', body);
+async function mirrorReceipt(db: Db, p: Payment) {
+  const values = { invoiceId: p.invoiceId, jobId: p.jobId, customerId: p.customerId, amountCents: p.amountCents,
+    method: p.method, status: p.voidedAt ? 'failed' : p.status, receivedAt: p.receivedAt, updatedAt: new Date() };
+  await db.insert(clientPortalPayments).values({ paymentId: p.id, ...values })
+    .onConflictDoUpdate({ target: clientPortalPayments.paymentId, set: values });
 }
 
+async function refreshInvoice(db: Db, invoiceId: string, paymentId?: string) {
+  await db.transaction(async tx => {
+    // Serialize back-to-back event deliveries before reading the current ledger.
+    await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, invoiceId)).for('update');
+    const ledger = (await invoiceLedgers(tx, [invoiceId])).get(invoiceId);
+    if (!ledger) return;
+    const i = ledger.invoice;
+    if (paymentId) {
+      const p = ledger.payments.find(row => row.id === paymentId);
+      if (!p || p.jobId !== i.jobId || p.customerId !== i.customerId) return;
+      await mirrorReceipt(tx, p);
+    }
+    const values = { number: i.number, kind: i.kind, jobId: i.jobId, customerId: i.customerId, amountCents: i.amountCents,
+      paidCents: ledger.settlement.paidCents, dueDate: i.dueDate, issuedAt: i.issuedAt, milestoneId: i.milestoneId,
+      changeOrderId: i.changeOrderId, updatedAt: new Date() };
+    await tx.insert(clientPortalInvoices).values({ invoiceId, ...values })
+      .onConflictDoUpdate({ target: clientPortalInvoices.invoiceId, set: values });
+
+    const d = await paymentDocumentFor(tx, i);
+    if (!d || (!d.invoiceId && ['void', 'draft'].includes(i.status))) return;
+    const payment = linkedSettlement(d, ledger);
+    const paidAt = payment.paidAt ? new Date(payment.paidAt) : null;
+    if (d.invoiceId === invoiceId && d.paidAt?.getTime() === paidAt?.getTime()) return;
+    const [doc] = await tx.update(clientDocuments).set({ invoiceId, paidAt, updatedAt: new Date() }).where(and(
+      eq(clientDocuments.id, d.id), eq(clientDocuments.jobId, d.jobId), eq(clientDocuments.customerId, i.customerId!),
+      d.invoiceId ? eq(clientDocuments.invoiceId, invoiceId) : isNull(clientDocuments.invoiceId),
+      sql`${clientDocuments.acceptedAt} is not null and ${clientDocuments.signedAt} is not null and ${clientDocuments.declinedAt} is null`,
+    )).returning();
+    if (!doc || !paidAt || d.paidAt) return;
+    const body = `${money(i.amountCents)} applied to invoice ${i.number}.`;
+    await timeline(tx, doc, 'paid', `${doc.kind === 'proposal' ? 'Deposit' : 'Change order'} paid: ${doc.title}`, body);
+    await notifyStep(tx, doc, 'paid', body);
+  });
+}
+
+async function onPayment(db: Db, e: RecordedPayment) {
+  if (e.invoiceId) return refreshInvoice(db, e.invoiceId, e.paymentId);
+  const [row] = await db.select().from(payments).where(and(eq(payments.id, e.paymentId), isNull(payments.invoiceId)));
+  if (row) await mirrorReceipt(db, row);
+}
+
+onInvoiceIssued((db, e) => refreshInvoice(db, e.invoiceId));
+onInvoiceVoided((db, id) => refreshInvoice(db, id));
 onPaymentRecorded(onPayment);
 onPaymentChanged(onPayment);

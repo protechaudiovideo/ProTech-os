@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { IntakeStatus } from './intake-status';
 import { ApiError, post } from '@/lib/api';
@@ -42,7 +44,7 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
   const latest = c.lastOutcome;
   const late = c.dueOn && c.dueOn < today;
   const due = late ? `Overdue · ${shortDate(c.dueOn!)}` : item.badge;
-  const reason = c.reminders[0]?.note || c.notes || c.reasons.join(' · ');
+  const reason = c.bookingReview || c.reminders[0]?.note || c.notes || c.reasons.join(' · ');
   const history = [elapsed(c.receivedAt, today), !latest && 'Check last contact',
     latest && !reason.startsWith(CALL_LABELS[latest.outcome]) && CALL_LABELS[latest.outcome],
     !c.owner && 'Unassigned'].filter(Boolean).join(' · ');
@@ -52,9 +54,10 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-[15px] font-semibold leading-[22px]">{item.title}</h3>
-            <StatusBadge tone={late ? 'danger' : c.dueOn ? 'warn' : 'neutral'} dot={false}>{due}</StatusBadge>
+            <StatusBadge tone={late ? 'danger' : c.dueOn || c.bookingReview ? 'warn' : 'neutral'} dot={false}>{due}</StatusBadge>
           </div>
           {item.title !== c.title && <p className="text-sm leading-5">{c.title}</p>}
+          {c.fit && c.fit.kind !== 'unknown' && <p className="text-small font-medium text-ink-muted">{c.fit.label}</p>}
         </div>
         <div className="min-w-0">
           {(reason || c.source) && <p className="line-clamp-2 text-small text-ink-muted">{[c.source, reason].filter(Boolean).join(' · ')}</p>}
@@ -62,14 +65,14 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
         </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
-        {c.phone ? <Button asChild variant="secondary" size="sm" className="h-11">
+        {c.bookingReview ? null : c.phone ? <Button asChild variant="secondary" size="sm" className="h-11">
           <a href={`tel:${c.phone}`} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
         </Button> : <span className="text-small text-ink-muted">No phone</span>}
-        {c.allowedOutcomes.length > 0 && <Button variant="outline" size="sm" className="h-11"
+        {!c.bookingReview && c.allowedOutcomes.length > 0 && <Button variant="outline" size="sm" className="h-11"
           onClick={() => open({ item, mode: 'outcome' })} aria-label={`Record outcome for ${item.title}`}>Outcome</Button>}
         <Button size="sm" variant="ghost" className="h-11 max-w-full gap-0.5 px-1 text-brand"
           aria-label={`Open request for ${item.title}`} onClick={() => open({ item, mode: 'request' })}>
-          {c.sources.length ? 'Details' : 'Request'} <ChevronRight />
+          {c.bookingReview ? 'Review booking' : c.sources.length ? 'Details' : 'Request'} <ChevronRight />
         </Button>
       </div>
       {!!c.sources.length && <div className="flex min-w-0 flex-wrap gap-x-3">
@@ -80,10 +83,20 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
   );
 }
 
-function RequestDetails({ item }: { item: Entry }) {
+function RequestDetails({ item, checked, setChecked }: { item: Entry; checked: boolean; setChecked: (v: boolean) => void }) {
   const c = item.call;
   return (
     <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
+      {c.bookingReview && <div className="space-y-1 border-b border-line pb-2">
+        <p className="font-medium">Check booking</p>
+        <p>{c.bookingReview}</p>
+        {c.opportunities.map(o => <a className="flex min-h-11 items-center text-brand" key={o.id} href={`/proposals/opportunities?focus=${encodeURIComponent(o.id)}`}>
+          {o.name} <ChevronRight className="size-4 shrink-0" />
+        </a>)}
+        <label className="flex min-h-11 items-center gap-2">
+          <Checkbox checked={checked} onCheckedChange={v => setChecked(v === true)} />I checked the booking details.
+        </label>
+      </div>}
       <div>
         <p className="font-medium">{c.title}</p>
         <p className="text-small text-ink-muted">{c.source || 'CRM lead'} · {dateTime(c.receivedAt)}</p>
@@ -92,9 +105,13 @@ function RequestDetails({ item }: { item: Entry }) {
         {!!c.sources.length && <div className="flex flex-wrap gap-x-3">{c.sources.map(s => <SourceLink source={s} key={s.href} />)}</div>}
       </div>
       <div className="border-t border-line pt-3">
+        {c.fit && <div className="mb-3">
+          <p className="font-medium">Suggested fit · {c.fit.label}</p>
+          <p className="text-small text-ink-muted">{c.fit.detail}</p>
+        </div>}
         <p>{c.owner ? `Assigned to ${c.owner}` : 'Unassigned'}</p>
         {c.email && <p>{c.email}</p>}
-        {c.phone ? <a className="inline-flex h-11 items-center gap-2 text-brand" href={`tel:${c.phone}`}><Phone className="size-4" />{formatPhone(c.phone)}</a> : <p>No phone on file</p>}
+        {c.bookingReview && !checked ? null : c.phone ? <a className="inline-flex h-11 items-center gap-2 text-brand" href={`tel:${c.phone}`}><Phone className="size-4" />{formatPhone(c.phone)}</a> : <p>No phone on file</p>}
         {c.lastOutcome ? <p>{CALL_LABELS[c.lastOutcome.outcome]} · {dateTime(c.lastOutcome.at)}{c.lastOutcome.note && ` · ${c.lastOutcome.note}`}</p> : <p>Check last contact</p>}
         {c.lastContact && <p className="text-small text-ink-muted">Latest {c.lastContact.kind} on this contact’s timeline · {dateTime(c.lastContact.at)}</p>}
         {c.reminders.map(r => <p key={r.id}>Follow up {shortDate(r.dueOn)}{r.note && ` · ${r.note}`}</p>)}
@@ -116,6 +133,9 @@ function CallDialog({ selection, today, close, saved }: {
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
   const [retryOn, setRetryOn] = useState('');
   const [visitOn, setVisitOn] = useState('');
+  const [site, setSite] = useState(c.propertyId ?? 'unknown');
+  const [work, setWork] = useState('');
+  const [checked, setChecked] = useState(false);
   const [note, setNote] = useState('');
   const [requestId] = useState(() => crypto.randomUUID());
   const retry = outcome && outcome !== 'pass' && outcome !== 'booked';
@@ -126,6 +146,10 @@ function CallDialog({ selection, today, close, saved }: {
       requestId, expectedVersion: c.version, outcome,
       retryOn: retry && retryOn ? retryOn : undefined,
       visitOn: outcome === 'booked' && visitOn ? visitOn : undefined,
+      propertyId: outcome === 'booked' && site !== 'unknown' ? site : undefined,
+      newOpportunity: outcome === 'booked' && work === 'new' ? true : undefined,
+      opportunityId: outcome === 'booked' && work && work !== 'new' ? work : undefined,
+      bookingReviewed: c.bookingReview && checked ? true : undefined,
       note: note.trim() || undefined,
     }),
     onSuccess: result => saved(result, item.title),
@@ -155,10 +179,31 @@ function CallDialog({ selection, today, close, saved }: {
               <Input className="h-11 min-w-0" type="date" id="call-return" min={today} required value={outcome === 'no_answer' ? retryOn || today : retryOn} onChange={e => setRetryOn(e.target.value)} />
               <p className="text-small text-ink-muted">{outcome === 'no_answer' ? 'The call stays open. Choose a later date to move it out of Today.' : 'The reminder will come back on this date.'}</p>
             </div>}
+            {outcome === 'booked' && c.opportunities.length > 0 && <div className="min-w-0 space-y-1">
+              <Label htmlFor="call-project">Opportunity</Label>
+              <Select value={work} onValueChange={setWork} required>
+                <SelectTrigger id="call-project" className="h-11 min-w-0"><SelectValue placeholder="Choose work" /></SelectTrigger>
+                <SelectContent className="max-w-[calc(100vw-2rem)]">
+                  {c.opportunities.map(o => <SelectItem key={o.id} value={o.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{o.name}</SelectItem>)}
+                  <SelectItem className="min-h-11" value="new">Separate project</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>}
+            {outcome === 'booked' && c.sites.length > 0 && <div className="min-w-0 space-y-1">
+              <Label htmlFor="call-site">Project site</Label>
+              <Select value={site} onValueChange={setSite}>
+                <SelectTrigger id="call-site" className="h-11 min-w-0"><SelectValue /></SelectTrigger>
+                <SelectContent className="max-w-[calc(100vw-2rem)]">
+                  {!c.propertyId && <SelectItem className="min-h-11" value="unknown">Site to confirm</SelectItem>}
+                  {c.sites.map(s => <SelectItem key={s.id} value={s.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{s.address}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {site === 'unknown' && <p className="text-small text-ink-muted">The site will need review in Opportunities.</p>}
+            </div>}
             {outcome === 'booked' && <div className="space-y-1">
               <Label htmlFor="call-visit">Consultation date (optional)</Label>
               <Input className="h-11 min-w-0" type="date" id="call-visit" value={visitOn} onChange={e => setVisitOn(e.target.value)} />
-              <p className="text-small text-ink-muted">Moves this inquiry to Opportunities. No invitation or message will be sent.</p>
+              <p className="text-small text-ink-muted">Records a booking in Opportunities. This does not schedule a visit or send a message.</p>
             </div>}
             {outcome === 'pass' && <p className="text-sm text-danger">This closes the lead and its reminders. The contact and history stay on file.</p>}
             {due.length > 1 && <details className="text-small text-ink-muted">
@@ -172,16 +217,16 @@ function CallDialog({ selection, today, close, saved }: {
             {mutation.error && <p role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">{mutation.error instanceof ApiError ? mutation.error.message : 'Could not confirm the save. Check Today or retry this outcome.'}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button>
-              <Button type="submit" variant={outcome === 'pass' ? 'destructive' : 'default'} disabled={!outcome || busy}>
+              <Button type="submit" variant={outcome === 'pass' ? 'destructive' : 'default'} disabled={!outcome || busy || (outcome === 'booked' && c.opportunities.length > 0 && !work)}>
                 {busy ? 'Saving…' : outcome === 'pass' ? 'Pass on lead' : 'Save outcome'}
               </Button>
             </DialogFooter>
           </form>
         ) : <>
-          <RequestDetails item={item} />
+          <RequestDetails item={item} checked={checked} setChecked={setChecked} />
           <DialogFooter>
             <Button variant="outline" onClick={close}>Done</Button>
-            {c.allowedOutcomes.length > 0 && <Button onClick={() => setEditing(true)}>Record outcome</Button>}
+            {c.allowedOutcomes.length > 0 && <Button disabled={!!c.bookingReview && !checked} onClick={() => setEditing(true)}>Record outcome</Button>}
           </DialogFooter>
         </>}
       </DialogContent>

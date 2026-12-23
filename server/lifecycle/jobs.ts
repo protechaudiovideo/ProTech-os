@@ -2,12 +2,13 @@
 //  - lifecycle-comms (hourly): prepare each job's client messages from its dates, then hand the due ones whose
 //    kind is switched on to Auto SMS / email (held unless OUTBOUND_ENABLED=true). Every kind is off by default.
 //  - lifecycle-weekly (Mondays): the "unsent change orders" nudge for admins (one per week).
+import { purgeTemporaryLogins } from './job-access';
 import type { Db } from '../db';
 import { registerJob } from '../platform/jobs';
 import { notify } from '../platform/notifications';
 import { adminIds } from './approvals';
 import { unsentChangeOrders } from './change-orders';
-import { dispatchComms, prepareComms } from './comms';
+import { dispatchComms, prepareComms, reconcileComms } from './comms';
 import { localDate } from './store';
 
 registerJob({
@@ -15,8 +16,10 @@ registerJob({
   schedule: '19 * * * *',
   leaseSeconds: 240,
   async run({ db }) {
+    await purgeTemporaryLogins(db);
     const prepared = await prepareComms(db);
     const sent = await dispatchComms(db);
+    await reconcileComms(db);
     return JSON.stringify({ prepared, sent });
   },
 });
