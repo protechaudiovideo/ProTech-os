@@ -21,6 +21,7 @@ import { filedReport } from './report-day';
 import { visitSummary } from './visits';
 import { listDailyReports, missingDailyReports } from './daily-reports';
 import { computeReadiness } from './readiness';
+import { readinessForViewer } from './materials-review';
 import { computeLifecycle } from './stages';
 import { jobOr404, localDate } from './store';
 import { deliveryStates } from '../proposals/portal/delivery';
@@ -91,11 +92,11 @@ function page<T>(rows: T[], { limit = 25, offset = 0 }: { limit?: number; offset
 
 registerTool({
   name: 'job_readiness', module: 'crm', prefix: 'job', access: 'read', strictInput: true,
-  description: 'Inspect one CRM job’s materials readiness, engineering blockers, counted equipment, ETA, staging, pull lists and van sundries. totals.toVerify is the subset of totals.short needing a count. A line with verifyQuantity needs verification of its short units first. These gaps are never order quantities. The whole-job summary does not release work. With Projects access see room visit holds and dispatch status. Use job_field_visits for evidence and job_lifecycle_get for kickoff.',
+  description: 'Inspect one CRM job’s materials readiness, engineering blockers, counted equipment, ETA, staging, pull lists and van sundries. totals.toVerify is the subset of totals.short needing a count. A line with verifyQuantity needs verification of its short units first. These gaps are never order quantities. The whole-job summary does not release work. With CRM and Projects read access, job managers may see materialsReview on an unlinked legacy job. Review only. Never count, attach or order a possible list. With Projects access see room visit holds and dispatch status. Use job_field_visits for evidence and job_lifecycle_get for kickoff.',
   input: { jobId: z.string().uuid() },
   async handler({ jobId }, { db, principal }) {
     const job = await jobOr404(db, jobId);
-    return { jobId, jobName: job.name, ...await computeReadiness(db, jobId), visits: await visitSummary(db, jobId, principal) };
+    return { jobId, jobName: job.name, ...await readinessForViewer(db, jobId, principal), visits: await visitSummary(db, jobId, principal) };
   },
 });
 

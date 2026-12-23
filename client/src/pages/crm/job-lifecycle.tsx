@@ -25,6 +25,8 @@ import { CO_KIND_LABELS, CO_STATUS_LABELS } from '@shared/lifecycle';
 import { ChangeOrderClientRow } from './change-order-client';
 import { FieldChangeDialog, fieldKinds } from './field-change-dialog';
 import { FieldVisits } from './field-visits';
+import { MaterialsReview } from './materials-review';
+import type { MaterialsLinkReview } from '@shared/job-links';
 import { TemporaryAccess } from './job-access';
 import { ReviewFields, ReviewSummary, emptyReview, reviewComplete, type ReviewDraft } from './change-review';
 import type { ChangeReview, FieldChangeInput } from '@shared/field-change';
@@ -47,6 +49,7 @@ export interface Readiness {
   pullList: Array<{ from: string; items: Array<{ id: string; name: string; quantity: number; location: string | null; staged: boolean }> }>;
   sundries: Array<{ item: string; checked: boolean; byName: string | null }>;
   blockers?: string[]; ready?: boolean; hasMaterialsList?: boolean;
+  materialsReview?: MaterialsLinkReview;
 }
 interface CoLine {
   review?: ChangeReview | null;
@@ -241,7 +244,10 @@ export { CommsCard } from './job-messages';
 // ---------- Readiness tab (LIF-020, LIF-030..033) ----------
 
 export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: LifecycleView; onKickoff?: () => void }) {
-  const { data: r } = useQuery<Readiness>({ queryKey: [`/api/lifecycle/jobs/${jobId}/readiness`] });
+  const { data: r, refetch, isError } = useQuery<Readiness>({
+    queryKey: [`/api/lifecycle/jobs/${jobId}/readiness`],
+    staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true,
+  });
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const toggleKickoff = async (key: string, done: boolean) => {
@@ -254,13 +260,18 @@ export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: 
         <Card data-testid="card-readiness">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
             <CardTitle className="text-base">All equipment</CardTitle>
-            {r && <span className="text-small text-ink-muted" data-testid="text-readiness">
+            {r?.hasMaterialsList && <span className="text-small text-ink-muted" data-testid="text-readiness">
               {r.totals.ready} of {r.totals.lines} {r.totals.lines === 1 ? 'line' : 'lines'} here
             </span>}
           </CardHeader>
           <CardContent className="p-0">
-            {!r ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : !r.hasMaterialsList ? (
-              <p className="p-4 text-sm text-muted-foreground">No materials list is linked to this job yet.</p>
+            {isError ? (
+              <div className="p-4 text-body" role="status">Equipment could not be checked.
+                <Button variant="ghost" size="action" onClick={() => void refetch()}>Try again</Button>
+              </div>
+            ) : !r ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : !r.hasMaterialsList ? (
+              <MaterialsReview key={jobId} review={r.materialsReview}
+                refresh={async () => (await refetch({ throwOnError: true })).data?.materialsReview} />
             ) : <ReadinessLines lines={r.lines} totals={r.totals} />}
           </CardContent>
         </Card>

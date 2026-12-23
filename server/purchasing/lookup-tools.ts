@@ -29,7 +29,7 @@ function requestSummary(r: PurchaseRequest) {
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Pass projectId for one job or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Never add them to demand.',
+  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. Manual acceptance and deposit clearance apply only to the same list and job. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Held lists stay out of the queue. Pass projectId to review a held list’s purchaseHold and saved requests without new demand, or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Never add them to demand.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -39,7 +39,7 @@ registerTool({
         const rows = await queuedRequests(tx, null, rules);
         return { kind: 'unassigned', ...paged(rows.slice(offset).map(requestSummary), offset, limit) };
       }
-      const jobs = (await loadJobs(tx, projectId ? [projectId] : undefined)).filter(j => j.active && j.accepted);
+      const jobs = (await loadJobs(tx, projectId ? [projectId] : undefined)).filter(j => j.open && j.accepted);
       if (projectId && !jobs.length) throw notFound('That job is not on the order list.');
       jobs.sort((a, b) => (a.installDate ?? '9999').localeCompare(b.installDate ?? '9999') || a.projectId.localeCompare(b.projectId));
       const result = paged(jobs.slice(offset), offset, limit);
@@ -47,6 +47,7 @@ registerTool({
       for (const job of result.items) {
         const { shortages, byItem, requests } = await jobDemand(tx, job, rules);
         items.push({
+          ...(job.purchaseHold ? { purchaseHold: job.purchaseHold } : {}),
           projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, customerReviewRequired: !!job.customerConflict, timing: timingFor(job.installDate, rules),
           requests: requests.map(r => {
             const s = r.source === 'shortage' && r.projectItemId ? byItem.get(r.projectItemId) : undefined;
@@ -118,7 +119,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_preview_orders', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Check open request IDs from purchasing_queue against actual preparation gates, including updated equipment quantities for generated requests. Preview groups by project and vendor. No order, approval, notification or claim is created.',
+  description: 'Check open request IDs from purchasing_queue against actual preparation gates, including project holds and updated equipment quantities for generated requests. Preview groups by project and vendor. No order, approval, notification or claim is created.',
   input: { requestIds: z.array(z.string().uuid()).min(1).max(200) },
   async handler({ requestIds }, { db }) {
     const { groups } = await planOrders(db, { requestIds });

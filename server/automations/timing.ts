@@ -55,7 +55,7 @@ async function timingLines(db: Db, jobId: string, rules: BusinessRules) {
   const short: ReminderLine[] = [], transit: ReminderLine[] = [], verify: ReminderLine[] = [];
   const checkTracking: string[] = [];
   for (const list of lists) {
-    if (!list.active) continue;
+    if (!list.open) continue;
     const items = rows.filter(r => r.project_id === list.projectId);
     const counts = await fulfillmentEvidence(db, items.map(i => String(i.id)));
     const shortages = await computeShortages(db, list, rules);

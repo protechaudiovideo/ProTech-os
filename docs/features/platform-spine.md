@@ -4,6 +4,16 @@ New in ProTech OS, Phase 7 (platform review `docs/platform-review-2026-12.md` §
 
 Status: built. `S` = server test (`tests/server/spine.test.ts`, `tests/server/projects/dtools-merge.test.ts`, `tests/server/inventory/availability.test.ts`), `B` = browser test in `tests/e2e/spine.spec.ts` (desktop and phone).
 
+## Matching an equipment list to a job
+
+Start with **Readiness** when the job has no equipment list. **Job links** shows matters already raised by the matcher. The queue may be empty while some lists still have no link. The search and candidate buttons show the project number and client. Check both against the signed scope and service address.
+
+**Match again** and the scheduled check keep the existing priority of D-Tools ID, project number, then client and title. A contradictory ID, number, client, service site or signed handoff stops a match. Inactive lists need review. A previously dismissed or intentionally unlinked item stays separate. An administrator or a signed-in Clients manager with source access can correct a link. They must resolve a conflict in the original record first. A saved choice that arrives while another tab is open takes priority over the older tab.
+
+- On the materials page send the loaded `coreProjectId`, including null, as `expectedCoreProjectId`. An older request without that field can only link a detached list.
+- For pending materials reviews send the displayed `version` as `expectedVersion` to resolve or dismiss. On a conflict refresh the queue. Never silently retry a choice.
+- Linking a list does not transfer its previous manual acceptance or deposit. Confirm the current job separately. Time Clock, the deposit stage, Purchasing and Rack Builder all check the original job. A later, genuine acceptance can still create its own rack draft.
+
 ## Shared APIs for later work
 
 | What | Where | Use it for |

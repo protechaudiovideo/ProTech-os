@@ -211,7 +211,7 @@ function JobCard({ job }: { job: JobBlock }) {
             <StagingLink projectId={job.projectId} />
             {meta?.canApprove && !customerReview && !job.depositRecorded && !job.gates.some(g => g.key === 'deposit' && g.managed) && (
               <Button size="sm" variant="outline" data-testid={`button-deposit-${job.projectId}`}
-                onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { depositCleared: !job.depositCleared }), job.depositCleared ? 'Deposit marked not cleared' : 'Deposit marked cleared')}>
+                onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { depositCleared: !job.depositCleared, expectedCoreProjectId: job.coreProjectId, expectedCustomerId: job.customerId }), job.depositCleared ? 'Deposit marked not cleared' : 'Deposit marked cleared')}>
                 {job.depositCleared ? 'Deposit not cleared after all' : 'Mark deposit cleared'}
               </Button>
             )}

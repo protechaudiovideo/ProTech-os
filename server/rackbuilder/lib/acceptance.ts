@@ -41,7 +41,7 @@ export async function lifecycleRackEvent(before: JobRef, action: 'confirm' | 'un
       select 1 from proposals.projects where core_project_id = ${before.id}
       union all select 1 from purchasing.job_flags f join projects.projects p on p.id = f.project_id
         where p.core_project_id = ${before.id} and f.accepted_at is not null
-          and (f.core_project_id is null or f.core_project_id = p.core_project_id)
+          and f.core_project_id = p.core_project_id
       limit 1`);
     if (!prior.rows.length) await queueRackDraft(lifecycleKey(before.id), before.id);
   } catch (err) {
@@ -64,8 +64,9 @@ async function runRequest(listId: string) {
     if (linked.every(l => inactive.test(l.status ?? ''))) return finish('Inactive materials list');
   } else {
     const [list] = await db.select({ jobId: lists.coreProjectId }).from(lists).where(eq(lists.id, listId));
-    if (!list || (jobId && list.jobId && list.jobId !== jobId)) return finish('List removed or reassigned');
-    jobId = list.jobId ?? jobId;
+    // The original acceptance is for this pair. A later link must never
+    // turn a standalone acceptance into a draft for someone else's job.
+    if (!list || list.jobId !== jobId) return finish('List removed or reassigned');
   }
   if (!jobId) return;
   const job = await jobRef(db, jobId);

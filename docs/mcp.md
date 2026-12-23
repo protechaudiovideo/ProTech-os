@@ -237,3 +237,9 @@ is distinct from uncollected debt. Late callback dates count each lead and date 
 of the selected period. Later-day retests require the same visit, check, version and basis. They do not
 establish an extra trip. Support handoff and verified contact counts also require permission to view
 the service guide. The response omits private descriptions, guide details and recipients.
+
+### Unlinked and held equipment
+
+- Read `job_readiness` with the CRM job ID. An authorized job manager with CRM and Projects read access may receive `materialsReview` when equipment is missing. A `review` is a detached list to compare in Projects. Other values give a reason to ask the office to check. Never count a possible match as available, release work, make a purchase or auto-link from this hint.
+- Use `crm_job_link` for the exact materials record and `crm_link_reviews` to read open decisions by source. An empty queue does not establish that every record is linked. Keep the returned version for a deliberate `crm_dismiss_link_review` action. If the decision or link has changed, read it again. Linking and running Match again require an authorized person in the app.
+- A list or linked CRM job on hold drops out of routine order suggestions. Read `purchasing_queue` with an exact accepted list ID for the hold and existing requests. Check `purchasing_order_holds` before attempting an approved order. Continue to account for shipments and receipts. Do not re-create the demand. Acceptance and deposit flags in Purchasing require a signed-in person. Only an admin can set that payment flag.

@@ -176,7 +176,7 @@ export async function fulfillmentDeposit(db: Db, jobId: string): Promise<boolean
       db,
       lists.map((l) => l.id),
     )
-  ).filter((j) => j.active);
+  ).filter((j) => j.open);
   return active.length ? active.every((j) => j.depositCleared) : null;
 }
 export const projectAccess = (p: Principal) =>
@@ -225,7 +225,7 @@ export async function warehouseToday(db: Db): Promise<WarehouseTask[]> {
   ]);
   const jobs = await loadJobs(db, [...new Set(materials.map((m) => m.projectId))]);
   const tasks: WarehouseTask[] = [];
-  for (const job of jobs.filter((j) => j.active && j.accepted)) {
+  for (const job of jobs.filter((j) => j.open && j.accepted)) {
     const { visits, review } = await getContext(db, job.coreProjectId);
     for (const m of materials.filter(
       (m) => m.projectId === job.projectId && m.quantity > 0 && !isAllowance(m.item, rules),
@@ -295,7 +295,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
     connected: projectAccess(p) && (await connected(db)),
   };
   if (!board.connected) return board;
-  const jobs = await loadJobs(db);
+  const jobs = await loadJobs(db, undefined, { includeHeld: true });
   const labels = jobs.map(projectLabel);
   board.projects = jobs.map((j, i) => {
     const name = labels[i]!;

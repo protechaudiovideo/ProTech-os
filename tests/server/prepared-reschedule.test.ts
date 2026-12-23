@@ -140,7 +140,7 @@ async function scheduledJob() {
   const ready = async () =>
     (await office.post('/api/agent/tools/purchasing_orders_ready').send({}).expect(200)).body.result.orders;
   return {
-    jobId,
+    jobId, customerId: client!.id,
     projectId,
     itemId,
     start,
@@ -522,7 +522,7 @@ it('preserves the source date and receipts when flags are added after scheduling
   const clearDeposit = (id: string) =>
     f.office
       .post('/api/purchasing/jobs/' + id + '/flags')
-      .send({ depositCleared: true })
+      .send({ depositCleared: true, expectedCoreProjectId: id === managedList!.id ? f.jobId : legacy!.id, expectedCustomerId: id === managedList!.id ? f.customerId : null })
       .expect(200);
   await clearDeposit(managedList!.id);
   await clearDeposit(legacyList!.id);

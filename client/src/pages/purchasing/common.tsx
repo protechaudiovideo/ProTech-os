@@ -82,6 +82,9 @@ export function useAct() {
       return out;
     } catch (err) {
       toast({ title: 'Not done', description: errorText(err), variant: 'destructive' });
+      if (err instanceof ApiError && err.status === 409) {
+        await qc.invalidateQueries({ predicate: q => String(q.queryKey[0] ?? '').startsWith('/api/purchasing/to-order') });
+      }
       return undefined;
     }
   };

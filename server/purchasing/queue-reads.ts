@@ -27,7 +27,9 @@ export async function queuedRequests(db: Db, projectId: string | null, rules: Bu
 export async function jobDemand(db: Db, job: JobContext, rules: BusinessRules) {
   const shortages = await computeShortages(db, job, rules);
   const byItem = new Map(shortages.map(s => [s.line.id, s]));
-  const requests = (await queuedRequests(db, job.projectId, rules)).filter(r =>
+  const saved = await queuedRequests(db, job.projectId, rules);
+  if (job.purchaseHold) return { shortages, byItem, requests: saved };
+  const requests = saved.filter(r =>
     r.source !== 'shortage' || (r.projectItemId && byItem.has(r.projectItemId)));
   // A manager may have moved a visit since the last purchasing refresh.
   // Project current dates for generated needs and keep manual dates intact.

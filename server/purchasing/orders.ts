@@ -122,7 +122,7 @@ export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurcha
     const job = await loadJob(db, r.projectId);
     if (!job) throw notFound('That job no longer exists.');
     if (job.customerConflict) throw conflict('Review the original customer and job before ordering.', 'job_blocked');
-    if (!job.active || !job.accepted) throw conflict('Only active, accepted projects can be ordered.', 'job_blocked');
+    if (!job.active || !job.accepted) throw conflict(job.purchaseHold ?? 'Only active, accepted projects can be ordered.', 'job_blocked');
     jobs.set(r.projectId, job);
   }
   if (early && early.scope !== previewBasis(reqs, jobs.get(early.projectId) ?? null))

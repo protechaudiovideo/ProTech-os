@@ -28,3 +28,16 @@ export interface JobRef {
   customerId: string | null;
   customerName: string | null;
 }
+
+/** Review is separate from the equipment, quantities and delivery authority of a job. */
+export type MaterialsLinkReview =
+  | { kind: 'conflict' | 'ambiguous' | 'held' | 'closed' }
+  | {
+      kind: 'review';
+      listId: string;
+      name: string;
+      number: string;
+      entries: number;
+      address: string | null;
+      site: 'matches' | 'check';
+    };

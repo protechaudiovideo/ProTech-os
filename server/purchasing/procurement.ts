@@ -178,7 +178,7 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
   const identity = order.reviewBasis?.startsWith('customer:') ? order.reviewBasis.split(':').slice(0, 2).join(':') + ':' : '';
   if (order.projectId || order.coreProjectId) {
     if (!job || !job.active || !job.accepted || order.coreProjectId !== job.coreProjectId)
-      holds.push('Verify the active accepted job and materials link.');
+      holds.push(job?.purchaseHold ?? 'Verify the active accepted job and materials link.');
     else if (job.customerConflict || (identity && identity !== orderCustomer(job)))
       holds.push('Review the original customer and job before checkout.');
     else if (

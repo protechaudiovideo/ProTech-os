@@ -98,7 +98,7 @@ registerTool({
 
 registerTool({
   name: 'crm_link_reviews', module: 'crm', access: 'read', strictInput: true, permitted: manageReviews,
-  description: 'Customers managers with CRM write scope can review candidate job IDs by source module, or check one review. Requires source read access. Calculator designs are owner-only.',
+  description: 'Customers managers with CRM write scope can review candidate job IDs by source module, or check one review. Requires source read access. Calculator designs are owner-only. An empty review queue does not mean every list is linked. Check job_readiness for a possible materials list and crm_job_link for a known ID. Use the returned version only for the pending decision you reviewed.',
   input: { module: sourceModule, reviewId: z.string().uuid().optional(), status: z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending'),
     offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(25) },
   async handler({ module, reviewId, status, offset, limit }, { db, principal }) {

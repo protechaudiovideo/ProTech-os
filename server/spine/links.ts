@@ -9,7 +9,9 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { matchReviews } from '@shared/schema';
 import { JOB_LINK_LABELS, JOB_LINK_MODULES, jobLinkReviewSource, type JobLinkModule, type JobRef } from '@shared/job-links';
 import type { Db } from '../db';
-import { badRequest, notFound } from '../lib/http';
+import { badRequest, conflict, notFound } from '../lib/http';
+import { materialsConflict, norm } from './materials-match';
+export { norm };
 
 /** A module record that can be linked to a job. */
 export interface LinkableRecord {
@@ -17,6 +19,7 @@ export interface LinkableRecord {
   name: string;
   client: string | null;
   address?: string | null;
+  status?: string | null;
   number: string | null;
   dtoolsId: string | null;
   customerId: string | null;
@@ -37,7 +40,7 @@ const TABLES: Record<JobLinkModule, { table: SQL; rows: SQL }> = {
   projects: {
     table: sql`projects.projects`,
     rows: sql`select id::text as id, name, client_name as client, dtools_project_number as number, dtools_project_id as dtools_id,
-      null::uuid as customer_id, core_project_id from projects.projects`,
+      null::uuid as customer_id, core_project_id, status, site_address as address from projects.projects`,
   },
   timeclock: {
     table: sql`timeclock.projects`,
@@ -65,10 +68,8 @@ type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const toRecord = (r: Row): LinkableRecord => ({
   id: String(r.id), name: String(r.name ?? ''), client: str(r.client), number: str(r.number), dtoolsId: str(r.dtools_id),
-  address: str(r.address), customerId: str(r.customer_id), coreProjectId: str(r.core_project_id),
+  address: str(r.address), status: str(r.status), customerId: str(r.customer_id), coreProjectId: str(r.core_project_id),
 });
-
-export const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
 async function records(db: Db, module: JobLinkModule, where?: SQL): Promise<LinkableRecord[]> {
   const q = where ? sql`select * from (${TABLES[module].rows}) r where ${where}` : TABLES[module].rows;
@@ -78,6 +79,12 @@ async function records(db: Db, module: JobLinkModule, where?: SQL): Promise<Link
 export async function getLinkableRecord(db: Db, module: JobLinkModule, recordId: string): Promise<LinkableRecord | null> {
   const [row] = await records(db, module, sql`r.id = ${recordId}`);
   return row ?? null;
+}
+
+// Lock the list before its review everywhere, including the scheduled matcher.
+export async function lockMaterialsList(db: Db, id: string) {
+  const [list] = await records(db, 'projects', sql`r.id = ${id} for no key update`);
+  return list;
 }
 
 export async function listJobCandidates(db: Db): Promise<JobCandidate[]> {
@@ -102,27 +109,38 @@ export async function jobRefs(db: Db, ids: Array<string | null | undefined>): Pr
 }
 
 export type MatchRule = 'dtools_id' | 'dtools_number' | 'customer_name';
+const evidence = (rec: LinkableRecord) => ({ ...rec, customerName: rec.client, address: rec.address ?? null });
 
 /**
- * The jobs a record could belong to, by the first rule that finds any. Exactly one candidate means the
- * link is unambiguous. Pure, so the rules are easy to test.
+ * Never weaken a match after finding contradictory evidence. Sites and sold handoffs
+ * are checked against the selected job again under lock before writing a link.
  */
-export function jobCandidates(rec: LinkableRecord, jobs: JobCandidate[]): { rule: MatchRule | null; ids: string[] } {
+export function jobCandidates(rec: LinkableRecord, jobs: JobCandidate[], module?: JobLinkModule):
+    { rule: MatchRule | null; ids: string[]; hold?: string } {
+  const materials = module === 'projects' || (!module && !!(rec.number || rec.dtoolsId));
   const byRule = (rule: MatchRule, pred: (j: JobCandidate) => boolean) => {
-    const ids = jobs.filter(pred).map((j) => j.id);
-    return ids.length ? { rule, ids } : null;
+    const matches = jobs.filter(pred);
+    if (!matches.length) return null;
+    if (materials) {
+      for (const job of matches) {
+        const issue = materialsConflict(evidence(rec), { ...job, address: null });
+        // Removing a conflicting match must not make an ambiguous number look unique.
+        if (issue) return { rule, ids: [], hold: matches.length > 1 ? 'several_matches' : issue };
+      }
+    }
+    return { rule, ids: matches.map(j => j.id) };
   };
   const name = norm(rec.name);
   const client = norm(rec.client);
   return (
-    (rec.dtoolsId ? byRule('dtools_id', (j) => j.dtoolsId === rec.dtoolsId) : null) ??
-    (rec.number ? byRule('dtools_number', (j) => !!j.number && norm(j.number) === norm(rec.number)) : null) ??
+    (rec.dtoolsId?.trim() ? byRule('dtools_id', (j) => j.dtoolsId?.trim() === rec.dtoolsId?.trim()) : null) ??
+    (norm(rec.number) ? byRule('dtools_number', (j) => norm(j.number) === norm(rec.number)) : null) ??
     byRule('customer_name', (j) => {
       if (!name) return false;
       const sameCustomer = (rec.customerId && j.customerId === rec.customerId) || (!!client && norm(j.customerName) === client);
       if (sameCustomer && norm(j.name) === name) return true;
       // Calculators and Timeclock keep one free-text name: accept "<customer> <project>" written out in full.
-      if (!rec.client && !rec.customerId && j.customerName) {
+      if (!materials && !rec.client && !rec.customerId && j.customerName) {
         const c = norm(j.customerName);
         const p = norm(j.name);
         return [`${c} ${p}`, `${c} - ${p}`, `${p} - ${c}`, `${c}: ${p}`].includes(name);
@@ -130,15 +148,44 @@ export function jobCandidates(rec: LinkableRecord, jobs: JobCandidate[]): { rule
       return false;
     }) ??
     // A D-Tools project number written in the record's name ("P-68 Emil kitchen").
-    byRule('dtools_number', (j) => !!j.number && j.number.length >= 3 && new RegExp(`(^|[^A-Za-z0-9])${j.number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9])`, 'i').test(rec.name)) ?? { rule: null, ids: [] }
+    byRule('dtools_number', (j) => !materials && !!j.number && j.number.length >= 3 && new RegExp(`(^|[^A-Za-z0-9])${j.number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9])`, 'i').test(rec.name)) ?? { rule: null, ids: [] }
   );
 }
 
-/** Sets or clears one record's job. Clearing (or an admin choosing) is remembered so auto-linking leaves it alone. */
-export async function setJobLink(db: Db, module: JobLinkModule, recordId: string, coreProjectId: string | null, actorUserId: string | null) {
-  const rec = await getLinkableRecord(db, module, recordId);
+/** Recheck both directions of a sold handoff. A new list must never inherit another list's acceptance.
+ * Take the job lock before reading handoffs so an acceptance in progress has committed first. */
+async function materialsHold(db: Db, rec: LinkableRecord, id: string, rule?: MatchRule) {
+  const locked = await db.execute(sql`select id from core.projects where id=${id} for share`);
+  if (!locked.rowCount) return 'no_match';
+  const [job] = (await db.execute<Row & JobCandidate & { address: string | null; mismatch: boolean }>(sql`
+    select p.id, p.name, p.number, p.dtools_id as "dtoolsId", p.customer_id as "customerId",
+      c.display_name as "customerName", s.address,
+      (s.has_contract and not exists (select 1 from proposals.job_handoffs h
+        where h.core_project_id = p.id and h.materials_project_id = ${rec.id}))
+      or exists (select 1 from proposals.job_handoffs h
+        where (h.materials_project_id = ${rec.id} and h.core_project_id is distinct from p.id)
+           or (h.core_project_id = p.id and h.materials_project_id is distinct from ${rec.id})) as mismatch
+    from core.projects p join intake.job_sites s on s.job_id = p.id
+    left join core.customers c on c.id = p.customer_id where p.id=${id}
+  `)).rows;
+  if (!job) return 'no_match';
+  if (job.mismatch) return 'handoff';
+  const issue = materialsConflict(evidence(rec), job);
+  if (issue) return issue;
+  if (rule && jobCandidates(rec, [job], 'projects').rule !== rule) return 'no_match';
+  return null;
+}
+
+/** Called in the same transaction as the audit entry. Missing expectations allow initial attachment only. */
+export async function setJobLink(db: Db, module: JobLinkModule, recordId: string, coreProjectId: string | null, actorUserId: string | null, expectedCoreProjectId?: string | null) {
+  const rec = module === 'projects' ? await lockMaterialsList(db, recordId) : await getLinkableRecord(db, module, recordId);
   if (!rec) throw notFound(`That ${JOB_LINK_LABELS[module].record.toLowerCase()} does not exist.`);
-  if (coreProjectId) {
+  if (module === 'projects') {
+    if (rec.coreProjectId !== (expectedCoreProjectId ?? null)) throw conflict('The materials link changed. Reload it before choosing a job.');
+    const issue = coreProjectId && await materialsHold(db, rec, coreProjectId);
+    if (issue === 'no_match') throw badRequest('That job does not exist.');
+    if (issue) throw conflict('This list conflicts with the job. Check its D-Tools details, customer, site and sold materials.', issue);
+  } else if (coreProjectId) {
     const job = await getJobRef(db, coreProjectId);
     if (!job) throw badRequest('That job does not exist.');
   }
@@ -207,23 +254,46 @@ export async function autoLinkJobs(db: Db, modules: readonly JobLinkModule[] = J
         counts.leftAlone++;
         continue;
       }
-      const { rule, ids } = jobCandidates(rec, jobs);
-      // A Timeclock site must be verified by the directory sync. The old
-      // matcher can only recognize a distinct named job without a site.
-      const verifySite = module === 'timeclock' && (!!rec.address || !rec.client || norm(rec.name) === norm(rec.client));
-      if (ids.length === 1 && !verifySite) {
-        const updated = await db.execute(sql`update ${TABLES[module].table} set core_project_id = ${ids[0]} where id::text = ${rec.id} and core_project_id is null`);
-        if ((updated.rowCount ?? 0) > 0) counts.linked++;
-        if (review) await db.update(matchReviews).set({ status: 'resolved', outcome: `auto:${rule}`, resolvedAt: new Date() }).where(eq(matchReviews.id, review.id));
-        continue;
-      }
-      const details = { module, recordId: rec.id, name: rec.name, client: rec.client, candidateIds: ids, rule };
-      const reason = ids.length > 1 ? 'several_matches' : ids.length ? 'verify_site' : 'no_match';
-      if (review) await db.update(matchReviews).set({ label: reviewLabel(module, rec), reason, details }).where(and(eq(matchReviews.id, review.id), eq(matchReviews.status, 'pending')));
-      else await db.insert(matchReviews).values({ source, sourceRef: rec.id, label: reviewLabel(module, rec), reason, details }).onConflictDoNothing();
-      counts.toReview++;
+      const outcome = module === 'projects' ? await db.transaction(async tx => {
+        // A manual link, unlink or dismissal may have committed after the scan began.
+        const list = await lockMaterialsList(tx, rec.id);
+        if (!list) return 'leftAlone';
+        if (list.coreProjectId) return 'alreadyLinked';
+        const [latest] = await tx.select().from(matchReviews).where(and(
+          eq(matchReviews.source, source), eq(matchReviews.sourceRef, rec.id))).for('update');
+        if (latest && latest.status !== 'pending') return 'leftAlone';
+        return matchRecord(tx, module, list, jobs, latest);
+      }) : await matchRecord(db, module, rec, jobs, review);
+      counts[outcome]++;
     }
     result[module] = counts;
   }
   return result;
+}
+
+async function matchRecord(db: Db, module: JobLinkModule, rec: LinkableRecord, jobs: JobCandidate[],
+  review?: typeof matchReviews.$inferSelect): Promise<keyof AutoLinkCounts> {
+  const { rule, ids, hold: conflict } = jobCandidates(rec, jobs, module);
+  // Timeclock sites require the directory sync. Materials require positive job evidence.
+  let hold: string | null = conflict ?? null;
+  if (module === 'timeclock' && ids.length === 1 && (rec.address || !rec.client || norm(rec.name) === norm(rec.client))) hold = 'verify_site';
+  if (module === 'projects') {
+    if (norm(rec.status) !== 'active') hold = 'inactive';
+    else if (ids.length === 1 && rule) hold = await materialsHold(db, rec, ids[0]!, rule);
+  }
+  if (ids.length === 1 && !hold) {
+    const updated = await db.execute(sql`update ${TABLES[module].table} set core_project_id = ${ids[0]} where id::text = ${rec.id} and core_project_id is null`);
+    if (!updated.rowCount) return 'leftAlone';
+    if (review) await db.update(matchReviews).set({ status: 'resolved', outcome: `auto:${rule}`, resolvedAt: new Date() })
+      .where(and(eq(matchReviews.id, review.id), eq(matchReviews.status, 'pending')));
+    return 'linked';
+  }
+  const candidateIds = module === 'projects' && hold ? [] : ids;
+  const details = { module, recordId: rec.id, name: rec.name, client: rec.client, candidateIds, rule };
+  const reason = hold ?? (ids.length > 1 ? 'several_matches' : 'no_match');
+  const label = reviewLabel(module, rec);
+  if (review) await db.update(matchReviews).set({ label, reason, details })
+    .where(and(eq(matchReviews.id, review.id), eq(matchReviews.status, 'pending')));
+  else await db.insert(matchReviews).values({ source: jobLinkReviewSource(module), sourceRef: rec.id, label, reason, details }).onConflictDoNothing();
+  return 'toReview';
 }
