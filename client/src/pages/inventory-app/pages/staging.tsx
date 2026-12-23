@@ -37,7 +37,7 @@ import {
 } from '@shared/fulfillment';
 
 const path = '/api/inventory/staging';
-const select = 'min-h-11! w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base sm:text-sm';
+const select = 'h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base sm:text-sm';
 const section = 'divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-line/70';
 const shortDate = (date: string | null) =>
   date ? new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date';
@@ -139,8 +139,8 @@ export default function StagingPage() {
   const lots = data.items.flatMap((i) => i.rooms).flatMap((r) => r.lots);
   const count = (state: string) => lots.filter((l) => l.state === state).reduce((n, l) => n + l.quantity, 0);
   return (
-    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-4 max-md:[&_button]:min-h-11! px-4 pb-28 pt-2 text-sm [overflow-wrap:anywhere] lg:px-6">
-      <Link href={back} className="inline-flex min-h-11! items-center gap-1 text-primary">
+    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 px-4 pb-28 pt-2 text-sm [overflow-wrap:anywhere] lg:px-6">
+      <Link href={back} className="inline-flex min-h-9 items-center gap-1 text-primary">
         <ArrowLeft className="size-4" />
         {projectId ? 'Warehouse tasks' : 'Project reservations'}
       </Link>
@@ -219,7 +219,7 @@ export default function StagingPage() {
               )}
               {itemId ? (
                 <Link
-                  className="inline-flex min-h-11! items-center text-primary"
+                  className="inline-flex min-h-9 items-center text-primary"
                   href={'/staging?projectId=' + encodeURIComponent(projectId)}
                 >
                   Show all equipment
@@ -232,7 +232,6 @@ export default function StagingPage() {
                       type="search"
                       value={filter}
                       id="staging-filter"
-                      className="max-md:h-11"
                       onChange={(e) => setFilter(e.target.value)}
                     />
                   </div>
@@ -533,8 +532,8 @@ function EditDialog({
         if (!open && !pending) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto [overflow-wrap:anywhere] max-md:[&>button]:size-11">
-        <DialogHeader className="pr-9">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto [overflow-wrap:anywhere]">
+        <DialogHeader className="pr-8">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {item.item}
@@ -542,7 +541,7 @@ function EditDialog({
             {lot ? ' · ' + lot.quantity + ' ' + lot.state : ''}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} className="grid min-w-0 gap-3 text-sm max-md:[&_input:not([type=checkbox])]:min-h-11 max-md:[&_button]:min-h-11! max-md:[&_label:has(>input[type=checkbox])]:min-h-11 max-md:[&_summary]:min-h-11!">
+        <form onSubmit={save} className="grid min-w-0 gap-2 text-sm">
           {action === 'plan' && (
             <>
               {!!visits.length && (

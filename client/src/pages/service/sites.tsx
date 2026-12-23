@@ -30,7 +30,7 @@ export function SitesPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
-        actions={data?.permissions.runs && <Button className="max-sm:min-h-11!" size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
+        actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
       <FilterBar><input className={`${pillInput} w-full sm:w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>

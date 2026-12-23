@@ -1,6 +1,6 @@
 # ProTech OS design system
 
-**Current standard · December 21, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
+**Current standard · December 23, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
 
 ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, inventory, time, proposals and money, used mostly on an iPhone in a truck or on a job site, and on a laptop in the office. This system is what makes every screen look and work the same. It replaces the five separate button-and-dialog kits that came over with the old apps, which is why screens look different from module to module today.
 
@@ -8,7 +8,7 @@ ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, invento
 
 ## Principles
 
-1. **Phone first, thumb first.** Every screen is designed at iPhone width first. The main action sits where a thumb reaches; everything a finger presses is at least 44px tall (`tap`), because people tap with gloves on site.
+1. **Compact, phone first.** Keep common controls and related information together. Keep text readable and controls easy to reach. Use the shared sizes below. A short control alone is not a defect.
 2. **One action per screen.** Each screen has exactly one primary (blue) button, for the thing it exists to do. Everything else is secondary or behind "…".
 3. **Colour means something.** Blue is "you can press this". Green is done, amber is waiting, red is a problem. Colour is never decoration, and never means two things.
 4. **Rows, not tiles.** Lists are plain rows (name, one meta line, one status). Details open on their own screen; editing happens there, not inside the list.
@@ -44,7 +44,7 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 
 - Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
 - Corners: `radius-sm` 6px (badges), `radius-md` 12px (buttons, inputs, lists, cards), `radius-lg` 16px (sheets, bars). Pills only for segmented controls.
-- Sizes: `tap` 44px for anything pressed, `tap-inline` 32px for icon buttons inside rows, `bar` 56px for the header and tab bar (plus the iPhone safe areas).
+- Use 32px for compact buttons and inline actions, 36px for standard buttons and fields, and 40px for prominent actions. Preserve the 56px header and tab bar plus safe areas. Use extra invisible hit space only when it cannot overlap neighboring actions. Reserve larger visible controls for a demonstrated need.
 
 ## Controls: one look in every app
 
@@ -126,7 +126,7 @@ Run daily in the dedicated Codex conversation or whenever Ben asks for a UI revi
 1. Fetch main and the demo branch. Run `node scripts/ui-review.mjs <reviewed-production-sha> origin/main` in the repository. Inspect added and modified routes, page imports, lazy modules, shared controls, styles and navigation. Follow shared changes to representative consumers. Include permission-specific, detail and nested routes. Record uncovered pages and reasons. On demand, check requested screens even if the diff is empty.
 2. Use a clean snapshot, local fixture accounts and disposable databases. Review live MCP discovery and applicable permissions. Never use real client actions as probes. Capture the unchanged version before editing. Record route, role, state, viewport, theme and fixture. Use synthetic data in screenshots.
 3. Check 320 and 393px phones, 820px tablet and 1440px desktop. Include WebKit touch and Chromium desktop, light and dark, reduced motion, long names and large amounts. Try opening, searching, filtering, clearing, tabbing, Escape, back, opening a detail and returning. Check the last row, keyboard, safe areas and sticky controls. Test dialogs and menus near screen edges. Use the same data for comparisons.
-4. Measure document width against the viewport (allow 1px rounding), inspect clipped text and overlapping controls, verify tap sizes, 16px phone inputs, readable contrast, focus order, accessible names and zoom. Check console errors and failed requests. Inspect screenshots as well as measurements. Repeat failed checks against the baseline to isolate regressions.
+4. Compare the number of visible records, the position of the first result and any extra scrolling before and after. Keep filters on one line when the labels fit. Avoid blanket minimum heights and unnecessary stacking. Measure document width against the viewport (allow 1px rounding), inspect clipped text and overlapping controls, verify tap sizes, 16px phone inputs, readable contrast, focus order, accessible names and zoom. Check console errors and failed requests. Inspect screenshots as well as measurements. Repeat failed checks against the baseline to isolate regressions.
 5. Fix common problems in the kit and document exceptions. Run `npm run check`, relevant Vitest access and behavior tests, and Playwright on desktop and phone including `tests/e2e/ui-policy.spec.ts`. Run Playwright only against an isolated E2E database. Follow AGENTS.md for scoped release and verification. Do not change billing, permissions, contracts, proposal calculations or outbound delivery during a visual cleanup.
 6. Return matched before and after screenshots, a short finding and outcome for each changed area, tested widths and roles, outstanding issues and checks that could not run. Record the verified production SHA and any still-pending routes in this conversation. Distinguish emulator results from physical-device verification.
 

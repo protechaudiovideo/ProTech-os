@@ -89,13 +89,13 @@ function PipelineBoard() {
       <PageHeader
         title="Pipeline"
         description="Every lead at its stage, from first call to closeout."
-        actions={canEdit(level) ? <Button size="sm" className="max-md:h-11" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
+        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
       />
       {canEdit(level) && <div className="mb-3 -mt-4"><IntakeStatus /></div>}
-      <div className={cn(directoryFilters, 'mb-3')}>
+      <div className={cn(directoryFilters, 'mb-3 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:[&>div:first-child]:col-span-2')}>
         <FilterSwitch label="Owner" value={owner} onChange={setOwner} options={[{ value: 'all', label: "Everyone's leads" }, { value: 'me', label: 'My leads' }]} />
         <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
-        <label className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
+        <label className="flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
           <Switch checked={allStages} onCheckedChange={toggleAll} data-testid="switch-all-stages" />
           All stages
         </label>
@@ -110,7 +110,7 @@ function PipelineBoard() {
             <button
               key={col.id} type="button" role="tab" aria-selected={on}
               onClick={() => setPick(col.keys[0]!)}
-              className={cn('flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
+              className={cn('flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
               data-testid={`button-stage-pick-${col.id}`}
             >
               {col.label}<span className="tabular-nums opacity-80">{n}</span>
@@ -144,8 +144,8 @@ function PipelineBoard() {
                     <Card key={l.id} data-testid={`card-lead-${l.id}`}>
                       <CardContent className="space-y-1.5 px-3 py-2.5">
                         <button className="block w-full text-left" onClick={() => setOpen(l)}>
-                          <span className="block text-[15px] font-semibold leading-5 hover:underline">{l.title}</span>
-                          <span className="block text-small text-ink-muted">{l.customerName ?? '—'}</span>
+                          <span className="line-clamp-2 text-[15px] font-semibold leading-5 [overflow-wrap:anywhere] hover:underline">{l.title}</span>
+                          <span className="block truncate text-small text-ink-muted">{l.customerName ?? '—'}</span>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                           {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
@@ -242,12 +242,12 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        <form onSubmit={submit} className="max-md:[&_input]:h-11 max-md:[&_button]:min-h-11!">
+        <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>New lead{customer ? ` for ${customer.displayName}` : ''}</DialogTitle>
             <DialogDescription>Nothing is sent to the customer.</DialogDescription>
           </DialogHeader>
-          <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="my-3 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
             {error && <p className="text-sm text-destructive sm:col-span-2" data-testid="text-lead-error">{error}</p>}
             {!customer && (
               <div className="space-y-2 sm:col-span-2">
@@ -302,7 +302,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
               </Select>
             </div>
             <details className="sm:col-span-2">
-              <summary className="cursor-pointer py-3 text-sm font-medium">Source, value, notes and follow-up
+              <summary className="cursor-pointer py-2 text-sm font-medium">Source, value, notes and follow-up
                 <span className="text-ink-muted">{[f.source, f.value, f.notes, f.followUpOn].some(Boolean) && ' · Details added'}</span>
               </summary>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -370,7 +370,7 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className="[overflow-wrap:anywhere]">
           <DialogTitle>{lead.title}</DialogTitle>
           <DialogDescription>
             {lead.customerId ? <Link href={`/customers/${lead.customerId}`} className="underline" onClick={onClose}>{lead.customerName ?? 'Open customer'}</Link> : null}

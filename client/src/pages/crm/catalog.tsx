@@ -51,7 +51,7 @@ export function ProjectsPage() {
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
             <select value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
-              className="min-h-10 min-w-0 max-w-48 rounded-lg border bg-surface px-2 max-md:h-11 max-md:max-w-none max-md:flex-1">
+              className="h-9 min-w-0 max-w-48 rounded-lg border bg-surface px-2 max-md:max-w-none max-md:flex-1">
               <option value="">All ({allCount})</option>
               {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
             </select>

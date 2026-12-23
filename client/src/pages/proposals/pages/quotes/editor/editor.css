@@ -490,17 +490,21 @@
   .fl-root .qe > .tabs .tab {
     flex: 1 0 auto;
     justify-content: center;
-    min-height: 44px;
   }
 }
 
 @media (max-width: 767px) {
-  .fl-root.fl-in-shell .qe :is(.qe-preview-actions button, .qe-crumbs a, .qe-mobilebar button, .qe-head-actions button, .tabs[aria-label="Proposal sections"] .tab) {
-    min-height: 44px;
-  }
-  .fl-root .qe :is(.present-button > button:last-child, .qe-head-actions button[aria-haspopup]) {
-    min-width: 44px;
-  }
   .fl-root .qe .qe-preview-actions button { padding-inline: 8px; }
-  .fl-root .qe .qe-mobilebar { padding-block: 3px; }
+  /* Seven sections fit in two rows. Let long labels wrap inside a tab. */
+  .fl-root.fl-in-shell .qe > .tabs[aria-label="Proposal sections"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .fl-root.fl-in-shell .qe > .tabs[aria-label="Proposal sections"] .tab {
+    flex: 1 0 23%;
+    min-height: 34px;
+    padding: 3px 2px;
+  }
+  .fl-root.fl-in-shell .qe > .tabs:has(> :nth-child(6):last-child) .tab { flex-basis: 31%; }
 }
