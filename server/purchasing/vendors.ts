@@ -3,7 +3,14 @@
 // only knows how to apply them to an equipment line, plus a small table of what each vendor is (terms or card,
 // email domains for the vendor inbox). Nothing here calls a vendor.
 import { siteShipToLabel, type BusinessRules } from '@shared/business-rules';
-import type { ShipToAddress } from '@shared/schema';
+import type { PurchaseRequest, ShipToAddress } from '@shared/schema';
+import { sha256 } from '../lib/crypto';
+
+/** Bind an edit to the visible request snapshot without returning cost or notes. */
+export function requestVersion(r: PurchaseRequest) {
+  return sha256(JSON.stringify([r.id, r.projectId, r.projectItemId, r.coreProjectId, r.orderId, r.status,
+    r.source, r.purpose, r.itemName, r.brand, r.partNumber, r.quantity, r.neededBy, r.vendor, r.updatedAt]));
+}
 
 export interface VendorDef {
   name: string;
@@ -77,16 +84,26 @@ export interface RouteResult {
   inventoryOnly: boolean;
 }
 
-/** Applies the vendor routing table to one line. A matching route wins; else the line's own vendor; else not routed. */
+export const stockOnlyHold = 'This item comes from inventory only. Check the physical stock before assigning it to a room.';
+
+/** A named custom item may be approved deliberately. A blank model on a linked
+ * equipment request cannot establish an exact match for automatic checkout. */
+export function requiresModelReview(line: { projectItemId: string | null; partNumber: string | null; isSundry: boolean }) {
+  return !!line.projectItemId && !line.isSundry && !line.partNumber?.trim();
+}
+
+/** Inventory-only restrictions survive a manual vendor choice. Preserve the
+ * configured order for ordinary vendor preferences and fallback lists. */
 export function routeLine(line: RoutableLine, rules: Pick<BusinessRules, 'vendorRouting'>): RouteResult {
   const text = norm([line.brand, line.category, line.itemName, line.vendor, line.system].filter(Boolean).join(' | '));
+  let preferred: RouteResult | undefined;
   for (const route of rules.vendorRouting.routes) {
     if (!routeKeywords(route.items).some((k) => hasWord(text, k))) continue;
     const steps = route.steps.map(parseStep);
     const first = steps[0]!;
     const notes = [first.note, route.note || null].filter(Boolean).join(' ');
     if (first.inventoryOnly) return { vendor: null, fallbacks: [], note: notes || 'Pulled from inventory; never purchased.', routeItems: route.items, inventoryOnly: true };
-    return {
+    preferred ??= {
       vendor: first.vendor,
       fallbacks: steps.slice(1).filter((s) => !s.inventoryOnly).map((s) => (s.note ? `${s.vendor} (${s.note})` : s.vendor)),
       note: notes || null,
@@ -94,6 +111,7 @@ export function routeLine(line: RoutableLine, rules: Pick<BusinessRules, 'vendor
       inventoryOnly: false,
     };
   }
+  if (preferred) return preferred;
   const own = vendorDef(line.vendor);
   if (own) return { vendor: own.name, fallbacks: [], note: null, routeItems: null, inventoryOnly: false };
   const raw = (line.vendor ?? '').trim();

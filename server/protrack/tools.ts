@@ -11,7 +11,7 @@
 //  - Process, pick-up and photo rules come from the same check the app's screens use (transitions.ts, A-TRK-08).
 //  - scan_email asks the email-check job for a scan (it starts within a minute) with the app's 5-minute cooldown.
 //  - Outputs go through the app's redaction (safeOutput, TRK-113).
-import { and, asc, desc, eq, gt, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql, type SQL } from "drizzle-orm";
 import { z, type ZodRawShape } from "zod";
 import {
   packages, labels, trackingEvents, users, appSettings, auditLogs, unassignedPhotos, carrierEnum, packageStatusEnum,
@@ -21,7 +21,7 @@ import { registerTool, type ToolContext } from "../platform/mcp";
 import { HttpError, forbidden } from "../lib/http";
 import { sendPrivateTestNotification } from "../platform/notifications";
 import { db } from "./db";
-import { storage } from "./storage";
+import { packageSearch, storage } from "./storage";
 import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
 import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
@@ -75,19 +75,20 @@ export const settingsFields = {
 };
 const nonempty = (v: object) => Object.keys(v).length > 0;
 type Scope = "read" | "write" | "admin";
+const packageDates = "Legacy ETAs at midnight UTC are calendar dates. Interpret timed ETAs and actualDelivery in Eastern time. Actual delivery takes precedence over the ETA.";
 const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["get_app_overview", "read", "Describe ProTrack architecture, permissions and operational boundaries.", {}],
   ["list_features", "read", "List implemented package, scanning, label and administration features.", {}],
   ["get_data_model", "read", "Describe business entities and relationships, never authentication records.", {}],
-  ["list_packages", "read", "Paginated shared packages. Defaults to receiving. Set isReturn=true for return shipments only. Excludes email, provider links, photo URLs and Purchasing details.", { ...page, isReturn: z.boolean().default(false), status: z.enum(packageStatusEnum).optional(), archived: z.boolean().optional(), search: z.string().max(100).optional() }],
-  ["get_package", "read", "Read a shared package, its isReturn flag, optional label and photo count.", { id }],
+  ["list_packages", "read", "Paginated shared packages. Search tracking, name, carrier or PO. Set poNumber for an exact purchase order, which may differ from the seller’s sales order. A match does not confirm contents. Defaults to receiving. Set isReturn=true for return shipments only. Excludes email, provider links, photo URLs and Purchasing details. " + packageDates, { ...page, isReturn: z.boolean().default(false), status: z.enum(packageStatusEnum).optional(), archived: z.boolean().optional(), search: z.string().max(100).optional(), poNumber: z.string().trim().min(1).max(200).optional() }],
+  ["get_package", "read", "Read a shared package, its isReturn flag, optional label and photo count. " + packageDates, { id }],
   ["list_tracking_events", "read", "Paginated tracking history for a package.", { id, ...page }],
   ["list_unassigned_photos", "read", "Paginated unassigned photo IDs and upload dates only; no image URLs, raw storage paths or notes.", page],
   ["list_package_photos", "read", "List opaque photo references for deletion, without disclosing storage paths or signed URLs.", { id }],
   ["delete_package_photo", "write", "Detach one existing package photo using the opaque reference returned by list_package_photos. Refuses to remove the final required photo from completed packages.", { id, photoReference: z.string().regex(/^[a-f0-9]{64}$/), confirmId: id }],
   ["assign_unassigned_photo", "write", "Move an existing unassigned photo to a shared package by record IDs; never accepts image URLs.", { id, packageId: id }],
   ["delete_unassigned_photo", "write", "Delete an unassigned photo record by ID; does not delete the stored image object. Confirmation must equal its ID.", { id, confirmId: id }],
-  ["create_package", "write", "Create a shared tracked package as the issuing user; fetch tracking and notify.", { ...fields, trackingNumber: z.string().trim().min(1).max(120), carrier: z.enum(carrierEnum) }],
+  ["create_package", "write", "Create a shared tracked package as the issuing user, fetch tracking and notify. For a delivered parcel, actualDelivery uses the carrier delivery scan time when available, otherwise the lookup time.", { ...fields, trackingNumber: z.string().trim().min(1).max(120), carrier: z.enum(carrierEnum) }],
   ["update_package", "write", "Edit allowlisted package details. Lifecycle changes require dedicated tools.", { id, changes: z.object(fields).strict().refine(nonempty) }],
   ["set_package_return", "write", "Move a shared package to Returns (isReturn=true) or back to receiving (false). Preserves lifecycle and archive status. Does not create or modify a Purchasing return or issue a refund.", { id, isReturn: z.boolean() }],
   ["set_package_status", "write", "Change lifecycle status; processed requires a location, pickup requires a photo.", { id, status: z.enum(packageStatusEnum), processedLocation: location.optional() }],
@@ -231,7 +232,8 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       const conditions: Array<SQL | undefined> = [eq(packages.isReturn, args.isReturn ?? false)];
       if (args.status !== undefined) conditions.push(eq(packages.status, args.status));
       if (args.archived !== undefined) conditions.push(eq(packages.isArchived, args.archived));
-      if (args.search) conditions.push(or(ilike(packages.name, `%${args.search}%`), ilike(packages.trackingNumber, `%${args.search}%`)));
+      if (args.search) conditions.push(packageSearch(args.search));
+      if (args.poNumber !== undefined) conditions.push(sql`lower(btrim(${packages.poNumber})) = lower(${args.poNumber})`);
       const items = await db.select(packageFields).from(packages).where(and(...conditions)).orderBy(desc(packages.createdAt), asc(packages.id)).limit(args.limit).offset(args.offset);
       return { items, limit: args.limit, offset: args.offset, nextOffset: items.length === args.limit ? args.offset + args.limit : null };
     }

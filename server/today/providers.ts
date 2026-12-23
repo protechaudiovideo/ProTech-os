@@ -11,7 +11,7 @@ import { unsentChangeOrders } from '../lifecycle/change-orders';
 import '../lifecycle/report-reminders';
 import { missingDailyReports } from '../lifecycle/daily-reports';
 import { purchasingToday } from '../purchasing/watch';
-import { balanceSites, clockStatus, jobsBetween, lowStockItems, packageExceptions, packagesToday, todayWork, type Staging, unlockedRacks, unmatchedJobLinks } from './sources';
+import { balanceSites, clockStatus, jobsBetween, lowStockItems, packagesToday, todayWork, type Staging, unlockedRacks, unmatchedJobLinks } from './sources';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const money = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-US')}`;
@@ -186,21 +186,23 @@ registerTodayProvider({
   module: 'protrack',
   order: 30,
   async load({ db, today }) {
-    const [arriving, problems] = await Promise.all([packagesToday(db, today), packageExceptions(db)]);
-    const items: TodayCardItem[] = [
-      ...problems.map((p) => ({ id: `x-${p.id}`, title: p.name, subtitle: [p.carrier.toUpperCase(), p.po].filter(Boolean).join(' · '), href: `/protrack?q=${encodeURIComponent(p.tracking)}`, badge: 'Problem', tone: 'attention' as const })),
-      ...arriving.filter((p) => !problems.some((x) => x.id === p.id)).map((p) => ({
-        id: p.id, title: p.name, subtitle: [p.carrier.toUpperCase(), p.po].filter(Boolean).join(' · '), href: `/protrack?q=${encodeURIComponent(p.tracking)}`,
-        badge: p.status === 'delivered' ? 'Delivered' : p.status === 'out_for_delivery' ? 'Out for delivery' : 'Today',
-        tone: p.status === 'delivered' ? 'good' as const : 'default' as const,
-      })),
-    ];
+    const { count, problems, preview } = await packagesToday(db, today);
+    const items: TodayCardItem[] = preview.map(p => {
+      const issue = p.status === 'exception';
+      return {
+        id: issue ? `x-${p.id}` : p.id, title: p.name,
+        subtitle: [p.carrier.toUpperCase(), p.po].filter(Boolean).join(' · '),
+        href: `/protrack?q=${encodeURIComponent(p.tracking)}`,
+        badge: issue ? 'Problem' : p.status === 'delivered' ? 'Delivered' : p.status === 'out_for_delivery' ? 'Out for delivery' : 'Today',
+        tone: issue ? 'attention' : p.status === 'delivered' ? 'good' : 'default',
+      };
+    });
     return {
       title: 'Packages today',
-      count: arriving.length,
-      summary: problems.length ? `${plural(problems.length, 'package')} with a carrier problem` : null,
-      tone: problems.length ? 'attention' : 'default',
-      items: items.slice(0, 8),
+      count,
+      summary: problems ? `${plural(problems, 'package')} with a carrier problem` : null,
+      tone: problems ? 'attention' : 'default',
+      items,
       href: '/protrack', linkLabel: 'Open Package Track',
       empty: 'No packages are due today.',
     };

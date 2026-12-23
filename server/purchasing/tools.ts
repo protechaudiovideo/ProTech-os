@@ -18,6 +18,7 @@ import { addShipment } from './tracking';
 const RULES = [
   'Use only an explicitly authorized purchase. Verify the complete vendor cart with purchasing_order_check_checkout immediately before submission. A claim grants one attempt. Never resubmit when the result is uncertain.',
   'For card vendors include tax and shipping in one vendor charge. Use the designated rewards card at or above the configured threshold. Never split an order or provide payment credentials.',
+  'Never buy inventory-only items or proceed with an open product check. After verification, recheck any existing cart for fresh approval. A blank part number cannot identify a variant. Confirm the named custom item against the approved scope or stop and report a change.',
   'Place exactly the approved lines and quantities at the named vendor. If an item is missing there, try the fallbacks in order, and report it with purchasing_order_report_changed before buying anywhere else.',
   'Never substitute, never buy a backordered item, never buy an item showing "Call" instead of a price, never add extra parts: report it with purchasing_order_report_changed and stop. Ben decides.',
   'Use the PO name, ship-to address and ship method given. Courier orders are Will Call pickups (never FedEx/UPS by default).',
@@ -51,7 +52,7 @@ const dollars = z.number().min(0).max(1_000_000);
 
 registerTool({
   name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',strictInput:true,
-  description: 'Unclaimed approved orders still matching the active, accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations and shipments can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
+  description: 'Unclaimed approved orders still matching the active, accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations, shipments, equipment identity, product checks and inventory-only rules can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
   input: {},
   async handler(_args, { db, principal }) {
     const rows = await readyOrders(db, claimantOf(principal));
@@ -61,7 +62,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_get', module: 'purchasing', access: 'read',
-  description: 'Inspect an order, lines, shipping, status and claim. Open carts include checkoutHeld and current installation and order-by dates. A room visit takes precedence over the job schedule. A cleared date can hold an approved order. Never use approval alone as checkout permission. Full totals and notes require access to all line costs.',
+  description: 'Inspect an order, lines, shipping, status and claim. Open carts include checkoutHeld and current installation and order-by dates. A room visit takes precedence over the job schedule. A cleared date can hold an approved order. Never use approval alone as checkout permission. Read purchasing_order_holds for pending product checks. Full totals and notes require access to all line costs.',
   input: { orderId },
   async handler(args, { db, principal }) {
     return orderForBot(db, principal, args.orderId, true);
@@ -70,7 +71,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_claim', module: 'purchasing', access: 'write',strictInput:true,
-  description: 'Claim one approved order once. Rechecks project holds, customer, payment, scope, measured cable runs, stock, staged and installed quantities, vendor orders, costs and timing. Reconcile an uncounted location or shipment first. Verify the final cart before any authorized submission. Never reclaim on expiry. Reconcile the vendor result first.',
+  description: 'Claim one approved order once. Rechecks project holds, customer, payment, scope, measured cable runs, stock, inventory-only routing, product checks and current approval, exact equipment, staged and installed quantities, vendor orders, costs and timing. Reconcile an uncounted location or shipment first. Verify the final cart before any authorized submission. Never reclaim on expiry. Reconcile the vendor result first.',
   input: { orderId },
   async handler(args, { db, principal }) {
     const lines=await orderLines(db,args.orderId);

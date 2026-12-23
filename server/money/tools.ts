@@ -160,7 +160,7 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_job_closeout',
   permitted: p => reads(p, 'projects') && (runsJobs(p) || isFieldUser(p)),
-  description: 'Inspect installation progress, outstanding materials and open change orders. Use job_handover for training, usability and punch work. Register and plan status require Service scope. Final invoice status requires finance access. No sign-offs.',
+  description: 'Inspect installation progress, outstanding materials and open change orders. An open equipment check holds its line even without a room. Inventory read access also provides a link ID for inventory_staging. Use job_handover for training, usability and punch work. Register and plan status require Service scope. Final invoice status requires finance access. No sign-offs.',
   input: { jobId: id },
   async handler({ jobId }, { db, principal }) {
     const view = await closeoutView(db, jobId, finance(principal));
@@ -170,7 +170,7 @@ registerTool({
       return ['installed', 'change_orders', 'guide'].includes(s.key);
     }).map(({ key, label, done }) => ({ key, label, done }));
     return { jobId, steps, ...(finance(principal) ? { finalInvoiceState: view.finalMilestone?.state ?? null } : {}), installed: view.lines.filter(l => l.done).length, total: view.lines.length,
-      outstanding: view.lines.filter(l => !l.done), openChangeOrders: view.openChangeOrders };
+      outstanding: agent.closeoutLines(principal, view.lines.filter(l => !l.done)), openChangeOrders: view.openChangeOrders };
   },
 });
 

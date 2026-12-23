@@ -54,24 +54,30 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
         {guide.equipment.length} installed {guide.equipment.length === 1 ? 'unit' : 'units'} ·{' '}
         {guide.coverage ? guide.coverage.tier + ' through ' + longDay(guide.coverage.through) : 'Coverage unconfirmed'}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button asChild variant="secondary">
-          <a href={base} rel="noreferrer" target="_blank" data-testid="link-client-web-guide">
-            <BookOpen /> Preview guide
-          </a>
-        </Button>
-        <Button asChild variant="outline">
-          <a
-            href={base + '.pdf'}
-            rel="noreferrer"
-            target="_blank"
-            data-testid="link-client-guide"
-            onClick={() => setTimeout(() => act(async () => null, null), 1500)}
-          >
-            <FileText /> Open PDF
-          </a>
-        </Button>
-      </div>
+      {data.productCheckOpen ? (
+        <p className="font-medium" role="status">
+          Resolve the equipment check before printing or sharing the guide.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="secondary">
+            <a href={base} rel="noreferrer" target="_blank" data-testid="link-client-web-guide">
+              <BookOpen /> Preview guide
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a
+              href={base + '.pdf'}
+              rel="noreferrer"
+              target="_blank"
+              data-testid="link-client-guide"
+              onClick={() => setTimeout(() => act(async () => null, null), 1500)}
+            >
+              <FileText /> Open PDF
+            </a>
+          </Button>
+        </div>
+      )}
       {data.remaining.length > 0 && (
         <div className="flex items-start gap-2" role="status">
           <p className="text-ink-muted">
@@ -143,13 +149,13 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
               </Button>
               <Button
                 variant="secondary"
-                disabled={!guide.trainedOn || !guide.equipment.length || !!data.receivedOn}
+                disabled={data.productCheckOpen || !guide.trainedOn || !guide.equipment.length || !!data.receivedOn}
                 onClick={() => setReview('received')}
               >
                 {actions.received}
               </Button>
               {portal === 'missing' ? (
-                <p className="basis-full text-ink-muted">No existing client portal. You can still print the guide.</p>
+                <p className="basis-full text-ink-muted">No existing client portal.{!data.productCheckOpen && ' You can still print the guide.'}</p>
               ) : portal === 'visible' ? (
                 <Button variant="outline" onClick={() => setReview('hide')}>
                   {actions.hide}

@@ -88,7 +88,7 @@ export const inventoryTools: InventoryTool[] = [
   read("list_items", "List all items inside a folder.", "/api/items", z.object({ query: folderQuery })),
   read("search_items", "Search names, tags, barcodes, folders and groups, including reserved project items with reservation details and available quantities (available already excludes units promised to jobs; see promisedTo).", "/api/items/search",
     z.object({ query: z.object({ q: z.string().optional(), category: z.enum(["device", "equipment", "consumable", "wire"]).optional(), locationId: id.optional(), folderId: id.optional() }).default({}) })),
-  read("check_availability", "How many of a product are truly free: stock on hand outside project folders, minus units already promised to jobs (job lines in the Inventory status), plus what already sits in project folders. Use this before promising stock to a job.", "/api/availability",
+  read("check_availability", "Check counts by product name, including project folders, room reservations, exact shelf links and earlier job promises. Available excludes held units. A name may cover multiple models. Use inventory_staging to verify exact stock before reserving it for a room.", "/api/availability",
     z.object({ query: z.object({ q: z.string().min(2).max(100) }) })),
   read("get_item", "Read all fields of an inventory item.", "/api/items/:id", idArgs),
   read("read_item_image", "Read an item's saved product photo as an MCP image for visual inspection.", "/api/items/:id", idArgs),

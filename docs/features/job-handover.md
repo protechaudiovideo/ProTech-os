@@ -12,6 +12,12 @@ Open the job’s **Closeout** tab. The operational record stays separate from in
 
 Use the team debrief for field lessons. Keep commercial findings in the owner’s review. Signed agreements determine the billing milestone. Handover records evidence and never takes a payment.
 
+## When equipment is on hold
+
+**Equipment on hold** keeps the recorded count visible. A product discrepancy blocks new installation confirmation for that line and keeps handover, the register, the guide and eligibility for a new handover installment open. The same rule applies to an older materials list without room assignments and to a job with minor punch work. Existing invoices, payments, plan decisions and prior receipts remain in place.
+
+Open **Check equipment** beside the item if you have Inventory and Projects access. Otherwise ask the project manager. Compare the approved selection against the physical item in [Receiving and staging](room-fulfillment.md#check-a-model-fit-or-finish). You can correct a mistaken manual installation using **Undo**. A correction leaves the check open. Verify other equipment as usual. Once the issue is resolved, review the installed count and service register again.
+
 ## Reviewing gross profit
 
 The company owner opens **Review job profit** explicitly. Review the original accepted version and the supporting records. No individual wage or pay rate is read. Job hours include closed project time entries less their recorded breaks. Service-call hours belong to the ticket review and are excluded. The order totals come from exactly matched received lines at placed cost. Confirm actual supplier costs, freight, direct labor, returns, checked credits and extra visits against the source records. Exclude expenses already included in another category. Purchasing returns, custody credits and service returns opened during the installation can hold the review. Enter each verified supplier credit only once, even when it appears in several queues.

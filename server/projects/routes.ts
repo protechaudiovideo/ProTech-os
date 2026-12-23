@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { HttpError } from "../lib/http";
 import { atLeast } from "@shared/modules";
 import type { Principal } from "../access/permissions";
 import { preservesScopeWording } from "./scope-formatting";
@@ -1252,6 +1253,9 @@ export async function registerRoutes(
 
       res.json(item);
     } catch (error) {
+      if (error instanceof HttpError && error.code === "product_check") {
+        return res.status(error.status).json({ code: error.code, message: error.message });
+      }
       console.error("Error updating item:", error);
       res.status(500).json({ message: "Failed to update item" });
     }

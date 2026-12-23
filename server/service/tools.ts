@@ -58,13 +58,13 @@ registerTool({
 
 registerTool({
   name: 'service_site_equipment', module: 'service', access: 'read',
-  description: 'Active installed units with IDs, source unit number, replacement link, configuration references, guide topic, public manual link, updatedAt, warranty, serial, MAC and IP. Supply siteId from service_site_list. Without siteId returns up to 20 matching sites.',
+  description: 'Current service records with IDs, source unit number, replacement link, configuration references, guide topic, public manual link, updatedAt, warranty, serial, MAC and IP. When productCheckOpen is true the unit remains available for support while the PM checks it in Receiving and staging. Do not present it as confirmed to the client. Supply siteId from service_site_list. Without siteId returns up to 20 matching sites.',
   input: { siteId: z.string().uuid().optional(), q: z.string().max(100).optional() },
   async handler({ siteId, q }, { db }) {
     if (!siteId) return { sites: (await listSites(db, q)).slice(0, 20) };
     const site = await loadSite(db, siteId);
     const equipment = await siteEquipmentList(db, site.id);
-    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ id: e.id, updatedAt: e.updatedAt, sourceUnit:e.sourceUnit, sourceItemId:e.sourceItemId, custodyId:e.custodyId, custodyUnit:e.custodyUnit, replacesId:e.replacesId, configurationRef:e.configurationRef, guideTopic:e.guideTopic, manualUrl:e.manualUrl, installedOn: e.installedOn, jobId: e.jobId, notes: e.notes, name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
+    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ id: e.id, updatedAt: e.updatedAt, sourceUnit:e.sourceUnit, sourceItemId:e.sourceItemId, productCheckOpen:e.productCheckOpen, custodyId:e.custodyId, custodyUnit:e.custodyUnit, replacesId:e.replacesId, configurationRef:e.configurationRef, guideTopic:e.guideTopic, manualUrl:e.manualUrl, installedOn: e.installedOn, jobId: e.jobId, notes: e.notes, name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
   },
 });
 

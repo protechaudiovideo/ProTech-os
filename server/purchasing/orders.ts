@@ -1,4 +1,4 @@
-import { orderCustomer, previewBasis, depositVersion,claimChecks, orderWindow, procurementCheck, purchaseTotal, requestScope } from './procurement';
+import { orderCustomer, previewBasis, depositVersion,claimChecks, lockPurchaseItems, orderWindow, procurementCheck, purchaseTotal, requestScope } from './procurement';
 import { lockOrder } from './fulfillment-data';
 import { getOperationsOwnerId } from '../access/owner';
 import { requireOwnerActor, requirePurchaseOwner } from './owner';
@@ -27,8 +27,10 @@ import { notify } from '../platform/notifications';
 import { postPurchaseApprovalItem } from '../inbox/purchasing';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
-import { computeShortages, isAllowance, remainingRequest } from './shortage';
-import { paymentNoteFor, poNameFor, shipToFor, vendorDef } from './vendors';
+import { isAllowance, remainingRequest } from './shortage';
+import { linkedDemand, requestChecks } from './queue-reads';
+import { productCheckHold } from '@shared/product-checks';
+import { paymentNoteFor, poNameFor, routeLine, shipToFor, stockOnlyHold, vendorDef } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const dollars = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -103,10 +105,13 @@ export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurcha
   if (reqs.some(r=>r.purpose==='test')) throw conflict('Use Engineering for the exact owner-approved test order.');
   const notOpen = reqs.filter((r) => r.status !== 'open');
   if (notOpen.length) throw conflict(`${notOpen.map((r) => r.itemName).join(', ')} ${notOpen.length === 1 ? 'is' : 'are'} not open to order (already on an order, waiting for review, or cancelled).`, 'not_open');
+  // A linked manual request may survive after the shortage itself disappears.
+  if ((await requestChecks(db, reqs)).size) throw conflict(productCheckHold, 'product_check');
+  const rules = await getBusinessRules(db);
+  if (reqs.some(r => routeLine(r, rules).inventoryOnly)) throw conflict(stockOnlyHold, 'stock_only');
   const noVendor = reqs.filter((r) => !r.vendor?.trim());
   if (noVendor.length) throw badRequest(`Pick a vendor for ${noVendor.map((r) => r.itemName).join(', ')}.`, 'no_vendor');
 
-  const rules = await getBusinessRules(db);
   if (reqs.some(r => isAllowance(r.itemName, rules))) throw badRequest('The extra parts allowance cannot be ordered.');
   const wire = await wirePurchase(db, reqs.flatMap(r => r.projectItemId ? [r.projectItemId] : []));
   for (const { hold } of wire.values()) if (hold) throw conflict(hold, 'measurement_required');
@@ -125,7 +130,7 @@ export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurcha
     if (!job.active || !job.accepted) throw conflict(job.purchaseHold ?? 'Only active, accepted projects can be ordered.', 'job_blocked');
     jobs.set(r.projectId, job);
   }
-  if (early && early.scope !== previewBasis(reqs, jobs.get(early.projectId) ?? null))
+  if (early && early.scope !== await previewBasis(db, reqs, jobs.get(early.projectId) ?? null))
     throw conflict('Review the customer, exact items and prices again before granting an exception.');
   for (const [, list] of groups) {
     const job = list[0]!.projectId ? jobs.get(list[0]!.projectId)! : null;
@@ -137,14 +142,11 @@ export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurcha
   }
 
   // The saved cart can outlive a Projects count or a warehouse transfer.
-  // Check generated quantities before creating an order or previewing one.
+  // Recheck stock for every linked request. Only generated requests use the automatic quantity limit.
   for (const job of jobs.values()) {
-    const generated = reqs.filter(r => r.projectId === job.projectId && r.source === 'shortage');
-    if (!generated.length) continue;
-    const current = new Map((await computeShortages(db, job, rules)).map(s => [s.line.id, s]));
-    for (const r of generated) {
-      const line = r.projectItemId && current.get(r.projectItemId);
-      if (!line || r.quantity > remainingRequest(line, r.quantity))
+    for (const { request, line, hold } of await linkedDemand(db, job, reqs, rules)) {
+      if (hold) throw conflict(hold.message, hold.code);
+      if (request.source === 'shortage' && (!line || request.quantity > remainingRequest(line, request.quantity)))
         throw conflict('Confirm the equipment count in Projects and refresh To Order before preparing this cart.', 'quantity_changed');
     }
   }
@@ -164,8 +166,9 @@ export async function prepareReviewed(db:Db,input:PrepareInput,actor:Actor,early
   const orders=await db.transaction(async tx=>{
     const ids=[...new Set(input.requestIds)].sort();
     // Concurrent submissions serialize on the requests, in a stable order.
-    await tx.select({id:purchaseRequests.id}).from(purchaseRequests).where(inArray(purchaseRequests.id,ids))
+    const locked = await tx.select({projectItemId:purchaseRequests.projectItemId}).from(purchaseRequests).where(inArray(purchaseRequests.id,ids))
       .orderBy(asc(purchaseRequests.id)).for('update');
+    await lockPurchaseItems(tx, locked);
     if (early) {
       await requireOwnerActor(tx,actor);
       if (early.actorId !== actor.userId || !early.evidence?.trim()) throw forbidden('The exception must record the owner and evidence.');
@@ -287,6 +290,9 @@ export async function submitOrder(db: Db, orderId: string, actor: Actor, extraRe
   if (!['prepared', 'needs_approval', 'claimed', 'failed','approved'].includes(order.status)) throw conflict('This order is past approval.', 'bad_status');
   const lines = await orderLines(db, orderId);
   if (!lines.length) throw badRequest('The order has no lines.');
+  // Initial preparation already owns these locks. Retrying or changing an
+  // existing order must also serialize with a check opened during the action.
+  if (order.status !== 'prepared') await lockPurchaseItems(db, lines);
   const result = await evaluateApproval(db, order, lines, extraReasons);
   const now = new Date();
   const clearClaim = { claimedBy: null, claimedByName: null, claimedAt: null, claimExpiresAt: null };
@@ -326,7 +332,7 @@ async function decidePurchaseApprovalLocked(db: Db, orderId: string, decision: '
   if (order.status !== 'needs_approval') throw conflict('This order is not waiting for approval.', 'bad_status');
   const check=decision==='approve' ? await procurementCheck(db,order,await orderLines(db,orderId),true) : null;
   if (check?.holds.length) throw conflict(check.holds.join(' '),'job_blocked');
-  if (check && order.reviewBasis && order.reviewBasis!==check.basis) throw conflict('Refresh the approval after the scope, issue or timing changed.');
+  if (check && (order.reviewBasis || check.hasProductCheck) && order.reviewBasis!==check.basis) throw conflict('Refresh the approval after the scope, issue or timing changed.');
   const now = new Date();
   const [row] = await db.update(purchaseOrders).set(decision === 'approve'
     ? { status: 'approved', reviewBasis:check!.basis, approvedAt: now, approvedByName: actor.name, approvedAuto: false, decisionNote: note ?? null, updatedAt: now }

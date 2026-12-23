@@ -72,6 +72,7 @@ export type GuideStatus = {
   enrolled: boolean;
   declined: boolean;
   remaining: string[];
+  productCheckOpen?: boolean;
   receivedOn: string | null;
   portal: 'missing' | 'private' | 'visible' | 'stale';
   revision: string | null;

@@ -110,11 +110,11 @@ async function fixture() {
   expect(await workRelease(db, list)).toBe('released');
 
   const toOrder = () => admin.get('/api/purchasing/to-order/' + list).expect(200);
-  await toOrder();
+  const original = (await toOrder()).body.requests[0];
   const [request] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.projectId, list));
   await admin
     .patch('/api/purchasing/requests/' + request!.id)
-    .send({ vendor: 'B&H' })
+    .send({ vendor: 'B&H', expectedVendor: original.vendor, expectedRequestVersion: original.requestVersion })
     .expect(200);
   const prepare = async () =>
     (

@@ -44,7 +44,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Jobs this week (`jobs-week`) | yes | yes | – | Same schedule; items still to stage per job |
 | Purchasing (`purchasing`) | yes (also orders waiting for his approval) | yes | – (no Purchasing) | `purchasingToday`: orders that differ, failed, install date moved, items to order this week, technician flags, deliveries to check in, vendor emails; counts and links, no money |
 | Daily reports (`daily-reports`) | yes | yes | – | Job lifecycle `missingDailyReports` for today |
-| Packages today (`packages`) | yes | yes | yes | ProTrack: due today, delivered today or out for delivery, plus carrier problems (exceptions) first |
+| Packages today (`packages`) | yes | yes | yes | ProTrack counts arrivals due today, out for delivery or delivered on the Eastern business day. Only actual delivery controls the day once delivered. Counts include all eligible parcels. The eight-row preview shows carrier problems first. Picked-up, archived, processed, canceled and return parcels stay out. |
 | Low stock (`low-stock`) | yes | yes | – | Inventory's own low-stock rule (project folders excluded); ordered vs not ordered |
 | Racks to lock this week (`racks`) | yes | yes | – | Rack Builder racks of this week's jobs that are not locked for install |
 | Vendor balances (`balances`) | yes | – (no business finances, D-39) | – | Account Balances: amount due, past due, sites that could not be read |

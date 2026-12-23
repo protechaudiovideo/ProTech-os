@@ -1,6 +1,7 @@
 import { wirePurchase } from '../engineering/wire-purchase';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { isClientSupplied } from '@shared/projects/equipment-status';
+import { productCheckHold } from '@shared/product-checks';
 import { purchaseRequests, type PurchaseRequest, type PurchaseOrder, type PurchaseOrderLine } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
@@ -12,6 +13,7 @@ import { getPurchasingSettings, loadJob, type JobContext } from './context';
 import {
   availableFor,
   getContext,
+  hasStockConflict,
   itemTimings,
   loadMaterials,
   matchedStock,
@@ -21,8 +23,9 @@ import {
   roomRecords,
   roomVisit,
 } from './fulfillment-data';
-import { isAllowance, jobLines, pendingByLine, purchaseNeed, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
-import { routeLine, vendorDef } from './vendors';
+import { isAllowance, jobLines, pendingByLine, purchaseNeed, stockConflictHold, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
+import { requiresModelReview, routeLine, stockOnlyHold, vendorDef } from './vendors';
+import { latestProductChecks, openProductChecks } from './product-check-data';
 
 export const issueLimitCents = 50_000;
 const dollars = (n: number) =>
@@ -102,8 +105,36 @@ export function orderCustomer(job: JobContext) {
   return 'customer:' + sha256(JSON.stringify([job.projectId, job.coreProjectId, job.customer?.id ?? null])) + ':';
 }
 
-export function previewBasis(rows: PurchaseRequest[], job: JobContext | null) {
-  return sha256((job ? orderCustomer(job) : '') + requestScope(rows));
+type LinkedItem = { projectItemId: string | null };
+
+function itemIds(rows: LinkedItem[]) {
+  return [...new Set(rows.flatMap(r => r.projectItemId ? [r.projectItemId] : []))].sort();
+}
+
+// The flag and verification writers use lockItem followed by the materials row.
+// Acquire those same transaction locks in stable order, batching multi-item carts.
+export async function lockPurchaseItems(db: Db, rows: LinkedItem[]) {
+  const ids = itemIds(rows);
+  if (!ids.length) return;
+  const list = sql.join(ids.map(id => sql`${id}`), sql`,`);
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(item)::bigint)
+    from (select unnest(array[${list}]::text[]) as item order by item) ordered`);
+  await db.execute(sql`select id from projects.items where id in (${list}) order by id for update`);
+}
+
+// An approval predating a resolved check is stale, even if the SKU is unchanged.
+// Do not add anything to existing approval hashes for never-flagged items.
+async function productRevision(db: Db, ids: string[]) {
+  const latest = await latestProductChecks(db, ids);
+  if (!latest.size) return '';
+  return sha256(JSON.stringify(ids.flatMap(id => {
+    const row = latest.get(id);
+    return row ? [[id, row.id, row.resolutionId]] : [];
+  })));
+}
+
+export async function previewBasis(db: Db, rows: PurchaseRequest[], job: JobContext | null) {
+  return sha256((job ? orderCustomer(job) : '') + requestScope(rows) + await productRevision(db, itemIds(rows)));
 }
 
 // A reversed or rebuilt acceptance payment needs a fresh owner decision.
@@ -173,6 +204,10 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
     .where(inArray(purchaseRequests.id, ids))
     .orderBy(asc(purchaseRequests.id));
   const requests = ids.length ? await (lock ? fetch.for('share') : fetch) : [];
+  if (lock) await lockPurchaseItems(db, lines);
+  const linkedIds = itemIds(lines);
+  if ((await openProductChecks(db, linkedIds)).size) holds.push(productCheckHold);
+  const revision = await productRevision(db, linkedIds);
   const scope = requestScope(requests);
   const job = order.projectId ? await loadJob(db, order.projectId) : null;
   const identity = order.reviewBasis?.startsWith('customer:') ? order.reviewBasis.split(':').slice(0, 2).join(':') + ':' : '';
@@ -223,6 +258,9 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
     )
   )
     holds.push('Reconcile the order with its source requests and approved items.');
+  // Manual, field and business requests need not have a Projects line. Re-read
+  // the rules for every cart even when it was explicitly approved earlier.
+  if (requests.some((r) => routeLine(r, rules).inventoryOnly)) holds.push(stockOnlyHold);
   if (requests.some((r) => r.purpose === 'test'))
     holds.push('Test purchases require the exact owner-approved order in Engineering.');
   if (requests.some((r) => r.purpose === 'substitution'))
@@ -240,7 +278,7 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
   // Technician flags and manually corrected quantities keep their original
   // equipment link. Recheck the same sold scope and available units on each.
   const quoted = lines.filter((l) => l.quoted || l.projectItemId);
-  const fingerprints: string[] = [];
+  const fingerprints: string[] = revision ? [revision] : [];
   if (quoted.length) {
     const items = quoted.flatMap((l) => (l.projectItemId ? [l.projectItemId] : []));
     if (!job || new Set(items).size !== quoted.length)
@@ -294,7 +332,9 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
         )
           holds.push('Reconcile damaged units and replacements first.');
         const route = routeLine(line, rules);
-        if (route.inventoryOnly) holds.push('This item can only be pulled from stock.');
+        if (route.inventoryOnly) holds.push(stockOnlyHold);
+        if (requiresModelReview({ ...l, isSundry: line.isSundry && l.isSundry }))
+          review.push('Verify the exact equipment before approving. A project line has no model or part number.');
         if (route.vendor && norm(route.vendor) !== norm(order.vendor))
           review.push('A vendor differs from the planned source.');
         if (line.unitCostCents !== l.unitCostCents)
@@ -307,6 +347,7 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
         const need = Math.max(0, coverage.needed - elsewhere);
         if (coverage.hold) holds.push(coverage.hold);
         else if (l.quantity > need) holds.push('This cart exceeds the remaining shortage.');
+        if (need > 0 && hasStockConflict(m, stock)) holds.push(stockConflictHold);
         if (need > 0 && stock.some((s) => availableFor(s, m.itemId) > 0 && matchesStock(m, s)))
           holds.push('Reserve matching usable stock before ordering the remaining units.');
       }
@@ -387,7 +428,9 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
       [...issues.values()].map((i) => requestScope(i.rows)).sort(),
     ]),
   );
-  return { holds: [...new Set(holds)], reviews: [...new Set(review)], basis, notice, timings, issues };
+  if (revision && order.status === 'failed' && order.reviewBasis !== basis)
+    review.push('Review the product check before retrying this purchase.');
+  return { holds: [...new Set(holds)], reviews: [...new Set(review)], basis, notice, timings, issues, hasProductCheck: !!revision };
 }
 
 export async function claimChecks(db: Db, order: PurchaseOrder, lines: PurchaseOrderLine[], lock = false) {

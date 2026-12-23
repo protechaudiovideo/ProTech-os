@@ -871,7 +871,7 @@
     flex-basis: 0;
   }
   .fl-root .qe-items .qe-crumbs a {
-    min-height: 26px;
+    min-height: 34px;
   }
   .fl-root .qe-items .qe-preview-actions {
     flex-wrap: nowrap;

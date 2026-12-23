@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { flagProduct, productAction } from '@shared/product-checks';
+import { recordProductCheck } from './product-checks';
 import { warehouseAction, warehouseInput } from '@shared/fulfillment';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { getDb } from '../db';
@@ -22,6 +24,12 @@ export function warehouseRoutes() {
   r.post('/staging', requireModule('inventory', 'edit'), async (req, res) => {
     res.json(await recordCustody(getDb(), req, parseBody(z.strictObject(warehouseInput), req)));
   });
+  // @mcp inventory_flag_product
+  // Only a signed-in PM or administrator verifies the item. Dismissing an
+  // incorrect flag requires the signed-in owner.
+  r.post('/staging/check', requireModule('inventory', 'edit'), async (req, res) => {
+    res.json(await recordProductCheck(getDb(), req, parseBody(productAction, req)));
+  });
   return r;
 }
 registerTool({
@@ -31,7 +39,7 @@ registerTool({
   strictInput: true,
   permitted: projectAccess,
   description:
-    'Get the daily warehouse list and active projects, or pass a materials projectId for item IDs, room quantities, stock options, current revisions, visits, supplier counts, bin and van custody, damaged replacements, pending credits and history. Requires Projects read and the inventory connection. No prices or purchases.',
+    'Read daily warehouse tasks and active projects. Supplier estimates use the Eastern business day. An ETA or delivery scan alone cannot clear a room. Use stockCheck for stock-only items, fully covered requirements and ambiguous models. Availability is a per-list estimate until reserved. countedElsewhere shows units counted on another line of this list. For pullHold verify the reserved part or release the hold. For no_match or conflict, ask the warehouse to verify the exact part and count. Never substitute or order it. Pass a materials projectId for items, rooms, stock options, revisions, visits, supplier counts, custody, damage, credits and history. Use checkVersion and productCheck on the exact item. An unresolved check holds linked purchasing and staging until a person verifies the choice. Requires Projects read and the inventory connection. No prices or purchases.',
   input: project,
   handler: ({ projectId }, { db, principal }) => warehouseBoard(db, principal, projectId),
 });
@@ -46,7 +54,21 @@ registerTool({
   strictInput: true,
   permitted: warehouseEdit,
   description:
-    'Plan a job item by room and phase or reserve/release counted stock. Read inventory_staging first. Send a unique eventId per action and reuse it only for the same retry. Provide the current revision to edit. Only signed-in people attest to physical custody or tests. Never places an order.',
-  input: { eventId: warehouseInput.eventId, change: z.discriminatedUnion('action', [plan, archive, reserve, release]) },
+    'Plan a job item by room and phase or reserve/release counted stock. Read inventory_staging first. Resolve any product check with the PM first. Reserve only verified, matching stock from the returned options. Availability is checked again when reserving. Send a unique eventId per action and reuse it only for the same retry. Provide the current revision to edit. Only signed-in people attest to physical custody or tests. Never places an order.',
+  input: {
+    eventId: warehouseInput.eventId,
+    change: z.discriminatedUnion('action', [plan, archive, reserve, release]),
+  },
   handler: (event, { db, req }) => recordCustody(db, req, event),
+});
+registerTool({
+  name: 'inventory_flag_product',
+  module: 'inventory',
+  access: 'write',
+  strictInput: true,
+  permitted: warehouseEdit,
+  description:
+    'Flag an unresolved model, fit or finish for PM follow-up on one accepted materials line. A hold pauses linked orders and staging. From inventory_staging pass the exact projectId, itemId and checkVersion as version, a due date and a short non-sensitive reference as proof. Include only known product values. No messages, credentials, prices or private details. Use a new eventId and reuse it only on an identical retry. Only signed-in staff can verify a match. Never approves a substitution, changes an order or records delivery.',
+  input: flagProduct.shape,
+  handler: (input, { db, req }) => recordProductCheck(db, req, input),
 });

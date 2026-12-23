@@ -6,6 +6,7 @@ import { seesFinances, type Check, type MoneySettings } from '@shared/money';
 import { DEFAULT_PAYMENT_SETTINGS, type PaymentSettings } from '@shared/payments';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
+import type { CloseoutView } from './closeout';
 import type { InvoiceView } from './invoices';
 import type { LaborView } from './labor';
 import type { MilestoneView } from './milestones';
@@ -15,6 +16,15 @@ import type { StripeState } from './stripe';
 import { cardFeeReview } from './card-fees';
 
 export const reads = (p: Principal, module: string) => p.via !== 'device' && atLeast(p.access[module] ?? 'none', 'view') && hasScope(p, module, 'view');
+
+// A hold always follows the item. Only staff who can read both sources can follow its warehouse link.
+export function closeoutLines(p: Principal, lines: CloseoutView['lines']) {
+  const staging = reads(p, 'inventory') && reads(p, 'projects');
+  return lines.map(({ checkProjectId, ...line }) => checkProjectId
+    ? { ...line, productCheckOpen: true, ...(staging ? { checkProjectId } : {}) }
+    : line);
+}
+
 export const finance = (p: Principal) => seesFinances(p) && reads(p, 'balances');
 export const ledger = (p: Principal) => finance(p) && reads(p, 'crm');
 // Staff screens retain existing role-based access. Bot tokens also need every source scope.

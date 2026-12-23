@@ -320,6 +320,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp protrack_create_package
   app.post('/api/packages', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.id;
@@ -348,14 +349,8 @@ export async function registerRoutes(
       let finalPkg = pkg;
 
       if (trackingData) {
-        // Update package with real status
-        const updated = await storage.updatePackage(pkg.id, {
-          status: trackingData.status,
-          currentLocation: trackingData.currentLocation,
-          estimatedDelivery: trackingData.estimatedDelivery,
-          actualDelivery: trackingData.status === 'delivered' ? new Date() : undefined,
-          lastUpdated: new Date(),
-        }, pkg);
+        const { changes } = carrierUpdate(pkg, trackingData);
+        const updated = await storage.updatePackage(pkg.id, changes, pkg);
         if (!updated) {
           // A second scan or a technician changed the package during the network call.
           await logAudit(userId, 'create', 'package', pkg.id, 'Created package; changed during tracking lookup', getClientIp(req));

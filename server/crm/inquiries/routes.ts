@@ -39,7 +39,7 @@ registerTool({
   ...read,
   name: 'crm_list_inquiries',
   description:
-    'Find original inquiries by source ID, channel, linked lead or project. Defaults to unresolved review. Use state all for history. Requires CRM edit and crm:read. Page with offset and limit.',
+    'Find original inquiries by source ID, channel, linked lead or project. Defaults to unresolved review. For shared referrals with blank facts, check the original Gmail message if authorized and find the real contact. Verify each site for multi-property requests. Use state all for history. Requires CRM edit and crm:read. Page with offset and limit.',
   input: listInput.shape,
   handler: (q, { db, principal }) => listInquiries(db, principal, q),
 });
@@ -56,7 +56,7 @@ registerTool({
   access: 'write',
   name: 'crm_capture_inquiry',
   description:
-    'Record one authorized inbound inquiry with its stable source ID, original received time and known facts. Preserve unknown budgets. Conflicting contacts, properties, scopes or uncertain support requests need review. Service routing requires service:write and may reuse an open ticket for a matching recent issue. Never sends or verifies provider health.',
+    'Record one authorized inbound inquiry with its stable source ID, original received time and known facts. Preserve unknown budgets. Conflicting contacts, multiple properties even from a new sender, conflicting scopes or uncertain support requests need review. A referral service is not the customer. Service routing requires service:write and may reuse an open ticket for a matching recent issue. Never sends or verifies provider health.',
   input: inquiryInput.shape,
   handler: (x, { db, req }) => recordInquiry(db, req, x),
 });
@@ -65,7 +65,7 @@ registerTool({
   access: 'write',
   name: 'crm_review_inquiry',
   description:
-    'Apply a person’s explicit matching decision using the current crm_get_inquiry version. Attach to an open lead or active project, start a distinct lead, route to a new or matching open service ticket with service:write, or mark unrelated with a reason. Never pass on an opportunity, send a message or merge customers.',
+    'Apply a person’s explicit matching decision using the current crm_get_inquiry version. Check the actual customer and site in the original for shared referrals or multiple sites. Attach to an open lead or active project, start a distinct lead, route to a new or matching open service ticket with service:write, or mark unrelated with a reason. Never pass on an opportunity, send a message or merge customers.',
   input: reviewInput.shape,
   handler: (x, { db, req }) => decideInquiry(db, req, x),
 });

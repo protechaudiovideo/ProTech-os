@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { isClientSupplied } from '@shared/projects/equipment-status';
+import { productCheckHold } from '@shared/product-checks';
 import { isActiveLot, isUsable, type WarehouseEvent } from '@shared/fulfillment';
 import { custody, custodyEvents, requirements, type Lot, type Requirement } from '@shared/schema/fulfillment';
 import { items as inventory, auditLogs } from '@shared/schema/inventory';
@@ -19,6 +20,7 @@ import {
   availableFor,
   connected,
   getContext,
+  isOriginalStock,
   loadMaterials,
   lockItem,
   matchedStock,
@@ -31,6 +33,7 @@ import {
   type Room,
 } from './fulfillment-data';
 import { isAllowance } from './shortage';
+import { openProductChecks } from './product-check-data';
 
 const stale = () => conflict('This record changed. Refresh the room before continuing.', 'stale');
 const unavailable = () =>
@@ -167,7 +170,12 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
         if (!room || room.projectId !== m.projectId) throw stale();
         const current = 'custodyId' in change ? room.lots.find((l) => l.id === change.custodyId) : undefined;
         if ((current ?? room).revision !== change.revision) throw stale();
-        if (execution.has(change.action) || change.action === 'reserve') {
+        const needsRelease = execution.has(change.action) || change.action === 'reserve';
+        // The item lock also serializes opening and resolving a check. Receiving
+        // an item remains possible while confirming its suitability is on hold.
+        if ((needsRelease || change.action === 'inspect') && (await openProductChecks(tx, [itemId])).has(itemId))
+          throw conflict(productCheckHold, 'product_check');
+        if (needsRelease) {
           if (basis.hold || room.basis !== basis.fingerprint || (room.visitId && !roomVisit(room, visits)))
             throw conflict('Recheck the current equipment, room and visit against the reviewed plan.');
           if (!job.depositCleared)
@@ -177,8 +185,10 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
         }
         const inventoryRow = async (id: string) => {
           const stock = await matchedStock(tx, [m.item, m.model ?? ''], true);
-          const source = stock.find((s) => s.id === id && matchesStock(m, s));
-          if (!source) throw conflict('Choose a matching counted warehouse item.');
+          const source = stock.find((s) => s.id === id);
+          if (!source || (!matchesStock(m, source) &&
+              !(change.action === 'restock' && current && isOriginalStock(m, source, current.inventoryId))))
+            throw conflict('Check the model or barcode and choose a matching counted warehouse item.');
           return { ...source, available: availableFor(source, m.itemId) };
         };
         const moveStock = async (id: string, delta: number) => {

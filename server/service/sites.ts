@@ -2,7 +2,7 @@
 // per property). Its register is filled from the job's installed lines at closeout (serials, MACs, IPs from the
 // Projects line) and can be added to by hand. OvrC has no API, so a site keeps a deep link; UniFi device health is
 // read from the official Site Manager API (unifi.ts).
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
 import { serviceSites, siteEquipment, type ServiceSite } from '@shared/schema';
 import { splitSerialMac } from '@shared/service';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
@@ -82,13 +82,14 @@ export async function installedLines(db: Db, jobId: string) {
   return (
     await db.execute(sql`select i.id,i.item_name,i.brand,i.model_part_sku,i.qty_required,
       coalesce(r.room,i.location) location,coalesce(c.quantity,i.qty_installed) qty_installed,
-      c.id custody_id,c.replaces_id,c.serial,
+      c.id custody_id,c.replaces_id,c.serial,pc.id is not null product_check_open,
       case when c.id is null then i.serial_mac_ip end serial_mac_ip,
       case when c.id is not null then (
         select (ce.created_at at time zone 'America/New_York')::date::text from purchasing.custody_events ce
         where ce.custody_id=c.id and ce.item_id=i.id and ce.action='install' order by ce.created_at desc limit 1)
         when i.last_updated_status_1='Installed' then (i.status_1_updated_at at time zone 'America/New_York')::date::text end installed_on
     from projects.items i join projects.projects p on p.id=i.project_id and p.core_project_id=${jobId}
+    left join purchasing.product_checks pc on pc.item_id=i.id and pc.resolved_at is null
     left join purchasing.room_requirements r on r.project_id=i.project_id and r.item_id=i.id and r.archived_at is null
     left join purchasing.custody c on c.requirement_id=r.id and c.state='installed'
     where coalesce(i.item_name, '') not like '[Add %' and
@@ -137,6 +138,9 @@ export async function syncRegisterFromJob(db: Db, jobId: string, siteId: string)
     )
       throw conflict('The register is linked to another site. Check the property first.');
     const lines = await installedLines(tx, jobId);
+    // A disputed legacy check mark cannot establish a new unit or supersede
+    // earlier service evidence. A recorded custody installation is still physical history.
+    const heldLegacy = new Set(lines.filter((line) => line.product_check_open && !line.custody_id).map((line) => line.id));
     const existing = await tx
       .select()
       .from(siteEquipment)
@@ -160,7 +164,7 @@ export async function syncRegisterFromJob(db: Db, jobId: string, siteId: string)
       let source = item;
       while (!source.sourceItemId && source.replacesId && sources.has(source.replacesId))
         source = sources.get(source.replacesId)!;
-      if (!source.sourceItemId) continue;
+      if (!source.sourceItemId || (!source.custodyId && heldLegacy.has(source.sourceItemId))) continue;
       const current =
         (source.custodyUnit ?? source.sourceUnit) <=
         (counts.get(installationSource(source.sourceItemId, source.custodyId)) ?? 0);
@@ -173,6 +177,7 @@ export async function syncRegisterFromJob(db: Db, jobId: string, siteId: string)
     const added = new Set<string>(),
       updated = new Set<string>();
     for (const line of lines) {
+      if (heldLegacy.has(line.id)) continue;
       const qty = installedQuantity(line);
       if (!Number.isInteger(qty) || qty < 1 || qty > 10_000)
         throw conflict('Check the installed quantity before syncing.');
@@ -243,8 +248,18 @@ export async function syncRegisterFromJob(db: Db, jobId: string, siteId: string)
 }
 
 export function siteEquipmentList(db: Db, siteId: string) {
+  // Keep current devices available for support, including service replacements
+  // that inherit a source from a retired predecessor. No purchasing details leave this query.
+  const productCheckOpen = sql<boolean>`${siteEquipment.id} in (
+    with recursive held as (
+      select e.id,e.job_id from core.site_equipment e join purchasing.product_checks pc on pc.item_id=e.source_item_id
+      where e.site_id=${siteId} and pc.resolved_at is null
+      union
+      select e.id,e.job_id from core.site_equipment e join held h on h.id=e.replaces_id and h.job_id=e.job_id
+      where e.site_id=${siteId} and e.source_item_id is null
+    ) select id from held)`;
   return db
-    .select()
+    .select({ ...getTableColumns(siteEquipment), productCheckOpen })
     .from(siteEquipment)
     .where(
       and(eq(siteEquipment.siteId, siteId), eq(siteEquipment.sourceCurrent, true), isNull(siteEquipment.removedAt)),

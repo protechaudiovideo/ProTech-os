@@ -2,6 +2,7 @@
 // outage. Never store response bodies, provider URLs or credentials here.
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
+import { estimateDay } from './delivery-day';
 import type { PackageStatus } from '@shared/schema/protrack';
 
 export function nextMinutes(status: PackageStatus, failure: string | null, attempts: number) {
@@ -39,7 +40,7 @@ export async function trackingAlerts(db: Db) {
       select p.id, p.is_return as "isReturn", p.acknowledged_issue, p.acknowledged_at, coalesce(nullif(p.name,''), 'Package') as name, p.tracking_number as "trackingNumber", p.created_at,
       case
         when p.status='exception' then 'Carrier reported a problem'
-        when p.estimated_delivery < ((now() at time zone 'America/New_York')::date) then 'Past estimated delivery'
+        when ${estimateDay(sql`p.estimated_delivery`)} < ((now() at time zone 'America/New_York')::date) then 'Past estimated delivery'
         when c.failures>=3 and c.failure<>'unconfigured' then 'Repeated carrier lookup failures'
         when p.status='pending' and p.created_at < now()-interval '3 days' then 'Waiting for shipment confirmation'
         when p.status in ('in_transit','out_for_delivery') and

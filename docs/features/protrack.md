@@ -751,6 +751,10 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 ### MCP for bots
 
+Use `protrack_list_packages` with `poNumber` to find every package with that purchase order. Check the supplier confirmation for the PO. A sales order number may be different. The exact match ignores case and surrounding spaces. Page through all results with `offset`, then check returns separately with `isReturn=true`. A delivery scan does not verify a model, quantity, fit or finish. Compare the box and packing slip with the [selected equipment](room-fulfillment.md).
+
+The broader `search` accepts a partial PO, carrier, tracking number or package name, just like the Processed page. Combine filters to narrow a match. The split shipment case in `tests/server/protrack-module.test.ts` covers receiving, returns, archive status, privacy and a literal PO containing wildcard characters.
+
 #### TRK-110 MCP endpoint
 - **What:** `POST /mcp`, Streamable HTTP, stateless, JSON responses. GET/DELETE → 405. Only the app's own hosts; no query string; cross-origin browsers refused; 180 requests/min per IP; bodies that look like credentials (bearer tokens, password/cookie fields) refused.
 - **Why:** docs/mcp.md "Connection" and "Explicit security boundaries".
@@ -791,6 +795,8 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-116 Eastern time everywhere
 - **What:** All dates and times shown in America/New_York (sync time, ETAs, events, Slack times).
+- Package Track, Today and warehouse estimates keep a calendar-only ETA on its stated day. Older records use midnight UTC for these dates. New date selections use noon UTC. Timed estimates and all actual scans use their Eastern day. A delivery with no timestamp stays visible in Package Track without borrowing the ETA for Today. A carrier delivery alone cannot establish receipt or inspection.
+- The initial package lookup uses the carrier delivery event when available. Later scans preserve an existing delivery timestamp.
 - **Why:** Inferred: ProTech is in Philadelphia.
 - **Where:** `client/src/lib/date-utils.ts:4`, `server/routes.ts` (`formatInTimeZone`), `server/slack.ts`.
 - **Proof:** unit test of formatters.

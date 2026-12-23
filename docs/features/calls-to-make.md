@@ -30,6 +30,10 @@ The save resolves due reminders for this caller. Future reminders stay scheduled
 
 **Check booking** flags an unscheduled inquiry that may be covered by an existing appointment or opportunity. Review the evidence before calling. When other open opportunities are eligible, choose the matching job or **Separate project**. A promised callback remains due. Booking records an existing consultation in CRM. The optional consultation date is separate from the target decision date and from the calendar.
 
+## When to check the original
+
+If a platform sends requests for different homeowners from one mailbox, use the [referral review](inquiry-relays.md). When a builder names several sites or a message refers to a different apartment or suite, [verify each property](inquiry-sites.md). Open the source before linking. A verified customer can have several unrelated jobs.
+
 ## Keeping the right site
 
 Choose **Project site** when recording a booking. Leaving the site unknown flags **Review site** in Opportunities. For an opportunity created from a booking, the saved site follows the proposal preview, the presented copy, the accepted proposal, and the job. Other opportunities for the same contact keep their own addresses. The site stays blank when the property is unknown. The contact on a booked opportunity is fixed to preserve the inquiry link.

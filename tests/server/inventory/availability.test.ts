@@ -66,6 +66,43 @@ describe('Inventory availability counts reservations everywhere', () => {
     expect(avail[0]).toMatchObject({ onHand: 3, inProjectFolders: 1, promised: 1, available: 2, promisedTo: [{ projectName: 'By part number', quantity: 1 }] });
   });
 
+  it('protects room holds and explicit shelf links before allocating a legacy name or model', () => {
+    const rows = [
+      { id: 'held', name: 'Plate', quantity: 1, barcode: 'W' },
+      { id: 'linked', name: 'Plate', quantity: 1, barcode: 'W' },
+      { id: 'wall', name: 'Plate', quantity: 1, barcode: 'W' },
+      { id: 'other', name: 'Plate', quantity: 1, barcode: 'R' },
+    ];
+    const line = (id: string, linkedItemId: string | null, sku: string | null) =>
+      ({ projectItemId: id, projectId: id, projectName: id, itemName: 'Plate', quantity: 1, linkedItemId, sku });
+    const credits = new Map<string, Map<string, number>>();
+    const out = allocatePromises(rows, [
+      line('', 'held', null), line('name', null, null), line('model', null, 'w'), line('link', 'linked', null),
+    ], credits);
+    expect(out.size).toBe(4);
+    expect(credits.has('')).toBe(false);
+    expect(credits.get('link')?.get('linked')).toBe(1);
+    expect(credits.get('model')?.get('wall')).toBe(1);
+    expect(credits.get('name')?.get('other')).toBe(1);
+    // Preserve an old hold even if a shelf has no verified model yet.
+    expect(allocatePromises([rows[3]!], [line('legacy', null, 'unknown')]).get('other')?.promisedQuantity).toBe(1);
+  });
+
+  it('counts promised warehouse units when a shelf label or model has extra whitespace', async () => {
+    const { token } = await botUser('viewer', 'Warehouse viewer');
+    const shelf = await place('Warehouse', 'Panels');
+    await db.insert(items).values([
+      { folderId: shelf.id, name: '  Wall    plate  ', category: 'equipment', quantity: 1 },
+      { folderId: shelf.id, name: 'Panel', category: 'equipment', quantity: 2, barcode: '  PR  23  ' },
+    ]);
+    await jobLine('Den', 'Wall plate', 1);
+    await jobLine('Garage', 'Other item', 1, 'Inventory', { modelPartSku: 'PR 23' });
+    for (const q of ['Wall', 'Panel']) {
+      const avail = await tool(token, 'check_availability', { query: { q } });
+      expect(avail[0]).toMatchObject({ promised: 1, available: q === 'Panel' ? 1 : 0 });
+    }
+  });
+
   it('a line linked to one stock item takes from that item only', async () => {
     const a = { id: 'a', name: 'Mount', quantity: 1, locationName: 'Van' };
     const b = { id: 'b', name: 'Mount', quantity: 5, locationName: 'Warehouse' };

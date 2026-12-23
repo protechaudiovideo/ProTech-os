@@ -12,7 +12,7 @@ registerTool({
   strictInput: true,
   permitted: mayReadGuide,
   description:
-    'Read the exact customer-safe equipment, training, coverage, verified support details and manual links in guide. Other fields are private status for the PM. Requires Service and Projects management and CRM, Projects and Service read scopes. Only a signed-in manager verifies contact information, records receipt and authorizes a version for the existing client portal. Never send a preview.',
+    'Read the exact customer-safe equipment, training, coverage, verified support details and manual links in guide. Other fields are private status for the PM. When productCheckOpen is true the job needs an equipment check even after correcting installation counts. Read remaining for the next steps. Disputed units and their replacements stay out of the guide until review. Printing, receipt and portal publication pause for this job. Requires Service and Projects management and CRM, Projects and Service read scopes. Only a signed-in manager verifies contact information, records receipt and authorizes a version for the existing client portal. Never send a preview.',
   input: { jobId: z.uuid() },
   async handler({ jobId }, { db, principal }) {
     return guideStatus(db, principal, jobId);

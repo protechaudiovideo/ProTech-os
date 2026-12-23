@@ -34,6 +34,17 @@ import { isReturnName } from './review-evidence';
 import { db } from "./db";
 import { eq, ne, desc, asc, and, inArray, gte, lte, ilike, or, sql, type SQL } from "drizzle-orm";
 
+// Keep the partial search on the processed screen and the assistant feed in sync.
+export function packageSearch(search: string) {
+  const pattern = `%${search}%`;
+  return or(
+    ilike(packages.trackingNumber, pattern),
+    ilike(packages.name, pattern),
+    ilike(packages.carrier, pattern),
+    ilike(packages.poNumber, pattern),
+  );
+}
+
 export interface ProcessedPackageFilters {
   search?: string;
   carrier?: Carrier;
@@ -170,13 +181,7 @@ export class DatabaseStorage {
     const conditions: SQL[] = [eq(packages.status, 'processed'), notReturn];
 
     if (filters.search) {
-      const searchPattern = `%${filters.search}%`;
-      const searchCondition = or(
-        ilike(packages.trackingNumber, searchPattern),
-        ilike(packages.name, searchPattern),
-        ilike(packages.carrier, searchPattern),
-        ilike(packages.poNumber, searchPattern),
-      );
+      const searchCondition = packageSearch(filters.search);
       if (searchCondition) conditions.push(searchCondition);
     }
 

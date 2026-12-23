@@ -32,7 +32,7 @@ import { nextMinutes, recordCheck } from './monitoring';
 import { amazonReportPackages } from './amazon-reconciliation';
 import { amazonCredentials } from './amazon-connection';
 import { AmazonReportError, fetchAmazonShipments } from './amazon-reports';
-import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carrierUpdate } from "./tracking";
+import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carrierUpdate, type TrackingResult } from "./tracking";
 import { sendPackageStatusNotification, sendNewPackageNotification } from "./notify";
 import { applyVendorLabel, getVendorLabelNames } from "./vendor-labels";
 import { isScanProtectedStatus, shouldRefreshStoredPackage, wasCancelledInScan } from "./package-reconciliation";
@@ -135,6 +135,11 @@ function isStatusProgression(oldStatus: PackageStatus, newStatus: PackageStatus)
 // ---------------------------------------------------------------------------------------------------------------
 // Reconciliation (the app's POST /api/email/scan body)
 // ---------------------------------------------------------------------------------------------------------------
+
+// A first lookup can already include a delivery from an earlier day.
+function initialCarrierFields(data: TrackingResult) {
+  return carrierUpdate({ status: 'pending', actualDelivery: null }, data).changes;
+}
 
 /** Applies one scan's results to the shared packages; returns how many packages were created. */
 export async function reconcileScanResults(
@@ -288,8 +293,11 @@ export async function reconcileScanResults(
         const trackingData = await fetchTrackingData(extracted.trackingNumber, 'ups');
         
         // Create package regardless of API response - trust the 1Z format
-        const initialStatus = trackingData?.status ?? emailStatus;
-        const isAlreadyDelivered = initialStatus === 'delivered';
+        const initial = trackingData ? initialCarrierFields(trackingData) : {
+          status: emailStatus,
+          actualDelivery: emailStatus === 'delivered' ? extracted.emailDate : null,
+        };
+        const isAlreadyDelivered = initial.status === 'delivered';
         
         const pkg = await storage.createPackage({
           ...fillLocation,
@@ -297,10 +305,7 @@ export async function reconcileScanResults(
           trackingNumber: extracted.trackingNumber,
           carrier: 'ups',
           name: extracted.itemName || undefined,
-          status: initialStatus,
-          currentLocation: trackingData?.currentLocation || null,
-          estimatedDelivery: trackingData?.estimatedDelivery || null,
-          actualDelivery: isAlreadyDelivered ? (trackingData ? new Date() : extracted.emailDate) : undefined,
+          ...initial,
           fromEmail: true,
           emailSubject: extracted.emailSubject,
           isArchived: isAlreadyDelivered, // Auto-archive if already delivered
@@ -359,10 +364,7 @@ export async function reconcileScanResults(
             trackingNumber: extracted.trackingNumber,
             carrier: 'fedex',
             name: extracted.itemName || undefined,
-            status: trackingData.status,
-            currentLocation: trackingData.currentLocation,
-            estimatedDelivery: trackingData.estimatedDelivery,
-            actualDelivery: isFedExDelivered ? new Date() : undefined,
+            ...initialCarrierFields(trackingData),
             fromEmail: true,
             emailSubject: extracted.emailSubject,
             isArchived: isFedExDelivered, // Auto-archive if already delivered

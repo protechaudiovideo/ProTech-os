@@ -8,6 +8,12 @@
 4. For equipment added by hand, choose the registered project and actual installation date to include it in the guide. Items marked **Site only** stay in the support register.
 5. Record training and the person responsible for support in Closeout. In **Owner’s guide → Review support and delivery**, check the tasks the client demonstrated. Capture receipt of the exact guide separately.
 
+## While a product is in question
+
+An open model, finish or fit check pauses printing, confirmation of receipt and portal access to this job’s guide. Resolve it in [Receiving and staging](room-fulfillment.md#check-a-model-fit-or-finish). Undoing an installation cannot clear the check. The support team keeps existing records, serials and service replacements. A disputed manual count cannot create new register units. Installation history from the room stays available. Staff can still review unaffected devices.
+
+After verification, update the register, confirm the actual equipment and review any changed guide. Earlier receipts stay attached to their original version. A changed guide needs its own approval before the client can see it.
+
 ## Verify and share
 
 - A service manager checks ProVision’s current phone number, 24/7 availability and any public request link against provider documentation. Record the source reference and verified dates. This contact is company-wide. An expired or withdrawn contact disappears from guides. Never substitute an unconfirmed number.
@@ -29,6 +35,8 @@ A usable handover schedules one private Today entry six calendar months later. T
 The owner is selected by `PROTECH_OWNER_USER_ID` or, when unset, the sole eligible active administrator. Multiple eligible administrators without an explicit owner prevent access. The recent-contact window defaults to 14 days before the due date. `SERVICE_RECENT_CONTACT_DAYS` can set a whole number from 0 to 90.
 
 ## Agent access
+
+- Read `productCheckOpen` on `service_site_equipment` and `service_guide_preview` before relying on an installed model. The private preview lists the remaining checks. Keep the dispute and the underlying records private.
 
 - `service_site_get` lists handovers, training dates and support contact status. `service_site_equipment` lists active units. Use `service_equipment_add` or `service_equipment_update` with the site and register record IDs. Keep private links and credentials out.
 - `service_guide_preview` needs Service and Projects management and Service, Projects and CRM read scopes. Only the `guide` object is the customer projection. Other fields are for staff. Human verification, demonstration, receipt and portal approval stay in the signed-in app.

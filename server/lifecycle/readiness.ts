@@ -12,6 +12,7 @@ import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import { equipmentStatusLabel, isClientSupplied, isCoveredEquipmentStatus, isDeliveryStatus } from '@shared/projects/equipment-status';
 import type { Db } from '../db';
 import { fieldPrivate } from '@shared/field-visits';
+import { productCheckHold } from '@shared/product-checks';
 import { getLifecycle, getSundriesTemplate } from './store';
 
 type Row = Record<string, unknown>;
@@ -66,7 +67,8 @@ export function quantityBlockers(lines: ReadinessLine[], forOrdering = false) {
   return messages;
 }
 
-export function lineReadiness(i: Row, counts?: CountedEvidence): ReadinessLine {
+export function lineReadiness(i: Row, evidence?: CountedEvidence): ReadinessLine {
+  const counts = evidence?.checkOnly ? undefined : evidence;
   const source = String(i.status ?? '').trim();
   const client = isClientSupplied(source, String(i.who_supplies_item ?? ''));
   const status = client && (!source || /^not ordered$/i.test(source)) ? 'Client Supplied' : source;
@@ -79,7 +81,7 @@ export function lineReadiness(i: Row, counts?: CountedEvidence): ReadinessLine {
   const onHand = Math.min(required, Math.max(0, counts?.usable ?? Math.max(stagedCount, installedCount, num(i.qty_from_locker) ?? 0)));
   const expected = counts?.inTransit ?? (isDeliveryStatus(status) ? (num(i.qty_ordered) ?? 0) - onHand : 0);
   const inTransit = Math.max(0, Math.min(required - onHand, expected));
-  const hold = counts?.hold ? (fieldPrivate.test(counts.hold) ? 'Review this item with the project manager.' : counts.hold) : (counts?.pendingTest ? 'Finish the physical test.' : null);
+  const hold = evidence?.hold ? (fieldPrivate.test(evidence.hold) ? 'Review this item with the project manager.' : evidence.hold) : (counts?.pendingTest ? 'Finish the physical test.' : null);
   const short = Math.max(0, required - onHand - inTransit);
   // A status without a count is enough reason to verify first. A real partial
   // count still exposes the missing balance. No field number authorizes buying.
@@ -118,7 +120,7 @@ export async function computeReadiness(db: Db, jobId: string): Promise<Readiness
   rows.forEach((r) => {
     const from = PULL_FROM[String(r.status ?? '').trim().toLowerCase()];
     const l = lineReadiness(r, counted.get(String(r.id)));
-    if (!from || l.required <= 0) return;
+    if (!from || l.required <= 0 || l.hold === productCheckHold) return;
     const list = pull.get(from) ?? [];
     list.push({ id: l.id, name: l.name, quantity: l.required, location: l.location, staged: l.staged });
     pull.set(from, list);

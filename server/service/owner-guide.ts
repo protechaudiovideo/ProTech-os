@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
+import { productCheckHold } from '@shared/product-checks';
 import { runsJobs } from '@shared/lifecycle';
 import { planTier, runsService } from '@shared/service';
 import { guideTopic, guideTopicKeys, guideTopics, type GuideStatus, type OwnerGuide } from '@shared/service-guide';
@@ -125,9 +126,16 @@ export async function verifyProvider(db: Db, req: Request, data: z.infer<typeof 
 
 // Fetch only attributes eligible for customer output. Keep notes, serials, costs,
 // credentials, links to private systems, configuration and raw plan terms out.
-async function guideEquipment(db: Db, jobId: string, siteId: string) {
+async function guideEquipment(db: Db, jobId: string, siteId: string | null) {
   const installed = await installedLines(db, jobId);
-  const counts = new Map(installed.map((l) => [installationSource(l.id, l.custody_id), installedQuantity(l)]));
+  // Filter the original source before resolving successor units. A service
+  // replacement has no direct materials ID and must inherit the same hold.
+  const productCheckOpen = installed.some((line) => line.product_check_open);
+  if (!siteId) return { equipment: [], ids: [], mismatch: false, productCheckOpen };
+  const counts = new Map(
+    installed.filter((line) => !line.product_check_open)
+      .map((line) => [installationSource(line.id, line.custody_id), installedQuantity(line)]),
+  );
   const rows = (
     await db.execute(sql`with recursive units as (
       select id,source_item_id,custody_id,coalesce(custody_unit,source_unit) source_unit from core.site_equipment
@@ -156,6 +164,7 @@ async function guideEquipment(db: Db, jobId: string, siteId: string) {
   }));
   return {
     equipment,
+    productCheckOpen,
     ids: devices.map((e) => e.id),
     mismatch: devices.filter((e) => e.source_item_id).length !== Array.from(counts.values()).reduce((a, b) => a + b, 0),
   };
@@ -172,6 +181,10 @@ async function guideData(db: Db, jobId: string) {
     sc.id contact_id,sc.phone,sc.request_url,sc.source_ref,sc.verified_on::text,sc.valid_through::text,verifier.name verified_by,
     g.demonstrated_on::text,g.topics,g.received_on::text,g.received_version,g.approved_version,g.approved_portal_id,g.updated_at::text revision,
     cp.id portal_id,
+    exists(select 1 from purchasing.product_checks pc
+      join projects.items i on i.id=pc.item_id
+      join projects.projects p on p.id=i.project_id and p.core_project_id=j.id
+      where pc.resolved_at is null) has_equipment_hold,
     (exists(select 1 from core.service_plans p where p.site_id=s.id and p.customer_id=j.customer_id and p.status='active')
       or exists(select 1 from core.service_contracts x where x.site_id=s.id and x.customer_id=j.customer_id and x.family='support'
         and x.acceptance='accepted' and x.cancellation not in ('cancelled','withdrawn'))) enrolled,
@@ -193,9 +206,9 @@ async function guideData(db: Db, jobId: string) {
   if (!r) throw notFound('Project not found.');
   const siteId = str(r.site_id),
     portalId = str(r.portal_id);
-  const { equipment, ids, mismatch } = siteId
-    ? await guideEquipment(db, jobId, siteId)
-    : { equipment: [], ids: [], mismatch: false };
+  const { equipment, ids, mismatch, productCheckOpen: installedHold } = await guideEquipment(db, jobId, siteId);
+  // Undoing an incorrect installation changes the count, not the unresolved check.
+  const productCheckOpen = r.has_equipment_hold === true || installedHold;
   const declined = r.decision === 'declined';
   const contact =
     r.contact_id &&
@@ -224,8 +237,9 @@ async function guideData(db: Db, jobId: string) {
   };
   const remaining: string[] = [];
   if (!siteId) remaining.push('Confirm the installation property and update the service register.');
-  else if (!equipment.length || mismatch)
+  else if (mismatch || (!equipment.length && !productCheckOpen))
     remaining.push('Check installed units against the service register and update it.');
+  if (productCheckOpen) remaining.push(productCheckHold);
   if (!contact) remaining.push('Verify ProVision’s 24/7 phone number.');
   if (!r.handover_on) remaining.push('Record client training and usable handover.');
   if (!r.support_on) remaining.push('Assign a support owner and record the handoff.');
@@ -260,6 +274,7 @@ async function guideData(db: Db, jobId: string) {
     enrolled: !!r.enrolled,
     declined,
     remaining,
+    ...(productCheckOpen ? { productCheckOpen: true } : {}),
     receivedOn: r.received_version === version ? str(r.received_on) : null,
     portal: !portalId ? 'missing' : visible ? 'visible' : r.approved_version ? 'stale' : 'private',
     revision: str(r.revision),
@@ -270,7 +285,7 @@ async function guideData(db: Db, jobId: string) {
     canVerify: false,
     canEdit: false,
   };
-  return { status, portalId, customerId: str(r.customer_id) };
+  return { status, portalId, customerId: str(r.customer_id), productCheckOpen };
 }
 
 export async function guideStatus(db: Db, p: Principal, jobId: string) {
@@ -280,7 +295,9 @@ export async function guideStatus(db: Db, p: Principal, jobId: string) {
 }
 
 export async function clientGuide(db: Db, jobId: string) {
-  return (await guideData(db, jobId)).status.guide;
+  const { status, productCheckOpen } = await guideData(db, jobId);
+  if (productCheckOpen) throw conflict(productCheckHold);
+  return status.guide;
 }
 
 /** Pin approval to the reviewed customer, portal ID, property and content. Replacing
@@ -321,7 +338,7 @@ export async function reviewGuide(db: Db, req: Request, jobId: string, input: z.
   if (!mayReadGuide(p) || p.via !== 'session') throw forbidden();
   return db.transaction(async (tx) => {
     await tx.execute(sql`select id from core.projects where id=${jobId} for update`);
-    const { status, portalId } = await guideData(tx, jobId);
+    const { status, portalId, productCheckOpen } = await guideData(tx, jobId);
     if (status.version !== input.version || status.revision !== input.revision)
       throw conflict('The guide changed. Review the latest version before saving.');
     if (!status.siteId) throw conflict('Confirm the service site first.');
@@ -336,6 +353,7 @@ export async function reviewGuide(db: Db, req: Request, jobId: string, input: z.
       if (!status.guide.trainedOn || input.on < status.guide.trainedOn || input.on > localDate())
         throw badRequest('Use a date between training and today.');
       if (input.action === 'received') {
+        if (productCheckOpen) throw conflict(productCheckHold);
         if (!status.guide.equipment.length) throw conflict('Review the installed equipment before recording receipt.');
         changes = sql`received_on=${input.on},received_version=${status.version}`;
       } else {

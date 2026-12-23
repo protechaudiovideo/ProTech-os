@@ -68,7 +68,10 @@ import {
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Calendar } from "@/components/ui/calendar";
 import type { Package, TrackingEvent, Label, PackageStatus } from "@shared/schema/protrack";
-import { formatRelativeEST, formatEstimatedDeliveryFull, formatEventTimestamp } from "@/pages/protrack-app/lib/date-utils";
+import {
+  estimateCalendarDay, estimateFromCalendar, formatEstimatedDelivery,
+  formatEventTimestamp, formatRelativeEST, getEasternToday,
+} from "@/pages/protrack-app/lib/date-utils";
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CameraCapture, PhotoGallery } from "@/pages/protrack-app/components/camera-capture";
@@ -172,7 +175,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
   const [savedName, setSavedName] = useState<string | null>(null);
   const [hasManuallyRenamed, setHasManuallyRenamed] = useState(pkg.nameManuallyEdited ?? false);
   const [isEditingDelivery, setIsEditingDelivery] = useState(false);
-  const [savedEstimatedDelivery, setSavedEstimatedDelivery] = useState<Date | null>(null);
+  // Undefined uses the latest package. Null records an explicit clear while the list refreshes.
+  const [savedEstimatedDelivery, setSavedEstimatedDelivery] = useState<Date | null>();
   const [isEditingPO, setIsEditingPO] = useState(false);
   const [editedPO, setEditedPO] = useState(pkg.poNumber || '');
   const [savedPO, setSavedPO] = useState<string | null>(null);
@@ -240,7 +244,6 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     setEditedName(pkg.name || '');
     setSavedName(null);
     setIsEditingDelivery(false);
-    setSavedEstimatedDelivery(null);
     setIsEditingPO(false);
     setEditedPO(pkg.poNumber || '');
     setSavedPO(null);
@@ -249,10 +252,14 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     setSavedTracking(null);
   }, [pkg.id, pkg.name, pkg.poNumber, pkg.trackingNumber]);
 
+  useEffect(() => {
+    setSavedEstimatedDelivery(undefined);
+  }, [pkg.id, pkg.estimatedDelivery]);
+
   const updateEstimatedDeliveryMutation = useMutation({
     mutationFn: async (newDate: Date | null) => {
-      await apiRequest("PATCH", `/api/packages/${pkg.id}`, { 
-        estimatedDelivery: newDate ? newDate.toISOString() : null 
+      await apiRequest("PATCH", `/api/packages/${pkg.id}`, {
+        estimatedDelivery: newDate?.toISOString() ?? null,
       });
     },
     onSuccess: (_, newDate) => {
@@ -484,9 +491,9 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Show estimated delivery if it exists (carrier APIs provide accurate dates)
-  // Format in EST timezone
-  const estimatedDelivery = formatEstimatedDeliveryFull(pkg.estimatedDelivery);
+  const estimatedDelivery = savedEstimatedDelivery === undefined ? pkg.estimatedDelivery : savedEstimatedDelivery;
+  const selectedDay = estimateCalendarDay(estimatedDelivery);
+  const today = getEasternToday();
   const displayTracking = savedTracking ?? pkg.trackingNumber;
   const trackingUrl = getCarrierTrackingUrl(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
   const notes = savedNotes ?? pkg.description ?? "";
@@ -647,9 +654,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                       data-testid="button-edit-delivery"
                     >
                       <span className="font-medium">
-                        {savedEstimatedDelivery
-                          ? formatEstimatedDeliveryFull(savedEstimatedDelivery)
-                          : (estimatedDelivery || "Not set")}
+                        {formatEstimatedDelivery(estimatedDelivery, "full") ?? "Not set"}
                       </span>
                       <EditIcon className="text-muted-foreground" />
                     </button>
@@ -657,16 +662,16 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
                       mode="single"
-                      selected={savedEstimatedDelivery || (pkg.estimatedDelivery ? new Date(pkg.estimatedDelivery) : undefined)}
+                      today={today}
+                      defaultMonth={selectedDay ?? today}
+                      selected={selectedDay}
                       onSelect={(date) => {
-                        if (date) {
-                          updateEstimatedDeliveryMutation.mutate(date);
-                        }
+                        if (date) updateEstimatedDeliveryMutation.mutate(estimateFromCalendar(date));
                       }}
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                      disabled={{ before: today }}
                       initialFocus
                     />
-                    {(savedEstimatedDelivery || pkg.estimatedDelivery) && (
+                    {selectedDay && (
                       <div className="p-2 border-t">
                         <Button
                           variant="ghost"

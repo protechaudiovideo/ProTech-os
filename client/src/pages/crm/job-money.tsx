@@ -353,7 +353,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
 
 interface Closeout {
   steps: Array<{ key: string; label: string; done: boolean; detail: string | null }>;
-  lines: Array<{ id: string; name: string; location: string | null; required: number; installed: number; tracked: boolean; hold: boolean; done: boolean }>;
+  lines: Array<{ id: string; name: string; location: string | null; required: number; installed: number; tracked: boolean; hold: boolean; done: boolean; productCheckOpen?: boolean; checkProjectId?: string }>;
   openChangeOrders: Array<{ id: string; seq: number; status: string; lines: number }>;
   site: { id: string; name: string } | null;
   plan: { tierName: string; billingPeriod: string; renewalDate: string } | null;
@@ -384,12 +384,29 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
           <CardContent className="divide-y p-0 text-sm" data-testid="list-closeout-lines">
             {data.lines.length === 0 && <p className="px-6 pb-4 text-muted-foreground">No materials list is linked to this job.</p>}
             {data.lines.map((l) => (
-              <div key={l.id} className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{l.name}</div>
+              <div key={l.id} className={cn('flex items-center justify-between gap-3 px-4 py-2.5 sm:px-6', l.productCheckOpen && 'flex-wrap gap-y-2')}>
+                <div className={cn('min-w-0', l.productCheckOpen && 'flex-auto [overflow-wrap:anywhere]')}>
+                  <div className={cn('font-medium', !l.productCheckOpen && 'truncate')}>{l.name}</div>
                   <div className="text-xs text-muted-foreground">{[l.location, `${l.installed} of ${l.required} installed`].filter(Boolean).join(' · ')}</div>
                 </div>
-                {l.tracked ? (
+                {l.productCheckOpen || (l.hold && !l.tracked) ? (
+                  <div className="flex max-w-full flex-wrap items-center gap-2">
+                    <Chip tone="warn">Equipment on hold</Chip>
+                    {l.checkProjectId ? (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={'/inventory/staging?projectId=' + encodeURIComponent(l.checkProjectId) + '&itemId=' + encodeURIComponent(l.id)}>
+                          Check equipment
+                        </Link>
+                      </Button>
+                    ) : <span className="text-xs text-ink-muted">Ask the project manager</span>}
+                    {!l.tracked && l.installed > 0 && data.permissions.field && (
+                      <Button size="sm" variant="ghost" aria-label={'Undo installation of ' + l.name}
+                        onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/lines/${l.id}/installed`, { installed: false }), 'Marked not installed')}>
+                        Undo
+                      </Button>
+                    )}
+                  </div>
+                ) : l.tracked ? (
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <Chip tone={l.hold ? 'warn' : l.done ? 'good' : 'muted'}>{l.hold ? 'Review needed' : l.done ? 'Installed' : 'In progress'}</Chip>
                     <span className="text-xs text-ink-muted">Inventory staging</span>

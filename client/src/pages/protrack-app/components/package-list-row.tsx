@@ -9,7 +9,7 @@ import { getCarrierLabel, amazonOrderNumber, getCarrierTrackingUrl } from "@/pag
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { formatRelativeEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
+import { formatDeliveryTimestamp, formatRelativeEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
 import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Check, ExternalLink, Plus, Copy } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -402,7 +402,11 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
         </div>
 
         <div className="hidden @min-[53rem]:flex items-center justify-center flex-shrink-0 w-[100px]">
-          {pkg.estimatedDelivery ? (
+          {pkg.status === "delivered" ? (
+            <span className="text-xs text-muted-foreground text-center">
+              {formatDeliveryTimestamp(pkg.actualDelivery)?.label ?? "Time unavailable"}
+            </span>
+          ) : pkg.estimatedDelivery ? (
             <span className="text-xs text-muted-foreground text-center">
               {formatEstimatedDelivery(pkg.estimatedDelivery)}
             </span>

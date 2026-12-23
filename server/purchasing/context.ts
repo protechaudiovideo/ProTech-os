@@ -49,6 +49,7 @@ export interface JobContext {
   customer: { id: string; kind: string; displayName: string; companyName: string | null; firstName: string | null } | null;
   clientName: string | null;
   siteAddress: ShipToAddress | null;
+  propertyId?: string | null;
   fromDTools: boolean;
   /** The equipment list was made from an accepted ProTech OS proposal (plan 5.9): reconciled by its source. */
   fromProposal: boolean;
@@ -148,6 +149,7 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
       customer: customerId ? { id: customerId, kind: String(r.kind ?? 'residential'), displayName: String(r.display_name ?? ''), companyName: (r.company_name as string | null) ?? null, firstName: (r.first_name as string | null) ?? null } : null,
       clientName: (r.client_name as string | null) ?? null,
       siteAddress,
+      propertyId: r.property_id ? String(r.property_id) : null,
       fromDTools,
       fromProposal,
       open, active, purchaseHold, accepted, depositRecorded, managedDeposit:r.settled_deposit!=null,

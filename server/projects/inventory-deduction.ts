@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "./db";
+import { guardProductCheck } from "./product-check";
 import { items, projects, inventoryDeductionOutbox, type Item, type InsertItem } from "@shared/schema/projects";
 import { users } from "@shared/schema";
 import { withPickupDefault } from "@shared/projects/item-defaults";
@@ -134,6 +135,7 @@ export async function updateItemWithDeduction(
       : false;
     const deduct = from === "inventory" &&
       (["van", "onsite"].includes(to) || statusInstalledExists || installedNow);
+    await guardProductCheck(tx, before, after, deduct);
     // installed=Yes does not rewrite the main status. Clearing the existing
     // installed flag while still Inventory is a real field-based return.
     // Saving the already-stored Inventory status is NEVER a new transition.

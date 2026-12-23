@@ -65,7 +65,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatDateEST } from "@/pages/protrack-app/lib/date-utils";
+import { formatDateEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
 
 const PROCESSED_PAGE_SIZE = 20;
 
@@ -533,7 +533,7 @@ export default function Home() {
         pkg.carrier,
         pkg.name || '',
         pkg.status,
-        pkg.estimatedDelivery ? formatDateEST(pkg.estimatedDelivery, 'MM/dd/yyyy') : ''
+        formatEstimatedDelivery(pkg.estimatedDelivery, 'csv') ?? ''
       ]);
 
       // A-TRK-18: quotes inside a cell are doubled, and a cell that starts like a formula is neutralized.
