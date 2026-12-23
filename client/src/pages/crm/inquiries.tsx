@@ -72,7 +72,7 @@ function Capture({ close }: { close: () => void }) {
         if (!open && !save.isPending) close();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11 max-md:[&_form_button]:min-h-11!">
         <DialogHeader>
           <DialogTitle>Log an inquiry</DialogTitle>
           <DialogDescription>
@@ -216,7 +216,7 @@ function History({ view }: { view: 'review' | 'all' }) {
         title="Inquiries"
         description="Check uncertain matches before linking a contact or project."
         actions={
-          <Button className="min-h-11" onClick={() => setAdding(true)}>
+          <Button className="min-h-11 max-md:h-11" onClick={() => setAdding(true)}>
             <Plus /> Log inquiry
           </Button>
         }
@@ -241,7 +241,7 @@ function History({ view }: { view: 'review' | 'all' }) {
           <select
             id="filter-inquiry"
             value={channel}
-            className={fieldClass + ' min-h-11 max-w-full px-3'}
+            className={fieldClass + ' min-h-11 max-md:h-11 max-w-full px-3'}
             onChange={(e) => {
               setChannel(e.target.value);
               setPage(1);

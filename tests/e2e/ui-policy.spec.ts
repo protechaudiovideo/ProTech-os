@@ -45,3 +45,26 @@ test('directory filters and payment summaries stay reachable without sideways sc
     await expect(page.getByTestId(id)).toBeInViewport({ ratio: 0.99 });
   }
 });
+
+test('status controls fit on narrow phones and document titles have space beside the tablet sidebar', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/auto-sms');
+  await expect(page.getByTestId('stat-confirmed')).toBeVisible();
+  const stats = page.locator('[data-testid^="stat-"]');
+  expect(await stats.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
+  await page.goto('/proposals/opportunities');
+  const tabs = page.locator('.board-pick-chip');
+  await expect(tabs.first()).toBeVisible();
+  expect(await tabs.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
+  await page.route('**/api/sign/documents', route => route.fulfill({ json: [{
+    id: 'review', title: 'Change order for the family room audio installation', status: 'Completed',
+    createdAt: '2026-01-01T12:00:00Z', updatedAt: '2026-01-01T12:00:00Z', recipients: [], fields: [], pageCount: 2,
+  }] }));
+  await page.setViewportSize({ width: 820, height: 900 });
+  await page.goto('/sign/documents');
+  const title = page.getByText('Change order for the family room audio installation');
+  await expect(title).toBeVisible();
+  expect((await title.boundingBox())!.height).toBeLessThan(80);
+  await expect(page.getByTestId('select-sort')).toBeInViewport({ ratio: 0.99 });
+});

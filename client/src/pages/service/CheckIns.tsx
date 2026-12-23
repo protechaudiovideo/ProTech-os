@@ -43,7 +43,7 @@ export function CheckIns({ id }: { id?: string }) {
             </Pad>
           </Section>
         )}
-        <Link className="inline-flex min-h-11 items-center text-sm text-brand" href="/">
+        <Link className="inline-flex min-h-11! items-center text-sm text-brand" href="/">
           Back to Today
         </Link>
       </div>
@@ -79,8 +79,8 @@ function Call({ call }: { call: ServiceCheckIn }) {
     setBusy(false);
   };
   return (
-    <Section title={call.customer}>
-      <Pad className={`space-y-4 [overflow-wrap:anywhere] ${serviceForm}`}>
+    <Section title={call.customer} className="[overflow-wrap:anywhere]">
+      <Pad className={`space-y-4 ${serviceForm}`}>
         <div>
           <p className="font-medium">{call.system}</p>
           <p className="text-ink-muted">
@@ -93,7 +93,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
           <div className="space-y-1">
             <Chip tone="warn">Service follow-up</Chip>
             {call.issues.map((t) => (
-              <Link key={t.id} className="flex min-h-11 items-center text-brand" href={'/service/tickets/' + t.id}>
+              <Link key={t.id} className="flex min-h-11! items-center text-brand" href={'/service/tickets/' + t.id}>
                 {t.otherSite && 'Other property · '}#{t.number} · {t.title}
               </Link>
             ))}
@@ -105,7 +105,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
             You have a recent conversation from {longDay(call.recentOn)}. Check the open case before calling again.
           </p>
         ) : /^1?[2-9]\d{9}$/.test(phone) ? (
-          <Button asChild className="min-h-11">
+          <Button asChild className="min-h-11!">
             <a href={'tel:+1' + phone.slice(-10)}>
               <Phone /> Call {call.phone}
             </a>
@@ -114,7 +114,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
           <p>Check the client’s phone number first.</p>
         )}
         {call.siteId && (
-          <Link className="flex min-h-11 items-center text-brand" href={'/service/sites/' + call.siteId}>
+          <Link className="flex min-h-11! items-center text-brand" href={'/service/sites/' + call.siteId}>
             Review equipment and service history
           </Link>
         )}

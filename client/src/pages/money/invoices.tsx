@@ -62,7 +62,7 @@ function Invoices() {
       <DToolsArchive initial="invoice" />
       <StatLine className="max-md:[&>dl]:grid max-md:[&>dl]:w-full max-md:[&>dl]:grid-cols-2 max-md:[&>dl]:gap-y-3 max-md:[&>dl]:divide-x-0 max-md:[&_dd]:whitespace-normal max-md:[&_dd]:[overflow-wrap:anywhere] max-md:[&_dt]:whitespace-normal" items={[
         { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
-        { label: 'Overdue', value: overdue + ' (' + usd(overdueCents) + ')', testId: 'stat-overdue', tone: overdue ? 'bad' : undefined },
+        { label: 'Overdue (' + overdue + ')', value: usd(overdueCents), testId: 'stat-overdue', tone: overdue ? 'bad' : undefined },
         { label: 'Due in 30 days', value: String(upcoming), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
       ]} />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -170,11 +170,11 @@ function ReminderSettings({ admin }: { admin: boolean }) {
       <Pad>
         <p className="text-xs text-muted-foreground">Deposit, service and other standard invoices use email at 7, 14 and 30 days past due when sending is enabled. Progress drafts, texts, final balances and change orders stay with the office for review.</p>
         <label className="flex items-center justify-between gap-2"><span>Email the client</span><Switch checked={draft.remindersToClient} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, remindersToClient: v })} data-testid="switch-reminders-client" /></label>
-        <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" className="h-9" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
-        <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" className="h-9" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
+        <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" className="h-9 max-md:h-11" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
+        <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" className="h-9 max-md:h-11" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
         <Field label="Message" htmlFor="rem-body"><Textarea id="rem-body" rows={6} disabled={!admin} value={draft.reminderBody} onChange={(e) => setDraft({ ...draft, reminderBody: e.target.value })} /></Field>
         <p className="text-xs text-muted-foreground">Placeholders: {'{firstName} {job} {invoice} {amount} {dueDate} {days} {payLink}'}. Invoices from ProTech OS get their pay link added when the message has no {'{payLink}'}.</p>
-        {admin && <Button size="sm" onClick={() => act(() => put('/api/money/settings', draft), 'Saved')} data-testid="button-save-reminders">Save</Button>}
+        {admin && <Button size="sm" className="max-md:min-h-11!" onClick={() => act(() => put('/api/money/settings', draft), 'Saved')} data-testid="button-save-reminders">Save</Button>}
       </Pad>
     </Section>
   );
@@ -187,19 +187,22 @@ function IssuedInvoices() {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState('');
   const { data, error, refetch } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
+  const emptyMessage = q.trim()
+    ? (all ? 'No invoices match your search.' : 'No open invoices match your search.')
+    : (all ? 'No invoices yet.' : 'No open invoices.');
   return (
     <Section testId="card-issued-invoices" title="Invoices from ProTech OS"
       action={<>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-8 w-36 text-[13px]" data-testid="input-invoice-search" />
-        <Button size="sm" variant={all ? 'outline' : 'secondary'} onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
+        <Input type="search" aria-label="Search invoices" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoices" className="h-9 w-40 max-md:h-11" data-testid="input-invoice-search" />
+        <Button size="sm" className="max-md:min-h-11!" variant={all ? 'outline' : 'secondary'} onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
       </>}>
       <div className={rows} data-testid="list-issued-invoices">
         {error && <LoadError label="issued invoices" error={error} retry={() => void refetch()} />}
         {!error && !data && <p className="px-4 py-2.5 text-sm text-muted-foreground">Loading…</p>}
-        {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
+        {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{emptyMessage}</p>}
         {data?.invoices.map((i) => (
           <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>
-            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
+            <div className="min-w-0 [overflow-wrap:anywhere]"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
             <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
           </Link>
         ))}
