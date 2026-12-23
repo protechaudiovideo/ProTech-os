@@ -18,6 +18,14 @@ For quoted wire, check the cable measurement in **Engineering → Equipment test
 
 `purchasing_queue` calculates current shortage deadlines without changing the saved requests. `purchasing_order_get` reports current dates and `checkoutHeld` for open carts. Check `purchasing_orders_ready` before claiming and run `purchasing_order_check_checkout` before any authorized submission. A prior approval can remain in history after checkout is blocked.
 
+## Counting before buying
+
+A location or shipment label can be a reason to pause buying even while the crew needs a count. For example, if four speakers are marked NextFab and no quantity was counted, verify them at NextFab before ordering any. Keep the job unready. If two units have been staged and the same two installed, the job has evidence of two units. Check the other two. Stock, outstanding orders, returns and room assignments still matter.
+
+If ten units are required, one is ordered and the line says Onsite, the order does not tell you how many are there. Ask the team to count them. Use **Inventory → Project reservations → Receiving and staging** to check in actual units by room. For a linked shipment use the receipt on the order. If one arrived, the other nine may be needed. Check other stock and open orders first. If the goods are still with the vendor, correct the status and enter the actual order quantity. Keep the original receipt and approval.
+
+Review the current evidence when preparing an order and again before releasing it. A saved approval belongs to its original cart. If someone records equipment already supplied, staged or installed, reconcile the cart before checking out. An uncertain external submission requires provider evidence before another attempt. Do not rewrite the prior approval.
+
 ## Owner decisions
 
 Only the signed-in company owner may authorize an early purchase, approve or decline a requested order, clear a substitution, resolve a receipt difference or settle an uncertain checkout. Purchasing and Inbox enforce the same rule. Tools can show current holds and visible costs. They cannot make these decisions. The original claimant can still report a real supplier result once.

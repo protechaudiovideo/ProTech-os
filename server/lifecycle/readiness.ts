@@ -5,8 +5,11 @@ import { fulfillmentEvidence } from '../purchasing/fulfillment';
 // is still in transit; the pull list for NextFab, Inventory and the locker; and the van sundries checklist. Any
 // line short, or any sundry not ticked, blocks "Ready". Field-safe: no costs are read.
 import { sql } from 'drizzle-orm';
+import type { BusinessRules } from '@shared/business-rules';
+import { isAllowance } from '../purchasing/shortage';
+import { getBusinessRules } from '../rules/store';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
-import { equipmentStatusLabel } from '@shared/projects/equipment-status';
+import { equipmentStatusLabel, isClientSupplied, isCoveredEquipmentStatus, isDeliveryStatus } from '@shared/projects/equipment-status';
 import type { Db } from '../db';
 import { fieldPrivate } from '@shared/field-visits';
 import { getLifecycle, getSundriesTemplate } from './store';
@@ -14,20 +17,22 @@ import { getLifecycle, getSundriesTemplate } from './store';
 type Row = Record<string, unknown>;
 type CountedEvidence = Awaited<ReturnType<typeof fulfillmentEvidence>> extends Map<string, infer Counts> ? Counts : never;
 
-const IN_TRANSIT = new Set(['ordered', 'couriered', 'in transit']);
-export const isDeliveryStatus = (status: string) => IN_TRANSIT.has(status.trim().toLowerCase());
+export { isDeliveryStatus };
 /** Where a line is pulled from before the install. */
 const PULL_FROM: Record<string, string> = { staples: 'NextFab', nextfab: 'NextFab', inventory: 'Inventory', locker: 'Locker' };
 
 export interface ReadinessLine {
   id: string; name: string; location: string | null; system: string | null; status: string;
   required: number; onHand: number; inTransit: number; short: number; ready: boolean;
+  /** The uncovered units need confirmation, never a purchase instruction. */
+  verifyQuantity: boolean;
   staged: boolean; eta: string | null; pickupLocation: string | null; hold: string | null;
 }
 
 export interface Readiness {
   lines: ReadinessLine[];
-  totals: { lines: number; ready: number; inTransit: number; short: number };
+  /** toVerify is a subset of short. Both totals count lines, not units. */
+  totals: { lines: number; ready: number; inTransit: number; short: number; toVerify: number };
   pullList: Array<{ from: string; items: Array<{ id: string; name: string; quantity: number; location: string | null; staged: boolean }> }>;
   sundries: Array<{ item: string; checked: boolean; byName: string | null; at: string | null }>;
   /** Plain-language reasons the job is not ready; empty when everything is here. */
@@ -39,8 +44,32 @@ export interface Readiness {
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const yes = (v: unknown) => typeof v === 'string' && v.trim().toLowerCase() === 'yes';
 
+/** A booked courier may refer to units already in transit. Never add them twice. */
+export function unitsToReconcile(stock: CountedEvidence): number {
+  const dueOnSite = stock.rooms.reduce((n, room) =>
+    n + (room.courier ? Math.max(0, room.required - room.received - room.reserved) : 0), 0);
+  return stock.received + stock.reserved + Math.max(dueOnSite, stock.inTransit);
+}
+
+export function quantityBlockers(lines: ReadinessLine[], forOrdering = false) {
+  const gaps = lines.filter(l => l.short > 0);
+  const verify = gaps.filter(l => l.verifyQuantity);
+  const short = gaps.filter(l => !l.verifyQuantity);
+  const sample = (rows: ReadinessLine[]) => rows.slice(0, 3).map(l => l.name).join(', ') + (rows.length > 3 ? '…' : '');
+  const messages: string[] = [];
+  if (verify.length) messages.push(`Verify quantities on ${verify.length} line${verify.length === 1 ? '' : 's'} · ${sample(verify)}`);
+  if (short.length) {
+    const unplaced = forOrdering && short.every(line => !line.onHand && !line.inTransit && /^not ordered$/i.test(line.status));
+    const count = `${short.length} line${short.length === 1 ? '' : 's'}`;
+    messages.push(unplaced ? `${count} not ordered: ${sample(short)}` : `${count} short · ${sample(short)}`);
+  }
+  return messages;
+}
+
 export function lineReadiness(i: Row, counts?: CountedEvidence): ReadinessLine {
-  const status = String(i.status ?? '').trim();
+  const source = String(i.status ?? '').trim();
+  const client = isClientSupplied(source, String(i.who_supplies_item ?? ''));
+  const status = client && (!source || /^not ordered$/i.test(source)) ? 'Client Supplied' : source;
   const required = Math.max(0, num(i.qty_required) ?? 0);
   // A place or a tracking update cannot account for a quantity. Preserve explicit
   // all-units checkmarks on older lists only when there is no more precise count.
@@ -52,22 +81,33 @@ export function lineReadiness(i: Row, counts?: CountedEvidence): ReadinessLine {
   const inTransit = Math.max(0, Math.min(required - onHand, expected));
   const hold = counts?.hold ? (fieldPrivate.test(counts.hold) ? 'Review this item with the project manager.' : counts.hold) : (counts?.pendingTest ? 'Finish the physical test.' : null);
   const short = Math.max(0, required - onHand - inTransit);
+  // A status without a count is enough reason to verify first. A real partial
+  // count still exposes the missing balance. No field number authorizes buying.
+  const labelOnly = !onHand && !inTransit && (isCoveredEquipmentStatus(status) || isDeliveryStatus(status));
+  const accounted = counts ? unitsToReconcile(counts) : num(i.qty_ordered) ?? 0;
+  const verifyQuantity = short > 0 && (client || labelOnly || accounted >= required);
   return {
     id: String(i.id), name: String(i.item_name || i.model_part_sku || 'Item'), location: (i.location as string | null) ?? null, system: (i.system as string | null) ?? null,
-    status: equipmentStatusLabel(status) || 'Not Ordered', required, onHand, inTransit, short, ready: onHand >= required && !hold, staged, hold,
+    status: equipmentStatusLabel(status) || 'Not Ordered', required, onHand, inTransit, short, verifyQuantity, ready: onHand >= required && !hold, staged, hold,
     eta: counts?.eta ?? (i.estimated_arrival_date ? String(i.estimated_arrival_date) : null), pickupLocation: (i.pickup_location_1 as string | null) ?? null,
   };
 }
 
-export async function jobLines(db: Db, jobId: string): Promise<{ rows: Row[]; hasMaterialsList: boolean }> {
+export async function jobLines(db: Db, jobId: string, rules?: BusinessRules): Promise<{ rows: Row[]; hasMaterialsList: boolean }> {
   const ids = (await db.execute<{ id: string }>(sql`select id from projects.projects where core_project_id = ${jobId}`)).rows.map(p => p.id);
   if (!ids.length) return { rows: [], hasMaterialsList: false };
   const rows = (await db.execute(sql`select i.id, i.project_id, i.item_name, i.model_part_sku, i.brand, i.location, i.system, i.qty_required, i.qty_ordered, i.qty_from_locker,
-      i.qty_staged, i.qty_installed, i.last_updated_status_1 as status, i.in_bin_ready, i.installed, i.pickup_location_1, i.estimated_arrival_date
+      i.qty_staged, i.qty_installed, i.who_supplies_item, i.last_updated_status_1 as status, i.in_bin_ready, i.installed, i.pickup_location_1, i.estimated_arrival_date
     from projects.items i where i.project_id in (${sql.join(ids.map((v) => sql`${v}`), sql`, `)}) and ${sql.raw(COUNTED_ITEM_SQL)}
       and coalesce(i.item_name, '') not like '[Add %' and lower(coalesce(i.last_updated_status_1, '')) <> 'returned'
     order by i.system nulls last, i.location nulls last, i.item_name`)).rows as Row[];
-  return { rows, hasMaterialsList: true };
+  // Use the buyer's allowance rule in physical pulls, visits and installation
+  // checks. The signed allowance and price remain on the original list.
+  const active = rules ?? await getBusinessRules(db);
+  return {
+    rows: rows.filter(row => !isAllowance(String(row.item_name || row.model_part_sku || ''), active)),
+    hasMaterialsList: true,
+  };
 }
 
 export async function computeReadiness(db: Db, jobId: string): Promise<Readiness> {
@@ -93,13 +133,13 @@ export async function computeReadiness(db: Db, jobId: string): Promise<Readiness
   if (!hasMaterialsList) blockers.push('No materials list is linked to this job.');
   else if (!lines.length) blockers.push('No required quantities have been confirmed.');
   for (const l of lines) if (l.hold) blockers.push(l.name + ' · ' + l.hold);
-  if (short.length) blockers.push(`${short.length} line${short.length === 1 ? '' : 's'} not ordered or short: ${short.slice(0, 3).map((l) => l.name).join(', ')}${short.length > 3 ? '…' : ''}`);
+  blockers.push(...quantityBlockers(lines));
   if (transit.length) blockers.push(`${transit.length} line${transit.length === 1 ? '' : 's'} still in transit: ${transit.slice(0, 3).map((l) => l.name).join(', ')}${transit.length > 3 ? '…' : ''}`);
   const unchecked = sundries.filter((s) => !s.checked).length;
   if (unchecked) blockers.push(`Van sundries: ${unchecked} of ${sundries.length} not checked.`);
   return {
     lines,
-    totals: { lines: lines.length, ready: lines.filter((l) => l.ready).length, inTransit: transit.length, short: short.length },
+    totals: { lines: lines.length, ready: lines.filter((l) => l.ready).length, inTransit: transit.length, short: short.length, toVerify: short.filter(l => l.verifyQuantity).length },
     pullList: ['NextFab', 'Inventory', 'Locker'].filter((f) => pull.has(f)).map((from) => ({ from, items: pull.get(from)! })),
     sundries,
     blockers,

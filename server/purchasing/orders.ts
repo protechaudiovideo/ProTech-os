@@ -10,6 +10,7 @@ import { activateMaterials } from '../engineering/bench-sync';
 // placed and proof. The app compares the report with what was approved and flags every difference for Ben.
 // Status reaches the job's equipment lines (Ordered, Couriered, In Transit, NextFab, Onsite) but never Staged or
 // Installed: those need a person (SPN-041).
+import { isClientSupplied } from '@shared/projects/equipment-status';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   itemActivityLog, items as projectItems,
@@ -26,7 +27,7 @@ import { notify } from '../platform/notifications';
 import { postPurchaseApprovalItem } from '../inbox/purchasing';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
-import { isAllowance } from './shortage';
+import { computeShortages, isAllowance, remainingRequest } from './shortage';
 import { paymentNoteFor, poNameFor, shipToFor, vendorDef } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -135,6 +136,18 @@ export async function planOrders(db: Db, input: PrepareInput, early?:EarlyPurcha
     }
   }
 
+  // The saved cart can outlive a Projects count or a warehouse transfer.
+  // Check generated quantities before creating an order or previewing one.
+  for (const job of jobs.values()) {
+    const generated = reqs.filter(r => r.projectId === job.projectId && r.source === 'shortage');
+    if (!generated.length) continue;
+    const current = new Map((await computeShortages(db, job, rules)).map(s => [s.line.id, s]));
+    for (const r of generated) {
+      const line = r.projectItemId && current.get(r.projectItemId);
+      if (!line || r.quantity > remainingRequest(line, r.quantity))
+        throw conflict('Confirm the equipment count in Projects and refresh To Order before preparing this cart.', 'quantity_changed');
+    }
+  }
   return { groups, jobs, rules };
 }
 
@@ -715,7 +728,7 @@ export async function applyToProjectLines(db: Db, order: PurchaseOrder, list: Ar
     const current = norm(item.lastUpdatedStatus1);
     const ordered = Number((changes.qtyOrdered as number | undefined) ?? item.qtyOrdered ?? 0);
     const complete = !opts.onlyWhenComplete || line.receivedQuantity >= (line.placedQuantity ?? line.quantity);
-    const frozen = current === 'client supplied' || current === 'returned';
+    const frozen = isClientSupplied(current, item.whoSuppliesItem) || current === 'returned';
     if (!frozen && complete && (qty > 0 || ordered > 0) && (STATUS_RANK[current] ?? 0) < (STATUS_RANK[norm(status)] ?? 0)) {
       changes.lastUpdatedStatus1 = status;
       changes.status1UpdatedAt = new Date();

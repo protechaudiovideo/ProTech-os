@@ -92,7 +92,9 @@ tool("delete_project_document", "DELETE", "/api/project-documents/:id", "delete"
 tool("list_project_items", "GET", "/api/projects/:projectId/items", "read");
 tool("get_item", "GET", "/api/items/:id", "read");
 tool("create_item", "POST", "/api/projects/:projectId/items", "write", itemWrite.omit({ itemDescription: true, discount: true, modelPartSku: true }));
-tool("update_item", "PATCH", "/api/items/:id", "write", itemWrite);
+tool("update_item", "PATCH", "/api/items/:id", "write", itemWrite.extend({
+  qtyOrdered: itemWrite.shape.qtyOrdered.describe("Total units ordered, including a partial count or zero. On a change to Ordered, omission fills the new or current qtyRequired."),
+}));
 tool("list_inventory_deduction_outbox", "GET", "/api/internal/inventory-deduction-outbox", "read");
 tool("duplicate_item", "POST", "/api/items/:id/duplicate", "write");
 tool("delete_item", "DELETE", "/api/items/:id", "delete");
@@ -161,7 +163,7 @@ const extraDescriptions: Record<string, string> = {
   list_project_items: "List project items with estimated install and programming hours per unit and per line. projectLabor covers the full project before pagination. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
   get_item: "Read an item including per-unit estimates and labor totals for installed and required quantities. Requires projects:read.",
   create_item: "Create a project item. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
-  update_item: "Edit a project item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
+  update_item: "Edit a project item. When changing lastUpdatedStatus1 to Ordered, include qtyOrdered for a partial count or zero. Omit it to use qtyRequired from this update or the existing item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",

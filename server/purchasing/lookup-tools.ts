@@ -13,7 +13,7 @@ import { getPurchasingSettings, loadJobs } from './context';
 import { itemLabel } from './ledger-import';
 import { jobDemand, orderFilters, queuedRequests } from './queue-reads';
 import { searchOrdered } from './returns';
-import { timingFor } from './shortage';
+import { remainingRequest, timingFor } from './shortage';
 
 const projectId = z.string().trim().min(1).max(80).optional().describe('Projects materials list ID from purchasing_queue.');
 const offset = z.number().int().min(0).max(1_000_000).optional();
@@ -29,7 +29,7 @@ function requestSummary(r: PurchaseRequest) {
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Pass projectId for one job or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand and request quantities overlap and must not be added together.',
+  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Pass projectId for one job or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Never add them to demand.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -45,10 +45,14 @@ registerTool({
       const result = paged(jobs.slice(offset), offset, limit);
       const items = [];
       for (const job of result.items) {
-        const { shortages, requests } = await jobDemand(tx, job, rules);
+        const { shortages, byItem, requests } = await jobDemand(tx, job, rules);
         items.push({
           projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, customerReviewRequired: !!job.customerConflict, timing: timingFor(job.installDate, rules),
-          requests: requests.map(requestSummary),
+          requests: requests.map(r => {
+            const s = r.source === 'shortage' && r.projectItemId ? byItem.get(r.projectItemId) : undefined;
+            return s && r.quantity > remainingRequest(s, r.quantity)
+              ? { ...requestSummary(r), quantityReviewRequired: true } : requestSummary(r);
+          }),
           demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId }) => ({
             projectItemId: line.id, item: itemLabel(line.itemName, null), partNumber: line.partNumber,
             needed, pending, freeStock, inventoryOnly: route.inventoryOnly, toOrder: route.inventoryOnly ? 0 : toOrder, openRequestId,
@@ -114,7 +118,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_preview_orders', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Check open request IDs from purchasing_queue against actual preparation gates. Preview groups by project and vendor. No order, approval, notification or claim is created.',
+  description: 'Check open request IDs from purchasing_queue against actual preparation gates, including updated equipment quantities for generated requests. Preview groups by project and vendor. No order, approval, notification or claim is created.',
   input: { requestIds: z.array(z.string().uuid()).min(1).max(200) },
   async handler({ requestIds }, { db }) {
     const { groups } = await planOrders(db, { requestIds });

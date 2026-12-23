@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Camera, Check, CheckCircle2, ChevronDown, Circle, Copy, Eye, EyeOff, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,9 +41,9 @@ export interface LifecycleView {
   racks: { count: number; locked: number };
   permissions: Permissions;
 }
-export interface ReadinessLine { id: string; name: string; location: string | null; system: string | null; status: string; required: number; onHand: number; inTransit: number; short: number; ready: boolean; staged: boolean; eta: string | null; pickupLocation: string | null; hold?: string | null }
+export interface ReadinessLine { id: string; name: string; location: string | null; system: string | null; status: string; required: number; onHand: number; inTransit: number; short: number; verifyQuantity: boolean; ready: boolean; staged: boolean; eta: string | null; pickupLocation: string | null; hold?: string | null }
 export interface Readiness {
-  lines: ReadinessLine[]; totals: { lines: number; ready: number; inTransit: number; short: number };
+  lines: ReadinessLine[]; totals: { lines: number; ready: number; inTransit: number; short: number; toVerify: number };
   pullList: Array<{ from: string; items: Array<{ id: string; name: string; quantity: number; location: string | null; staged: boolean }> }>;
   sundries: Array<{ item: string; checked: boolean; byName: string | null }>;
   blockers?: string[]; ready?: boolean; hasMaterialsList?: boolean;
@@ -253,14 +254,14 @@ export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: 
         <Card data-testid="card-readiness">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
             <CardTitle className="text-base">All equipment</CardTitle>
-            {r && <span className={cn('text-sm', r.ready ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400')} data-testid="text-readiness">
-              {r.totals.ready} of {r.totals.lines} lines here{r.totals.inTransit ? ` · ${r.totals.inTransit} in transit` : ''}{r.totals.short ? ` · ${r.totals.short} short` : ''}
+            {r && <span className="text-small text-ink-muted" data-testid="text-readiness">
+              {r.totals.ready} of {r.totals.lines} {r.totals.lines === 1 ? 'line' : 'lines'} here
             </span>}
           </CardHeader>
           <CardContent className="p-0">
             {!r ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : !r.hasMaterialsList ? (
               <p className="p-4 text-sm text-muted-foreground">No materials list is linked to this job yet.</p>
-            ) : <ReadinessLines lines={r.lines} />}
+            ) : <ReadinessLines lines={r.lines} totals={r.totals} />}
           </CardContent>
         </Card>
         {r && r.pullList.length > 0 && <PullList pull={r.pullList} />}
@@ -295,26 +296,47 @@ export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: 
   );
 }
 
-export function ReadinessLines({ lines }: { lines: ReadinessLine[] }) {
+function EquipmentStatus({ line }: { line: ReadinessLine }) {
+  if (line.hold) return <StatusBadge tone="warn">On hold</StatusBadge>;
+  if (line.verifyQuantity) return <StatusBadge tone="warn">{line.short} to verify</StatusBadge>;
+  if (line.short) return <StatusBadge tone="danger">{line.short} short</StatusBadge>;
+  if (line.ready) return <StatusBadge tone="ok">Here</StatusBadge>;
+  return <StatusBadge tone="info">{line.inTransit} in transit</StatusBadge>;
+}
+
+export function ReadinessLines({ lines, totals }: Pick<Readiness, 'lines' | 'totals'>) {
   if (!lines.length) return <p className="p-4 text-sm text-muted-foreground">No equipment lines.</p>;
+  // The API's short total includes unconfirmed quantities. Count each line once.
+  const verify = totals.toVerify ?? 0;
+  const short = totals.short - verify;
+  const summary = [
+    verify && `${verify} line${verify === 1 ? '' : 's'} to verify`,
+    short && `${short} short`,
+    totals.inTransit && `${totals.inTransit} in transit`,
+  ].filter(Boolean).join(' · ');
   return (
-    <ul className="divide-y text-sm" data-testid="list-readiness-lines">
-      {lines.map((l) => (
-        <li key={l.id} className="flex items-start justify-between gap-3 px-4 py-2.5" data-testid={`readiness-line-${l.id}`}>
-          <div className="min-w-0">
-            <div className="break-words font-medium">{l.name}</div>
-            {l.hold && <div className="text-small text-warn">{l.hold}</div>}
-            <div className="text-xs text-muted-foreground">{[l.status, l.location, l.pickupLocation].filter(Boolean).join(' · ')}{l.eta && !l.ready ? ` · due ${shortDate(l.eta)}` : ''}</div>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className={cn('text-xs font-medium', l.ready ? 'text-green-700 dark:text-green-400' : l.short ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400')}>
-              {l.hold ? 'On hold' : l.ready ? 'Here' : l.short ? `${l.short} short` : 'In transit'}
+    <>
+      {summary && <p className="border-b border-line px-4 py-2 text-small text-ink-muted" data-testid="equipment-counts">{summary}</p>}
+      <ul className="divide-y divide-line text-sm" data-testid="list-readiness-lines">
+        {lines.map((l) => (
+          <li key={l.id} className="flex items-start justify-between gap-3 px-4 py-2.5" data-testid={`readiness-line-${l.id}`}>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <div className="font-medium">{l.name}</div>
+              {l.hold && <div className="text-small text-warn">{l.hold}</div>}
+              <div className="text-small text-ink-muted">{[l.status, l.location, l.pickupLocation].filter(Boolean).join(' · ')}{l.eta && !l.ready ? ` · due ${shortDate(l.eta)}` : ''}</div>
             </div>
-            <div className="text-xs tabular-nums text-muted-foreground">{l.onHand}/{l.required}{l.inTransit ? ` · ${l.inTransit} coming` : ''}</div>
-          </div>
-        </li>
-      ))}
-    </ul>
+            <div className="shrink-0 text-right tabular-nums">
+              <EquipmentStatus line={l} />
+              <div className="text-small text-ink-muted">
+                {l.verifyQuantity && !l.onHand ? `${l.required} required` : `${l.onHand} of ${l.required}${l.ready ? '' : ' here'}`}
+                {l.hold && !!l.short && <div>{l.short} {l.verifyQuantity ? 'to verify' : 'short'}</div>}
+                {!!l.inTransit && (!!l.short || l.hold) && <div>{l.inTransit} coming</div>}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
+import { isClientSupplied } from '@shared/projects/equipment-status';
 import { isActiveLot, isUsable, type WarehouseEvent } from '@shared/fulfillment';
 import { custody, custodyEvents, requirements, type Lot, type Requirement } from '@shared/schema/fulfillment';
 import { items as inventory, auditLogs } from '@shared/schema/inventory';
@@ -204,7 +205,7 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
         } else if (change.action === 'reserve') {
           const stock = await inventoryRow(change.inventoryId);
           if (stock.available < change.quantity) throw unavailable();
-          if (/client/i.test(m.supplier ?? '') || m.status === 'client supplied')
+          if (isClientSupplied(m.status, m.supplier))
             throw conflict('Do not reserve company stock for client-supplied gear.');
           const prior = (
             await tx.execute(sql`select 1 from inventory.project_inventory_deductions where project_item_id=${itemId}
