@@ -1,9 +1,8 @@
 // Functions other modules call (PUR-024, PUR-005): the daily report's "to order" section and bot summaries add
 // purchase requests with createPurchaseRequest; the job lifecycle reads the deposit gate with isDepositCleared.
-import { proposalRelease, workRelease } from '../projects/accepted-plan';
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
-import { jobFlags, jobLifecycle, purchaseRequests, type PurchaseRequest, type PurchaseRequestSource } from '@shared/schema';
-import { projects as materialsLists } from '@shared/schema/projects';
+import { depositCustomerMatches, settledDeposit } from '../projects/accepted-plan';
+import { eq, sql } from 'drizzle-orm';
+import { jobLifecycle, purchaseRequests, type PurchaseRequest, type PurchaseRequestSource } from '@shared/schema';
 import type { Db } from '../db';
 import { getBusinessRules } from '../rules/store';
 import { loadJob } from './context';
@@ -14,6 +13,7 @@ export interface NewPurchaseRequest {
   /** projects.projects.id (the job's materials list); null = not for a job ("Business Expenses"). */
   projectId?: string | null;
   itemName: string;
+  issueRef?: string|null;
   quantity: number;
   brand?: string | null;
   partNumber?: string | null;
@@ -35,6 +35,7 @@ export async function createPurchaseRequest(db: Db, input: NewPurchaseRequest): 
   const flagged = input.requestedBy.role === 'technician';
   const [row] = await db.insert(purchaseRequests).values({
     projectId: job?.projectId ?? null, coreProjectId: job?.coreProjectId ?? null, source: input.source ?? (flagged ? 'technician' : 'manual'),
+    issueRef: input.issueRef?.trim().toLowerCase() || null, purpose:'unexpected',
     status: flagged ? 'flagged' : 'open', itemName: input.itemName.trim(), brand: input.brand ?? null, partNumber: input.partNumber ?? null,
     quantity: Math.max(1, Math.floor(input.quantity)), unitCostCents: input.unitCostCents ?? null, isSundry: input.isSundry ?? true,
     vendor: input.vendor ? vendorDef(input.vendor)?.name ?? input.vendor : route.vendor, note: input.note ?? null,
@@ -44,24 +45,17 @@ export async function createPurchaseRequest(db: Db, input: NewPurchaseRequest): 
   return row!;
 }
 
-/** The manual "deposit cleared" gate (until invoicing exists): by materials list id, or by CRM job id (any of its lists). */
+// All active lists must agree. A manual flag on a different or relinked
+// materials list cannot clear the current job.
 export async function isDepositCleared(db: Db, id: { projectId?: string; coreProjectId?: string }): Promise<boolean> {
-  if (id.projectId) {
-    const release = await workRelease(db, id.projectId);
-    if (release) return release === 'released';
-    const [f] = await db.select().from(jobFlags).where(and(eq(jobFlags.projectId, id.projectId), isNotNull(jobFlags.depositClearedAt)));
-    if (f) return true;
-    const [list] = await db.select({ core: materialsLists.coreProjectId }).from(materialsLists).where(eq(materialsLists.id, id.projectId));
-    return list?.core ? depositConfirmedOnJob(db, list.core) : false;
-  }
+  if (id.projectId) return (await loadJob(db,id.projectId))?.depositCleared===true;
   if (id.coreProjectId) {
-    const [gate] = (await db.execute(sql`select bool_and(${proposalRelease(sql`p.id`)} = 'released') as cleared
-      from projects.projects p where p.core_project_id = ${id.coreProjectId}`)).rows;
-    if (gate?.cleared != null) return gate.cleared === true;
-    const rows = await db.select({ f: jobFlags.depositClearedAt }).from(materialsLists)
-      .innerJoin(jobFlags, eq(jobFlags.projectId, materialsLists.id)).where(eq(materialsLists.coreProjectId, id.coreProjectId));
-    if (rows.some((r) => !!r.f)) return true;
-    return depositConfirmedOnJob(db, id.coreProjectId);
+    const {fulfillmentDeposit}=await import('./fulfillment');
+    const linked=await fulfillmentDeposit(db,id.coreProjectId);
+    if (linked!==null) return linked;
+    const [gate]=(await db.execute(sql`select ${settledDeposit(sql`${id.coreProjectId}`)} as paid,
+      ${depositCustomerMatches(sql`${id.coreProjectId}`)} as matches`)).rows;
+    return gate?.matches === true && gate.paid!==false && await depositConfirmedOnJob(db,id.coreProjectId);
   }
   return false;
 }

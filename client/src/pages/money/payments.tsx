@@ -18,7 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { del, post, put } from '@/lib/api';
-import { MAX_CARD_FEE_PERCENT, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, PAYMENT_STATUS_LABELS, PAYMENT_STATUSES, type PaymentSettings } from '@shared/payments';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, PAYMENT_STATUS_LABELS, PAYMENT_STATUSES, type CardFeeReview, type PaymentSettings } from '@shared/payments';
 import { NotFoundPage } from '../main';
 import { PaymentChip, type PaymentRow } from './billing';
 import { Chip, longDay, shortDay, useAct, useSeesFinances, usd } from './common';
@@ -26,7 +26,7 @@ import { FilterBar, pill, pillControl, rowLink, rows, Section, StatLine } from '
 
 interface List { rows: PaymentRow[]; totals: { count: number; grossCents: number; feeCents: number; refundedCents: number; netCents: number; pendingCents: number }; permissions: { admin: boolean; office: boolean } }
 interface StripeState { mode: 'off' | 'test' | 'live'; ready: boolean; fake: boolean; liveKeys: boolean; livePayments: boolean; outboundEnabled: boolean; webhookConfigured: boolean; issues: string[]; label: string }
-interface SettingsView { settings: PaymentSettings; stripe: StripeState; webhookUrl: string; permissions: { admin: boolean } }
+interface SettingsView { settings: PaymentSettings; cardFee: CardFeeReview; stripe: StripeState; webhookUrl: string; permissions: { admin: boolean } }
 
 export function PaymentsPage() {
   if (!useSeesFinances()) return <NotFoundPage />;
@@ -114,7 +114,10 @@ interface Detail { payment: PaymentRow; refunds: Array<{ id: string; amountCents
 
 function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const act = useAct();
-  const { data, error, refetch } = useQuery<Detail>({ queryKey: [`/api/money/payments/${id}`] });
+  const { data, error, refetch } = useQuery<Detail>({
+    queryKey: [`/api/money/payments/${id}`],
+    refetchInterval: query => query.state.data?.payment.receiptEmails?.some(email => email.state === 'sending') ? 5000 : false,
+  });
   const [refund, setRefund] = useState(false);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -150,8 +153,27 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
               {p.invoiceId && <Link href={`/invoices/${p.invoiceId}`} className="flex min-h-10 items-center gap-1 text-primary hover:underline" data-testid="link-payment-invoice">Invoice {p.invoiceNumber} <ExternalLink className="size-3" /></Link>}
               {p.jobId && <Link href={`/projects/${p.jobId}?tab=invoices`} className="flex min-h-10 items-center gap-1 text-primary hover:underline">Job: {p.jobName}</Link>}
               {p.customerId && <Link href={`/customers/${p.customerId}`} className="flex min-h-10 items-center gap-1 text-primary hover:underline">Customer: {p.customerName}</Link>}
-              {p.receiptState === 'held' && <p className="text-xs text-muted-foreground">Receipt email held: {p.receiptDetail}</p>}
-              {p.receiptState === 'sent' && <p className="text-xs text-muted-foreground">Receipt emailed.</p>}
+              {p.receiptEmails?.map(email => (
+                <div key={email.phase} data-testid={'receipt-' + email.phase} className="space-y-1 border-t border-line py-2 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-medium">{email.phase === 'processing' ? 'Bank transfer notice' : 'Receipt email'}</span>
+                    {email.startedAt && <time dateTime={email.startedAt} className="text-xs text-ink-muted">
+                      {new Date(email.startedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </time>}
+                  </div>
+                  {email.state === 'uncertain' ? (
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+                      <p><span className="font-medium">Email status unknown.</span> {email.detail}</p>
+                    </div>
+                  ) : <p className="text-ink-muted">
+                    {email.state === 'sent' ? 'The email provider accepted this message.'
+                      : email.state === 'recorded' ? 'Previously marked sent. Provider confirmation is unavailable.'
+                      : email.state === 'sending' ? 'Waiting for the email provider to confirm.'
+                      : 'Email held. ' + (email.detail ?? '')}
+                  </p>}
+                </div>
+              ))}
             </div>
             {data.refunds.length > 0 && (
               <div className="space-y-1"><div className="text-xs font-medium uppercase text-muted-foreground">Refunds</div>
@@ -227,13 +249,31 @@ function PaymentSettingsCard() {
         </div>
         <div className="space-y-4">
           <div className={`overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 ${rows}`}>
-            <label className={toggle}><span>Add a card processing fee</span><Switch checked={draft.cardFeeEnabled} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, cardFeeEnabled: v })} data-testid="switch-card-fee" /></label>
-            <div className={toggle}><Label htmlFor="ps-fee" className="font-normal">Card fee (%)</Label><Input id="ps-fee" type="number" min={0} max={MAX_CARD_FEE_PERCENT} step="0.1" className="h-8 w-24 text-right" disabled={!admin || !draft.cardFeeEnabled} value={draft.cardFeePercent} onChange={(e) => setDraft({ ...draft, cardFeePercent: Number(e.target.value) })} data-testid="input-card-fee" /></div>
+            <div className="space-y-2 px-4 py-3 text-sm" data-testid="card-fee-status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">Card processing fee</span>
+                <Chip tone="muted">{data.cardFee.customerPercent}% for clients</Chip>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Saved setting</span>
+                <span className="tabular-nums">{data.settings.cardFeeEnabled ? 'On' : 'Off'} · {data.settings.cardFeePercent}%</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {data.cardFee.status === 'simulation'
+                  ? 'Simulated credit card payments use ' + data.cardFee.simulatedPercent + '% in this local test only.'
+                  : data.cardFee.status === 'unverified'
+                    ? 'Checkout cannot verify whether a card qualifies for this fee. The saved rate stays on file.'
+                    : 'Clients pay the invoice balance by card or bank transfer without an added fee.'}
+              </p>
+            </div>
             <div className={toggle}><Label htmlFor="ps-co" className="font-normal">Change orders invoiced on acceptance (%)</Label><Input id="ps-co" type="number" min={1} max={100} className="h-8 w-24 shrink-0 text-right" disabled={!admin} value={draft.changeOrderPercent} onChange={(e) => setDraft({ ...draft, changeOrderPercent: Number(e.target.value) })} data-testid="input-co-percent" /></div>
-            <div className="grid gap-1.5 px-4 py-3 text-sm"><Label htmlFor="ps-terms" className="font-normal">Terms on every invoice</Label><Textarea id="ps-terms" rows={3} disabled={!admin} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} /></div>
+            <div className="grid gap-1.5 px-4 py-3 text-sm">
+              <Label htmlFor="ps-terms" className="font-normal">Payment instructions for new invoices and schedules</Label>
+              <Textarea id="ps-terms" rows={3} disabled={!admin} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} />
+              <p className="text-xs text-muted-foreground">Existing invoices and installment schedules keep their original wording.</p>
+            </div>
           </div>
-          <p className="px-1 text-xs text-muted-foreground">Card fee: shown to the client before they pay, only on cards; bank payments never have a fee. Surcharges have legal limits: card networks cap them at {MAX_CARD_FEE_PERCENT}%, some states do not allow them, debit and prepaid cards cannot be surcharged, and the card networks expect notice before you start. Check before switching it on.</p>
-          {admin && <Button size="sm" onClick={() => { const { livePayments: _l, ...rest } = draft; void act(() => put('/api/money/payments/settings', rest), 'Payment settings saved'); }} data-testid="button-save-payment-settings">Save</Button>}
+          {admin && <Button size="sm" onClick={() => { const { livePayments: _l, cardFeeEnabled: _enabled, cardFeePercent: _rate, ...rest } = draft; void act(() => put('/api/money/payments/settings', rest), 'Payment settings saved'); }} data-testid="button-save-payment-settings">Save</Button>}
         </div>
       </div>
       {live && (

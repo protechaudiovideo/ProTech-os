@@ -34,9 +34,19 @@ import {
 import { apiRequest, queryClient } from "./lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhone } from "@shared/autosms/format";
-import type { SmsEvent as CalendarEvent, SmsMessage as Message } from "@shared/schema";
+import { SMS_UNCERTAIN, smsOutcome, type SmsOutcome } from "@shared/autosms/delivery";
+import type { SmsEvent, SmsMessage as Message } from "@shared/schema";
 import { formatDateEST } from "./lib/format-date";
 import { useSmsAccess } from "./lib/access";
+
+type CalendarEvent = SmsEvent & { deliveryStatus?: SmsOutcome | null };
+
+function badgeStatus(event: CalendarEvent) {
+  if (event.deliveryStatus && ["ready","pending","scheduled","error"].includes(event.status)) {
+    if (["unknown","sending","failed","sent","delivered"].includes(event.deliveryStatus)) return event.deliveryStatus;
+  }
+  return event.status;
+}
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: any; className?: string }> = {
   pending: { label: "Pending", variant: "secondary", icon: Clock },
@@ -49,6 +59,10 @@ const statusConfig: Record<string, { label: string; variant: "default" | "second
   unknown_type: { label: "Unknown Type", variant: "secondary", icon: AlertTriangle },
   opted_out: { label: "Opted Out", variant: "secondary", icon: Phone },
   skipped: { label: "Skipped", variant: "secondary", icon: SkipForward },
+  unknown: { label: "Check delivery", variant: "secondary", icon: AlertTriangle, className: "text-amber-800 dark:text-amber-200" },
+  sending: { label: "Submitting", variant: "secondary", icon: Clock },
+  failed: { label: "SMS failed", variant: "destructive", icon: AlertTriangle },
+  delivered: { label: "Delivered", variant: "default", icon: CheckCircle2 },
   error: { label: "Error", variant: "destructive", icon: AlertTriangle },
 };
 
@@ -229,7 +243,7 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Status</p>
-          <p className="text-sm font-medium capitalize">{event.status.replace(/_/g, " ")}</p>
+          <StatusBadge status={badgeStatus(event)} />
         </div>
       </div>
 
@@ -250,16 +264,17 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
               <div key={msg.id} className="bg-muted rounded-md p-3">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <Badge variant={msg.direction === "outbound" ? "default" : "secondary"}>
-                    {msg.direction === "outbound" ? "Sent" : "Received"}
+                    {msg.direction === "outbound" ? "Outbound" : "Received"}
                   </Badge>
                   <span className="text-xs text-muted-foreground">
-                    {msg.sentAt ? formatDateEST(msg.sentAt, "PPp") : "Queued"}
+                    {formatDateEST(msg.sentAt ?? msg.createdAt, "PPp")}
                   </span>
                   <Badge variant={msg.status === "sent" || msg.status === "delivered" ? "default" : msg.status === "failed" ? "destructive" : "secondary"}>
-                    {msg.status}
+                    {smsOutcome(msg) === "unknown" ? "Check delivery" : msg.status}
                   </Badge>
                 </div>
                 <p className="text-sm">{msg.body}</p>
+                {smsOutcome(msg) === "unknown" && <p className="mt-1 text-sm">{SMS_UNCERTAIN}</p>}
               </div>
             ))}
           </div>
@@ -338,23 +353,36 @@ export default function Dashboard() {
   });
 
   const sendNowMutation = useMutation({
-    mutationFn: async (eventId: string) => {
-      const res = await apiRequest("POST", `/api/autosms/events/${eventId}/send-now`);
+    mutationFn: async (event: CalendarEvent) => {
+      const res = await apiRequest("POST", `/api/autosms/events/${event.id}/send-now`, {
+        expectedStart:event.eventStart, expectedUpdatedAt:event.updatedAt,
+      });
       return res.json();
     },
-    onSuccess: (data) => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/autosms/events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/autosms/stats"] });
-      if (data.held) {
-        toast({ title: "SMS held", description: data.error });
+      queryClient.invalidateQueries({ queryKey: ["/api/autosms/messages"] });
+    },
+    onSuccess: (data) => {
+      if (data?.held) {
+        toast({ title: "SMS held", description: "The text is saved. Check the current delivery settings." });
+      } else if (data?.uncertain || typeof data?.success !== "boolean") {
+        toast({ title: "Check SMS delivery", description: SMS_UNCERTAIN, variant: "destructive" });
+      } else if (!data.success) {
+        toast({ title: "SMS not sent", description: "ClickSend rejected the text. Check Message Logs.", variant: "destructive" });
       } else if (data.dryRun) {
         toast({ title: "SMS logged (dry run)", description: "Global sending is off or in dry run mode." });
       } else {
-        toast({ title: "SMS sent successfully!" });
+        toast({ title: "SMS submitted", description: "ClickSend accepted the text. Delivery is unconfirmed." });
       }
     },
-    onError: (err: Error) => {
-      toast({ title: "Failed to send SMS", description: err.message, variant: "destructive" });
+    onError: (err: Error & {status?:number}) => {
+      if (!err.status || err.status >= 500 || err.status === 408 || err.message === SMS_UNCERTAIN) {
+        toast({ title: "Check SMS delivery", description: SMS_UNCERTAIN, variant: "destructive" });
+      } else {
+        toast({ title: "SMS blocked", description: err.message, variant: "destructive" });
+      }
     },
   });
 
@@ -551,7 +579,7 @@ export default function Dashboard() {
                       )}
                     </div>
                     <div className="flex items-center gap-1">
-                      <StatusBadge status={event.status} />
+                      <StatusBadge status={badgeStatus(event)} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" className="size-10" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
@@ -567,9 +595,10 @@ export default function Dashboard() {
                             <MessageSquare className="w-4 h-4 mr-2" />
                             Preview Message
                           </DropdownMenuItem>
-                          {canEdit && (event.status === "ready" || event.status === "pending" || event.status === "scheduled") && (
+                          {canEdit && ["ready","pending","scheduled"].includes(badgeStatus(event)) && (
                             <DropdownMenuItem
-                              onClick={() => sendNowMutation.mutate(event.id)}
+                              disabled={sendNowMutation.isPending}
+                              onClick={() => sendNowMutation.mutate(event)}
                               data-testid={`menu-send-${event.id}`}
                             >
                               <Send className="w-4 h-4 mr-2" />
@@ -622,6 +651,7 @@ export default function Dashboard() {
                       <div className="w-9" />
                     </div>
                   </div>
+                  {event.deliveryStatus === "unknown" && <p className="text-[13px] text-muted-foreground">{SMS_UNCERTAIN}</p>}
                 </div>
               ))}
             </div>

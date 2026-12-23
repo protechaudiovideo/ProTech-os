@@ -11,14 +11,14 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { AcceptAndSign } from './AcceptAndSign';
-import { base, day, openPayLink, usd, usdSigned, type ChangeOrderDetail } from './api';
+import { base, day, openPayLink, paymentHold, usd, usdSigned, type ChangeOrderDetail } from './api';
 import { CO_STATE, PortalError } from './PortalHome';
 
 export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
   const key = `${base(token)}/change-orders/${id}`;
   const qc = useQueryClient();
   const [, navigate] = useLocation();
-  const { data, error, isLoading } = useQuery<ChangeOrderDetail>({ queryKey: [key], retry: false });
+  const { data, error, isLoading } = useQuery<ChangeOrderDetail>({ queryKey: [key], retry: false, staleTime: 0, gcTime: 0 });
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,6 +30,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
   if (error || !data) return <PortalError error={error} />;
   const state = CO_STATE[data.state];
   const scope = data.fixedScope;
+  const hold = paymentHold(data.payment);
   const canAct = data.state === 'open' || data.state === 'signing';
   const refresh = async () => { await qc.invalidateQueries({ queryKey: [key] }); await qc.invalidateQueries({ queryKey: [base(token)] }); };
 
@@ -77,7 +78,11 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
             <p className="flex items-start gap-2 font-medium"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.payment && (data.payment.paid
               ? <p className="text-sm" data-testid="text-co-paid">Paid. Thank you!</p>
-              : <Button size="action" className="w-full sm:w-auto" disabled={busy} onClick={() => void pay()} data-testid="button-pay-co"><CreditCard /> Pay {usd(data.totalCents)} by card or bank</Button>)}
+              : hold ? <p role="status" className="text-sm">{hold}</p>
+              : <>
+                {data.payment.paidCents > 0 && <p className="text-sm">{usd(data.payment.paidCents)} applied to this invoice.</p>}
+                <Button size="action" className="w-full sm:w-auto" disabled={busy} onClick={() => void pay()} data-testid="button-pay-co"><CreditCard /> Pay {usd(data.payment.balanceCents)} by card or bank</Button>
+              </>)}
           </CardContent>
         </Card>
       )}

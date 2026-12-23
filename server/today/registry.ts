@@ -67,13 +67,24 @@ function greeting(name: string, at: Date) {
 // Explicit per-card dependencies. Unknown providers are session-only until
 // their data joins and read-only behavior have been reviewed.
 const agentCards = {
+  'proposal-calls': ['proposals', 'crm'],
+  'quality-examples': ['projects'],
   clock: ['timeclock'],
   'calls-to-make': ['crm'],
+  'intake-matches': ['intake', 'crm'],
+  'visit-reviews': ['crm', 'proposals'],
   packages: ['protrack'],
   'low-stock': ['inventory'],
   'jobs-today': ['projects', 'crm'],
   'jobs-week': ['projects', 'crm'],
+  'kickoff-decisions': ['projects', 'crm'],
+  'room-checks': ['projects', 'crm'],
+  'punch-work': ['projects', 'crm'],
+  'warehouse-work': ['inventory', 'projects'],
+  'daily-reports': ['crm', 'projects'],
+  'report-followups': ['projects', 'crm'],
   racks: ['rackbuilder', 'projects', 'crm'],
+  'service-check-ins': ['service', 'crm'],
   'service-tickets': ['service', 'crm'],
 } as const;
 export type AgentCard = keyof typeof agentCards;
@@ -85,6 +96,8 @@ export async function loadToday(db: Db, principal: Principal, now = new Date(), 
   const ctx: TodayContext = { db, principal, role, today, week: weekOf(today) };
   const mine = todayProviders().filter(p => {
     if (!p.roles.includes(role) || (p.module && !atLeast(principal.access[p.module] ?? 'none', p.level ?? 'view'))) return false;
+    if (p.id === 'report-followups' && !atLeast(principal.access.crm ?? 'none', 'view')) return false;
+    if (p.id === 'daily-reports' && !principal.isAdmin && principal.access.projects !== 'manage') return false;
     if (!requested && principal.via !== 'token') return true;
     const id = (requested ?? agentCardIds).find(key => key === p.id);
     if (!id || !p.module || agentCards[id][0] !== p.module) return false;
@@ -96,7 +109,7 @@ export async function loadToday(db: Db, principal: Principal, now = new Date(), 
       const card = await p.load(ctx);
       return card ? { ...card, id: p.id } : null;
     } catch (err) {
-      console.error(`Today: provider ${p.id} failed`, err instanceof Error ? err.message.slice(0, 200) : err);
+      console.error(`Today: provider ${p.id} failed`, err instanceof Error ? err.name : 'unknown');
       return { id: p.id, title: 'This card could not load', items: [], empty: 'Try again in a minute.', error: true };
     }
   }));

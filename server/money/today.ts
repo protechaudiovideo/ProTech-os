@@ -5,7 +5,7 @@
 //   plansRenewingCard → Service "manage" (prices only with seesMoney)
 //   openClocksCard    → admins and Timeclock managers
 // Open clocks (> 12 hours) also notify the worker and the admins (alertOpenClocks, hourly job).
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, isNull, sql } from 'drizzle-orm';
 import { invoiceMilestones, invoiceSchedules } from '@shared/schema';
 import { daysOverdue, milestoneStatus } from '@shared/money';
 import { planTier, PRIORITY_LABELS, type TicketPriority } from '@shared/service';
@@ -21,20 +21,35 @@ type Row = Record<string, unknown>;
 
 /** Milestones due within `days` or overdue, not paid. Amounts included: finance viewers only. */
 export async function invoicesDueCard(db: Db, days = 7, today = localDate()) {
+  return (await billingQueue(db, days, today)).due;
+}
+
+/** Use the same signed terms and room review for all installments on a job in this read. */
+export async function billingQueue(db: Db, days = 7, today = localDate()) {
   const rows = await db.select().from(invoiceMilestones).where(and(isNull(invoiceMilestones.archivedAt), isNull(invoiceMilestones.paidAt)));
   const out = [];
-  for (const m of rows) {
-    const [schedule] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, m.jobId));
-    const due = dueDateFor(m, await dueFacts(db, m.jobId, schedule ?? null)).date;
+  const review = [];
+  const cache = new Map<string, Awaited<ReturnType<typeof dueFacts>>>();
+  const byJob = new Map((await db.select().from(invoiceSchedules)).map(s => [s.jobId, s]));
+  const flagged = new Set<string>();
+  for (const m of rows.sort((a, b) => a.seq - b.seq)) {
+    const facts = cache.get(m.jobId) ?? await dueFacts(db, m.jobId, byJob.get(m.jobId) ?? null);
+    cache.set(m.jobId, facts);
+    const { date: due, source, review: needsReview } = dueDateFor(m, facts);
+    if (!due && needsReview && !flagged.has(m.jobId)) {
+      const [j] = (await db.execute(sql`select name from core.projects where id = ${m.jobId}`)).rows as Row[];
+      review.push({ id: m.id, jobId: m.jobId, title: String(j?.name ?? 'Job') + ' · ' + m.label, source, url: '/projects/' + m.jobId + '?tab=invoices' });
+      flagged.add(m.jobId);
+    }
     if (!due || due > addDays(today, days)) continue;
     const [j] = (await db.execute(sql`select p.name, c.display_name from core.projects p left join core.customers c on c.id = p.customer_id where p.id = ${m.jobId}`)).rows as Row[];
     out.push({
       milestoneId: m.id, jobId: m.jobId, jobName: String(j?.name ?? ''), customerName: (j?.display_name as string | null) ?? null, label: m.label,
-      dueDate: due, status: milestoneStatus({ ...m, dueDate: due }, today), daysOverdue: daysOverdue(due, today), amountCents: m.amountCents,
+      dueDate: due, status: milestoneStatus({ ...m, dueDate: due }, today), daysOverdue: m.invoicedAt ? daysOverdue(due, today) : 0, amountCents: m.amountCents,
       invoiced: !!m.invoicedAt, approvalStatus: m.approvalStatus, url: `/projects/${m.jobId}?tab=invoices`,
     });
   }
-  return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  return { due: out.sort((a, b) => a.dueDate.localeCompare(b.dueDate)), review };
 }
 
 export async function openTicketsCard(db: Db) {
@@ -59,7 +74,9 @@ export async function plansRenewingCard(db: Db, days = 30) {
 
 /** Time entries still open after `hours` (default 12). */
 export async function openClocksCard(db: Db, hours = 12, now = new Date()) {
-  const cutoff = new Date(now.getTime() - hours * 3600_000);
+  // Drizzle stores these zone-less timestamps as UTC. A raw Date parameter would
+  // compare the host's local wall time to UTC and move the 12-hour reminder.
+  const cutoff = new Date(now.getTime() - hours * 3600_000).toISOString();
   const rows = (await db.execute(sql`select te.id, te.user_id, te.clock_in_time, te.location_type, u.core_user_id,
       coalesce(nullif(u.display_name, ''), u.first_name || ' ' || u.last_name) as worker, p.name as project_name
     from timeclock.time_entries te join timeclock.users u on u.id = te.user_id left join timeclock.projects p on p.id = te.project_id

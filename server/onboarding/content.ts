@@ -1,6 +1,6 @@
 // Content: what a trainee sees for a step (answer keys stripped), the Training Library (published only), and for
-// managers the content list, a preview as a technician sees it, "mark reviewed" (removes the "Proposed, pending owner
-// review" label), a text revision with optional reassignment, retire, and policies (publishing a policy's text is what
+// managers the content list, a preview as a technician sees it, review and separate owner approval,
+// a text revision with optional reassignment, retire, and policies (publishing a policy's text is what
 // unblocks its acknowledgment). Financial and HR terms need an explicit confirmation before publishing (Launchpad
 // decision 16).
 import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
@@ -10,7 +10,7 @@ import {
 } from '@shared/schema';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
-import { assertManage, onbAudit, safeHttpUrl, type Actor, type Conn } from './common';
+import { assertManage, assertOwner, canApproveAsOwner, looksSecret, onbAudit, safeHttpUrl, type Actor, type Conn } from './common';
 import { attachPublishedContent, reassignContent } from './enrollment';
 import { questionsForTrainee, attemptsFor } from './quiz';
 import { isDone, loadOwnTask } from './tasks';
@@ -25,16 +25,35 @@ export function sensitiveHits(text: string): string[] {
   return SENSITIVE.filter((re) => re.test(text)).map((re) => re.source.replace(/\\[bs]\+?|\?|\(|\)|\|/g, ' ').replace(/\s+/g, ' ').trim());
 }
 
+export const safeText = (text: string) => !looksSecret(text) && !sensitiveHits(text).length &&
+  !/\b(payroll|accommodations?|benefits|HR|tax forms?|medical|direct deposit|W-?[249]|I-?9)\b/i.test(text);
+
 export function versionText(v: { title: string; summary: string | null; whyItMatters: string | null; blocks: OnbContentBlock[]; steps: OnbSimulationStep[] }, qs: { prompt: string; scenario: string | null; explanation: string; options: { text: string }[] }[]) {
   return [v.title, v.summary, v.whyItMatters, ...v.blocks.map((b) => JSON.stringify(b)), ...v.steps.map((s) => JSON.stringify(s)),
     ...qs.map((q) => [q.scenario, q.prompt, q.explanation, ...q.options.map((o) => o.text)].join(' '))].join('\n');
+}
+
+const reviewFields = {
+  ownerApproved: onbContentVersions.ownerApproved,
+  ownerApprovedAt: onbContentVersions.ownerApprovedAt,
+  reviewedAt: onbContentVersions.reviewedAt,
+};
+
+// The database requires an identified owner and a prior review for every new signature.
+// Preserve historical flags without treating a manager's review as owner approval.
+function approval(v: Pick<typeof onbContentVersions.$inferSelect, keyof typeof reviewFields>) {
+  const ownerApproved = !!(v.ownerApprovedAt && v.reviewedAt);
+  return {
+    ownerApproved, legacyUnverified: !!v.ownerApproved && !ownerApproved,
+    reviewedAt: v.reviewedAt?.toISOString() ?? null, ownerApprovedAt: v.ownerApprovedAt?.toISOString() ?? null,
+  };
 }
 
 function publicVersion(cv: typeof onbContentVersions.$inferSelect) {
   return {
     id: cv.id, version: cv.version, title: cv.title, summary: cv.summary, whyItMatters: cv.whyItMatters, estimatedMinutes: cv.estimatedMinutes,
     blocks: cv.blocks, steps: cv.steps.map(({ answerKey: _omit, ...rest }) => rest), rubric: cv.rubric, passMark: cv.passMark,
-    ownerApproved: cv.ownerApproved, publishedAt: cv.publishedAt?.toISOString() ?? null,
+    ...approval(cv), publishedAt: cv.publishedAt?.toISOString() ?? null,
   };
 }
 
@@ -63,7 +82,7 @@ export async function stepForTrainee(db: Db, actor: Actor, taskId: string) {
 export async function libraryItems(db: Db, q?: string) {
   const term = q?.trim().slice(0, 80);
   const rows = await db
-    .select({ itemId: onbContentItems.id, kind: onbContentItems.kind, topic: onbContentItems.topic, title: onbContentVersions.title, summary: onbContentVersions.summary, minutes: onbContentVersions.estimatedMinutes, ownerApproved: onbContentVersions.ownerApproved,
+    .select({ itemId: onbContentItems.id, kind: onbContentItems.kind, topic: onbContentItems.topic, title: onbContentVersions.title, summary: onbContentVersions.summary, minutes: onbContentVersions.estimatedMinutes, ...reviewFields,
       version: onbContentVersions.version, publishedByName: onbContentVersions.publishedByName })
     .from(onbContentItems)
     .innerJoin(onbContentVersions, and(eq(onbContentVersions.contentItemId, onbContentItems.id), eq(onbContentVersions.status, 'published')))
@@ -71,7 +90,7 @@ export async function libraryItems(db: Db, q?: string) {
       term ? or(ilike(onbContentVersions.title, `%${term}%`), ilike(onbContentVersions.summary, `%${term}%`), ilike(onbContentItems.topic, `%${term}%`)) : sql`true`))
     .orderBy(onbContentItems.topic, onbContentVersions.title);
   return rows.map(({ version, publishedByName, ...row }) => ({
-    ...row, summary: row.summary && starter({ version, publishedByName, ownerApproved: row.ownerApproved, status: 'published' })
+    ...row, version, ...approval(row), summary: row.summary && starter({ version, publishedByName, ownerApproved: row.ownerApproved, status: 'published' })
       ? photoLine(row.summary) : row.summary,
   }));
 }
@@ -90,13 +109,13 @@ export async function listContent(db: Db, actor: Actor) {
   assertManage(actor);
   const items = await db.select().from(onbContentItems).orderBy(onbContentItems.topic, onbContentItems.key);
   const versions = items.length
-    ? await db.select({ id: onbContentVersions.id, itemId: onbContentVersions.contentItemId, version: onbContentVersions.version, status: onbContentVersions.status, title: onbContentVersions.title, ownerApproved: onbContentVersions.ownerApproved })
+    ? await db.select({ id: onbContentVersions.id, itemId: onbContentVersions.contentItemId, version: onbContentVersions.version, status: onbContentVersions.status, title: onbContentVersions.title, ...reviewFields })
       .from(onbContentVersions).where(inArray(onbContentVersions.contentItemId, items.map((i) => i.id))).orderBy(desc(onbContentVersions.version))
     : [];
   return items.map((i) => {
     const vs = versions.filter((v) => v.itemId === i.id);
     const published = vs.find((v) => v.status === 'published') ?? null;
-    return { id: i.id, key: i.key, kind: i.kind, topic: i.topic, title: published?.title ?? vs[0]?.title ?? i.key, version: published?.version ?? null, published: !!published, ownerApproved: published?.ownerApproved ?? false, publishedVersionId: published?.id ?? null };
+    return { id: i.id, key: i.key, kind: i.kind, topic: i.topic, title: published?.title ?? vs[0]?.title ?? i.key, version: published?.version ?? null, published: !!published, ...(published ? approval(published) : { ownerApproved: false, legacyUnverified: false, reviewedAt: null, ownerApprovedAt: null }), publishedVersionId: published?.id ?? null };
   });
 }
 
@@ -109,23 +128,43 @@ export async function previewContent(db: Db, actor: Actor, itemId: string) {
   const v = versions.find((x) => x.status === 'published') ?? versions[0];
   if (!v) throw notFound();
   const qs = await db.select().from(onbQuestions).where(eq(onbQuestions.contentVersionId, v.id)).orderBy(onbQuestions.sortOrder);
+  const shown = starter(v) ? photoQuestions(qs) : qs;
   return {
     item: { id: item.id, key: item.key, kind: item.kind, topic: item.topic },
-    version: { ...publicVersion(v), status: v.status, reviewedByName: v.reviewedByName, reviewedAt: v.reviewedAt?.toISOString() ?? null, sources: v.sources, changeNote: v.changeNote },
-    questions: qs.map((q) => ({ id: q.id, scenario: q.scenario, prompt: q.prompt, options: q.options, correctOptionIds: q.correctOptionIds, explanation: q.explanation, critical: q.critical })),
-    history: versions.map((x) => ({ id: x.id, version: x.version, status: x.status, publishedAt: x.publishedAt?.toISOString() ?? null, changeNote: x.changeNote })),
+    canApprove: await canApproveAsOwner(db, actor),
+    version: { ...publicVersion(photoGuidance(v)), status: v.status, reviewedByName: v.reviewedByName, ownerApprovedByName: v.ownerApprovedByName, sources: v.sources, changeNote: v.changeNote },
+    questions: shown.map((q) => ({ id: q.id, scenario: q.scenario, prompt: q.prompt, options: q.options, correctOptionIds: q.correctOptionIds, explanation: q.explanation, critical: q.critical })),
+    history: versions.map((x) => ({ ...approval(x), reviewedByName: x.reviewedByName, ownerApprovedByName: x.ownerApprovedByName, id: x.id, version: x.version, status: x.status, publishedAt: x.publishedAt?.toISOString() ?? null, changeNote: x.changeNote })),
   };
 }
 
-/** Mark the published version reviewed: it stops showing "Proposed, pending owner review". */
-export async function markReviewed(db: Db, actor: Actor, itemId: string) {
+export const versionDecisionSchema = z.strictObject({ versionId: z.string().uuid() });
+
+/** Serialize decisions with publication and retirement. Retrying an identical action preserves its first evidence. */
+async function decideTraining(db: Db, actor: Actor, itemId: string, versionId: string, approve: boolean) {
   assertManage(actor);
-  const [v] = await db.select().from(onbContentVersions).where(and(eq(onbContentVersions.contentItemId, itemId), eq(onbContentVersions.status, 'published')));
-  if (!v) throw notFound('Nothing published to review.');
-  if (v.ownerApproved) return;
-  await db.update(onbContentVersions).set({ ownerApproved: true, reviewedAt: new Date(), reviewedByName: actor.name, updatedAt: new Date() }).where(eq(onbContentVersions.id, v.id));
-  await onbAudit(db, actor, 'content.reviewed', { type: 'content_version', id: v.id }, { data: { version: v.version } });
+  if (approve) await assertOwner(db, actor);
+  return db.transaction(async tx => {
+    const [v] = await tx.select().from(onbContentVersions).where(and(
+      eq(onbContentVersions.contentItemId, itemId), eq(onbContentVersions.id, versionId), eq(onbContentVersions.status, 'published'),
+    )).for('update');
+    if (!v) throw conflict('The published version changed. Open it again before deciding.', 'stale_version');
+    if (approve && !v.reviewedAt) throw conflict('Review this version before approving it.', 'review_required');
+    if (approve ? approval(v).ownerApproved : v.reviewedAt) return;
+    const now = new Date();
+    const changes = approve
+      ? { ownerApprovedAt: now, ownerApprovedById: actor.userId, ownerApprovedByName: actor.name }
+      : { reviewedAt: now, reviewedByName: actor.name };
+    await tx.update(onbContentVersions).set({ ...changes, updatedAt: now }).where(eq(onbContentVersions.id, v.id));
+    await onbAudit(tx, actor, approve ? 'content.owner_approved' : 'content.reviewed',
+      { type: 'content_version', id: v.id }, { reason: `${v.title} · Version ${v.version}`, data: { itemId, version: v.version, legacyUnverified: approval(v).legacyUnverified } });
+  });
 }
+
+export const markReviewed = (db: Db, actor: Actor, itemId: string, versionId: string) =>
+  decideTraining(db, actor, itemId, versionId, false);
+export const approveTraining = (db: Db, actor: Actor, itemId: string, versionId: string) =>
+  decideTraining(db, actor, itemId, versionId, true);
 
 const blockSchema: z.ZodType<OnbContentBlock> = z.union([
   z.object({ type: z.literal('text'), md: z.string().max(20_000) }),
@@ -137,7 +176,8 @@ const blockSchema: z.ZodType<OnbContentBlock> = z.union([
   z.object({ type: z.literal('steps'), items: z.array(z.object({ title: z.string().max(200), md: z.string().max(5000) })).max(30) }),
 ]);
 
-export const revisionSchema = z.object({
+export const revisionSchema = z.strictObject({
+  versionId: z.string().uuid(),
   title: z.string().trim().min(3).max(140),
   summary: z.string().trim().max(500).nullable(),
   whyItMatters: z.string().trim().max(1000).nullable(),
@@ -146,10 +186,9 @@ export const revisionSchema = z.object({
   changeNote: z.string().trim().min(3, 'Say what changed.').max(300),
   reassign: z.boolean().default(false),
   confirmSensitive: z.boolean().default(false),
-  ownerApproved: z.boolean().default(false),
 });
 
-export const revisionCheckSchema = revisionSchema.omit({ reassign: true, confirmSensitive: true, ownerApproved: true });
+export const revisionCheckSchema = revisionSchema.omit({ reassign: true, confirmSensitive: true, versionId: true });
 
 // Both paths must validate the carried-forward questions and steps. Only publication
 // needs the underlying records, and no draft or answer material leaves the preflight.
@@ -182,6 +221,11 @@ export async function publishRevision(db: Db, actor: Actor, itemId: string, inpu
   const { item, prev, prevQs, hits } = await revisionContext(db, actor, itemId, input);
   if (hits.length && !input.confirmSensitive) throw conflict(`Possible financial or HR terms (${[...new Set(hits)].join(', ')}). Confirm this was written for technicians, or take them out.`, 'sensitive');
   return db.transaction(async (tx) => {
+    const [current] = await tx.select({ id: onbContentVersions.id }).from(onbContentVersions)
+      .where(and(eq(onbContentVersions.contentItemId, itemId), eq(onbContentVersions.status, 'published'))).for('update');
+    if (!current || current.id !== input.versionId || current.id !== prev?.id) {
+      throw conflict('The published version changed. Reopen it and check your edits.', 'stale_version');
+    }
     const [v] = await tx.insert(onbContentVersions).values({
       contentItemId: itemId, version: (prev?.version ?? 0) + 1, status: 'draft', title: input.title, summary: input.summary, whyItMatters: input.whyItMatters,
       estimatedMinutes: input.estimatedMinutes, blocks: input.blocks, passMark: prev?.passMark ?? 80, rubric: prev?.rubric ?? [], steps: prev?.steps ?? [],
@@ -192,8 +236,7 @@ export async function publishRevision(db: Db, actor: Actor, itemId: string, inpu
     }
     await tx.update(onbContentVersions).set({ status: 'retired', retiredAt: new Date() }).where(and(eq(onbContentVersions.contentItemId, itemId), eq(onbContentVersions.status, 'published')));
     await tx.update(onbContentVersions).set({
-      status: 'published', publishedAt: new Date(), publishedByName: actor.name, ownerApproved: input.ownerApproved,
-      reviewedAt: input.ownerApproved ? new Date() : null, reviewedByName: input.ownerApproved ? actor.name : null, updatedAt: new Date(),
+      status: 'published', publishedAt: new Date(), publishedByName: actor.name, updatedAt: new Date(),
     }).where(eq(onbContentVersions.id, v!.id));
     await attachPublishedContent(tx, itemId, v!.id);
     const reassigned = input.reassign ? await reassignContent(tx, itemId, v!.id) : 0;

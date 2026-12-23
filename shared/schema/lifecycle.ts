@@ -4,25 +4,28 @@
 //    checklist and the van sundries checklist.
 //  - job_logins: client logins and Wi-Fi for the job; the secret parts are one AES-256-GCM blob (seal.ts).
 //  - change_orders / change_order_items: one rolling draft per job; "Send" locks it for Ben's approval.
-//  - daily_reports: the 8-section daily report, one per job, day and author.
+//  - daily_reports: the 8-section daily report, one reviewed report per job and day, preserving pre-review history.
 //  - lifecycle_purchase_requests: the default store behind server/lifecycle/purchasing-hooks.ts (until the
 //    Purchasing module takes these over).
 //  - client_comms: client messages prepared on the job's schedule (each kind off by default).
 //  - lifecycle_settings: small settings (client messages, van sundries template).
-import type { FieldChangeInput } from '../field-change';
+import type { ReportReview } from '../daily-reports';
+import type { ChangeReview, FieldChangeInput } from '../field-change';
 import { sql } from 'drizzle-orm';
-import { date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { core, files, projects, users } from './core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
-export interface StageConfirmation { at: string; byId: string | null; byName: string; note?: string }
+export interface StageConfirmation { depositCustomerId?: string | null; intakeSiteKey?: string; kickoffVersion?: string; at: string; byId: string | null; byName: string; note?: string }
 export interface ChecklistMark { at: string; byId: string | null; byName: string; note?: string }
 
 export const jobLifecycle = core.table('job_lifecycle', {
   jobId: uuid('job_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
   /** First and last install day (local dates, YYYY-MM-DD). */
   installStart: date('install_start'),
+  /** The manager explicitly removed the start. A materials list must not put it back. */
+  installDateCleared: boolean('install_date_cleared').notNull().default(false),
   installEnd: date('install_end'),
   /** People assigned to the job (technicians and the project manager): their "My day" shows it. */
   crewUserIds: uuid('crew_user_ids').array().notNull().default(sql`'{}'::uuid[]`),
@@ -54,11 +57,27 @@ export const jobLogins = core.table(
     updatedById: uuid('updated_by_id'),
     /** Hidden instead of deleted. */
     archivedAt: ts('archived_at'),
+    expiresAt: ts('expires_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [index('job_logins_job_idx').on(t.jobId)],
 );
+
+export const jobAccessRequests = core.table('job_access_requests', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  jobId: uuid('job_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  customerId: uuid('customer_id').notNull(),
+  propertyId: uuid('property_id'),
+  kind: text('kind').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdById: uuid('created_by_id').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  expiresAt: ts('expires_at').notNull(),
+  revokedAt: ts('revoked_at'),
+  submittedAt: ts('submitted_at'),
+  loginId: uuid('login_id').unique().references(() => jobLogins.id, { onDelete: 'set null' }),
+}, t => [index('job_access_requests_job_idx').on(t.jobId)]);
 
 export const changeOrders = core.table(
   'change_orders',
@@ -79,6 +98,8 @@ export const changeOrders = core.table(
     sentById: uuid('sent_by_id'),
     /** Fixed-price field authorization. Internal details must never be serialized to the client portal. */
     field: jsonb('field').$type<FieldChangeInput>(),
+    reviewedSite: jsonb('reviewed_site').$type<{ customerId:string; propertyId:string|null }>(),
+    fieldCosts: jsonb('field_costs').$type<Array<{ productId: string; quantity: number; unitCostCents: number | null }>>(),
     /** Office technician-hour or field crew-hour rate at lock, in cents. */
     laborRateCents: integer('labor_rate_cents'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -108,6 +129,7 @@ export const changeOrderItems = core.table(
     hours: numeric('hours', { precision: 8, scale: 2, mode: 'number' }),
     /** Credits: the amount (cents, positive) and the recorded promise behind it. */
     creditCents: integer('credit_cents'),
+    review: jsonb('review').$type<ChangeReview>(),
     promiseNote: text('promise_note'),
     promisedBy: text('promised_by'),
     promisedOn: date('promised_on'),
@@ -130,8 +152,8 @@ export const changeOrderItems = core.table(
   ],
 );
 
-export interface ToOrderLine { item: string; quantity: number; note?: string }
-export interface ScopeChangeLine { description: string; note?: string }
+export interface ToOrderLine { issueId?: string; item: string; quantity: number; note?: string }
+export interface ScopeChangeLine { issueId?: string; description: string; note?: string }
 export interface DailyReportSections { done: string; left: string; wentWell: string; didntGoWell: string; notes: string; changeOrders: string }
 
 export const dailyReports = core.table(
@@ -143,12 +165,15 @@ export const dailyReports = core.table(
     authorId: uuid('author_id').notNull().references(() => users.id),
     authorName: text('author_name').notNull(),
     sections: jsonb('sections').$type<DailyReportSections>().notNull(),
+    review: jsonb('review').$type<ReportReview>(),
+    submissionKey: text('submission_key'),
     toOrder: jsonb('to_order').$type<ToOrderLine[]>().notNull().default([]),
     scopeChanges: jsonb('scope_changes').$type<ScopeChangeLine[]>().notNull().default([]),
     submittedAt: ts('submitted_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('daily_reports_one_idx').on(t.jobId, t.reportDate, t.authorId), index('daily_reports_date_idx').on(t.reportDate)],
+  (t) => [uniqueIndex('daily_reports_one_idx').on(t.jobId, t.reportDate, t.authorId), index('daily_reports_date_idx').on(t.reportDate),
+    uniqueIndex('daily_reports_lead_idx').on(t.jobId, t.reportDate).where(sql`${t.review} is not null`)],
 );
 
 export const lifecyclePurchaseRequests = core.table(
@@ -191,6 +216,14 @@ export const clientComms = core.table(
     body: text('body').notNull(),
     detail: text('detail'),
     smsMessageId: text('sms_message_id'),
+    audience: text('audience').notNull().default('client'),
+    contactId: uuid('contact_id'),
+    contextVersion: text('context_version'),
+    reviewedVersion: text('reviewed_version'),
+    reviewedById: uuid('reviewed_by_id'),
+    reviewedAt: ts('reviewed_at'),
+    providerId: text('provider_id'),
+    deliveredAt: ts('delivered_at'),
     /** One of each kind per job. */
     dedupeKey: text('dedupe_key').notNull().unique(),
     actedById: uuid('acted_by_id'),

@@ -15,6 +15,7 @@ import { changeOrderProposalLinks, rulesFor, searchCustomers } from './os/action
 import { getPublicationDetail, listPublications, type PublicationSummary } from './services/publications';
 import { readHandoff } from './os/handoff';
 import { storedSharingStatus } from './os/client-link';
+import { deliveryStates } from './portal/delivery';
 
 import { monitoringPlans, servicePlansForTotal, SERVICE_CATALOG } from '@shared/proposals/service-plans';
 import { PLAN_TIER_KEYS } from '@shared/service';
@@ -58,7 +59,7 @@ registerTool({
   name: 'proposals_payment_schedule',
   module: 'proposals',
   access: 'read',
-  description: 'The accepted ProTech OS proposal of a job (CRM project id): one-time project total and payment milestones (deposit on acceptance, 40% on the first install day = equipment delivery day, completion), each with label, percent, amount in cents, due text and dueEvent. Null when the job has no accepted ProTech OS proposal (e.g. a D-Tools job). Recurring fees are separate. Check proposals_snapshot for explicit selections and service_contract_list for coverage. Read only.',
+  description: 'The accepted ProTech OS proposal of a job (CRM project id): one-time project total and payment milestones (acceptance, all prewire complete for new construction, first actual equipment installation and substantial completion at client handover, or the signed exceptions), each with label, percent, amount in cents, due text and dueEvent. Null when the job has no accepted ProTech OS proposal or the signed customer and job link need review. Never infer a payer from a job number. Recurring fees are separate. Check proposals_snapshot for explicit selections and service_contract_list for coverage. Read only.',
   input: { jobId: z.string().uuid().describe('The CRM project (job) id') },
   async handler({ jobId }, { db }) {
     return { schedule: await getAcceptedPaymentSchedule(db, jobId) };
@@ -116,13 +117,13 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_history',
-  description: 'Read the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
+  description: 'Read engineeringHold (a null hold is not proof of review), the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
   input: { quoteId: recordId },
   handler: ({ quoteId }, { principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
     const result = await listPublications(ctx, tenantId, quoteId, canRead(principal, 'crm'));
     return {
-      quoteId, quoteStatus: result.quoteStatus, estimateReview: result.estimateReview, original: result.original, revision: result.revision,
+      quoteId, quoteStatus: result.quoteStatus, estimateReview: result.estimateReview, engineeringHold: result.engineeringHold, original: result.original, revision: result.revision,
       publications: result.publications.map(p => snapshot(p, result.current?.fingerprint)),
     };
   }),
@@ -149,20 +150,21 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_sharing_status',
-  description: 'Inspect stored sharing dates and signature-request statuses only. No signature refresh, link creation or sending. Verify actual recorded acceptance with proposals_history.',
+  description: 'Inspect sharing dates, signature requests and recorded delivery attempts by channel. Sharing is link availability. Sent means provider acceptance only. Empty delivery means no dispatch evidence. When heldForVerification is true, never retry. Only the signed-in owner may verify receipts, release or resend proposals, send sales follow-ups or record offline approval. No recipient, link or message is returned. Verify acceptance with proposals_history.',
   input: { quoteId: recordId },
-  handler: ({ quoteId }) => readProposal(async () => {
+  handler: ({ quoteId }, { db }) => readProposal(async () => {
     const { ctx, tenantId } = source();
     const row = await ctx.db.prepare('SELECT id FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, quoteId);
     if (!row) throw new HttpError(404, 'Proposal not found.');
     const result = await storedSharingStatus(ctx, tenantId, quoteId);
-    return { quoteId, shared: result.shared.map(({ publicationId, sharedAt, signature }) => ({ publicationId, sharedAt, signature })) };
+    const delivery = (await deliveryStates(db, 'proposal', [quoteId])).get(quoteId);
+    return { quoteId, delivery, shared: result.shared.map(({ publicationId, sharedAt, signature }) => ({ publicationId, sharedAt, signature })) };
   }),
 });
 
 registerTool({
   ...read, name: 'proposals_handoff',
-  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. With Projects access, equipmentReview compares accepted equipment against current project materials and flags differences for review. Use materialsProjectId with projects_get_technician_checklist to inspect draft work and release status with Projects access. Null means no handoff found. Planning includes technician work release and task count with Projects access, rack status and IDs with Rack Builder access, and deposit readiness with Purchasing access. Does not create or bill anything.',
+  description: 'Inspect the existing handoff for a Proposals project id from proposals_workspace or proposals_snapshot. Returns CRM job id, materials project id, equipment count and milestone count. With Projects access, equipmentReview compares accepted equipment against current project materials and flags differences for review. A match is not purchase authorization. A missing or incomplete comparison cannot establish readiness. Use materialsProjectId with projects_get_technician_checklist to inspect draft work and release status with Projects access. Use coreProjectId with job_kickoff_get for the PM package and changed rooms. Null means no handoff found. A conflicting job or customer link requires staff reconciliation before continuing. Planning includes technician work release and task count with Projects access, rack status and IDs with Rack Builder access, and deposit readiness with Purchasing access. Does not create or bill anything.',
   input: { projectId: recordId },
   handler: ({ projectId }, { db, principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();

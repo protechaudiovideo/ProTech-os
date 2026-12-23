@@ -1,8 +1,25 @@
 import { z } from 'zod';
 
 export const FIELD_RATE_CENTS = 25_000;
+export const CHANGE_EXCEPTIONS = {
+  standard: 'Standard scope',
+  major: 'Major scope change',
+  dispute: 'Disputed scope',
+  margin: 'Unusual margin impact',
+} as const;
+export const changeReviewSchema = z.object({
+  requestedBy: z.string().trim().min(1).max(120),
+  ourMistake: z.boolean(),
+  exception: z.enum(['standard', 'major', 'dispute', 'margin']),
+}).strict();
+export type ChangeReview = z.infer<typeof changeReviewSchema>;
+
 export const fieldChangeSchema = z.object({
   requestId: z.string().uuid(),
+  review: changeReviewSchema,
+  sourceItemId: z.string().uuid().optional(),
+  sourceDescription: z.string().trim().min(1).max(500).optional(),
+  revisionOf: z.string().uuid().optional(),
   kind: z.enum(['addition', 'missed', 'correction', 'courtesy', 'extension']),
   description: z.string().trim().min(1).max(1500),
   items: z.array(z.object({
@@ -18,6 +35,12 @@ export const fieldChangeSchema = z.object({
 }).strict();
 
 export type FieldChangeInput = z.infer<typeof fieldChangeSchema>;
+
+export function needsOwnerReview(input: FieldChangeInput, source?: ChangeReview | null) {
+  return input.discountCents > 0 || !['addition', 'extension'].includes(input.kind)
+    || input.review?.ourMistake || input.review?.exception !== 'standard'
+    || !!(source && (source.ourMistake || source.exception !== 'standard'));
+}
 
 // Round once across the visit. A second trip carries a minimum even for an equipment-only request.
 export function fieldPrice(input: Pick<FieldChangeInput, 'items'|'minutes'|'separateTrip'|'kind'|'discountCents'>) {

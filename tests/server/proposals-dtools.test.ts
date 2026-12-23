@@ -223,13 +223,13 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     expect(life.stages.find((s: { key: string }) => s.key === 'proposal').done).toBe(true);
 
     // FLD-116: share → presented, on the customer's page, link to copy (nothing sent).
-    const shared = await pm.post(`/api/proposals/os/quotes/${quoteId}/share`).send({});
+    const shared = await ben.post(`/api/proposals/os/quotes/${quoteId}/share`).send({});
     expect(shared.status).toBe(200);
     expect(shared.body.linkUrl).toMatch(/^https:\/\/os\.example\.test\/c\/[A-Za-z0-9_-]{20,}$/);
     const token = String(shared.body.linkUrl).split('/c/')[1]!;
     const pub = shared.body.publicationId as string;
     // The link already works: sharing again does not replace it; a project manager cannot replace it, an admin can.
-    expect((await pm.post(`/api/proposals/os/quotes/${quoteId}/share`).send({})).body.linkUrl).toBeNull();
+    expect((await ben.post(`/api/proposals/os/quotes/${quoteId}/share`).send({})).body.linkUrl).toBeNull();
     expect((await pm.post(`/api/proposals/os/quotes/${quoteId}/share`).send({ newLink: true })).status).toBe(403);
     quote = (await ws(pm)).quotes.find((q: { id: string }) => q.id === quoteId);
     expect(quote.status).toBe('presented');
@@ -266,6 +266,9 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     quote = (await ws(pm)).quotes.find((q: { id: string }) => q.id === quoteId);
     expect(quote.status).toBe('accepted');
     expect(quote.acceptanceSnapshot).toMatchObject({ method: 'e_signature', signDocumentId: doc!.id, approverName: 'Jane Smith' });
+    const snapshotPath = '/api/proposals/proposals/' + pub;
+    expect((await ben.get(snapshotPath).expect(200)).body.delivery.onlineSignature).toBe(true);
+    expect((await ben.get(snapshotPath + '/receipt').expect(200)).body.statement).toContain('signed this fixed proposal snapshot');
     const project = (await ws(pm)).projects.find((p: { quoteId: string }) => p.quoteId === quoteId);
     expect(project).toBeTruthy();
     const handoff = (await pm.get(`/api/proposals/os/projects/${project.id}/handoff`)).body.handoff;
@@ -324,10 +327,10 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     await saveLines(pm, quoteId);
     await pm.post(`/api/proposals/os/quotes/${quoteId}/apply-rules`).send({});
     const lists = await pm.get(`/api/proposals/proposals?quoteId=${quoteId}`);
-    const present = await pm.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: lists.body.current.fingerprint, action: 'present' });
+    const present = await ben.post('/api/proposals/proposals').send({ quoteId, expectedFingerprint: lists.body.current.fingerprint, action: 'present' });
     expect(present.status).toBeLessThan(300);
     const pubId = present.body.publication.id;
-    const acc = await pm.post(`/api/proposals/proposals/${pubId}/accept`).send({ expectedFingerprint: lists.body.current.fingerprint, approverName: 'Jane Smith', note: 'Signed paper copy', acknowledgeOffline: true });
+    const acc = await ben.post(`/api/proposals/proposals/${pubId}/accept`).send({ expectedFingerprint: lists.body.current.fingerprint, approverName: 'Jane Smith', note: 'Signed paper copy', acknowledgeOffline: true });
     expect(acc.status).toBe(200);
     const win = await pm.post('/api/proposals/workspace').send({ command: { type: 'opportunity.win', quoteId }, revision: (await ws(pm)).revision });
     expect(win.status).toBe(200);
@@ -343,14 +346,18 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const { customerId, ben } = await setup();
     // A D-Tools-style job with no ProTech OS project: a small proposal of its own, linked to the job.
     const [j] = (await db.execute(sql`insert into core.projects (customer_id, name, dtools_id) values (${customerId}, 'Smith house', 'dt-1') returning id`)).rows as Array<{ id: string }>;
-    const add = (body: object) => ben.post(`/api/lifecycle/jobs/${j!.id}/change-orders/items`).send(body);
+    const add = (body: object) => ben.post(`/api/lifecycle/jobs/${j!.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, ...body });
     expect((await add({ kind: 'equipment', description: 'Sonos Arc', quantity: 1, unitPriceCents: 89_900 })).status).toBeLessThan(300);
     expect((await add({ kind: 'labor', description: 'Mount soundbar', technicians: 2, hours: 1.5 })).status).toBeLessThan(300);
     const cos = (await ben.get(`/api/lifecycle/jobs/${j!.id}/change-orders`)).body;
     const coId = (cos.changeOrders ?? cos)[0].id as string;
+    await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({}).expect(409);
+    await ben.post(`/api/lifecycle/change-orders/${coId}/send`).send({}).expect(200);
+    await ben.post(`/api/lifecycle/change-orders/${coId}/approve`).send({}).expect(200);
     const made = await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({});
     expect(made.status).toBe(200);
     expect(made.body).toMatchObject({ kind: 'quote', created: true });
+    await ben.post(`/api/client-portal/change-orders/${coId}/link`).send({}).expect(409);
     const q = (await ws(ben)).quotes.find((x: { id: string }) => x.id === made.body.refId);
     expect(q).toMatchObject({ crew: '', laborRateCents: 12_500 });
     expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 3, 12_500]]);

@@ -9,15 +9,17 @@
 // 'approve' | 'decline', userId, note), which is what the Invoices tab's buttons use.
 // Nothing here sends an invoice: D-Tools / QuickBooks stay the invoice author; a person records the number.
 import { sql } from 'drizzle-orm';
-import type { InvoiceMilestone } from '@shared/schema';
+import { inboxItems, type InvoiceMilestone } from '@shared/schema';
+import { expireInboxItems } from '../inbox/store';
 import type { Db } from '../db';
 import { conflict } from '../lib/http';
 import { notify } from '../platform/notifications';
 import { notifySlack } from '../integrations/slack';
+import { depositCustomerMatches } from '../projects/accepted-plan';
 import { addTimeline } from '../crm/timeline';
 import { adminIds } from '../lifecycle/approvals';
 import { localDate, updateLifecycle } from '../lifecycle/store';
-import { loadMilestone, updateMilestone } from './milestones';
+import { loadMilestone, requireEarned, updateMilestone } from './milestones';
 
 type Row = Record<string, unknown>;
 export interface InvoiceApprovalRequest { milestone: InvoiceMilestone; jobName: string; customerName: string | null; amountCents: number }
@@ -46,10 +48,26 @@ export function setInvoiceApprovalHandler(h: InvoiceApprovalHandler | null) {
   invoiceHandler = h ?? notifyAdminsInvoiceHandler;
 }
 
+// The original missing-information task is separate from an approval. Never
+// answer the approval, close a partial payment, or touch another job's tasks.
+async function closeDepositCheck(db: Db, m: InvoiceMilestone, reason: string) {
+  if (m.trigger !== 'acceptance' || m.archivedAt) return;
+  await expireInboxItems(db, sql`
+    ${inboxItems.dedupeKey} = ${'automation:deposit-check:' + m.id}
+    and ${inboxItems.type} = 'action_item' and ${inboxItems.source} = 'automations'
+    and ${inboxItems.coreProjectId} = ${m.jobId} and ${inboxItems.data}->>'milestoneId' = ${m.id}
+    and exists (select 1 from core.projects p where p.id = ${m.jobId}
+      and p.customer_id is not distinct from ${inboxItems.customerId})`, reason);
+}
+
 /** Called when a milestone that passed the pre-send check is sent for approval (approval status `pending`). */
 export async function requestInvoiceApproval(db: Db, milestone: InvoiceMilestone) {
   const names = await jobNames(db, milestone.jobId);
-  return invoiceHandler(db, { milestone, ...names, amountCents: milestone.amountCents });
+  const sent = await invoiceHandler(db, { milestone, ...names, amountCents: milestone.amountCents });
+  if (milestone.approvalStatus === 'pending') {
+    await closeDepositCheck(db, milestone, 'The deposit passed the checks and went to the owner for review.');
+  }
+  return sent;
 }
 
 type ApprovedListener = (db: Db, milestone: InvoiceMilestone, userId: string) => Promise<void>;
@@ -63,6 +81,7 @@ export function onMilestoneApproved(fn: ApprovedListener) {
 export async function decideInvoiceApproval(db: Db, id: string, decision: 'approve' | 'decline', userId: string, note: string | null) {
   const m = await loadMilestone(db, id);
   if (m.approvalStatus !== 'pending') throw conflict('This invoice is not waiting for approval.', 'not_pending');
+  if (decision === 'approve') await requireEarned(db, m);
   const row = await updateMilestone(db, id, decision === 'approve'
     ? { approvalStatus: 'approved', approvedAt: new Date(), approvedById: userId, approvalNote: note }
     : { approvalStatus: 'declined', approvedAt: null, approvedById: userId, approvalNote: note });
@@ -79,7 +98,14 @@ export async function recordPayment(db: Db, m: InvoiceMilestone, input: { paidOn
   if (m.paidAt) return m;
   const paidAt = input.paidOn ? new Date(`${input.paidOn}T17:00:00Z`) : new Date();
   const row = await updateMilestone(db, m.id, { paidAt, paidCents: input.amountCents ?? m.amountCents, paidSource: input.source, paymentRef: input.ref ?? null });
-  const [j] = (await db.execute(sql`select p.name, p.customer_id, c.display_name from core.projects p left join core.customers c on c.id = p.customer_id where p.id = ${m.jobId}`)).rows as Row[];
+  const [j] = (await db.execute(sql`select p.name, p.customer_id, c.display_name, ${depositCustomerMatches(sql`p.id`)} as matches
+    from core.projects p left join core.customers c on c.id = p.customer_id where p.id = ${m.jobId}`)).rows as Row[];
+  // A delayed transfer can settle after reassignment. Keep the ledger evidence
+  // but never attribute it to the new customer or release that customer's job.
+  if (j?.matches === false) return row;
+  if (row.paidAt && row.amountCents > 0 && (row.paidCents ?? 0) >= row.amountCents) {
+    await closeDepositCheck(db, row, 'The deposit was paid in full.');
+  }
   if (j?.customer_id) {
     await addTimeline(db, {
       customerId: String(j.customer_id), projectId: m.jobId, kind: 'note', module: 'money', sourceRef: `payment:${m.id}`,
@@ -90,7 +116,7 @@ export async function recordPayment(db: Db, m: InvoiceMilestone, input: { paidOn
   // The deposit paid = "Deposit cleared" on the job (one flag for the stage bar and Purchasing's gate, PUR-004).
   if (m.trigger === 'acceptance') {
     await updateLifecycle(db, m.jobId, input.actorUserId, (life) => (life.stageConfirmations.deposit_cleared ? {} : {
-      stageConfirmations: { ...life.stageConfirmations, deposit_cleared: { at: paidAt.toISOString(), byId: input.actorUserId, byName: 'Invoicing', note: `${m.label} paid${m.invoiceNumber ? `, invoice ${m.invoiceNumber}` : ''}` } },
+      stageConfirmations: { ...life.stageConfirmations, deposit_cleared: { at: paidAt.toISOString(), byId: input.actorUserId, byName: 'Invoicing', depositCustomerId: j?.customer_id ? String(j.customer_id) : null, note: `${m.label} paid${m.invoiceNumber ? `, invoice ${m.invoiceNumber}` : ''}` } },
     }));
   }
   await notifySlack(db, 'payment_received', {

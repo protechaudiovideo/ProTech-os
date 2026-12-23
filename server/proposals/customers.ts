@@ -91,7 +91,7 @@ export async function linkClientsToCustomers(ctx: AppContext, tenantId: string, 
 }
 
 /** Saved proposal copies and recorded approvals, once each, on the linked customer's timeline. */
-async function addProposalTimeline(ctx: AppContext, tenantId: string, db: Db): Promise<void> {
+export async function addProposalTimeline(ctx: AppContext, tenantId: string, db: Db = getDb()): Promise<void> {
   const events = await ctx.db
     .prepare(
       `SELECT e.id, e.kind, e.actor_name, e.approver_name, e.created_at, p.quote_number, p.quote_version, p.quote_id, c.customer_id

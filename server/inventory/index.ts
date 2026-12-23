@@ -6,6 +6,7 @@
 //    until OUTBOUND_ENABLED, and nothing calls the live Replit apps
 //  - removed (cut list A1/A2/A3, Dec 14 2026): voice search, inventory by text message, the edit lock
 import http from "node:http";
+import { warehouseRoutes } from "../purchasing/warehouse-routes";
 import { randomUUID } from "node:crypto";
 import { type NextFunction, type Request, type Response, Router } from "express";
 // The app was written for Express 4 (route syntax, query parsing), so its routes run on Express 4.
@@ -53,6 +54,7 @@ export function resetInventoryApp() {
 
 export function inventoryRoutes(): Router {
   const r = Router();
+  r.use(warehouseRoutes());
   r.use(async (req: Request, res: Response, next: NextFunction) => {
     try {
       const p = req.principal;

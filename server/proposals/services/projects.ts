@@ -5,6 +5,8 @@ import type { QuoteStatus } from '@shared/proposals/constants';
 import { conflict, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
 import type { WriteEnv } from './env';
+import { bookedSiteJoin } from '../os/booked-site';
+import { requireRelease } from './release';
 import { IMPORTED_READ_ONLY, mergeContentPatch, requireQuote, validateContentOrThrow } from './quotes';
 import { contentOf, countRows, getChangeOrder, getClient, getOpportunity, getProject, getTenant, nextNumber, projectForQuote, tenantCompany } from './repo';
 
@@ -46,6 +48,26 @@ export async function winOpportunity(env: WriteEnv, quoteId: string): Promise<st
     client: acc?.client ?? { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: opp.siteAddress ?? client.address },
     company,
   };
+  // Do not mark an opportunity won or seed tasks on a conflicting CRM link.
+  // The agreement remains accepted, and can be handed off after staff reconcile it.
+  const match = await env.ctx.db.prepare(`
+    select o.id from opportunities o
+    join clients c on c.id=o.client_id and c.tenant_id=o.tenant_id
+    left join core.projects j on j.id=o.core_project_id
+    ${bookedSiteJoin}
+    where o.tenant_id=? and o.id=?
+      and (o.core_project_id is null or exists(select 1 from core.projects linked
+        where linked.id=o.core_project_id and linked.customer_id=c.customer_id for share))
+      and not exists(select 1 from signature_requests s where s.tenant_id=o.tenant_id and s.quote_id=?
+        and s.status in ('signed','accepted') and s.customer_id is distinct from c.customer_id)
+      and not exists(select 1 from core.client_documents d where d.kind='proposal' and d.ref_id=?
+        and (d.customer_id is distinct from c.customer_id or d.job_id is distinct from o.core_project_id))
+      and (booking.booking_id is null or (
+        c.customer_id=booking.customer_id and booking.verified_site is not distinct from booking.property_id
+        and booking.address=? and (j.lead_id is null or j.lead_id=booking.lead_id)
+        and (j.property_id is null or j.property_id=booking.property_id)))
+    for share of o,c`).get(env.tenantId, opp.id, quote.id, quote.id, accepted.client.address);
+  if (!match) throw conflict('Review the signed customer and linked job before creating a project.', 'billing_customer_review');
   const bom = content.lines.filter(isLineIncluded).map((l) => structuredClone(l));
   const schedule = allocatePayments(totals.totalCents, content.paymentSchedule);
   const id = newId('pj');
@@ -142,6 +164,35 @@ async function requireChangeOrder(env: WriteEnv, id: string): Promise<ChangeOrde
   return co;
 }
 
+/** Lifecycle changes have a separate approval and signature path. A manual
+ * transition cannot stand in for that client's signature. A portal callback
+ * may apply only the same signed change, amount, client and project. */
+async function changeSource(env: WriteEnv, co: ChangeOrder) {
+  return env.ctx.db.prepare(`
+    select ch.field is not null as field, d.id as document_id,
+      (d.signed_at is not null and d.accepted_at is not null and d.declined_at is null
+        and d.accepted_total_cents = ? and (d.signing_total_cents is null or d.signing_total_cents=d.accepted_total_cents)
+        and s.status='Completed' and s.customer_id=d.customer_id and ch.status='sent') as signed
+    from change_order_links l
+    left join projects p on p.tenant_id=l.tenant_id and p.id=? and p.core_project_id=l.core_project_id
+    left join core.projects j on j.id=p.core_project_id
+    left join core.change_orders ch on ch.id=l.lifecycle_change_order_id and ch.job_id=j.id
+    left join core.client_documents d on d.kind='change_order' and d.ref_id=ch.id::text
+      and d.change_order_id=ch.id and d.job_id=j.id and d.customer_id=j.customer_id
+    left join sign.documents s on s.id=d.sign_document_id
+    where l.tenant_id=? and l.kind='change_order' and l.ref_id=?`)
+    .get<{ field: boolean; document_id: string | null; signed: boolean }>(co.deltaCents, co.projectId, env.tenantId, co.id);
+}
+
+async function authorizeChange(env: WriteEnv, co: ChangeOrder) {
+  const portal = env.principal.userId === 'system' && env.principal.via === 'session';
+  if (!portal) await requireRelease(env.principal);
+  const source = await changeSource(env, co);
+  if ((portal || source?.field || source?.document_id) && !source?.signed) {
+    throw conflict('Verify the signed change on the original job before updating the contract.', 'change_signature_required');
+  }
+}
+
 export async function createChangeOrder(env: WriteEnv, projectId: string, title: string, reason: string): Promise<string> {
   const p = await requireProject(env, projectId);
   if (await countRows(env.ctx.db, 'change_orders', env.tenantId) >= LIMITS.aggregateRecords) throw invalid(`You have reached the limit of ${LIMITS.aggregateRecords} change orders.`);
@@ -160,6 +211,8 @@ export async function createChangeOrder(env: WriteEnv, projectId: string, title:
 
 export async function saveChangeOrder(env: WriteEnv, id: string, fields: { title?: string; reason?: string; patch?: QuoteContentPatch }): Promise<string> {
   const co = await requireChangeOrder(env, id);
+  const source = await changeSource(env, co);
+  if (source?.field || source?.document_id) throw conflict('Keep the signed scope intact. Prepare a new change on the job.', 'change_order_locked');
   env.assertFresh(co.rev, 'This change order');
   if (co.status !== 'open') throw conflict(`${co.number} is ${co.status}. Only Open change orders can be edited.`, 'change_order_locked');
   let proposed = co.proposed;
@@ -193,6 +246,7 @@ function assertBaseCurrent(co: ChangeOrder, p: Project) {
 
 export async function transitionChangeOrder(env: WriteEnv, id: string, to: QuoteStatus): Promise<string> {
   const co = await requireChangeOrder(env, id);
+  await authorizeChange(env, co);
   env.assertFresh(co.rev, 'This change order');
   const p = await requireProject(env, co.projectId);
   assertBaseCurrent(co, p);
@@ -209,6 +263,7 @@ export async function transitionChangeOrder(env: WriteEnv, id: string, to: Quote
 
 export async function applyChangeOrder(env: WriteEnv, id: string): Promise<string> {
   const co = await requireChangeOrder(env, id);
+  await authorizeChange(env, co);
   if (co.appliedAt) throw conflict(`${co.number} was already applied on ${co.appliedAt.slice(0, 10)}. It cannot be applied twice.`, 'change_order_applied');
   if (co.status !== 'accepted') throw conflict('Only an Accepted change order can be applied.', 'change_order_not_accepted');
   const p = await requireProject(env, co.projectId);
@@ -218,6 +273,7 @@ export async function applyChangeOrder(env: WriteEnv, id: string): Promise<strin
   const { content, totals } = validateContentOrThrow(co.proposed);
   const bom = content.lines.filter(isLineIncluded).map((l) => structuredClone(l));
   const delta = totals.totalCents - co.baseContractCents;
+  if (delta !== co.deltaCents) throw conflict('The proposed change amount has changed. Review the contract before applying it.', 'change_amount_changed');
   await env.ctx.db
     .prepare(
       `UPDATE projects SET bom = ?, contract_quote = ?, contract_cents = ?, change_order_revision = change_order_revision + 1,

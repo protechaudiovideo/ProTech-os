@@ -8,14 +8,15 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, ExternalLink, KeyRound, Plus, Server, Wifi } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError, patch, post } from '@/lib/api';
+import { guideTopicKeys,guideTopics } from '@shared/service-guide';
 import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/service';
 import { NotFoundPage } from '../main';
-import { Chip, longDay, useAct } from '../money/common';
+import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
 import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
 import { FilterBar, Pad, pillInput, rowLink, rows, Section } from '../clean-kit';
 
@@ -85,9 +86,11 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-interface Equipment { id: string; name: string; brand: string | null; model: string | null; location: string | null; quantity: number; serial: string | null; mac: string | null; ip: string | null; installedOn: string | null; warrantyUntil: string | null; jobId: string | null }
+interface Equipment { updatedAt:string; sourceUnit:number; replacesId:string|null; manualUrl:string|null; configurationRef:string|null; guideTopic:string|null; id: string; name: string; brand: string | null; model: string | null; location: string | null; quantity: number; serial: string | null; mac: string | null; ip: string | null; installedOn: string | null; warrantyUntil: string | null; jobId: string | null }
 type Unifi = { state: 'needs_keys' | 'no_host' | 'error'; label: string } | { state: 'ok'; label: string; devices: Array<{ name: string; model: string | null; mac: string | null; ip: string | null; online: boolean }>; online: number; offline: number };
 interface SiteView {
+  handovers?:Array<{jobId:string;name:string;handoverOn:string|null;trainedOn:string|null;supportOwner:string|null;supportOn:string|null;demonstratedOn:string|null;lastReceiptOn:string|null;decision:string|null}>;
+  contact:{phone:string;requestUrl:string|null;validThrough:string}|null;
   site: { id: string; name: string; address: string | null; ovrcUrl: string | null; unifiHostId: string | null; notes: string | null; customerId: string };
   customerName: string; equipment: Equipment[]; jobs: Array<{ id: string; name: string; logins: number; racks: number }>;
   tickets: Array<{ id: string; number: number; title: string; status: TicketStatus; createdAt: string }>; unifi: Unifi;
@@ -98,10 +101,14 @@ export function SiteDetailPage({ id }: { id: string }) {
   const act = useAct();
   const { data, isLoading, error, refetch } = useQuery<SiteView>({ queryKey: [`/api/service/sites/${id}`] });
   const [adding, setAdding] = useState(false);
+  const [editing,setEditing]=useState<Equipment|null>(null);
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
   if (error) return <LoadError label="this site" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const { site, permissions: perm } = data;
+  // Older register responses predate the handover section. Keep equipment
+  // and warranty edits available while those clients refresh.
+  const handovers = data.handovers ?? [];
   const saveSite = (body: Record<string, unknown>) => act(() => patch(`/api/service/sites/${site.id}`, body), 'Saved');
   return (
     <div className="mx-auto max-w-6xl">
@@ -120,10 +127,13 @@ export function SiteDetailPage({ id }: { id: string }) {
                     <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Serial / MAC / IP</TableHead><TableHead>Warranty until</TableHead>{perm.works && <TableHead />}</TableRow></TableHeader>
                     <TableBody>
                       {data.equipment.map((e) => (
-                        <TableRow className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-y-2 max-sm:p-3 max-sm:[&_td]:p-0 max-sm:[&_td]:whitespace-normal max-sm:[&_td]:[overflow-wrap:anywhere]" key={e.id} data-testid={`row-equipment-${e.id}`}>
-                          <TableCell className="max-sm:col-span-2"><div className="font-medium">{e.quantity > 1 ? `${e.quantity} × ` : ''}{e.name}</div><div className="text-xs text-muted-foreground">{[e.brand, e.model, e.location].filter(Boolean).join(' · ')}</div></TableCell>
+                        <TableRow className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] sm:[&_td]:whitespace-normal sm:[&_td]:[overflow-wrap:anywhere] max-sm:items-center max-sm:gap-y-2 max-sm:p-3 max-sm:[&_td]:p-0 max-sm:[&_td]:whitespace-normal max-sm:[&_td]:[overflow-wrap:anywhere]" key={e.id} data-testid={`row-equipment-${e.id}`}>
+                          <TableCell className="max-sm:col-span-2"><div className="font-medium">{e.quantity > 1 ? `${e.quantity} × ` : ''}{e.name}</div><div className="text-xs text-muted-foreground">{[e.brand, e.model, e.location].filter(Boolean).join(' · ')}</div>
+                          {e.replacesId&&<Chip>Replacement</Chip>}
+                          {e.configurationRef&&<p className="text-xs text-ink-muted">Configuration · {e.configurationRef}</p>}
+                          {e.installedOn&&<p className="text-xs text-ink-muted">Installed {longDay(e.installedOn)}</p>}</TableCell>
                           <TableCell className="max-sm:col-span-2">
-                            <span className="hidden font-mono text-xs sm:inline">{[e.serial, e.mac, e.ip].filter(Boolean).join(' · ') || '—'}</span>
+                            <span className="hidden font-mono text-xs sm:inline [overflow-wrap:anywhere]">{[e.serial, e.mac, e.ip].filter(Boolean).join(' · ') || '—'}</span>
                             {(e.serial || e.mac || e.ip) && <details className="text-sm sm:hidden">
                               <summary className="cursor-pointer py-2 text-brand">Device identifiers</summary>
                               {([['Serial', e.serial], ['MAC', e.mac], ['IP', e.ip]] as const).map(([label, value]) =>
@@ -132,10 +142,39 @@ export function SiteDetailPage({ id }: { id: string }) {
                           </TableCell>
                           <TableCell>
                             <span className="mb-1 block text-xs text-muted-foreground sm:hidden">Warranty until</span>
-                            {perm.works ? <Input type="date" className="h-10 w-40 max-w-full sm:h-8 sm:w-36" defaultValue={e.warrantyUntil ?? ''} aria-label={`Warranty for ${e.name}`} onBlur={(ev) => ev.target.value !== (e.warrantyUntil ?? '') && act(() => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, { warrantyUntil: ev.target.value || null }), 'Saved')} />
-                              : longDay(e.warrantyUntil)}
+                            {perm.works ? (
+                              <Input
+                                key={e.updatedAt ?? e.warrantyUntil ?? e.id}
+                                type="date"
+                                className="h-11 w-40 min-w-0 max-w-full sm:h-9 sm:w-36"
+                                defaultValue={e.warrantyUntil ?? ''}
+                                min={e.installedOn ?? undefined}
+                                aria-label={`Warranty for ${e.name}${e.location ? ' in ' + e.location : ''}`}
+                                onBlur={async (event) => {
+                                  const field = event.currentTarget;
+                                  // A partially entered date can look empty to the browser.
+                                  // Only a valid, deliberate clear may remove an existing date.
+                                  if (!field.reportValidity()) {
+                                    field.value = e.warrantyUntil ?? '';
+                                    return;
+                                  }
+                                  const warrantyUntil = field.value || null;
+                                  if (warrantyUntil === (e.warrantyUntil ?? null)) return;
+                                  const saved = await act(
+                                    () => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, {
+                                      warrantyUntil, expectedUpdatedAt: e.updatedAt,
+                                    }),
+                                    'Warranty saved',
+                                  );
+                                  if (!saved) {
+                                    field.value = e.warrantyUntil ?? '';
+                                    await refetch();
+                                  }
+                                }}
+                              />
+                            ) : longDay(e.warrantyUntil)}
                           </TableCell>
-                          {perm.works && <TableCell><Button size="sm" variant="ghost" onClick={() => act(() => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, { removed: true }), 'Removed from the register')}>Remove</Button></TableCell>}
+                          {perm.works && <TableCell><Button size="sm" className="max-sm:min-h-11!" variant="outline" onClick={()=>setEditing(e)} aria-label={`Edit ${e.name}${e.serial?' ending '+e.serial.slice(-4):''}`}>Edit unit</Button></TableCell>}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -159,6 +198,20 @@ export function SiteDetailPage({ id }: { id: string }) {
           </Section>
         </div>
         <div className="space-y-5">
+          <Section title="Service handoff">
+            <Pad className="space-y-3 [overflow-wrap:anywhere]">
+              <p>{data.contact?<><span className="font-medium">ProVision · 24/7</span><br/>
+                <a className="inline-flex min-h-11 items-center text-brand" href={'tel:+1'+data.contact.phone}>{data.contact.phone}</a></>
+                :<Chip tone="warn">ProVision number unverified</Chip>}</p>
+              {!handovers.length && <p className="text-ink-muted">{data.handovers ? 'No project registered here yet.' : 'Handoff details unavailable.'}</p>}
+              {handovers.map(job=><div className="space-y-1 border-t border-line pt-2" key={job.jobId}>
+                <Link href={`/projects/${job.jobId}?tab=closeout`} className="inline-flex min-h-11 items-center font-medium text-brand">{job.name}</Link>
+                <p>{job.supportOwner?`${job.supportOwner} · accepted ${longDay(job.supportOn)}`:'Support owner pending'}</p>
+                <p className="text-ink-muted">Training · {longDay(job.trainedOn)}<br/>Handover · {longDay(job.handoverOn)}<br/>Client demonstration · {longDay(job.demonstratedOn)}<br/>Last guide receipt · {longDay(job.lastReceiptOn)}</p>
+                {job.decision==='declined'&&<Chip>Plan declined</Chip>}
+              </div>)}
+            </Pad>
+          </Section>
           <Section title="Plan">
             <Pad><Link className="text-brand" href={`/service/contracts?siteId=${id}`}>Property contracts</Link></Pad><Pad testId="text-site-plan">{data.plan ? <><Chip tone="good">{planTier(data.plan.tier)?.name}</Chip> <span className="text-muted-foreground">renews {longDay(data.plan.renewalDate)}</span></> : <span className="text-muted-foreground">No legacy plan.</span>}</Pad>
           </Section>
@@ -182,38 +235,68 @@ export function SiteDetailPage({ id }: { id: string }) {
           </Section>
         </div>
       </div>
-      {adding && <AddEquipmentDialog siteId={site.id} onClose={() => setAdding(false)} />}
+      {(adding||editing) && <EquipmentDialog siteId={site.id} item={editing} jobs={handovers} onClose={()=>{setAdding(false);setEditing(null);}}/>}
     </div>
   );
 }
 
-function AddEquipmentDialog({ siteId, onClose }: { siteId: string; onClose: () => void }) {
-  const act = useAct();
-  const [f, setF] = useState({ name: '', brand: '', model: '', location: '', serial: '', mac: '', ip: '', warrantyUntil: '' });
-  const field = (k: keyof typeof f, label: string, extra: Record<string, unknown> = {}) => (
-    <div className="grid gap-1.5"><Label htmlFor={`eq-${k}`}>{label}</Label><Input id={`eq-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></div>
-  );
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-        <DialogHeader><DialogTitle>Add equipment</DialogTitle></DialogHeader>
-        <div className="grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-1 sm:grid-cols-2">
-          {field('name', 'Item (required)', { 'data-testid': 'input-equipment-name' })}{field('location', 'Where')}{field('brand', 'Brand')}{field('model', 'Model')}
-          <details className="sm:col-span-2">
-            <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Device identifiers and warranty (optional)</summary>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {field('serial', 'Serial', { 'data-testid': 'input-equipment-serial' })}{field('mac', 'MAC')}{field('ip', 'IP')}{field('warrantyUntil', 'Warranty until', { type: 'date' })}
-            </div>
-          </details>
+function EquipmentDialog({siteId,item,jobs,onClose}:{siteId:string;item:Equipment|null;jobs:NonNullable<SiteView['handovers']>;onClose:()=>void}){
+  const act=useAct();
+  const [removing,setRemoving]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [f,setF]=useState({
+    name:item?.name??'',brand:item?.brand??'',model:item?.model??'',location:item?.location??'',
+    serial:item?.serial??'',mac:item?.mac??'',ip:item?.ip??'',warrantyUntil:item?.warrantyUntil??'',
+    installedOn:item?.installedOn??'',manualUrl:item?.manualUrl??'',configurationRef:item?.configurationRef??'',
+    guideTopic:item?.guideTopic??'',jobId:item?.jobId??'',
+  });
+  const field=(key:keyof typeof f,label:string,extra:Record<string,unknown>={})=><div className="grid min-w-0 gap-1.5">
+    <Label htmlFor={`eq-${key}`}>{label}</Label>
+    <Input id={`eq-${key}`} value={f[key]} onChange={e=>setF({...f,[key]:e.target.value})} {...extra}/>
+  </div>;
+  const base=`/api/service/sites/${siteId}/equipment`;
+  const save=async()=>{
+    setBusy(true);
+    const {jobId,...rest}=f;
+    const body=Object.fromEntries(Object.entries(rest).map(([key,value])=>[key,value.trim()||null]));
+    const result=await act(()=>item?patch(`${base}/${item.id}`,{...(removing?{removed:true}:body),expectedUpdatedAt:item.updatedAt})
+      :post(base,{...body,...(jobId?{jobId}:{})}),removing?'Equipment removed':item?'Equipment saved':'Equipment added');
+    setBusy(false);
+    if(result)onClose();
+  };
+  return <Dialog open onOpenChange={open=>!open&&!busy&&onClose()}>
+    <DialogContent className={`max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden ${serviceForm}`}>
+      <DialogHeader>
+        <DialogTitle>{removing?'Remove this unit?':item?'Edit installed unit':'Add equipment'}</DialogTitle>
+        <DialogDescription>{removing?'This hides the unit from the active register and guide. For a replacement, use its service ticket instead.':'Keep one record per physical unit. Leave passwords and sign-in links out.'}</DialogDescription>
+      </DialogHeader>
+      {removing?<p className="break-words">{[f.name,f.serial,f.location].filter(Boolean).join(' · ')}</p>:
+      <div className="grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-1 sm:grid-cols-2">
+        {field('name','Item (required)',{'data-testid':'input-equipment-name'})}{field('location','Where')}
+        {field('brand','Brand')}{field('model','Model')}
+        {!item && !!jobs.length && <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="eq-project">Installed for project</Label>
+          <select className={nativeSelect} id="eq-project" value={f.jobId} onChange={e=>setF({...f,jobId:e.target.value})}>
+            <option value="">Site only</option>{jobs.map(job=><option key={job.jobId} value={job.jobId}>{job.name}</option>)}
+          </select></div>}
+        {field('installedOn','Installed on',{type:'date',max:todayYmd()})}{field('warrantyUntil','Warranty through',{type:'date'})}
+        {field('serial','Serial',{'data-testid':'input-equipment-serial'})}{field('configurationRef','Private configuration reference')}
+        <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="eq-topic">Owner’s guide instructions</Label>
+          <select className={nativeSelect} id="eq-topic" value={f.guideTopic} onChange={e=>setF({...f,guideTopic:e.target.value})}>
+            <option value="">General instructions</option>{guideTopicKeys.filter(t=>t!=='general').map(t=><option key={t} value={t}>{guideTopics[t].title}</option>)}
+          </select>
         </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!f.name.trim()} data-testid="button-save-equipment" onClick={async () => {
-            const body = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim() || null]));
-            if (await act(() => post(`/api/service/sites/${siteId}/equipment`, body), 'Added')) onClose();
-          }}>Add</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+        <div className="sm:col-span-2">{field('manualUrl','Public manufacturer guide for this model',{type:'url'})}</div>
+        <details className="sm:col-span-2">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm text-brand">Network details · staff only</summary>
+          <div className="grid gap-3 sm:grid-cols-2">{field('mac','MAC')}{field('ip','IP')}</div>
+        </details>
+        {item&&<Button variant="ghost" className="justify-self-start text-destructive" onClick={()=>setRemoving(true)}>Remove unit</Button>}
+      </div>}
+      <DialogFooter>
+        <Button variant="ghost" disabled={busy} onClick={()=>removing?setRemoving(false):onClose()}>Cancel</Button>
+        <Button disabled={busy||(!removing&&(!f.name.trim()||(!item&&!!f.jobId&&!f.installedOn)))} variant={removing?'destructive':'default'}
+          data-testid="button-save-equipment" onClick={save}>{busy?'Saving…':removing?'Remove unit':item?'Save changes':'Add'}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }

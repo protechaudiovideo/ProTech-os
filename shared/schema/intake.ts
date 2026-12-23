@@ -15,6 +15,12 @@ export const intakes = intake.table(
     customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     /** The job this intake is for, when started from a job ("Start site intake", LIF-010). */
     coreProjectId: uuid('core_project_id').references(() => projects.id, { onDelete: 'set null' }),
+    /** Stable site evidence. Optional on earlier, unconfirmed or customer-only forms. */
+    siteJobId: uuid('site_job_id'),
+    propertyId: uuid('property_id'),
+    propertyKey: text('property_key'),
+    propertyConfirmedAt: timestamp('property_confirmed_at', { withTimezone: true }),
+    propertyConfirmedBy: uuid('property_confirmed_by'),
     /** Question id → { value?, values?, other?, notes? } for every non-sensitive question. */
     answers: jsonb('answers').notNull().default({}),
     /** The sensitive questions' answers as one AES-256-GCM encrypted JSON blob (iv.tag.data, base64url). */
@@ -29,7 +35,7 @@ export const intakes = intake.table(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('intakes_customer_idx').on(t.customerId)],
+  (t) => [index('intakes_customer_idx').on(t.customerId), index('intakes_job_site_idx').on(t.coreProjectId, t.propertyId)],
 );
 
 /** The private link a client uses to fill in their intake (D-15). One active link per intake. */

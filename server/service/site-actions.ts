@@ -2,13 +2,18 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import { serviceSites, siteEquipment } from '@shared/schema';
+import { guideTopicKeys } from '@shared/service-guide';
+import { guideUrl, reference } from './guide-safety';
+import { checkNotes } from './operations';
+import { localDate } from '../lifecycle/store';
 import { runsService, worksTickets } from '@shared/service';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { activePlan } from './plans';
-import { loadSite, siteLinks } from './sites';
+import { currentSiteProof } from '../money/handover-proof';
+import { handoverAtProperty, loadSite, registeredSiteMatch, siteLinks, supportAtProperty } from './sites';
 import { optUrl } from './ticket-actions';
 import { freeWorkSummary, listTickets } from './tickets';
 import { unifiHealth } from './unifi';
@@ -29,7 +34,21 @@ export async function siteDetails(db: Db, id: string, includeHealth: boolean) {
     siteLinks(db, site), listTickets(db, { status: 'all', siteId: site.id }), activePlan(db, site.customerId,site.id),
     includeHealth ? unifiHealth(db, site.unifiHostId) : null,
   ]);
-  return { site, customerName: String(customer?.display_name ?? ''), jobs, tickets: tickets.slice(0, 20), unifi,
+  const handovers=(await db.execute(sql`select j.id "jobId",j.name,
+    case when ${handoverAtProperty} then h.handover_on::text end "handoverOn",
+    case when ${supportAtProperty} then h.support_owner end "supportOwner",
+    case when ${supportAtProperty} then h.support_on::text end "supportOn",
+    case when ${currentSiteProof('training')} then h.trained_on::text end "trainedOn",
+    case when ${currentSiteProof('training')} then g.received_on::text end "lastReceiptOn",
+    case when ${currentSiteProof('training')} then g.demonstrated_on::text end "demonstratedOn",jc.plan_decision->>'decision' decision
+    from core.job_closeout jc join core.projects j on j.id=jc.job_id
+    left join core.job_handovers h on h.job_id=j.id
+    left join core.service_guide_reviews g on g.job_id=j.id and g.site_id=${site.id}
+    where j.customer_id=${site.customerId} and jc.register_synced->>'siteId'=${site.id}
+    and (j.property_id is null or j.property_id=${site.propertyId}::uuid) order by h.handover_on desc nulls last,j.id`)).rows;
+  const [contact]=(await db.execute(sql`select phone,request_url "requestUrl",valid_through::text "validThrough"
+    from core.service_support_contacts where revoked_at is null and ${localDate()}::date between verified_on and valid_through`)).rows;
+  return { site,handovers,contact:contact??null,customerName: String(customer?.display_name ?? ''), jobs, tickets: tickets.slice(0, 20), unifi,
     plan: plan ? { id: plan.id, tier: plan.tier, billingPeriod: plan.billingPeriod, renewalDate: plan.renewalDate } : null };
 }
 
@@ -42,9 +61,20 @@ export const equipmentBody = z.object({
   name: z.string().trim().min(1).max(300), brand: z.string().trim().max(200).nullable().optional(), model: z.string().trim().max(200).nullable().optional(),
   location: z.string().trim().max(200).nullable().optional(), quantity: z.number().int().min(1).max(10_000).optional(),
   serial: z.string().trim().max(200).nullable().optional(), mac: z.string().trim().max(60).nullable().optional(), ip: z.string().trim().max(60).nullable().optional(),
+  configurationRef: reference.nullable().optional(), guideTopic:z.enum(guideTopicKeys).nullable().optional(),
+  manualUrl: guideUrl.nullable().optional(),
   installedOn: z.iso.date().nullable().optional(), warrantyUntil: z.iso.date().nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(),
 });
 export const equipmentPatch = equipmentBody.partial().extend({ removed: z.boolean().optional() });
+export const equipmentAdd = equipmentBody.extend({jobId:z.uuid().optional()});
+function validateDevice(body:z.infer<typeof equipmentPatch>,adding=false) {
+  checkNotes(...Object.values(body));
+  if (body.installedOn && body.installedOn>localDate()) throw badRequest('Use the actual installation date.');
+  if (body.installedOn && body.warrantyUntil && body.warrantyUntil < body.installedOn)
+    throw badRequest('Check the installation and warranty dates.');
+  if (body.quantity && body.quantity>1 && (!adding || body.serial || body.mac || body.ip || body.configurationRef))
+    throw badRequest('Record identifiers or configuration references on one unit at a time.');
+}
 
 function requireEditor(req: Request, manage: boolean) {
   const p = currentPrincipal(req);
@@ -105,15 +135,25 @@ export async function editSite(db: Db, req: Request, id: string, body: z.infer<t
   });
 }
 
-export async function addEquipment(db: Db, req: Request, siteId: string, body: z.infer<typeof equipmentBody>, requestId?: string) {
+export async function addEquipment(db: Db, req: Request, siteId: string, body: z.infer<typeof equipmentAdd>, requestId?: string) {
   requireEditor(req, false);
   return db.transaction(async tx => {
     await lockedSite(tx, siteId);
-    const [row] = await tx.insert(siteEquipment).values({ ...body, siteId, id: requestId })
+    validateDevice(body,true);
+    if (body.jobId && (!body.installedOn || !(await tx.execute(sql`select j.id from core.projects j
+      join core.job_closeout c on j.id=c.job_id join core.service_sites s on s.id::text=c.register_synced->>'siteId'
+      where j.id=${body.jobId} and s.id=${siteId} and ${registeredSiteMatch}`)).rowCount))
+      throw badRequest('Confirm the installation date and select a project registered to this site.');
+    const count=body.quantity??1;
+    const unit={...body,quantity:1,siteId,fieldReviewed:true};
+    const [row] = await tx.insert(siteEquipment).values({ ...unit,id:requestId })
       .onConflictDoNothing({ target: siteEquipment.id }).returning();
     if (!row) throw conflict('ID already used. Check service_site_equipment for this requestId before retrying.', 'equipment_exists');
+    for (let first=2; first<=count; first+=300) {
+      await tx.insert(siteEquipment).values(Array.from({length:Math.min(300,count-first+1)},(_,i)=>({...unit,sourceUnit:first+i})));
+    }
     await audit(tx, req, { module: 'service', action: 'equipment.added', entity: 'service_site', entityId: siteId,
-      after: { equipmentId: row.id, name: row.name } });
+      after: { equipmentId: row.id, units:count } });
     return row;
   });
 }
@@ -126,11 +166,24 @@ export async function editEquipment(db: Db, req: Request, siteId: string, id: st
     const where = and(eq(siteEquipment.id, id), eq(siteEquipment.siteId, siteId));
     const [item] = await tx.select().from(siteEquipment).where(where).for('update');
     if (!item || (item.removedAt && body.removed !== false)) throw notFound('No such equipment on this site.');
+    validateDevice({
+      ...body,
+      installedOn: body.installedOn === undefined ? item.installedOn : body.installedOn,
+      warrantyUntil: body.warrantyUntil === undefined ? item.warrantyUntil : body.warrantyUntil,
+    });
+    if (body.installedOn===null && item.jobId && !item.sourceItemId)
+      throw badRequest('Keep a confirmed installation date for this unit.');
+    if (body.removed!==undefined && (await tx.execute(sql`select 1 from core.service_returns where equipment_id=${item.id} or
+       (replacement_id=${item.id} and retested_on is null)`)).rowCount)
+      throw conflict('This unit belongs to a return. Review the original ticket.');
     const { removed, ...rest } = body;
-    const [row] = await tx.update(siteEquipment).set({ ...rest, ...(removed !== undefined ? { removedAt: removed ? new Date() : null } : {}),
+    // Updating a warranty alone does not verify the device identifiers.
+    // Keep accepting missing serials from the project until a technician reviews them.
+    const fieldReviewed = item.fieldReviewed || rest.serial !== undefined || rest.mac !== undefined || rest.ip !== undefined;
+    const [row] = await tx.update(siteEquipment).set({ ...rest, fieldReviewed, ...(removed !== undefined ? { removedAt: removed ? new Date() : null } : {}),
       updatedAt: editedAt(item.updatedAt, expected) }).where(where).returning();
     await audit(tx, req, { module: 'service', action: removed ? 'equipment.removed' : 'equipment.updated',
-      entity: 'service_site', entityId: siteId, after: { equipmentId: id, ...body } });
+      entity: 'service_site', entityId: siteId, after: { equipmentId: id, fields:Object.keys(body) } });
     return row!;
   });
 }

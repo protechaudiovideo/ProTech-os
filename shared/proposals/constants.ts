@@ -95,8 +95,10 @@ export type PricingRuleKey = (typeof PRICING_RULE_KEYS)[number];
 /** D-40: the crew sets the labor rate. */
 export const CREW_KEYS = ['', 'standard', 'with_alman'] as const;
 export type CrewKey = (typeof CREW_KEYS)[number];
-/** Business-rules payment schedules: standard 50/40/10 or whole-home 30/30/30/10. */
-export const PAYMENT_TERMS_KEYS = ['', 'standard', 'wholeHome'] as const;
+/** Business-rules payment schedules: standard or new construction. Preserve the historical wholeHome key on saved copies. */
+export const CONSTRUCTION_TYPES = ['existing', 'new_construction'] as const;
+export type ConstructionType = (typeof CONSTRUCTION_TYPES)[number];
+export const PAYMENT_TERMS_KEYS = ['', 'standard', 'newConstruction', 'wholeHome'] as const;
 export type PaymentTermsKey = (typeof PAYMENT_TERMS_KEYS)[number];
 export type LineKind = (typeof LINE_KINDS)[number];
 
@@ -136,8 +138,8 @@ export const QUOTE_DEFAULTS = {
   presentation: { groupBy: 'location', showItemPrices: true, showLaborHours: true } as const,
   paymentSchedule: [
     { id: 'deposit', label: 'Deposit', basisPoints: 5_000, due: 'Due on acceptance' },
-    { id: 'installation', label: 'Installation', basisPoints: 4_000, due: 'Due before installation begins' },
-    { id: 'final', label: 'Final', basisPoints: 1_000, due: 'Due on completion' },
+    { id: 'installation', label: 'Installation', basisPoints: 4_000, due: 'First install day (equipment installed on site)' },
+    { id: 'final', label: 'Final', basisPoints: 1_000, due: 'Substantial completion' },
   ],
 } as const;
 

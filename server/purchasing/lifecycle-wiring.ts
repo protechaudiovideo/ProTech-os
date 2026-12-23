@@ -18,6 +18,7 @@ setPurchasingHooks({
       projectId = list.id;
     }
     const req = await createPurchaseRequest(db, {
+      issueRef: input.source==='daily_report' && input.sourceRef ? String(input.sourceRef) : null,
       projectId, itemName: input.description, quantity: input.quantity, note: input.note ?? null,
       source: input.source === 'daily_report' ? 'daily_report' : input.requestedBy.fieldOnly ? 'technician' : 'manual',
       requestedBy: { userId: input.requestedBy.userId, name: input.requestedBy.name, role: input.requestedBy.fieldOnly ? 'technician' : 'project_manager' },

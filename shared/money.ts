@@ -19,37 +19,49 @@ export const seesFinances = (p: Who) => p.isAdmin || atLeast(lvl(p, 'balances'),
 // ---------- Milestones (MNY-010) ----------
 
 /** What starts a milestone's clock. */
-export const MILESTONE_TRIGGERS = ['acceptance', 'first_install_day', 'mid_project', 'substantial_completion', 'date'] as const;
+export const MILESTONE_TRIGGERS = ['acceptance', 'prewire_complete', 'first_install_day', 'mid_project', 'substantial_completion', 'punch_complete', 'date'] as const;
 export type MilestoneTrigger = (typeof MILESTONE_TRIGGERS)[number];
 export const TRIGGER_LABELS: Record<MilestoneTrigger, string> = {
   acceptance: 'On acceptance',
-  first_install_day: 'First install day (equipment delivery day)',
+  prewire_complete: 'All prewire complete',
+  first_install_day: 'First day of equipment installation',
   mid_project: 'Mid-project milestone',
-  substantial_completion: 'Substantial completion',
+  substantial_completion: 'Substantial completion at client handover',
+  punch_complete: 'Final punch work complete',
   date: 'On a set date',
 };
 
-/** The business rules describe each milestone's due point in words; this reads it ("First install day…" → first_install_day). */
+/**
+ * Read known terms from signed copies and configurable templates. The due clause takes precedence over
+ * a short label (e.g. "Progress"). Unknown or conditional wording needs a person to check the signed date.
+ * This classifies the contract only. The words themselves never attest that the work happened.
+ */
 export function triggerFromText(due: string, label = ''): MilestoneTrigger {
-  const t = `${due} ${label}`.toLowerCase();
-  if (/accept|deposit|sign/.test(t)) return 'acceptance';
-  if (/install day|delivery|equipment/.test(t)) return 'first_install_day';
-  if (/substantial|completion|complete|final/.test(t)) return 'substantial_completion';
-  if (/mid|progress/.test(t)) return 'mid_project';
+  const t = (due.trim() || label).toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ')
+    .replace(/^(?:due )?(?:(?:at|on|upon|when|after) (?:the )?)?/, '').replace(/[. ]+$/, '');
+  if (/^(?:proposal |contract )?(?:acceptance|signing|signature|signed|deposit)$/.test(t)) return 'acceptance';
+  const work = t.replace(/pre wir(e|ing)/g, 'prewir$1');
+  if (/^(?:all )?(?:prewir(?:e|ing)|rough in)(?: work)?(?: (?:is |has been )?(?:complete[d]?|finished|done|completion))?$/.test(work)
+    || /^completion of (?:all )?prewir(?:e|ing)(?: work)?$/.test(work)) return 'prewire_complete';
+  if (/^(?:first (?:actual )?(?:equipment )?install(?:ation)? day(?: \(equipment delivery day\)| \(equipment installed on site\))?|first day of (?:actual )?equipment installation|equipment installation (?:starts|begins))$/.test(t))
+    return 'first_install_day';
+  if (/^(?:substantial completion|client handover|handover|completion|final payment|final)$/.test(t)) return 'substantial_completion';
+  if (/^(?:final )?punch(?: list)?(?: work)? (?:completion|completed?|finished)$/.test(t)) return 'punch_complete';
+  if (/^(?:mid project(?: milestone)?|progress)$/.test(t)) return 'mid_project';
   return 'date';
 }
 
-export const MILESTONE_STATUSES = ['not_invoiced', 'invoiced', 'paid', 'overdue'] as const;
+export const MILESTONE_STATUSES = ['not_invoiced', 'issued', 'invoiced', 'paid', 'overdue'] as const;
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 export const MILESTONE_STATUS_LABELS: Record<MilestoneStatus, string> = {
-  not_invoiced: 'Not invoiced', invoiced: 'Invoiced', paid: 'Paid', overdue: 'Overdue',
+  not_invoiced: 'Not invoiced', issued: 'Issued', invoiced: 'Sent', paid: 'Paid', overdue: 'Overdue',
 };
 
-/** Overdue = past its due date and not paid (invoiced or not). */
-export function milestoneStatus(m: { invoicedAt: Date | string | null; paidAt: Date | string | null; dueDate: string | null }, today: string): MilestoneStatus {
+/** An unsent request is still with the office, never a late payment by the client. */
+export function milestoneStatus(m: { invoiceNumber?: string | null; invoicedAt: Date | string | null; paidAt: Date | string | null; dueDate: string | null }, today: string): MilestoneStatus {
   if (m.paidAt) return 'paid';
-  if (m.dueDate && m.dueDate < today) return 'overdue';
-  return m.invoicedAt ? 'invoiced' : 'not_invoiced';
+  if (!m.invoicedAt) return m.invoiceNumber ? 'issued' : 'not_invoiced';
+  return m.dueDate && m.dueDate < today ? 'overdue' : 'invoiced';
 }
 
 /** Days past due (0 when not due yet or paid). */
@@ -84,7 +96,7 @@ export interface PreSendInput {
   alreadyInvoiced: boolean;
   invoiceNumberTaken: boolean;
 }
-export interface Check { key: 'customer' | 'greeting' | 'amount' | 'not_invoiced'; label: string; ok: boolean; detail: string }
+export interface Check { key: 'customer' | 'greeting' | 'amount' | 'not_invoiced' | 'evidence'; label: string; ok: boolean; detail: string }
 
 const PLACEHOLDER = /[{}[\]<>]|^(name|first ?name|client|customer|sir|madam|there|hi|hello|dear|n\/?a|tbd|test)$/i;
 
@@ -111,7 +123,7 @@ export function preSendChecks(i: PreSendInput): Check[] {
 
 // ---------- Reminders (MNY-030) ----------
 
-/** Days past due when a reminder is prepared. */
+/** Existing approved email levels for ordinary invoices. Progress and final balances use a private review plan. */
 export const REMINDER_DAYS = [7, 14, 30] as const;
 
 export const moneySettingsSchema = z.object({
@@ -152,8 +164,11 @@ export const CLOSEOUT_STEPS = [
   { key: 'installed', label: 'Every line confirmed installed' },
   { key: 'change_orders', label: 'No open change orders' },
   { key: 'register', label: 'Equipment added to the service register' },
-  { key: 'guide', label: 'As-built and client guide made' },
+  { key: 'guide', label: 'Owner’s guide generated' },
   { key: 'plan', label: 'Service plan: enrolled or declined' },
   { key: 'final_invoice', label: 'Final invoice triggered' },
 ] as const;
 export type CloseoutStepKey = (typeof CLOSEOUT_STEPS)[number]['key'];
+
+/** The payer promised a date, replied, or disputed the balance. No outreach during a hold. */
+export type FollowUpHold = { reason: 'promise'; through: string } | { reason: 'reply' | 'dispute'; through: null };

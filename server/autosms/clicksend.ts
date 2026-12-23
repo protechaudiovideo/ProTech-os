@@ -3,6 +3,7 @@
 //  - nothing is sent unless OUTBOUND_ENABLED=true as well (plan §1); a text that would have gone out comes back
 //    "held" and is saved that way, so it shows in the module
 //  - tests replace the network call with setClickSendFetch (plan §7: no real sends)
+import { SMS_MISSING_REFERENCE } from '@shared/autosms/delivery';
 import { env, outboundEnabled } from '../env';
 
 interface ClickSendResponse {
@@ -14,7 +15,7 @@ interface ClickSendResponse {
 
 export type SendResult =
   | { status: 'sent'; messageId?: string }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; uncertain?: boolean }
   | { status: 'held'; reason: string };
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -59,11 +60,17 @@ export async function sendSMS(to: string, body: string): Promise<SendResult> {
     });
     const result = (await response.json()) as ClickSendResponse;
     if (response.ok && result.response_code === 'SUCCESS') {
-      return { status: 'sent', messageId: result.data?.messages?.[0]?.message_id };
+      const id = result.data?.messages?.[0]?.message_id;
+      if (typeof id !== 'string' || !id.trim()) {
+        return { status: 'failed', uncertain: true, error: SMS_MISSING_REFERENCE };
+      }
+      return { status: 'sent', messageId: id.trim() };
     }
-    return { status: 'failed', error: result.response_msg || `HTTP ${response.status}` };
+    const uncertain = response.status >= 500 || [408,409].includes(response.status) ||
+      (response.ok && !result.response_code?.trim());
+    return { status: 'failed', ...(uncertain && { uncertain: true }), error: result.response_msg || `HTTP ${response.status}` };
   } catch (err) {
-    return { status: 'failed', error: err instanceof Error ? err.message : String(err) };
+    return { status: 'failed', uncertain: true, error: err instanceof Error ? err.message : String(err) };
   }
 }
 

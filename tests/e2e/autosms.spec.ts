@@ -238,3 +238,53 @@ test('role access: virtual assistants work events but not settings; technicians 
   expect((await tech.request.get('/api/autosms/events')).status()).toBe(403);
   await tech.close();
 });
+
+for (const uncertain of [true,false]) {
+  test(`Send Now shows ${uncertain ? 'unknown delivery' : 'a rejection'} without a success notice`, async ({page,isMobile}) => {
+    await login(page,'pm@e2e.test');
+    await page.setViewportSize(isMobile ? {width:393,height:852} : {width:1440,height:960});
+    await page.emulateMedia({reducedMotion:'reduce',colorScheme:'light'});
+    let submissions = 0;
+    const deliveryStatus = uncertain ? 'unknown' : 'failed';
+    await page.route('**/api/autosms/events?*', route => route.fulfill({json:[{
+      id:'local-event', rawTitle:'Consultation - Taylor Example', fullName:'Taylor Example', eventType:'consultation',
+      eventStart:'2030-01-15T22:30:00Z',phoneNormalized:'+12155550144', status:submissions?'error':'ready',
+      deliveryStatus:submissions?deliveryStatus:null,
+    }]}));
+    await page.route('**/api/autosms/stats', route => route.fulfill({json:{upcoming:1,sent:0,confirmed:0,notSent:0}}));
+    await page.route('**/api/autosms/events/local-event/send-now', route => {
+      submissions++;
+      expect(route.request().postDataJSON()).toMatchObject({expectedStart:'2030-01-15T22:30:00Z'});
+      return route.fulfill({json:{success:false,uncertain,error:'Private provider reference 123 at +12155550199'}});
+    });
+    await page.goto('/auto-sms');
+    await page.getByTestId('button-menu-local-event').click();
+    await page.getByTestId('menu-send-local-event').click();
+    await toast(page,uncertain?'Check SMS delivery':'SMS not sent');
+    await expect(page.getByTestId('badge-status-'+deliveryStatus)).toBeVisible();
+    await expect(page.getByText('SMS sent successfully!')).toHaveCount(0);
+    await expect(page.getByText(/Private provider|2155550199/)).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByTestId('button-menu-local-event').click();
+    await expect(page.getByTestId('menu-send-local-event')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    if (uncertain) {
+      const phone = '+12155550144';
+      await page.route('**/api/autosms/messages**', route => route.fulfill({json:[{
+        id:'local-message',eventId:'local-event',phone,direction:'outbound',status:'failed',sentAt:null,
+        body:'Your upcoming visit',createdAt:'2030-01-14T22:30:00Z',
+        errorDetails:'No message reference. Verify delivery with the provider before trying again.',
+      }]}));
+      await page.getByTestId('text-event-title-local-event').click();
+      await expect(page.getByRole('dialog')).toContainText('Check delivery');
+      await expect(page.getByRole('dialog').getByText('Sent',{exact:true})).toHaveCount(0);
+      await page.goto('/auto-sms/messages');
+      await pick(page,'select-status-filter','Check delivery');
+      await expect(page.getByText('Your upcoming visit')).toBeVisible();
+      await page.goto('/auto-sms/conversations');
+      await page.getByTestId('thread-'+phone).click();
+      await expect(page.getByText('Check delivery',{exact:true})).toBeVisible();
+    }
+    expect(submissions).toBe(1);
+  });
+}

@@ -5,6 +5,7 @@
 //   finances  admins and Account Balances users: billing amounts and rates, invoice numbers (seesFinances)
 //   prices    admins, Proposals or Account Balances users: plan prices (the lifecycle's seesMoney rule)
 //   approve   admins (Ben) in a signed-in session: service billing and plan renewals (until the inbox is wired)
+import { guideRoutes } from './guide-routes';
 import { contractRoutes } from './contract-routes';
 import { actorFrom } from '../inbox/store';
 import { billingKey, renewalKey, settleMoneyItem } from '../inbox/money';
@@ -12,6 +13,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { servicePlans, serviceTickets } from '@shared/schema';
+import { atLeast } from '@shared/modules';
 import { seesMoney } from '@shared/lifecycle';
 import { seesFinances } from '@shared/money';
 import {
@@ -29,7 +31,7 @@ import {
   createTicket, listTickets, loadTicket, prepareBilling, serviceRateCents, setServiceRate, ticketView,
 } from './tickets';
 import {
-  addEquipment, createSite, editEquipment, editSite, equipmentBody, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
+  addEquipment, createSite, editEquipment, editSite, equipmentAdd, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
 } from './site-actions';
 import { activeAssignees, logTicketWork, optUrl, ticketPatch, updateTicket, workBody } from './ticket-actions';
 
@@ -41,13 +43,16 @@ const manualPlanStripe = {
 } as const;
 
 const session = (p: Principal) => p.via === 'session';
+const serviceFinance = (p: Principal) => p.via !== 'device' && seesFinances(p) && hasScope(p, 'balances', 'view');
+const servicePrices = (p: Principal) => p.via !== 'device' && seesMoney(p) &&
+  (serviceFinance(p) || (hasScope(p, 'proposals', 'view') && (p.isAdmin || atLeast(p.access.proposals ?? 'none', 'view'))));
 const canWrite = (p: Principal) => hasScope(p, 'service', 'edit');
 function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
 }
 
 export function servicePermissions(p: Principal) {
-  return { works: worksTickets(p), runs: runsService(p), finances: seesFinances(p), prices: seesMoney(p), approve: p.isAdmin && session(p) };
+  return { works: worksTickets(p), runs: runsService(p), finances: serviceFinance(p), prices: servicePrices(p), approve: p.isAdmin && session(p) };
 }
 
 const idOf = (req: Request, key = 'id') => uuidParam.parse(req.params[key]);
@@ -57,6 +62,7 @@ export function serviceRoutes(db: Db) {
   r.use(requireModule('service', 'view'));
 
   r.use('/contracts',contractRoutes(db));
+  r.use(guideRoutes(db));
   // @mcp service_summary
   r.get('/summary', async (req, res) => {
     res.json({ ...(await serviceSummary(db)), stripe: manualPlanStripe, permissions: servicePermissions(currentPrincipal(req)) });
@@ -70,11 +76,13 @@ export function serviceRoutes(db: Db) {
 
   // ---------- Tickets ----------
 
+  // @mcp service_ticket_list
   r.get('/tickets', async (req, res) => {
     const q = z.object({ status: z.string().optional(), q: z.string().max(100).optional(), customerId: z.string().uuid().optional(), siteId: z.string().uuid().optional() }).parse(req.query);
     res.json({ tickets: await listTickets(db, { ...q, status: q.status as never }), permissions: servicePermissions(currentPrincipal(req)) });
   });
 
+  // @mcp service_ticket_create
   r.post('/tickets', async (req, res) => {
     const p = currentPrincipal(req);
     need(worksTickets(p) && canWrite(p), 'You can view tickets but not open them.');
@@ -82,20 +90,21 @@ export function serviceRoutes(db: Db) {
     need(body.channel!=='monitoring'||runsService(p));
     const out = await createTicket(db, { ...body, by: { userId: p.userId, name: p.name, via: p.via === 'token' ? 'bot' : 'person' } });
     await audit(db, req, { module: 'service', action: 'ticket.created', entity: 'service_ticket', entityId: out.ticket.id, after: { number: out.ticket.number, title: out.ticket.title } });
-    res.status(201).json(await ticketView(db, out.ticket, seesFinances(p)));
+    res.status(201).json(await ticketView(db, out.ticket, serviceFinance(p), session(p)));
   });
 
+  // @mcp service_ticket_get
   r.get('/tickets/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const t = await loadTicket(db, idOf(req));
-    res.json({ ...(await ticketView(db, t, seesFinances(p))), permissions: servicePermissions(p) });
+    res.json({ ...(await ticketView(db, t, serviceFinance(p), session(p))), permissions: servicePermissions(p) });
   });
 
   // @mcp service_ticket_update
   r.patch('/tickets/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const row = await updateTicket(db, req, idOf(req), parseBody(ticketPatch, req));
-    res.json({ ...(await ticketView(db, row, seesFinances(p))), permissions: servicePermissions(p) });
+    res.json({ ...(await ticketView(db, row, serviceFinance(p), session(p))), permissions: servicePermissions(p) });
   });
 
   // @mcp service_ticket_log_work
@@ -103,16 +112,17 @@ export function serviceRoutes(db: Db) {
     const p = currentPrincipal(req);
     const id = idOf(req);
     await logTicketWork(db, req, id, parseBody(workBody, req));
-    res.status(201).json({ ...(await ticketView(db, await loadTicket(db, id), seesFinances(p))), permissions: servicePermissions(p) });
+    res.status(201).json({ ...(await ticketView(db, await loadTicket(db, id), serviceFinance(p), session(p))), permissions: servicePermissions(p) });
   });
 
+  // @mcp skip Billable time review and submission belong to a signed-in manager
   r.post('/tickets/:id/billing/prepare', async (req, res) => {
     const p = currentPrincipal(req);
     need(runsService(p) && session(p), 'Only a project manager or an admin can prepare billing.');
-    const t = await prepareBilling(db, await loadTicket(db, idOf(req)));
+    const t = await prepareBilling(db, idOf(req), p.userId);
     const sent = await requestServiceBillingApproval(db, t);
     await audit(db, req, { module: 'service', action: 'ticket.billing_prepared', entity: 'service_ticket', entityId: t.id, after: { minutes: t.billingMinutes, channel: sent.channel } });
-    res.json({ ...(await ticketView(db, t, seesFinances(p))), permissions: servicePermissions(p) });
+    res.json({ ...(await ticketView(db, t, serviceFinance(p), session(p))), permissions: servicePermissions(p) });
   });
 
   r.post('/tickets/:id/billing/decide', async (req, res) => {
@@ -122,18 +132,18 @@ export function serviceRoutes(db: Db) {
     const t = await decideServiceBilling(db, idOf(req), body.decision, p.userId, body.note ?? null);
     await settleMoneyItem(db, billingKey(t.id), body.decision, actorFrom(p)).catch(() => undefined);
     await audit(db, req, { module: 'service', action: `ticket.billing_${body.decision}d`, entity: 'service_ticket', entityId: t.id, after: { note: body.note } });
-    res.json({ ...(await ticketView(db, t, seesFinances(p))), permissions: servicePermissions(p) });
+    res.json({ ...(await ticketView(db, t, serviceFinance(p), session(p))), permissions: servicePermissions(p) });
   });
 
   r.post('/tickets/:id/billing/invoiced', async (req, res) => {
     const p = currentPrincipal(req);
-    need(seesFinances(p) && session(p), 'Only the office records invoices.');
+    need(serviceFinance(p) && session(p), 'Only the office records invoices.');
     const body = parseBody(z.object({ invoiceNumber: z.string().trim().min(1).max(60), invoiceUrl: optUrl }), req);
     const t = await loadTicket(db, idOf(req));
     if (t.billingStatus !== 'approved') throw conflict('Ben approves the billing before it is invoiced.', 'not_approved');
     const [row] = await db.update(serviceTickets).set({ billingStatus: 'invoiced', invoiceNumber: body.invoiceNumber, invoiceUrl: body.invoiceUrl || null, updatedAt: new Date() }).where(eq(serviceTickets.id, t.id)).returning();
     await audit(db, req, { module: 'service', action: 'ticket.invoiced', entity: 'service_ticket', entityId: t.id, after: { invoiceNumber: body.invoiceNumber } });
-    res.json({ ...(await ticketView(db, row!, true)), permissions: servicePermissions(p) });
+    res.json({ ...(await ticketView(db, row!, true, true)), permissions: servicePermissions(p) });
   });
 
   // ---------- Sites and equipment ----------
@@ -164,20 +174,22 @@ export function serviceRoutes(db: Db) {
 
   // @mcp service_equipment_add
   r.post('/sites/:id/equipment', async (req, res) => {
-    res.status(201).json(await addEquipment(db, req, idOf(req), parseBody(equipmentBody, req)));
+    res.status(201).json(await addEquipment(db, req, idOf(req), parseBody(equipmentAdd, req)));
   });
 
   // @mcp service_equipment_update
   r.patch('/sites/:id/equipment/:eid', async (req, res) => {
-    res.json(await editEquipment(db, req, idOf(req), idOf(req, 'eid'), parseBody(equipmentPatch, req)));
+    const {expectedUpdatedAt,...patch} = parseBody(equipmentPatch.extend({expectedUpdatedAt:z.iso.datetime().optional()}).strict(),req);
+    res.json(await editEquipment(db, req, idOf(req), idOf(req, 'eid'), patch,expectedUpdatedAt));
   });
 
   // ---------- Plans ----------
 
+  // @mcp skip Legacy enrollment list. Read site-level plans via service_site_get and agreements via service_contract_list
   r.get('/plans', async (req, res) => {
     const p = currentPrincipal(req);
     const q = z.object({ status: z.enum(['active', 'cancelled', 'all']).optional() }).parse(req.query);
-    const prices = seesMoney(p);
+    const prices = servicePrices(p);
     const rows = await listPlans(db, { status: q.status ?? 'active' });
     res.json({
       tiers: PLAN_TIERS.map((t) => ({ key: t.key, name: t.name, ...(prices ? { monthlyCents: t.monthlyCents, annualCents: planPriceCents(t.key, 'annual') } : {}) })),
@@ -224,7 +236,7 @@ export function serviceRoutes(db: Db) {
   // @mcp money_service_rate
   r.get('/settings', async (req, res) => {
     const p = currentPrincipal(req);
-    need(seesFinances(p), 'The service rate is office only.');
+    need(serviceFinance(p), 'The service rate is office only.');
     res.json({ hourlyRateCents: await serviceRateCents(db), billingPeriods: BILLING_PERIODS });
   });
 

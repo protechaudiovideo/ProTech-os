@@ -12,12 +12,17 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { clientDocuments, changeOrderItems, changeOrders, type ChangeOrder, type ChangeOrderItem } from '@shared/schema';
 import { changeOrderTotals, isCatchAll, lineAmountCents, normText, type CoItemKind, type CoSource } from '@shared/lifecycle';
 import type { Db } from '../db';
-import { badRequest, conflict, notFound } from '../lib/http';
+import type { ChangeReview } from '@shared/field-change';
+import { getOperationsOwnerId } from '../access/owner';
+import { addTimeline } from '../crm/timeline';
+import { jobOr404 } from './store';
+import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { getBusinessRule } from '../rules/store';
 
 export interface AddItemInput {
   jobId: string;
   kind: CoItemKind;
+  review?: ChangeReview;
   description: string;
   quantity?: number;
   unitPriceCents?: number | null;
@@ -65,8 +70,52 @@ function validate(input: AddItemInput) {
   return description;
 }
 
+// All office and field mutations serialize on the same job, including nested report transactions.
+export async function lockChangeJob(db: Db, jobId: string) {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${'change-order:' + jobId}))`);
+}
+
+/** New decisions bind the reviewed change to the current client and site.
+ * Legacy orders can lack this snapshot and still require an active customer. */
+export async function currentChangeSite(db: Db, co: Pick<ChangeOrder,'jobId'|'reviewedSite'>) {
+  const [site] = (await db.execute<{customerId:string;propertyId:string|null}>(sql`select p.customer_id as "customerId", p.property_id as "propertyId"
+    from core.projects p join core.customers c on c.id=p.customer_id
+    where p.id=${co.jobId} and c.is_active and c.removed_at is null and c.merged_into_id is null
+      and lower(coalesce(p.status,'')) not in ('cancelled','canceled','deleted','archived','lost')
+      and (p.property_id is null or exists (select 1 from core.properties s where s.id=p.property_id and s.customer_id=p.customer_id))
+    for share of p,c`)).rows;
+  if (!site || (co.reviewedSite && (site.customerId !== co.reviewedSite.customerId || site.propertyId !== co.reviewedSite.propertyId))) {
+    throw conflict('The customer or site changed. Check this change order against the correct job before proceeding.');
+  }
+  return site;
+}
+
+async function withLine<T>(db: Db, itemId: string, apply: (tx: Db) => Promise<T>) {
+  return db.transaction(async tx => {
+    const [ref] = await tx.select({ jobId: changeOrderItems.jobId }).from(changeOrderItems).where(eq(changeOrderItems.id, itemId));
+    if (!ref) throw notFound('No such line.');
+    await lockChangeJob(tx, ref.jobId);
+    return apply(tx);
+  });
+}
+
+async function withOrder<T>(db: Db, coId: string, apply: (tx: Db) => Promise<T>) {
+  return db.transaction(async tx => {
+    const co = await loadChangeOrder(tx, coId);
+    await lockChangeJob(tx, co.jobId);
+    return apply(tx);
+  });
+}
+
 /** Adds a line to the job's draft. Returns the existing line (deduped: true) when the same key was added before. */
 export async function addChangeOrderItem(db: Db, input: AddItemInput): Promise<{ item: ChangeOrderItem; changeOrder: ChangeOrder; deduped: boolean }> {
+  return db.transaction(async tx => {
+    await lockChangeJob(tx, input.jobId);
+    return insertItem(tx, input);
+  });
+}
+
+async function insertItem(db: Db, input: AddItemInput) {
   const description = validate(input);
   const autoKey = ['bot', 'purchasing', 'daily_report'].includes(input.source) ? `${input.source}:${input.kind}:${normText(description)}` : null;
   const dedupeKey = input.dedupeKey?.trim() || autoKey;
@@ -79,7 +128,7 @@ export async function addChangeOrderItem(db: Db, input: AddItemInput): Promise<{
   }
   const draft = await getOrCreateDraft(db, input.jobId);
   const [item] = await db.insert(changeOrderItems).values({
-    changeOrderId: draft.id, jobId: input.jobId, kind: input.kind, description, quantity: input.quantity ?? 1,
+    changeOrderId: draft.id, jobId: input.jobId, review: input.review, kind: input.kind, description, quantity: input.quantity ?? 1,
     unitPriceCents: input.kind === 'equipment' || input.kind === 'scope' ? input.unitPriceCents ?? null : null,
     technicians: input.kind === 'labor' ? input.technicians ?? null : null, hours: input.kind === 'labor' ? input.hours ?? null : null,
     creditCents: input.kind === 'credit' ? input.creditCents ?? null : null,
@@ -107,18 +156,25 @@ export async function loadChangeOrder(db: Db, id: string) {
 export const activeItems = (db: Db, coId: string) =>
   db.select().from(changeOrderItems).where(and(eq(changeOrderItems.changeOrderId, coId), isNull(changeOrderItems.removedAt))).orderBy(asc(changeOrderItems.createdAt));
 
-export interface ItemPatch { description?: string; quantity?: number; unitPriceCents?: number | null; technicians?: number | null; hours?: number | null; creditCents?: number | null; promiseNote?: string | null; promisedBy?: string | null; promisedOn?: string | null; note?: string | null }
+export interface ItemPatch { review?: ChangeReview; description?: string; quantity?: number; unitPriceCents?: number | null; technicians?: number | null; hours?: number | null; creditCents?: number | null; promiseNote?: string | null; promisedBy?: string | null; promisedOn?: string | null; note?: string | null }
 
-/** Edit a line while its change order is a draft or waiting for Ben. */
-export async function updateChangeOrderItem(db: Db, itemId: string, patch: ItemPatch) {
+/** Once submitted, return the order for changes before editing. */
+export async function updateChangeOrderItem(db: Db, itemId: string, patch: ItemPatch, userId?: string) {
+  return withLine(db, itemId, tx => updateLine(tx, itemId, patch, userId));
+}
+
+async function updateLine(db: Db, itemId: string, patch: ItemPatch, userId?: string) {
   const [item] = await db.select().from(changeOrderItems).where(eq(changeOrderItems.id, itemId));
   if (!item || item.removedAt) throw notFound('No such line.');
   const co = await loadChangeOrder(db, item.changeOrderId);
-  if (!['draft', 'ready'].includes(co.status)) throw conflict('This change order is already decided; lines can no longer change.', 'locked');
+  if (co.status !== 'draft' || co.field) throw conflict('Return this change order to the draft before editing.', 'locked');
   const next = { ...item, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as ChangeOrderItem;
-  validate({ ...next, kind: next.kind as CoItemKind, source: next.source as CoSource, by: { userId: null, name: '' } });
+  const clearsHold = item.review && patch.review &&
+    ((item.review.ourMistake && !patch.review.ourMistake) || (item.review.exception !== 'standard' && patch.review.exception === 'standard'));
+  if (clearsHold && (!userId || await getOperationsOwnerId(db) !== userId)) throw conflict('Ben must clear an existing scope or mistake flag.');
+  validate({ ...next, review: next.review ?? undefined, kind: next.kind as CoItemKind, source: next.source as CoSource, by: { userId: null, name: '' } });
   const [after] = await db.update(changeOrderItems).set({
-    description: next.description.trim(), quantity: next.quantity, unitPriceCents: next.unitPriceCents, technicians: next.technicians, hours: next.hours,
+    description: next.description.trim(), review: next.review, quantity: next.quantity, unitPriceCents: next.unitPriceCents, technicians: next.technicians, hours: next.hours,
     creditCents: next.creditCents, promiseNote: next.promiseNote, promisedBy: next.promisedBy, promisedOn: next.promisedOn, note: next.note,
   }).where(eq(changeOrderItems.id, itemId)).returning();
   return { before: item, after: after! };
@@ -126,10 +182,14 @@ export async function updateChangeOrderItem(db: Db, itemId: string, patch: ItemP
 
 /** Takes a line off a draft (kept in the table, marked removed). */
 export async function removeChangeOrderItem(db: Db, itemId: string, userId: string | null) {
+  return withLine(db, itemId, tx => removeLine(tx, itemId, userId));
+}
+
+async function removeLine(db: Db, itemId: string, userId: string | null) {
   const [item] = await db.select().from(changeOrderItems).where(eq(changeOrderItems.id, itemId));
   if (!item || item.removedAt) throw notFound('No such line.');
   const co = await loadChangeOrder(db, item.changeOrderId);
-  if (!['draft', 'ready'].includes(co.status)) throw conflict('This change order is already decided; lines can no longer change.', 'locked');
+  if (co.status !== 'draft' || co.field) throw conflict('Return this change order to the draft before editing.', 'locked');
   await db.update(changeOrderItems).set({ removedAt: new Date(), removedById: userId }).where(eq(changeOrderItems.id, itemId));
   return item;
 }
@@ -137,30 +197,50 @@ export async function removeChangeOrderItem(db: Db, itemId: string, userId: stri
 export async function totalsFor(db: Db, co: ChangeOrder) {
   const items = await activeItems(db, co.id);
   const rate = co.laborRateCents ?? (await changeOrderRateCents(db));
-  return { items, rate, ...changeOrderTotals(items, rate) };
+  const totals = changeOrderTotals(items, rate);
+  return { items, rate, ...totals, totalCents: co.field?.kind === 'courtesy' ? 0 : totals.totalCents };
 }
 
 /** "Send": lock the draft as Ready for Ben. Every line must be priced; credits carry their promise already. */
 export async function lockForApproval(db: Db, coId: string, userId: string) {
+  return withOrder(db, coId, tx => submitDraft(tx, coId, userId));
+}
+
+async function submitDraft(db: Db, coId: string, userId: string) {
   const co = await loadChangeOrder(db, coId);
   if (co.status !== 'draft') throw conflict('Only a draft can be sent for approval.', 'not_draft');
   const { items, rate, unpriced } = await totalsFor(db, co);
   const billable = items.filter((i) => i.kind !== 'note');
   if (!billable.length) throw badRequest('Add at least one line before sending.', 'empty');
   if (unpriced) throw badRequest(`${unpriced} line${unpriced === 1 ? ' needs' : 's need'} a price (or technicians and hours) before sending.`, 'unpriced');
-  const [after] = await db.update(changeOrders).set({ status: 'ready', readyAt: new Date(), readyById: userId, laborRateCents: rate, updatedAt: new Date() })
+  if (billable.some(line => !line.review)) throw badRequest('Record who requested each change and whether we made a mistake before review.', 'review_required');
+  const reviewedSite = await currentChangeSite(db, co);
+  const [after] = await db.update(changeOrders).set({ reviewedSite, status: 'ready', readyAt: new Date(), readyById: userId, laborRateCents: rate, updatedAt: new Date() })
     .where(and(eq(changeOrders.id, coId), eq(changeOrders.status, 'draft'))).returning();
   if (!after) throw conflict('Someone else already sent it.', 'not_draft');
   return after;
 }
 
 export async function decideChangeOrder(db: Db, coId: string, decision: 'approve' | 'decline', userId: string, note: string | null) {
+  return withOrder(db, coId, tx => decideLocked(tx, coId, decision, userId, note));
+}
+
+async function decideLocked(db: Db, coId: string, decision: 'approve' | 'decline', userId: string, note: string | null) {
+  if ((await getOperationsOwnerId(db)) !== userId) throw forbidden('Only the company owner can decide this change. Check the owner account.');
   const co = await loadChangeOrder(db, coId);
   if (co.status !== 'ready') throw conflict('Only a change order waiting for approval can be approved or sent back.', 'not_ready');
-  const [after] = await db.update(changeOrders).set({ status: decision === 'approve' ? 'approved' : 'declined', decidedAt: new Date(), decidedById: userId, decisionNote: note, updatedAt: new Date() })
+  if (decision === 'approve') await currentChangeSite(db, co);
+  const courtesy = co.field?.kind === 'courtesy';
+  const [after] = await db.update(changeOrders).set({ status: decision === 'approve' ? courtesy ? 'courtesy' : 'approved' : 'declined', decidedAt: new Date(), decidedById: userId, decisionNote: note, updatedAt: new Date() })
     .where(and(eq(changeOrders.id, coId), eq(changeOrders.status, 'ready'))).returning();
   if (!after) throw conflict('Someone else already decided it.', 'not_ready');
-  if (decision === 'decline') {
+  if (decision === 'approve' && courtesy) {
+    const job = await jobOr404(db, co.jobId);
+    if (!job.customerId) throw conflict('Reconnect the customer before recording a courtesy.');
+    await addTimeline(db, { customerId: job.customerId, projectId: job.id, module: 'lifecycle', kind: 'note',
+      sourceRef: 'courtesy:' + co.id, title: 'Courtesy work · no charge', body: co.field!.description, actorUserId: userId });
+  }
+  if (decision === 'decline' && !co.field) {
     // Its lines go back on the job's draft, so nothing is lost.
     const items = await activeItems(db, coId);
     if (items.length) {
@@ -171,9 +251,21 @@ export async function decideChangeOrder(db: Db, coId: string, decision: 'approve
   return after;
 }
 
-export async function markChangeOrderSent(db: Db, coId: string, userId: string) {
-  await assertChangeBench(db, coId);
-  const [after] = await db.update(changeOrders).set({ status: 'sent', sentAt: new Date(), sentById: userId, updatedAt: new Date() })
+export async function markChangeOrderSent(db: Db, coId: string, userId: string, source: 'manual' | 'portal' = 'manual') {
+  return withOrder(db, coId, async tx => {
+    const co = await loadChangeOrder(tx, coId);
+    await currentChangeSite(tx, co);
+    await assertChangeBench(tx, coId);
+    const links = await tx.execute(sql`select 1 from proposals.change_order_links where lifecycle_change_order_id = ${coId} limit 1`);
+    if (links.rowCount) throw conflict('This change already has a proposal. Review it there before sharing another document.');
+    // The lifecycle's sent state locks the scope for signing. Only the manual
+    // action attests to a send here. Portal delivery supplies its own receipt.
+    return markSent(tx, coId, source === 'manual' ? userId : null);
+  });
+}
+
+async function markSent(db: Db, coId: string, userId: string | null) {
+  const [after] = await db.update(changeOrders).set({ status: 'sent', sentAt: userId ? new Date() : null, sentById: userId, updatedAt: new Date() })
     .where(and(eq(changeOrders.id, coId), eq(changeOrders.status, 'approved'))).returning();
   if (!after) throw conflict('Only an approved change order can be marked sent.', 'not_approved');
   return after;
@@ -182,6 +274,8 @@ export async function markChangeOrderSent(db: Db, coId: string, userId: string) 
 export interface CoLineView {
   id: string; kind: string; description: string; quantity: number; technicians: number | null; hours: number | null; note: string | null;
   photoUrl: string | null; source: string; createdByName: string | null; createdAt: string;
+  review?: ChangeReview | null;
+  reviewComplete: boolean;
   promise: { note: string; by: string; on: string | null } | null;
   unitPriceCents?: number | null; creditCents?: number | null; amountCents?: number | null;
 }
@@ -189,6 +283,12 @@ export interface CoView {
   id: string; seq: number; status: string; title: string | null; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null;
   field?: ChangeOrder['field'];
   fixedPrice?: boolean;
+  courtesy?: boolean;
+  sourceReview?: ChangeReview;
+  scopeAccepted: boolean;
+  sourceItemId?: string;
+  revisedById?: string;
+  privateEquipmentCostCents?: number | null;
   clientSigned?: boolean;
   clientDeclined?: boolean;
   lines: CoLineView[];
@@ -196,32 +296,51 @@ export interface CoView {
 }
 
 /** The job's change orders, newest first; prices and totals only for people who see money. */
-export async function listChangeOrders(db: Db, jobId: string, money: boolean, canReviewField = false): Promise<CoView[]> {
+export async function listChangeOrders(db: Db, jobId: string, money: boolean, canReviewField = false, owner = false): Promise<CoView[]> {
   const cos = await db.select().from(changeOrders).where(eq(changeOrders.jobId, jobId)).orderBy(desc(changeOrders.seq));
   const defaultRate = money ? await changeOrderRateCents(db) : 0;
+  const job = await jobOr404(db, jobId);
   const docs = cos.length ? await db.select({ changeOrderId: clientDocuments.changeOrderId,
-    signedAt: clientDocuments.signedAt, acceptedAt: clientDocuments.acceptedAt, declinedAt: clientDocuments.declinedAt })
+    customerId: clientDocuments.customerId, acceptedTotalCents: clientDocuments.acceptedTotalCents, refId: clientDocuments.refId, signedAt: clientDocuments.signedAt, acceptedAt: clientDocuments.acceptedAt, declinedAt: clientDocuments.declinedAt })
     .from(clientDocuments).where(and(eq(clientDocuments.jobId, jobId), eq(clientDocuments.kind, 'change_order'))) : [];
-  const byOrder = new Map(docs.map(d => [d.changeOrderId, d]));
+  const byOrder = new Map(docs.filter(d => job.customerId && d.customerId === job.customerId && d.changeOrderId === d.refId).map(d => [d.changeOrderId, d]));
+  const revisions = new Map(cos.flatMap(c => c.field?.revisionOf ? [[c.field.revisionOf, c.id] as const] : []));
   const out: CoView[] = [];
   for (const co of cos) {
     const items = await activeItems(db, co.id);
     if (co.status === 'declined' && !items.length && !money) continue;
+    if (co.status === 'draft' && !items.length) continue;
+    if (!canReviewField && co.field?.kind === 'courtesy') continue;
     const rate = co.laborRateCents ?? defaultRate;
     const t = money ? changeOrderTotals(items, rate) : null;
     const doc = byOrder.get(co.id);
+    const scopeAccepted = !!(doc?.signedAt && doc.acceptedAt && !doc.declinedAt && doc.acceptedTotalCents != null && co.status === 'sent');
+    const costs = co.fieldCosts;
+    const [source] = co.field?.sourceItemId && money && canReviewField ?
+      await db.select({review:changeOrderItems.review}).from(changeOrderItems)
+        .where(and(eq(changeOrderItems.jobId,job.id),eq(changeOrderItems.id,co.field.sourceItemId))) : [];
     out.push({
+      scopeAccepted,
+      ...(source?.review && { sourceReview: source.review }),
+      ...(co.field?.kind === 'courtesy' && { courtesy: true }),
+      ...(co.field?.sourceItemId && { sourceItemId: co.field.sourceItemId }),
+      ...(revisions.has(co.id) && { revisedById: revisions.get(co.id) }),
+      ...(money && owner && costs?.length && { privateEquipmentCostCents: costs.every(c => c.unitCostCents != null) ?
+        costs.reduce((sum, c) => sum + c.quantity * c.unitCostCents!, 0) : null }),
       ...(co.field && { fixedPrice: true, ...(money && canReviewField && { field: co.field }) }),
-      ...(doc && { clientSigned: !!(doc.signedAt && doc.acceptedAt && !doc.declinedAt), clientDeclined: !!doc.declinedAt }),
+      ...(doc && { clientSigned: scopeAccepted, clientDeclined: !!doc.declinedAt }),
       id: co.id, seq: co.seq, status: co.status, title: co.title, readyAt: co.readyAt?.toISOString() ?? null, decidedAt: co.decidedAt?.toISOString() ?? null,
-      decisionNote: co.decisionNote, sentAt: co.sentAt?.toISOString() ?? null,
+      decisionNote: money ? co.decisionNote : null, sentAt: co.sentAt?.toISOString() ?? null,
       lines: items.map((i) => ({
-        id: i.id, kind: i.kind, description: i.description, quantity: i.quantity, technicians: i.technicians, hours: i.hours, note: i.note,
+        id: i.id, kind: i.kind, description: !money && /[$€£]|\b(?:USD|dollars?|cents?)\b/i.test(i.description) ? '[Description contains pricing]' : i.description,
+        quantity: i.quantity, technicians: i.technicians, hours: i.hours, note: money ? i.note : null,
+        reviewComplete: !!(i.review ?? co.field?.review),
+        ...(money && canReviewField && { review: i.review }),
         photoUrl: i.photoFileId ? `/api/files/${i.photoFileId}` : null, source: i.source, createdByName: i.createdByName, createdAt: i.createdAt.toISOString(),
-        promise: i.kind === 'credit' && i.promiseNote ? { note: i.promiseNote, by: i.promisedBy ?? '', on: i.promisedOn } : null,
+        promise: money && i.kind === 'credit' && i.promiseNote ? { note: i.promiseNote, by: i.promisedBy ?? '', on: i.promisedOn } : null,
         ...(money ? { unitPriceCents: i.unitPriceCents, creditCents: i.creditCents, amountCents: lineAmountCents(i, rate) } : {}),
       })),
-      ...(t ? { laborRateCents: rate, totalCents: t.totalCents, unpriced: t.unpriced } : {}),
+      ...(t ? { laborRateCents: rate, totalCents: scopeAccepted ? doc!.acceptedTotalCents! : co.field?.kind === 'courtesy' ? 0 : t.totalCents, unpriced: t.unpriced } : {}),
     });
   }
   return out;

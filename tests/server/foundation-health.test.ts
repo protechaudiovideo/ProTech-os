@@ -63,6 +63,21 @@ describe('Integration Health foundation counters', () => {
     expect(JSON.stringify(rows)).not.toContain('private-fixture');
   });
 
+  it('counts uncertainty and active claims, excluding private drafts and completed attempts', async () => {
+    await db.execute(sql`
+      insert into core.invoices (number, source_key, kind, label, amount_cents, pay_token, send_state, status)
+        select s, s, 'service', 'Synthetic service', 20000, gen_random_uuid()::text, s,
+          case when s = 'held' then 'void' else 'issued' end
+        from unnest(array['sending','uncertain','sent','held']) s;
+      insert into core.invoice_reminders (level, status) values (7, 'uncertain'), (4, 'draft'), (10, 'reviewed');
+    `);
+    const count = async () => (await getFoundationHealth(db)).find(r => r.id === 'invoice');
+    expect(await count()).toMatchObject({ attention: true, value: 3 });
+    await db.execute(sql`update core.invoices set send_state='sent';
+      update core.invoice_reminders set status='reviewed' where status='uncertain'`);
+    expect(await count()).toMatchObject({ attention: false, value: 0 });
+  });
+
   it('reports unavailable counts instead of a clean bill of health on failure', async () => {
     const unavailable = { execute: async () => { throw Error('private-fixture'); } } as unknown as Db;
     const rows = await getFoundationHealth(unavailable);

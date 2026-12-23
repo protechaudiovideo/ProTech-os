@@ -3,7 +3,7 @@ import { ArrowRight, ClipboardList, History, ShieldCheck, Undo2 } from 'lucide-r
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { EngineeringReview, Finding } from '@shared/engineering';
-import type { DraftCorrectionsState, TestOutcome } from '@shared/engineering-corrections';
+import { riskScope, type DraftCorrectionsState, type TestOutcome } from '@shared/engineering-corrections';
 import type { ReplacementPreview, ReplacementSide } from '@shared/engineering-replacements';
 import { formatCents } from '@shared/proposals/money';
 import type { Quote } from '@shared/proposals/schemas';
@@ -21,6 +21,7 @@ type Suggestion = DraftCorrectionsState['suggestions'][number];
 type Decision =
   | { kind: 'presented' }
   | { kind: 'manual-test'; finding: Finding }
+  | { kind: 'accept-risk'; finding: Finding }
   | { kind: 'undo'; undo: NonNullable<DraftCorrectionsState['undo']> }
   | { kind: 'review'; suggestion: Suggestion };
 
@@ -33,7 +34,7 @@ const outcomes: Record<TestOutcome, string> = {
   passed: 'Passed', failed: 'Failed', partial: 'Partial', unable: 'Unable to test',
 };
 const actions: Record<Action, string> = {
-  apply: 'Correction applied', undo: 'Correction reversed', presented: 'Presentation recorded',
+  'accept-risk': 'Owner accepted risk', apply: 'Correction applied', undo: 'Correction reversed', presented: 'Presentation recorded',
   request: 'Approval requested', decline: 'Correction declined', dismiss: 'Suggestion dismissed', 'manual-test': 'Test recorded',
 };
 
@@ -96,6 +97,11 @@ function HistoryList({ history }: { history: Entry[] }) {
               <span className="muted">{h.actor} · {when(h.date)}</span>
             </div>
             <p>{h.summary}</p>
+            {h.risk && <>
+              <strong>{h.risk.current ? 'Accepted for this design' : 'Earlier decision'}</strong>
+              <p className="prewrap">{h.risk.reason}</p>
+              <p className="prewrap muted">Evidence · {h.risk.evidence}</p>
+            </>}
             {h.test && <>
               <strong>{outcomes[h.test.outcome]}{!h.test.current && ' · Earlier record'}</strong>
               <p className="prewrap">{h.test.evidence}</p>
@@ -188,6 +194,7 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [outcome, setOutcome] = useState<TestOutcome | ''>('');
+  const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
   const { decision, revision, token } = selected;
   const quoteId = review.context.quoteId;
@@ -195,13 +202,14 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
   const busy = !!pending || disabled || stale;
   const suggestion = decision.kind === 'review' ? decision.suggestion : undefined;
   const restoring = decision.kind === 'undo';
+  const risk = decision.kind === 'accept-risk' ? decision.finding : undefined;
   const finding = decision.kind === 'manual-test' ? decision.finding : undefined;
   const testRoom = finding && review.result.requirements.find(r => r.id === finding.requirementId)?.room;
   const internal = state.status === 'internal';
   const change = restoring ? decision.undo.preview : suggestion;
   const canApply = suggestion?.action === 'apply' && (internal || state.owner);
   const title = {
-    review: 'Review correction', undo: 'Undo correction?', presented: 'Record an offline presentation?', 'manual-test': 'Record test',
+    'accept-risk': 'Accept this risk?', review: 'Review correction', undo: 'Undo correction?', presented: 'Record an offline presentation?', 'manual-test': 'Record test',
   }[decision.kind];
 
   async function send(action: Action) {
@@ -209,13 +217,14 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
     lock.current = true;
     setPending(action);
     setError('');
-    const id = restoring ? decision.undo.id : finding?.id ?? suggestion?.id;
+    const id = restoring ? decision.undo.id : finding?.id ?? risk?.id ?? suggestion?.id;
     const affectsDraft = action === 'apply' || action === 'undo';
     try {
       const { changed } = await osFetch<{ changed: boolean }>('/engineering/quotes/' + encodeURIComponent(quoteId) + '/corrections', {
         body: {
           revision, token, action, id,
           ...(affectsDraft && { confirmed }),
+          ...(risk && { confirmed, evidence: evidence.trim(), reason: reason.trim() }),
           ...(finding && { outcome, evidence: evidence.trim() }),
         },
       });
@@ -251,6 +260,7 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
       footer={<>
         <Button variant="ghost" disabled={!!pending} onClick={close}>Cancel</Button>
         {decision.kind === 'presented' && actionButton('presented', 'Confirm presentation')}
+        {risk && actionButton('accept-risk', 'Accept risk', !confirmed || reason.trim().length < 10 || evidence.trim().length < 10)}
         {finding && actionButton('manual-test', 'Save test', !outcome || evidence.trim().length < 10)}
         {restoring && actionButton('undo', 'Restore draft', !confirmed)}
         {suggestion?.action === 'request' && actionButton('request', 'Request approval')}
@@ -261,7 +271,18 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
         {decision.kind === 'presented' && <>
           <strong>{review.context.title} · v{review.context.version}</strong>
           <p>Confirm that the client has seen this proposal outside ProTech OS. This permanently requires owner approval for Engineering changes to this proposal and its revisions.</p>
-          <p className="muted small">This records the presentation internally. The client receives nothing.</p>
+          <p className="muted small">This records a past presentation internally. The client receives nothing. Current holds stay in effect.</p>
+        </>}
+        {risk && <>
+          <div><strong>{risk.title}</strong><p>{riskScope(review, risk)}</p><p>{risk.detail}</p><p>{risk.nextStep}</p></div>
+          <Field label="Evidence reviewed" hint="Include the exact part, configuration and evidence you checked.">
+            {props => <Textarea {...props} rows={3} maxLength={2000} value={evidence} disabled={!!pending} onChange={e => setEvidence(e.target.value)} />}
+          </Field>
+          <Field label="Why accept the remaining risk?">
+            {props => <Textarea {...props} rows={3} maxLength={1500} value={reason} disabled={!!pending} onChange={e => setReason(e.target.value)} />}
+          </Field>
+          <Checkbox label="I accept this risk for this design. The warning stays visible and all required tests and holds remain in effect."
+            checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={!!pending} />
         </>}
         {finding && <>
           <div>

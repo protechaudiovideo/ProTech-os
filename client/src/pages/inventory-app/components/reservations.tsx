@@ -2,7 +2,7 @@ import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
-import { ArrowUpRight, ChevronDown, ArrowLeft, ChevronRight, FolderKanban, Search } from "lucide-react";
+import { ArrowUpRight, Boxes, ChevronDown, ArrowLeft, ChevronRight, FolderKanban, Search } from "lucide-react";
 import type { ReservationOverview } from "@shared/inventory/reservation-overview";
 import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 import type { Location } from "@shared/schema/inventory";
@@ -38,7 +38,7 @@ function useReservations(projectId?: string, revision?: number, conflict?: strin
 
 export function ReservationShortcut() {
   const { data, isError } = useReservations();
-  const held = data?.folders.reduce((n, f) => n + f.unitCount, 0);
+  const held = data ? data.folders.reduce((n,f) => n + f.unitCount, 0) + (data.roomStock??[]).reduce((n,r) => n + r.reserved + r.pulled,0) : undefined;
   const waiting = data?.pending.reduce((n, line) => n + line.quantity, 0);
   return (
     <Link href="/reservations" data-testid="reservation-shortcut" className={row + " rounded-xl bg-card"}>
@@ -59,14 +59,14 @@ export function ReservationShortcut() {
 export function JobInventoryLink({ projectId, revision }: { projectId: string; revision: number }) {
   const { data, isError } = useReservations(projectId, revision);
   if (isError || !data?.connected) return null;
-  const units = data.folders.reduce((sum, f) => sum + f.unitCount, 0);
+  const units = data.folders.reduce((sum, f) => sum + f.unitCount, 0) + (data.roomStock??[]).reduce((n,r) => n + r.reserved + r.pulled,0);
   const waiting = data.pending.reduce((sum, line) => sum + line.quantity, 0);
-  if (!data.folders.length && !waiting) return null;
+  if (!data.folders.length && !waiting && !units) return null;
   return (
     <Link href={`~/inventory/reservations?projectId=${enc(projectId)}`} data-testid="job-stock"
       className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-medium text-primary">
       <FolderKanban className="size-4 shrink-0" />
-      Inventory · {[data.folders.length ? units + " reserved" : null, waiting ? waiting + " to pull" : null].filter(Boolean).join(" · ")}
+      Inventory · {[units ? units + " reserved" : null, waiting ? waiting + " to pull" : null].filter(Boolean).join(" · ")}
       <ChevronRight className="size-3.5 shrink-0" />
     </Link>
   );
@@ -132,14 +132,16 @@ export function ReservationsPage() {
   }
   const byName = (a: Folder, b: Folder) => compareNames(a.name, b.name);
   const jobs = [...pending.values()].sort((a, b) => compareNames(a[0]!.projectName, b[0]!.projectName));
-  const projectName = projectId && (jobs[0]?.[0]?.projectName || active[0]?.links[0]?.projectName);
-  const reservedUnits = active.reduce((n, f) => n + f.unitCount, 0);
+  const projectName = projectId && (jobs[0]?.[0]?.projectName || active[0]?.links[0]?.projectName || data?.roomStock?.[0]?.projectName);
+  const roomStock = data?.roomStock ?? [];
+  const reservedUnits = active.reduce((n, f) => n + f.unitCount, 0) + roomStock.reduce((n,r) => n+r.reserved+r.pulled,0);
   const pullUnits = data?.pending.reduce((n, line) => n + line.quantity, 0) ?? 0;
-  const showPull = !!data?.connected && (tab ? tab === "pull" : !active.length && !!jobs.length);
+  const showPull = !!data?.connected && (tab ? tab === "pull" : !active.length && !roomStock.length && !!jobs.length);
   const term = query.trim().toLowerCase();
   const matches = (value: string) => value.toLowerCase().includes(term);
   const held = active.filter(f => matches(f.name) || f.links.some(link => matches(link.projectName))).sort(byName);
   const waiting = jobs.filter(lines => matches(lines[0]!.projectName));
+  const heldRooms = roomStock.filter(r=>matches(r.projectName));
   const unused = empty.filter(f => matches(f.name)).sort(byName);
   if (requested && !projectId) return <Link data-no-edge-swipe="" className="p-4 text-primary" href="/inventory">Back to Inventory</Link>;
   return (
@@ -161,6 +163,15 @@ export function ReservationsPage() {
                 : "The original reservation is no longer in a project folder."}</p>
             </> : "This reservation conflict has been resolved."}
           </div>}
+          {data.connected && access && access !== "none" &&
+            <Link href={projectId ? `/staging?projectId=${enc(projectId)}` : "/staging"} className={row + " rounded-xl bg-card py-3"}>
+              <Boxes className="size-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Receiving and staging</span>
+                <span className="block text-xs text-muted-foreground">Reserve stock by room, inspect deliveries and load the van.</span>
+              </span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>}
           {data.connected && <div role="group" aria-label="Project stock" className="flex rounded-xl bg-muted p-1">
             {(["reserved", "pull"] as const).map(key => <button key={key}
               aria-pressed={key === "pull" ? showPull : !showPull}
@@ -169,7 +180,7 @@ export function ReservationsPage() {
               {key === "pull" ? "To pull" : "Reserved"} <span className="ml-1 tabular-nums">{count(key === "pull" ? pullUnits : reservedUnits, "unit")}</span>
             </button>)}
           </div>}
-          {!projectId && active.length + jobs.length + empty.length > 5 && <div className="relative">
+          {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
             <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" className="h-10 rounded-xl pl-9"/>
           </div>}
@@ -178,10 +189,18 @@ export function ReservationsPage() {
               projectId ? "Only this project’s units are counted. Shared folders may include other items." :
               "Reserved stock is unavailable for other jobs."}
           </p>
+          {!showPull && heldRooms.length > 0 && <div className={panel}>
+            {heldRooms.map(r=><Link key={r.projectId} href={`/staging?projectId=${enc(r.projectId)}`} className={row}>
+              <Boxes className="size-4 text-muted-foreground" />
+              <span className="min-w-0 flex-1 break-words font-medium">{r.projectName}</span>
+              <span className="text-xs text-muted-foreground">{[r.reserved ? r.reserved+" held" : null, r.pulled ? r.pulled+" in custody" : null].filter(Boolean).join(" · ")}</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>)}
+          </div>}
           <AlphabetIndex names={showPull ? waiting.map(lines => lines[0]!.projectName) : held.map(f => f.name)}>
           <div className={panel}>
             {showPull ? <PullList jobs={waiting} /> : <FolderList folders={held} />}
-            {!(showPull ? waiting : held).length && <p className="p-4 text-sm text-muted-foreground">
+            {!(showPull ? waiting.length : held.length + heldRooms.length) && <p className="p-4 text-sm text-muted-foreground">
               {term ? "No matches in this list." : showPull ? "Nothing waiting to be pulled." : projectId ? "No linked reservations." : "No stock reserved."}
             </p>}
           </div>

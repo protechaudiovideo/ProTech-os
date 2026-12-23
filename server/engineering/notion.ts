@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { EngineeringContext, EngineeringSource } from '@shared/engineering';
 import type { Db } from '../db';
+import { notionPageReader } from '../platform/notion-reader';
 import { approvedProducts } from '../proposals/consultations/sales-rules';
 import { currentRulesPage, rulesState } from '../proposals/consultations/settings';
 
@@ -106,6 +107,14 @@ function dedicatedSource() {
     ),
   ];
   return { token, ids, managed: !!token || !!ids.length };
+}
+
+/** Reuse read access only for an exact, already configured engineering page. */
+export function matchingEngineeringPage(pageId: string) {
+  const { token, ids } = dedicatedSource();
+  if (!ids.includes(pageId)) return null;
+  if (!token || ids.length > 4 || ids.some(id => !/^[a-f0-9]{32}$/.test(id))) throw new Error('Unavailable');
+  return notionPageReader(pageId, token);
 }
 
 export async function notionSource(db: Db) {

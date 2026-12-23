@@ -88,7 +88,7 @@ test('a lead moves through the pipeline and its follow-up is done', async ({ pag
 test('admins manage the customer link; the customer opens it without logging in', async ({ page, browser }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/customers');
-  await page.getByTestId('input-customer-search').fill('Smith');
+  await page.getByTestId('input-customer-search').fill('Smith Residence');
   await page.getByRole('link', { name: 'Smith Residence' }).click();
   await page.getByTestId('button-create-link').click();
   const url = await page.getByTestId('input-customer-link').inputValue();

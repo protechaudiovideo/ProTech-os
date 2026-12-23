@@ -2,6 +2,8 @@
 // issued with their balance and pay link, the payments, totals, and the office's actions (new invoice, record a
 // payment by hand, send, copy the pay link). Only admins and Account Balances users get here (the server checks).
 import { useState } from 'react';
+import type { JobHistoryReview } from '@shared/job-invoice-history';
+import { ReviewCharge } from './job-history';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Copy, ExternalLink, Plus, Wallet } from 'lucide-react';
@@ -13,10 +15,11 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { post, put } from '@/lib/api';
-import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS, MANUAL_METHODS, PAYMENT_METHOD_LABELS, type InvoiceKindValue, type InvoiceStatus } from '@shared/payments';
+import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS, MANUAL_METHODS, PAYMENT_METHOD_LABELS, type InvoiceKindValue, type InvoiceStatus, type ReceiptEmailEvidence } from '@shared/payments';
 import { Chip, nativeSelect, shortDay, todayYmd, useAct, usd } from './common';
 
 export interface InvoiceRow {
+  followUpHold: import('@shared/money').FollowUpHold | null;
   id: string; number: string; kind: string; kindLabel: string; status: string; label: string; amountCents: number; paidCents: number; pendingCents: number; balanceCents: number;
   dueDate: string | null; overdue: boolean; daysOverdue: number; issuedAt: string; sentAt: string | null; sendState: string; sendDetail: string | null;
   jobId: string | null; jobName: string | null; customerId: string | null; customerName: string | null; milestoneId: string | null; payUrl: string; voidReason: string | null;
@@ -25,7 +28,7 @@ export interface PaymentRow {
   id: string; receivedAt: string; status: string; statusLabel: string; method: string; methodLabel: string; methodDetail: string | null; provider: string; providerRef: string | null; livemode: boolean;
   amountCents: number; surchargeCents: number; appliedCents: number; feeCents: number | null; refundedCents: number; netCents: number;
   invoiceId: string | null; invoiceNumber: string | null; jobId: string | null; jobName: string | null; customerId: string | null; customerName: string | null;
-  providerStatus: string | null; verifyUrl: string | null; failureReason: string | null; note: string | null; voided: boolean; receiptState: string | null; receiptDetail: string | null;
+  providerStatus: string | null; verifyUrl: string | null; failureReason: string | null; note: string | null; voided: boolean; receiptState: string | null; receiptDetail: string | null; receiptEmails: ReceiptEmailEvidence[];
 }
 interface Billing {
   invoices: InvoiceRow[]; payments: PaymentRow[];
@@ -59,10 +62,10 @@ export function useCopy() {
 /** The pay page's path (works on whichever address ProTech OS is opened at). */
 export const payPath = (url: string) => url.replace(/^https?:\/\/[^/]+/, '');
 
-const SEND_TEXT: Record<string, string> = { awaiting_approval: 'Waiting for Ben to approve sending', held: 'Not emailed', sent: 'Sent', approved: 'Approved' };
+const SEND_TEXT: Record<string, string> = { awaiting_approval: 'Waiting for Ben to approve sending', held: 'Not emailed', sent: 'Sent', sending: 'Sending email', uncertain: 'Check email delivery', approved: 'Approved' };
 
 /** The job's (or customer's) invoices, payments and balance. */
-export function BillingCard({ jobId, customerId, title = 'Invoices and payments' }: { jobId?: string; customerId?: string; title?: string }) {
+export function BillingCard({ jobId, customerId, title = 'Invoices and payments', history }: { jobId?: string; customerId?: string; title?: string; history?: JobHistoryReview | null }) {
   const url = jobId ? `/api/money/jobs/${jobId}/billing` : `/api/money/customers/${customerId}/billing`;
   const { data } = useQuery<Billing>({ queryKey: [url] });
   const act = useAct();
@@ -84,7 +87,8 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
           ].map(([k, v, id]) => <div key={id} className="min-w-0"><div className="font-semibold tabular-nums" data-testid={id}>{v}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>)}
         </div>
         {t.pendingCents > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">{usd(t.pendingCents)} in bank payments still clearing.</p>}
-        {jobId && data.autoInvoice != null && (
+        {history && data.autoInvoice != null && <p className="text-small text-ink-muted">Issue new charges manually after reviewing the original invoices.</p>}
+        {jobId && !history && data.autoInvoice != null && (
           <label className="flex min-h-10 items-center gap-2 text-sm">
             <Switch checked={data.autoInvoice} onCheckedChange={(v) => act(() => put(`/api/money/jobs/${jobId}/auto-invoice`, { enabled: v }), v ? 'Invoices will be issued as milestones come due' : 'Automatic invoices off for this job')} data-testid="switch-auto-invoice" />
             Issue invoices automatically as milestones come due
@@ -128,20 +132,23 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
           </div>
         )}
       </CardContent>
-      {dialog === 'new' && <NewInvoiceDialog jobId={jobId} customerId={customerId} onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewInvoiceDialog history={history} scheduled={data.autoInvoice != null} jobId={jobId} customerId={customerId} onClose={() => setDialog(null)} />}
       {dialog && dialog !== 'new' && <RecordPaymentDialog invoice={dialog.pay} onClose={() => setDialog(null)} />}
     </Card>
   );
 }
 
-export function NewInvoiceDialog({ jobId, customerId, onClose }: { jobId?: string; customerId?: string; onClose: () => void }) {
+export function NewInvoiceDialog({ jobId, customerId, scheduled, onClose, history }: { history?: JobHistoryReview | null; scheduled?: boolean; jobId?: string; customerId?: string; onClose: () => void }) {
   const act = useAct();
   const [kind, setKind] = useState<InvoiceKindValue>('service');
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [due, setDue] = useState(todayYmd());
   const cents = Math.round(Number(amount) * 100);
-  const ok = label.trim() && Number.isFinite(cents) && cents > 0;
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const fingerprint = JSON.stringify([history?.revision, cents, kind, label, due]);
+  const reviewed = !history?.needsReconciliation || confirmed === fingerprint;
+  const ok = label.trim() && Number.isFinite(cents) && cents > 0 && reviewed;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
@@ -149,19 +156,23 @@ export function NewInvoiceDialog({ jobId, customerId, onClose }: { jobId?: strin
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label htmlFor="ni-kind">Kind</Label>
             <select id="ni-kind" className={nativeSelect} value={kind} onChange={(e) => setKind(e.target.value as InvoiceKindValue)} data-testid="select-new-invoice-kind">
-              {(['service', 'change_order', 'progress', 'deposit', 'final', 'other'] as const).map((k) => <option key={k} value={k}>{INVOICE_KIND_LABELS[k]}</option>)}
+              {(['service', 'change_order', 'progress', 'deposit', 'final', 'other'] as const).filter(k => !(jobId && k === 'change_order') && (!scheduled || !['deposit', 'progress', 'final'].includes(k))).map((k) => <option key={k} value={k}>{INVOICE_KIND_LABELS[k]}</option>)}
             </select>
           </div>
+          {jobId && <p className="text-sm text-muted-foreground">Bill changes from the signed change order.{scheduled && ' Use the job’s schedule for deposit, progress and final invoices.'}</p>}
           <div className="grid gap-1.5"><Label htmlFor="ni-label">What it is for</Label><Input id="ni-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Service call, Friday Dec 18" data-testid="input-new-invoice-label" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="ni-amount">Amount ($)</Label><Input id="ni-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-new-invoice-amount" /></div>
             <div className="grid gap-1.5"><Label htmlFor="ni-due">Due</Label><Input id="ni-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
           </div>
+          {history?.needsReconciliation && <ReviewCharge history={history} cents={cents} checked={reviewed}
+            onChange={v => setConfirmed(v ? fingerprint : null)} />}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!ok} data-testid="button-create-invoice"
-            onClick={async () => { if (await act(() => post('/api/money/invoices', { jobId: jobId ?? null, customerId: customerId ?? null, kind, label: label.trim(), amountCents: cents, dueDate: due || null }), 'Invoice issued')) onClose(); }}>Issue invoice</Button>
+            onClick={async () => { if (await act(() => post('/api/money/invoices', { jobId: jobId ?? null, customerId: customerId ?? null, kind, label: label.trim(), amountCents: cents, dueDate: due || null,
+              archiveReview: history?.needsReconciliation ? { revision: history.revision, distinctCharge: true } : undefined }), 'Invoice issued')) onClose(); }}>Issue invoice</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

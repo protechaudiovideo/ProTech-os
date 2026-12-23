@@ -1,6 +1,16 @@
 // Invitations have a separate opt-in from regular outbound jobs. Tests inject a fake sender.
 import { env, outboundEnabled } from '../env';
 
+// A 2xx without a provider receipt can follow a lost or invalid response body.
+// Keep the claim until the office verifies whether the provider accepted the request.
+export function deliveryReceipt(result: EmailResult) {
+  const providerId = typeof result.id === 'string' && result.id.trim() || null;
+  const success = result.status >= 200 && result.status < 300;
+  if (result.ok && success && providerId) return { state: 'sent', providerId } as const;
+  const refused = !result.ok && result.status >= 400 && result.status < 500 && ![408, 409].includes(result.status) && !providerId;
+  return { state: refused ? 'held' : 'uncertain', providerId } as const;
+}
+
 export interface EmailMessage {
   from: string;
   to: string;

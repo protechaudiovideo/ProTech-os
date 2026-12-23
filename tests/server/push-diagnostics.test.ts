@@ -90,14 +90,23 @@ it('keeps delivery controls and user preferences in force and never reports a fa
   expect(sent).toEqual([]);
 });
 
-it('excludes cloned preview registrations and delivers only a new live package event, once', async () => {
+it('excludes cloned preview registrations and delivers only a new live package event, once', async ({ onTestFinished }) => {
   const { sql } = await import('drizzle-orm');
   const { integrationSettings } = await import('@shared/schema');
   const { sendSlackNotification } = await import('../../server/protrack/notify');
   const a = await loggedIn(email);
   await a.post('/api/notifications/push/subscribe').set('User-Agent', 'iPhone').send({ endpoint, keys }).expect(200);
-  await db.execute(sql`create table if not exists drizzle.live_snapshot (id int primary key, prepared_at timestamptz);
-    insert into drizzle.live_snapshot values (1,now()) on conflict (id) do update set prepared_at=now()`);
+  // This synthetic registration date must not turn the one-time launch test
+  // into a retry when the push suite happens to run first.
+  await db.execute(sql`create table if not exists drizzle.live_snapshot
+    (id int primary key, prepared_at timestamptz default now(), files_verified_at timestamptz)`);
+  const prior = (await db.execute<{ stamp: string }>(sql`select prepared_at::text stamp from drizzle.live_snapshot where id=1`)).rows[0];
+  onTestFinished(async () => {
+    if (prior) await db.execute(sql`update drizzle.live_snapshot set prepared_at=${prior.stamp}::timestamptz where id=1`);
+    else await db.execute(sql`delete from drizzle.live_snapshot where id=1`);
+  });
+  await db.execute(sql`insert into drizzle.live_snapshot (id, prepared_at) values (1,now())
+    on conflict (id) do update set prepared_at=now()`);
   vi.stubEnv('VERCEL_ENV', 'production');
   vi.stubEnv('LIVE_DATABASE_URL', process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL);
   vi.stubEnv('DELIVERY_PUSH_PILOT', account.id);

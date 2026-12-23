@@ -91,7 +91,7 @@ registerTool({
 
 registerTool({
   name: 'crm_customer_link_status', module: 'crm', access: 'read', strictInput: true,
-  description: 'Check whether a visible customer has an active private customer link and when it was created. Does not reveal the link or issue, replace, revoke or send it.',
+  description: 'Check whether a visible customer has an active private customer link and when it was created. Only the signed-in owner can replace a link that opens a pending sales proposal. Does not reveal the link or issue, replace, revoke or send it.',
   input: { customerId: id },
   async handler({ customerId }, { db }) {
     const [row] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, customerId), visibleCustomer()));

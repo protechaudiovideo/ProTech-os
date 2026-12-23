@@ -6,17 +6,17 @@ import { listInbox } from '../inbox/store';
 import { registerTodayProvider } from './registry';
 import { status as inquiryStatus } from '../crm/inquiries/feeds';
 import { listCalls } from '../crm/call-queue';
+import { dueVisits } from '../crm/visits';
 import { unsentChangeOrders } from '../lifecycle/change-orders';
+import '../lifecycle/report-reminders';
 import { missingDailyReports } from '../lifecycle/daily-reports';
-import { computeReadiness } from '../lifecycle/readiness';
 import { purchasingToday } from '../purchasing/watch';
-import { balanceSites, clockStatus, jobsBetween, lowStockItems, packageExceptions, packagesToday, unlockedRacks, unmatchedJobLinks } from './sources';
+import { balanceSites, clockStatus, jobsBetween, lowStockItems, packageExceptions, packagesToday, todayWork, type Staging, unlockedRacks, unmatchedJobLinks } from './sources';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const money = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-US')}`;
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'numeric', day: 'numeric' });
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
-const mapsLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 // ---------- Sales callbacks and unassigned inquiries ----------
 registerTodayProvider({
@@ -38,6 +38,19 @@ registerTodayProvider({
       items: page.items, wide: true,
       summary,
       href: '/pipeline', linkLabel: 'Pipeline', empty: 'No CRM calls due today.',
+    };
+  },
+});
+
+registerTodayProvider({
+  id: 'visit-reviews', roles: ['admin'], module: 'crm', level: 'edit', order: 7,
+  async load({ db, principal, today }) {
+    const items = await dueVisits(db, principal, today);
+    if (!items.length) return null;
+    return {
+      title: 'Consultation follow-up', count: items.length, tone: 'attention',
+      summary: 'Missed or canceled visits. Nothing has been sent.',
+      items: items.slice(0, 5), href: '/proposals/opportunities', linkLabel: 'Opportunities', empty: 'No visits to review.',
     };
   },
 });
@@ -95,23 +108,31 @@ registerTodayProvider({
   },
 });
 
+const pendingWork = (s: Staging) => s.pending > 0 || !!s.issue;
+const stagingText = (s: Staging) => s.pending ? `${plural(s.pending, 'item')} not staged yet`
+  : s.issue ?? (s.exempt ? 'No equipment needed for this visit.' : 'Equipment staged');
+
 // ---------- Today's job (techs and PM: address, checklist, equipment without prices) ----------
 registerTodayProvider({
   id: 'jobs-today',
   roles: ['technician', 'project_manager'],
   module: 'projects',
   order: 4,
-  async load({ db, today, principal }) {
-    const all = await jobsBetween(db, today, today);
-    // Like My day: people who run jobs see every job today; others their crew's jobs and jobs nobody is assigned to.
-    const runsJobs = principal.isAdmin || principal.access.projects === 'manage';
-    const jobs = all.filter((j) => runsJobs || !j.crew.length || j.crew.includes(principal.userId));
+  async load(ctx) {
+    const { today, principal } = ctx;
+    const jobs = (await todayWork(ctx)).filter(j => j.date === today);
     const items: TodayCardItem[] = [];
     for (const j of jobs) {
       items.push({ id: `job-${j.jobId}`, title: j.name, subtitle: [j.customer, j.address].filter(Boolean).join(' · ') || null, href: `/projects/${j.jobId}` });
-      if (j.address) items.push({ id: `map-${j.jobId}`, title: 'Directions', subtitle: j.address, href: mapsLink(j.address) });
+      if (j.mapsUrl) items.push({ id: `map-${j.jobId}`, title: 'Directions', subtitle: j.address, href: j.mapsUrl });
+      else if (j.siteReview) items.push({ id: `site-${j.jobId}`, ...j.siteReview, tone: 'attention' });
       if (j.listId) items.push({ id: `list-${j.jobId}`, title: 'Checklist and materials list', subtitle: plural(j.lines, 'line'), href: `/jobs/projects/${j.listId}` });
-      items.push({ id: `equipment-${j.jobId}`, title: 'Equipment for this job', subtitle: j.notStaged ? `${plural(j.notStaged, 'item')} not staged yet` : 'Everything is staged', href: `/projects/${j.jobId}?tab=equipment`, tone: j.notStaged ? 'attention' : 'good' });
+      const scoped = j.visits.includes(today);
+      items.push({
+        id: `equipment-${j.jobId}`, title: scoped ? 'Equipment for today’s visits' : 'Equipment for this job',
+        subtitle: stagingText(j.daily), href: `/projects/${j.jobId}?tab=${scoped ? 'readiness' : 'equipment'}`,
+        tone: pendingWork(j.daily) ? 'attention' : j.daily.exempt ? 'default' : 'good',
+      });
     }
     return {
       title: jobs.length > 1 ? "Today's jobs" : "Today's job",
@@ -129,17 +150,28 @@ registerTodayProvider({
   roles: ['admin', 'project_manager'],
   module: 'projects',
   order: 20,
-  async load({ db, week, today }) {
-    const jobs = await jobsBetween(db, week.start, week.end);
-    const toStage = jobs.filter((j) => j.date >= today).reduce((s, j) => s + j.notStaged, 0);
+  async load(ctx) {
+    const jobs = await todayWork(ctx);
+    const today = ctx.today;
+    const upcoming = jobs.filter(j => j.date >= today);
+    const toStage = upcoming.reduce((n, j) => n + j.weekly.pending, 0);
+    const review = upcoming.filter(j => j.weekly.issue && !j.weekly.pending).length;
+    const staged = upcoming.filter(j => !j.weekly.exempt && !pendingWork(j.weekly)).length;
+    const summary = [
+      toStage && `${plural(toStage, 'item')} still to stage`,
+      review && `${plural(review, 'job')} to check`,
+    ].filter(Boolean).join(' · ');
     return {
       title: 'Jobs this week',
       count: jobs.length,
-      summary: jobs.length ? (toStage ? `${plural(toStage, 'item')} still to stage` : 'Everything for the rest of the week is staged') : null,
-      tone: toStage ? 'attention' : 'default',
+      summary: summary || (staged ? `Equipment staged for ${plural(staged, 'job')}`
+        : upcoming.length ? 'No equipment needed for the remaining visits.' : null),
+      tone: summary ? 'attention' : 'default',
       items: jobs.map((j) => ({
-        id: j.jobId + j.date, title: j.name, subtitle: [j.date === today ? 'Today' : dayLabel(j.date), j.customer].filter(Boolean).join(' · '),
-        href: `/projects/${j.jobId}`, badge: j.notStaged ? `${j.notStaged} to stage` : null, tone: j.notStaged && j.date >= today ? 'attention' : 'default',
+        id: j.jobId + j.date, title: j.name,
+        subtitle: [j.date === today ? 'Today' : dayLabel(j.date), j.customer, j.siteReview?.title].filter(Boolean).join(' · '),
+        href: j.siteReview?.href ?? `/projects/${j.jobId}`, badge: j.weekly.pending ? `${j.weekly.pending} to stage` : j.weekly.badge,
+        tone: (j.siteReview || pendingWork(j.weekly)) && j.date >= today ? 'attention' : 'default',
       })),
       href: '/jobs', linkLabel: 'All jobs',
       empty: 'No jobs are dated this week.',
@@ -305,7 +337,11 @@ registerTodayProvider({
       count: missing.length,
       summary: missing.length ? `${plural(missing.length, 'job')} without today's report` : null,
       tone: missing.length ? 'attention' : 'good',
-      items: missing.map((m) => ({ id: m.jobId, title: m.jobName, subtitle: m.customerName, href: `/projects/${m.jobId}`, badge: 'Not in yet', tone: 'attention' as const })),
+      items: missing.map(m => ({
+        id: m.jobId, title: m.jobName,
+        subtitle: [m.customerName, m.leadName, m.noteCount ? plural(m.noteCount, 'crew note') : null].filter(Boolean).join(' · '),
+        href: `/projects/${m.jobId}?tab=reports`, badge: m.leadName ? 'Report due' : 'Assign lead', tone: 'attention' as const,
+      })),
       empty: "Every job being installed today has its report, or none is being installed.",
     };
   },
@@ -317,25 +353,25 @@ registerTodayProvider({
   roles: ['admin', 'project_manager'],
   module: 'projects',
   order: 18,
-  async load({ db, week, today }) {
-    const jobs = (await jobsBetween(db, today, week.end)).slice(0, 15);
+  async load(ctx) {
+    const jobs = (await todayWork(ctx)).filter(j => j.date >= ctx.today);
     const atRisk: TodayCardItem[] = [];
     for (const j of jobs) {
-      const r = await computeReadiness(db, j.jobId);
-      if (r.ready) continue;
+      if (!pendingWork(j.weekly)) continue;
       atRisk.push({
-        id: j.jobId, title: j.name, subtitle: [j.date === today ? 'Today' : dayLabel(j.date), r.blockers[0] ?? null].filter(Boolean).join(' · '),
-        href: `/projects/${j.jobId}`, badge: r.totals.short ? `${r.totals.short} short` : 'Not ready', tone: 'attention',
+        id: j.jobId, title: j.name,
+        subtitle: [j.date === ctx.today ? 'Today' : dayLabel(j.date), j.weekly.issue ?? stagingText(j.weekly)].join(' · '),
+        href: `/projects/${j.jobId}`, badge: j.weekly.badge ?? 'Not staged', tone: 'attention',
       });
     }
     if (!jobs.length) return null;
     return {
       title: 'Jobs at risk this week',
       count: atRisk.length,
-      summary: atRisk.length ? null : `${plural(jobs.length, 'job')} ahead, all ready`,
+      summary: atRisk.length ? null : `No outstanding staging checks for ${plural(jobs.length, 'job')}`,
       tone: atRisk.length ? 'attention' : 'good',
       items: atRisk,
-      empty: 'Everything for the rest of the week is ready.',
+      empty: 'No open staging checks on these jobs.',
     };
   },
 });

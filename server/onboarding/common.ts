@@ -5,6 +5,7 @@ import { atLeast, type AccessLevel } from '@shared/modules';
 import { onbAuditEvents, onbPeople } from '@shared/schema';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
+import { getOperationsOwnerId } from '../access/owner';
 import { forbidden, notFound } from '../lib/http';
 import { notify } from '../platform/notifications';
 
@@ -25,6 +26,15 @@ export function actorOf(p: Principal): Actor {
 
 export const canManage = (a: Actor) => atLeast(a.level, 'manage');
 export const canMentor = (a: Actor) => atLeast(a.level, 'edit');
+
+/** actorOf never gives a token or device the session-only administrator flag. */
+export async function canApproveAsOwner(db: Db, actor: Actor) {
+  return canManage(actor) && actor.isAdmin && (await getOperationsOwnerId(db)) === actor.userId;
+}
+
+export async function assertOwner(db: Db, actor: Actor) {
+  if (!await canApproveAsOwner(db, actor)) throw forbidden('Only the signed-in company owner can approve this.');
+}
 
 export function assertManage(a: Actor, what = 'Only people who manage onboarding can do that.') {
   if (!canManage(a)) throw forbidden(what);

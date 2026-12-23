@@ -177,7 +177,8 @@ function inline(text: string, key: string): ReactNode[] {
 
 export function Md({ children, className }: { children: string | null | undefined; className?: string }) {
   if (!children) return null;
-  const blocks = children.replace(/\r/g, '').split(/\n{2,}/);
+  // A single line break after a heading is enough. Keep headings out of the following paragraph or list.
+  const blocks = children.replace(/\r/g, '').replace(/^(#{1,4}[^\S\n]+[^\n]+)\n(?=[^\n])/gm, '$1\n\n').split(/\n{2,}/);
   return (
     <div className={cn('space-y-2.5 text-body text-ink', className)}>
       {blocks.map((b, bi) => {

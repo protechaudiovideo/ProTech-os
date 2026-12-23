@@ -122,7 +122,7 @@ it('keeps a lead searchable but outside Clients until acceptance and keeps a ret
   expect((await directory()).items).toHaveLength(1);
   const workspace = (await admin.get('/api/proposals/workspace').expect(200)).body;
   expect(workspace.clients).toHaveLength(1);
-  expect(workspace.opportunities).toMatchObject([{ id: a.body.opportunityId, name: lead.title, stage: 'discovery', targetDate: next }]);
+  expect(workspace.opportunities).toMatchObject([{ id: a.body.opportunityId, name: lead.title, stage: 'discovery', targetDate: '', visitOn: next, siteAddress: '' }]);
   expect(workspace.quotes).toHaveLength(0);
   const quote = (await admin.post('/api/proposals/workspace').send({
     command: { type: 'quote.create', opportunityId: a.body.opportunityId }, revision: workspace.revision,
@@ -145,7 +145,7 @@ it('creates distinct opportunities for separate inquiries and preserves one link
   const ws = (await admin.get('/api/proposals/workspace').expect(200)).body;
   expect(ws.clients).toHaveLength(1);
   expect(ws.opportunities).toHaveLength(3);
-  expect(ws.opportunities.filter((x: { notes: string }) => x.notes.includes(b.address1))).toHaveLength(2);
+  expect(ws.opportunities.filter((x: { siteAddress: string }) => x.siteAddress === b.address1)).toHaveLength(2);
   expect(await getCalls()).toEqual([]);
 });
 
@@ -214,7 +214,10 @@ it('preserves imported customers with no jobs and reuses an explicitly linked ac
   const lead = (await admin.post('/api/crm/leads').send({ customerId: imported.id, title: 'Site work' }).expect(201)).body;
   const first = (await record(lead.id, { ...await review(lead.id), outcome: 'booked' }).expect(200)).body;
   await admin.patch('/api/crm/leads/' + lead.id).send({ stage: 'lead' }).expect(200);
-  const repeated = (await record(lead.id, { ...await review(lead.id), outcome: 'booked' }).expect(200)).body;
+  const repeat = { ...await review(lead.id), outcome: 'booked' };
+  expect((await getCalls('?leadId=' + lead.id))[0].call!.bookingReview).toBe('Check open opportunity');
+  await record(lead.id, repeat).expect(409);
+  const repeated = (await record(lead.id, { ...repeat, bookingReviewed: true }).expect(200)).body;
   expect(repeated.opportunityId).toBe(first.opportunityId);
   expect((await admin.get('/api/proposals/workspace').expect(200)).body.opportunities).toHaveLength(1);
   expect((await admin.get('/api/crm/customers').expect(200)).body.items).toMatchObject([{ id: imported.id, isClient: true }]);
@@ -237,7 +240,10 @@ it('reuses an older direct lead to job to opportunity link, never silently reope
   await db.delete(leadCallOutcomes);
   await db.execute(sql`update proposals.opportunities set core_project_id=${job.id} where id=${visit.opportunityId}`);
   await admin.patch('/api/crm/leads/' + lead.id).send({ stage: 'lead' }).expect(200);
-  const repeated = (await record(lead.id, { ...await review(lead.id), outcome: 'booked' }).expect(200)).body;
+  const repeat = { ...await review(lead.id), outcome: 'booked' };
+  expect((await getCalls('?leadId=' + lead.id))[0].call!.bookingReview).toBe('Check open opportunity');
+  await record(lead.id, repeat).expect(409);
+  const repeated = (await record(lead.id, { ...repeat, bookingReviewed: true }).expect(200)).body;
   expect(repeated.opportunityId).toBe(visit.opportunityId);
   await admin.patch('/api/crm/leads/' + lead.id).send({ stage: 'lead' }).expect(200);
   await db.execute(sql`update proposals.opportunities set stage='lost' where id=${visit.opportunityId}`);
@@ -304,6 +310,7 @@ it('carries one booked site through review, acceptance and handoff without affec
     expect.objectContaining({ id: unknownOpp, siteAddress: '' }),
   ]));
   const { mint } = await botTokens('Review', 'admin');
+  vi.stubEnv('PROTECH_OWNER_USER_ID', adminId);
   const scoped = await mint(['crm:read', 'proposals:read']);
   const proposalsOnly = await mint(['proposals:read']);
   const links = (await tool(scoped, 'proposals_workspace').expect(200)).body.result.opportunities;
@@ -387,4 +394,60 @@ it('keeps addresses, secrets and private conversation out of call, reminder and 
     expect(JSON.stringify(entries)).not.toContain(value);
   }
   expect(await db.select().from(leadCallOutcomes)).toMatchObject([{ note: privateText }]);
+});
+
+it('lets the caller pick an exact site, rejects other customers and separates a visit date from a decision or calendar booking', async () => {
+  const lead = await create('New visit');
+  const other = await create('Separate client');
+  const [a, b, foreign] = await db.insert(properties).values([
+    { customerId: lead.customerId!, address1: 'Billing Street', isBilling: true },
+    { customerId: lead.customerId!, address1: 'Second Street' },
+    { customerId: other.customerId!, address1: 'Foreign Street' },
+  ]).returning();
+  const [item] = await getCalls('?leadId=' + lead.id);
+  expect(item.call?.propertyId).toBeNull();
+  expect(item.call?.sites.map(s => s.id)).toEqual([a.id, b.id]);
+  const booking = { ...await review(lead.id), outcome: 'booked', visitOn: next };
+  await record(lead.id, { ...booking, propertyId: foreign.id }).expect(400);
+  await record(lead.id, { ...booking, propertyId: b.id, outcome: 'no_answer' }).expect(400);
+  const result = (await record(lead.id, { ...booking, propertyId: b.id }).expect(200)).body;
+  expect(result.propertyId).toBe(b.id);
+  expect(await db.select().from(leads).where(eq(leads.id, lead.id))).toMatchObject([{ propertyId: b.id }]);
+  expect((await admin.get('/api/proposals/workspace').expect(200)).body.opportunities).toMatchObject([{
+    id: result.opportunityId, siteAddress: b.address1, targetDate: '', visitOn: next,
+  }]);
+  expect((await db.execute(sql`select id from core.calendar_bookings`)).rows).toHaveLength(0);
+});
+
+it('requires a review of existing work and an explicit opportunity choice while preserving promised calls', async () => {
+  const lead = await create('Potential duplicate', { newCustomer: { displayName: 'Review', phone: '2155550183' } });
+  const first = await record(lead.id, { ...await review(lead.id), outcome: 'booked' }).expect(200);
+  const ws = (await admin.get('/api/proposals/workspace').expect(200)).body;
+  const existing = (await admin.post('/api/proposals/workspace').send({
+    revision: ws.revision, command: { type: 'opportunity.create', clientId: ws.clients[0].id, name: 'Other request' },
+  }).expect(200)).body.selectedId;
+  const add = async (followUp?: object) => (await admin.post('/api/crm/leads').send({
+    title: 'New request', customerId: lead.customerId, followUp,
+  }).expect(201)).body.id as string;
+  const uncertain = await add();
+  const due = await add({ dueOn: today });
+  const { mint } = await botTokens('Review', 'admin');
+  vi.stubEnv('PROTECH_OWNER_USER_ID', adminId);
+  const both = await mint(['crm:write', 'proposals:write']);
+  const requests = (await tool(both, 'crm_calls').expect(200)).body.result.items;
+  expect(requests).toMatchObject([
+    { id: due, call: { phone: '2155550183' } },
+    { id: uncertain, call: { phone: null, bookingReview: expect.stringContaining('Check'), opportunities: [{ id: existing }] } },
+  ]);
+  expect(requests[0].call.bookingReview).toBeUndefined();
+  const choose = { ...await review(uncertain), outcome: 'booked' };
+  await record(uncertain, { ...choose, opportunityId: existing }).expect(409);
+  await record(uncertain, { ...choose, bookingReviewed: true }).expect(400);
+  await record(uncertain, { ...choose, bookingReviewed: true, opportunityId: first.body.opportunityId }).expect(409);
+  const separate = await record(due, { ...await review(due), outcome: 'booked', newOpportunity: true }).expect(200);
+  expect(separate.body.opportunityId).not.toBe(existing);
+  const attached = await record(uncertain, { ...choose, bookingReviewed: true, opportunityId: existing }).expect(200);
+  expect(attached.body.opportunityId).toBe(existing);
+  expect((await admin.get('/api/proposals/workspace').expect(200)).body.opportunities).toHaveLength(3);
+  expect(await getCalls()).toHaveLength(0);
 });

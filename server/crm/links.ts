@@ -7,10 +7,11 @@ import { customerLinks, customers, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
 import { randomToken, sha256 } from '../lib/crypto';
-import { notFound, uuidParam } from '../lib/http';
+import { forbidden, notFound, uuidParam } from '../lib/http';
+import { canShareDestination } from '../proposals/portal/release';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
-import { addTimeline } from './timeline';
+import { addTimeline, timelineContent, timelineVisibility } from './timeline';
 
 /** Creates a link for the customer (any earlier one stops working). Returns the token, shown once. */
 export async function issueCustomerLink(db: Db, customerId: string, userId: string): Promise<string> {
@@ -67,6 +68,7 @@ export function customerLinkRoutes(db: Db) {
     const [c] = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId));
     if (!c) throw notFound();
     const p = currentPrincipal(req);
+    if (!await canShareDestination(db, p, { customerId })) throw forbidden('Only the owner can replace a link containing a pending proposal.');
     const token = await issueCustomerLink(db, customerId, p.userId);
     await audit(db, req, { module: 'crm', action: 'customer_link.created', entity: 'customer', entityId: customerId });
     const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
@@ -97,9 +99,9 @@ export function publicCustomerRoutes(db: Db) {
     const c = { name: found.name };
     // Proposals and signatures arrive with the Proposals and Sign modules (Phase 3); their events show here.
     const docs = await db
-      .select({ kind: timelineEvents.kind, title: timelineEvents.title, occurredAt: timelineEvents.occurredAt })
+      .select({ kind: timelineEvents.kind, title: timelineContent(null).title, occurredAt: timelineEvents.occurredAt })
       .from(timelineEvents)
-      .where(and(eq(timelineEvents.customerId, link.customerId), inArray(timelineEvents.kind, ['proposal', 'signature'])))
+      .where(and(eq(timelineEvents.customerId, link.customerId), inArray(timelineEvents.kind, ['proposal', 'signature']), timelineVisibility(null)))
       .orderBy(desc(timelineEvents.occurredAt));
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');

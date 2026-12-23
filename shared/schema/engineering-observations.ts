@@ -1,5 +1,5 @@
 import { jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import type { Caution, Part, Observation } from '../engineering-observations';
+import type { Caution, Part, Observation, ObservationReview } from '../engineering-observations';
 import { core } from './core';
 
 export const observations = core.table('engineering_observations', {
@@ -11,5 +11,6 @@ export const observations = core.table('engineering_observations', {
   parts: jsonb('parts').$type<Part[]>().notNull(),
   evidence: text('evidence').notNull().default(''),
   reference: text('reference').notNull().default(''),
+  review: jsonb('review').$type<ObservationReview>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

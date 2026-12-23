@@ -27,7 +27,7 @@ export function SaveTemplateDialog({ open, onOpenChange, documentId, defaultName
   const [err, setErr] = useState<string | null>(null);
   const create = useCreateTemplate();
   const target = documentId ?? docId;
-  const prepared = (docs.data ?? []).filter((d) => d.fields.length > 0);
+  const prepared = (docs.data ?? []).filter((d) => !d.portalManaged && d.fields.length > 0);
 
   const ready = !!documentId || prepared.some(d => d.id === docId);
   const submit = () => {

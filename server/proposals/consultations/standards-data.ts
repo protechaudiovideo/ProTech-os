@@ -40,7 +40,7 @@ export const principles = {
   N2: 'Name every line of an optional phase consistently. Exclude unselected options from base totals.',
   N3: 'Consolidate additions on a won project in one unsent change order. Freeze sent versions. Check prior lines, products and quantities. Hold disputes.',
   N4: 'Recommend one service plan by system size and support needs. Offer upgrades separately. Never assume enrollment.',
-  N5: 'Review 50/40/10 by default including small same-week prewire. Consider 30/30/30/10 for phased whole-home work. Preserve accepted terms and separate design fees.',
+  N5: 'Review 30/30/30/10 for new construction, including small builds. Other projects use 50/40/10 regardless of size. Preserve accepted terms and separate design fees.',
   N6: 'Keep design fees and one-line quick quotes distinct from installation proposals. Apply special terms only there and retain the template.',
   N7: 'New catalog entries need a sentence describing the product, official image on white, manufacturer, model and supplier. Verify price separately.',
   N8: 'After edits review the complete saved revision again. Check labor per line, blank systems, SKU-only titles and mobilization tax. Record independent review and exceptions.',

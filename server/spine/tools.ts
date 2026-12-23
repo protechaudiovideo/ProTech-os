@@ -15,7 +15,7 @@ import { getJobLink } from './links';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',
-  description: 'One job (a D-Tools/CRM project): customer, address, stage, and what is attached to it in each module (equipment lines, racks, time entries, packages, Sign documents, intakes, proposals, calculator designs).',
+  description: 'One job (a D-Tools/CRM project): customer, address, stage, and what is attached to it in each module (equipment lines, racks, time entries, packages, Sign documents, intakes confirmed for this job and site, proposals, calculator designs).',
   input: { jobId: z.string().uuid().describe('The CRM project id (crm_get_customer lists them)') },
   async handler({ jobId }, { db }) {
     const s = await getJobSummary(db, jobId);

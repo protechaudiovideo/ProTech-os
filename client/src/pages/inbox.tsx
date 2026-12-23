@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ModuleTabs, PageHeader } from '@/components/page-chrome';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
+import { useMeta as usePurchasingMeta, ownerSetupMessage, type Meta } from './purchasing/common';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { InboxItemView, InboxList } from '@shared/inbox';
@@ -45,6 +46,8 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
   const canAnswer = ['edit', 'manage'].includes(user?.access.missioncontrol ?? 'none');
   const url = settled ? '/api/inbox?status=settled' : '/api/inbox';
   const { data, isLoading, error, refetch } = useQuery<InboxList>({ queryKey: [url], refetchInterval: 30_000 });
+  const hasPurchases = !!user?.isAdmin && !settled && !!data?.items.some(i => i.type === 'purchase_approval');
+  const purchaseOwner = usePurchasingMeta(hasPurchases).data?.purchaseOwner;
   const focus = new URLSearchParams(window.location.search).get('item');
 
   useEffect(() => {
@@ -74,7 +77,7 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
               <section key={g.group} aria-label={g.group}>
                 <h2 className="px-1 pb-1.5 text-small font-semibold text-ink-muted" data-testid={`text-inbox-group-${g.group}`}>{g.group}</h2>
                 <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {g.items.map((item) => <InboxCard key={item.id} item={item} canAnswer={canAnswer && !settled} focused={item.id === focus} />)}
+                  {g.items.map((item) => <InboxCard key={item.id} item={item} canAnswer={canAnswer && !settled} purchaseOwner={purchaseOwner} focused={item.id === focus} />)}
                 </div>
               </section>
             ))}
@@ -85,7 +88,9 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
   );
 }
 
-function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswer: boolean; focused: boolean }) {
+function InboxCard({ item, canAnswer, purchaseOwner, focused }: {
+  item: InboxItemView; canAnswer: boolean; purchaseOwner?: Meta['purchaseOwner']; focused: boolean;
+}) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [own, setOwn] = useState('');
@@ -135,6 +140,8 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
             <span className="font-medium">{item.answer}</span>
             <span className="block text-sm text-muted-foreground">{item.answeredBy ?? ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}</span>
           </p>
+        ) : item.type === 'purchase_approval' && purchaseOwner !== 'owner' ? (
+          <p className="text-sm text-muted-foreground">{purchaseOwner === 'unavailable' ? ownerSetupMessage : 'Waiting for Ben.'}</p>
         ) : canAnswer ? (
           approval && item.type === 'parking_ticket' ? (
             // A parking ticket (docs/features/parking-tickets.md): pay it, dispute it, or don't pay it.

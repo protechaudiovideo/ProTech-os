@@ -4,14 +4,17 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { engineeringRoutes } from '../../engineering/routes';
-import { CREW_KEYS, PAYMENT_TERMS_KEYS } from '@shared/proposals/constants';
+import { CONSTRUCTION_TYPES, CREW_KEYS, PAYMENT_TERMS_KEYS } from '@shared/proposals/constants';
 import type { Db } from '../../db';
 import { currentPrincipal, requireModule } from '../../access/middleware';
-import { HttpError, parseBody } from '../../lib/http';
+import { atLeast } from '@shared/modules';
+import { canRead } from '../../crm/hub';
+import { forbidden, HttpError, parseBody } from '../../lib/http';
 import { rateLimit } from '../../lib/rate-limit';
 import { customerForLinkToken, registerCustomerLinkSection } from '../../crm/links';
 import { onSignDocumentFinished } from '../../sign/hooks';
 import { AppError } from '../http/errors';
+import { loadChangeOrder, lockChangeJob } from '../../lifecycle/change-orders';
 import { applyRules, changeOrderProposal, changeOrderProposalLinks, ensureJobForQuote, linkAllClients, newProposalForCustomer, rulesFor, searchCustomers } from './actions';
 import { getAcceptedPaymentSchedule } from './accepted';
 import { depositCheckout, requestSignature, sharedProposalDetail, sharedProposalsFor, shareProposal, sharingStatus, syncSignatures } from './client-link';
@@ -63,7 +66,7 @@ export function proposalsOsRoutes(db: Db) {
 
   // @mcp skip Keep the agent draft workflow subject to revision and evidence checks.
   r.post('/proposals', edit, wrap(async (req, res) => {
-    const input = parseBody(z.object({ customerId: z.string().uuid(), name: z.string().trim().min(1).max(120), crew, paymentTermsKey: terms }), req);
+    const input = parseBody(z.object({ customerId: z.string().uuid(), name: z.string().trim().min(1).max(120), crew, constructionType: z.enum(CONSTRUCTION_TYPES).optional(), paymentTermsKey: z.enum(['standard','newConstruction']).optional() }), req);
     res.status(201).json(await newProposalForCustomer(db, currentPrincipal(req), input));
   }));
 
@@ -77,6 +80,7 @@ export function proposalsOsRoutes(db: Db) {
     res.json(await rulesFor(db, typeof req.query.quoteId === 'string' ? idParam(req.query.quoteId) : undefined));
   }));
 
+  // @mcp skip Applying prices requires a signed-in editor. Agents can set construction terms only on authorized drafts.
   r.post('/quotes/:id/apply-rules', edit, wrap(async (req, res) => {
     const input = parseBody(z.object({ crew, paymentTermsKey: terms, revision: z.number().int().min(0).optional() }), req);
     res.json(await applyRules(db, currentPrincipal(req), idParam(req.params.id), input));
@@ -112,7 +116,13 @@ export function proposalsOsRoutes(db: Db) {
   // @mcp proposals_handoff
   r.get('/projects/:id/handoff', view, wrap(async (req, res) => {
     const { ctx, tenantId } = await os();
-    res.json({ handoff: await readHandoff(ctx, tenantId, idParam(req.params.id), { db, principal: currentPrincipal(req) }) });
+    const principal = currentPrincipal(req);
+    const handoff = await readHandoff(ctx, tenantId, idParam(req.params.id), { db, principal });
+    res.json({
+      handoff,
+      canOpenJob: !!handoff && canRead(principal, 'crm'),
+      canCreateJob: handoff === null && principal.via === 'session' && atLeast(principal.access.proposals ?? 'none', 'edit'),
+    });
   }));
 
   /** For the invoicing tracker and the job hub: the accepted proposal's milestones for a job. */
@@ -126,8 +136,15 @@ export function proposalsOsRoutes(db: Db) {
     res.json({ links: await changeOrderProposalLinks(z.string().uuid().parse(req.params.jobId)) });
   }));
 
+  // @mcp skip Only a person can prepare a new change proposal. Agents can inspect existing links.
   r.post('/change-orders/:id/proposal', edit, wrap(async (req, res) => {
-    res.json(await changeOrderProposal(db, currentPrincipal(req), z.string().uuid().parse(req.params.id)));
+    if (currentPrincipal(req).via !== 'session') throw forbidden();
+    const id = z.string().uuid().parse(req.params.id);
+    res.json(await db.transaction(async tx => {
+      const co = await loadChangeOrder(tx, id);
+      await lockChangeJob(tx, co.jobId);
+      return changeOrderProposal(tx, currentPrincipal(req), id);
+    }));
   }));
 
   r.use(translate);

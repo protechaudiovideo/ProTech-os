@@ -7,7 +7,7 @@ import { setProposalsContext } from '../../server/proposals';
 import { os, systemPrincipal } from '../../server/proposals/os/context';
 import { getTenant } from '../../server/proposals/services/repo';
 import { executeMutation } from '../../server/proposals/services/workspace';
-import { listPublications, publish } from '../../server/proposals/services/publications';
+import { listPublications, publish, requestManagerReview } from '../../server/proposals/services/publications';
 import { answerInboxItem } from '../../server/inbox/store';
 
 const user = { ...systemPrincipal('protech', 'Editor'), userId: 'human' };
@@ -23,6 +23,7 @@ async function save(command: Record<string, unknown>, requestId?: string) {
 }
 beforeEach(async () => {
   await resetDb();
+  user.userId = 'human';
   setProposalsContext(undefined);
   await os();
   await db.execute(sql`insert into proposals.clients (id,tenant_id,name,rev,created_at,updated_at)
@@ -40,8 +41,38 @@ async function draft(incomplete: boolean) {
   await save({ type: 'quote.save', quoteId: id, patch: { lines: [line] } });
   return id;
 }
+it('requests an internal estimate review without ever publishing or accepting the saved design', async () => {
+  const quoteId = await draft(true);
+  const { ctx } = await os();
+  const actor = { ...user, via: 'session' as const };
+  const current = () => listPublications(ctx, actor.tenantId, quoteId);
+  const initial = await current();
+  const input = { quoteId, expectedFingerprint: initial.current!.fingerprint, revision: Number(initial.revision) };
+  await expect(requestManagerReview(ctx, { ...actor, via: 'token' }, input)).rejects.toMatchObject({ status: 403 });
+  await expect(requestManagerReview(ctx, actor, { ...input, action: 'present' })).rejects.toMatchObject({ status: 422 });
+  await expect(requestManagerReview(ctx, actor, { ...input, expectedFingerprint: '0'.repeat(64) }))
+    .rejects.toMatchObject({ code: 'revision_conflict' });
+  expect((await current()).estimateReview).toBe('required');
+  expect(await requestManagerReview(ctx, actor, input)).toEqual({ requested: true });
+  expect(await requestManagerReview(ctx, actor, input)).toEqual({ requested: false });
+  const items = await db.execute<{ id: string; actor: string }>(
+    sql`select id, data->>'requestedBy' actor from core.inbox_items where handler='proposals.estimate-review'`,
+  );
+  expect(items.rows).toHaveLength(1);
+  expect(items.rows[0].actor).toBe(actor.userId);
+  expect(await current()).toMatchObject({ quoteStatus: 'open', publications: [], estimateReview: 'pending' });
+  const manager = await createUser({ email: 'manager@review.test', role: 'admin' });
+  await answerInboxItem(db, items.rows[0].id, { answer: 'Resolved missing network capacity' },
+    { id: manager.id, kind: 'person', label: 'Manager' });
+  expect(await requestManagerReview(ctx, actor, input)).toEqual({ requested: false });
+  expect(await current()).toMatchObject({ quoteStatus: 'open', publications: [], estimateReview: 'reviewed' });
+  await save({ type: 'quote.save', quoteId, patch: { title: 'Updated design' } });
+  await expect(requestManagerReview(ctx, actor, input)).rejects.toMatchObject({ code: 'revision_conflict' });
+});
+
 it('permits previews and private snapshots but requires a manager decision for the exact incomplete revision', async () => {
   const admin = await createUser({ email: 'a@review.test', role: 'admin' });
+  user.userId = admin.id;
   const actor = { id: admin.id, kind: 'person' as const, label: 'Manager' };
   const pm = await createUser({ email: 'b@review.test', role: 'project_manager' });
   const id = await draft(true);
@@ -59,7 +90,7 @@ it('permits previews and private snapshots but requires a manager decision for t
     action: 'capture',
     expectedFingerprint: (await history()).current!.fingerprint,
   });
-  await expect(present(id, 'token')).rejects.toMatchObject({ code: 'estimate_review' });
+  await expect(present(id, 'token')).rejects.toMatchObject({ status: 403 });
   await expect(present()).rejects.toMatchObject({ code: 'estimate_review' });
   await expect(present()).rejects.toMatchObject({ code: 'estimate_review' });
   expect((await history()).estimateReview).toBe('pending');
@@ -89,6 +120,7 @@ it('permits previews and private snapshots but requires a manager decision for t
 });
 it('invalidates stale requests after edits and ignores a clientChoice field injected in the request', async () => {
   const manager = await createUser({ email: 'manager@check.test', role: 'admin' });
+  user.userId = manager.id;
   const quoteId = await draft(true);
   const { ctx } = await os();
   const attempt = async () =>
@@ -119,6 +151,7 @@ it('invalidates stale requests after edits and ignores a clientChoice field inje
   });
 });
 it('leaves complete and independently reviewed drafts on the normal presentation path', async () => {
+  user.userId = (await createUser({ email: 'owner@review.test', role: 'admin' })).id;
   const id = await draft(false);
   const { ctx } = await os();
   const snapshot = await listPublications(ctx, 'protech', id);
@@ -129,6 +162,7 @@ it('leaves complete and independently reviewed drafts on the normal presentation
 });
 
 it('keeps engineering maps private, detects stale edits and checks presentation against the latest map', async () => {
+  user.userId = (await createUser({ email: 'owner@review.test', role: 'admin' })).id;
   const editor = await loggedIn((await createUser({ email: 'network@review.test', role: 'project_manager' })).email);
   const tech = await loggedIn((await createUser({ email: 'installer@review.test', role: 'technician' })).email);
   const id = await save({ type: 'quote.create', opportunityId: 'o' });
@@ -169,6 +203,7 @@ it('keeps engineering maps private, detects stale edits and checks presentation 
 });
 
 it('requires review if a later edit drops coverage even when the estimate passed', async () => {
+  user.userId = (await createUser({ email: 'owner@review.test', role: 'admin' })).id;
   const id = await draft(false);
   const saved = [{ name: 'UniFi G6 Turret', sku: 'UVC-G6-Turret-W', quantity: 3, evidence: 'private speech' }];
   await db.execute(

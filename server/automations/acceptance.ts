@@ -18,6 +18,8 @@ import { getDb } from '../db';
 import { notify } from '../platform/notifications';
 import { postInboxItem } from '../inbox/store';
 import { checkMilestone, createMilestoneSchedule, getSchedule, updateMilestone } from '../money/milestones';
+import { lockBillingJob } from '../money/evidence';
+import { requireSignedCustomer } from '../money/identity';
 import { requestInvoiceApproval } from '../money/approvals';
 import { jobRef, updateLifecycle } from '../lifecycle/store';
 import { os, systemPrincipal } from '../proposals/os/context';
@@ -58,6 +60,7 @@ async function setUpJob(db: Db, e: QuoteAcceptedEvent, firingId: string): Promis
   const handoff = await handOffProject(ctx, tenantId, project.id, { method: e.method, actorName: e.actorName, signerName: e.signerName }, db);
   const jobId = handoff.coreProjectId;
   const job = await jobRef(db, jobId);
+  await requireSignedCustomer(db, jobId, job?.customerId ?? null, quote.id);
   const name = job?.name ?? project.name;
   await db.update(automationFirings).set({ jobId, jobName: name }).where(eq(automationFirings.id, firingId));
   if (handoff.created) done.push(`job set up with ${handoff.equipmentLines} equipment line${handoff.equipmentLines === 1 ? '' : 's'}`);
@@ -76,9 +79,13 @@ async function setUpJob(db: Db, e: QuoteAcceptedEvent, firingId: string): Promis
 
   // 4. The job's lifecycle: Accepted, with the date (the invoice schedule and stage bar read it).
   const acceptedAt = quote.acceptanceSnapshot?.acceptedAt ?? new Date().toISOString();
-  await updateLifecycle(db, jobId, null, (life) => (life.stageConfirmations.accepted ? {} : {
-    stageConfirmations: { ...life.stageConfirmations, accepted: { at: acceptedAt, byId: null, byName: 'Automation', note: `${quote.number} v${quote.version} ${e.method === 'e_signature' ? `signed by ${e.signerName ?? 'the client'}` : 'approval recorded'}` } },
-  }));
+  await db.transaction(async tx => {
+    await lockBillingJob(tx, jobId);
+    await requireSignedCustomer(tx, jobId, job?.customerId ?? null, quote.id);
+    await updateLifecycle(tx, jobId, null, (life) => (life.stageConfirmations.accepted ? {} : {
+      stageConfirmations: { ...life.stageConfirmations, accepted: { at: acceptedAt, byId: null, byName: 'Automation', note: `${quote.number} v${quote.version} ${e.method === 'e_signature' ? `signed by ${e.signerName ?? 'the client'}` : 'approval recorded'}` } },
+    }));
+  });
 
   // 5. Ben and the project managers.
   const how = e.method === 'e_signature' ? `signed with ProTech Sign${e.signerName ? ` by ${e.signerName}` : ''}` : `approval recorded by ${e.actorName}`;

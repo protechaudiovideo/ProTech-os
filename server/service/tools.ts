@@ -7,7 +7,7 @@ import { worksTickets, runsService, TICKET_CHANNELS, TICKET_PRIORITIES } from '@
 import { registerTool } from '../platform/mcp';
 import { activeAssignees, logTicketWork, ticketPatch, updateTicket, workBody } from './ticket-actions';
 import {
-  addEquipment, createSite, editEquipment, editSite, equipmentBody, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
+  addEquipment, createSite, editEquipment, editSite, equipmentAdd, equipmentPatch, serviceSummary, siteBody, siteDetails, sitePatch,
 } from './site-actions';
 import { listSites, loadSite, siteEquipmentList } from './sites';
 import { createTicket, listTickets, loadTicket, ticketView } from './tickets';
@@ -47,7 +47,7 @@ registerTool({
 
 registerTool({
   name: 'service_ticket_get', module: 'service', access: 'read',
-  description: 'One service ticket: status, client, site plan and coverage review, work logged, Timeclock time. No billing amounts.',
+  description: 'One service ticket: status, client, site plan and coverage review, work dispositions, possible duplicate Time Clock pairs, linked replacement units, retests and credit state. Unresolved duplicates and timeclock entries marked allocation held need a signed-in service manager to pick one ticket. No billing amounts.',
   input: { ticketId: z.string().uuid() },
   async handler({ ticketId }, { db }) {
     const t = await ticketView(db, await loadTicket(db, ticketId), false);
@@ -58,13 +58,13 @@ registerTool({
 
 registerTool({
   name: 'service_site_equipment', module: 'service', access: 'read',
-  description: 'Active equipment with IDs, updatedAt, warranty, serial, MAC and IP. Supply siteId from service_site_list. Without siteId returns up to 20 matching sites.',
+  description: 'Active installed units with IDs, source unit number, replacement link, configuration references, guide topic, public manual link, updatedAt, warranty, serial, MAC and IP. Supply siteId from service_site_list. Without siteId returns up to 20 matching sites.',
   input: { siteId: z.string().uuid().optional(), q: z.string().max(100).optional() },
   async handler({ siteId, q }, { db }) {
     if (!siteId) return { sites: (await listSites(db, q)).slice(0, 20) };
     const site = await loadSite(db, siteId);
     const equipment = await siteEquipmentList(db, site.id);
-    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ id: e.id, updatedAt: e.updatedAt, installedOn: e.installedOn, jobId: e.jobId, notes: e.notes, name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
+    return { site: { id: site.id, name: site.name, address: site.address, ovrcUrl: site.ovrcUrl }, equipment: equipment.map((e) => ({ id: e.id, updatedAt: e.updatedAt, sourceUnit:e.sourceUnit, sourceItemId:e.sourceItemId, custodyId:e.custodyId, custodyUnit:e.custodyUnit, replacesId:e.replacesId, configurationRef:e.configurationRef, guideTopic:e.guideTopic, manualUrl:e.manualUrl, installedOn: e.installedOn, jobId: e.jobId, notes: e.notes, name: e.name, brand: e.brand, model: e.model, location: e.location, quantity: e.quantity, serial: e.serial, mac: e.mac, ip: e.ip, warrantyUntil: e.warrantyUntil })) };
   },
 });
 
@@ -79,7 +79,7 @@ registerTool({
 
 registerTool({
   name: 'service_ticket_update', module: 'service', access: 'write', strictInput: true,
-  description: 'Edit a service ticket using updatedAt from service_ticket_get. To schedule, set scheduledFor (YYYY-MM-DD) and status scheduled. Use service_ticket_assignees for assignedUserId. Null clears an optional value. Re-read after a conflict. No coverage, billing, plan or timeclock changes.',
+  description: 'Edit a service ticket using updatedAt from service_ticket_get. To schedule, set scheduledFor (YYYY-MM-DD) and status scheduled. Use service_ticket_assignees for assignedUserId. Null clears an optional value. Re-read after a conflict. Resolving requires an actual resolution and all returns installed, retested and credit reviewed. A call or delivery alone cannot resolve the ticket. No coverage, billing, plan or timeclock changes.',
   input: {
     ticketId: z.string().uuid(),
     expectedUpdatedAt: z.iso.datetime(),
@@ -125,7 +125,7 @@ registerTool({
 
 registerTool({
   name: 'service_site_get', module: 'service', access: 'read', strictInput: true,
-  description: 'Inspect one site, updatedAt, jobs, plan, up to 20 tickets and optional read-only UniFi health for its configured host. Use service_site_equipment for equipment and service_ticket_list for tickets. No passwords or billing amounts.',
+  description: 'Inspect one site, updatedAt, linked handovers, training dates, named service owner, verified first support contact, jobs, plan, up to 20 tickets and optional read-only UniFi health for its configured host. Use service_site_equipment for equipment and service_ticket_list for tickets. No passwords or billing amounts.',
   input: { siteId: z.string().uuid(), includeHealth: z.boolean().optional() },
   async handler({ siteId, includeHealth }, { db }) {
     const details = await siteDetails(db, siteId, includeHealth === true);
@@ -154,8 +154,8 @@ registerTool({
 
 registerTool({
   name: 'service_equipment_add', module: 'service', access: 'write', strictInput: true,
-  description: 'Add an item to one service site register. Use a new UUID as requestId and reuse on retries. Verify this ID in service_site_equipment. No changes to inventory or project lines.',
-  input: { siteId: z.string().uuid(), requestId: z.string().uuid(), ...equipmentBody.shape },
+  description: 'Add an installed device to one service site register. A quantity creates distinct units. Enter identifiers individually. Optional jobId requires a matching registered site and installation date. Keep configurationRef to a non-secret document reference and manualUrl to the exact public equipment guide. Use a new UUID as requestId and reuse on retries. Verify this ID in service_site_equipment. No changes to inventory or project lines.',
+  input: { siteId: z.string().uuid(), requestId: z.string().uuid(), ...equipmentAdd.shape },
   async handler({ siteId, requestId, ...body }, { db, req }) {
     return addEquipment(db, req, siteId, body, requestId);
   },
@@ -163,7 +163,7 @@ registerTool({
 
 registerTool({
   name: 'service_equipment_update', module: 'service', access: 'write', strictInput: true,
-  description: 'Edit an item including warranty or device identifiers. Supply siteId, equipmentId and expectedUpdatedAt from service_site_equipment. Only set removed=true for an explicit removal. It hides the item without deleting it. Use removed=false with the removal response timestamp to restore.',
+  description: 'Edit an item including warranty or device identifiers. For a warranty change send only warrantyUntil with the record keys. Supplying serial, mac or ip confirms the device identifiers and stops automatic identifier updates. Supply siteId, equipmentId and expectedUpdatedAt from service_site_equipment. Only set removed=true for an explicit removal. It hides the item without deleting it. Use removed=false with the removal response timestamp to restore.',
   input: { siteId: z.string().uuid(), equipmentId: z.string().uuid(), expectedUpdatedAt: z.iso.datetime(), ...equipmentPatch.shape },
   async handler({ siteId, equipmentId, expectedUpdatedAt, ...body }, { db, req }) {
     return editEquipment(db, req, siteId, equipmentId, body, expectedUpdatedAt);

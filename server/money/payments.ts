@@ -1,4 +1,3 @@
-import { mayDeliver } from '../platform/delivery-controls';
 // The payments ledger (docs/features/payments.md PAY-030..PAY-038): every payment, from Stripe (card or bank) or
 // recorded by hand (check, cash, wire), with its method, status, Stripe's fee, net, refunds, invoice, job and
 // customer. A payment updates its invoice (paid, partially paid, the milestone and "Deposit cleared").
@@ -8,12 +7,9 @@ import { mayDeliver } from '../platform/delivery-controls';
 // (refund, dispute, a payment by hand undone). Pending and failed attempts are never announced.
 import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { customers, invoices, paymentRefunds, payments, projects as coreProjects, type Payment, type InvoiceMilestone } from '@shared/schema';
-import { creditedCents, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, type PaymentMethodValue, type PaymentStatusValue } from '@shared/payments';
-import { realGreetingName } from '@shared/money';
+import { creditedCents, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, type PaymentMethodValue, type PaymentStatusValue, type ReceiptEmailEvidence } from '@shared/payments';
 import type { Db } from '../db';
-import { outboundEnabled } from '../env';
 import { badRequest, conflict, HttpError, notFound } from '../lib/http';
-import { emailSender } from '../platform/email';
 import { notify } from '../platform/notifications';
 import { notifySlack } from '../integrations/slack';
 import { addTimeline } from '../crm/timeline';
@@ -23,11 +19,12 @@ import { classifyStripeError } from '../proposals/services/payments/gateway';
 import { lockMilestone, updateMilestone } from './milestones';
 import { recordPayment } from './approvals';
 import { emitPaymentChanged, emitPaymentRecorded, type RecordedPayment } from './events';
-import { loadInvoice, loadMilestoneSafe, payUrlFor, recomputeInvoice } from './invoices';
-import { receiptEmail } from './emails';
-import { getPaymentSettings } from './payment-settings';
-import { getMoneySettings } from './reminders';
+import { loadInvoice, loadMilestoneSafe, recomputeInvoice } from './invoices';
+import { billingIdentity, customerConflict, requireInvoiceIdentity } from './identity';
+import { keepProcessingNotice, receiptHistory, sendReceipt } from './receipts';
 import { payGateway, stripeState, type PayCharge, type PayGateway, type PayIntent } from './stripe';
+
+export { receiptUrlFor, sendReceipt } from './receipts';
 
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -136,6 +133,7 @@ export async function applyPaymentIntent(db: Db, pi: PayIntent, gateway: PayGate
       updatedAt: new Date(),
     };
     if (before) {
+      if (state.status === 'succeeded') await keepProcessingNotice(tx, before);
       [after] = await tx.update(payments).set(fields).where(eq(payments.id, before.id)).returning();
     } else {
       [after] = await tx.insert(payments).values({
@@ -174,46 +172,14 @@ async function afterChange(db: Db, before: Payment | null, after: Payment) {
     if (after.status === 'succeeded' && inv && !inv.milestoneId) {
       await notifySlack(db, 'payment_received', { customerName: cust?.name ?? null, amountCents: after.amountCents, invoiceNumber: inv.number, url: `/invoices/${inv.id}`, dedupeKey: `payment:${after.id}`, note: after.methodDetail ?? undefined });
     }
-    if (after.provider === 'stripe' && (after.status === 'succeeded' || after.providerStatus === 'processing')) await sendReceipt(db, after.id).catch(() => undefined);
+    if (after.provider === 'stripe' && (after.status === 'succeeded' || after.providerStatus === 'processing')) {
+      await sendReceipt(db, after.id, after.status === 'pending' ? 'processing' : 'paid').catch(() => undefined);
+    }
   } else if (after.status === 'failed' && before?.status === 'pending') {
     await notify(db, { userIds: await adminIds(db), module: 'crm', kind: 'payment_failed', url, dedupeKey: `payment-failed:${after.id}`, title: `Bank payment failed: ${who}, ${usd(after.amountCents)}`, body: `${after.failureReason ?? 'The bank refused it.'} ${label} is unpaid again.` });
   } else if (after.status === 'disputed') {
     await notify(db, { userIds: await adminIds(db), module: 'crm', kind: 'payment_disputed', url, dedupeKey: `payment-disputed:${after.id}`, title: `Payment disputed: ${who}, ${usd(after.amountCents)}`, body: `The client’s bank opened a dispute on ${label}. Answer it in Stripe.` });
   }
-}
-
-// ---------- receipts ----------
-
-export const receiptUrlFor = (token: string, paymentId: string) => `${payUrlFor(token)}/receipt/${paymentId}`;
-
-/** The receipt email (PAY-016): only with "Email receipts" on, sending on, a send-from address and the client's email. */
-export async function sendReceipt(db: Db, paymentId: string): Promise<{ state: string; detail: string | null }> {
-  const [p] = await db.select().from(payments).where(eq(payments.id, paymentId));
-  if (!p?.invoiceId) return { state: 'none', detail: null };
-  const inv = await loadInvoice(db, p.invoiceId);
-  const settings = await getPaymentSettings(db);
-  const money = await getMoneySettings(db);
-  const [c] = p.customerId ? await db.select().from(customers).where(eq(customers.id, p.customerId)) : [];
-  const why = !settings.emailReceipts ? 'Receipt emails are switched off (Payments → Settings).'
-    : !outboundEnabled() ? 'Sending is off for ProTech OS (OUTBOUND_ENABLED).'
-      : !money.fromEmail ? 'No send-from address is set.'
-        : !c?.email ? 'The client has no email address.'
-          : !realGreetingName(c.firstName) ? 'The client has no first name for the greeting.'
-            : null;
-  const sender = !why && await mayDeliver(db, 'billing', c!.email!) ? emailSender() : null;
-  const state = p.status === 'pending' ? 'processing' : 'paid';
-  if (!sender) {
-    await db.update(payments).set({ receiptState: 'held', receiptDetail: why ?? 'Email is not set up.' }).where(eq(payments.id, p.id));
-    return { state: 'held', detail: why };
-  }
-  const msg = receiptEmail({
-    number: inv.number, label: inv.label, amountCents: p.amountCents, methodLabel: p.methodDetail ?? PAYMENT_METHOD_LABELS[p.method as PaymentMethodValue],
-    paidOn: localDate(p.receivedAt), balanceCents: Math.max(0, inv.amountCents - inv.paidCents - inv.pendingCents), firstName: c!.firstName!.trim(),
-    receiptUrl: receiptUrlFor(inv.payToken, p.id), processing: p.status === 'pending',
-  });
-  const out = await sender.send({ from: money.fromEmail, to: c!.email!, ...msg }, `receipt:${p.id}:${state}`).catch(() => ({ ok: false, status: 0 }));
-  await db.update(payments).set({ receiptState: out.ok ? 'sent' : 'held', receiptDetail: out.ok ? null : `The email service refused it (${out.status}).` }).where(eq(payments.id, p.id));
-  return { state: out.ok ? 'sent' : 'held', detail: null };
 }
 
 // ---------- recorded by hand ----------
@@ -280,6 +246,7 @@ async function insertManualPayment(db: Db, input: ManualPaymentInput, milestone:
   }
   if (invoiceId) {
     const inv = await loadInvoice(db, invoiceId);
+    await requireInvoiceIdentity(db, inv);
     if (milestone && inv.milestoneId !== milestone.id) throw badRequest('Invoice and milestone do not match.');
     if (inv.status === 'void') throw conflict('This invoice is void.', 'void');
     const open = inv.amountCents - inv.paidCents - inv.pendingCents;
@@ -291,8 +258,9 @@ async function insertManualPayment(db: Db, input: ManualPaymentInput, milestone:
     directPaid = await directBalance(db, milestone) + input.amountCents;
     if (directPaid > milestone.amountCents) throw badRequest('The payment exceeds the remaining milestone balance.', 'too_much');
     jobId = milestone.jobId;
-    const [j] = await db.select({ customerId: coreProjects.customerId }).from(coreProjects).where(eq(coreProjects.id, milestone.jobId));
-    customerId = j?.customerId ?? null;
+    const owner = await billingIdentity(db, milestone.jobId);
+    if (!owner.valid) throw customerConflict();
+    customerId = owner.customerId;
   } else {
     throw badRequest('Pick the invoice (or milestone) this payment is for.');
   }
@@ -384,14 +352,14 @@ async function applyRefund(db: Db, p: Payment, input: { amountCents: number; rea
 
 // ---------- the list ----------
 
-export interface PaymentFilters { from?: string; to?: string; status?: string; method?: string; q?: string; jobId?: string; customerId?: string; invoiceId?: string; limit?: number; offset?: number }
+export interface PaymentFilters { publicSearch?: boolean; from?: string; to?: string; status?: string; method?: string; q?: string; jobId?: string; customerId?: string; invoiceId?: string; limit?: number; offset?: number }
 
 export interface PaymentRow {
   id: string; receivedAt: Date; settledAt: Date | null; status: string; statusLabel: string; method: string; methodLabel: string; methodDetail: string | null;
   provider: string; providerRef: string | null; livemode: boolean; amountCents: number; surchargeCents: number; appliedCents: number;
   feeCents: number | null; refundedCents: number; netCents: number; invoiceId: string | null; invoiceNumber: string | null;
   jobId: string | null; jobName: string | null; customerId: string | null; customerName: string | null; providerStatus: string | null;
-  verifyUrl: string | null; failureReason: string | null; note: string | null; voided: boolean; receiptState: string | null; receiptDetail: string | null;
+  verifyUrl: string | null; failureReason: string | null; note: string | null; voided: boolean; receiptState: string | null; receiptDetail: string | null; receiptEmails: ReceiptEmailEvidence[];
 }
 
 function where(f: PaymentFilters): SQL | undefined {
@@ -410,7 +378,7 @@ function where(f: PaymentFilters): SQL | undefined {
       sql`exists (select 1 from core.customers c where c.id = ${payments.customerId} and c.display_name ilike ${like})`,
       sql`exists (select 1 from core.projects j where j.id = ${payments.jobId} and (j.name ilike ${like} or j.number ilike ${like}))`,
       sql`exists (select 1 from core.invoices i where i.id = ${payments.invoiceId} and i.number ilike ${like})`,
-      sql`${payments.methodDetail} ilike ${like}`,
+      f.publicSearch ? undefined : sql`${payments.methodDetail} ilike ${like}`,
     )!);
   }
   return w.length ? and(...w) : undefined;
@@ -438,7 +406,10 @@ async function toRows(db: Db, rows: Payment[]): Promise<PaymentRow[]> {
   const custs = custIds.length ? await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(inArray(customers.id, custIds)) : [];
   const n = <T extends { id: string }>(list: T[], key: keyof T) => new Map(list.map((x) => [x.id, x[key] as unknown as string]));
   const inN = n(invs, 'number'), jN = n(jobs, 'name'), cN = n(custs, 'name');
+  const history = await receiptHistory(db, rows);
   const out: PaymentRow[] = rows.map((r) => {
+    const receiptEmails = history.get(r.id) ?? [];
+    const latest = receiptEmails.at(-1);
     const money = counts(r.status) && !r.voidedAt;
     return {
       id: r.id, receivedAt: r.receivedAt, settledAt: r.settledAt, status: r.voidedAt ? 'voided' : r.status, statusLabel: r.voidedAt ? 'Undone' : PAYMENT_STATUS_LABELS[r.status as PaymentStatusValue] ?? r.status,
@@ -447,7 +418,7 @@ async function toRows(db: Db, rows: Payment[]): Promise<PaymentRow[]> {
       netCents: money ? r.amountCents - (r.feeCents ?? 0) - r.refundedCents : 0,
       invoiceId: r.invoiceId, invoiceNumber: r.invoiceId ? inN.get(r.invoiceId) ?? null : null, jobId: r.jobId, jobName: r.jobId ? jN.get(r.jobId) ?? null : null,
       customerId: r.customerId, customerName: r.customerId ? cN.get(r.customerId) ?? null : null, providerStatus: r.providerStatus, verifyUrl: r.verifyUrl,
-      failureReason: r.failureReason, note: r.note, voided: !!r.voidedAt, receiptState: r.receiptState, receiptDetail: r.receiptDetail,
+      failureReason: r.failureReason, note: r.note, voided: !!r.voidedAt, receiptEmails, receiptState: latest?.state ?? null, receiptDetail: latest?.detail ?? null,
     };
   });
   return out;

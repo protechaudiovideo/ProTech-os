@@ -323,7 +323,7 @@ describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
     expect(res.body).toMatchObject({ success: true, dryRun: true });
     expect(res.body.body).toContain('Hi Jane');
     const [m] = await msgs();
-    expect(m).toMatchObject({ status: 'dry_run', sendOffset: 'manual', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:manual`, direction: 'outbound' });
+    expect(m).toMatchObject({ status: 'dry_run', sendOffset: 'manual', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:reminder`, direction: 'outbound' });
     expect((await eventRow(e.id)).status).toBe('sent');
     expect((await a.post(`/api/autosms/events/${e.id}/send-now`)).status).toBe(409);
     expect(await msgs()).toHaveLength(1);
@@ -354,7 +354,7 @@ describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
     expect((await eventRow(e.id)).status).toBe('sent');
   });
 
-  it('a ClickSend failure is saved as failed and the event goes to error (the page still says sent, as in the app)', async () => {
+  it('a ClickSend rejection is saved as failed and the event goes to error', async () => {
     texting(true);
     clicksendReply = () => ({ ok: false, status: 400, json: { response_code: 'BAD', response_msg: 'Invalid recipient' } });
     const a = await admin();
@@ -390,6 +390,100 @@ describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
     const all = await msgs();
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: 'sent', sendOffset: '24h0m' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(['manual','scheduler'])('claims a saved appointment once with %s in flight against the other sender', async first => {
+    texting(true);
+    const a = await admin();
+    await setMode(a, { globalSendEnabled:true, sendMode:'auto' });
+    const event = await addEvent(a, 'Sam Example', 'Consultation 215-555-0101', at(24*HOUR));
+    let release!: () => void, entered!: () => void;
+    const pause = new Promise<void>(resolve => { release = resolve; });
+    const pending = new Promise<void>(resolve => { entered = resolve; });
+    let attempts = 0;
+    setClickSendFetch(async () => {
+      attempts++;
+      if (attempts === 1) { entered(); await pause; }
+      return Response.json({ response_code:'SUCCESS', data:{ messages:[{ message_id:'private-reference' }] } });
+    });
+    const manual = () => a.post(`/api/autosms/events/${event.id}/send-now`).then(response => response.status);
+    const scheduler = () => runScheduler(db).then(result => result.sent);
+    const winner = first === 'manual' ? manual() : scheduler();
+    await pending;
+    let other;
+    try {
+      await a.delete(`/api/autosms/events/${event.id}`).expect(409);
+      other = first === 'manual' ? await scheduler() : await manual();
+    } finally {
+      release();
+    }
+    const won = await winner;
+    expect(attempts).toBe(1);
+    expect(won).toBe(first === 'manual' ? 200 : 1);
+    expect(other).toBe(first === 'manual' ? 0 : 409);
+    expect(await msgs()).toMatchObject([{status:'sent'}]);
+    expect((await eventRow(event.id)).status).toBe('sent');
+  });
+
+  it.each(['timeout','missing receipt','rejected'])('keeps %s distinct, private and blocked after a rule change', async variant => {
+    texting(true);
+    const a = await admin();
+    await setMode(a, {globalSendEnabled:true,sendMode:'auto'});
+    const event = await addEvent(a,'Sam Example','Consultation 215-555-0111',at(24*HOUR));
+    const eventId = event.id;
+    const path = `/api/autosms/events/${eventId}`;
+    const sensitive = 'Private provider reference 42 for +12155550111';
+    let calls = 0;
+    setClickSendFetch(async () => {
+      calls++;
+      if (variant === 'timeout') throw new Error(sensitive);
+      if (variant === 'missing receipt') return Response.json({response_code:'SUCCESS', data:{messages:[{message_id:'  '}]}});
+      return Response.json({response_code:'INVALID',response_msg:sensitive},{status:400});
+    });
+    const deliveryStatus = variant === 'rejected' ? 'failed' : 'unknown';
+    const answer = (await a.post(path+'/send-now').expect(200)).body;
+    expect(answer.success).toBe(false);
+    expect(!!answer.uncertain).toBe(deliveryStatus === 'unknown');
+    expect(JSON.stringify(answer)).not.toMatch(/Private|2155550111/);
+    expect(await msgs()).toMatchObject([{status:'failed',providerMessageId:null,sentAt:null}]);
+    expect((await msgs())[0].errorDetails).not.toMatch(/Private|2155550111/);
+    expect((await a.get('/api/autosms/events').expect(200)).body).toMatchObject([{status:'error',deliveryStatus}]);
+    const reader = await createUser({email:'operator@example.test',role:'virtual_assistant'});
+    const token = (await a.post('/api/admin/tokens').send({name:'SMS monitor',userId:reader.id,scopes:['autosms:read']}).expect(201)).body.token;
+    const check = async (name:string,args:object) => {
+      const response = await request(app).post('/api/agent/tools/autosms_'+name).set('Authorization','Bearer '+token).send(args).expect(200);
+      expect(JSON.stringify(response.body)).not.toMatch(/Private|2155550111|phoneNormalized|providerMessageId|errorDetails|dedupeKey/);
+      return response.body.result;
+    };
+    expect((await check('events',{})).events).toMatchObject([{eventId,deliveryStatus}]);
+    expect(await check('event_status',{eventId})).toMatchObject({eventId,deliveryStatus});
+    expect((await check('history',{eventId,status:deliveryStatus})).messages).toMatchObject([{eventId,deliveryStatus,sentAt:null}]);
+    expect((await check('delivery_check',{eventId})).blockers).toContain(deliveryStatus === 'unknown' ? 'delivery_unknown' : 'previous_failure');
+    if (deliveryStatus === 'unknown') await a.delete(path).expect(409);
+    await a.post('/api/autosms/rules').send({eventType:'consultation',offsetHours:24,offsetMinutes:0}).expect(200);
+    // Even an old event-state reset and legacy key cannot free this occurrence.
+    await db.update(smsMessages).set({dedupeKey:`${eventId}:${at(24*HOUR).toISOString()}:manual`});
+    await db.update(smsEvents).set({status:'ready'}).where(eq(smsEvents.id,eventId));
+    await a.post(path+'/send-now').expect(409);
+    expect(await runScheduler(db)).toMatchObject({sent:0});
+    expect(calls).toBe(1);
+    expect(await msgs()).toHaveLength(1);
+  });
+
+  it('reserves one queued reminder across overlapping rules and approves that row once', async () => {
+    texting(true);
+    const a = await admin();
+    await setMode(a, {globalSendEnabled:true,sendMode:'manual_approval'});
+    const event = await addEvent(a,'Sam Example','Consultation 215-555-0111',at(24*HOUR));
+    await a.post('/api/autosms/rules').send({eventType:'unknown',offsetHours:24,offsetMinutes:0}).expect(200);
+    await Promise.all([runScheduler(db),runScheduler(db)]);
+    const [queued] = await msgs();
+    expect(await msgs()).toMatchObject([{status:'queued'}]);
+    const approve = () => a.post(`/api/autosms/events/${event.id}/send-now`);
+    const [one,two] = await Promise.all([approve(),approve(),runScheduler(db)]);
+    expect([one.status,two.status].sort()).toEqual([200,409]);
+    expect(await msgs()).toMatchObject([{id:queued.id,status:'sent'}]);
     expect(sent).toHaveLength(1);
   });
 
@@ -431,7 +525,7 @@ describe('scheduler (SMS-027..036)', () => {
     expect(await runScheduler(db)).toMatchObject({ processed: 1, sent: 0 }); // 11 min early
     setSchedulerClock(() => at(60_000));
     expect((await runScheduler(db)).sent).toBe(1); // 10 min early
-    expect((await msgs())[0]).toMatchObject({ status: 'dry_run', sendOffset: '24h0m', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:${(await db.select().from(smsRules).where(eq(smsRules.eventType, 'consultation')))[0]!.id}` });
+    expect((await msgs())[0]).toMatchObject({ status: 'dry_run', sendOffset: '24h0m', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:reminder` });
     expect((await eventRow(e.id)).status).toBe('sent');
   });
 
@@ -540,6 +634,19 @@ describe('scheduler (SMS-027..036)', () => {
     expect((await msgs())[0]).toMatchObject({ status: 'sent', providerMessageId: 'm-1', sendOffset: '24h0m' });
     expect((await msgs())[0]!.sentAt).not.toBeNull();
     expect((await msgs())[0]!.scheduledAt!.toISOString()).toBe(T0.toISOString());
+  });
+
+  it('keeps an ambiguous provider success out of sent counts and never schedules a second text', async () => {
+    const a = await admin();
+    await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
+    await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
+    texting(true);
+    clicksendReply = () => ({ ok: true, json: { response_code: 'SUCCESS', data: { messages: [{ message_id: '   ' }] } } });
+    expect(await runScheduler(db)).toMatchObject({ errors: 1, sent: 0 });
+    expect((await msgs())[0]).toMatchObject({ status: 'failed', providerMessageId: null, errorDetails: expect.stringMatching(/verify/i) });
+    await runScheduler(db);
+    expect(sent).toHaveLength(1);
+    expect(await msgs()).toHaveLength(1);
   });
 
   it('SMS-057 / A-SMS-16: the job interval setting only widens how early a text may go', async () => {
@@ -891,6 +998,64 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect(await eventRow(eb!.id)).toMatchObject({ status: 'ready', phoneNormalized: '+12155550109' });
     setSchedulerClock(() => at(24 * HOUR));
     expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1); // the new time has its own dedupe key
+  });
+
+  it('rechecks opt-out and appointment identity after calendar verification and before the claim', async () => {
+    texting(true);
+    const a = await admin();
+    const invite = ev('a','Consultation 215-555-0101',24);
+    fakeCalendar({primary:[invite]});
+    await setMode(a,{calendarFilters:[],calendarSyncEnabled:true,globalSendEnabled:true,sendMode:'manual_approval'});
+    await a.post('/api/autosms/scheduler/run').expect(200);
+    const [queued] = await msgs();
+    const eventId = queued.eventId!;
+    let change: 'optout'|'time' = 'optout';
+    setCalendarProvider(async () => ({
+      async listCalendars() { return [{id:'primary',summary:'Primary',primary:true}]; },
+      async listEvents() {
+        if (change === 'optout') await db.insert(smsOptOuts).values({phone:queued.phone});
+        else await db.update(smsEvents).set({eventStart:at(48*HOUR)}).where(eq(smsEvents.id,eventId));
+        return {items:[invite]};
+      },
+    }));
+    const url = `/api/autosms/events/${eventId}/send-now`;
+    await a.post(url).expect(409);
+    expect(await db.select().from(smsOptOuts)).toHaveLength(1);
+    await db.delete(smsOptOuts);
+    change = 'time';
+    await a.post(url).expect(409);
+    expect((await eventRow(eventId)).eventStart).toEqual(at(48*HOUR));
+    expect(await msgs()).toEqual([queued]);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('allows a genuinely rebooked time without accepting a late receipt for the previous occurrence', async () => {
+    texting(true);
+    const a = await admin();
+    const list = [ev('a','Consultation 215-555-0101',24)];
+    fakeCalendar({primary:list});
+    await setMode(a,{calendarFilters:[],calendarSyncEnabled:true,globalSendEnabled:true,sendMode:'auto'});
+    await a.post('/api/autosms/calendar/sync').expect(200);
+    const [event] = await db.select().from(smsEvents);
+    const url = `/api/autosms/events/${event.id}/send-now`;
+    let calls = 0;
+    setClickSendFetch(async () => {
+      calls++;
+      if (calls === 1) {
+        list[0] = ev('a','Consultation 215-555-0101',48);
+        await a.post('/api/autosms/calendar/sync').expect(200);
+      }
+      return Response.json({response_code:'SUCCESS',data:{messages:[{message_id:'private-id-'+calls}]}});
+    });
+    await a.post(url).expect(200);
+    expect((await eventRow(event.id))).toMatchObject({status:'ready',eventStart:at(48*HOUR)});
+    expect((await a.get('/api/autosms/events')).body).toMatchObject([{deliveryStatus:null}]);
+    await a.post(url).send({expectedStart:event.eventStart,expectedUpdatedAt:event.updatedAt}).expect(409);
+    expect(calls).toBe(1);
+    await a.post(url).send({expectedStart:at(48*HOUR)}).expect(200);
+    await a.post(url).expect(409);
+    expect(calls).toBe(2);
+    expect(new Set((await msgs()).map(m => m.dedupeKey)).size).toBe(2);
   });
 
   it('a conference added after queueing blocks approval and auto-replies, even if a filter now hides the invite', async () => {

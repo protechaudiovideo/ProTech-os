@@ -1,5 +1,6 @@
-import { boolean, index, jsonb, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, jsonb, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { core, customers, leads, projects, users } from './core';
+import { smsEvents } from './autosms';
 import { serviceTickets } from './service';
 import type { InquiryChannel, InquiryFacts, InquiryState } from '../inquiries';
 
@@ -54,3 +55,21 @@ export const inquiryFeeds = core.table(
   (t) => [primaryKey({ columns: [t.environment, t.channel] })],
 );
 export type InquiryFeed = typeof inquiryFeeds.$inferSelect;
+
+export const inquiryVisitLinks = core.table(
+  'inquiry_visit_links',
+  {
+    environment: text('environment').notNull(),
+    eventId: varchar('event_id')
+      .notNull()
+      .references(() => smsEvents.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'cascade' }),
+    inquiryId: uuid('inquiry_id').references(() => salesInquiries.id, { onDelete: 'cascade' }),
+    observedAt: stamp('observed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('inquiry_visit_customer_idx').on(t.environment, t.customerId, t.eventId),
+    uniqueIndex('inquiry_visit_inquiry_idx').on(t.environment, t.inquiryId, t.eventId),
+    index('inquiry_visit_event_idx').on(t.eventId),
+  ],
+);

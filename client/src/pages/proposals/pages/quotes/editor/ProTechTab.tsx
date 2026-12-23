@@ -8,20 +8,20 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Copy, ExternalLink, Link2, Se
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { checkPricingRules } from '@shared/proposals/pricing-rules';
-import { formatCents } from '@shared/proposals/money';
+import { currentHandoff, HandoffPanel, useProjectHandoff } from '../../../components/protech/ProjectHandoff';
 import { formatInstant } from '@shared/proposals/dates';
 import type { Opportunity, Project, Quote, Workspace } from '@shared/proposals/schemas';
 import { Badge, Banner, Button, Field, Select, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
 import { WORKSPACE_KEY } from '../../../lib/workspace';
 import { publicationsKey } from '../../../components/proposal/api';
-import { osFetch, type HandoffView, type RulesView, type SharingView } from '../../../lib/osApi';
+import { osFetch, type RulesView, type SharingView } from '../../../lib/osApi';
 import { contentOfDraft, type Draft } from './useQuoteDraft';
 import { SendToClientCard } from '../../../components/protech/SendToClientCard';
 import '../../../components/protech/protech-os.css';
 
 type Crew = 'standard' | 'with_alman';
-type Terms = 'standard' | 'wholeHome';
+type Terms = '' | 'standard' | 'newConstruction' | 'wholeHome';
 
 export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, project }: { onFix: (key: string) => void; quote: Quote; draft: Draft; dirty: boolean; ws: Workspace; opportunity: Opportunity | null; project: Project | null }) {
   const qc = useQueryClient();
@@ -29,10 +29,10 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
   const [, navigate] = useLocation();
   const rules = useQuery({ queryKey: ['os-rules', quote.id, quote.rev], queryFn: () => osFetch<RulesView>(`/rules?quoteId=${encodeURIComponent(quote.id)}`) });
   const sharing = useQuery({ queryKey: ['os-sharing', quote.id], queryFn: () => osFetch<SharingView>(`/quotes/${encodeURIComponent(quote.id)}/sharing`), refetchInterval: quote.status === 'presented' ? 15_000 : false });
-  const handoff = useQuery({ queryKey: ['os-handoff', project?.id], enabled: !!project, queryFn: () => osFetch<{ handoff: HandoffView | null }>(`/projects/${encodeURIComponent(project!.id)}/handoff`) });
+  const handoff = useProjectHandoff(project?.id);
   const [crew, setCrew] = useState<Crew>((draft.crew || 'with_alman') as Crew);
-  const [terms, setTerms] = useState<Terms>((draft.paymentTermsKey || 'standard') as Terms);
-  const [busy, setBusy] = useState<null | 'rules' | 'job' | 'share' | 'link' | 'handoff'>(null);
+  const [terms, setTerms] = useState<Terms>(draft.paymentTermsKey || '');
+  const [busy, setBusy] = useState<null | 'rules' | 'job' | 'share' | 'link'>(null);
   const [error, setError] = useState<unknown>(null);
   const [link, setLink] = useState<string | null>(null);
   const [changes, setChanges] = useState<string[]>([]);
@@ -43,7 +43,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
     ? checkPricingRules(contentOfDraft(draft), rules.data.rules, { today: ws.today, expiresOn: draft.expiresOn })
     : rules.data?.issues ?? [];
   const blocking = issues.filter((i) => i.blocking);
-  const unapplied = draft.crew !== crew || draft.paymentTermsKey !== terms;
+  const unapplied = draft.crew !== crew || (draft.paymentTermsKey || '') !== terms;
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: WORKSPACE_KEY });
@@ -79,13 +79,9 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
     await refresh();
     toast.show({ kind: 'success', message: r.linkUrl ? 'Shared. Copy the link and send it to the client yourself.' : 'Shared on the customer’s page.' });
   });
-  const makeJob = () => act('handoff', async () => {
-    await osFetch(`/projects/${encodeURIComponent(project!.id)}/handoff`, { body: {} });
-    await qc.invalidateQueries({ queryKey: ['os-handoff', project!.id] });
-  });
 
   const latest = sharing.data?.shared[0] ?? null;
-  const h = handoff.data?.handoff ?? null;
+  const h = currentHandoff(handoff);
 
   // D-43: imported history is never shared, signed, given a job or re-priced; Revise makes a version that can.
   if (quote.importedFrom === 'dtools') {
@@ -128,9 +124,11 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
                   </Select>
                 )}
               </Field>
-              <Field label="Payment terms">
+              <Field label="Payment terms" hint="Use standard terms for existing homes of any size.">
                 {(p) => (
                   <Select {...p} value={terms} onChange={(e) => setTerms(e.target.value as Terms)} data-testid="select-terms">
+                    {!draft.paymentTermsKey && <option value="">Keep custom schedule</option>}
+                    {draft.paymentTermsKey === 'wholeHome' && <option value="wholeHome">Saved whole-home schedule</option>}
                     {(rules.data?.paymentTerms ?? []).map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                   </Select>
                 )}
@@ -165,7 +163,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
         <p className="small muted">The rack design belongs to the job. Before acceptance the job waits at the Proposal stage; acceptance creates the equipment list from this proposal.</p>
         <div className="row">
           <Button icon={<Server aria-hidden />} pending={busy === 'job'} onClick={() => void designRacks()} data-testid="button-design-racks">Design racks</Button>
-          {h && <a className="btn" href={`/projects/${h.coreProjectId}`} data-testid="link-open-job"><ExternalLink aria-hidden /> Open job</a>}
+          {h && handoff.data?.canOpenJob && <a className="btn" href={`/projects/${h.coreProjectId}`} data-testid="link-open-job"><ExternalLink aria-hidden /> Open job</a>}
         </div>
       </section>
 
@@ -175,9 +173,11 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
           <Banner kind="success" title={quote.acceptanceSnapshot?.method === 'e_signature' ? `Signed by ${quote.acceptanceSnapshot.approverName}` : 'Accepted'}>
             {quote.acceptanceSnapshot?.method === 'e_signature' ? `The client accepted on their page and signed with ProTech Sign (${formatInstant(quote.acceptanceSnapshot.acceptedAt)}).` : 'Approval was recorded in ProTech OS.'}
           </Banner>
+        ) : !ws.canRelease ? (
+          <p className="small muted" data-testid="owner-review-required">Ben reviews the final proposal and shares it with the client. You can still edit the draft and preview it privately.</p>
         ) : (
           <>
-            <p className="small muted">Sharing marks the proposal Presented and shows this exact copy on the customer’s private page, where they can accept and sign. ProTech OS sends nothing: copy the link and send it yourself.</p>
+            <p className="small muted">Sharing marks the proposal Presented and puts this copy on the customer’s private page. They can accept and sign there. You send the link yourself.</p>
             {dirty && <Banner kind="warn">Save your changes before sharing.</Banner>}
             {blocking.length > 0 && <Banner kind="warn">Resolve {blocking.length} pricing {blocking.length === 1 ? 'issue' : 'issues'} before sharing. <button type="button" className="underline" onClick={() => document.getElementById('os-rules-h')?.scrollIntoView({ block: 'center' })}>Review issues</button></Banner>}
             <div className="row">
@@ -195,7 +195,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
           </div>
         )}
         {link && <p className="xs muted">This link opens the customer’s private page. Any earlier link for this customer no longer works.</p>}
-        {!link && latest && <p className="xs muted">On the customer’s page since {formatInstant(latest.sharedAt)}. To send the link again, copy it from the customer page or make a new link (the old one stops working).</p>}
+        {!link && latest && <p className="xs muted">On the customer’s page since {formatInstant(latest.sharedAt)}.{ws.canRelease && ' Copy the link from the customer page or make a new link to replace it.'}</p>}
         {latest?.signature && (
           <p className="small" data-testid="text-signature-status">
             {latest.signature === 'waiting' ? 'The client opened the signing page and has not finished signing yet.' : latest.signature === 'accepted' ? `Signed by ${latest.signerName}.` : latest.signature === 'declined' ? 'The client declined or the signing link expired.' : 'Signed; finishing up.'}
@@ -205,30 +205,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
 
       <SendToClientCard quote={quote} disabled={dirty || blocking.length > 0} />
 
-      {project && (
-        <section className="card card-pad stack" aria-labelledby="os-handoff-h">
-          <h2 className="qe-h2" id="os-handoff-h">After acceptance</h2>
-          {h ? (
-            <>
-              <p className="small" data-testid="text-handoff">
-                <span className="os-badge">Created in ProTech OS</span> Job and equipment list made: {h.equipmentLines} equipment line{h.equipmentLines === 1 ? '' : 's'}, reconciled from this proposal (Purchasing can go ahead once the deposit clears).
-              </p>
-              <table className="os-milestones" data-testid="table-milestones">
-                <tbody>
-                  {h.milestones.map((m) => (
-                    <tr key={m.key}><td><strong>{m.label}</strong> <span className="muted">{m.percent}%</span><div className="xs muted">{m.due}</div></td><td className="r">{formatCents(m.amountCents)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          ) : handoff.isLoading ? <p className="small muted">Loading…</p> : (
-            <div className="stack">
-              <p className="small muted">No job was made from this project yet.</p>
-              <div><Button pending={busy === 'handoff'} onClick={() => void makeJob()}>Create the job and equipment list</Button></div>
-            </div>
-          )}
-        </section>
-      )}
+      {project && <HandoffPanel key={project.id} projectId={project.id} query={handoff} onQuote />}
     </div>
   );
 }

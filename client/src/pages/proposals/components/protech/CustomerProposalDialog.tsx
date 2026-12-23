@@ -15,7 +15,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<CustomerHit | null>(null);
   const [name, setName] = useState('');
   const [crew, setCrew] = useState<'with_alman' | 'standard'>('with_alman');
-  const [terms, setTerms] = useState<'standard' | 'wholeHome'>('standard');
+  const [terms, setTerms] = useState<'standard' | 'newConstruction'>('standard');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const navigate = useNavigate();
@@ -90,11 +90,11 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
               </Select>
             )}
           </Field>
-          <Field label="Payment terms">
+          <Field label="Construction type">
             {(p) => (
               <Select {...p} value={terms} onChange={(e) => setTerms(e.target.value as typeof terms)} data-testid="select-new-terms">
-                <option value="standard">Standard (50/40/10)</option>
-                <option value="wholeHome">Whole-home (30/30/30/10)</option>
+                <option value="standard">Existing home or other (50/40/10)</option>
+                <option value="newConstruction">New construction (30/30/30/10)</option>
               </Select>
             )}
           </Field>

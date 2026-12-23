@@ -1,4 +1,5 @@
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
+import { DesignChecks } from './DesignChecks';
 import { BenchTests } from './BenchTests';
 import { InquiryAction } from './Inquiries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,7 +47,7 @@ function Equipment({ lines }: { lines: EngineeringLine[] }) {
   );
 }
 
-function FindingGroup({ review, disabled, findings, requirement, sources, lines, answers, onEdit, onTest, history }: {
+function FindingGroup({ review, disabled, findings, requirement, sources, lines, answers, onEdit, onTest, onRisk, history }: {
   review: EngineeringReview;
   disabled: boolean;
   findings: Finding[];
@@ -56,6 +57,7 @@ function FindingGroup({ review, disabled, findings, requirement, sources, lines,
   answers: Record<string, string>;
   onEdit?: (finding: Finding) => void;
   onTest?: (finding: Finding) => void;
+  onRisk?: (finding: Finding) => void;
   history?: NonNullable<EngineeringReview['corrections']>['history'];
 }) {
   const references = requirement?.sourceIds.map(id => sources.get(id)).filter(s => s !== undefined) ?? [];
@@ -85,12 +87,20 @@ function FindingGroup({ review, disabled, findings, requirement, sources, lines,
             {!sharedDetail && <p>{f.detail}</p>}
             {f.nextStep && <p className="eng-next">{f.nextStep}</p>}
             {answers[f.id] && <p className="small prewrap"><strong>Saved answer</strong> · {answers[f.id]}</p>}
+            {history?.filter(h => h.risk?.current && h.risk.findingId === f.id).map(h =>
+              <details key={h.id} className="eng-source">
+                <summary>Risk accepted by {h.actor} · {when(h.date)}</summary>
+                <p className="prewrap">{h.risk?.reason}</p>
+                <p className="prewrap muted">Evidence · {h.risk?.evidence}</p>
+              </details>)}
             {history && <TestNote history={history} findingId={f.id} />}
             <div className="eng-tools">
               {onEdit && !f.readOnly && (f.status === 'needs_information' || answers[f.id]) &&
                 <Button size="s" onClick={() => onEdit(f)}>{answers[f.id] ? 'Edit answer' : 'Answer'}</Button>}
               {onTest && !f.readOnly && f.status !== 'verified' &&
                 <Button size="s" variant={f.status === 'testing_required' ? 'default' : 'ghost'} onClick={() => onTest(f)}>Record test</Button>}
+              {onRisk && review.corrections?.eligibleRisks?.includes(f.id) &&
+                <Button size="s" variant="ghost" onClick={() => onRisk(f)}>Accept risk</Button>}
               {!f.readOnly && f.status !== 'verified' && <InquiryAction review={review} finding={f} disabled={disabled} />}
               {f.evidence.length > 0 && <details className="eng-source">
                 <summary>Evidence ({f.evidence.length})</summary>
@@ -211,6 +221,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       <FindingGroup key={id} review={review} disabled={editingDisabled || outdated} findings={items} requirement={requirements.get(id)} sources={sources} lines={lines}
         answers={review.answers} onEdit={canEdit && !editingDisabled ? openEditor : undefined}
         history={corrections?.history}
+        onRisk={corrections?.owner && !decisionBlocked ? finding => open({ kind: 'accept-risk', finding }) : undefined}
         onTest={corrections?.canTest && !decisionBlocked ? finding => open({ kind: 'manual-test', finding }) : undefined} />
     ));
   };
@@ -219,7 +230,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       <header className="eng-header">
         <h2 className="eng-heading">Design review</h2>
         <div className="muted small">
-          {context.origin === 'dtools' || quote.importedFrom ? 'D-Tools import' : 'ProTech OS'} · {reviewStatus[status]}
+          {context.origin === 'dtools' || quote.importedFrom ? 'D-Tools import' : 'ProTech OS'} · {!review.reviewedAt ? 'Unreviewed' : review.stale ? 'Out of date' : review.design?.review === 'incomplete' ? 'Incomplete review' : reviewStatus[status]}
           {review.reviewedAt && ` · ${when(review.reviewedAt)}`}
         </div>
         <Link className="btn btn-ghost btn-s" to="/engineering">All reviews</Link>
@@ -252,6 +263,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
       {status === 'failed' && <Banner kind="warn">Research stopped. Treat any unconfirmed requirements as open.</Banner>}
       {check.isError && !edit && <Banner kind="danger">{errorMessage(check.error)}</Banner>}
       {outdated && !dirty && <Banner kind="warn">The saved proposal changed. Reload the proposal before reviewing corrections.</Banner>}
+      {review.design && <DesignChecks design={review.design} disabled={decisionBlocked || waiting} />}
       {corrections && <DraftCorrections state={corrections} quote={quote} open={open} disabled={decisionBlocked} />}
       {corrections && decision && <CorrectionDialog selected={decision} review={review} state={corrections}
         disabled={decisionBlocked} close={() => setDecision(undefined)} />}

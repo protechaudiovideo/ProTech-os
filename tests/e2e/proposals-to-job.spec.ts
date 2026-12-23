@@ -24,7 +24,7 @@ test('a ProTech OS proposal: customer → pricing rules → client page → sign
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await login(page, 'pm@e2e.test');
+  await login(page, 'admin@e2e.test');
   const made = await call(page, 'POST', '/api/crm/customers', { displayName: customerName, email: `rivera-${run}@example.test`, property: { address1: '12 Elm St', city: 'Wayne', state: 'PA', postalCode: '19087' } });
   expect(made.status).toBe(201);
 
@@ -99,8 +99,35 @@ test('a ProTech OS proposal: customer → pricing rules → client page → sign
   });
 
   await test.step('ProTech sees it accepted, with the job, equipment list and milestones', async () => {
+    const unavailable = '**/api/proposals/os/projects/*/handoff';
+    await page.route(unavailable, route => route.fulfill({
+      status: 409, json: { code: 'billing_customer_review', error: 'Review the signed customer and linked job before continuing.' },
+    }));
     await page.goto(`/proposals/quotes/${quoteId}?tab=protech`);
     await expect(page.getByText(`Signed by ${customerName}`).first()).toBeVisible();
+    const panel = page.getByRole('region', { name: 'After acceptance' });
+    await expect(panel).toBeVisible();
+    const hold = page.getByTestId('handoff-unavailable');
+    await expect(hold).toContainText('Review the signed customer');
+    if (process.env.HANDOFF_PROOF) {
+      await panel.evaluate(e => e.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: process.env.HANDOFF_PROOF + '/conflict-' + info.project.name + '.png', animations: 'disabled' });
+    }
+    await expect(panel.getByRole('button', { name: 'Create the job and equipment list' })).toHaveCount(0);
+    await expect(page.getByTestId('link-open-job')).toHaveCount(0);
+    await page.unroute(unavailable);
+    await hold.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByTestId('text-handoff')).toContainText('2 equipment lines');
+
+    // A later failed refresh must also hide the previously loaded job and milestones.
+    await page.route(unavailable, route => route.fulfill({ status: 503, json: { error: 'Unavailable.' } }));
+    await panel.getByRole('button', { name: 'Refresh list' }).click();
+    await expect(hold).toBeVisible();
+    await expect(page.getByTestId('table-milestones')).toHaveCount(0);
+    await expect(page.getByTestId('link-open-job')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Create the job and equipment list' })).toHaveCount(0);
+    await page.unroute(unavailable);
+    await hold.getByRole('button', { name: 'Check again' }).click();
     await expect(page.getByTestId('text-handoff')).toContainText('2 equipment lines');
     await expect(page.getByTestId('table-milestones').locator('tr')).toHaveCount(3);
     await expect(page.getByTestId('table-milestones')).toContainText('First install day');

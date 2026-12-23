@@ -18,26 +18,29 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { useToast } from '@/hooks/use-toast';
-import { ApiError, del, get, patch, post, put } from '@/lib/api';
+import { ApiError, del, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { CO_KIND_LABELS, CO_STATUS_LABELS, DAILY_REPORT_TEXT_SECTIONS } from '@shared/lifecycle';
+import { CO_KIND_LABELS, CO_STATUS_LABELS } from '@shared/lifecycle';
 import { ChangeOrderClientRow } from './change-order-client';
 import { FieldChangeDialog, fieldKinds } from './field-change-dialog';
-import type { FieldChangeInput } from '@shared/field-change';
+import { FieldVisits } from './field-visits';
+import { TemporaryAccess } from './job-access';
+import { ReviewFields, ReviewSummary, emptyReview, reviewComplete, type ReviewDraft } from './change-review';
+import type { ChangeReview, FieldChangeInput } from '@shared/field-change';
 
 // ---------- Types (server answers) ----------
 
-export interface Permissions { runsJobs: boolean; field: boolean; money: boolean; approve: boolean; intake: boolean; canFieldChange?: boolean }
+export interface Permissions { canSeeKickoff?: boolean; assignedKickoff?: boolean; runsJobs: boolean; field: boolean; money: boolean; approve: boolean; intake: boolean; canFieldChange?: boolean }
 interface StageState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null; blockers: string[]; canConfirm: boolean }
 interface KickoffState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null }
 export interface LifecycleView {
   jobId: string; projectStage: string | null; stages: StageState[]; current: { key: string; label: string } | null; blocking: string[];
-  kickoff: KickoffState[]; kickoffDone: boolean; readyBlockers: string[];
+  versionedKickoff?: boolean; kickoff: KickoffState[]; kickoffDone: boolean; readyBlockers: string[];
   schedule: { installStart: string | null; installEnd: string | null; crew: Array<{ id: string; name: string }>; bookings: Array<{ id: string; title: string; startsAt: string }> };
   racks: { count: number; locked: number };
   permissions: Permissions;
 }
-export interface ReadinessLine { id: string; name: string; location: string | null; system: string | null; status: string; required: number; onHand: number; inTransit: number; short: number; ready: boolean; staged: boolean; eta: string | null; pickupLocation: string | null }
+export interface ReadinessLine { id: string; name: string; location: string | null; system: string | null; status: string; required: number; onHand: number; inTransit: number; short: number; ready: boolean; staged: boolean; eta: string | null; pickupLocation: string | null; hold?: string | null }
 export interface Readiness {
   lines: ReadinessLine[]; totals: { lines: number; ready: number; inTransit: number; short: number };
   pullList: Array<{ from: string; items: Array<{ id: string; name: string; quantity: number; location: string | null; staged: boolean }> }>;
@@ -45,15 +48,13 @@ export interface Readiness {
   blockers?: string[]; ready?: boolean; hasMaterialsList?: boolean;
 }
 interface CoLine {
+  review?: ChangeReview | null;
   id: string; kind: string; description: string; quantity: number; technicians: number | null; hours: number | null; note: string | null; photoUrl: string | null;
   source: string; createdByName: string | null; createdAt: string; promise: { note: string; by: string; on: string | null } | null;
   unitPriceCents?: number | null; creditCents?: number | null; amountCents?: number | null;
 }
-interface ChangeOrder { fixedPrice?: boolean; field?: FieldChangeInput | null; clientSigned?: boolean; clientDeclined?: boolean; id: string; seq: number; status: string; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null; lines: CoLine[]; laborRateCents?: number; totalCents?: number; unpriced?: number }
-interface Report { id: string; date: string; authorName: string; sections: Record<string, string>; toOrder: Array<{ item: string; quantity: number; note?: string }>; scopeChanges: Array<{ description: string; note?: string }>; submittedAt: string }
-interface Login { id: string; label: string; kind: string; url: string | null }
-interface Comm { id: string; kind: string; label: string; channel: string; dueAt: string; status: string; recipient: string | null; subject: string | null; body: string; detail: string | null; kindOn: boolean }
-
+interface ChangeOrder { sourceReview?:ChangeReview; scopeAccepted: boolean; revisedById?:string; privateEquipmentCostCents?:number | null; fixedPrice?: boolean; field?: FieldChangeInput | null; clientSigned?: boolean; clientDeclined?: boolean; id: string; seq: number; status: string; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null; lines: CoLine[]; laborRateCents?: number; totalCents?: number; unpriced?: number }
+interface Login { expiresAt?: string | null; id: string; label: string; kind: string; url: string | null }
 export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 export const usd = (c: number | null | undefined) => (c == null ? '—' : `${c < 0 ? '−' : ''}$${(Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const shortDate = (d: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—');
@@ -234,42 +235,11 @@ function ScheduleDialog({ jobId, view, onClose }: { jobId: string; view: Lifecyc
 
 // ---------- Client messages (LIF-050..055) ----------
 
-const COMM_STATUS: Record<string, string> = { prepared: 'Prepared', queued: 'Waiting in Auto SMS', held: 'Held (sending is off)', sent: 'Sent', failed: 'Failed', skipped: 'Skipped' };
-
-export function CommsCard({ jobId }: { jobId: string }) {
-  const { data } = useQuery<{ comms: Comm[] }>({ queryKey: [`/api/lifecycle/jobs/${jobId}/comms`] });
-  const refresh = useRefresh(jobId);
-  const fail = useFail();
-  const comms = data?.comms ?? [];
-  return (
-    <Card data-testid="card-comms">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="text-base">Client messages</CardTitle>
-        <Link href="/job-settings" className="text-xs text-primary hover:underline">Settings</Link>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        {comms.length === 0 && <p className="text-muted-foreground">Messages are prepared from the install date (accounts and Wi-Fi email, confirmation and morning texts) and after the final invoice.</p>}
-        {comms.map((c) => (
-          <div key={c.id} className="rounded-md border p-2" data-testid={`comm-${c.kind}`}>
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="font-medium">{c.label}</span>
-              <Badge variant="secondary">{COMM_STATUS[c.status] ?? c.status}</Badge>
-            </div>
-            <div className="text-xs text-muted-foreground">{when(c.dueAt)} · {c.channel === 'sms' ? 'Text' : 'Email'} to {c.recipient ?? 'no address on file'}{c.status === 'prepared' && !c.kindOn ? ' · Off in settings: not sent' : ''}</div>
-            {c.detail && <div className="mt-1 text-xs text-muted-foreground">{c.detail}</div>}
-            {c.status === 'prepared' && (
-              <Button size="sm" variant="ghost" className="mt-1" onClick={async () => { try { await post(`/api/lifecycle/jobs/${jobId}/comms/${c.id}/skip`); await refresh(); } catch (err) { fail(err); } }} data-testid={`button-skip-comm-${c.kind}`}>Skip</Button>
-            )}
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
+export { CommsCard } from './job-messages';
 
 // ---------- Readiness tab (LIF-020, LIF-030..033) ----------
 
-export function ReadinessTab({ jobId, view }: { jobId: string; view: LifecycleView }) {
+export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: LifecycleView; onKickoff?: () => void }) {
   const { data: r } = useQuery<Readiness>({ queryKey: [`/api/lifecycle/jobs/${jobId}/readiness`] });
   const refresh = useRefresh(jobId);
   const fail = useFail();
@@ -279,9 +249,10 @@ export function ReadinessTab({ jobId, view }: { jobId: string; view: LifecycleVi
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
+        {view.permissions.field && <FieldVisits jobId={jobId} />}
         <Card data-testid="card-readiness">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-            <CardTitle className="text-base">Readiness check</CardTitle>
+            <CardTitle className="text-base">All equipment</CardTitle>
             {r && <span className={cn('text-sm', r.ready ? 'text-green-700 dark:text-green-400' : 'text-amber-700 dark:text-amber-400')} data-testid="text-readiness">
               {r.totals.ready} of {r.totals.lines} lines here{r.totals.inTransit ? ` · ${r.totals.inTransit} in transit` : ''}{r.totals.short ? ` · ${r.totals.short} short` : ''}
             </span>}
@@ -298,6 +269,11 @@ export function ReadinessTab({ jobId, view }: { jobId: string; view: LifecycleVi
         <Card data-testid="card-kickoff">
           <CardHeader className="pb-3"><CardTitle className="text-base">Kickoff checklist</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
+            {view.versionedKickoff && view.permissions.canSeeKickoff && (
+              <Button variant="secondary" className="mb-1 min-h-11 w-full" onClick={onKickoff} data-testid="open-kickoff">
+                Open kickoff package
+              </Button>
+            )}
             {view.kickoff.map((k) => (
               <div key={k.key} className="flex items-start gap-2">
                 <Checkbox
@@ -326,12 +302,13 @@ export function ReadinessLines({ lines }: { lines: ReadinessLine[] }) {
       {lines.map((l) => (
         <li key={l.id} className="flex items-start justify-between gap-3 px-4 py-2.5" data-testid={`readiness-line-${l.id}`}>
           <div className="min-w-0">
-            <div className="font-medium">{l.name}</div>
+            <div className="break-words font-medium">{l.name}</div>
+            {l.hold && <div className="text-small text-warn">{l.hold}</div>}
             <div className="text-xs text-muted-foreground">{[l.status, l.location, l.pickupLocation].filter(Boolean).join(' · ')}{l.eta && !l.ready ? ` · due ${shortDate(l.eta)}` : ''}</div>
           </div>
           <div className="shrink-0 text-right">
             <div className={cn('text-xs font-medium', l.ready ? 'text-green-700 dark:text-green-400' : l.short ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400')}>
-              {l.ready ? 'Here' : l.short ? `${l.short} short` : 'In transit'}
+              {l.hold ? 'On hold' : l.ready ? 'Here' : l.short ? `${l.short} short` : 'In transit'}
             </div>
             <div className="text-xs tabular-nums text-muted-foreground">{l.onHand}/{l.required}{l.inTransit ? ` · ${l.inTransit} coming` : ''}</div>
           </div>
@@ -393,17 +370,19 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
   const proposals = !!user && (user.isAdmin || ['edit', 'manage'].includes(user.access.proposals ?? 'none'));
   const { data: coProposals } = useQuery<{ links: Array<{ changeOrderId: string; url: string }> }>({ queryKey: [`/api/proposals/os/jobs/${jobId}/change-order-proposals`], enabled: proposals });
   const [adding, setAdding] = useState(false);
-  const [quoting, setQuoting] = useState<{ parent?: ChangeOrder } | null>(null);
+  const [quoting, setQuoting] = useState<{ parent?: ChangeOrder; source?: CoLine; revision?: ChangeOrder } | null>(null);
   const { data: lifecycle } = useLifecycle(jobId);
   const refresh = useRefresh(jobId);
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const schedule = lifecycle?.schedule;
   const p = data.permissions;
+  const previous = quoting?.revision;
+  const equipment = previous?.lines.filter(l => l.kind === 'equipment');
   return (
     <div className="space-y-4">
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">{p.canFieldChange
-          ? 'Quote a fixed price for client approval or log a courtesy. Add unpriced changes to the office draft.'
+          ? 'Quote a standard addition or price an existing draft item. Ben reviews discounts, courtesies and exceptions.'
           : 'Capture changes for the office to review and price.'}</p>
         <div className="flex flex-col gap-2 sm:flex-row">
           {p.canFieldChange && <Button className="min-h-11" onClick={() => setQuoting({})} data-testid="button-field-change"><Plus /> New field change</Button>}
@@ -413,9 +392,13 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
         </div>
       </div>
       {data.changeOrders.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No change orders yet.</CardContent></Card>}
-      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} onExtend={() => setQuoting({ parent: co })} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
+      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} onExtend={() => setQuoting({ parent: co })}
+        onConvert={source => setQuoting({ source })} onRevise={() => setQuoting({ revision: co, parent: data.changeOrders.find(r => r.id === co.field?.parentId) })} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
       {p.canFieldChange && quoting && (
-        <FieldChangeDialog key={jobId} jobId={jobId} parent={quoting.parent} onClose={() => setQuoting(null)}
+        <FieldChangeDialog key={jobId} jobId={jobId} parent={quoting.parent} source={quoting.source}
+          revision={previous?.field ? { id:previous.id, seq:previous.seq, input:previous.field, items:previous.field.items.map((item,i) => ({
+            product:{ id:item.productId, name:equipment?.[i]?.description ?? 'Verify equipment', sku:'', priceCents:item.unitPriceCents }, quantity:String(item.quantity),
+          })) } : undefined} onClose={() => setQuoting(null)}
           onSaved={() => { setQuoting(null); void refresh(); }}
           calendar={schedule ? <>
             <p>{schedule.installStart ? `Install ${shortDate(schedule.installStart)}${schedule.installEnd && schedule.installEnd !== schedule.installStart ? ` to ${shortDate(schedule.installEnd)}` : ''}` : 'No installation dates set.'}</p>
@@ -428,7 +411,8 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
   );
 }
 
-function ChangeOrderCard({ jobId, co, p, onExtend, proposalUrl }: { onExtend: () => void; jobId: string; co: ChangeOrder; p: Permissions; proposalUrl?: string | null }) {
+function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposalUrl }: {
+  onConvert: (line:CoLine) => void; onRevise:() => void; onExtend: () => void; jobId: string; co: ChangeOrder; p: Permissions; proposalUrl?: string | null }) {
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const [busy, setBusy] = useState(false);
@@ -446,57 +430,74 @@ function ChangeOrderCard({ jobId, co, p, onExtend, proposalUrl }: { onExtend: ()
     setBusy(true);
     try { await fn(); await refresh(); } catch (err) { fail(err); } finally { setBusy(false); }
   };
-  const editable = co.status === 'draft' || co.status === 'ready';
-  const fieldStatus = co.clientDeclined ? 'Client declined' : co.clientSigned ? 'Client signed' : 'Awaiting signature';
+  const editable = co.status === 'draft' && !co.fixedPrice;
+  const courtesy = co.field?.kind === 'courtesy';
+  const requiresReview = co.lines.some(line => line.kind !== 'note' && !line.review);
+  const separateApproval = co.lines.some(line => line.kind === 'credit' || line.review?.ourMistake || (line.review && line.review.exception !== 'standard'));
+  const fieldStatus = co.status === 'ready' ? 'Ready for Ben' : co.status === 'declined' ? 'Returned' :
+    courtesy ? 'No charge recorded' : co.clientDeclined ? 'Client declined' : co.scopeAccepted ? 'Client signed' : co.status === 'sent' ? 'Awaiting signature' : 'Fixed price';
   const lines = co.field ? co.lines.filter(line => line.kind !== 'note') : co.lines;
   return (
     <Card data-testid={`card-change-order-${co.seq}`}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-base">Change order {co.seq}</CardTitle>
-          <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{co.fixedPrice ? (p.canFieldChange ? 'Fixed price' : fieldStatus) : CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
+          <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{co.fixedPrice ? fieldStatus : co.status === 'sent' && !co.sentAt ? 'Link ready' : CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
         </div>
         {p.money && co.totalCents != null && <div className="text-sm font-semibold tabular-nums" data-testid={`total-change-order-${co.seq}`}>{usd(co.totalCents)}{co.unpriced ? <span className="ml-1 text-xs font-normal text-amber-700"> · {co.unpriced} to price</span> : null}</div>}
       </CardHeader>
       <CardContent className="space-y-3 p-0">
+        {!co.scopeAccepted && !courtesy && co.status !== 'declined' && (
+          <p className="px-4 text-[13px] text-warn">Extra work is on hold until the client signs.</p>
+        )}
         {co.field && (
           <div className="space-y-1 px-4 text-sm [overflow-wrap:anywhere]">
             <p className="font-medium">{fieldKinds[co.field.kind]}{co.field.separateTrip && ' · Separate trip'}</p>
+            {co.field.review && <ReviewSummary review={co.field.review} />}
+            {co.field.sourceItemId && <div className="border-l-2 pl-2 text-[13px] text-muted-foreground">
+              <p>Original office request</p>
+              {co.sourceReview && <ReviewSummary review={co.sourceReview} />}
+            </div>}
             <p className="whitespace-pre-wrap">{co.field.description}</p>
+            {co.privateEquipmentCostCents !== undefined && <p className="text-[13px]">Private equipment cost · {co.privateEquipmentCostCents == null ? 'Incomplete' : usd(co.privateEquipmentCostCents)}</p>}
+            {courtesy && <p className="text-[13px]">{co.field.minutes} crew minutes · {co.status === 'courtesy' ? 'No invoice' : 'Proposed no charge'}</p>}
             <p className="text-muted-foreground">{co.field.schedule}</p>
             {p.canFieldChange && co.field.reason && <p className="text-muted-foreground">Private note · {co.field.reason}</p>}
           </div>
         )}
         <ul className="divide-y border-y text-sm">
-          {lines.map((l) => <CoLineRow fixedPrice={co.fixedPrice} key={l.id} line={l} p={p} editable={editable} jobId={jobId} rate={co.laborRateCents} />)}
+          {lines.map((l) => <CoLineRow onConvert={() => onConvert(l)} fixedPrice={co.fixedPrice} key={l.id} line={l} p={p} editable={editable} jobId={jobId} rate={co.laborRateCents} />)}
           {lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">No lines.</li>}
         </ul>
         {co.decisionNote && <p className="px-4 text-xs text-muted-foreground">Ben’s note: {co.decisionNote}</p>}
-        <ChangeOrderClientRow coId={co.id} seq={co.seq} status={co.status} hasLines={co.lines.length > 0}
-          canSend={p.runsJobs && p.money} canApprove={p.approve && p.money}
+        {!courtesy && !(co.fixedPrice && co.status === 'ready') && <ChangeOrderClientRow refresh={refresh} coId={co.id} seq={co.seq} status={co.status} hasLines={co.lines.length > 0}
+          canSend={p.runsJobs && p.money && !(proposalUrl && co.status === 'approved')} canApprove={p.approve && p.money && !proposalUrl && !separateApproval && !requiresReview && !co.fixedPrice}
           field={co.fixedPrice || co.clientSigned ? {
             signed: !!co.clientSigned, declined: !!co.clientDeclined, onExtend: p.canFieldChange ? onExtend : undefined,
-          } : undefined} />
+          } : undefined} />}
         <div className="flex flex-wrap gap-2 px-4 pb-4">
+          {co.field && (co.status === 'declined' || co.clientDeclined) && !co.revisedById &&
+            <Button variant="outline" className="min-h-11" onClick={onRevise}>Revise field change</Button>}
+          {co.revisedById && <p className="text-sm text-muted-foreground">A newer revision is on this job.</p>}
           {co.status === 'draft' && p.runsJobs && p.money && co.lines.length > 0 && (
-            <Button size="sm" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>
+            <Button className="min-h-11" disabled={busy || requiresReview || !!co.unpriced} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>
           )}
           {co.status === 'ready' && p.approve && (
             <>
-              <Button size="sm" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/approve`))} data-testid={`button-approve-change-order-${co.seq}`}>Approve</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => { const note = window.prompt('What should change? (optional)') ?? undefined; void act(() => post(`/api/lifecycle/change-orders/${co.id}/decline`, { note })); }} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
+              <Button className="min-h-11" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/approve`))} data-testid={`button-approve-change-order-${co.seq}`}>{courtesy ? 'Approve no charge' : 'Approve'}</Button>
+              <Button className="min-h-11" variant="outline" disabled={busy} onClick={() => { const note = window.prompt('What should change? (optional)'); if (note === null) return; void act(() => post(`/api/lifecycle/change-orders/${co.id}/decline`, { note })); }} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
             </>
           )}
           {co.status === 'ready' && !p.approve && <span className="text-xs text-muted-foreground">Waiting for Ben’s approval.</span>}
-          {!co.fixedPrice && co.status === 'approved' && p.runsJobs && p.money && (
+          {!co.fixedPrice && !proposalUrl && co.status === 'approved' && p.runsJobs && p.money && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/mark-sent`))} data-testid={`button-mark-sent-change-order-${co.seq}`}>Mark sent to client</Button>
           )}
-          {!co.fixedPrice && proposalUrl !== undefined && co.status !== 'declined' && co.lines.length > 0 && (
+          {!co.fixedPrice && proposalUrl !== undefined && (proposalUrl || co.status === 'approved') && co.lines.length > 0 && (
             proposalUrl
               ? <Button size="sm" variant="outline" asChild><Link href={proposalUrl} data-testid={`link-co-proposal-${co.seq}`}>Open change-order proposal</Link></Button>
               : <Button size="sm" variant="outline" disabled={busy} onClick={() => void makeProposal()} data-testid={`button-co-proposal-${co.seq}`}>Make a change-order proposal</Button>
           )}
-          {p.money && co.status !== 'declined' && co.lines.length > 0 && (
+          {p.money && !courtesy && ['approved','sent'].includes(co.status) && co.lines.length > 0 && (
             <Button size="sm" variant="ghost" asChild><a href={`/api/lifecycle/change-orders/${co.id}/pdf`} target="_blank" rel="noreferrer" data-testid={`link-pdf-change-order-${co.seq}`}><FileText /> PDF</a></Button>
           )}
         </div>
@@ -505,10 +506,13 @@ function ChangeOrderCard({ jobId, co, p, onExtend, proposalUrl }: { onExtend: ()
   );
 }
 
-function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice }: { fixedPrice?: boolean; line: CoLine; p: Permissions; editable: boolean; jobId: string; rate?: number }) {
+function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, onConvert }: { onConvert:() => void; fixedPrice?: boolean; line: CoLine; p: Permissions; editable: boolean; jobId: string; rate?: number }) {
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const [price, setPrice] = useState(l.unitPriceCents != null ? String(l.unitPriceCents / 100) : '');
+  const [editing, setEditing] = useState(false);
+  const [review, setReview] = useState<ReviewDraft>(l.review ?? emptyReview);
+  const [pending,setPending] = useState(false);
   const priceable = p.money && editable && (l.kind === 'scope' || l.kind === 'equipment');
   const detail = l.kind === 'labor'
     ? fixedPrice ? `${l.hours} crew hr${rate ? ` at ${usd(rate)}/hr` : ''}`
@@ -517,14 +521,34 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice }: { fixedPri
       : l.quantity !== 1 ? `Qty ${l.quantity}` : null;
   return (
     <li className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5" data-testid={`co-line-${l.id}`}>
-      <div className="flex min-w-0 flex-1 gap-3">
+      <div className="flex min-w-0 flex-[1_1_14rem] gap-3">
         {l.photoUrl && <a href={l.photoUrl} target="_blank" rel="noreferrer" className="shrink-0"><img src={l.photoUrl} alt="" className="size-12 rounded object-cover" /></a>}
         <div className="min-w-0">
           <div className="font-medium [overflow-wrap:anywhere]">{l.description}</div>
-          <div className="text-xs text-muted-foreground">{[CO_KIND_LABELS[l.kind] ?? l.kind, detail, l.note, l.createdByName ? `by ${l.createdByName}` : null].filter(Boolean).join(' · ')}</div>
+          {l.review && <ReviewSummary review={l.review} />}
+          <div className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{[CO_KIND_LABELS[l.kind] ?? l.kind, detail, l.note, l.createdByName ? `by ${l.createdByName}` : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {p.canFieldChange && editable && !fixedPrice && l.kind === 'scope' && l.unitPriceCents == null &&
+          <Button variant="outline" className="min-h-11" onClick={onConvert}>Quote on site</Button>}
+        {p.runsJobs && p.money && editable && l.kind !== 'note' && (
+          <Button variant="outline" className="min-h-11" onClick={() => setEditing(true)}>{l.review ? 'Edit details' : 'Record requester'}</Button>
+        )}
+        {editing && <Dialog open onOpenChange={setEditing}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Review the change</DialogTitle><DialogDescription>{l.description}</DialogDescription></DialogHeader>
+            <ReviewFields prefix="office" value={review} set={setReview} />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button disabled={pending || !reviewComplete(review)} onClick={async () => {
+                setPending(true);
+                try { await patch(`/api/lifecycle/change-order-items/${l.id}`,{review}); await refresh(); setEditing(false); }
+                catch (err) { fail(err); } finally { setPending(false); }
+              }}>Save details</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>}
         {priceable && (
           <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); try { await patch(`/api/lifecycle/change-order-items/${l.id}`, { unitPriceCents: price === '' ? null : Math.round(Number(price) * 100) }); await refresh(); } catch (err) { fail(err); } }}>
             <span className="text-xs text-muted-foreground">$</span>
@@ -573,6 +597,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
   const fail = useFail();
   const { toast } = useToast();
   const [kind, setKind] = useState('scope');
+  const [review,setReview] = useState<ReviewDraft>(emptyReview);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [qty, setQty] = useState('1');
@@ -590,7 +615,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
     setBusy(true);
     try {
       const photoFileId = photo ? await uploadPhoto(photo) : undefined;
-      const body: Record<string, unknown> = { kind, description, note: note || undefined, photoFileId };
+      const body: Record<string, unknown> = { kind, description, ...(reviewComplete(review) && { review }), note: note || undefined, photoFileId };
       if (kind === 'equipment' || kind === 'scope') { body.quantity = Number(qty) || 1; if (money && price) body.unitPriceCents = Math.round(Number(price) * 100); }
       if (kind === 'labor') { body.technicians = Number(techs) || 1; body.hours = Number(hours) || undefined; }
       if (kind === 'credit') { body.creditCents = Math.round(Number(credit) * 100); body.promiseNote = promiseNote; body.promisedBy = promisedBy; }
@@ -634,6 +659,11 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
               <div className="space-y-1"><Label htmlFor="co-promised-by">Promised by</Label><Input id="co-promised-by" value={promisedBy} onChange={(e) => setPromisedBy(e.target.value)} data-testid="input-co-promised-by" /></div>
             </>
           )}
+          {kind !== 'note' && <details>
+            <summary className="min-h-11 cursor-pointer py-3 font-medium text-primary">Requester and cause</summary>
+            <ReviewFields prefix="capture" value={review} set={setReview} />
+            <p className="mt-1 text-[13px] text-muted-foreground">If unknown, leave these for the office to verify before approval.</p>
+          </details>}
           <div className="space-y-1"><Label htmlFor="co-note">Note</Label><Textarea id="co-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-co-note" /></div>
           <div>
             <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} data-testid="input-co-photo" />
@@ -652,116 +682,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
 
 // ---------- Daily reports (LIF-060..065) ----------
 
-export function DailyReportsTab({ jobId, view }: { jobId: string; view: LifecycleView }) {
-  const { data } = useQuery<{ reports: Report[]; purchaseRequests: Array<{ id: string; description: string; quantity: number; status: string; requestedByName: string | null }> | null }>({ queryKey: [`/api/lifecycle/jobs/${jobId}/daily-reports`] });
-  const [writing, setWriting] = useState(false);
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div className="space-y-4 lg:col-span-2">
-        {view.permissions.field && !writing && <Button onClick={() => setWriting(true)} data-testid="button-new-report"><Plus /> Today’s daily report</Button>}
-        {writing && <DailyReportForm jobId={jobId} onDone={() => setWriting(false)} />}
-        {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.reports.length === 0 ? (
-          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No daily reports yet.</CardContent></Card>
-        ) : data.reports.map((r) => <ReportCard key={r.id} r={r} />)}
-      </div>
-      {data?.purchaseRequests && (
-        <Card data-testid="card-purchase-requests">
-          <CardHeader className="pb-3"><CardTitle className="text-base">To order (from reports)</CardTitle></CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {data.purchaseRequests.length === 0 && <p className="text-muted-foreground">Nothing waiting.</p>}
-            {data.purchaseRequests.map((pr) => (
-              <div key={pr.id} className="flex items-start justify-between gap-2">
-                <div><div>{pr.quantity} × {pr.description}</div><div className="text-xs text-muted-foreground">{pr.requestedByName}</div></div>
-                <Badge variant="outline">{pr.status === 'needed' ? 'Flagged' : 'Requested'}</Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-function ReportCard({ r }: { r: Report }) {
-  return (
-    <Card data-testid={`card-report-${r.id}`}>
-      <CardHeader className="pb-2"><CardTitle className="text-base">{shortDate(r.date)} · {r.authorName}</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        {DAILY_REPORT_TEXT_SECTIONS.filter((s) => r.sections[s.key]?.trim()).map((s) => (
-          <div key={s.key}><div className="text-xs font-medium text-muted-foreground">{s.label}</div><p className="whitespace-pre-wrap">{r.sections[s.key]}</p></div>
-        ))}
-        {r.toOrder.length > 0 && <div><div className="text-xs font-medium text-muted-foreground">To order</div><ul className="ml-4 list-disc">{r.toOrder.map((t, i) => <li key={i}>{t.quantity} × {t.item}</li>)}</ul></div>}
-        {r.scopeChanges.length > 0 && <div><div className="text-xs font-medium text-muted-foreground">Scope changes</div><ul className="ml-4 list-disc">{r.scopeChanges.map((s, i) => <li key={i}>{s.description}</li>)}</ul></div>}
-      </CardContent>
-    </Card>
-  );
-}
-
-export function DailyReportForm({ jobId, onDone }: { jobId: string; onDone: () => void }) {
-  const { user } = useAuth();
-  const { data: engineering } = useQuery<{ notes: string[] }>({
-    queryKey: [`/api/engineering/field/${jobId}/notes`, user?.id],
-    queryFn: () => get(`/api/engineering/field/${jobId}/notes`),
-  });
-  const refresh = useRefresh(jobId);
-  const fail = useFail();
-  const { toast } = useToast();
-  const [text, setText] = useState<Record<string, string>>({});
-  const [toOrder, setToOrder] = useState<Array<{ item: string; quantity: string }>>([]);
-  const [scope, setScope] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      await post(`/api/lifecycle/jobs/${jobId}/daily-reports`, {
-        ...Object.fromEntries(DAILY_REPORT_TEXT_SECTIONS.map((s) => [s.key, text[s.key] ?? ''])),
-        toOrder: toOrder.filter((t) => t.item.trim()).map((t) => ({ item: t.item.trim(), quantity: Number(t.quantity) || 1 })),
-        scopeChanges: scope.filter((s) => s.trim()).map((s) => ({ description: s.trim() })),
-      });
-      toast({ title: 'Daily report filed' });
-      await refresh();
-      onDone();
-    } catch (err) { fail(err); } finally { setBusy(false); }
-  };
-  return (
-    <Card data-testid="form-daily-report">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Daily report</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
-        {!!engineering?.notes.length && <div className="rounded-lg bg-muted p-3 text-sm">
-          <strong>Included with your notes</strong>
-          {engineering.notes.map((line, i) => <p key={i}>{line}</p>)}
-        </div>}
-        {DAILY_REPORT_TEXT_SECTIONS.map((s) => (
-          <div key={s.key} className="space-y-1">
-            <Label htmlFor={`report-${s.key}`}>{s.label}</Label>
-            <Textarea id={`report-${s.key}`} rows={2} value={text[s.key] ?? ''} onChange={(e) => setText((t) => ({ ...t, [s.key]: e.target.value }))} data-testid={`input-report-${s.key}`} />
-          </div>
-        ))}
-        <div className="space-y-1">
-          <Label>To order</Label>
-          {toOrder.map((t, i) => (
-            <div key={i} className="flex gap-2">
-              <Input value={t.item} placeholder="Item" onChange={(e) => setToOrder((x) => x.map((y, j) => (j === i ? { ...y, item: e.target.value } : y)))} data-testid={`input-to-order-${i}`} />
-              <Input value={t.quantity} inputMode="numeric" className="w-16" aria-label="Quantity" onChange={(e) => setToOrder((x) => x.map((y, j) => (j === i ? { ...y, quantity: e.target.value } : y)))} />
-            </div>
-          ))}
-          <Button size="sm" variant="ghost" onClick={() => setToOrder((x) => [...x, { item: '', quantity: '1' }])} data-testid="button-add-to-order"><Plus /> Item to order</Button>
-        </div>
-        <div className="space-y-1">
-          <Label>Scope changes</Label>
-          {scope.map((s, i) => (
-            <Input key={i} value={s} placeholder="What the client asked for" onChange={(e) => setScope((x) => x.map((y, j) => (j === i ? e.target.value : y)))} data-testid={`input-scope-${i}`} />
-          ))}
-          <Button size="sm" variant="ghost" onClick={() => setScope((x) => [...x, ''])} data-testid="button-add-scope"><Plus /> Scope change</Button>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={submit} disabled={busy} data-testid="button-submit-report">{busy ? 'Filing…' : 'File report'}</Button>
-          <Button variant="outline" onClick={onDone}>Cancel</Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+export { DailyReportsTab, DailyReportForm } from './daily-reports';
 
 // ---------- Logins (LIF-080..083) ----------
 
@@ -770,9 +691,34 @@ export function LoginsList({ jobId, logins, canEdit, canReveal }: { jobId: strin
   const fail = useFail();
   const { toast } = useToast();
   const [shown, setShown] = useState<Record<string, { username: string; password: string; notes: string }>>({});
+  // A temporary value is cleared as soon as the user leaves the page or
+  // the form expires, and after one minute of viewing.
+  const clearTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = clearTimers.current;
+    const conceal = () => { if (document.hidden) setShown({}); };
+    document.addEventListener('visibilitychange',conceal);
+    return () => {
+      document.removeEventListener('visibilitychange',conceal);
+      timers.forEach(timer => clearTimeout(timer));
+      timers.clear();
+    };
+  }, [jobId]);
   const reveal = async (id: string) => {
     if (shown[id]) { setShown(({ [id]: _, ...rest }) => rest); return; }
-    try { const s = await post<{ username: string; password: string; notes: string }>(`/api/lifecycle/jobs/${jobId}/logins/${id}/reveal`); setShown((x) => ({ ...x, [id]: s })); } catch (err) { fail(err); }
+    try {
+      const s = await post<{ username: string; password: string; notes: string; expiresAt:string|null }>(`/api/lifecycle/jobs/${jobId}/logins/${id}/reveal`);
+      if (s.expiresAt) {
+        const remaining = Date.parse(s.expiresAt) - Date.now();
+        if (remaining <= 0 || document.hidden) return;
+        clearTimeout(clearTimers.current.get(id));
+        clearTimers.current.set(id,setTimeout(() => {
+          setShown(({ [id]: _, ...rest }) => rest);
+          clearTimers.current.delete(id);
+        }, Math.min(remaining,60_000)));
+      }
+      setShown((x) => ({ ...x, [id]: s }));
+    } catch (err) { fail(err); }
   };
   const copy = async (v: string) => { try { await navigator.clipboard.writeText(v); toast({ title: 'Copied' }); } catch { /* clipboard blocked */ } };
   if (!logins.length) return <p className="text-sm text-muted-foreground">No logins saved for this job.</p>;
@@ -784,9 +730,10 @@ export function LoginsList({ jobId, logins, canEdit, canReveal }: { jobId: strin
             <div className="flex min-w-0 items-center gap-2"><KeyRound className="size-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{l.label}</span><Badge variant="outline" className="shrink-0">{l.kind === 'wifi' ? 'Wi-Fi' : l.kind}</Badge></div>
             <div className="flex shrink-0 gap-1">
               {canReveal && <Button size="sm" variant="outline" onClick={() => reveal(l.id)} data-testid={`button-reveal-${l.id}`}>{shown[l.id] ? <><EyeOff /> Hide</> : <><Eye /> Show</>}</Button>}
-              {canEdit && <Button size="icon" variant="ghost" aria-label="Remove login" onClick={async () => { if (!window.confirm(`Remove “${l.label}”?`)) return; try { await del(`/api/lifecycle/jobs/${jobId}/logins/${l.id}`); await refresh(); } catch (err) { fail(err); } }}><Trash2 /></Button>}
+              {canEdit && !l.expiresAt && <Button size="icon" variant="ghost" aria-label="Remove login" onClick={async () => { if (!window.confirm(`Remove “${l.label}”?`)) return; try { await del(`/api/lifecycle/jobs/${jobId}/logins/${l.id}`); await refresh(); } catch (err) { fail(err); } }}><Trash2 /></Button>}
             </div>
           </div>
+          {l.expiresAt && <p className="text-xs text-muted-foreground">Temporary · expires {new Date(l.expiresAt).toLocaleString()}</p>}
           {l.url && <div className="truncate text-xs text-muted-foreground">{l.url}</div>}
           {shown[l.id] && (
             <div className="grid gap-1 rounded bg-muted/50 p-2 font-mono text-xs" data-testid={`secret-${l.id}`}>
@@ -813,8 +760,9 @@ export function LoginsTab({ jobId }: { jobId: string }) {
       </CardHeader>
       <CardContent className="space-y-2">
         {!data.configured && <p className="text-sm text-amber-700">Saving logins needs DATA_ENCRYPTION_KEY to be set.</p>}
-        <p className="text-xs text-muted-foreground">Stored encrypted. Each “Show” is recorded. Never post passwords in Slack.</p>
+        <p className="text-[13px] text-muted-foreground">Each view is recorded. Keep access details out of messages.</p>
         <LoginsList jobId={jobId} logins={data.logins} canEdit={data.canEdit} canReveal={data.canReveal} />
+        {data.canEdit && data.configured && <TemporaryAccess jobId={jobId} />}
       </CardContent>
       {adding && <AddLoginDialog jobId={jobId} onClose={() => setAdding(false)} />}
     </Card>

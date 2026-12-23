@@ -8,6 +8,25 @@ Status: built. `S` = server test (`tests/server/onboarding.test.ts`, real Postgr
 `tests/server/onboarding-rules.test.ts`), `B` = browser test (`tests/e2e/onboarding.spec.ts`, desktop and phone).
 Phone screens: `../design-system/screens/onboarding-*.png`.
 
+## Training review and live procedures
+
+Open **Onboarding → Library → Handbook** to check a procedure. Choose **Start a job**, **Prepare equipment** or **Finish the day**. A fresh read checks the exact Notion section against the owner’s approval. A missing connection, incomplete read, changed page or unverified approval withholds the instructions. Ask the owner to resolve it. Training material cannot substitute for a missing procedure.
+
+**Managers** can publish training, review a version in **Content**, and see who reviewed and signed each version. Publishing opens a new review. Earlier completions, reviews and signatures remain tied to their original version. The old approval flag was also set by manager actions. It is retained unchanged and displayed as unverified unless the owner has signed that version.
+
+**The signed-in company owner** can approve reviewed training. That approval applies only to the lesson. For handbook instructions, use **Content → Handbook**, check the exact Notion wording and confirm approval. Staff and authorized assistants can then read those steps. Changing the source or losing its approval blocks further reads. The owner can withdraw approval even if the page is inaccessible. A later restoration needs a fresh read and sign-off. No action here edits Notion, changes app permissions, authorizes a purchase or sends a message.
+
+### Source and access checks
+
+- Use only the existing PM handoff, purchasing rules and My Day references mapped in `server/onboarding/handbook-source.ts`. Preserve those links. Each procedure needs a single level-two heading, exactly **ProTech OS · Start a job**, **ProTech OS · Prepare equipment** or **ProTech OS · Finish the day**, on its respective page. The next level-one or level-two heading ends the section. Use plain paragraphs or list items with no links, nested blocks or restricted details. Keep each procedure within 50 items and 6,000 characters.
+- A dedicated read-only `HANDBOOK_NOTION_TOKEN` takes precedence when present. Otherwise an existing Engineering connection or the Sales rules connection can serve its exact configured page only. A failed connection stops the lookup. No shared credential receives additional page access. The reader makes bounded GET requests, never follows linked pages and discards incomplete reads.
+- Approval covers the page ID, topic, page edit time, heading, block identifiers, wording and order. Even a same-minute text edit invalidates this proof. A change outside the procedure can also invalidate it when Notion updates the page edit time. The server checks the owner’s identity on every approved read. Multiple active administrators require a valid `PROTECH_OWNER_USER_ID` for the owner resolver.
+- Migration `0098_training_approval` only adds nullable signature columns, an evidence constraint and the current procedure decision table. It does not update pre-existing rows. The immutable audit records the actor, decision and version without copying handbook text. The historical database column `owner_approved` is retained for compatibility. The public `ownerApproved` field comes from the independent signature.
+- The read-only MCP tool `onboarding_procedure_get` accepts only `topic` with `kickoff`, `equipment` or `daily_report`. It requires Onboarding view access and a matching read or write scope. The same result is available through its authenticated tool mirror and `GET /api/onboarding/procedures/:topic`. Only `approved` includes instructions. Stop on `missing`, `stale` or `unapproved`. Responses carry the check time, source and topic. Approved responses also carry the revision, source edit time and approval time.
+- `onboarding_library_search` and `onboarding_library_get` return training only. `onboarding_content_status` separates review, approval and unverified history. `onboarding_publication_audit` includes `content.owner_approved`. The tools cannot inspect unapproved handbook text, impersonate a reviewer or sign approvals. Review and approval requests require the exact version ID. Revision publication rejects caller-supplied approval flags.
+
+Verification lives in `tests/server/onboarding-governance.test.ts` and `tests/e2e/onboarding-governance.spec.ts`. Tests use synthetic staff, a local database and simulated Notion responses. No test contacts the live handbook.
+
 ## Who can do what (checked on the server)
 
 | Onboarding level | Default | Can |
@@ -54,7 +73,7 @@ Phone screens: `../design-system/screens/onboarding-*.png`.
 | ONB-081 | Approval records scope and restrictions; reopening a step lapses it and keeps the record | S |
 | ONB-082 | Admin override with a specific reason, audited; nobody approves themself (code and a database check) | S |
 | ONB-085 | Reviews: practicals to sign off, tool access, paperwork, check-ins due within a week | S, B |
-| ONB-090 | Content: list with "pending review", preview as a technician sees it with the answer key, mark reviewed | S, B |
+| ONB-090 | Training content, manager review of a specific version and separate owner sign-off | S, B |
 | ONB-091 | Edit text: publishes a new version; existing steps keep theirs unless reassigned (old evidence kept); financial and HR terms need confirmation | S |
 | ONB-092 | Retire an item | S (library) |
 | ONB-093 | Policies: publish the approved text; earlier acknowledgments stay on their version | S, B |

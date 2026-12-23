@@ -12,6 +12,7 @@ import { CHANNEL_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS, planTier, type T
 import { PhoneSections } from './common';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { TabStripNav } from '@/components/page-chrome';
+import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
@@ -313,11 +314,14 @@ interface PlanRow { id: string; customerId: string; tier: string; billingPeriod:
 
 export function ServiceTab({ customerId, customerName }: { customerId: string; customerName: string }) {
   const { user } = useAuth();
-  const { data: t, isLoading } = useQuery<{ tickets: TicketRow[] }>({ queryKey: [`/api/service/tickets?status=all&customerId=${customerId}`] });
+  const { data: t, isLoading, error, refetch } = useQuery<{ tickets: TicketRow[] }>({ queryKey: [`/api/service/tickets?status=all&customerId=${customerId}`] });
   const { data: p } = useQuery<{ plans: PlanRow[] }>({ queryKey: ['/api/service/plans?status=all'] });
+  const { data: agreements } = useQuery<{ contracts: Array<{ id: string; site: string; tier: string; coverage: string }> }>({
+    queryKey: [`/api/service/contracts?customerId=${customerId}`],
+  });
+  if (error) return <LoadError label="service tickets" error={error} retry={() => void refetch()} />;
   if (isLoading || !t) return <Loading />;
   const plans = (p?.plans ?? []).filter((x) => x.customerId === customerId);
-  const {data:agreements}=useQuery<{contracts:Array<{id:string;site:string;tier:string;coverage:string}>}>({queryKey:[`/api/service/contracts?customerId=${customerId}`]});
   const active = plans.find((x) => x.status === 'active');
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -333,7 +337,7 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
         <CardContent className="space-y-2 text-sm">
           {t.tickets.length === 0 && <p className="text-muted-foreground" data-testid="text-no-tickets">No service tickets.</p>}
           {t.tickets.map((x) => (
-            <Link key={x.id} href={`/service/tickets/${x.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 hover:bg-accent" data-testid={`hub-ticket-${x.number}`}>
+            <Link key={x.id} href={`/service/tickets/${x.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 [overflow-wrap:anywhere] hover:bg-accent" data-testid={`hub-ticket-${x.number}`}>
               <span className="min-w-0">
                 <span className="font-medium">{x.title}</span>
                 <span className="block text-xs text-muted-foreground">{[`Opened ${day(x.createdAt)}`, CHANNEL_LABELS[x.channel], x.siteName].filter(Boolean).join(' · ')}</span>

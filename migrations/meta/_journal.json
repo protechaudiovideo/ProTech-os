@@ -617,6 +617,146 @@
       "when": 1797541500087,
       "tag": "0087_crm_inquiries",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797541500088,
+      "tag": "0088_billing_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797541500089,
+      "tag": "0089_job_kickoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797541500090,
+      "tag": "0090_daily_report_leads",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797541500091,
+      "tag": "0091_fulfillment",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797541500092,
+      "tag": "0092_field_visits",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797541500093,
+      "tag": "0093_job_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797541500094,
+      "tag": "0094_service_guides",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797541500095,
+      "tag": "0095_change_review_and_job_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797541500096,
+      "tag": "0096_design_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797541500097,
+      "tag": "0097_today_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797541500098,
+      "tag": "0098_training_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797541500099,
+      "tag": "0099_invoice_follow_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797541500100,
+      "tag": "0100_consultation_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797541500101,
+      "tag": "0101_inquiry_visit_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797541500102,
+      "tag": "0102_invoice_instructions",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797541500103,
+      "tag": "0103_intake_properties",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797541500104,
+      "tag": "0104_install_date_clear",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797541500105,
+      "tag": "0105_deposit_customer",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797541500106,
+      "tag": "0106_portal_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797541500107,
+      "tag": "0107_payment_receipts",
+      "breakpoints": true
     }
   ]
 }

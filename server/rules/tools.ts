@@ -11,7 +11,7 @@ registerTool({
   module: 'core',
   access: 'read',
   description:
-    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, card split and who sees what. Always use these instead of rules remembered from Notion. Money values are in cents.',
+    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, whole-charge rewards card threshold and who sees what. Always use these instead of rules remembered from Notion. Money values are in cents.',
   input: { section: z.enum(BUSINESS_RULE_KEYS as [string, ...string[]]).optional() },
   async handler({ section }, { db, principal }) {
     const rules = visibleRules(await getBusinessRules(db), principal);

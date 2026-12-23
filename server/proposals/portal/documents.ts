@@ -39,7 +39,7 @@ const STEP_TITLE: Record<Step, (d: ClientDocument) => string> = {
   paid: (d) => `${d.kind === 'proposal' ? 'Deposit' : 'Change order'} paid: ${d.title}`,
 };
 
-/** Tells Ben (the admins) and whoever sent it; once per document and step. */
+/** The notification service checks current price and payment access for admins and the sender. */
 export async function notifyStep(db: Db, d: ClientDocument, step: Step, body?: string) {
   const ids = new Set(await adminIds(db));
   if (d.sentById) ids.add(d.sentById);
@@ -50,7 +50,10 @@ export async function notifyStep(db: Db, d: ClientDocument, step: Step, body?: s
   });
 }
 
-export async function timeline(db: Db, d: ClientDocument, key: string, title: string, body?: string | null, actorUserId?: string | null) {
+// Keep the historical (module, sourceRef) pair stable on retries. CRM uses
+// this step, rather than text matching, to withhold payments and scope prices.
+type PortalTimelineKey = Step | `choices:${string}` | `sent:${string}` | `declined:${number}` | `reminder:${string}`;
+export async function timeline(db: Db, d: ClientDocument, key: PortalTimelineKey, title: string, body?: string | null, actorUserId?: string | null) {
   if (!d.customerId) return;
   await addTimeline(db, { customerId: d.customerId, projectId: d.jobId, kind: d.kind === 'proposal' ? 'proposal' : 'document', module: 'proposals', sourceRef: `client-portal:${d.id}:${key}`, title, body: body ?? null, actorUserId: actorUserId ?? null });
 }
@@ -82,6 +85,7 @@ export function documentStatus(d: ClientDocument | null) {
     id: d.id, kind: d.kind, title: d.title,
     firstSentAt: iso(d.firstSentAt), lastSentAt: iso(d.lastSentAt), firstViewedAt: iso(d.firstViewedAt), lastViewedAt: iso(d.lastViewedAt), viewCount: d.viewCount,
     remindersSent: d.remindersSent, signedAt: iso(d.signedAt), signerName: d.signerName, acceptedAt: iso(d.acceptedAt), declinedAt: iso(d.declinedAt), declineReason: d.declineReason,
-    paidAt: iso(d.paidAt),
+    // Finance-authorized status reads attach ledger evidence. Send and link responses do not.
+    paidAt: null,
   };
 }

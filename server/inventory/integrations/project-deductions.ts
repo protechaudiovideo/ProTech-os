@@ -165,6 +165,14 @@ async function attempt(tx: Tx, row: Ledger, alertQueued: AlertQueued, occurredAt
   mode: ProjectDeductionRevertMode = projectDeductionRevertMode()) {
   if (!await cycleAllowed(tx, row.projectItemId, row.deductCycle, mode)) return cycleRejected(row, row.deductCycle);
   if (terminal(row)) return response(row, "already_processed");
+  const tracked=await tx.execute(sql`select 1 from purchasing.room_requirements r join purchasing.custody c on c.requirement_id=r.id
+    where r.item_id=${row.projectItemId} and r.archived_at is null and c.inventory_id is not null
+      and c.state not in ('released','restocked') limit 1`);
+  if (tracked.rows.length) {
+    const [updated]=await tx.update(deductions).set({result:'needs_review',reason:'room_custody: verify the existing warehouse pull before deducting again',
+      attempts:row.attempts+1,updatedAt:new Date()}).where(eq(deductions.id,row.id)).returning();
+    return response(updated!);
+  }
   const { item, reason, locationType, reserved, review, conflicts } = await matchingItem(tx, row);
   const next: Partial<typeof deductions.$inferInsert> = {
     attempts: row.attempts + 1, updatedAt: new Date(),
@@ -173,7 +181,11 @@ async function attempt(tx: Tx, row: Ledger, alertQueued: AlertQueued, occurredAt
   };
   if (item) {
     const qty = item.quantity;
-    if (reserved && item.originFolderId === null) {
+    const [holds]=(await tx.execute<{quantity:number}>(sql`select coalesce(sum(quantity),0)::int as quantity
+      from purchasing.custody where inventory_id=${item.id} and state='reserved'`)).rows;
+    if (holds?.quantity && row.requestedQty > (qty ?? 0)-holds.quantity) {
+      next.result='needs_review'; next.reason='room_custody: stock held for a room';
+    } else if (reserved && item.originFolderId === null) {
       next.result = "needs_review"; next.reason = "under_review_origin_unknown";
     } else if (item.category === "wire" || item.wireLengthFt !== null || item.lowStockLengthFt !== null) {
       next.result = "needs_match"; next.reason = "non_each_unit";

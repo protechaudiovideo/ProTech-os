@@ -57,7 +57,7 @@ export default function Dashboard() {
                             <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{doc.title}</div>
                             <div className="mt-0.5 truncate text-xs text-ink-muted">{doc.recipients.map((r) => r.name).join(", ") || "No recipients yet"} · updated {fmtAgo(doc.updatedAt)}</div>
                           </div>
-                          <StatusBadge status={doc.status} />
+                          <StatusBadge status={doc.status} portalManaged={doc.portalManaged} />
                           <ChevronRight className="size-4 shrink-0 text-ink-muted opacity-60" />
                         </Link>
                       </li>

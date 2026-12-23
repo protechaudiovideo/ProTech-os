@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, FileText, Truck } from 'lucide-react';
+import { ReviewStatus, StagingLink, useOrderCheck } from './procurement';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
-import { Chip, day, money, PurchasingTabs, StatusPill, useAct, useMeta, when, type Order } from './common';
+import { Chip, day, money, PurchasingTabs, StatusPill, ownerSetupMessage, useAct, useMeta, when, type Order } from './common';
 import { NewReturnDialog } from './more';
 import { Pad, rows, Section } from '../clean-kit';
 
@@ -128,6 +129,7 @@ export function OrderDetailPage({ id }: { id: string }) {
   const [tracking, setTracking] = useState('');
   const [received, setReceived] = useState<Record<string, string>>({});
   const [returning, setReturning] = useState(false);
+  const check = useOrderCheck(o);
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
   if (error) return <LoadError label="this order" error={error} retry={() => void refetch()} />;
   if (isLoading || !o) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
@@ -144,19 +146,22 @@ export function OrderDetailPage({ id }: { id: string }) {
         className="mb-4"
       />
 
+      {check.isError && <LoadError label="checkout checks" error={check.error} retry={() => void check.refetch()} />}
+      {check.data && !placed && <ReviewStatus order={o} check={check.data} canEdit={canEdit} />}
+      {placed && o.projectId && <div className="mb-4"><StagingLink projectId={o.projectId} /></div>}
       {o.status === 'needs_approval' && (
         <Section className="mb-5" title="Needs Ben's approval" testId="card-approval" bodyClassName="border-l-2 border-warn">
           <Pad>
             <ul className="list-disc space-y-1 pl-5" data-testid="list-approval-reasons">{o.approvalReasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
-            {meta?.canApprove ? (
+            {check.data?.purchaseOwner === 'owner' ? (
               <div className="space-y-2">
                 <Textarea rows={2} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-decision-note" />
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/approve`, { note: note || undefined }), 'Approved: GrokBot can place it')} data-testid="button-approve-order">Approve</Button>
+                  <Button size="sm" disabled={!check.data || check.data.holds.length>0 || check.data.recheck} onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/approve`, { note: note || undefined }), 'Approved: GrokBot can place it')} data-testid="button-approve-order">Approve</Button>
                   <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/decline`, { note: note || undefined }), 'Declined: the items are back on To order')} data-testid="button-decline-order">Decline</Button>
                 </div>
               </div>
-            ) : <p className="text-muted-foreground">Waiting for Ben.</p>}
+            ) : <p className="text-muted-foreground">{check.data?.purchaseOwner === 'unavailable' ? ownerSetupMessage : 'Waiting for Ben.'}</p>}
           </Pad>
         </Section>
       )}
@@ -167,7 +172,7 @@ export function OrderDetailPage({ id }: { id: string }) {
           action={o.mismatchStatus === 'accepted' && <Chip tone="good"><CheckCircle2 className="size-3" />Accepted by {o.mismatchResolvedByName}</Chip>}>
           <Pad>
             <ul className="list-disc space-y-1 pl-5" data-testid="list-mismatches">{o.mismatches.map((m, i) => <li key={i}>{m.message}</li>)}</ul>
-            {o.mismatchStatus === 'open' && meta?.canApprove && (
+            {o.mismatchStatus === 'open' && meta?.purchaseOwner === 'owner' && (
               <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/resolve-differences`, {}), 'Differences accepted')} data-testid="button-accept-differences">Accept the differences</Button>
             )}
           </Pad>

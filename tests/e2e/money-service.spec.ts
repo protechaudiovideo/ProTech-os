@@ -5,6 +5,8 @@ import { revealCrmControl } from './crm-sections';
 // manager. Runs on desktop and phone against the same database, so each step also works on the second run.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import pg from 'pg';
+import { E2E_DB } from '../../playwright.config';
 
 async function theaterJobId(page: Page) {
   const res = await page.request.get('/api/crm/projects?q=Theater&status=all');
@@ -19,14 +21,29 @@ async function noSideScroll(page: Page) {
 
 test('an admin sets up the job’s invoices; the pre-send check catches a missing first name; the overview shows QuickBooks off', async ({ page }) => {
   await login(page, 'admin@e2e.test');
-  const jobId = await theaterJobId(page);
+  // Purchasing tests the separate manual deposit workflow on the shared job.
+  // Never attach an authoritative unpaid schedule to that other test's project.
+  const db = new pg.Client({ connectionString: E2E_DB });
+  await db.connect();
+  const name = 'Schedule fixture ' + test.info().project.name;
+  let jobId: string;
+  try {
+    const { rows } = await db.query<{ id: string }>(`
+      with customer as (insert into core.customers(display_name, email)
+        values ('Schedule household', 'schedule@example.test') returning id)
+      insert into core.projects (customer_id, name, dtools_id, dtools_stage, price_cents)
+      select id, $1, gen_random_uuid()::text, 'Install', 2549999 from customer returning id
+    `, [name]);
+    jobId = rows[0]!.id;
+  } finally {
+    await db.end();
+  }
   await page.goto(`/projects/${jobId}?tab=invoices`);
   await expect(page.getByTestId('tab-invoices')).toBeVisible();
   const setup = page.getByTestId('card-invoice-setup');
-  if (await setup.isVisible()) {
-    await page.getByTestId('select-invoice-terms').selectOption('standard');
-    await page.getByTestId('button-save-schedule').click();
-  }
+  await expect(setup).toBeVisible();
+  await page.getByTestId('select-invoice-terms').selectOption('standard');
+  await page.getByTestId('button-save-schedule').click();
   await expect(page.getByTestId('text-invoice-terms')).toHaveText('Standard (50/40/10)');
   await expect(page.getByTestId('text-milestone-amount-1')).toHaveText('$12,750.00');
   await expect(page.getByTestId('text-milestone-amount-2')).toHaveText('$10,200.00');
@@ -37,7 +54,7 @@ test('an admin sets up the job’s invoices; the pre-send check catches a missin
 
   await page.goto('/invoices');
   await expect(page.getByTestId('text-page-title')).toHaveText('Invoices');
-  await expect(page.getByTestId('table-invoice-jobs')).toContainText('Theater');
+  await expect(page.getByTestId('table-invoice-jobs')).toContainText(name);
   await expect(page.getByTestId('text-qbo-state')).toContainText('Off — add QBO_CLIENT_ID');
   await expect(page.getByTestId('text-stripe')).toContainText('Test mode'); // the e2e server runs a fake Stripe (PAYMENTS_FAKE_STRIPE)
   await noSideScroll(page);

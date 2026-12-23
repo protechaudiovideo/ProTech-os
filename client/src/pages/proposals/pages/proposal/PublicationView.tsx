@@ -94,7 +94,7 @@ export default function PublicationView() {
       ) : (
         <>
           <div className="docframe-notes no-print">
-            <Banner kind="info" title="Private owner preview">
+            <Banner kind="info" title="Private staff preview">
               {p.delivery.explanation}
             </Banner>
             {!p.matchesCurrent && p.quoteStatus !== 'accepted' && (
@@ -107,12 +107,12 @@ export default function PublicationView() {
                 kind="success"
                 title="Current presented version"
                 action={
-                  <Link className="btn btn-s" to={`/quotes/${p.quoteId}?tab=review`}>
+                  p.canAccept && <Link className="btn btn-s" to={`/quotes/${p.quoteId}?tab=review`}>
                     <FileText aria-hidden /> Record offline approval
                   </Link>
                 }
               >
-                Awaiting the client’s decision. When they approve outside ProTech OS, record it against this exact snapshot.
+                Awaiting the client’s decision. Ben records any offline approval against this exact snapshot.
               </Banner>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { PrivateJobAccess } from '@/pages/crm/job-access';
 import { IntegrationHealthPage } from '@/pages/admin/health';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -103,6 +104,7 @@ function Routes() {
   // The client portal (one private link per job): proposals, change orders, invoices. No login.
   const portal = /^\/portal\/([A-Za-z0-9_-]{43})(\/|$)/.exec(location);
   if (portal) return <Suspense fallback={<AppOpening />}><PortalApp token={portal[1]!} /></Suspense>;
+  if (location === '/job-access') return <PrivateJobAccess />;
   // A client's private intake link (D-15) also needs no login.
   const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;

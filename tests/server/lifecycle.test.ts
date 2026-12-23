@@ -161,9 +161,10 @@ describe('LIF-001..006 stage gates', () => {
     }
     expect(res.body.kickoffDone).toBe(true);
 
-    // Readiness: the lines arrive, the field team ticks the van sundries.
-    await db.update(P.items).set({ lastUpdatedStatus1: 'Staples' }).where(eq(P.items.id, items[1]!.id));
-    await db.update(P.items).set({ lastUpdatedStatus1: 'Locker' }).where(eq(P.items.id, items[2]!.id));
+    // Receipt counts matter. A location alone cannot prove all units arrived.
+    await db.update(P.items).set({ qtyStaged: 2 }).where(eq(P.items.id, items[0]!.id));
+    await db.update(P.items).set({ lastUpdatedStatus1: 'Staples', qtyStaged: 1 }).where(eq(P.items.id, items[1]!.id));
+    await db.update(P.items).set({ lastUpdatedStatus1: 'Locker', qtyFromLocker: 1 }).where(eq(P.items.id, items[2]!.id));
     let r = await jules.get(`/api/lifecycle/jobs/${j.id}/readiness`);
     expect(r.body.totals).toMatchObject({ lines: 3, ready: 3, short: 0 });
     expect(r.body.pullList.map((p: { from: string }) => p.from)).toEqual(['NextFab', 'Locker']);
@@ -181,11 +182,11 @@ describe('LIF-001..006 stage gates', () => {
   });
 
   it('readiness counts each line: on hand, in transit, short', () => {
-    expect(lineReadiness({ id: '1', item_name: 'A', qty_required: 2, status: 'Staples' })).toMatchObject({ onHand: 2, inTransit: 0, short: 0, ready: true, status: 'NextFab' });
+    expect(lineReadiness({ id: '1', item_name: 'A', qty_required: 2, status: 'Staples' })).toMatchObject({ onHand: 0, inTransit: 0, short: 2, ready: false, status: 'NextFab' });
     expect(lineReadiness({ id: '2', item_name: 'B', qty_required: 3, qty_ordered: 2, status: 'Ordered' })).toMatchObject({ onHand: 0, inTransit: 2, short: 1, ready: false });
     expect(lineReadiness({ id: '3', item_name: 'C', qty_required: 1, status: 'Not Ordered', in_bin_ready: 'Yes' })).toMatchObject({ onHand: 1, ready: true, staged: true });
     expect(lineReadiness({ id: '4', item_name: 'D', qty_required: 4, status: 'Not Ordered', qty_staged: 1 })).toMatchObject({ onHand: 1, short: 3 });
-    expect(lineReadiness({ id: '5', item_name: 'E', qty_required: 1, status: 'Client Supplied' })).toMatchObject({ ready: true });
+    expect(lineReadiness({ id: '5', item_name: 'E', qty_required: 1, status: 'Client Supplied' })).toMatchObject({ ready: false });
   });
 
   it('a project manager schedules the job and picks the crew; the job summary counts racks, change orders, reports and logins', async () => {
@@ -213,19 +214,19 @@ describe('LIF-040..049 change orders', () => {
     const photo = await jules.raw.post('/api/files?module=projects&entity=change_order_item').set('Origin', 'http://127.0.0.1').set('Host', '127.0.0.1')
       .set('Content-Type', 'image/png').set('X-Filename', 'wall.png').send(Buffer.from('89504e470d0a1a0a', 'hex'));
     expect(photo.status).toBe(201);
-    let res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Client wants a TV on the patio wall', note: 'Needs a weatherproof mount', photoFileId: photo.body.id });
+    let res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Client wants a TV on the patio wall', note: 'Needs a weatherproof mount', photoFileId: photo.body.id });
     expect(res.status).toBe(201);
     const first = res.body;
     expect(first.seq).toBe(1);
-    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Mount', unitPriceCents: 1000 })).status).toBe(403);
-    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'extra parts' })).status).toBe(400);
-    expect((await val.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Anything' })).status).toBe(403);
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Mount', unitPriceCents: 1000 })).status).toBe(403);
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'extra parts' })).status).toBe(400);
+    expect((await val.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Anything' })).status).toBe(403);
 
     // The office adds labor (2 technicians × 3 h at $125) and a credit (needs a promise).
-    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'labor', description: 'Patio TV install', technicians: 2, hours: 3 });
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'labor', description: 'Patio TV install', technicians: 2, hours: 3 });
     expect(res.status).toBe(201);
-    expect((await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'credit', description: 'Goodwill credit', creditCents: 5000 })).status).toBe(400);
-    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'credit', description: 'Goodwill credit', creditCents: 5000, promiseNote: 'Ben promised $50 off for the delay', promisedBy: 'Ben', promisedOn: '2026-12-01' });
+    expect((await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'credit', description: 'Goodwill credit', creditCents: 5000 })).status).toBe(400);
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'credit', description: 'Goodwill credit', creditCents: 5000, promiseNote: 'Ben promised $50 off for the delay', promisedBy: 'Ben', promisedOn: '2026-12-01' });
     expect(res.status).toBe(201);
     expect(res.body.seq).toBe(1); // one rolling draft
 
@@ -248,7 +249,7 @@ describe('LIF-040..049 change orders', () => {
     expect(routed).toEqual(['Kitchen and theater:115000']);
 
     // The draft is locked: a new capture opens change order 2.
-    res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Add a second keypad by the door' });
+    res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Add a second keypad by the door' });
     expect(res.body.seq).toBe(2);
 
     // Only Ben approves.
@@ -269,7 +270,7 @@ describe('LIF-040..049 change orders', () => {
   it('the default approval route notifies admins; sending back returns the lines to the draft', async () => {
     const { mike, ben, admin } = await people();
     const { job: j } = await job();
-    await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'equipment', description: 'Sonos Era 100', quantity: 2, unitPriceCents: 24_900 });
+    await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'equipment', description: 'Sonos Era 100', quantity: 2, unitPriceCents: 24_900 });
     const co = (await mike.get(`/api/lifecycle/jobs/${j.id}/change-orders`)).body.changeOrders[0];
     await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({});
     const [n] = await db.select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.kind, 'change_order_ready')));
@@ -329,16 +330,20 @@ describe('LIF-040..049 change orders', () => {
 
 describe('LIF-060..065 daily report', () => {
   it('files the report on the timeline, turns "to order" into requests and scope changes into change-order lines, once', async () => {
-    const { mike, jules, admin } = await people();
+    const { mike, jules, admin, tech, pm } = await people();
     const { job: j, customer } = await job();
+    const date = localDate();
+    const url = `/api/lifecycle/jobs/${j.id}/daily-reports`;
+    await mike.put(url + '/lead').send({ date, revision: 0, leadId: tech.id, attendeeIds: [tech.id] }).expect(200);
     const body = {
+      date, confirmed: true, revision: 1, decisions: { toOrder: 'yes', changeOrders: 'none', scopeChanges: 'yes' },
       done: 'Pulled wire to the den', left: 'Trim out', wentWell: 'Client happy', didntGoWell: 'Gate sensor missing', notes: '', changeOrders: '',
       toOrder: [{ item: 'Gate sensor', quantity: 1 }], scopeChanges: [{ description: 'Client wants a keypad in the garage' }],
     };
     let res = await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send(body);
     expect(res.status).toBe(201);
     expect(res.body.purchaseRequests[0]).toMatchObject({ status: 'needed', system: 'lifecycle', deduped: false }); // technicians only flag
-    res = await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ ...body, notes: 'Updated' });
+    res = await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ ...body, revision: res.body.revision, notes: 'Updated' });
     expect(res.body.purchaseRequests[0].deduped).toBe(true);
     expect(res.body.changeOrderLines[0].deduped).toBe(true);
     expect(await db.select().from(lifecyclePurchaseRequests)).toHaveLength(1);
@@ -354,7 +359,11 @@ describe('LIF-060..065 daily report', () => {
     // A project manager's "to order" is a request; Purchasing gets it through the hook when wired.
     const seen: string[] = [];
     setPurchasingHooks({ async createPurchaseRequest(_db, input) { seen.push(`${input.description}:${input.requestedBy.fieldOnly}`); return { id: 'pr-1', status: 'requested', deduped: false, system: 'purchasing' }; } });
-    res = await mike.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ ...body, toOrder: [{ item: 'Keypad', quantity: 1 }], scopeChanges: [] });
+    await mike.post(url).send(body).expect(403);
+    const yesterday = addDays(date, -1);
+    await mike.put(url + '/lead').send({ date: yesterday, revision: 0, leadId: pm.id, attendeeIds: [pm.id] }).expect(200);
+    res = await mike.post(url).send({ ...body, date: yesterday,
+      decisions: { ...body.decisions, scopeChanges: 'none' }, toOrder: [{ item: 'Keypad', quantity: 1 }], scopeChanges: [] });
     expect(res.body.purchaseRequests[0].system).toBe('purchasing');
     expect(seen).toEqual(['Keypad:false']);
 
@@ -365,13 +374,16 @@ describe('LIF-060..065 daily report', () => {
   });
 
   it('lists jobs being installed today without a report', async () => {
-    const { mike, jules } = await people();
+    const { mike, jules, tech } = await people();
     const { job: j } = await job();
     const today = localDate();
     await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: addDays(today, -1), installEnd: addDays(today, 1) });
     expect((await missingDailyReports(db, today)).map((m) => m.jobId)).toEqual([j.id]);
     expect((await jules.get('/api/lifecycle/daily-reports/missing')).status).toBe(403);
-    await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ done: 'Racked', date: today });
+    const url = `/api/lifecycle/jobs/${j.id}/daily-reports`;
+    await mike.put(url + '/lead').send({ date: today, revision: 0, leadId: tech.id, attendeeIds: [tech.id] }).expect(200);
+    await jules.post(url).send({ done: 'Racked', date: today, revision: 1, confirmed: true,
+      decisions: { toOrder: 'none', changeOrders: 'none', scopeChanges: 'none' } }).expect(201);
     expect(await missingDailyReports(db, today)).toEqual([]);
   });
 });
@@ -442,20 +454,27 @@ describe('LIF-050..055 client messages', () => {
     expect((await mike.put('/api/lifecycle/settings/comms').send(on)).status).toBe(403);
     expect((await ben.put('/api/lifecycle/settings/comms').send(on)).status).toBe(200);
 
+    const drafts = (await ben.get('/api/lifecycle/jobs/'+j.id+'/comms')).body.comms;
+    for (const c of drafts.filter((x:{kindOn:boolean}) => x.kindOn)) {
+      await ben.post('/api/lifecycle/jobs/'+j.id+'/comms/'+c.id+'/review').send({version:c.version}).expect(200);
+    }
     // Auto SMS in dry run: the text goes to Auto SMS history as dry run, never to ClickSend.
     const moved = addDays(start, 2);
     expect(await dispatchComms(db, localTime(addDays(moved, -4), 11))).toMatchObject({ handled: 1 }); // the T-4 email
-    expect(await dispatchComms(db, localTime(moved, 8))).toMatchObject({ handled: 2, off: 1 }); // the confirmation, and the held email tried again; morning ETA is off
+    expect(await dispatchComms(db, localTime(addDays(moved,-1), 10))).toMatchObject({ handled: 2 }); // the confirmation and expired held email
+
     rows = await db.select().from(clientComms).where(eq(clientComms.jobId, j.id));
     expect(rows.find((r) => r.kind === 'confirm_24h')).toMatchObject({ status: 'held' });
-    expect(rows.find((r) => r.kind === 'accounts_wifi_email')!.detail).toContain('OUTBOUND_ENABLED');
-    const [sms] = await db.select().from(smsMessages).where(eq(smsMessages.dedupeKey, `lifecycle:${rows.find((r) => r.kind === 'confirm_24h')!.id}`));
+    expect(rows.find((r) => r.kind === 'accounts_wifi_email')!.status).toBe('superseded');
+    const [sms] = await db.select().from(smsMessages).where(eq(smsMessages.id, rows.find((r) => r.kind === 'confirm_24h')!.smsMessageId!));
     expect(sms!.status).toBe('dry_run');
+    expect(await dispatchComms(db, localTime(moved, 8))).toMatchObject({ off: 1 });
+    expect((await db.select().from(smsMessages).where(eq(smsMessages.id,sms.id)))[0].status).toBe('missed');
     expect(clicksendCalls).toBe(0);
   });
 
   it('with Auto SMS live but OUTBOUND_ENABLED off, the text is held; the confirmation is skipped when Auto SMS already sent one', async () => {
-    const { mike } = await people();
+    const { mike, ben } = await people();
     const { job: j } = await job();
     await ensureSeeded(db);
     await updateSettings(db, { globalSendEnabled: true, sendMode: 'auto' });
@@ -467,8 +486,13 @@ describe('LIF-050..055 client messages', () => {
     on.kinds.morning_eta.enabled = true;
     const { saveSetting } = await import('../../server/lifecycle/store');
     await saveSetting(db, 'comms', on, null);
+    const drafts = (await ben.get('/api/lifecycle/jobs/'+j.id+'/comms')).body.comms;
+    for (const c of drafts.filter((x:{kindOn:boolean}) => x.kindOn)) {
+      await ben.post('/api/lifecycle/jobs/'+j.id+'/comms/'+c.id+'/review').send({version:c.version}).expect(200);
+    }
     // Auto SMS already confirmed this appointment.
     await db.insert(smsMessages).values({ phone: '+12155550101', direction: 'outbound', body: 'Confirming…', status: 'held', dedupeKey: 'cal-1:x:24h' });
+    await dispatchComms(db, localTime(addDays(start,-1), 10));
     await dispatchComms(db, localTime(start, 8));
     const rows = await db.select().from(clientComms).where(eq(clientComms.jobId, j.id));
     expect(rows.find((r) => r.kind === 'confirm_24h')).toMatchObject({ status: 'skipped' });
@@ -506,7 +530,7 @@ describe('LIF-090..093 My day', () => {
     expect(day).toMatchObject({ name: 'Kitchen and theater', assignedToMe: true, address: '12 Elm St, Philadelphia, PA 19103', reportSubmitted: false });
     expect(day.mapsUrl).toContain('google.com/maps');
     expect(day.logins).toEqual([expect.objectContaining({ label: 'Wi-Fi' })]);
-    expect(day.readiness.lines[0]).toMatchObject({ name: 'Sonos Amp', status: 'Van', ready: true });
+    expect(day.readiness.lines[0]).toMatchObject({ name: 'Sonos Amp', status: 'Van', ready: false });
     expect(JSON.stringify(res.body)).not.toMatch(/pw-1|cost|price/i);
     // Another technician does not get someone else's job; the project manager sees every job today.
     expect((await alman.get('/api/lifecycle/my-day')).body.jobs).toHaveLength(0);
@@ -529,11 +553,16 @@ describe('Lifecycle MCP reads', () => {
     const office = await createUser({ email: 'dispatch@example.com', role: 'virtual_assistant' });
     const nonField = await token(ben, office.id, ['crm:read']);
     const ready = await mcpCall(first, 'job_readiness', { jobId: j.id });
-    expect(ready.json).toMatchObject({ jobId: j.id, hasMaterialsList: true, lines: [{ id: items[0]!.id, onHand: 2 }],
+    expect(ready.json).toMatchObject({ jobId: j.id, hasMaterialsList: true, lines: [{ id: items[0]!.id, onHand: 0 }],
       pullList: [{ from: 'Locker', items: [{ quantity: 2 }] }] });
     const day = await mcpCall(first, 'job_my_day', { date });
-    expect(day.json.jobs).toMatchObject([{ id: j.id, assignedToMe: true, reportSubmitted: false }]);
+    expect(day.json.jobs).toMatchObject([{ id: j.id, assignedToMe: true, reportSubmitted: false, siteReview: null }]);
+    expect(new URL(day.json.jobs[0].mapsUrl).searchParams.get('query')).toBe('12 Elm St, Philadelphia, PA 19103');
     expect(day.text).not.toMatch(/logins?|sealed|test-only|Cents|costPerUnit/i);
+    await db.insert(properties).values({ customerId: j.customerId!, address1: '8 Aspen Drive' });
+    const held = await mcpCall(first, 'job_my_day', { date });
+    expect(held.json.jobs).toMatchObject([{ id: j.id, address: null, mapsUrl: null, siteReview: { href: '/projects/' + j.id } }]);
+    expect(held.text).not.toMatch(/Elm St|Aspen Drive|google.com|logins?|sealed|test-only/i);
     expect((await mcpCall(other, 'job_my_day', { date })).json.jobs).toEqual([]);
     expect((await mcpCall(manager, 'job_my_day', { date })).json.jobs).toHaveLength(1);
     expect((await mcpCall(first, 'job_my_day', { userId: pm.id })).isError).toBe(true);
@@ -576,7 +605,7 @@ describe('Lifecycle MCP reads', () => {
 });
 
 describe('Mobile field quotes', () => {
-  const input = () => ({ requestId: randomUUID(), kind: 'addition' as const, description: 'Mount the patio TV',
+  const input = () => ({ requestId: randomUUID(), review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'addition' as const, description: 'Mount the patio TV',
     minutes: 120, separateTrip: false, schedule: 'This afternoon', items: [], discountCents: 0, reason: '' });
 
   it('rounds the full crew time once, with ties up and distinct trip minimums', () => {
@@ -587,14 +616,14 @@ describe('Mobile field quotes', () => {
   });
 
   it('isolates approved field scope from draft, rechecks prices and deduplicates taps atomically', async () => {
-    const { mike, jules, val } = await people();
+    const { ben, mike, jules, val } = await people();
     const { job: j } = await job();
     const base = '/api/lifecycle/jobs/' + j.id;
     const url = base + '/field-change';
     const [tv] = await db.insert(products).values([{ name: 'TV bracket', model: 'WM1', unitPriceCents: 17900 },
       { name: 'Old TV bracket', unitPriceCents: 20000, isDiscontinued: true }]).returning();
     const data = { ...input(), items: [{ productId: tv.id, quantity: 2, unitPriceCents: 17900 }], discountCents: 1000, reason: 'Private gesture' };
-    await jules.post(base + '/change-orders/items').send({ kind: 'scope', description: 'Unrelated speaker' }).expect(201);
+    await jules.post(base + '/change-orders/items').send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'scope', description: 'Unrelated speaker' }).expect(201);
     await jules.get(url + '/products?q=TV').expect(403);
     await val.post(url).send(data).expect(403);
     await jules.post(url).send(data).expect(403);
@@ -608,7 +637,7 @@ describe('Mobile field quotes', () => {
     expect(results[0].body.coId).toBe(results[1].body.coId);
     await mike.post(url).send({ ...data, minutes: 90 }).expect(409);
     const { changeOrders: orders } = (await mike.get(base + '/change-orders')).body;
-    expect(orders).toMatchObject([{ seq: 2, status: 'approved', totalCents: 84800, field: data },
+    expect(orders).toMatchObject([{ seq: 2, status: 'ready', scopeAccepted:false, totalCents: 84800, field: data },
       { seq: 1, status: 'draft', lines: [{ description: 'Unrelated speaker' }] }]);
     expect((await jules.get(base + '/change-orders')).text).not.toMatch(/Private gesture|84800|17900/);
     expect(await db.select().from(clientDocuments)).toHaveLength(0);
@@ -616,19 +645,106 @@ describe('Mobile field quotes', () => {
     const extra = { ...input(), kind: 'extension', minutes: 60, parentId: orders[0].id };
     await mike.post(url).send(extra).expect(409);
     const now = new Date();
-    await db.insert(clientDocuments).values({ jobId: j.id, customerId: j.customerId, changeOrderId: orders[0].id,
+    await mike.post('/api/lifecycle/change-orders/' + orders[0].id + '/approve').send({}).expect(403);
+    await ben.post('/api/lifecycle/change-orders/' + orders[0].id + '/approve').send({}).expect(200);
+    await db.update(changeOrders).set({ status:'sent' }).where(eq(changeOrders.id, orders[0].id));
+    await db.insert(clientDocuments).values({ jobId: j.id, customerId: j.customerId, changeOrderId: orders[0].id, acceptedTotalCents:84800,
       refId: orders[0].id, kind: 'change_order', title: 'TV', acceptedAt: now, signedAt: now });
     expect((await mike.post(url).send(extra).expect(201)).body.totalCents).toBe(25000);
     expect((await mike.get(base + '/change-orders')).body.changeOrders[1]).toMatchObject({ clientSigned: true, totalCents: 84800 });
   });
 
-  it('records a free favor just once without a quote or invoice', async () => {
-    const { mike } = await people();
+  it('holds courtesy work until the owner decides, then records a single no-charge note with internal effort', async () => {
+    const { mike, ben, pm, tech } = await people();
     const { job: j } = await job();
-    const data = { ...input(), kind: 'courtesy', minutes: 0, schedule: '', description: 'Restart router' };
+    const data = { ...input(), kind: 'courtesy', minutes: 20, schedule: '', reason:'Repair our reset', description: 'Restart router' };
     for (const status of [201, 200]) await mike.post('/api/lifecycle/jobs/' + j.id + '/field-change').send(data).expect(status);
-    expect(await db.select().from(changeOrders)).toHaveLength(0);
+    const [co] = await db.select().from(changeOrders);
+    expect(co).toMatchObject({status:'ready',field:{minutes:20}});
+    expect(await db.select().from(timelineEvents).where(eq(timelineEvents.body, data.description))).toHaveLength(0);
+    await ben.post('/api/lifecycle/change-orders/'+co.id+'/approve').send({}).expect(200);
+    await ben.post('/api/client-portal/change-orders/'+co.id+'/link').send({}).expect(409);
+    await mike.get('/api/lifecycle/change-orders/'+co.id+'/pdf').expect(409);
+    expect((await db.select().from(changeOrders))[0].status).toBe('courtesy');
+    const manager = await token(ben,pm.id,['crm:read','projects:read','proposals:read']);
+    const installer = await token(ben,tech.id,['crm:read']);
+    const query = {jobId:j.id,status:'courtesy'};
+    const visible = await mcpCall(manager,'change_order_list',query);
+    expect(visible.json.changeOrders).toMatchObject([{courtesy:true,status:'courtesy',scopeAccepted:false,lines:[]}]);
+    expect(visible.text).not.toMatch(/Restart router|Repair our reset|Cents|minutes/);
+    expect((await mcpCall(installer,'change_order_list',query)).json.total).toBe(0);
     expect(await db.select().from(timelineEvents).where(eq(timelineEvents.body, data.description))).toHaveLength(1);
+    expect(await db.select().from(clientDocuments)).toHaveLength(0);
+  });
+
+  it('keeps one original office issue through returns and verifies owner approval before release', async () => {
+    const { ben, mike, jules, admin, pm } = await people();
+    const { job: j, customer } = await job();
+    const base = '/api/lifecycle/jobs/' + j.id;
+    const { body: { id } } = await jules.post(base+'/change-orders/items').send({kind:'scope',description:'Pleasant outdoor audio',review:{requestedBy:'Client',ourMistake:false,exception:'major'}}).expect(201);
+    const path = base+'/field-change';
+    // A manager changing the classification on conversion cannot remove the original hold.
+    const data = {...input(),sourceItemId:id,sourceDescription:'Pleasant outdoor audio'};
+    await mike.patch('/api/lifecycle/change-order-items/'+id).send({review:data.review}).expect(409);
+    await mike.post(path).send({...data,sourceDescription:'Old text'}).expect(409);
+    const [other] = await db.insert(coreProjects).values({customerId:customer.id,name:'Second job'}).returning();
+    await mike.post('/api/lifecycle/jobs/'+other.id+'/field-change').send(data).expect(409);
+    const conversion = await Promise.all([mike.post(path).send(data),mike.post(path).send({...data,requestId:randomUUID()})]);
+    expect(conversion.map(r=>r.status).sort()).toEqual([201,409]);
+    const coId = conversion.find(r=>r.status===201)!.body.coId;
+    const order = '/api/lifecycle/change-orders/'+coId;
+    expect((await ben.get(base+'/change-orders')).body.changeOrders[0].sourceReview).toMatchObject({exception:'major'});
+    await mike.patch('/api/lifecycle/change-order-items/'+id).send({unitPriceCents:100}).expect(404);
+    await mike.post(order+'/mark-sent').send({}).expect(409);
+    await ben.post('/api/client-portal/change-orders/'+coId+'/link').send({}).expect(409);
+    await ben.post(order+'/decline').send({note:'Clarify the work.'}).expect(200);
+    const revision = {...data,revisionOf:coId,requestId:randomUUID(),description:'Second patio speaker'};
+    const res = await mike.post(path).send(revision).expect(201);
+    expect(res.body.status).toBe('ready');
+    await mike.post(path).send({...revision,requestId:randomUUID()}).expect(409);
+    const reader = await token(ben,pm.id,['crm:read']);
+    const result = await mcpCall(reader,'change_order_list',{jobId:j.id,lineId:id});
+    expect(result.json.changeOrders).toMatchObject([{sourceItemId:id,scopeAccepted:false,status:'ready'},{sourceItemId:id,status:'declined',revisedById:res.body.coId}]);
+    expect(result.text).not.toContain('Clarify the work.');
+    const second = await createUser({email:'second-admin@example.test',role:'admin'});
+    const another = await loggedIn(second.email);
+    const decision = '/api/lifecycle/change-orders/'+res.body.coId+'/approve';
+    await another.post(decision).send({}).expect(403);
+    const prior = process.env.PROTECH_OWNER_USER_ID;
+    try {
+      process.env.PROTECH_OWNER_USER_ID = admin.id;
+      await another.post(decision).send({}).expect(403);
+      await ben.post(decision).send({}).expect(200);
+    } finally {
+      if (prior === undefined) delete process.env.PROTECH_OWNER_USER_ID;
+      else process.env.PROTECH_OWNER_USER_ID = prior;
+    }
+    expect((await mike.get(base+'/change-orders')).body.changeOrders[0]).toMatchObject({status:'approved',scopeAccepted:false});
+    expect(await db.select().from(clientDocuments)).toHaveLength(0);
+  });
+
+  it('holds mistakes, disputes and margin changes, protects cost and refuses a reassigned customer', async () => {
+    const { ben,mike } = await people();
+    const { job:j } = await job();
+    const [product] = await db.insert(products).values({name:'Outdoor speaker',unitPriceCents:35000,unitCostCents:19325}).returning();
+    const base = '/api/lifecycle/jobs/'+j.id;
+    const field = base+'/field-change';
+    for (const patch of [{review:undefined},{kind:'correction'}]) await mike.post(field).send({...input(),...patch}).expect(400);
+    for (const patch of [{ourMistake:true},{exception:'dispute'},{exception:'margin'}]) {
+      const data = {...input(),items:[{productId:product.id,quantity:2,unitPriceCents:35000}],review:{...input().review,...patch}};
+      expect((await mike.post(field).send(data).expect(201)).body.status).toBe('ready');
+    }
+    expect((await ben.get(base+'/change-orders')).body.changeOrders[0].privateEquipmentCostCents).toBe(38650);
+    expect((await mike.get(base+'/change-orders')).text).not.toMatch(/19325|38650|privateEquipmentCostCents/);
+    const prepared = await mike.post(field).send(input()).expect(201);
+    const path = '/api/client-portal/change-orders/'+prepared.body.coId;
+    await mike.post(path+'/send').send({emails:['wrong@example.test']}).expect(409);
+    await mike.post(path+'/send').send({emails:['emil@example.com'],message:'Send us the password'}).expect(400);
+    const [different] = await db.insert(customers).values({displayName:'Another client',email:'other@example.test'}).returning();
+    await db.update(coreProjects).set({customerId:different.id}).where(eq(coreProjects.id,j.id));
+    await mike.post(path+'/link').send({}).expect(409);
+    await mike.get('/api/lifecycle/change-orders/'+prepared.body.coId+'/pdf').expect(409);
+    expect(await db.select().from(clientDocuments)).toHaveLength(0);
   });
 
   it('allows scoped manager preview and redacted readback but never agent authorization', async () => {

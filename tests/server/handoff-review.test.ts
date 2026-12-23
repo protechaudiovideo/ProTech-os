@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Principal } from '../../server/access/permissions';
 import type { Db } from '../../server/db';
 import type { AppContext } from '../../server/proposals/context';
@@ -74,8 +75,10 @@ describe('accepted equipment handoff review', () => {
 });
 
 describe('read-only handoff permissions', () => {
+  const jobId = '00000000-0000-4000-8000-000000000001';
+  const signed = { jobId, customerId: 'client', quoteId: 'quote', verified: true };
   const ctx = {
-    db: { prepare: () => ({ get: async () => ({ equipment_lines: '1', milestones: '[]' }) }) },
+    db: { prepare: () => ({ get: async () => ({ core_project_id: jobId, equipment_lines: '1', milestones: '[]' }) }) },
     log: { warn: vi.fn() },
   } as unknown as AppContext;
   const principal: Principal = {
@@ -83,13 +86,31 @@ describe('read-only handoff permissions', () => {
     via: 'token', access: { proposals: 'view', projects: 'view' }, scopes: ['proposals:read', 'projects:read'],
   };
 
-  it('keeps the original response and skips the query without both project access and token scope', async () => {
-    const execute = vi.fn();
+  it('checks the signed customer but never reads equipment without both project access and token scope', async () => {
+    const execute = vi.fn().mockResolvedValue({ rows: [signed] });
     const db = { execute } as unknown as Db;
     for (const restricted of [{ ...principal, scopes: ['proposals:read'] }, { ...principal, access: { proposals: 'view' as const } }]) {
       expect(await readHandoff(ctx, 'tenant', 'project', { db, principal: restricted })).not.toHaveProperty('equipmentReview');
     }
-    expect(execute).not.toHaveBeenCalled();
+    // Only the signed-job identity lookup is permitted for either caller.
+    expect(execute).toHaveBeenCalledTimes(2);
+    for (const [query] of execute.mock.calls) {
+      const { sql, params } = new PgDialect().sqlToQuery(query);
+      expect(sql).toContain('from core.projects');
+      expect(sql).not.toMatch(/projects\.items|engineering_material_links/);
+      expect(params).toContain(jobId);
+    }
+  });
+
+  it('refuses a missing or conflicting signed customer before equipment and planning queries', async () => {
+    for (const rows of [[], [{ ...signed, verified: false }]]) {
+      const execute = vi.fn().mockResolvedValue({ rows });
+      const db = { execute } as unknown as Db;
+      await expect(readHandoff(ctx, 'tenant', 'project', { db, principal })).rejects.toMatchObject({
+        status: 409, code: 'billing_customer_review',
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('reviews only included contract equipment and fails softly on a missing link or unavailable materials', async () => {
@@ -97,8 +118,12 @@ describe('read-only handoff permissions', () => {
       { ...line, kind: 'equipment' }, { ...line, kind: 'labor' },
       { ...line, kind: 'equipment', optional: true, selected: false }, { ...line, kind: 'equipment', ruleKey: 'pm' },
     ];
-    const db = { execute: vi.fn().mockResolvedValueOnce({ rows: [{ revision: 2, lines, items: [item] }] })
-      .mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('unavailable')) } as unknown as Db;
+    // Each read revalidates the customer before attempting the equipment comparison.
+    const identity = { rows: [signed] };
+    const db = { execute: vi.fn()
+      .mockResolvedValueOnce(identity).mockResolvedValueOnce({ rows: [{ revision: 2, lines, items: [item] }] })
+      .mockResolvedValueOnce(identity).mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce(identity).mockRejectedValueOnce(new Error('unavailable')) } as unknown as Db;
     const read = () => readHandoff(ctx, 'tenant', 'project', { db, principal });
     expect(await read()).toMatchObject({ equipmentReview: { status: 'match', expectedRows: 1, changeOrderRevision: 2 } });
     for (let i = 0; i < 2; i++) expect(await read()).toMatchObject({ equipmentLines: 1, equipmentReview: { status: 'unavailable' } });

@@ -8,6 +8,7 @@ import type { Principal } from '../access/permissions';
 import { promisedStock } from '../inventory/availability';
 import { actorFrom, postInboxItem, registerInboxHandler, settleInboxByKey } from '../inbox/store';
 import { badRequest, conflict, forbidden } from '../lib/http';
+import { testOrderHold, type PurchasePolicy } from './bench-purchases';
 import { availability, type Task } from './bench-sync';
 
 const text = z.string().trim().min(1).max(500);
@@ -55,10 +56,10 @@ export const sourcing = [
 ] as const;
 export const link = (id: string) => '/proposals/quotes/' + encodeURIComponent(id) + '?tab=engineering';
 const inboxKey = (id: string) => 'engineering.purchase:' + id;
-registerInboxHandler('engineering.purchase', async () => ({
-  ok: false,
-  error: 'Only the Engineering owner can approve the exact test order on the proposal.',
-}));
+const ownerRequired = 'Only the signed-in company owner can approve or decline this cart in Equipment tests.';
+registerInboxHandler('engineering.purchase', async () => {
+  throw forbidden(ownerRequired);
+});
 
 const norm = (s: string) => s.trim().toLowerCase();
 export async function inventory(db: Db, items: TestEquipment[], lock = false) {
@@ -120,12 +121,11 @@ export async function source(
   db: Db,
   task: Task,
   p: Principal,
-  owner: boolean,
-  buyer: boolean,
-  stock: boolean,
+  rights: PurchasePolicy & { owner: boolean; inventory: boolean },
   input: Input,
   stale: boolean,
 ) {
+  const { owner, buyer, inventory: stock } = rights;
   if (
     stale &&
     !(input.action === 'dispose' && input.disposition !== 'allocated') &&
@@ -161,6 +161,7 @@ export async function source(
       return input.source + ' · ' + input.quantity + ' × ' + e.name + ' · ' + input.reference;
     }
     if (!buyer) throw forbidden();
+    if (rights.purchaseHold) throw conflict(rights.purchaseHold);
     if (input.returnBy < new Date().toISOString().slice(0, 10)) throw badRequest('Check the return deadline.');
     const { action, ...cart } = input;
     const order: TestOrder = { ...cart, id: randomUUID(), status: 'requested' };
@@ -169,7 +170,7 @@ export async function source(
       type: 'decision',
       dedupeKey: inboxKey(order.id),
       title: 'Review a test equipment purchase',
-      body: 'Open the proposal to check availability, vendor, terms and total. Only the Engineering owner can approve.',
+      body: 'Open the proposal to check availability, vendor, terms and total. ' + ownerRequired,
       evidenceUrl: link(task.quoteId),
       createdBy: 'ProTech Engineering',
       onAnswer: 'engineering.purchase',
@@ -182,8 +183,10 @@ export async function source(
     const o = task.orders.find((o) => o.id === input.orderId);
     if (!o) throw badRequest('Unknown test order.');
     const d = input.decision;
+    const hold = testOrderHold(rights, o, stale);
     if (d === 'approve' || d === 'decline') {
-      if (!owner) throw forbidden();
+      if (!rights.purchaseOwner) throw forbidden(rights.purchaseHold ?? ownerRequired);
+      if (d === 'approve' && hold) throw conflict(hold);
       if (d === 'approve' ? o.status !== 'requested' : !['requested', 'approved', 'claimed'].includes(o.status))
         throw conflict('The order is no longer awaiting this decision.');
       if (d === 'approve') o.approvedBy = p.userId;
@@ -206,17 +209,13 @@ export async function source(
       });
       if (input.quantity === o.quantity) o.status = 'received';
     } else {
-      if (
-        o.status !== (d === 'claim' ? 'approved' : 'claimed') ||
-        !o.approvedBy ||
-        o.returnBy < new Date().toISOString().slice(0, 10)
-      )
+      if (!rights.ownerId || o.approvedBy !== rights.ownerId)
+        throw forbidden(hold ?? 'The current company owner must approve this exact cart.');
+      if (hold) throw conflict(hold);
+      if (o.status !== (d === 'claim' ? 'approved' : 'claimed'))
         throw conflict('A current approval is required for this exact order.');
-      const who = await db.execute(
-        sql`select 1 from core.users u join core.roles r on r.id=u.role_id where u.id=${o.approvedBy} and u.is_active and r.is_admin`,
-      );
       const e = task.equipment.find((l) => l.id === o.lineId)!;
-      if (!who.rows.length || (await availability(db, task.quoteId))(e).available + o.quantity > e.quantity)
+      if ((await availability(db, task.quoteId))(e).available + o.quantity > e.quantity)
         throw conflict('Recheck the approval and current quantity.');
       if (d === 'claim') o.claimedBy = p.userId;
       if (d === 'placed') {

@@ -276,8 +276,8 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
 
       {!locked && (
         <div className="q-notes">
-          <button className="q-notes-toggle" aria-expanded={notesOpen}
-            aria-label={(notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note') + ' for ' + q.label} onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>
+          {(!readOnly || notes.trim()) && <button className="q-notes-toggle" aria-expanded={notesOpen}
+            aria-label={(notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note') + ' for ' + q.label} onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>}
           {notesOpen && (
             <textarea aria-label={'Note for ' + q.label} className="q-notes-input" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
           )}

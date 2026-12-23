@@ -10,6 +10,7 @@ import { seal, unseal } from '../lib/seal';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import { audit } from '../core/audit';
 import { addTimeline } from '../crm/timeline';
+import { jobIntakes, type JobIntakes } from './sites';
 import { visibleCustomer } from '../crm/visible';
 
 const str = (max: number) => z.string().max(max);
@@ -62,12 +63,14 @@ export function createIntake(db: Db, req: Request, body: { name?: string; custom
   const jobId = body.jobId ?? null;
   return db.transaction(async tx => {
     let customerId = body.customerId ?? null;
+    let site: JobIntakes | undefined;
     if (jobId) {
       if (!atLeast(p.access.crm ?? 'none', 'view') || !hasScope(p, 'crm', 'view')) throw forbidden('CRM access required.');
       const [job] = await tx.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, jobId)).for('share');
       if (!job) throw notFound('Job not found.');
       if (customerId && customerId !== job.customerId) throw conflict('The customer does not match this job.');
       customerId = job.customerId;
+      site = await jobIntakes(tx, jobId);
     }
     if (requestId && customerId) {
       const [customer] = await tx.select({ id: customers.id }).from(customers)
@@ -75,7 +78,9 @@ export function createIntake(db: Db, req: Request, body: { name?: string; custom
       if (!customer) throw notFound('Customer not found.');
     }
     const [row] = await tx.insert(intakes)
-      .values({ id: requestId, name, customerId, coreProjectId: jobId, schemaVersion: SCHEMA_VERSION, createdById: p.userId, updatedById: p.userId })
+      .values({ id: requestId, name, customerId, coreProjectId: jobId, siteJobId: jobId,
+        ...(site?.propertyId && { propertyId: site.propertyId, propertyKey: site.propertyKey, propertyConfirmedAt: new Date(), propertyConfirmedBy: p.userId }),
+        schemaVersion: SCHEMA_VERSION, createdById: p.userId, updatedById: p.userId })
       .onConflictDoNothing().returning(summary);
     if (!row) {
       if (requestId) {
@@ -90,7 +95,7 @@ export function createIntake(db: Db, req: Request, body: { name?: string; custom
     }
     if (row.customerId) await addTimeline(tx, { customerId: row.customerId, projectId: jobId, kind: 'document', title: 'Site intake started: ' + row.name,
       module: 'intake', sourceRef: `intake:${row.id}:started`, actorUserId: p.userId });
-    await audit(tx, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row.id, after: { name: row.name, customerId, jobId } });
+    await audit(tx, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row.id, after: { customerId, jobId, propertyId: site?.propertyId ?? null } });
     return row;
   });
 }

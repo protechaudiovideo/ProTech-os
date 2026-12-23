@@ -8,7 +8,7 @@ import { revealCrmControl } from './crm-sections';
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { DEVICES } from '../../shared/layout/devices';
-import { MARKUP_WIDTHS } from '../../shared/photos';
+import { frameHeader, MARKUP_WIDTHS } from '../../shared/photos';
 import { login } from './login';
 
 async function logout(page: Page) {
@@ -343,6 +343,9 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
 test('the customer’s Photos tab shows every job’s photos with a job filter; the Photos page filters and selects', async ({ page }, info) => {
   await login(page, 'pm@e2e.test');
   const job = await theater(page);
+  // The selectable pair and caption belong to this test even when run alone.
+  const caption = 'Rack cable labels ' + crypto.randomUUID();
+  await addFilterPhotos(page, job.id, caption);
   await page.goto(`/customers/${job.customerId}`);
   await revealCrmControl(page, 'tab-photos');
   await page.getByTestId('tab-photos').click();
@@ -378,6 +381,9 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(row(`job-${job.id}`)).toContainText(/\d+ photos/);
   await expect(row(`job-${job.id}`).locator('img')).toHaveAttribute('src', /\/api\/photos\/.+\/image\/thumb/);
   await expect(row(`customer-${job.customerId}`)).toBeVisible();
+  // Other clients can legitimately have consultation photos. Check the
+  // worked client's two folders against the empty state for that client.
+  await page.getByTestId('input-project-search').fill('Smith Residence');
   await page.getByTestId('filter-scope-consultations').click();
   await expect(page.getByTestId('text-no-projects')).toBeVisible();
   await expect(row(`customer-${job.customerId}`)).toHaveCount(0);
@@ -420,7 +426,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(tiles.first()).toBeVisible();
   const tagged = await tiles.count();
   expect(tagged).toBeGreaterThanOrEqual(1);
-  await page.getByTestId('input-photo-search').fill(`before drywall ${info.project.name}`);
+  await page.getByTestId('input-photo-search').fill(caption);
   await expect(tiles).toHaveCount(1);
   await page.getByTestId('button-clear-photo-filters').click();
   const facets = await (await page.request.get('/api/photos/facets')).json();
@@ -454,6 +460,24 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await pick.getByTestId('input-photo-camera').setInputFiles({ name: 'more.jpg', mimeType: 'image/jpeg', buffer: await testJpeg({ r: 90, g: 90, b: 90 }) });
   await expect(page.getByTestId('text-photo-count')).toHaveText(`${count + 1} photos`, { timeout: 30_000 });
 });
+
+async function addFilterPhotos(page: Page, jobId: string, caption: string) {
+  for (const tagged of [true, false]) {
+    const image = await sharp({ create: { width: 320, height: 240, channels: 3,
+      background: tagged ? '#2c5078' : '#50884c' } }).jpeg().toBuffer();
+    const parts = ['original', 'display', 'thumbnail'].map(name => ({ name, size: image.length, type: 'image/jpeg' }));
+    const header = frameHeader({
+      clientId: crypto.randomUUID(), jobId, customerId: null, takenAt: null, parts,
+      ...(tagged && { caption, tags: ['rough-in'] }),
+    });
+    const response = await page.request.post('/api/photos/upload', {
+      headers: { Origin: new URL(page.url()).origin, 'Content-Type': 'application/octet-stream' },
+      data: Buffer.concat([header, image, image, image]),
+    });
+    expect(response.status()).toBe(201);
+    expect((await response.json()).photo.jobId).toEqual(jobId);
+  }
+}
 
 test('technicians cannot delete; an admin deletes and restores a photo', async ({ page, isMobile }) => {
   await login(page, 'tech@e2e.test');

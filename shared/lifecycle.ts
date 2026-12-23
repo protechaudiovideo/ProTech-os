@@ -2,6 +2,7 @@
 // the daily report sections, the client message kinds, change-order math and who may do what. Shared by the
 // server (which enforces it) and the pages (which only show it).
 import { z } from 'zod';
+import { DRAFT_TYPES } from './job-messages';
 import { atLeast, type AccessLevel } from './modules';
 
 // ---------- Stages (LIF-001) ----------
@@ -77,18 +78,12 @@ export const DAILY_REPORT_TEXT_SECTIONS = [
   { key: 'changeOrders', label: 'Change orders (discussed or signed)' },
 ] as const;
 
-const longText = z.string().trim().max(5000).default('');
-export const dailyReportSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  done: longText, left: longText, wentWell: longText, didntGoWell: longText, notes: longText, changeOrders: longText,
-  toOrder: z.array(z.object({ item: z.string().trim().min(1).max(300), quantity: z.number().positive().max(10_000).default(1), note: z.string().trim().max(500).optional() })).max(50).default([]),
-  scopeChanges: z.array(z.object({ description: z.string().trim().min(1).max(500), note: z.string().trim().max(1000).optional() })).max(50).default([]),
-});
-export type DailyReportInput = z.infer<typeof dailyReportSchema>;
+export { dailyReportSchema, type DailyReportInput } from './daily-reports';
 
 // ---------- Client messages (LIF-050) ----------
 
 export const COMM_KINDS = [
+  ...DRAFT_TYPES.map(({ key, label }) => ({ key, label, channel: 'email' as const, when: 'When prepared on the job' })),
   { key: 'accounts_wifi_email', label: 'App accounts and Wi-Fi email', channel: 'email', when: '4 days before the install' },
   { key: 'confirm_24h', label: 'Confirmation text', channel: 'sms', when: '24 hours before the install' },
   { key: 'morning_eta', label: 'Morning-of ETA text', channel: 'sms', when: 'Install morning' },
@@ -114,10 +109,13 @@ export type CommSettings = z.infer<typeof commSettingsSchema>;
 export const DEFAULT_COMM_SETTINGS: CommSettings = {
   fromEmail: '',
   kinds: {
+    ...Object.fromEntries(DRAFT_TYPES.map(t => [t.key, {
+      enabled: false, subject: t.subject, body: 'Hi {first_name},\n\n' + t.body + '\n\nThanks,\n{sender_name}\n{company_name}',
+    }])) as Record<typeof DRAFT_TYPES[number]['key'], z.infer<typeof commKindSettingSchema>>,
     accounts_wifi_email: {
       enabled: false,
       subject: 'Getting ready for your install on {install_date}',
-      body: 'Hi {first_name},\n\nWe are getting ready for your install on {install_date}. To set everything up, please reply with:\n- your Wi-Fi network name and password\n- the email and password for the app accounts we will set up (for example Sonos, Control4 or UniFi), or let us know if we should create them for you\n\nThank you,\n{sender_name}\n{company_name}',
+      body: 'Hi {first_name},\n\nWe’re getting ready for your visit on {install_date}. Please have your devices available so you can sign in yourself. If temporary access is needed, we’ll arrange a private form separately. Please keep sensitive information out of email and texts.\n\nThank you,\n{sender_name}\n{company_name}',
     },
     confirm_24h: {
       enabled: false,
@@ -127,7 +125,7 @@ export const DEFAULT_COMM_SETTINGS: CommSettings = {
     morning_eta: {
       enabled: false,
       subject: '',
-      body: 'Good morning {first_name}, this is {sender_name} from {company_name}. Our team is on the way today and will text when we are close.',
+      body: 'Good morning {first_name}, this is {sender_name} from {company_name}. We’re scheduled to visit today. Please let us know if access has changed.',
     },
     review_request: {
       enabled: false,
@@ -162,7 +160,7 @@ export type CoItemKind = (typeof CO_ITEM_KINDS)[number];
 export const CO_SOURCES = ['field', 'daily_report', 'bot', 'purchasing', 'office'] as const;
 export type CoSource = (typeof CO_SOURCES)[number];
 export const CO_STATUS_LABELS: Record<string, string> = {
-  draft: 'Draft', ready: 'Ready for Ben', approved: 'Approved, ready to send', sent: 'Sent to client', declined: 'Sent back',
+  courtesy: 'No charge recorded', draft: 'Draft', ready: 'Ready for Ben', approved: 'Approved, ready to send', sent: 'Sent to client', declined: 'Sent back',
 };
 
 /** "extra parts", "misc", "sundries" and the like are not allowed as a change-order line (plan 5.5). */

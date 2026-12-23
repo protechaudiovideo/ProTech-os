@@ -126,3 +126,34 @@ test('a project manager sees job prices but never invoice amounts (D-39)', async
   await revealCrmControl(page, 'tab-messages');
   await expect(page.getByTestId('tab-messages')).toBeVisible();
 });
+
+test('a manager opens a newly created service ticket from the client without waiting for contract data', async ({ page }, info) => {
+  await login(page, 'pm@e2e.test');
+  const customerId = await smith(page);
+  const title = `Room audio follow-up ${info.project.name}`;
+  const response = await page.request.post('/api/service/tickets', { data: { customerId, title } });
+  expect(response.status()).toBe(201);
+  const ticket = await response.json();
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/service/contracts?customerId=*', async route => {
+    await ready;
+    await route.fulfill({ json: { contracts: [] } });
+  });
+  await page.route('**/api/service/tickets?status=all&customerId=*', route =>
+    route.fulfill({ status: 429, json: { error: 'Please retry this request.' } }), { times: 1 });
+  try {
+    await page.goto(`/customers/${customerId}?tab=service`);
+    await expect(page.getByText('Couldn’t load service tickets.')).toBeVisible();
+    await expect(page.getByTestId('text-no-tickets')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const link = page.getByTestId(`hub-ticket-${ticket.number}`);
+    await expect(link).toContainText(title);
+    await expect(link).toHaveAttribute('href', `/service/tickets/${ticket.id}`);
+    await link.click();
+    await expect(page.getByTestId('text-page-title')).toHaveText(title);
+    await expect(page.getByTestId('text-ticket-status')).toHaveText('New');
+  } finally {
+    release();
+  }
+});

@@ -81,7 +81,9 @@ it('keeps the accepted BOM, rack draft, technician tasks and purchasing gate in 
   }).returning();
   await db.insert(purchaseOrderLines).values({ orderId: order!.id, itemName: 'Router', quoted: true, quantity: 1 });
   const actor = { key: 'test', name: 'Test' };
-  expect(await readyOrders(db, actor)).toHaveLength(1);
+  // A legacy approval with no verifiable line remains held, even after settlement.
+  expect(await readyOrders(db, actor)).toHaveLength(0);
+  await expect(claimOrder(db,order!.id,actor)).rejects.toThrow(/source requests/);
   await voidManualPayment(db, first.id, admin.id, 'Returned check');
   expect((await inspect()).planning.technician.workRelease).toBe('pending_deposit');
   expect(await isDepositCleared(db, { coreProjectId: job })).toBe(false);
@@ -90,5 +92,6 @@ it('keeps the accepted BOM, rack draft, technician tasks and purchasing gate in 
   expect(await readyOrders(db, actor)).toHaveLength(0);
   await expect(claimOrder(db, order!.id, actor)).rejects.toThrow(/deposit/);
   await pay();
-  expect((await claimOrder(db, order!.id, actor)).status).toBe('claimed');
+  expect((await queue()).depositCleared).toBe(true);
+  await expect(claimOrder(db,order!.id,actor)).rejects.toThrow(/source requests/);
 });

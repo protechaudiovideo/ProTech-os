@@ -50,6 +50,8 @@ export interface EngineeringContext {
   title: string;
   version: number;
   quoteRevision?: number;
+  /** Verified applied contract revision on a sold job, separate from the original proposal. */
+  acceptedChange?: number;
   materialsListIds?: string[];
   origin?: 'dtools' | 'protech';
   lines: EngineeringLine[];
@@ -91,6 +93,7 @@ export interface ReviewResult {
   warnings: string[];
 }
 export interface EngineeringReview {
+  design?: import('./engineering-design').DesignReview;
   corrections?: import('./engineering-corrections').DraftCorrectionsState;
   allowanceStatus?: 'pending' | 'declined';
   automatic?: boolean;

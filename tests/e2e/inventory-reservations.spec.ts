@@ -14,6 +14,7 @@ test('a reservation opens its source job, even with duplicate names, and returns
     '/api/auth/state': { user }, '/api/inventory/auth/me': { user }, '/api/inventory/locations': [location],
     '/api/inventory/stats': { locations: [location], lowStockItems: [], recentItems: [] },
     '/api/inventory/locations/projects/page-data': { location, currentFolder: folder, items: [item], folders: [], folderGroups: [], folderSections: [] },
+    '/api/engineering/tests': { tasks: [], editor: false },
     '/api/projects/auth/user': user, '/api/projects/settings/features': { features: { inventory_app: true } },
     '/api/projects/projects': [{ ...project, id: 'p2' }, project], '/api/projects/projects/p1': project,
   };

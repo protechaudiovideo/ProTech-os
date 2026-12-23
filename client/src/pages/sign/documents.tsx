@@ -81,7 +81,7 @@ export default function Documents() {
                   </div>
                   <div className="col-span-2 row-start-2 truncate text-sm text-ink-muted md:col-span-1 md:row-start-auto md:text-sm">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
                   <div className="col-span-2 row-start-3 text-xs text-ink-muted md:hidden">{fmtDate(d.updatedAt)} · {d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}</div>
-                  <div className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto"><StatusBadge status={d.status} /></div>
+                  <div className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto"><StatusBadge status={d.status} portalManaged={d.portalManaged} /></div>
                   <div className="hidden text-sm text-ink-muted md:block md:text-right">{fmtDate(d.updatedAt)}</div>
                 </Link>
               </li>

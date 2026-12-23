@@ -53,7 +53,7 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
       <div className="px-4 pb-2 pt-3">
         <h2 className="text-[15px] font-semibold leading-5">Client messages</h2>
         <p className="text-sm text-muted-foreground">
-          Each message needs its own switch and outbound sending enabled in ProTech OS. Email uses the address below and the OS email service. Texts follow Auto SMS sending mode and client opt-outs.
+          Switches allow delivery only after an administrator reviews the exact draft on the job. Auto SMS settings and opt-outs still apply. Use the private form under Logins for temporary access.
           {!canEdit && ' Only an admin can change these.'}
           {canEdit && <> <Link href="/settings/communications" className="underline">Communication settings</Link></>}
         </p>

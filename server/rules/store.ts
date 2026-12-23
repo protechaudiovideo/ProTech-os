@@ -33,6 +33,18 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
     }
   }
   // Upgrade only previously saved stock labels. Preserve custom labels and percentages.
+  const terms = rules.paymentTerms;
+  const equipment = terms.standard.milestones[1];
+  if (equipment?.due === 'First install day (equipment delivery day)' && equipment.label === 'Equipment' && equipment.percent === 40) {
+    equipment.due = DEFAULT_BUSINESS_RULES.paymentTerms.standard.milestones[1]!.due;
+  }
+  if (terms.notes === 'The 40% invoice is due on the first install day, which is equipment delivery day (D-40).')
+    terms.notes = DEFAULT_BUSINESS_RULES.paymentTerms.notes;
+  if (rules.cardSplit.note === 'Orders over $5,000 are split across cards.') rules.cardSplit.note=DEFAULT_BUSINESS_RULES.cardSplit.note;
+  if (rules.purchaseApproval.notes === 'Technicians have no purchasing (D-39). Mike has no set purchase limit (D-41).')
+    rules.purchaseApproval.notes=DEFAULT_BUSINESS_RULES.purchaseApproval.notes;
+  if (JSON.stringify(rules.purchaseApproval.neverWithoutApproval)===JSON.stringify(['Substitutions','Backordered items','Items showing "Call" instead of a price']))
+    rules.purchaseApproval.neverWithoutApproval=[...DEFAULT_BUSINESS_RULES.purchaseApproval.neverWithoutApproval];
   const pp = rules.proposalPricing;
   if (pp.pmLabel === 'Project management') pp.pmLabel = DEFAULT_BUSINESS_RULES.proposalPricing.pmLabel;
   if (pp.mobilizationLabel === 'Mobilization and trash removal') pp.mobilizationLabel = DEFAULT_BUSINESS_RULES.proposalPricing.mobilizationLabel;

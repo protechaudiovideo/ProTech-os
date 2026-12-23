@@ -89,13 +89,14 @@ function DocumentView({ doc }: { doc: Document }) {
       <Link href="/sign/documents" className="mb-3 inline-flex items-center gap-1 text-small font-medium text-brand" data-testid="link-back"><ArrowLeft className="h-4 w-4" />Documents</Link>
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} portalManaged={doc.portalManaged} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
           <h1 className="mt-1.5 text-title text-ink [overflow-wrap:anywhere]" data-testid="text-document-title">{doc.title}</h1>
-          <p className="mt-1 text-small text-ink-muted">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
+          <p className="mt-1 text-small text-ink-muted">{doc.portalManaged ? "Opened for signing" : "Sent"} {fmtDate(doc.sentAt)} · {doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
+          {doc.portalManaged && <p className="mt-2 max-w-prose text-small text-ink-muted">Use the original proposal or change order to share this document. Sign keeps the signature record here.</p>}
         </div>
         {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}
         <div className="flex flex-wrap gap-1.5 md:shrink-0 md:flex-nowrap">
-          {active && <Button variant="outline" size="sm" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="animate-spin" /> : <Bell />}{sorted.filter(r => !r.signedAt).length > 1 ? "Remind all" : "Remind"}</Button>}
+          {active && !doc.portalManaged && <Button variant="outline" size="sm" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="animate-spin" /> : <Bell />}{sorted.filter(r => !r.signedAt).length > 1 ? "Remind all" : "Remind"}</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" data-testid="button-downloads"><Download />Download</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -104,16 +105,16 @@ function DocumentView({ doc }: { doc: Document }) {
               {doc.certificateUrl && <DropdownMenuItem asChild><a href={doc.certificateUrl} target="_blank" rel="noreferrer" data-testid="link-download-certificate">Completion certificate</a></DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
-          <DropdownMenu>
+          {(!doc.portalManaged || doc.status === "Completed") && <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="max-sm:min-h-10" aria-label="More actions" data-testid="button-more"><MoreHorizontal /><span className="hidden sm:inline">More</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>
+              {!doc.portalManaged && <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>}
+              {!doc.portalManaged && <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>}
               {doc.status === "Completed" && <DropdownMenuItem onClick={() => run("verify")} data-testid="menu-verify"><BadgeCheck className="mr-2 h-4 w-4" />Verify integrity</DropdownMenuItem>}
-              <DropdownMenuSeparator />
+              {active && <DropdownMenuSeparator />}
               {active && <DropdownMenuItem onClick={() => setConfirm("void")} className="text-destructive" data-testid="menu-void"><Ban className="mr-2 h-4 w-4" />Void document</DropdownMenuItem>}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
       </div>
 
@@ -136,7 +137,7 @@ function DocumentView({ doc }: { doc: Document }) {
                   <StatusBadge status={r.status ?? (done ? "Signed" : "Pending")} />
                   {r.signedAt && <div className="mt-1 font-mono text-[11px] text-muted-foreground">{fmtDate(r.signedAt, "MMM d, h:mm a")}</div>}
                 </div>
-                {active && !done && (
+                {active && !doc.portalManaged && !done && (
                   <div className="flex gap-1 max-sm:w-full max-sm:justify-end">
                     <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
                     <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>

@@ -94,7 +94,7 @@ async function detail(db: Db, p: Principal, id: string) {
   ).rows;
   const equipment = (
     await db.execute(
-      sql`select name,brand,model,location,warranty_until from core.site_equipment where site_id=${contract.site_id} and removed_at is null`,
+      sql`select name,brand,model,location,warranty_until from core.site_equipment where site_id=${contract.site_id} and source_current and removed_at is null`,
     )
   ).rows;
   const contacts = (

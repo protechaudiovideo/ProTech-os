@@ -4,13 +4,18 @@ import { LIMITS, QUOTE_STATUS_LABELS, STAGE_LABELS, PROJECT_STATUS_LABELS } from
 import { calculateQuote } from '@shared/proposals/calc';
 import { readJson, requireOwner, type AppEnv } from '../http/hono';
 import { normalizeKey, searchCatalog } from '../services/catalog';
-import { acceptOffline, auditReceipt, getPublicationDetail, listPublications, publish } from '../services/publications';
+import { acceptOffline, auditReceipt, getPublicationDetail, listPublications, publish, requestManagerReview } from '../services/publications';
 import { executeMutation, loadWorkspace } from '../services/workspace';
 import { getTenant, listChangeOrders, listClients, listOpportunities, listProjects, listQuotes, listTemplates, tenantCompany } from '../services/repo';
 import type { Product } from '@shared/proposals/schemas';
 import type { ProductRow } from '../services/repo';
 import { mapProduct } from '../services/repo';
 import { badRequest } from '../http/errors';
+import { canRelease } from '../services/release';
+
+async function workspace(ctx: Parameters<typeof loadWorkspace>[0], p: ReturnType<typeof requireOwner>) {
+  return { ...await loadWorkspace(ctx, p.tenantId, p.canReadHistory), canRelease: await canRelease(p) };
+}
 
 export function registerCoreRoutes(app: Hono<AppEnv>) {
   // -------------------------------------------------------------------------
@@ -19,7 +24,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
   // @mcp proposals_workspace
   app.get('/api/workspace', async (c) => {
     const p = requireOwner(c);
-    return c.json(await loadWorkspace(c.get('ctx'), p.tenantId, p.canReadHistory));
+    return c.json(await workspace(c.get('ctx'), p));
   });
 
   app.post('/api/workspace', async (c) => {
@@ -27,7 +32,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const ctx = c.get('ctx');
     const body = await readJson(c, undefined, LIMITS.workspaceBodyBytes);
     const outcome = await executeMutation(ctx, p, body);
-    return c.json({ ...outcome, workspace: await loadWorkspace(ctx, p.tenantId, p.canReadHistory) });
+    return c.json({ ...outcome, workspace: await workspace(ctx, p) });
   });
 
   // -------------------------------------------------------------------------
@@ -48,10 +53,17 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     return c.json(result, result.created ? 201 : 200);
   });
 
+  // @mcp skip Opening the Inbox decision requires a signed-in designer. proposals_history exposes the review state.
+  app.post('/api/proposals/estimate-review', async (c) => {
+    const p = requireOwner(c);
+    return c.json(await requestManagerReview(c.get('ctx'), p, await readJson(c)));
+  });
+
   // @mcp proposals_snapshot
   app.get('/api/proposals/:id', async (c) => {
     const p = requireOwner(c);
-    return c.json(await getPublicationDetail(c.get('ctx'), p.tenantId, c.req.param('id')));
+    const publication = await getPublicationDetail(c.get('ctx'), p.tenantId, c.req.param('id'));
+    return c.json({ ...publication, canAccept: publication.canAccept && await canRelease(p) });
   });
 
   // @mcp proposals_snapshot

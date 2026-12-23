@@ -81,9 +81,9 @@ const buildChecks = (): Check[] => [
     id: 'invoice', name: 'Invoice messages pending', href: '/invoices', review: 'nonempty', job: 'money-daily',
     detail: 'Unsent invoices awaiting review or delivery plus prepared or held reminders. Check future billing schedules separately.',
     count: sql`select
-      (select count(*) from core.invoices where send_state in ('awaiting_approval', 'approved', 'held')
+      (select count(*) from core.invoices where send_state in ('awaiting_approval', 'approved', 'held', 'sending', 'uncertain')
         and status not in ('paid', 'void')) +
-      (select count(*) from core.invoice_reminders where status in ('prepared', 'held'))`,
+      (select count(*) from core.invoice_reminders where status in ('prepared', 'held', 'uncertain'))`,
   },
   {
     id: 'accounting', name: 'Unresolved accounting entries', href: '/accounting', review: 'nonempty', job: 'accounting-qbo-sync',

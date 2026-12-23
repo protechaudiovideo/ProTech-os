@@ -17,6 +17,8 @@ copy (see the Phase 0 diff report).
 
 ## Summary
 
+See [Receiving and staging](room-fulfillment.md) for room reservations, the daily warehouse list, pickup and receipt, counted stock, inspection, serialized units, required testing, bins, van custody, replacements and returns.
+
 ProTech Inventory is the source of truth for ProTech's own stock: what is on hand in the van, the
 packout, the warehouse and the Projects lockers. Technicians use it on their phones (mobile-first; the
 Replit app had an edit lock, removed in ProTech OS, where editing follows the person's Inventory role). Admins use it on a desktop for settings, users and the

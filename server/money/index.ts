@@ -6,10 +6,11 @@ import { planTier } from '@shared/service';
 import type { Db } from '../db';
 import { registerJobCount } from '../spine/summary';
 import { registerStageAuto } from '../lifecycle/stages';
+import { handoverAtProperty, registeredSiteMatch, supportAtProperty } from '../service/sites';
 import { activePlan } from '../service/plans';
 import { jobRef } from '../lifecycle/store';
 import { getCloseout } from './closeout';
-import { finalMilestone } from './milestones';
+import { finalMilestone, milestoneEvidence } from './milestones';
 import './jobs';
 import './automation';
 import './today-cards';
@@ -24,13 +25,28 @@ registerStageAuto('final_invoice', async (db, jobId) => {
   const ms = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt)));
   const fm = finalMilestone(ms);
   if (!fm) return null;
-  if (fm.paidAt) return { done: true, detail: `${fm.label} paid` };
-  if (fm.invoicedAt) return { done: true, detail: `${fm.label} invoiced${fm.invoiceNumber ? ` (${fm.invoiceNumber})` : ''}` };
-  return { done: false, blockers: [fm.triggeredAt ? `${fm.label} is due: run the pre-send check on the Invoices tab.` : 'Trigger the final invoice on the Closeout tab.'] };
+  if (fm.paidAt) return { done: true, detail: 'Final installment complete' };
+  if (fm.invoicedAt) return { done: true, detail: 'Final installment sent' };
+  const due = await milestoneEvidence(db, fm);
+  return { done: false, blockers: [due.trigger === 'substantial_completion' && due.date
+    ? 'The office can review the final installment.' : 'Confirm the installation, training and client handover in Closeout.'] };
 });
 
-// "Service" (lifecycle): done once the closeout's plan step is done (enrolled or declined), or the client has a plan.
+// New handovers have direct evidence. Keep the older plan-based indicator only
+// for legacy closeouts without a handover record.
 registerStageAuto('service', async (db, jobId) => {
+  const [handover] = (await db.execute(sql`select case when ${handoverAtProperty} then h.handover_on end handover_on,
+    case when ${supportAtProperty} then h.support_on end support_on,h.support_owner,s.id site_id
+    from core.job_handovers h join core.projects j on h.job_id=j.id left join core.job_closeout c on c.job_id=j.id
+    left join core.service_sites s on s.id::text=c.register_synced->>'siteId' and ${registeredSiteMatch}
+    where h.job_id=${jobId}`)).rows;
+  if (handover) {
+    const blockers:string[]=[];
+    if (!handover.handover_on) blockers.push('Record the usable client handover.');
+    if (!handover.site_id) blockers.push('Confirm the property and update the service register.');
+    if (!handover.support_on || !handover.support_owner) blockers.push('Confirm who accepted responsibility for support.');
+    return blockers.length ? {done:false,blockers} : {done:true,detail:'Support handoff confirmed'};
+  }
   const c = await getCloseout(db, jobId);
   if (c.planDecision?.decision === 'declined') return { done: true, detail: `Service plan declined (${c.planDecision.byName})` };
   const job = await jobRef(db, jobId);

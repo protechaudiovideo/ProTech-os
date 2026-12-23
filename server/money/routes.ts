@@ -1,4 +1,5 @@
 import './dtools-link';
+import { handoverRoutes } from './handover-routes';
 import { archiveRoutes } from "./dtools-archive";
 // REST for money (docs/features/money-service.md, MNY-xxx), mounted at /api/money. Who may do what is checked here:
 //   finances  admins and Account Balances users (seesFinances): invoices, amounts, payments, QuickBooks, reminders
@@ -11,33 +12,40 @@ import { invoiceKey, settleMoneyItem } from '../inbox/money';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { invoiceMilestones, invoiceReminders, payments } from '@shared/schema';
+import { invoiceMilestones, invoiceReminders, invoiceSchedules, payments } from '@shared/schema';
 import { MANUAL_METHODS } from '@shared/payments';
 import { atLeast } from '@shared/modules';
 import { isFieldUser, runsJobs } from '@shared/lifecycle';
-import { moneySettingsSchema, MILESTONE_TRIGGERS, seesFinances } from '@shared/money';
+import { moneySettingsSchema, MILESTONE_TRIGGERS } from '@shared/money';
 import { BILLING_PERIODS, PLAN_TIER_KEYS, type PlanTier } from '@shared/service';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, parseBody, uuidParam } from '../lib/http';
+import { mayReadGuide, clientGuide } from '../service/owner-guide';
+import { serveGuideWeb } from './guide-pdf';
 import { sealingConfigured } from '../lib/seal';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { addTimeline } from '../crm/timeline';
-import { jobOr404, localDate } from '../lifecycle/store';
+import { addDays, jobOr404, localDate } from '../lifecycle/store';
 import { enrollPlan } from '../service/plans';
 import { ensureSiteForJob } from '../service/sites';
 import { decideInvoiceApproval, requestInvoiceApproval } from './approvals';
 import {
   buildClientGuide, closeoutView, confirmLineInstalled, getCloseout, mark, saveCloseout, syncRegister, triggerFinalInvoice,
 } from './closeout';
+import { jobInvoiceHistory } from './job-archive';
 import { jobLabor, laborOverview, setJobBudget, untaggedHours } from './labor';
+import { collectionDecision, collectionQueue, decideCollection, inspectCollection, subjectInput } from './collections';
+import { holdInput, setHold } from './follow-up';
+import { installationEvent, operationalNote, lockBillingJob, recordInstallationEvidence, reviewEvidence } from './evidence';
 import { checkMilestone, createMilestoneSchedule, loadMilestone, lockMilestone, milestoneViews, proposalFacts, updateMilestone } from './milestones';
 import { qboCallback, qboConnectUrl, qboDisconnect, qboStatus, syncQbo } from './qbo';
 import { invoicesForMilestones, invoiceViews } from './invoices';
 import { recordManualPayment, voidManualPayment } from './payments';
 import { paymentsRoutes } from './payments-routes';
 import { stripeState } from './stripe';
+import * as agent from './agent-views';
 import { getMoneySettings, saveMoneySettings } from './reminders';
 import { invoicesDueCard, openClocksCard, openTicketsCard, plansRenewingCard } from './today';
 
@@ -45,13 +53,16 @@ const session = (p: Principal) => p.via === 'session';
 function need(ok: boolean, message?: string) {
   if (!ok) throw forbidden(message);
 }
-const crmView = (p: Principal) => atLeast(p.access.crm ?? 'none', 'view') && hasScope(p, 'crm', 'view');
-const finances = (p: Principal) => seesFinances(p) && (p.via !== 'token' || hasScope(p, 'balances', 'view'));
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const crmView = (p: Principal) => agent.reads(p, 'crm');
+const projectAccess = (p: Principal, level: 'view' | 'edit') =>
+  atLeast(p.access.projects ?? 'none', level) && hasScope(p, 'projects', level);
+const { staffFinance: finances, staffLedger: ledgerAccess } = agent;
+const dateStr = z.iso.date();
 const httpsUrl = z.string().trim().max(1000).refine((v) => v === '' || /^https:\/\//i.test(v), 'Use an https:// link.');
 
 export function moneyPermissions(p: Principal) {
-  return { finances: seesFinances(p), runsJobs: runsJobs(p), field: isFieldUser(p), approve: p.isAdmin && session(p) };
+  const jobAccess = session(p) || agent.reads(p, 'projects');
+  return { finances: finances(p), runsJobs: jobAccess && runsJobs(p), field: jobAccess && isFieldUser(p), approve: p.isAdmin && session(p) };
 }
 
 async function jobParam(db: Db, req: Request) {
@@ -60,9 +71,91 @@ async function jobParam(db: Db, req: Request) {
 
 export function moneyRoutes(db: Db) {
   const r = Router();
+  r.use((req, _res, next) => {
+    need(currentPrincipal(req).via !== 'device');
+    next();
+  });
   // Invoices issued by ProTech OS and the payments ledger (docs/features/payments.md).
   r.use(paymentsRoutes(db));
   r.use(archiveRoutes(db));
+  r.use(handoverRoutes(db));
+
+  // @mcp money_job_evidence
+  r.get('/jobs/:id/billing-evidence', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(crmView(p) && isFieldUser(p) && projectAccess(p, 'view'), 'Installation records are for the field team.');
+    const job = await jobParam(db, req);
+    const evidence = await reviewEvidence(db, job.id);
+    const row = !session(p) && evidence.row
+      ? { ...evidence.row, prewireProof: null, installProof: null, handoverProof: null }
+      : evidence.row;
+    res.json({ ...evidence, row, today: localDate(), canRecord: session(p) && projectAccess(p, 'edit') });
+  });
+
+  // @mcp skip Actual work dates require a field team member in a signed-in session. Agents can inspect money_job_evidence.
+  r.post('/jobs/:id/billing-evidence', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(session(p) && crmView(p) && projectAccess(p, 'edit') && isFieldUser(p), 'Only the signed-in field team can confirm work dates.');
+    const job = await jobParam(db, req);
+    const body = parseBody(installationEvent, req);
+    await db.transaction(async tx => {
+      const record = await recordInstallationEvidence(tx, job.id, body, { userId: p.userId, name: p.name }, !runsJobs(p));
+      if (!record.replay) await audit(tx, req, {
+        module: 'projects', action: 'job.installation_evidence', entity: 'job', entityId: job.id,
+        before: record.before, after: { event: body.event, ...record.after },
+      });
+    });
+    res.json({ ...(await reviewEvidence(db, job.id)), today: localDate(), canRecord: true });
+  });
+
+  // @mcp money_collection_plan
+  r.get('/collections', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(finances(p) && crmView(p), 'Only the office reviews invoices.');
+    const queue = await collectionQueue(db);
+    res.json({ items: queue.map(({ email, text, ...item }) => item) });
+  });
+
+  // @mcp money_collection_plan
+  r.get('/:subject/:id/collection-plan', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(finances(p) && crmView(p), 'Only the office reviews invoices.');
+    const target = subjectInput.parse(req.params);
+    const ctx = await inspectCollection(db, target);
+    const plan = ctx?.view ?? null;
+    const check = plan?.action === 'provider' && session(p) && p.isAdmin && ctx?.event
+      ? { recipient: ctx.event.recipient, providerId: ctx.event.providerId, startedAt: ctx.event.preparedAt } : null;
+    res.json({ check, plan: !plan || session(p) ? plan : { ...plan, email: null, text: null } });
+  });
+
+  // @mcp skip Client contact, text permission and delivery confirmation require a signed-in person with evidence. No dispatch action.
+  r.post('/:subject/:id/collection-review', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(finances(p) && crmView(p) && session(p), 'Only the signed-in office team records follow-up.');
+    const target = subjectInput.parse(req.params);
+    const input = parseBody(collectionDecision, req);
+    await db.transaction(async tx => {
+      await decideCollection(tx, target, input, { userId: p.userId, isAdmin: p.isAdmin });
+      await audit(tx, req, { module: 'balances', action: 'invoice.collection_review',
+        entity: target.subject === 'invoices' ? 'invoice' : 'invoice_milestone', entityId: target.id, after: { ...input, mobile: undefined } });
+    });
+    res.json({ plan: (await inspectCollection(db, target))?.view ?? null });
+  });
+
+  // @mcp skip A signed-in office user manages reminder pauses. Agents may inspect money_invoice_get or money_milestones.
+  r.put('/:subject/:id/follow-up', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(finances(p) && session(p), 'Only the office manages invoice reminders.');
+    const subject = z.enum(['invoices', 'milestones']).parse(req.params.subject);
+    const id = uuidParam.parse(req.params.id);
+    const { hold } = parseBody(holdInput, req);
+    await db.transaction(async tx => {
+      const { before } = await setHold(tx, subject, id, hold);
+      await audit(tx, req, { module: 'balances', action: 'invoice.follow_up_changed',
+        entity: subject === 'invoices' ? 'invoice' : 'invoice_milestone', entityId: id, before, after: hold });
+    });
+    res.json({ hold });
+  });
 
   // ---------- Invoices on a job ----------
 
@@ -71,24 +164,32 @@ export function moneyRoutes(db: Db) {
     const p = currentPrincipal(req);
     need(finances(p) && crmView(p), 'Invoices are office only.');
     const job = await jobParam(db, req);
+    const archive = await jobInvoiceHistory(db, job.id);
     const view = await milestoneViews(db, job.id);
     const checks: Record<string, Awaited<ReturnType<typeof checkMilestone>>> = {};
-    for (const m of view.milestones) if (!m.invoicedAt) checks[m.id] = await checkMilestone(db, await loadMilestone(db, m.id), job);
-    const proposal = await proposalFacts(db, job.id);
+    for (const m of view.milestones) if (!m.invoicedAt) checks[m.id] = await checkMilestone(db, await loadMilestone(db, m.id), job, null, m);
+    const proposal = p.via !== 'token' || agent.reads(p, 'proposals') ? await proposalFacts(db, job.id, false) : null;
     const [price] = (await db.execute(sql`select price_cents from core.projects where id = ${job.id}`)).rows as Array<{ price_cents: number | null }>;
     const issued = await invoiceViews(db, await invoicesForMilestones(db, view.milestones.map((m) => m.id)));
-    res.json({
-      ...view, checks, protechInvoices: Object.fromEntries(issued.map((i) => [i.milestoneId, { id: i.id, number: i.number, status: i.status, balanceCents: i.balanceCents, pendingCents: i.pendingCents, sendState: i.sendState, sendDetail: i.sendDetail, payUrl: i.payUrl }])), sources: { proposalCents: proposal?.totalCents ?? null, proposalNames: proposal?.names ?? [], proposalHasSchedule: !!proposal?.schedule, dtoolsCents: price?.price_cents != null ? Number(price.price_cents) : null },
+    res.set('Cache-Control', 'private, no-store').json({
+      ...(p.via === 'token' ? {
+        schedule: view.schedule && { totalCents: view.schedule.totalCents, termsName: view.schedule.termsName, autoInvoice: view.schedule.autoInvoice },
+        milestones: view.milestones.map(agent.milestone),
+      } : view),
+      checks: p.via === 'token' ? Object.fromEntries(Object.entries(checks).map(([id, values]) => [id, values.map(agent.check)])) : checks,
+      protechInvoices: Object.fromEntries(issued.map((i) => [i.milestoneId, p.via === 'token' ? agent.invoice(i) : { id: i.id, number: i.number, status: i.status, balanceCents: i.balanceCents, pendingCents: i.pendingCents, sendState: i.sendState, sendDetail: i.sendDetail, payUrl: i.payUrl }])), sources: { proposalCents: proposal?.totalCents ?? null, proposalNames: proposal?.names ?? [], proposalHasSchedule: !!proposal?.schedule, dtoolsCents: price?.price_cents != null ? Number(price.price_cents) : null },
       today: localDate(), permissions: moneyPermissions(p),
+      history: archive && { ...archive.history, ...(session(p) ? { revision: archive.revision } : {}) },
     });
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.put('/jobs/:id/invoices/schedule', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office sets up invoices.');
     const job = await jobParam(db, req);
     const body = parseBody(z.object({
-      terms: z.enum(['standard', 'wholeHome', 'proposal', 'custom']).optional(),
+      terms: z.enum(['standard', 'newConstruction', 'proposal', 'custom']).optional(),
       totalCents: z.number().int().positive().max(100_000_000_00).optional(),
       acceptedOn: dateStr.optional(),
       milestones: z.array(z.object({ label: z.string().trim().min(1).max(100), percent: z.number().positive().max(100), trigger: z.enum(MILESTONE_TRIGGERS).optional() })).min(1).max(10).optional(),
@@ -98,6 +199,7 @@ export function moneyRoutes(db: Db) {
     res.json(await milestoneViews(db, job.id));
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.patch('/milestones/:id', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office changes invoices.');
@@ -107,6 +209,13 @@ export function moneyRoutes(db: Db) {
         label: z.string().trim().min(1).max(100).optional(), amountCents: z.number().int().min(0).max(100_000_000_00).optional(),
         dueDate: dateStr.nullable().optional(), trigger: z.enum(MILESTONE_TRIGGERS).optional(), invoiceUrl: httpsUrl.optional(),
       }), req);
+      const [schedule] = await tx.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, m.jobId));
+      const signed = schedule?.terms === 'proposal' || !!(await proposalFacts(tx, m.jobId));
+      if (signed && (body.label !== undefined || body.amountCents !== undefined || body.trigger !== undefined ||
+        (body.dueDate != null && !['date', 'mid_project'].includes(m.trigger))))
+        throw conflict('The signed proposal controls this installment. Record additional scope separately.', 'signed_schedule_locked');
+      if (body.trigger !== undefined && body.trigger !== m.trigger && schedule?.terms !== 'custom')
+        throw conflict('The agreed milestone cannot be replaced with a different trigger.', 'trigger_locked');
       if (m.paidCents && (body.amountCents !== undefined || body.trigger !== undefined)) throw conflict('Reconcile payments before changing an amount or trigger.', 'has_payments');
       if (m.invoicedAt && (body.amountCents !== undefined || body.label !== undefined || body.trigger !== undefined)) throw conflict('This milestone is already invoiced; only its due date and link can change.', 'invoiced');
       const [own] = await invoicesForMilestones(tx, [m.id]);
@@ -127,12 +236,14 @@ export function moneyRoutes(db: Db) {
   // @mcp money_milestone_check
   r.get('/milestones/:id/check', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Invoices are office only.');
+    need(ledgerAccess(p), 'Invoices are office only.');
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
     const checks = await checkMilestone(db, m, undefined, typeof req.query.invoiceNumber === 'string' ? req.query.invoiceNumber : null);
-    res.json({ checks, ok: checks.every((c) => c.ok) });
+    const history = crmView(p) ? (await jobInvoiceHistory(db, m.jobId))?.history : undefined;
+    res.set('Cache-Control', 'private, no-store').json({ checks: p.via === 'token' ? checks.map(agent.check) : checks, history, ok: !history?.needsReconciliation && checks.every((c) => c.ok) });
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.post('/milestones/:id/request-approval', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office sends invoices for approval.');
@@ -151,6 +262,7 @@ export function moneyRoutes(db: Db) {
     res.json(row);
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.post('/milestones/:id/decide', async (req, res) => {
     const p = currentPrincipal(req);
     need(p.isAdmin && session(p), 'Only Ben (an admin) approves invoices.');
@@ -161,23 +273,31 @@ export function moneyRoutes(db: Db) {
     res.json(row);
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.post('/milestones/:id/invoiced', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office records invoices.');
     const body = parseBody(z.object({ invoiceNumber: z.string().trim().min(1).max(60), invoiceUrl: httpsUrl.optional(), override: z.string().trim().max(300).optional() }), req);
-    const m = await loadMilestone(db, uuidParam.parse(req.params.id));
-    const [own] = await invoicesForMilestones(db, [m.id]);
-    if (own) throw conflict(`ProTech OS already issued invoice ${own.number} for this milestone.`, 'protech_invoice');
-    const checks = await checkMilestone(db, m, undefined, body.invoiceNumber);
-    if (!checks.find((c) => c.key === 'not_invoiced')!.ok) throw conflict(checks.find((c) => c.key === 'not_invoiced')!.detail, 'duplicate');
-    const adminOverride = p.isAdmin && !!body.override;
-    if (m.approvalStatus !== 'approved' && !adminOverride) throw conflict('Ben approves the invoice before it is recorded as sent.', 'not_approved');
-    const failed = checks.filter((c) => !c.ok);
-    if (failed.length && !adminOverride) throw conflict(`The pre-send check found a problem: ${failed.map((c) => c.detail).join(' ')}`, 'check_failed');
-    const row = await updateMilestone(db, m.id, { invoiceNumber: body.invoiceNumber, invoiceUrl: body.invoiceUrl || null, invoicedAt: new Date(), invoicedById: p.userId });
-    const job = await jobOr404(db, m.jobId);
-    if (job.customerId) await addTimeline(db, { customerId: job.customerId, projectId: job.id, kind: 'note', module: 'money', sourceRef: `invoice:${m.id}`, title: `Invoice ${body.invoiceNumber}: ${m.label}`, body: job.name, actorUserId: p.userId });
-    await audit(db, req, { module: 'crm', action: 'invoice.recorded', entity: 'invoice_milestone', entityId: m.id, after: { invoiceNumber: body.invoiceNumber, override: body.override ?? null } });
+    const row = await db.transaction(async tx => {
+      const target = await loadMilestone(tx, uuidParam.parse(req.params.id));
+      await lockBillingJob(tx, target.jobId);
+      const m = await lockMilestone(tx, target.id);
+      const [own] = await invoicesForMilestones(tx, [m.id]);
+      if (own) throw conflict(`ProTech OS already issued invoice ${own.number} for this milestone.`, 'protech_invoice');
+      const checks = await checkMilestone(tx, m, undefined, body.invoiceNumber);
+      if (!checks.find((c) => c.key === 'not_invoiced')!.ok) throw conflict(checks.find((c) => c.key === 'not_invoiced')!.detail, 'duplicate');
+      const proof = checks.find(c => c.key === 'evidence');
+      if (!proof?.ok) throw conflict(proof?.detail ?? 'Confirm the milestone first.', 'milestone_unearned');
+      const adminOverride = p.isAdmin && !!body.override;
+      if (m.approvalStatus !== 'approved' && !adminOverride) throw conflict('Ben approves the invoice before it is recorded as sent.', 'not_approved');
+      const failed = checks.filter((c) => !c.ok);
+      if (failed.length && !adminOverride) throw conflict(`The pre-send check found a problem: ${failed.map((c) => c.detail).join(' ')}`, 'check_failed');
+      const row = await updateMilestone(tx, m.id, { invoiceNumber: body.invoiceNumber, invoiceUrl: body.invoiceUrl || null, invoicedAt: new Date(), invoicedById: p.userId });
+      const job = await jobOr404(tx, m.jobId);
+      if (job.customerId) await addTimeline(tx, { customerId: job.customerId, projectId: job.id, kind: 'note', module: 'money', sourceRef: `invoice:${m.id}`, title: `Invoice ${body.invoiceNumber}: ${m.label}`, body: job.name, actorUserId: p.userId });
+      await audit(tx, req, { module: 'crm', action: 'invoice.recorded', entity: 'invoice_milestone', entityId: m.id, after: { invoiceNumber: body.invoiceNumber, override: body.override ?? null } });
+      return row;
+    });
     res.json(row);
   });
 
@@ -220,7 +340,7 @@ export function moneyRoutes(db: Db) {
 
   r.get('/overview', async (req, res) => {
     const p = currentPrincipal(req);
-    need(finances(p), 'Invoices are office only.');
+    need(ledgerAccess(p), 'Invoices are office only.');
     const today = localDate();
     const jobs = (await db.execute(sql`select s.job_id, s.total_cents, s.terms_name, p.name, c.display_name,
         coalesce(sum(m.amount_cents) filter (where m.invoiced_at is not null), 0)::bigint as invoiced,
@@ -230,7 +350,35 @@ export function moneyRoutes(db: Db) {
       left join core.invoice_milestones m on m.job_id = s.job_id and m.archived_at is null
       group by s.job_id, s.total_cents, s.terms_name, p.name, c.display_name order by c.display_name nulls last, p.name`)).rows as Array<Record<string, unknown>>;
     const due = await invoicesDueCard(db, 30, today);
-    const held = await db.select().from(invoiceReminders).where(eq(invoiceReminders.status, 'held'));
+    // Count the sent balance once, including stand-alone invoices. A linked native
+    // invoice owns its balance. Exclude pending transfers from the amount past due.
+    const balances = (await db.execute<{
+      id: string; native: boolean; balance: string; pending: string; due: string | null;
+    }>(sql`select i.id, true as native, (i.amount_cents-i.paid_cents)::text as balance,
+          i.pending_cents::text as pending, i.due_date::text as due
+        from core.invoices i where i.sent_at is not null and i.status in ('sent','partially_paid')
+          and i.amount_cents>i.paid_cents
+        union all
+        select m.id, false, (m.amount_cents-coalesce(m.paid_cents,0))::text, '0', null
+        from core.invoice_milestones m where m.invoiced_at is not null and m.archived_at is null
+          and m.paid_at is null and not exists(select 1 from core.invoices i where i.milestone_id=m.id and i.status<>'void')`)).rows;
+    const dueByMilestone = new Map(due.map(item => [item.milestoneId, item.dueDate]));
+    const summary = { outstanding: 0, overdue: 0, overdueCents: 0, upcoming: due.filter(item => !item.invoiced).length };
+    const horizon = addDays(today, 30);
+    for (const item of balances) {
+      summary.outstanding += Math.max(0, Number(item.balance));
+      const date = item.native ? item.due : dueByMilestone.get(item.id);
+      const remaining = Number(item.balance) - Number(item.pending);
+      if (!date || remaining <= 0) continue;
+      if (date < today) { summary.overdue++; summary.overdueCents += remaining; }
+      else if (date <= horizon) summary.upcoming++;
+    }
+    const held = await db.select({ invoiceId: invoiceReminders.invoiceId, milestoneId: invoiceReminders.milestoneId })
+      .from(invoiceReminders).where(or(eq(invoiceReminders.status, 'held'), eq(invoiceReminders.status, 'uncertain')));
+    const outstandingIds = new Set(balances.map(b => b.id));
+    const activeHeld = new Set(held.map(r => r.invoiceId ?? r.milestoneId).filter(id => id && outstandingIds.has(id)));
+    const labor = p.via !== 'token' || agent.labor(p);
+    const qbo = await qboStatus(db);
     const paidRecent = await db.select().from(invoiceMilestones).where(and(isNull(invoiceMilestones.archivedAt), isNotNull(invoiceMilestones.paidAt))).orderBy(sql`paid_at desc`).limit(10);
     res.json({
       jobs: jobs.map((j) => ({
@@ -238,17 +386,18 @@ export function moneyRoutes(db: Db) {
         totalCents: Number(j.total_cents), invoicedCents: Number(j.invoiced), paidCents: Number(j.paid), outstandingCents: Number(j.invoiced) - Number(j.paid),
         milestones: Number(j.milestones), paidMilestones: Number(j.paid_count),
       })),
-      due, heldReminders: held.length,
+      due, summary, heldReminders: activeHeld.size,
       recentPayments: paidRecent.map((m) => ({ id: m.id, jobId: m.jobId, label: m.label, paidAt: m.paidAt, paidCents: m.paidCents ?? m.amountCents, source: m.paidSource })),
-      labor: await laborOverview(db), untagged: await untaggedHours(db, 30),
-      qbo: await qboStatus(db), stripe: await (async () => { const st = await stripeState(db); return { state: st.ready ? st.mode : 'off', mode: st.mode, label: st.label }; })(), today, permissions: moneyPermissions(p),
+      labor: labor ? await laborOverview(db) : [], untagged: labor ? await untaggedHours(db, 30) : null,
+      qbo: p.via === 'token' ? agent.quickbooks(qbo) : qbo, stripe: await (async () => { const st = await stripeState(db); return { state: st.ready ? st.mode : 'off', mode: st.mode, label: st.label }; })(), today, permissions: moneyPermissions(p),
     });
   });
 
   // @mcp money_reminder_settings
   r.get('/settings', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Office only.');
-    res.json(await getMoneySettings(db));
+    const settings = await getMoneySettings(db);
+    res.json(currentPrincipal(req).via === 'token' ? agent.reminderSettings(settings) : settings);
   });
 
   r.put('/settings', async (req, res) => {
@@ -264,7 +413,8 @@ export function moneyRoutes(db: Db) {
   // @mcp money_quickbooks_status
   r.get('/qbo/status', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Office only.');
-    res.json(await qboStatus(db));
+    const result = await qboStatus(db);
+    res.json(currentPrincipal(req).via === 'token' ? agent.quickbooks(result) : result);
   });
 
   r.post('/qbo/connect', async (req, res) => {
@@ -307,14 +457,15 @@ export function moneyRoutes(db: Db) {
   // @mcp money_job_labor
   r.get('/jobs/:id/labor', async (req, res) => {
     const p = currentPrincipal(req);
-    need(crmView(p) && (runsJobs(p) || seesFinances(p)), 'Labor hours are for project managers and the office.');
+    need(p.via === 'token' ? agent.labor(p) : crmView(p) && (runsJobs(p) || finances(p)), 'Labor hours are for project managers and the office.');
     const job = await jobParam(db, req);
-    res.json({ ...(await jobLabor(db, job.id)), permissions: moneyPermissions(p) });
+    const result = await jobLabor(db, job.id);
+    res.json(p.via === 'token' ? agent.hours(result) : { ...result, permissions: moneyPermissions(p) });
   });
 
   r.put('/jobs/:id/labor/budget', async (req, res) => {
     const p = currentPrincipal(req);
-    need(crmView(p) && (runsJobs(p) || seesFinances(p)) && session(p), 'Only a project manager or the office sets the labor budget.');
+    need(crmView(p) && (runsJobs(p) || finances(p)) && session(p), 'Only a project manager or the office sets the labor budget.');
     const job = await jobParam(db, req);
     const body = parseBody(z.object({ budgetHours: z.number().positive().max(100_000).nullable(), note: z.string().trim().max(500).nullable().optional() }), req);
     await setJobBudget(db, job.id, body.budgetHours, body.note ?? null, p.userId);
@@ -327,14 +478,14 @@ export function moneyRoutes(db: Db) {
   // @mcp money_job_closeout
   r.get('/jobs/:id/closeout', async (req, res) => {
     const p = currentPrincipal(req);
-    need(crmView(p) && (runsJobs(p) || isFieldUser(p)), 'The closeout is for the field team and project managers.');
+    need(session(p) && crmView(p) && projectAccess(p, 'view') && (runsJobs(p) || isFieldUser(p)), 'The closeout is for the field team and project managers.');
     const job = await jobParam(db, req);
-    res.json({ ...(await closeoutView(db, job.id)), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
   });
 
   r.post('/jobs/:id/closeout/lines/:itemId/installed', async (req, res) => {
     const p = currentPrincipal(req);
-    need(crmView(p) && isFieldUser(p) && session(p), 'Only a person on the team confirms equipment installed.');
+    need(crmView(p) && projectAccess(p, 'edit') && isFieldUser(p) && session(p), 'Only a person on the team confirms equipment installed.');
     const job = await jobParam(db, req);
     const body = parseBody(z.object({ installed: z.boolean().default(true) }), req);
     const itemId = z.string().min(1).max(100).parse(req.params.itemId);
@@ -347,10 +498,10 @@ export function moneyRoutes(db: Db) {
     const p = currentPrincipal(req);
     need(crmView(p) && runsJobs(p) && session(p), 'Only a project manager or an admin can acknowledge open change orders.');
     const job = await jobParam(db, req);
-    const body = parseBody(z.object({ note: z.string().trim().min(3).max(300) }), req);
+    const body = parseBody(z.object({ note: operationalNote.min(3).max(300) }), req);
     await saveCloseout(db, job.id, { changeOrdersAck: mark({ userId: p.userId, name: p.name }, body.note) });
     await audit(db, req, { module: 'crm', action: 'closeout.change_orders_acknowledged', entity: 'job', entityId: job.id, after: body });
-    res.json({ ...(await closeoutView(db, job.id)), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
   });
 
   r.post('/jobs/:id/closeout/register', async (req, res) => {
@@ -362,17 +513,25 @@ export function moneyRoutes(db: Db) {
     res.json({ ...(await closeoutView(db, job.id)), added: out.added, updated: out.updated, sealing: sealingConfigured(), permissions: moneyPermissions(p) });
   });
 
+  // @mcp service_guide_preview
+  r.get('/jobs/:id/closeout/guide', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(mayReadGuide(p) && session(p));
+    const job = await jobParam(db, req);
+    await serveGuideWeb(res, await clientGuide(db, job.id), 'guide.pdf');
+  });
+
+  // @mcp service_guide_preview
   r.get('/jobs/:id/closeout/guide.pdf', async (req, res) => {
     const p = currentPrincipal(req);
-    need(crmView(p) && runsJobs(p) && session(p), 'Only a project manager or an admin makes the client guide.');
+    need(mayReadGuide(p) && session(p), 'Only a project manager or an admin makes the client guide.');
     const job = await jobParam(db, req);
-    const withSecrets = req.query.secrets === '1';
-    if (withSecrets && !sealingConfigured()) throw badRequest('Logins cannot be read without DATA_ENCRYPTION_KEY.', 'not_configured');
-    const pdf = await buildClientGuide(db, job.id, withSecrets);
+    if (req.query.secrets !== undefined) throw badRequest('Client guides cannot include credentials.');
+    const pdf = await buildClientGuide(db, job.id);
     const c = await getCloseout(db, job.id);
-    if (!c.guideMadeAt) await saveCloseout(db, job.id, { guideMadeAt: mark({ userId: p.userId, name: p.name }, withSecrets ? 'with logins' : undefined) });
-    await audit(db, req, { module: 'crm', action: withSecrets ? 'closeout.guide_with_logins' : 'closeout.guide_made', entity: 'job', entityId: job.id });
-    const name = `System guide - ${job.customerName ?? job.name}`.replace(/[^\w .-]+/g, '').slice(0, 80);
+    if (!c.guideMadeAt) await saveCloseout(db, job.id, { guideMadeAt: mark({ userId: p.userId, name: p.name }) });
+    await audit(db, req, { module: 'crm', action: 'closeout.guide_made', entity: 'job', entityId: job.id });
+    const name = 'System guide';
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${name}.pdf"`);
     res.setHeader('Cache-Control', 'no-store');
@@ -385,7 +544,7 @@ export function moneyRoutes(db: Db) {
     const job = await jobParam(db, req);
     const body = parseBody(z.discriminatedUnion('decision', [
       z.object({ decision: z.literal('enrolled'), tier: z.enum(PLAN_TIER_KEYS as [PlanTier, ...PlanTier[]]), billingPeriod: z.enum(BILLING_PERIODS).default('annual'), startDate: dateStr.optional() }),
-      z.object({ decision: z.literal('declined'), note: z.string().trim().max(300).optional() }),
+      z.object({ decision: z.literal('declined'), note: operationalNote.max(300).optional() }),
     ]), req);
     if (body.decision === 'enrolled') {
       if (!job.customerId) throw badRequest('This job has no customer to enroll.');
@@ -397,9 +556,10 @@ export function moneyRoutes(db: Db) {
       await saveCloseout(db, job.id, { planDecision: { ...mark({ userId: p.userId, name: p.name }, body.note), decision: 'declined' } });
       await audit(db, req, { module: 'crm', action: 'closeout.plan_declined', entity: 'job', entityId: job.id, after: { note: body.note } });
     }
-    res.json({ ...(await closeoutView(db, job.id)), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
   });
 
+  // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
   r.post('/jobs/:id/closeout/final-invoice', async (req, res) => {
     const p = currentPrincipal(req);
     need(crmView(p) && runsJobs(p) && session(p), 'Only a project manager or an admin triggers the final invoice.');

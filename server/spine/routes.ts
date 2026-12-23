@@ -17,7 +17,7 @@ import { jobLinkReviewSource, isJobLinkModule, JOB_LINK_REVIEW_PREFIX, type JobL
 import { equipmentStatusLabel } from '@shared/projects/equipment-status';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
-import { currentPrincipal, requireModule } from '../access/middleware';
+import { currentPrincipal, hasScope, requireModule } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, setJobLink } from './links';
@@ -249,18 +249,23 @@ export function spineRoutes(db: Db) {
     const p = currentPrincipal(req);
     const job = await jobOr404(db, req);
     const sign = atLeast(p.access.sign ?? 'none', 'view');
-    const intake = atLeast(p.access.intake ?? 'none', 'view');
+    const intake = atLeast(p.access.intake ?? 'none', 'view') && hasScope(p, 'intake', 'view');
     const [docs, intakes] = await Promise.all([
       sign && job.customerId
         ? db.execute(sql`select id, title, status, sent_at, completed_at, updated_at from sign.documents where customer_id = ${job.customerId} and deleted_at is null order by updated_at desc limit 100`)
         : null,
       intake && job.customerId
-        ? db.execute(sql`select id, name, updated_at from intake.intakes where customer_id = ${job.customerId} order by updated_at desc limit 100`)
+        ? db.execute(sql`select i.id, i.name, i.updated_at, s.state from intake.intakes i
+          join intake.site_status s on s.id=i.id where s.job_id=${job.id}
+            and (i.customer_id=${job.customerId} or i.customer_id is null) order by i.updated_at desc limit 100`)
         : null,
     ]);
+    const forms = (intakes?.rows ?? []) as Row[];
+    const intakeReview = forms.filter(i => i.state !== 'current').map(i => ({ id: i.id, name: i.name, updatedAt: i.updated_at, state: i.state }));
     res.json({
+      ...(intakeReview.length ? { intakeReview } : {}),
       sign: sign ? ((docs?.rows ?? []) as Row[]).map((d) => ({ id: d.id, title: d.title, status: d.status, sentAt: d.sent_at, completedAt: d.completed_at, updatedAt: d.updated_at })) : null,
-      intakes: intake ? ((intakes?.rows ?? []) as Row[]).map((i) => ({ id: i.id, name: i.name, updatedAt: i.updated_at })) : null,
+      intakes: intake ? forms.filter(i => i.state === 'current').map((i) => ({ id: i.id, name: i.name, updatedAt: i.updated_at })) : null,
     });
   });
 

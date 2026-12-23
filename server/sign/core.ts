@@ -1,3 +1,4 @@
+import { designGate, holdCategory } from '../engineering/design-holds';
 // Sign core, ported from protech-sign `lib/sign-core.ts`: the per-document hash-chained audit trail
 // (SGN-031), settings defaults, the document view and the link-is-active rules (SGN-018).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -7,6 +8,7 @@ import { ACTIVE_STATUSES, signAudit, signDocuments, signEmailJobs, signFields, s
 import type { Db } from '../db';
 import { env } from '../env';
 import { HttpError } from '../lib/http';
+import { portalManaged, requireCurrentPortalDocument } from './portal';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type Conn = Db | Tx;
@@ -74,15 +76,18 @@ export function recipientView(r: Recipient) {
   return { id: r.id, name: r.name, email: r.email.endsWith('@invalid.local') ? '' : r.email, role: r.role, order: r.signingOrder, requireCode: r.requireCode, status: r.status, signedAt: r.signedAt?.toISOString() ?? null };
 }
 
-/** Documents with their recipients and fields, loaded in two queries for any number of documents (A-SGN-12). */
+/** Batched lookups for any number of documents (A-SGN-12). */
 export async function documentViews(c: Conn, docs: Doc[]) {
   if (!docs.length) return [];
   const ids = docs.map((d) => d.id);
-  const [rs, fs] = await Promise.all([
+  const [rs, fs, managed] = await Promise.all([
     c.select().from(signRecipients).where(inArray(signRecipients.documentId, ids)).orderBy(asc(signRecipients.signingOrder), asc(signRecipients.id)),
     c.select().from(signFields).where(inArray(signFields.documentId, ids)).orderBy(asc(signFields.id)),
+    c.select({ id: signDocuments.id }).from(signDocuments).where(and(inArray(signDocuments.id, ids), portalManaged)),
   ]);
+  const portalIds = new Set(managed.map(row => row.id));
   return docs.map((d) => ({
+    portalManaged: portalIds.has(d.id),
     id: d.id, title: d.title, status: shownStatus(d), sequential: d.sequential, message: d.message, expirationDays: d.expirationDays,
     createdAt: d.createdAt.toISOString(), updatedAt: d.updatedAt.toISOString(), sentAt: d.sentAt?.toISOString() ?? null, completedAt: d.completedAt?.toISOString() ?? null,
     expiresAt: d.expiresAt?.toISOString() ?? null, pageCount: d.pageCount, customerId: d.customerId,
@@ -105,11 +110,14 @@ export async function assertActive(c: Conn, d: Doc, r: Recipient) {
     throw new HttpError(410, 'This signing link is no longer active.');
   }
   if (d.status !== 'Completed') {
-    const hold = await c.execute(sql`select 1 from core.engineering_pending_tests t where t.critical and (
-      exists (select from proposals.signature_requests s where s.quote_id=t.quote_id and s.sign_document_id=${d.id})
-      or exists (select from core.client_documents cd join proposals.change_order_links l on l.lifecycle_change_order_id=cd.change_order_id
-        where cd.sign_document_id=${d.id} and l.kind='quote' and l.ref_id=t.quote_id)) limit 1`);
-    if (hold.rows.length) throw new HttpError(409, 'Please ask ProTech for an updated document.');
+    const { rows } = await c.execute<{ id: string }>(sql`
+      select s.quote_id as id from proposals.signature_requests s where s.sign_document_id=${d.id}
+      union select l.ref_id from core.client_documents cd join proposals.change_order_links l
+        on l.lifecycle_change_order_id=cd.change_order_id where cd.sign_document_id=${d.id} and l.kind='quote'`);
+    for (const { id } of rows) {
+      if (holdCategory(await designGate(c, id))) throw new HttpError(409, 'Please ask ProTech for an updated document.');
+    }
+    await requireCurrentPortalDocument(c, d);
   }
   if (d.sequential && r.status !== 'Signed') {
     const [waiting] = await c.select({ n: sql<number>`count(*)::int` }).from(signRecipients).where(and(eq(signRecipients.documentId, d.id), sql`${signRecipients.signingOrder} < ${r.signingOrder}`, sql`${signRecipients.status} <> 'Signed'`));

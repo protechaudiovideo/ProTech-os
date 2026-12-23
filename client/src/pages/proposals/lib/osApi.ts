@@ -24,7 +24,7 @@ export interface CustomerHit { id: string; name: string; email: string | null; p
 
 export interface RulesView {
   crews: Array<{ key: 'standard' | 'with_alman'; label: string; rateCents: number }>;
-  paymentTerms: Array<{ key: 'standard' | 'wholeHome'; name: string; milestones: Array<{ label: string; percent: number; due: string }> }>;
+  paymentTerms: Array<{ key: 'standard' | 'newConstruction'; name: string; milestones: Array<{ label: string; percent: number; due: string }> }>;
   proposalPricing: BusinessRules['proposalPricing'];
   changeOrderRateCents: number;
   rules: Pick<BusinessRules, 'laborRates' | 'paymentTerms' | 'proposalPricing'>;
@@ -38,6 +38,14 @@ export interface SharingView {
 }
 
 export interface HandoffView {
+  equipmentReview?: {
+    status: 'match' | 'review' | 'incomplete' | 'unavailable';
+    findingCount?: number;
+    findings?: Array<
+      | { reason: 'quantity' | 'split_or_combined'; room: string; sku: string; expected: number; received: number; expectedRows: number; receivedRows: number }
+      | { reason: 'incomplete' | 'ambiguous_model' | 'empty' }
+    >;
+  };
   coreProjectId: string;
   materialsProjectId: string | null;
   equipmentLines: number;

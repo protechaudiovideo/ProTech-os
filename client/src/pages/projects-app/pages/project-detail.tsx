@@ -958,7 +958,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 </Dialog>
               ) : <CollapsibleContent>{scopeBody}</CollapsibleContent>}
             </Collapsible>
-            <ProjectContactDetails key={project.id} project={project} />
+            <ProjectContactDetails key={`contact-${project.id}`} project={project} />
             {canSeePhotos && (photoJob ? (
               <Link href={`~/photos/job-${encodeURIComponent(photoJob)}`}
                 className="flex min-h-10 items-center gap-2 px-3 py-2 md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
@@ -977,7 +977,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </div>
             ))}
             {photoJob && <NetworkPlanner projectId={photoJob} className="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-medium min-h-10 md:gap-3 md:px-4 md:text-[15px] md:min-h-11 hover:bg-muted/40" />}
-            <TechnicianChecklist key={id} projectName={project.name} projectId={id}
+            <TechnicianChecklist key={`checklist-${id}`} projectName={project.name} projectId={id}
               photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />
           </Group>

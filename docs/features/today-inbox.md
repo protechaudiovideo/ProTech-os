@@ -36,7 +36,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Card (provider id) | Ben (admin) | Mike (project manager) | Technician | Source |
 | --- | --- | --- | --- | --- |
 | Clocked in / Not clocked in (`clock`) | if he has a Timeclock employee | yes | yes | Timeclock open entry; shortcut to `/timeclock` |
-| Today's job (`jobs-today`) | – | yes (all jobs today) | yes (their crew's jobs and unassigned ones) | Job schedule: install window (job lifecycle), calendar bookings (project, service call) and the materials list's job date. Rows: the job (hub), Directions (Google Maps), Checklist and materials list, Equipment for this job (lines not staged yet; no prices). Shortcut "Open My day". |
+| Today's job (`jobs-today`) | – | Team schedule | Crew and unassigned jobs | Up to 50 jobs from room visits, install windows, project and service bookings and materials lists. Filter by confirmed attendance, then the day’s visit crew, then the install crew before taking the preview. Use **Show more** for directions, checklists and equipment beyond the first six rows. **Open My Day** opens the field view. If the site needs confirmation, use the review link before traveling. The weekly card links to the same review. |
 | [Calls to make](calls-to-make.md) (`calls-to-make`) | All, including unassigned | Own assignments with CRM edit | – | Open CRM calls due by today and new inquiries without a next step |
 | Decisions waiting (`inbox`) | yes | – (no Mission Control access) | – | Open inbox items, approvals first; summary by type ("1 purchase approval · 3 decisions") |
 | Change orders not sent (`change-orders`) | yes (with totals) | – | – | Job lifecycle `unsentChangeOrders` |

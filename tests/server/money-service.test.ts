@@ -8,7 +8,7 @@ import request from 'supertest';
 import { randomBytes } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import {
-  customers, invoiceMilestones, invoiceReminders, jobLogins, notifications, projects as coreProjects, properties, serviceTickets, siteEquipment, timelineEvents,
+  customers, invoiceMilestones, invoiceReminders, jobBillingEvidence, jobLogins, notifications, projects as coreProjects, properties, serviceTickets, siteEquipment, timelineEvents,
   userPermissionOverrides,
 } from '@shared/schema';
 import * as P from '@shared/schema/projects';
@@ -22,7 +22,7 @@ import { isDepositCleared } from '../../server/purchasing';
 import { setInvoiceApprovalHandler } from '../../server/money/approvals';
 import { runInvoiceReminders } from '../../server/money/reminders';
 import { setQboFetch, syncQbo } from '../../server/money/qbo';
-import { alertOpenClocks } from '../../server/money/today';
+import { alertOpenClocks, openClocksCard } from '../../server/money/today';
 import { setServiceBillingApprovalHandler, setPlanRenewalApprovalHandler } from '../../server/service/approvals';
 import { runPlanRenewals } from '../../server/service/plans';
 import { clearUnifiCache, setUnifiFetch } from '../../server/service/unifi';
@@ -136,13 +136,16 @@ describe('MNY-010..025 milestone invoicing', () => {
     expect(res.body.milestones[0].dueDate).toBe('2026-12-01');
     expect(res.body.milestones[1].dueDate).toBeNull();
 
-    // The 40% is due on the first install day (D-40).
+    // Scheduled visits do not prove an equipment installation.
     await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: '2027-01-05', installEnd: '2027-01-07' });
     res = await ben.get(`/api/money/jobs/${j.id}/invoices`);
-    expect(res.body.milestones[1]).toMatchObject({ dueDate: '2027-01-05', dueSource: 'First install day' });
+    expect(res.body.milestones[1]).toMatchObject({ dueDate: null });
+    await db.insert(jobBillingEvidence).values({ jobId: j.id, firstInstallOn: localDate() });
+    res = await ben.get('/api/money/jobs/' + j.id + '/invoices');
+    expect(res.body.milestones[1]).toMatchObject({ dueDate: localDate(), dueSource: 'First equipment installation' });
 
-    // Whole-home terms rebuild the schedule (nothing invoiced yet); a manual total wins.
-    res = await ben.put(`/api/money/jobs/${j.id}/invoices/schedule`).send({ terms: 'wholeHome', totalCents: 2_000_000 });
+    // New-construction terms rebuild the schedule (nothing invoiced yet); a manual total wins.
+    res = await ben.put(`/api/money/jobs/${j.id}/invoices/schedule`).send({ terms: 'newConstruction', totalCents: 2_000_000 });
     expect(res.body.milestones.map((m: { amountCents: number }) => m.amountCents)).toEqual([600_000, 600_000, 600_000, 200_000]);
     expect((await db.select().from(invoiceMilestones).where(eq(invoiceMilestones.jobId, j.id))).length).toBe(7); // old rows hidden, kept
 
@@ -219,28 +222,29 @@ describe('MNY-010..025 milestone invoicing', () => {
     const { job: j } = await job();
     const res = await ben.put(`/api/money/jobs/${j.id}/invoices/schedule`).send({});
     const m = res.body.milestones[0];
-    await ben.patch(`/api/money/milestones/${m.id}`).send({ dueDate: addDays(localDate(), -15) });
+    const first = '2026-06-23'; // Tuesday, with subsequent worker dates on Tuesday and Thursday
+    const due = addDays(first, -8);
+    await ben.patch(`/api/money/milestones/${m.id}`).send({ dueDate: due });
     await ben.post(`/api/money/milestones/${m.id}/invoiced`).send({ invoiceNumber: 'INV-200', override: 'Sent from D-Tools last month' });
-    let out = await runInvoiceReminders(db);
+    await db.update(invoiceMilestones).set({ invoicedAt: new Date(due + 'T15:00:00Z') }).where(eq(invoiceMilestones.id, m.id));
+    let out = await runInvoiceReminders(db, first);
     expect(out).toEqual({ prepared: 1, sent: 0, held: 1 });
     let [r] = await db.select().from(invoiceReminders).where(eq(invoiceReminders.milestoneId, m.id));
-    expect(r).toMatchObject({ level: 14, status: 'held', recipient: 'emil@example.com' });
+    expect(r).toMatchObject({ level: 7, status: 'held', recipient: 'emil@example.com' });
     expect(r!.detail).toContain('switched off');
     expect(r!.body).toContain('Hi Emil');
     expect((await notesFor(admin.id)).some((n) => n.kind === 'invoice_overdue')).toBe(true);
-    expect(await runInvoiceReminders(db)).toEqual({ prepared: 0, sent: 0, held: 0 });
+    expect(await runInvoiceReminders(db, first)).toEqual({ prepared: 0, sent: 0, held: 0 });
 
     // Switched on, a send-from address, sending on: the 30-day reminder goes through the (fake) sender.
     const sent: string[] = [];
     setEmailSender({ async send(msg) { sent.push(`${msg.to}|${msg.subject}`); return { ok: true, status: 200, id: 'x' }; }, async status() { return { ok: true }; } });
     expect((await ben.put('/api/money/settings').send({ remindersToClient: true, fromEmail: 'billing@protech.example', reminderSubject: 'Invoice {invoice}', reminderBody: 'Hi {firstName}, {amount} was due {dueDate}.' })).status).toBe(200);
-    await ben.patch(`/api/money/milestones/${m.id}`).send({ dueDate: addDays(localDate(), -31) });
-    out = await runInvoiceReminders(db);
+    out = await runInvoiceReminders(db, addDays(first, 7));
     expect(out).toEqual({ prepared: 1, sent: 0, held: 1 }); // OUTBOUND_ENABLED is still off
     process.env.OUTBOUND_ENABLED = 'true';
     resetEnvCache();
-    await db.delete(invoiceReminders).where(and(eq(invoiceReminders.milestoneId, m.id), eq(invoiceReminders.level, 30)));
-    out = await runInvoiceReminders(db);
+    out = await runInvoiceReminders(db, addDays(first, 23));
     expect(out).toEqual({ prepared: 1, sent: 1, held: 0 });
     expect(sent).toEqual(['emil@example.com|Invoice INV-200']);
     [r] = await db.select().from(invoiceReminders).where(and(eq(invoiceReminders.milestoneId, m.id), eq(invoiceReminders.level, 30)));
@@ -329,6 +333,16 @@ describe('MNY-050..055 labor variance, the Timeclock project rule and open clock
     expect((await jules.post('/api/timeclock/time-entries/clock-in').send({ locationType: 'on-site' })).status).toBe(201);
   });
 
+  it('uses elapsed time across the Eastern clock change and leaves a shift at exactly 12 hours alone', async () => {
+    const [w] = await db.insert(workers).values({ username: 'crew', firstName: 'Crew', lastName: 'Member', role: 'technician' }).returning();
+    const start = new Date('2026-11-01T04:30:00Z');
+    await db.insert(timeEntries).values({ userId: w!.id, clockInTime: start, locationType: 'on-site' });
+    expect(await openClocksCard(db, 12, new Date('2026-11-01T16:30:00Z'))).toEqual([]);
+    expect(await openClocksCard(db, 12, new Date('2026-11-01T16:30:01Z'))).toMatchObject([
+      { clockedInAt: start.toISOString(), hoursOpen: 12 },
+    ]);
+  });
+
   it('a clock open more than 12 hours notifies the worker and the admins, once', async () => {
     const { admin, tech } = await people();
     const [w] = await db.insert(workers).values({ username: 'jules', email: 'jules@example.com', firstName: 'Jules', lastName: 'Tech', role: 'technician', coreUserId: tech.id }).returning();
@@ -365,7 +379,7 @@ describe('MNY-070..077 closeout', () => {
     // The final invoice waits for every line installed.
     res = await mike.post(`/api/money/jobs/${j.id}/closeout/final-invoice`).send({});
     expect(res.status).toBe(409);
-    expect(res.body.error).toContain('not confirmed installed');
+    expect(res.body.code).toBe('milestone_unearned');
 
     // A technician confirms the line on site (a person; a bot token cannot).
     const t = await token(ben, pm.id, ['crm:write', 'projects:write']);
@@ -400,12 +414,14 @@ describe('MNY-070..077 closeout', () => {
     expect(life.body.stages.find((s: { key: string }) => s.key === 'service')).toMatchObject({ done: true });
     expect(life.body.stages.find((s: { key: string }) => s.key === 'final_invoice')).toMatchObject({ done: false });
 
-    // Final invoice: the 10% becomes due today; admins are told.
+    // Even installed equipment and an enrolled service plan cannot prove client handover.
+    expect((await mike.post('/api/money/jobs/' + j.id + '/closeout/final-invoice').send({})).status).toBe(409);
+    await db.insert(jobBillingEvidence).values({ jobId: j.id, firstInstallOn: localDate(), handoverOn: localDate() });
     res = await mike.post(`/api/money/jobs/${j.id}/closeout/final-invoice`).send({});
     expect(res.status).toBe(200);
     expect(res.body.steps.every((s: { done: boolean }) => s.done)).toBe(true);
     const inv = await ben.get(`/api/money/jobs/${j.id}/invoices`);
-    expect(inv.body.milestones[2]).toMatchObject({ dueDate: localDate(), dueSource: 'Final invoice triggered at closeout' });
+    expect(inv.body.milestones[2]).toMatchObject({ dueDate: localDate(), dueSource: 'Client trained and using the system' });
     await ben.post(`/api/money/milestones/${inv.body.milestones[2].id}/invoiced`).send({ invoiceNumber: 'INV-999', override: 'test' });
     life = await mike.get(`/api/lifecycle/jobs/${j.id}`);
     expect(life.body.stages.find((s: { key: string }) => s.key === 'final_invoice')).toMatchObject({ done: true, how: 'auto' });

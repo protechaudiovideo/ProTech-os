@@ -1,7 +1,7 @@
 // The client's pay page (docs/features/payments.md PAY-013..PAY-019): public, opened from the invoice's private link
 // (/pay/<token>), made for phones. The invoice, what is due, the payment schedule, and paying by bank transfer (ACH,
-// no fee) or card (with the card fee when ProTech switched it on, shown before paying) through Stripe's own fields;
-// card and bank numbers never touch ProTech OS. Also the receipt (/pay/<token>/receipt/<id>) and a printable
+// no fee) or card through Stripe's own fields. Only the local payment fixture simulates a fee.
+// Card and bank numbers never touch ProTech OS. Also the receipt (/pay/<token>/receipt/<id>) and a printable
 // invoice (/pay/<token>/invoice).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -138,7 +138,7 @@ export function PayPage({ token }: { token: string }) {
         <CardContent className="space-y-3 py-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{inv.kindLabel} invoice</div>
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">{inv.kindLabel === 'Invoice' ? 'Invoice' : inv.kindLabel + ' invoice'}</div>
               <h1 className="text-xl font-semibold" data-testid="text-invoice-number">{inv.number}</h1>
               <div className="text-sm text-muted-foreground">{data.customer.name}{data.job ? ` · ${data.job.name}` : ''}</div>
             </div>
@@ -438,7 +438,7 @@ export function PrintableInvoice({ token }: { token: string }) {
             <tbody>
               {inv.lines.map((l, i) => <tr key={i} className="border-b border-neutral-200"><td className="py-2 pr-4">{l.label}{l.detail ? <div className="text-xs text-neutral-500">{l.detail}</div> : null}</td><td className="py-2 text-right tabular-nums">{money(l.amountCents)}</td></tr>)}
             </tbody>
-            <tfoot className="tabular-nums">
+            <tfoot className="tabular-nums [&_td:first-child]:pr-4">
               <tr><td className="pt-3 text-right font-semibold">Total</td><td className="pt-3 text-right font-semibold">{money(inv.amountCents)}</td></tr>
               {inv.paidCents > 0 && <tr><td className="text-right">Paid</td><td className="text-right">−{money(inv.paidCents)}</td></tr>}
               <tr><td className="text-right font-bold">Balance due</td><td className="text-right font-bold" data-testid="text-print-balance">{money(inv.status === 'void' ? 0 : inv.balanceCents)}</td></tr>
@@ -461,7 +461,7 @@ export function PrintableInvoice({ token }: { token: string }) {
           )}
           <section className="space-y-1 border-t pt-4 text-xs text-neutral-700">
             <p>{inv.terms}</p>
-            {inv.status !== 'paid' && inv.status !== 'void' && <p className="break-all">Pay online by card or bank transfer: <span className="font-medium">{url}</span></p>}
+            {inv.status !== 'paid' && inv.status !== 'void' && <p className="break-all">Pay online by bank transfer (ACH) or card.<span className="block font-medium">{url}</span></p>}
           </section>
         </article>
       </div>

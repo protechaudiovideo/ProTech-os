@@ -159,12 +159,12 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
             </label>
             <button>Confirm availability</button>
           </form>
-          {view.buyer && (
+          {view.buyer && view.purchaseHold && <p role="status">{view.purchaseHold}</p>}
+          {view.buyer && !view.purchaseHold && (
             <details>
               <summary>Request a test purchase</summary>
               <p>
-                Every request needs owner approval. This records an internal test order only. No vendor receives an
-                order.
+                Each cart needs the signed-in company owner’s approval. This internal request sends nothing to the vendor.
               </p>
               <form
                 onSubmit={submit((v) =>
@@ -225,18 +225,25 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
             <p>
               {o.purpose} · {o.terms} {o.placedRef && ' · ' + o.placedRef}
             </p>
+            {o.approvalHold ? (
+              <p role="status">{o.approvalHold}</p>
+            ) : o.status === 'requested' && !view.purchaseOwner ? (
+              <p>Waiting for the company owner to review this cart in Equipment tests.</p>
+            ) : o.status === 'claimed' && !o.canRecordPlacement ? (
+              <p>Only the buyer who claimed this cart can record the vendor order.</p>
+            ) : null}
             <div className="bench-actions">
-              {view.owner && o.status === 'requested' && !task.stale && (
+              {view.purchaseOwner && o.status === 'requested' && !o.approvalHold && (
                 <button onClick={() => order('approve')}>Approve exact cart</button>
               )}
-              {view.owner && ['requested', 'approved', 'claimed'].includes(o.status) && (
+              {view.purchaseOwner && ['requested', 'approved', 'claimed'].includes(o.status) && (
                 <button onClick={() => order('decline')}>Decline cart</button>
               )}
-              {o.status === 'approved' && !task.stale && (
+              {o.status === 'approved' && !o.approvalHold && (
                 <button onClick={() => order('claim')}>Claim for manual ordering</button>
               )}
             </div>
-            {o.status === 'claimed' && !task.stale && (
+            {o.canRecordPlacement && !o.approvalHold && (
               <form onSubmit={submit((v) => order('placed', { reference: v.get('reference') }))}>
                 <label>
                   Vendor order number
@@ -318,7 +325,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
 }
 
 function Test({ task: t, view, save }: Panel) {
-  const ready = t.activeAt && t.equipment.every((e, i) => t.availability[i].available >= e.quantity || t.critical);
+  const ready = t.activeAt && (t.measurement || t.critical || t.equipment.every((e, i) => t.availability[i].available >= e.quantity));
   return (
     <details className="bench-row">
       <summary>
@@ -335,10 +342,10 @@ function Test({ task: t, view, save }: Panel) {
             : t.outcome
               ? labels[t.outcome]
               : ready
-                ? 'Ready to test'
+                ? t.measurement ? 'Ready to measure' : 'Ready to test'
                 : 'Awaiting equipment'}
           <span className="bench-meta">
-            {!t.resolved && (t.critical ? 'Presentation on hold' : 'Required before installation')}
+            {!t.resolved && (t.critical ? 'Presentation on hold' : t.measurement ? 'Before wire purchase' : 'Required before installation')}
           </span>
         </span>
       </summary>
@@ -361,7 +368,7 @@ function Test({ task: t, view, save }: Panel) {
             </label>
           </div>
         )}
-        {t.equipment.map((e) => (
+        {!t.measurement && t.equipment.map((e) => (
           <Supply key={e.id} task={t} view={view} save={save} e={e} />
         ))}
         {t.steps.map((s, i) => (
@@ -389,7 +396,7 @@ function Test({ task: t, view, save }: Panel) {
         )}
         {t.canTest && !t.stale && (
           <details>
-            <summary>{t.outcome ? 'Record retest' : 'Record test'}</summary>
+            <summary>{t.measurement ? 'Record measurement' : t.outcome ? 'Record retest' : 'Record test'}</summary>
             <form
               onSubmit={submit((v) =>
                 save({
@@ -402,13 +409,15 @@ function Test({ task: t, view, save }: Panel) {
               )}
             >
               <label>
-                Conditions, firmware and setup
+                {t.measurement ? 'Site and access conditions' : 'Conditions, firmware and setup'}
                 <textarea name="conditions" required />
               </label>
               {t.steps.map((s, i) => (
                 <label key={i}>
-                  Observed at step {i + 1}
-                  <textarea name="observation" required />
+                  {t.measurement ? (i === 0 ? 'Route and measured length with units' : 'Cable type and installation notes') : 'Observed at step ' + (i + 1)}
+                  <textarea name="observation" required placeholder={t.measurement
+                    ? (i === 0 ? 'Closet to entry, 65 ft. Enter one measured run per line.' : 'Cat6, label and terminate both ends.')
+                    : undefined} />
                 </label>
               ))}
               <label>

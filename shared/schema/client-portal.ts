@@ -83,6 +83,7 @@ export const clientDocuments = core.table(
     signerName: text('signer_name'),
     acceptedAt: ts('accepted_at'),
     /** Change orders: totals as the client saw them when accepting (cents). */
+    signingTotalCents: bigint('signing_total_cents', { mode: 'number' }),
     acceptedTotalCents: bigint('accepted_total_cents', { mode: 'number' }),
     declinedAt: ts('declined_at'),
     declineReason: text('decline_reason'),
@@ -107,15 +108,21 @@ export const clientSends = core.table(
     recipient: text('recipient'),
     subject: text('subject'),
     body: text('body'),
-    /** sent | held | queued (waiting in Auto SMS) | failed | skipped | copied */
+    /** sending | sent | held | queued (waiting in Auto SMS) | uncertain | failed | skipped | copied */
     status: text('status').notNull(),
+    /** release | thanks. Legacy attempts and internal review rows have no intent. */
+    intent: text('intent'),
+    retryOf: uuid('retry_of'),
+    checkedAt: ts('checked_at'),
     detail: text('detail'),
     providerId: text('provider_id'),
     reminder: boolean('reminder').notNull().default(false),
     sentById: uuid('sent_by_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [index('client_sends_document_idx').on(t.documentId, t.createdAt)],
+  (t) => [index('client_sends_document_idx').on(t.documentId, t.createdAt),
+    uniqueIndex('client_sends_pending_idx').on(t.documentId, t.channel, t.recipient, t.intent)
+      .where(sql`intent is not null and status in ('sending', 'queued', 'uncertain')`)],
 );
 export type ClientSend = typeof clientSends.$inferSelect;
 

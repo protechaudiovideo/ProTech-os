@@ -13,7 +13,8 @@ import { engineeringMaterialLinks } from '@shared/schema/engineering-tests';
 // Running it again for the same project changes nothing.
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { isLineIncluded } from '@shared/proposals/calc';
+import { equipmentLinesOf } from './handoff-review';
+export { equipmentLinesOf } from './handoff-review';
 import { milestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Project, QuoteLine } from '@shared/proposals/schemas';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
@@ -33,7 +34,8 @@ import { addTimeline } from '../../crm/timeline';
 import { reviewHandoff, type ReceivedEquipment } from './handoff-review';
 import { summarize, type DiffLine } from '../../projects/dtools-merge';
 import type { AppContext } from '../context';
-import { linkClientsToCustomers } from '../customers';
+import { billingIdentity, customerConflict, requireSignedCustomer } from '../../money/identity';
+import { lockBillingJob } from '../../money/evidence';
 import { getProject, getQuote } from '../services/repo';
 import { emitProposalAccepted, type AcceptedMilestone, type ProposalAcceptedEvent } from './accepted';
 
@@ -45,8 +47,6 @@ export interface HandoffResult {
   equipmentLines: number;
   created: boolean;
 }
-
-const RULE_ONLY = new Set(['pm', 'mobilization', 'invisible_labor', 'extra_parts']);
 
 /** Equipment has one per-unit "Install hours" field and an optional labor type.
  * Zero is the proposal default. Keep unassigned categories unknown, and never
@@ -68,11 +68,6 @@ export function equipmentLabor({ laborHours, laborType }: Pick<QuoteLine, 'labor
   }
 }
 
-/** The proposal lines that become the job's equipment list. */
-export function equipmentLinesOf(bom: QuoteLine[]): QuoteLine[] {
-  return bom.filter((l) => isLineIncluded(l) && l.kind === 'equipment' && !RULE_ONLY.has(l.ruleKey ?? '') && l.quantity > 0);
-}
-
 export function milestonesOf(project: Pick<Project, 'paymentSchedule'>): AcceptedMilestone[] {
   return project.paymentSchedule.map((m) => ({
     key: m.id, label: m.label, percent: m.basisPoints / 100, amountCents: m.amountCents, due: m.due, dueEvent: milestoneDueEvent(m),
@@ -88,20 +83,9 @@ export async function handOffProject(
   opts: { method: 'offline_acceptance' | 'e_signature'; actorName: string; signerName?: string },
   db: Db = getDb(),
 ): Promise<HandoffResult> {
-  const done = await ctx.db.prepare('SELECT * FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get(tenantId, projectId) as Row | undefined;
-  if (done) {
-    return { coreProjectId: String(done.core_project_id), materialsProjectId: (done.materials_project_id as string | null) ?? null, equipmentLines: Number(done.equipment_lines), created: false };
-  }
   const project = await getProject(ctx.db, tenantId, projectId);
   if (!project) throw new Error('Proposal project not found');
   const quote = await getQuote(ctx.db, tenantId, project.quoteId);
-  await linkClientsToCustomers(ctx, tenantId, db).catch(() => undefined);
-  const refs = await ctx.db
-    .prepare(`SELECT p.core_project_id AS project_job, o.core_project_id AS opp_job, c.customer_id, c.name AS client_name, c.email, c.phone, c.address
-                FROM projects p JOIN opportunities o ON o.id = p.opportunity_id JOIN clients c ON c.id = p.client_id
-               WHERE p.tenant_id = ? AND p.id = ?`)
-    .get(tenantId, projectId) as Row;
-  const customerId = (refs.customer_id as string | null) ?? null;
   const equipment = equipmentLinesOf(project.bom);
   // A document lookup failure must not prevent acceptance or create partial jobs.
   const documents = await findHandoffManuals(db, tenantId, equipment.flatMap(l => l.productId ? [l.productId] : []))
@@ -117,29 +101,43 @@ export async function handOffProject(
   const result = await db.transaction(async (t) => {
     // A second acceptance request can pass the initial read while the first
     // transaction is running. Serialize on the proposal and emit events once.
-    await t.execute(sql`select id from proposals.projects where tenant_id = ${tenantId} and id = ${projectId} for update`);
+    const [refs] = (await t.execute<{
+      projectJob: string | null; opportunityJob: string | null; customerId: string | null;
+    }>(sql`select p.core_project_id as "projectJob", o.core_project_id as "opportunityJob", c.customer_id as "customerId"
+      from proposals.projects p
+      join proposals.opportunities o on o.tenant_id=p.tenant_id and o.id=p.opportunity_id and o.client_id=p.client_id
+      join proposals.clients c on c.id=p.client_id and c.tenant_id=p.tenant_id
+      where p.tenant_id=${tenantId} and p.id=${projectId} and p.quote_id=${project.quoteId}
+        and p.client_id=${project.clientId} and p.opportunity_id=${project.opportunityId}
+      for update of p,o for share of c`)).rows;
+    if (!refs?.customerId || (refs.projectJob && refs.opportunityJob && refs.projectJob !== refs.opportunityJob))
+      throw customerConflict();
+    const customerId = refs.customerId;
     const [prior] = (await t.execute(sql`select * from proposals.job_handoffs where tenant_id = ${tenantId} and project_id = ${projectId}`)).rows;
-    if (prior) return { coreProjectId: String(prior.core_project_id), materialsProjectId: (prior.materials_project_id as string | null) ?? null,
-      equipmentLines: Number(prior.equipment_lines), created: false };
-    // 1. The job.
-    let jobId = (refs.project_job as string | null) ?? (refs.opp_job as string | null) ?? null;
-    if (jobId) {
-      const [exists] = (await t.execute(sql`select id from core.projects where id = ${jobId}`)).rows as Row[];
-      if (!exists) jobId = null;
+    // 1. Re-read the exact linked job under its billing lock. Never fill a
+    // missing owner, substitute a different job or replay a stale handoff.
+    let jobId = refs.projectJob ?? refs.opportunityJob;
+    if (jobId && (await lockBillingJob(t, jobId)).customerId !== customerId) throw customerConflict();
+    if (prior) {
+      if (!jobId || prior.core_project_id !== jobId || prior.quote_id !== project.quoteId) throw customerConflict();
+      await requireSignedCustomer(t, jobId, customerId, project.quoteId);
+      return { coreProjectId: jobId, materialsProjectId: (prior.materials_project_id as string | null) ?? null,
+        equipmentLines: Number(prior.equipment_lines), created: false as const };
     }
     if (!jobId) {
       const [job] = (await t.execute(sql`insert into core.projects (customer_id, name, status, price_cents)
         values (${customerId}, ${project.name}, 'active', ${project.contractCents}) returning id`)).rows as Row[];
       jobId = String(job!.id);
-    } else {
-      await t.execute(sql`update core.projects set price_cents = ${project.contractCents}, customer_id = coalesce(customer_id, ${customerId}), updated_at = now() where id = ${jobId}`);
     }
     const booking = await linkBookedLead(t, {
       tenantId, opportunityId: project.opportunityId, projectId, jobId, customerId, signedAddress: project.accepted.client.address,
     });
+    if (booking === 'conflict') throw customerConflict();
     await t.execute(sql`update proposals.projects set core_project_id = ${jobId} where tenant_id = ${tenantId} and id = ${projectId}`);
     await t.execute(sql`update proposals.opportunities set core_project_id = ${jobId} where tenant_id = ${tenantId} and id = ${project.opportunityId} and core_project_id is null`);
 
+    await requireSignedCustomer(t, jobId, customerId, project.quoteId);
+    await t.execute(sql`update core.projects set price_cents = ${project.contractCents}, updated_at = now() where id = ${jobId}`);
     // 2. The equipment list: reuse an empty list already on the job, else make one. A list that already has lines
     //    (from D-Tools or by hand) is left alone, and nobody's work is marked reconciled for them.
     const lists = (await t.execute(sql`select p.id, (select count(*)::int from projects.items i where i.project_id = p.id) as n
@@ -152,11 +150,10 @@ export async function handOffProject(
       else {
         const [list] = await t.insert(materialLists).values({
           name: project.name,
-          clientName: String(refs.client_name ?? '') || null,
-          clientEmail: String(refs.email ?? '') || null,
-          clientPhone: String(refs.phone ?? '') || null,
-          siteAddress: booking === 'unbooked' ? String(refs.address ?? '') || null
-            : booking === 'linked' ? project.accepted.client.address || null : null,
+          clientName: project.accepted.client.name || null,
+          clientEmail: project.accepted.client.email || null,
+          clientPhone: project.accepted.client.phone || null,
+          siteAddress: project.accepted.client.address || null,
           scopeOfWork: (project.contractQuote.scope || '').slice(0, 20_000) || null,
           notes: `Created from accepted proposal ${label} in ProTech OS.`,
           coreProjectId: jobId,
@@ -248,17 +245,19 @@ export async function handOffProject(
     // 5. The record of what acceptance created, with the frozen milestones.
     await t.execute(sql`insert into proposals.job_handoffs (project_id, tenant_id, quote_id, core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at)
       values (${projectId}, ${tenantId}, ${project.quoteId}, ${jobId}, ${listId}, ${lines}, ${JSON.stringify(milestones)}, ${opts.method}, ${signer}, ${new Date().toISOString()})`);
-    return { coreProjectId: jobId, materialsProjectId: listId, equipmentLines: lines, created: true };
+    // Keep the original customer and job evidence with the handoff,
+    // before any listener can prepare a deposit or an installation task.
+    await addTimeline(t, {
+      customerId, kind: 'project', module: 'proposals', sourceRef: `handoff:${projectId}`, projectId: jobId,
+      title: `Proposal ${label} accepted: job created`,
+      body: `${lines} equipment line${lines === 1 ? '' : 's'} added to the job's equipment list from the proposal (reconciled: the proposal is the source).`,
+    });
+    return { coreProjectId: jobId, materialsProjectId: listId, equipmentLines: lines, created: true as const, customerId };
   });
 
   if (!result.created) return result;
-  if (customerId) {
-    await addTimeline(db, {
-      customerId, kind: 'project', module: 'proposals', sourceRef: `handoff:${projectId}`, projectId: result.coreProjectId,
-      title: `Proposal ${label} accepted: job created`,
-      body: `${result.equipmentLines} equipment line${result.equipmentLines === 1 ? '' : 's'} added to the job's equipment list from the proposal (reconciled: the proposal is the source).`,
-    }).catch(() => undefined);
-  }
+  const { customerId, ...handoff } = result;
+  await requireSignedCustomer(db, result.coreProjectId, customerId, project.quoteId);
   const event: ProposalAcceptedEvent = {
     coreProjectId: result.coreProjectId, customerId, materialsProjectId: result.materialsProjectId,
     proposal: { quoteId: project.quoteId, number: quote?.number ?? project.accepted.quoteNumber, version: quote?.version ?? project.accepted.quoteVersion, projectId, projectNumber: project.number },
@@ -266,7 +265,7 @@ export async function handOffProject(
   };
   await emitProposalAccepted(event);
   ctx.log.info('proposals.handoff', { projectId, coreProjectId: result.coreProjectId, lines: result.equipmentLines });
-  return result;
+  return handoff;
 }
 
 // Use one snapshot and the actual linked list. The saved contract includes approved
@@ -297,6 +296,8 @@ async function reviewLinkedEquipment(db: Db, tenantId: string, projectId: string
 export async function readHandoff(ctx: AppContext, tenantId: string, projectId: string, reader?: { db: Db; principal: Principal }) {
   const row = await ctx.db.prepare('SELECT core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get<Row>(tenantId, projectId);
   if (!row) return null;
+  if (reader && (!row.core_project_id || !(await billingIdentity(reader.db, String(row.core_project_id))).valid))
+    throw customerConflict();
   const equipmentReview = reader && canRead(reader.principal, 'projects')
     ? await reviewLinkedEquipment(reader.db, tenantId, projectId).catch(() => {
       ctx.log.warn('proposals.handoff.review_unavailable', { projectId });

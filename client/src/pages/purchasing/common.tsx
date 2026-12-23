@@ -16,6 +16,7 @@ export interface Meta {
   seesAllCosts: boolean;
   canEdit: boolean;
   canApprove: boolean;
+  purchaseOwner: 'owner' | 'other' | 'unavailable';
   tracking: string;
   inboundEmail: boolean;
 }
@@ -24,6 +25,7 @@ export interface Request {
   id: string; projectId: string | null; projectItemId: string | null; source: string; status: string; itemName: string; brand: string | null;
   partNumber: string | null; quantity: number; isSundry: boolean; vendor: string | null; note: string | null; neededBy: string | null;
   requestedByName: string | null; orderId: string | null; unitCostCents: number | null; priceHidden: boolean;
+  canReviewCosts: boolean; issueRef: string | null; purpose: 'standard' | 'unexpected' | 'test' | 'substitution'; ancillaryCents: number | null;
   freeStock?: number; needed?: number | null; routeNote?: string | null; fallbacks?: string[];
 }
 
@@ -32,7 +34,7 @@ export interface Timing { installDate: string | null; orderBy: string | null; co
 export interface JobBlock {
   customerId: string | null; depositRecorded: boolean;
   projectId: string; name: string; jobName: string; coreProjectId: string | null; customerName: string | null; installDate: string | null; timing: Timing;
-  gates: Array<{ key: string; ok: boolean; label: string }>; blocked: string[]; accepted: boolean; depositCleared: boolean; fromDTools: boolean; reconciled: boolean | null;
+  gates: Array<{ key: string; ok: boolean; label: string; managed?: boolean; customerReviewRequired?: boolean }>; blocked: string[]; accepted: boolean; depositCleared: boolean; fromDTools: boolean; reconciled: boolean | null;
   requests: Request[]; fromInventory: Array<{ itemName: string; quantity: number; freeStock: number; note: string | null }>;
 }
 
@@ -63,8 +65,9 @@ export const day = (ymd: string | null | undefined) =>
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 
-export function useMeta() {
-  return useQuery<Meta>({ queryKey: ['/api/purchasing/meta'] });
+export const ownerSetupMessage = 'Identify the company owner before approving purchases.';
+export function useMeta(enabled = true) {
+  return useQuery<Meta>({ queryKey: ['/api/purchasing/meta'], enabled });
 }
 
 /** Runs an action, toasts the result and refreshes every purchasing query. */

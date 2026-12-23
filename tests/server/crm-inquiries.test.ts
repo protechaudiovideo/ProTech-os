@@ -180,14 +180,12 @@ it('blocks mismatched identifiers and a wrong job at another property, keeping a
     .send({ version: detail.version, decision: 'attach', customerId: client.id, leadId: lead.id })
     .expect(400);
   const ambiguous = (
-    await a
-      .post(api)
-      .send({
-        channel: 'email',
-        sourceId: 'two-sites',
-        receivedAt,
-        facts: { email, message: 'Please repair the amplifier.' },
-      })
+    await a.post(api).send({
+      channel: 'email',
+      sourceId: 'two-sites',
+      receivedAt,
+      facts: { email, message: 'Please repair the amplifier.' },
+    })
   ).body;
   expect(ambiguous.state).toBe('review');
   const service = {
@@ -371,4 +369,34 @@ it('carries one callback and all three originals through Today, invalidates stal
   expect((await queue()).count).toBe(0);
   expect(await db.select().from(leads)).toHaveLength(1);
   expect(await db.select().from(salesInquiries)).toHaveLength(3);
+});
+
+it('can match a named form after a nameless email and a preceding missed call without replacing client data', async () => {
+  const a = await admin();
+  const call = (
+    await a.post(api).send({ channel: 'missed_call', sourceId: 'first-call', receivedAt, facts: { phone } }).expect(201)
+  ).body;
+  const initial = (
+    await a
+      .post(api)
+      .send({
+        channel: 'email',
+        sourceId: 'first-email',
+        receivedAt,
+        facts: { email, message: 'Consultation request' },
+      })
+      .expect(201)
+  ).body;
+  const website = (
+    await a
+      .post(api)
+      .send({ channel: 'website', sourceId: 'late-form', receivedAt, facts: { email, phone, name: 'Taylor Reed' } })
+      .expect(201)
+  ).body;
+  expect(website.leadId).toBe(initial.leadId);
+  expect((await a.get(api + '/' + call.id)).body.leadId).toBe(initial.leadId);
+  expect(await db.select().from(customers)).toMatchObject([
+    { displayName: 'Taylor Reed', phone, email, source: 'lead' },
+  ]);
+  expect(await db.select().from(leads)).toHaveLength(1);
 });

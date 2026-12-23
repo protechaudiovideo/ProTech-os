@@ -193,6 +193,9 @@ export const opportunityStageSchema = z.enum(OPPORTUNITY_STAGES);
 export interface Opportunity {
   /** Booked site only. An empty address means the property still needs confirmation. */
   siteAddress?: string;
+  /** A reported consultation date does not create or verify a calendar event. */
+  visitOn?: string | null;
+  visitResult?: import('../visits').VisitResult;
   id: string;
   name: string;
   clientId: string;
@@ -504,6 +507,8 @@ export interface ActivityEntry {
 }
 
 export interface Workspace {
+  /** Session capability returned by the OS browser bridge. */
+  canRelease?: boolean;
   revision: number;
   company: Company;
   sampleData: boolean;

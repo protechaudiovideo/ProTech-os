@@ -96,7 +96,7 @@ export function wixFacts(text: string): InquiryFacts | null {
 
 function address(value: string) {
   const raw = value.toLowerCase().trim();
-  return /^[^<>,@]*<([^<>]+)>$/.exec(raw)?.[1] ?? raw;
+  return /^(?:"[^"<>@\r\n]*"\s*|[^<>,@"\r\n]*)<([^<>,\s]+)>$/.exec(raw)?.[1] ?? raw;
 }
 
 export function parseMail(mail: Mail, channel: MailChannel, labelId: string | null): ParsedMessage | null {

@@ -48,7 +48,7 @@ function Row({ href, title, sub, badge }: { href: string; title: string; sub: st
 }
 
 export function PortalHome({ token }: { token: string }) {
-  const { data, error, isLoading } = useQuery<PortalOverview>({ queryKey: [base(token)], retry: false });
+  const { data, error, isLoading } = useQuery<PortalOverview>({ queryKey: [base(token)], retry: false, staleTime: 0, gcTime: 0 });
   const [paying, setPaying] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -67,7 +67,7 @@ export function PortalHome({ token }: { token: string }) {
   };
   const proposal = data.proposals.find(p => p.state === 'open' || p.state === 'signing');
   const change = data.changeOrders.find(c => c.state === 'open' || c.state === 'signing');
-  const due = data.invoices.reduce((s, i) => s + i.balanceCents, 0);
+  const due = data.invoices.reduce((s, i) => s + (i.state === 'open' || i.state === 'partial' ? i.balanceCents : 0), 0);
   return (
     <div className="space-y-5">
       <section className="space-y-1">
@@ -87,6 +87,18 @@ export function PortalHome({ token }: { token: string }) {
         </Card>
       )}
 
+      {data.guide && (
+        <Card data-testid="card-portal-guide">
+          <CardHeader className="pb-2"><CardTitle>Your system guide</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p>Everyday controls, equipment, warranty details and how to get help.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild className="min-h-11"><a href={`${base(token)}/guide`} rel="noreferrer">Open guide</a></Button>
+              <Button asChild className="min-h-11" variant="secondary"><a href={`${base(token)}/guide.pdf`} rel="noreferrer"><Download /> Printable PDF</a></Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
       <Card data-testid="card-portal-proposals">
         <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" /> Proposals</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -119,11 +131,15 @@ export function PortalHome({ token }: { token: string }) {
             <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3" data-testid={`row-invoice-${i.number}`}>
               <div className="min-w-0">
                 <p className="font-medium">{i.label} <span className="font-mono text-xs text-muted-foreground">{i.number}</span></p>
-                <p className="text-xs text-muted-foreground">{usd(i.amountCents)}{i.dueDate ? ` · due ${day(i.dueDate)}` : ''}{i.balanceCents === 0 ? ' · paid' : i.paidCents > 0 ? ` · ${usd(i.balanceCents)} left` : ''}</p>
+                <p className="text-xs text-muted-foreground">{usd(i.amountCents)}{i.dueDate && (i.state === 'open' || i.state === 'partial') ? ` · due ${day(i.dueDate)}` : ''}{i.state === 'partial' ? ` · ${usd(i.paidCents)} applied` : ''}</p>
               </div>
-              {i.balanceCents > 0 && i.payUrl ? (
+              {i.payUrl ? (
                 <Button className="h-11" disabled={paying === i.id} onClick={() => void pay(i.id)} data-testid={`button-pay-invoice-${i.number}`}><CreditCard /> Pay {usd(i.balanceCents)}</Button>
-              ) : i.balanceCents === 0 ? <Badge>Paid</Badge> : null}
+              ) : i.state === 'paid' ? <Badge>Paid</Badge>
+                : i.state === 'void' ? <Badge variant="secondary">Cancelled</Badge>
+                : i.state === 'processing' ? <Badge variant="secondary">Processing</Badge>
+                : i.state === 'review' ? <Badge variant="secondary">Under review</Badge>
+                : <span>{usd(i.balanceCents)} due</span>}
             </div>
           ))}
         </CardContent>
@@ -135,7 +151,13 @@ export function PortalHome({ token }: { token: string }) {
           <CardContent className="space-y-1 text-sm">
             {data.payments.map((p) => (
               <div key={p.id} className="flex flex-wrap justify-between gap-2 border-b py-2 last:border-0">
-                <span>{day(p.receivedAt)} · {METHOD[p.method] ?? p.method}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}{p.status !== 'succeeded' ? ` · ${p.status.replace('_', ' ')}` : ''}</span>
+                <span>
+                  {day(p.receivedAt)} · {METHOD[p.method] ?? p.method}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}
+                  {p.status === 'pending' ? ' · processing' : p.status === 'refund_pending' ? ' · refund pending' : p.status === 'disputed' ? ' · under review' : ''}
+                  {(p.surchargeCents > 0 || (p.refundedCents ?? 0) > 0) && <span className="block text-xs text-muted-foreground">
+                    {[p.surchargeCents > 0 && `Includes ${usd(p.surchargeCents)} card fee`, p.refundedCents != null && p.refundedCents > 0 && `${usd(p.refundedCents)} refunded`].filter(Boolean).join(' · ')}
+                  </span>}
+                </span>
                 <span className="font-medium tabular-nums">{usd(p.amountCents)}</span>
               </div>
             ))}

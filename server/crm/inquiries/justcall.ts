@@ -52,7 +52,10 @@ export async function handleInbound(db: Db, raw: unknown) {
   }
   const message = text ? string(record(data.sms_info).body) : (call?.voicemailText ?? call?.notes ?? '');
   // No changes to appointment replies, opt-out lists or outbound delivery.
-  if (text && /^(?:stop(?:all)?|end|cancel|quit|unsubscribe|opt[ -]?out|start|unstop|yes|no|help)[.!]?$/i.test(message))
+  if (
+    text &&
+    /^(?:stop(?:[ -]?all)?|end|cancel|quit|unsubscribe|opt[ -]?out|start|unstop|yes|no|help)[.!]?$/i.test(message)
+  )
     return ignored;
   const sourceId = call?.id ?? string(data.id);
   const receivedAt = call ? callTimestamp(data) : new Date(string(data.sms_date) + 'T' + string(data.sms_time) + 'Z');

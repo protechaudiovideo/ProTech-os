@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import { shoreHouseClient } from './crm-sections';
 import { easternDate } from '../../shared/today';
 
 async function noSideScroll(page: Page) {
@@ -131,4 +132,105 @@ test('Pipeline keeps rejection with the owner and asks staff to confirm a client
   await page.getByTestId('button-save-lead-changes').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(row).toHaveCount(0);
+});
+
+test('choosing a project site at booking keeps the billing address out of this opportunity', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  const { id } = await shoreHouseClient(page);
+  const lead = await addLead(page, { title: 'Porch audio ' + info.project.name, customerId: id });
+  const row = await openCall(page, lead.id);
+  const dialog = page.getByRole('dialog');
+  // The shared client can already have a separate proposal or booking. Review
+  // that work and explicitly start a new project before picking the shore site.
+  if (await row.getByText('Check booking', { exact: true }).isVisible()) {
+    await row.getByRole('button', { name: /Open request/ }).click();
+    await expect(dialog.getByRole('button', { name: 'Record outcome' })).toBeDisabled();
+    await dialog.getByRole('checkbox', { name: 'I checked the booking details.' }).click();
+    await dialog.getByRole('button', { name: 'Record outcome' }).click();
+  } else {
+    await row.getByRole('button', { name: /Record outcome/ }).click();
+  }
+  await dialog.getByRole('button', { name: 'Booked' }).click();
+  const work = dialog.getByRole('combobox', { name: 'Opportunity' });
+  if (await work.isVisible()) {
+    await expect(dialog.getByRole('button', { name: 'Save outcome' })).toBeDisabled();
+    await work.click();
+    await page.getByRole('option', { name: 'Separate project' }).click();
+  }
+  const site = dialog.getByRole('combobox', { name: 'Project site' });
+  await expect(site).toHaveText('Site to confirm');
+  await site.click();
+  await page.getByRole('option', { name: /4 Beach Ave/ }).click();
+  await dialog.getByLabel('Consultation date').fill(easternDate(new Date(Date.now() + 7 * 864e5)));
+  await dialog.getByRole('button', { name: 'Save outcome' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('link', { name: 'Open opportunity' }).click();
+  await expect(dialog).toContainText('4 Beach Ave');
+  await expect(dialog).not.toContainText('12 Oak Street');
+  await expect(dialog.getByLabel('Target decision date')).toHaveValue('');
+  await noSideScroll(page);
+});
+
+test('reviewing possible existing work comes before a call and allows linking one existing opportunity', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  const name = 'Callback review ' + info.project.name;
+  const email = 'callback-review-' + info.project.name + '@example.test';
+  const phone = info.project.name === 'desktop' ? '2155550191' : '2155550192';
+  const lead = await addLead(page, { title: 'Cabin audio', newCustomer: { displayName: name, email, phone } });
+  const workspace = async () => (await page.request.get('/api/proposals/workspace')).json();
+  const command = async (command: object) => {
+    const res = await page.request.post('/api/proposals/workspace', {
+      headers: { Origin: new URL(page.url()).origin }, data: { command, revision: (await workspace()).revision },
+    });
+    expect(res.status()).toBe(200);
+    return (await res.json()).selectedId;
+  };
+  const clientId = await command({ type: 'client.save', client: { name, email } });
+  const opportunityId = await command({ type: 'opportunity.create', clientId, name: 'Cabin sound' });
+  const row = await openCall(page, lead.id);
+  await expect(row).toContainText('Check booking');
+  await expect(row.locator('a[href^="tel:"]')).toHaveCount(0);
+  await row.getByRole('button', { name: /Open request/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Record outcome' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'I checked the booking details.' }).click();
+  await expect(dialog.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:' + phone);
+  await dialog.getByRole('button', { name: 'Record outcome' }).click();
+  await dialog.getByRole('button', { name: 'Booked' }).click();
+  await expect(dialog.getByRole('button', { name: 'Save outcome' })).toBeDisabled();
+  await dialog.getByRole('combobox', { name: 'Opportunity' }).click();
+  await page.getByRole('option', { name: 'Cabin sound' }).click();
+  await dialog.getByRole('button', { name: 'Save outcome' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Open opportunity' })).toHaveAttribute('href', '/proposals/opportunities?focus=' + opportunityId);
+  expect((await workspace()).opportunities.filter((o: { clientId: string }) => o.clientId === clientId)).toHaveLength(1);
+});
+
+test('owner can compare a saved estimate with the call decision on a narrow screen', async ({ page, isMobile }, info) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 1024, height: 800 });
+  await login(page, 'admin@e2e.test');
+  const lead = await addLead(page, {
+    title: 'TV mounting and whole-home audio', estimatedValueCents: 2_460_000,
+    newCustomer: { displayName: 'Estimate fixture ' + info.project.name },
+  });
+  const row = await openCall(page, lead.id);
+  await expect(row).toContainText('Estimate meets target');
+  await expect(row).not.toContainText('TV mounting only');
+  await row.getByRole('button', { name: /Open request/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('$24,600');
+  await expect(dialog).toContainText('$12,000–$13,000');
+  await dialog.getByRole('button', { name: 'Record outcome' }).click();
+  await dialog.getByRole('button', { name: 'Pass', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Pass on lead' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Owner review' }).click();
+  await dialog.getByText('Compare call decisions').click();
+  const comparison = dialog.getByRole('row', { name: /Estimate meets target/ });
+  await expect(comparison.getByRole('cell').last()).toHaveText(/^[1-9]\d*$/);
+  await expect(dialog).not.toContainText('$24,600');
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await noSideScroll(page);
 });

@@ -36,7 +36,7 @@ async function publish(staff: Page, run: string) {
 test('a sent link scrolls, while the presenter can navigate privately between sections', async ({ browser, page }, info) => {
   const staff = await browser.newPage({ viewport: page.viewportSize()! });
   try {
-    await login(staff, 'pm@e2e.test');
+    await login(staff, 'admin@e2e.test');
     const {path,quoteId} = await publish(staff, info.project.name);
     await page.goto(path);
     const cover = page.getByTestId('section-cover');

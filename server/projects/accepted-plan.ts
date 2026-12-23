@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+import { agreementCustomerMatches } from '../money/identity';
 import { isLineIncluded } from '@shared/proposals/calc';
 import type { QuoteLine } from '@shared/proposals/schemas';
 import type { TechnicianChecklistSections } from '@shared/schema/projects';
@@ -100,9 +101,58 @@ export const holdMessage = 'This plan is a draft. Task completion opens when the
 // A handoff is authoritative even if the team already prepared a checklist before
 // acceptance. An orphaned generated plan stays held. Imported lists and unrelated
 // checklists with no native handoff retain the existing workflow (null).
-export function proposalRelease(listId: ReturnType<typeof sql>) {
+// An explicit acceptance milestone is authoritative, including a refund,
+// reversal or partial transfer recorded after a legacy clearance.
+// A receipt remains payment evidence for its original customer. It cannot
+// release another customer's equipment, even on the very same CRM job ID.
+// Older flags without a witness retain their original handling unless there
+// is contradictory evidence. This predicate alone never counts as clearance.
+export function depositCustomerMatches(jobId: SQL) {
+  return sql`not exists (
+    select 1 from core.projects payer where payer.id=${jobId} and (
+      ${agreementCustomerMatches(sql`payer.id`)} is not true
+      or exists (
+        select 1 from core.invoices i left join core.invoice_milestones m on m.id=i.milestone_id
+        where i.job_id=payer.id and i.status not in ('void','draft') and i.voided_at is null
+          and (i.kind='deposit' or m.trigger='acceptance')
+          and (i.customer_id is distinct from payer.customer_id or m.job_id <> payer.id))
+      or exists (
+        select 1 from core.payments r
+        left join core.invoices i on i.id=r.invoice_id
+        left join core.invoice_milestones m on m.id=coalesce(r.milestone_id,i.milestone_id)
+        where (r.job_id=payer.id or m.job_id=payer.id or i.job_id=payer.id)
+          and r.voided_at is null and r.status not in ('failed','refunded','void')
+          and (m.trigger='acceptance' or i.kind='deposit')
+          and (r.customer_id is distinct from payer.customer_id or r.job_id <> payer.id
+            or i.job_id <> payer.id or m.job_id <> payer.id))
+      or exists (
+        select 1 from core.invoice_milestones m join core.timeline_events t
+          on t.module='money' and t.source_ref='payment:' || m.id::text
+        where m.job_id=payer.id and m.trigger='acceptance' and m.archived_at is null
+          and m.paid_at is not null and t.customer_id is distinct from payer.customer_id)
+      or exists (
+        select 1 from core.job_lifecycle life where life.job_id=payer.id
+          and jsonb_exists(life.stage_confirmations->'deposit_cleared','depositCustomerId')
+          and life.stage_confirmations->'deposit_cleared'->>'depositCustomerId' is distinct from payer.customer_id::text)
+      or exists (
+        select 1 from purchasing.job_flags f join projects.projects list on list.id=f.project_id
+        where list.core_project_id=payer.id and f.deposit_cleared_at is not null
+          and f.deposit_customer_id is not null and f.deposit_customer_id is distinct from payer.customer_id)
+    )
+  )`;
+}
+
+export function settledDeposit(jobId:ReturnType<typeof sql>) {
+  return sql`(select bool_and(m.paid_at is not null and coalesce(m.paid_cents,0)>=m.amount_cents)
+    from core.invoice_milestones m where m.job_id=${jobId} and m.trigger='acceptance'
+      and m.archived_at is null and m.amount_cents>0)`;
+}
+
+export function proposalRelease(listId: SQL, customerMatches = depositCustomerMatches(sql`ap.core_project_id`)) {
   return sql`(
-    select case when ap.core_project_id = ah.core_project_id and (
+    select case when not (${customerMatches}) then 'pending_deposit'
+      when ah.project_id is null and (ac.id is null or ac.id not like ${prefix + '%'}) then null
+      when ap.core_project_id = ah.core_project_id and coalesce(${settledDeposit(sql`ah.core_project_id`)},true) and (
       (af.core_project_id = ah.core_project_id and af.deposit_cleared_at is not null)
       or (al.stage_confirmations->'deposit_cleared'->>'at' is not null and (
         al.stage_confirmations->'deposit_cleared'->>'byName' is distinct from 'Invoicing'
@@ -116,7 +166,7 @@ export function proposalRelease(listId: ReturnType<typeof sql>) {
     left join proposals.job_handoffs ah on ah.materials_project_id = ap.id
     left join purchasing.job_flags af on af.project_id = ap.id
     left join core.job_lifecycle al on al.job_id = ah.core_project_id
-    where ap.id = ${listId} and (ah.project_id is not null or ac.id like ${prefix + '%'})
+    where ap.id = ${listId}
     order by ah.created_at desc limit 1
   )`;
 }

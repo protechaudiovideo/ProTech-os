@@ -4,6 +4,7 @@
 // Stripe payment of the deposit is offered only when Stripe is set up AND "Client online payments" is on in
 // the business rules (off by default).
 import { unsafeOption } from '../../engineering/options';
+import { isOperationsOwner } from '../../access/owner';
 import type { Request } from 'express';
 import { eq } from 'drizzle-orm';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -21,7 +22,7 @@ import { addTimeline } from '../../crm/timeline';
 import { hasActiveCustomerLink, issueCustomerLink } from '../../crm/links';
 import { audit as signAudit, hash, newId as signId, PLACEHOLDER } from '../../sign/core';
 import { storeFile } from '../../sign/files';
-import { issueLink } from '../../sign/mail';
+import { openPortalSignature } from '../../sign/mail';
 import { linkClientsToCustomers } from '../customers';
 import type { AppContext } from '../context';
 import { newId } from '../ids';
@@ -87,6 +88,13 @@ async function stateOf(ctx: AppContext, tenantId: string, r: SharedRow): Promise
   }
   const sig = await ctx.db.prepare("SELECT status FROM signature_requests WHERE tenant_id = ? AND publication_id = ? AND status IN ('waiting','signed') LIMIT 1").get(tenantId, r.id) as Row | undefined;
   return { state: sig ? 'signing' : 'open', canSign: true, reason: null };
+}
+
+/** Pure recheck when a client returns directly to a signing link. */
+export async function canSignPublication(customerId: string, publicationId: string) {
+  const { ctx, tenantId } = await os();
+  const [row] = await sharedRows(ctx, tenantId, customerId, publicationId);
+  return !!row && (await stateOf(ctx, tenantId, row)).canSign;
 }
 
 /** The customer's page lists every proposal shared with them (newest first). */
@@ -166,7 +174,7 @@ export async function requestSignature(db: Db, req: Request, customerId: string,
       if (!d || !['Sent', 'Viewed'].includes(d.status) || (d.expiresAt && d.expiresAt.getTime() <= Date.now())) return null;
       const [rec] = await c.select().from(signRecipients).where(eq(signRecipients.documentId, d.id));
       if (!rec || rec.status === 'Signed') return null;
-      return issueLink(c, d, rec, { sendEmail: false, actor: 'Customer link', req });
+      return openPortalSignature(c, d, rec, 'Customer link', req);
     });
     if (url) return { signUrl: new URL(url, 'http://x').pathname, accepted: false };
     await ctx.db.prepare("UPDATE signature_requests SET status = 'stale' WHERE id = ?").run(String(existing.id));
@@ -196,7 +204,7 @@ export async function requestSignature(db: Db, req: Request, customerId: string,
     }
     await signAudit(c, d!, 'Document uploaded', 'ProTech OS', req, `Made from shared proposal ${r.quote_number} v${r.quote_version} (fixed copy ${r.fingerprint}).`);
     await signAudit(c, d!, 'Sent', 'Customer link', req, 'Opened by the client from their private ProTech page; nothing was emailed.');
-    return { url: await issueLink(c, d!, rec!, { sendEmail: false, actor: 'Customer link', req }), documentId: d!.id };
+    return { url: await openPortalSignature(c, d!, rec!, 'Customer link', req), documentId: d!.id };
   });
   await ctx.db
     .prepare("INSERT INTO signature_requests (id, tenant_id, publication_id, quote_id, customer_id, sign_document_id, signer_name, status, created_at) VALUES (?,?,?,?,?,?,?,'waiting',?)")
@@ -266,6 +274,7 @@ function canReplaceLink(p: CorePrincipal): boolean {
  * hold for clients (validity, discount, one recommended plan, one extra-parts line) is not met.
  */
 export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quoteId: string, opts: { newLink: boolean; customerLink?: boolean }) {
+  if (p.via !== 'session' || !await isOperationsOwner(db, p)) throw forbidden('Only the signed-in owner can share a proposal.');
   const { ctx, tenantId } = await os();
   const principal = fieldlinePrincipal(p, tenantId);
   const quote = await getQuote(ctx.db, tenantId, quoteId);

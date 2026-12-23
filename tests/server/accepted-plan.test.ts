@@ -130,6 +130,8 @@ it('creates a draft on acceptance, allows planning and releases checklist comple
   const racks = await db.execute(sql`select * from rackbuilder.draft_requests where job_id = ${h!.core_project_id}`);
   expect(racks.rows).toHaveLength(1);
   await db.execute(sql`update purchasing.job_flags set deposit_cleared_at = now() where project_id = ${id}`);
+  expect((await read()).workRelease).toBe('pending_deposit');
+  await pay(100);
   expect((await read()).workRelease).toBe('released');
   await session
     .patch(path + '/technician-checklist')

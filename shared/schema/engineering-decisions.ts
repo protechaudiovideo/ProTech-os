@@ -16,6 +16,7 @@ export const engineeringDecisions = core.table(
     token: text('token').notNull(),
     design: text('design').notNull(),
     summary: text('summary').notNull(),
+    risk: jsonb('risk').$type<Omit<NonNullable<Entry['risk']>, 'current'>>(),
     preview: jsonb('preview').$type<NonNullable<Entry['preview']>>(),
     test: jsonb('test').$type<Omit<NonNullable<Entry['test']>, 'current'>>(),
     restore: jsonb('restore').$type<{ lines: QuoteLine[]; afterHash: string }>(),

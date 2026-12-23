@@ -9,6 +9,8 @@ import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import { timelineVisibility } from './timeline';
+import { appointmentChecks, appointmentReview } from './inquiries/bookings';
+import { callFits } from './call-fit';
 import { callSources } from './intake-sources';
 import { forbidden } from '../lib/http';
 
@@ -49,6 +51,8 @@ interface Candidate extends Record<string, unknown> {
   primaryPhone: string | null;
   propertyId: string | null;
   property: string | null;
+  sites: CallDetails['sites'];
+  opportunities: CallDetails['opportunities'];
   city: string | null;
   source: string | null;
   notes: string | null;
@@ -72,11 +76,28 @@ async function candidates(db: Db, principal: Principal, leadId?: string) {
       l.owner_user_id as "ownerId", u.name as owner, l.property_id as "propertyId",
       nullif(concat_ws(', ', site.address1, site.address2, site.city, site.state, site.postal_code), '') as property,
       site.city, pending.reminders,
+      (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'address',
+          concat_ws(', ', p.address1, p.address2, p.city, nullif(concat_ws(' ', p.state, p.postal_code), ''))
+        ) order by p.address1, p.id), '[]'::jsonb)
+        from core.properties p where p.customer_id=l.customer_id and trim(p.address1)<>'') as sites,
+      (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'propertyId', j.property_id)
+        order by o.created_at desc, o.id), '[]'::jsonb)
+        from proposals.opportunities o join proposals.clients pc on pc.id=o.client_id and pc.tenant_id=o.tenant_id
+        left join core.projects j on j.id=o.core_project_id
+        where pc.customer_id=l.customer_id and pc.tenant_id='protech'
+          and o.source<>'dtools' and o.stage not in ('won','lost')
+          and (j.id is null or (j.customer_id=l.customer_id and j.lead_id is null))
+          and (j.property_id is null or l.property_id is null or j.property_id=l.property_id)
+          and not exists (select 1 from core.lead_call_outcomes a where a.opportunity_id=o.id)
+          and not exists (select 1 from core.lead_call_outcomes a where a.lead_id=l.id and a.opportunity_id is not null)
+          and not exists (select 1 from core.projects j2 join proposals.opportunities o2 on o2.core_project_id=j2.id where j2.lead_id=l.id)
+          and not exists (select 1 from proposals.quotes q where q.opportunity_id=o.id and q.status in ('presented','accepted'))
+      ) as opportunities,
       (select jsonb_build_object('outcome', a.outcome, 'note', a.note, 'at', a.created_at)
         from core.lead_call_outcomes a where a.lead_id=l.id order by a.created_at desc, a.id limit 1) as "lastOutcome",
       (select jsonb_build_object('kind', e.kind, 'at', e.occurred_at) from core.timeline_events e
         where e.customer_id=l.customer_id and e.kind in ('call','email','text') and e.occurred_at >= l.created_at
-          and e.module is distinct from 'crm.calls' and ${timelineVisibility(principal,sql`e.module`)} order by e.occurred_at desc, e.id limit 1) as "lastContact"
+          and e.module is distinct from 'crm.calls' and ${timelineVisibility(principal, { module: sql`e.module`, ref: sql`e.source_ref` })} order by e.occurred_at desc, e.id limit 1) as "lastContact"
     from core.leads l
     left join core.customers c on c.id = l.customer_id
     left join core.users u on u.id=l.owner_user_id
@@ -134,10 +155,29 @@ export function dialNumber(value: string | null) {
   return /^\+?\d{7,15}$/.test(number) ? number : null;
 }
 
+// Only unscheduled inquiries need this extra check. A separate promised
+// callback stays due even when another appointment is on the calendar.
+export function applyAppointmentChecks(page: TodayCardItem[], reasons: Map<string, string>, p: Principal) {
+  for (const item of page) {
+    const call = item.call;
+    const reason = reasons.get(item.id);
+    if (!call || call.dueOn || !reason) continue;
+    call.bookingReview = reason;
+    call.version = sha256(JSON.stringify([call.version, reason]));
+    if (p.via !== 'session') call.phone = null;
+    item.badge = 'Check booking';
+    item.subtitle = reason;
+    item.tone = 'attention';
+  }
+}
+
 export async function listCalls(db: Db, p: Principal, query: CallQuery, today = easternDate()): Promise<CallPage> {
   if (!canReadCalls(p)) throw forbidden();
   const rows = await candidates(db, p, query.leadId);
-  const canPass = rows.length > 0 && p.via === 'session' && await isOperationsOwner(db, p);
+  const isOwner = rows.length > 0 && await isOperationsOwner(db, p);
+  const canPass = isOwner && p.via === 'session';
+  // A missing suggestion must never hide a call.
+  const fits = isOwner ? await callFits(db, rows).catch(() => null) : null;
   const items = rows.flatMap(row => {
     const reminders = row.reminders.filter(r => p.isAdmin || r.assigneeId === p.userId || (!r.assigneeId && row.ownerId === p.userId));
     if (!reminders.length && (row.reminders.length || (!p.isAdmin && row.ownerId !== p.userId))) return [];
@@ -146,17 +186,24 @@ export async function listCalls(db: Db, p: Principal, query: CallQuery, today = 
     const future = !!dueOn && dueOn > today;
     if ((query.scope === 'today' && future) || (query.scope === 'scheduled' && !future)) return [];
     const { score, reasons } = priority(row);
+    const fit = fits?.get(row.id);
     const owner = first ? first.assignee : row.owner;
     const badge = !dueOn ? 'No next step' : dueOn < today ? 'Overdue' : future ? 'Scheduled' : 'Due today';
+    const allowed = allowedOutcomes(p, row, reminders, canPass);
     const call: CallDetails = {
-      version: sha256(JSON.stringify(row)),
+      // A specific suggestion changes the evidence to review. No estimate
+      // or suggestion preserves the original role-independent version.
+      version: sha256(JSON.stringify(fit && fit.kind !== 'unknown' ? [row, fit] : row)),
+      ...(fit ? { fit } : {}),
       customerId: row.customerId, propertyId: row.propertyId, property: row.property,
       phone: dialNumber(row.mobile) ?? dialNumber(row.phone) ?? dialNumber(row.primaryPhone),
       email: row.email, owner, title: row.title, source: row.source, sources: [],
       receivedAt: new Date(row.createdAt).toISOString(), notes: row.notes, dueOn,
       reminders: reminders.map(({ id, dueOn, note }) => ({ id, dueOn, note })),
       reasons, lastOutcome: row.lastOutcome, lastContact: row.lastContact,
-      allowedOutcomes: allowedOutcomes(p, row, reminders, canPass),
+      sites: allowed.includes('booked') ? row.sites : [],
+      opportunities: allowed.includes('booked') ? row.opportunities : [],
+      allowedOutcomes: allowed,
     };
     const item: TodayCardItem = {
       id: row.id, title: row.name || row.title, call, badge,
@@ -164,10 +211,12 @@ export async function listCalls(db: Db, p: Principal, query: CallQuery, today = 
       href: row.customerId ? `/customers/${row.customerId}` : '/pipeline',
       tone: dueOn && dueOn < today ? 'attention' : 'default',
     };
-    return [{ item, score, dueOn, owner, created: Date.parse(row.createdAt) }];
+    // The target breaks ties only between equally ranked unscheduled leads.
+    const target = !dueOn && fit?.kind === 'target';
+    return [{ item, score, target, dueOn, owner, created: Date.parse(row.createdAt) }];
   });
   items.sort((a, b) => (a.dueOn ?? 'z').localeCompare(b.dueOn ?? 'z')
-    || b.score - a.score || a.created - b.created || a.item.id.localeCompare(b.item.id));
+    || b.score - a.score || Number(b.target) - Number(a.target) || a.created - b.created || a.item.id.localeCompare(b.item.id));
   const page = items.slice(query.offset, query.offset + query.limit).map(i => i.item);
   // A new inbound message must invalidate an older decision even when the
   // contact and CRM notes are unchanged. Preserve the queue on a read outage.
@@ -182,6 +231,19 @@ export async function listCalls(db: Db, p: Principal, query: CallQuery, today = 
       call.allowedOutcomes = [];
     }
   }
+  const bookingChecks = new Map(page.filter(item => item.call?.opportunities.length && !item.call.dueOn)
+    .map(item => [item.id, 'An open opportunity may already cover this work. Check before calling.']));
+  const unscheduled = page.flatMap(({ id, call }) => !call || call.dueOn ? [] : [{
+    id, customerId: call.customerId, propertyId: call.propertyId, createdAt: call.receivedAt,
+    phone: call.phone, email: call.email,
+  }]);
+  const visitEvidence = await appointmentChecks(db, p, unscheduled).catch(() => null);
+  if (visitEvidence) {
+    for (const [id, reason] of visitEvidence) bookingChecks.set(id, reason);
+  } else {
+    for (const { id } of unscheduled) bookingChecks.set(id, appointmentReview);
+  }
+  applyAppointmentChecks(page, bookingChecks, p);
   return {
     date: today, count: items.length, items: page,
     callCounts: {

@@ -3,7 +3,8 @@
 // copy what they pick, so a library edit never reprices an existing proposal.
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
-import { crewRate, NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
+import type { ConstructionType } from '@shared/proposals/constants';
+import { crewRate, NEW_PROPOSAL_CREW, scheduleFromTerms, termsForConstruction } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
 import { PROTECH_TENANT } from './tenants';
 import { activeItems, LIBRARY_LIMIT, libraryItemInputSchema, type LibraryItem, type LibraryItemInput, type LibraryKind } from '@shared/proposals/proposalLibrary';
@@ -94,19 +95,23 @@ export async function retireLibraryItem(env: WriteEnv, itemId: string, kind: Lib
  * New proposals start from the library: the default labor rate, the default payment option and the default
  * service plans. For fresh ProTech drafts the business rule sets the selling rate, leaving library cost intact.
  */
-export async function withLibraryDefaults(db: DB, tenantId: string, content: QuoteContent, newPlanId: () => string): Promise<QuoteContent> {
+export async function withLibraryDefaults(db: DB, tenantId: string, content: QuoteContent, newPlanId: () => string, constructionType?: ConstructionType): Promise<QuoteContent> {
   const items = await listProposalLibrary(db, tenantId);
   const rate = activeItems(items, 'labor_rate').find((i) => i.isDefault);
   const option = activeItems(items, 'payment_option').find((i) => i.isDefault);
   const plans = activeItems(items, 'service_plan').filter((i) => i.isDefault);
-  const crew = tenantId === PROTECH_TENANT
-    ? crewRate(await db.transaction(client => getBusinessRules(drizzle(client, { schema }))), NEW_PROPOSAL_CREW)
+  const rules = tenantId === PROTECH_TENANT
+    ? await db.transaction(client => getBusinessRules(drizzle(client, { schema })))
     : null;
+  const crew = rules && crewRate(rules, NEW_PROPOSAL_CREW);
+  const paymentTermsKey = termsForConstruction(constructionType ?? 'existing');
   return {
     ...content,
     ...(rate ? { laborRateCents: rate.data.rateCents, laborCostCents: rate.data.costCents, laborRateName: rate.name } : {}),
     ...(crew ? { crew: NEW_PROPOSAL_CREW, laborRateCents: crew.cents, laborRateName: crew.label.slice(0, 120) } : {}),
-    ...(option ? { paymentSchedule: option.data.milestones.map((m) => ({ ...m })) } : {}),
+    ...(rules && (constructionType || !option)
+      ? { paymentTermsKey, paymentSchedule: scheduleFromTerms(rules, paymentTermsKey) }
+      : option ? { paymentSchedule: option.data.milestones.map((m) => ({ ...m })) } : {}),
     ...(plans.length
       ? {
           supportPlans: plans.map((p) => ({

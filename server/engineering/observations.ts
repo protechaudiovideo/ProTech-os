@@ -2,9 +2,9 @@ import { inboxItems } from '@shared/schema/inbox';
 import { expireInboxItems, postInboxItem } from '../inbox/store';
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { cautions, type Caution, type Part, type Impact, type Observation } from '@shared/engineering-observations';
+import { cautions, type Caution, type Part, type Impact, type Observation, type ObservationReview } from '@shared/engineering-observations';
 import { observations as table } from '@shared/schema/engineering-observations';
 import type { EngineeringContext, ReviewResult } from '@shared/engineering';
 import { currentPrincipal } from '../access/middleware';
@@ -16,6 +16,18 @@ import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { environment } from './settings';
 
 type Row = typeof table.$inferSelect;
+const lastTest = sql<string>`(select ev->>'at' from jsonb_array_elements(t.history) with ordinality h(ev,n)
+  where ev->>'action' in ('failed','partial','passed','unable') order by n desc limit 1)`;
+const validTest = sql`t.outcome in ('failed','partial') and t.resolution_basis=t.basis
+  and t.basis=core.bench_basis(t.quote_id,t.equipment) and coalesce(t.finding_id,'') not like 'route:%'`;
+// A later pass, a changed configuration or a missing source needs a fresh
+// human decision. A reassignment by itself does not replace a test result.
+const needsReview = sql<boolean>`${table.status}='confirmed' and ${table.reference}='bench-test' and not exists(
+  select from core.engineering_tests t
+  where t.id=(${table.review}->'bench'->>'id')::uuid and ${validTest}
+    and ${lastTest}=${table.review}->'bench'->>'event')`;
+const lessonColumns = { ...getTableColumns(table), recheck: needsReview };
+const documented = (r: Row & { recheck: boolean }) => r.status === 'confirmed' && !r.recheck;
 const key = (p: Part) => p.brand.trim().toUpperCase() + '|' + p.model.trim().toUpperCase();
 const caption = (p: Part) => p.brand + ' ' + p.model;
 const matches = (parts: Part[], pool: Part[]) =>
@@ -32,7 +44,7 @@ async function relevant(db: Db, pool: Part[]) {
   if (!pool.length) return [];
   return (
     await db
-      .select()
+      .select(lessonColumns)
       .from(table)
       .where(
         and(
@@ -51,7 +63,7 @@ export async function fieldWarnings(db: Db, jobId: string) {
   return [
     ...new Set(
       (await relevant(db, pool)).map(
-        (r) => (r.status === 'confirmed' ? 'Documented check: ' : 'Unconfirmed field report: ') + text(r),
+        (r) => (documented(r) ? 'Documented check · ' : 'Unconfirmed field report · ') + text(r),
       ),
     ),
   ];
@@ -71,7 +83,7 @@ export async function addObservations(db: Db, ctx: EngineeringContext, result: R
       if (seen.has(id)) continue;
       seen.add(id);
       const title =
-        (r.status === 'confirmed' ? 'Documented check' : 'Unconfirmed report') + ' · ' + cautions[r.issue][0];
+        (documented(r) ? 'Documented check' : 'Unconfirmed report') + ' · ' + cautions[r.issue][0];
       const req = result.requirements.find((req) => req.lineIds.some((l) => lineIds.includes(l)));
       if (!req)
         result.requirements.push({ id, room: first.location, text: title, lineIds, critical: false, sourceIds: [] });
@@ -89,7 +101,7 @@ export async function addObservations(db: Db, ctx: EngineeringContext, result: R
         evidence: [
           {
             title:
-              r.status === 'confirmed'
+              documented(r)
                 ? 'Engineering reviewed technical evidence'
                 : 'Requires independent confirmation',
             checkedAt: r.updatedAt.toISOString(),
@@ -132,7 +144,7 @@ async function source(db: Db, kind: string, id: string) {
       case 'Bench test':
         return sql`select null job, concat_ws(' ',title,outcome,history->-1->>'conditions',history->-1->>'note',history->-1->>'observations') body,
  (select jsonb_agg(jsonb_build_object('brand',e->>'manufacturer','model',coalesce(nullif(e->>'model',''),e->>'sku'))) from jsonb_array_elements(equipment) e) parts,
- true forced from core.engineering_tests where id=${id} and outcome in ('failed','partial')`;
+ true forced from core.engineering_tests where id=${id} and outcome in ('failed','partial') and coalesce(finding_id,'') not like 'route:%'`;
     }
   };
   const q = query();
@@ -195,6 +207,8 @@ export async function observationTick(db: Db) {
     const { rows } = await tx.execute<{ kind: string; ref: string; changed_at: Date | string }>(
       sql`select * from core.engineering_signals where pending order by changed_at limit 50 for update skip locked`,
     );
+    const reviewedTest = rows.some(s => s.kind === 'Bench test') &&
+      (await tx.execute(sql`select 1 from core.engineering_observations where ${needsReview} limit 1`)).rows.length;
     for (const s of rows) {
       const id = await classify(tx, s.kind, s.ref, new Date(s.changed_at));
       const match = sql`kind=${s.kind} and ref=${s.ref}`;
@@ -205,6 +219,7 @@ export async function observationTick(db: Db) {
     await tx.execute(
       sql`delete from core.engineering_observations o where status='candidate' and not exists (select from core.engineering_signals s where s.observation_id=o.id)`,
     );
+    if (reviewedTest) await reconcileImpacts(tx);
   });
 }
 
@@ -216,6 +231,13 @@ const edit = z
     issue: z.enum(['fit', 'control', 'power', 'software', 'network', 'equipment']),
     reference: z.string().trim().max(500),
     evidence: z.string().trim().max(1200),
+    fix: z.string().trim().max(1200).optional(),
+    standardUrl: z.url({ protocol: /^https$/, hostname: /^(?:[a-z0-9-]+\.)*notion\.(?:so|site)$/i })
+      .max(500).refine(value => {
+        const url = new URL(value);
+        return url.pathname.length > 1 && !url.username && !url.password;
+      }).optional(),
+    standardVerified: z.literal(true).optional(),
     parts: z
       .array(z.object({ brand: z.string().trim().min(1).max(100), model: z.string().trim().min(1).max(100) }).strict())
       .max(5),
@@ -233,9 +255,10 @@ export function observationRoutes(db: Db) {
     if (cfg?.approver_id !== currentPrincipal(req).userId) throw forbidden();
     next();
   });
+  // @mcp skip Private reports and owner evidence stay in the owner session. Matching caution labels are in proposals_design_review.
   r.get('/', async (_req, res) => {
     const rows = await db
-      .select()
+      .select(lessonColumns)
       .from(table)
       .orderBy(sql`case status when 'candidate' then 0 when 'confirmed' then 1 else 2 end`, desc(table.updatedAt));
     const observations: Observation[] = [];
@@ -256,18 +279,29 @@ export function observationRoutes(db: Db) {
       observations,
       impacts: await impacts(
         db,
-        rows.filter((r) => r.status === 'confirmed'),
+        rows.filter(documented),
       ),
     });
   });
+  // @mcp skip Only the designated owner can confirm technical evidence and link an already approved handbook standard.
   r.post('/', async (req, res) => {
     const input = parseBody(edit, req);
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(724073)`);
+      const owner = currentPrincipal(req);
+      const current = await tx.execute(sql`select 1 from core.engineering_settings
+        where environment=${environment()} and approver_id=${owner.userId} for share`);
+      if (!current.rows.length) throw forbidden();
       const [old] = await tx.select().from(table).where(eq(table.id, input.id)).for('update');
       if (!old || old.revision !== input.revision)
         throw conflict('This observation changed. Refresh and check it again.');
+      const review: ObservationReview = {
+        ownerId: owner.userId, owner: owner.name, at: new Date().toISOString(),
+        fix: input.fix || undefined, standardUrl: input.standardUrl,
+      };
       if (input.status === 'confirmed') {
+        if (!!input.standardUrl !== !!input.standardVerified)
+          throw badRequest('Verify the approval in the handbook before linking a company standard.');
         if (new Set(input.parts.map(key)).size !== input.parts.length)
           throw badRequest('Include each equipment model once.');
         if (!input.parts.length || input.evidence.length < 20 || input.reference.length < 6)
@@ -276,16 +310,15 @@ export function observationRoutes(db: Db) {
         // arbitrary text from the source, including notes typed by the reviewer.
         if (input.reference === 'bench-test') {
           const { rows } = await tx.execute<{
-            equipment: { manufacturer: string; model: string; sku: string }[];
-          }>(sql`select equipment from core.engineering_signals s join core.engineering_tests t on t.id::text=s.ref
-       where s.observation_id=${old.id} and s.kind='Bench test' and t.outcome in ('failed','partial') and jsonb_array_length(t.history)>0`);
-          if (
-            !rows.some((r) => {
-              const kit = r.equipment.map((e) => ({ brand: e.manufacturer, model: e.model || e.sku }));
-              return matches(kit, input.parts) && matches(input.parts, kit);
-            })
-          )
-            throw badRequest('Use a current bench result for this exact equipment.');
+            id: string; event: string; equipment: { manufacturer: string; model: string; sku: string }[];
+          }>(sql`select t.id,${lastTest} event,t.equipment from core.engineering_signals s join core.engineering_tests t on t.id::text=s.ref
+       where s.observation_id=${old.id} and s.kind='Bench test' and not s.pending and ${validTest} for share of t`);
+          const proof = rows.find((r) => {
+            const kit = r.equipment.map((e) => ({ brand: e.manufacturer, model: e.model || e.sku }));
+            return r.event && matches(kit, input.parts) && matches(input.parts, kit);
+          });
+          if (!proof) throw badRequest('Use a current bench result for this exact equipment.');
+          review.bench = { id: proof.id, event: proof.event };
         } else if (!z.string().url().safeParse(input.reference).success || !input.reference.startsWith('https://'))
           throw badRequest('Provide an HTTPS link to the supporting technical document.');
         for (const p of input.parts)
@@ -296,7 +329,8 @@ export function observationRoutes(db: Db) {
             if (!rowCount) throw badRequest('Choose the exact manufacturer and model in the proposal catalog.');
           }
       }
-      const fields = input.status === 'retired' ? { status: input.status } : input;
+      const { status, issue, parts, reference, evidence } = input;
+      const fields = status === 'retired' ? { status } : { status, issue, parts, reference, evidence, review };
       const [saved] = await tx
         .update(table)
         .set({ ...fields, revision: randomUUID(), updatedAt: new Date() })
@@ -343,7 +377,7 @@ async function impacts(db: Db, rows: Row[]): Promise<Impact[]> {
  left join proposals.projects p on p.quote_id=q.id and p.tenant_id=q.tenant_id
  left join proposals.job_handoffs h on h.quote_id=q.id and h.tenant_id=q.tenant_id
  left join core.engineering_presentations ep on ep.quote_id=q.id
- cross join lateral jsonb_array_elements(q.content::jsonb->'lines') e
+ cross join lateral jsonb_array_elements(core.engineering_quote_content(q.id)->'lines') e
  where q.tenant_id=${PROTECH_TENANT} and q.status in ('open','presented','accepted') and q.source is distinct from 'dtools'
  and not (q.status='open' and exists(select 1 from proposals.quotes later where later.tenant_id=q.tenant_id and later.opportunity_id=q.opportunity_id and later.version>q.version))
  and (e->>'optional' is distinct from 'true' or e->>'selected'='true')
@@ -381,7 +415,7 @@ async function impacts(db: Db, rows: Row[]): Promise<Impact[]> {
 // The shared Inbox contains a generic action per affected job. Keep names,
 // equipment details, private excerpts and measurements in the owner-only view.
 async function reconcileImpacts(db: Db) {
-  const rows = await db.select().from(table).where(eq(table.status, 'confirmed'));
+  const rows = await db.select().from(table).where(and(eq(table.status, 'confirmed'), sql`not (${needsReview})`));
   const active = await impacts(db, rows);
   const prefix = 'engineering.impact:' + environment() + ':';
   const actions = active.map((i) => ({

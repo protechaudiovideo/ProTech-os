@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS, OPPORTUNITY_STAGES } from './constants';
+import { CONSTRUCTION_TYPES, LIMITS, OPPORTUNITY_STAGES } from './constants';
 import { LIBRARY_KINDS, libraryItemInputSchema } from './proposalLibrary';
 import {
   centsSchema,
@@ -47,7 +47,7 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     opportunityId: idSchema,
     stage: z.enum(OPPORTUNITY_STAGES),
   }),
-  z.object({ type: z.literal('quote.create'), opportunityId: idSchema, title: name().optional() }),
+  z.object({ type: z.literal('quote.create'), opportunityId: idSchema, title: name().optional(), constructionType: z.enum(CONSTRUCTION_TYPES).optional() }),
   z.object({
     type: z.literal('quote.save'),
     quoteId: idSchema,

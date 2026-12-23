@@ -6,11 +6,21 @@ export const CALL_LABELS: Record<CallOutcome, string> = {
   booked: 'Booked', no_answer: 'No answer', call_later: 'Call later', waiting: 'Waiting for reply', pass: 'Pass',
 };
 
+export interface CallFit {
+  kind: 'target' | 'middle' | 'lower' | 'below' | 'tv' | 'exception' | 'unknown';
+  label: string;
+  detail: string;
+}
+
 export interface CallDetails {
+  fit?: CallFit;
   version: string;
   customerId: string | null;
   propertyId: string | null;
   property: string | null;
+  sites: Array<{ id: string; address: string }>;
+  opportunities: Array<{ id: string; name: string; propertyId: string | null }>;
+  bookingReview?: string;
   phone: string | null;
   email: string | null;
   owner: string | null;
@@ -50,5 +60,6 @@ export interface CallReceipt {
   visitOn: string | null;
   followUpId: string | null;
   opportunityId: string | null;
+  propertyId: string | null;
   replayed: boolean;
 }

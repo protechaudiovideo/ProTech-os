@@ -11,6 +11,14 @@ export const cautions = {
 } as const;
 export type Caution = keyof typeof cautions;
 export type Part = { brand: string; model: string };
+export type ObservationReview = {
+  ownerId: string;
+  owner: string;
+  at: string;
+  fix?: string;
+  standardUrl?: string;
+  bench?: { id: string; event: string };
+};
 export type Observation = {
   id: string;
   revision: string;
@@ -22,6 +30,8 @@ export type Observation = {
   status: 'candidate' | 'confirmed' | 'retired';
   evidence: string;
   reference: string;
+  review?: ObservationReview | null;
+  recheck?: boolean;
 };
 export type Impact = { title: string; url: string; visit: string | null; warnings: string[]; stage: string };
 export type ObservationsView = { observations: Observation[]; impacts: Impact[] };

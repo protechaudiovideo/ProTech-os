@@ -24,6 +24,9 @@ import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } fro
 import { Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
 import {Contracts,ContractDetail,TicketActions,SitePicker} from './Contracts';
+import type {ServiceClockEntry,ServiceReturn,TimeMatch} from '@shared/service-guide';
+import {CheckIns} from './CheckIns';
+import {ReturnWork,TimeReview} from './CaseWork';
 import { PlansPage } from './plans';
 
 
@@ -37,6 +40,8 @@ export default function ServiceApp() {
       <Route path="/service/tickets/:id">{(p) => <TicketPage key={p.id} id={p.id} />}</Route>
       <Route path="/service/sites" component={SitesPage} />
       <Route path="/service/sites/:id">{(p) => <SiteDetailPage key={p.id} id={p.id} />}</Route>
+      <Route path="/service/check-ins"><CheckIns/></Route>
+      <Route path="/service/check-ins/:id">{p=><CheckIns id={p.id}/>}</Route>
       <Route path="/service/plans" component={PlansPage} />
       <Route component={NotFoundPage} />
     </Switch>
@@ -179,14 +184,15 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
 }
 
 interface TicketView {
+  returns: ServiceReturn[]; timeMatches:TimeMatch[];
   id: string; number: number; title: string; description: string | null; status: TicketStatus; priority: TicketPriority; channel: TicketChannel; coverage: Coverage;
   customerId: string | null; customerName: string | null; siteId: string | null; siteName: string | null; ovrcUrl: string | null; jobId: string | null; jobName: string | null;
   contactName: string | null; contactPhone: string | null; contactEmail: string | null; assignedUserId: string | null; assignedName: string | null; scheduledFor: string | null;
   rmaUrl: string | null; rmaNote: string | null; resolution: string | null; createdAt: string; createdByName: string | null; createdVia: string;
   agreement?:{id:string;tier:string};
   plan: { tier: string; billingPeriod: string; renewalDate: string } | null;
-  logs: Array<{ id: string; userName: string; kind: WorkKind; minutes: number; free: boolean; note: string | null; workedOn: string }>;
-  timeclock: { minutes: number; entries: Array<{ worker: string; date: string; minutes: number }> };
+  logs: Array<{ id: string; userName: string; kind: WorkKind; minutes: number; free: boolean; disposition:'courtesy'|Coverage; note: string | null; workedOn: string }>;
+  timeclock: { minutes: number; entries: ServiceClockEntry[] };
   minutes: { logged: number; free: number; timeclock: number; billable: number };
   billingStatus: BillingStatus; billingMinutes: number | null; billingRateCents?: number | null; billingAmountCents?: number | null; invoiceNumber: string | null;
   permissions: ServicePermissions;
@@ -228,11 +234,12 @@ function TicketPage({ id }: { id: string }) {
                   <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Service day (Fridays)</Label>
                 <Input type="date" className="h-9 w-full min-w-0" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
-              <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution</Label>
+              <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution · explain what fixed the issue before closing</Label>
                 <Textarea rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></div>
             </div>
           </Section>
           <Section title="Work and time">
+            <TimeReview id={t.id} matches={t.timeMatches} entries={t.timeclock.entries} canReview={perm.runs&&!['pending_approval','approved','invoiced'].includes(t.billingStatus)}/>
             <div className="grid grid-cols-4 divide-x divide-line border-b border-line py-2 text-sm">
               {[['Logged', t.minutes.logged], ['Free', t.minutes.free], ['Timeclock', t.minutes.timeclock], ['Billable', t.minutes.billable]].map(([k, v]) => (
                 <div key={String(k)} className="min-w-0 px-3"><div className="font-semibold tabular-nums" data-testid={`text-minutes-${String(k).toLowerCase()}`}>{hours(Number(v))}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>
@@ -244,11 +251,14 @@ function TicketPage({ id }: { id: string }) {
                 {t.logs.map((l) => (
                   <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                     <div><span className="font-medium">{WORK_KIND_LABELS[l.kind]}</span> · {l.userName} · {shortDay(l.workedOn)}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</div>
-                    <div className="flex items-center gap-1.5">{l.free ? <Chip tone="good">Free</Chip> : <Chip>Billable</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
+                    <div className="flex items-center gap-1.5">{l.disposition==="courtesy" ? <Chip tone="good">Courtesy</Chip> : <Chip>{COVERAGE_LABELS[l.disposition]}</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
                   </div>
                 ))}
-                {t.timeclock.entries.map((e, i) => (
-                  <div key={`tc-${i}`} className="flex items-center justify-between gap-2 px-4 py-2 text-muted-foreground"><span>Timeclock service call · {e.worker} · {shortDay(e.date)}</span><span className="tabular-nums">{hours(e.minutes)}</span></div>
+                {t.timeclock.entries.map((e) => (
+                  <div key={e.id} className="flex items-center justify-between gap-2 px-4 py-2 text-muted-foreground">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Time Clock service call · {e.worker} · {shortDay(e.date)}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums">{hours(e.minutes)}</span>
+                  </div>
                 ))}
               </div>
               {perm.works && (
@@ -283,6 +293,7 @@ function TicketPage({ id }: { id: string }) {
               <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
                 <Input className="h-10 min-w-0 w-full" aria-label="Return / RMA link" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
             </div>
+            <ReturnWork ticket={t}/>
           </Section>
         </div>
         <div className="space-y-5">
@@ -303,7 +314,7 @@ function TicketPage({ id }: { id: string }) {
                 {t.billingMinutes != null && <div>{hours(t.billingMinutes)}{perm.finances && t.billingRateCents != null ? ` × ${usd(t.billingRateCents)}/h = ` : ''}{perm.finances && <span className="font-semibold" data-testid="text-billing-amount">{usd(t.billingAmountCents)}</span>}</div>}
                 {t.invoiceNumber && <div className="text-muted-foreground">Invoice {t.invoiceNumber}</div>}
                 {perm.runs && ['none', 'prepared'].includes(t.billingStatus) && (
-                  <Button size="sm" onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/prepare`), 'Sent to Ben for approval')} data-testid="button-prepare-billing">Prepare billing for approval</Button>
+                  <Button size="sm" onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/prepare`), 'Sent to Ben for approval')} disabled={t.timeMatches.some(m=>m.sameWork===null)||t.timeclock.entries.some(e=>e.allocation==='held')} data-testid="button-prepare-billing">Prepare billing for approval</Button>
                 )}
                 {perm.approve && t.billingStatus === 'pending_approval' && (
                   <div className="flex gap-2">

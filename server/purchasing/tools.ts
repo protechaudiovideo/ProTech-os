@@ -4,6 +4,7 @@
 // to paste into GrokBot's instructions: docs/features/purchasing.md, "How GrokBot places orders".
 import './lookup-tools';
 import { z } from 'zod';
+import { forbidden } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { saveFile } from '../platform/files';
 import type { Principal } from '../access/permissions';
@@ -11,10 +12,12 @@ import type { Db } from '../db';
 import {
   CHANGE_KINDS, claimantOf, claimOrder, getOrderRow, orderLines, readyOrders, reportChanged, reportFailed, reportPlaced, STATUS_LABELS,
 } from './orders';
-import { seesLineCost } from './views';
+import { liveOrderTiming, mismatchView, orderCostsVisible, paymentView, seesLineCost } from './views';
 import { addShipment } from './tracking';
 
 const RULES = [
+  'Use only an explicitly authorized purchase. Verify the complete vendor cart with purchasing_order_check_checkout immediately before submission. A claim grants one attempt. Never resubmit when the result is uncertain.',
+  'For card vendors include tax and shipping in one vendor charge. Use the designated rewards card at or above the configured threshold. Never split an order or provide payment credentials.',
   'Place exactly the approved lines and quantities at the named vendor. If an item is missing there, try the fallbacks in order, and report it with purchasing_order_report_changed before buying anywhere else.',
   'Never substitute, never buy a backordered item, never buy an item showing "Call" instead of a price, never add extra parts: report it with purchasing_order_report_changed and stop. Ben decides.',
   'Use the PO name, ship-to address and ship method given. Courier orders are Will Call pickups (never FedEx/UPS by default).',
@@ -23,21 +26,23 @@ const RULES = [
 
 const money = (c: number | null | undefined) => (c == null ? null : Math.round(c) / 100);
 
-async function orderForBot(db: Db, p: Principal, orderId: string) {
+async function orderForBot(db: Db, p: Principal, orderId: string, includeTiming = false) {
   const o = await getOrderRow(db, orderId);
   const lines = await orderLines(db, o.id);
-  const all = lines.every((l) => seesLineCost(p, l));
+  const all = orderCostsVisible(p, lines);
   return {
     orderId: o.id, status: o.status, statusLabel: STATUS_LABELS[o.status] ?? o.status,
-    vendor: o.vendor, vendorFallbacks: o.vendorFallbacks, vendorNote: o.vendorNote,
+    vendor: o.vendor, vendorFallbacks: o.vendorFallbacks, vendorNote: all ? o.vendorNote : null,
     poName: o.poName, shipTo: { label: o.shipToLabel, address: o.shipToAddress }, courier: o.courier, courierNote: o.courierNote,
-    paymentNote: o.paymentNote, expectedShipMethod: o.expectedShipMethod, orderBy: o.orderBy, installDate: o.installDate,
+    paymentNote: paymentView(o, all), expectedShipMethod: o.expectedShipMethod, orderBy: o.orderBy, installDate: o.installDate,
     customer: o.customerName, job: o.jobName,
     lines: lines.map((l) => ({ lineId: l.id, name: l.itemName, brand: l.brand, partNumber: l.partNumber, quantity: l.quantity, expectedUnitPrice: seesLineCost(p, l) ? money(l.unitCostCents) : null })),
     approvedTotal: all ? money(o.approvedTotalCents) : null,
+    uncertain:!!o.uncertainAt || (o.status==='claimed' && (!o.claimExpiresAt || o.claimExpiresAt<=new Date())),
     claim: o.claimedByName ? { by: o.claimedByName, until: o.claimExpiresAt } : null,
     vendorOrderNumber: o.vendorOrderNumber,
     rules: RULES,
+    ...(includeTiming ? await liveOrderTiming(db, o, lines) : {}),
   };
 }
 
@@ -45,8 +50,8 @@ const orderId = z.string().uuid();
 const dollars = z.number().min(0).max(1_000_000);
 
 registerTool({
-  name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',
-  description: 'Orders ProTech OS prepared and approved, ready for GrokBot to place (plus any this token already claimed). Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note, payment note and the rules. Quoted proposal equipment stays on hold until deposit clearance. Claim one with purchasing_order_claim before placing it.',
+  name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',strictInput:true,
+  description: 'Unclaimed approved orders still matching the accepted job, payment, source quantities, measured cable runs, related costs and timing. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
   input: {},
   async handler(_args, { db, principal }) {
     const rows = await readyOrders(db, claimantOf(principal));
@@ -56,18 +61,20 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_get', module: 'purchasing', access: 'read',
-  description: 'One purchase order with its lines, PO name, ship-to, status and claim.',
+  description: 'Inspect an order, lines, shipping, status and claim. Open carts include checkoutHeld and current installation and order-by dates. A room visit takes precedence over the job schedule. A cleared date can hold an approved order. Never use approval alone as checkout permission. Full totals and notes require access to all line costs.',
   input: { orderId },
   async handler(args, { db, principal }) {
-    return orderForBot(db, principal, args.orderId);
+    return orderForBot(db, principal, args.orderId, true);
   },
 });
 
 registerTool({
-  name: 'purchasing_order_claim', module: 'purchasing', access: 'write',
-  description: 'Lock an approved order for this bot before placing it, so no other bot places it twice. The claim lasts about an hour (Purchasing settings). Fails if the order is not approved, another bot holds it, or the deposit hold applies to quoted equipment.',
+  name: 'purchasing_order_claim', module: 'purchasing', access: 'write',strictInput:true,
+  description: 'Claim one approved order once. Rechecks the current job, customer, payment, scope, measured cable runs, stock, costs and timing. Verify the final cart before any authorized submission. Never reclaim on expiry. Reconcile the vendor result first.',
   input: { orderId },
   async handler(args, { db, principal }) {
+    const lines=await orderLines(db,args.orderId);
+    if (!orderCostsVisible(principal, lines)) throw forbidden('A buyer who can verify the complete order must claim it.');
     await claimOrder(db, args.orderId, claimantOf(principal));
     return orderForBot(db, principal, args.orderId);
   },
@@ -93,6 +100,8 @@ registerTool({
     tracking: z.array(z.object({ number: z.string().trim().min(8).max(40), carrier: z.string().trim().max(40).optional() })).max(20).optional(),
   },
   async handler(args, { db, principal }) {
+    const order=await getOrderRow(db,args.orderId);
+    if (order.status!=='claimed' || order.claimedBy!==claimantOf(principal).key) throw forbidden('Only the current claimant can submit vendor evidence.');
     let fileId: string | null = null;
     if (args.attachmentBase64) {
       const data = Buffer.from(args.attachmentBase64, 'base64');
@@ -106,21 +115,22 @@ registerTool({
       confirmationText: args.confirmationText ?? null, confirmationUrl: args.confirmationUrl ?? null, confirmationFileId: fileId,
       tracking: args.tracking?.map((t) => ({ number: t.number, carrier: t.carrier ?? null })),
     });
+    const visible = orderCostsVisible(principal, await orderLines(db, out.order.id));
     return {
       status: out.order.status,
-      differences: out.mismatches.map((m) => m.message),
+      differences: out.mismatches.map((m) => mismatchView(principal,m,visible).message),
       message: out.mismatches.length ? 'Recorded. The differences were flagged for Ben.' : 'Recorded. It matches what was approved.',
     };
   },
 });
 
 registerTool({
-  name: 'purchasing_order_report_failed', module: 'purchasing', access: 'write',
-  description: 'Report that a claimed order could not be placed (site down, login problem, out of stock everywhere…). Releases the claim; Mike and Ben are told.',
-  input: { orderId, reason: z.string().trim().min(3).max(2000) },
+  name: 'purchasing_order_report_failed', module: 'purchasing', access: 'write',strictInput:true,
+  description: 'Report a confirmed pre-submission failure. Set uncertain=true on any possible submission, timeout or ambiguous response to hold for reconciliation. Never retry an uncertain purchase.',
+  input: { orderId, reason: z.string().trim().min(3).max(2000),uncertain:z.boolean().optional() },
   async handler(args, { db, principal }) {
-    const o = await reportFailed(db, args.orderId, claimantOf(principal), args.reason);
-    return { status: o.status, message: 'Recorded. Mike and Ben were told.' };
+    const o = await reportFailed(db, args.orderId, claimantOf(principal), args.reason,args.uncertain);
+    return { status: o.status, uncertain:!!o.uncertainAt, message:o.uncertainAt ? 'Stop. Verify the vendor result before any retry.' : 'Recorded. Purchasing was notified.' };
   },
 });
 

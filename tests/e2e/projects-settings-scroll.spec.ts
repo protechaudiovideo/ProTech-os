@@ -1,27 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { login } from './login';
 
 test.use({ serviceWorkers: 'block' });
 
-test('Projects settings scroll on the page even when the last glass switch overflows', async ({ page, isMobile, browserName }) => {
-  test.skip(!isMobile, 'Phone settings navigation');
+test('Projects settings scroll on the page to the last active switch after closing a dialog', async ({ page, isMobile, browserName }) => {
+  const press = (target: Locator) => isMobile ? target.tap() : target.click();
   await login(page, 'admin@e2e.test');
-  // Software GPUs normally skip the switch canvas that triggers this regression.
+  // Form switches stay flat even when the device enables glass for navigation.
   await page.evaluate(() => localStorage.setItem('protech-glass', 'on'));
   const options = ['system', 'status'].flatMap(type => Array.from({ length: 10 }, (_, i) => ({
     id: type + i, type, value: type + ' ' + i, sortOrder: i, isActive: true,
   })));
   await page.route('**/api/projects/dropdown-options*', route => route.fulfill({ json: options }));
   await page.goto('/jobs');
-  await page.getByTestId('tab-more').tap();
-  await page.getByTestId('nav-settings').tap();
-  await page.getByTestId('tab-dropdowns').tap();
-  await page.getByTestId('tab-system').tap();
+  await press(page.getByTestId('tab-more'));
+  await press(page.getByTestId('nav-settings'));
+  await press(page.getByTestId('tab-dropdowns'));
+  await press(page.getByTestId('tab-system'));
   const last = page.getByTestId('row-option-system9');
-  await expect(last.locator('canvas')).toBeAttached();
+  const active = last.getByRole('switch', { name: 'Active · system 9', exact: true });
+  await expect(active).toBeChecked();
+  await expect(active.locator('canvas')).toHaveCount(0);
   await expect(last).not.toBeInViewport();
-  await page.getByTestId('button-add-option').tap();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
+  await press(page.getByTestId('button-add-option'));
+  await press(page.getByRole('dialog').getByRole('button', { name: 'Cancel' }));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
 
@@ -34,7 +36,11 @@ test('Projects settings scroll on the page even when the last glass switch overf
     return found;
   });
   expect(innerScrollers).toEqual([]);
-  if (browserName === 'chromium') {
+  if (!isMobile) {
+    await page.getByTestId('row-option-system0').hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  } else if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page);
     const { width, height } = page.viewportSize()!;
     const point = (step: number) => [{ x: width / 2, y: height * (0.8 - step * 0.05) }];
@@ -48,9 +54,10 @@ test('Projects settings scroll on the page even when the last glass switch overf
   }
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 0.95 });
+  await expect(active).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.getByTestId('tab-status').tap();
-  await expect(page.getByTestId('row-option-status9')).toBeAttached();
-  await page.getByRole('button', { name: 'Projects settings' }).tap();
+  await press(page.getByTestId('tab-status'));
+  await expect(page.getByRole('switch', { name: 'Active · status 9', exact: true })).toBeChecked();
+  if (isMobile) await page.getByRole('button', { name: 'Projects settings' }).tap();
   await expect(page.getByTestId('tab-dropdowns')).toBeVisible();
 });

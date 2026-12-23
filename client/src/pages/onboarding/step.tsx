@@ -19,12 +19,14 @@ import { KIND_LABEL, type OnbTaskView } from '@shared/onboarding';
 import type { OnbContentBlock, OnbRubricItem } from '@shared/schema';
 import { errorText, Loading, Md, newKey, OnbPage, Problem, StepBadge } from './common';
 
+import { trainingLabel, type TrainingReview } from './handbook';
+
 interface StepData {
   step: OnbTaskView | null;
-  content: null | {
+  content: null | TrainingReview & {
     id: string; version: number; title: string; summary: string | null; whyItMatters: string | null; estimatedMinutes: number; blocks: OnbContentBlock[];
     steps: Array<{ id: string; title: string; md: string; trainingData?: Record<string, string>; question?: { prompt: string; options: { id: string; text: string }[] }; freeText?: { label: string; minLength: number } }>;
-    rubric: OnbRubricItem[]; passMark: number; ownerApproved: boolean;
+    rubric: OnbRubricItem[]; passMark: number;
   };
   questions: Array<{ id: string; kind: string; scenario: string | null; prompt: string; options: { id: string; text: string }[]; critical: boolean; multi: boolean }>;
   attempts: Array<{ id: string; score: number; passed: boolean; at: string }>;
@@ -110,7 +112,7 @@ export function StepPage({ id }: { id: string }) {
         description={[KIND_LABEL[v.kind], (c?.estimatedMinutes ?? v.estimatedMinutes) ? `${c?.estimatedMinutes ?? v.estimatedMinutes} min` : null, v.helperLabel].filter(Boolean).join(' · ')}
         actions={<StepBadge v={v} />}
       />
-      {c && !c.ownerApproved && <p className="-mt-3 mb-4 text-small text-ink-muted" data-testid="text-proposed">Proposed, pending owner review.</p>}
+      {c && !c.ownerApproved && <p className="-mt-3 mb-4 text-small text-ink-muted" data-testid="text-proposed">{trainingLabel(c)} · Training only.</p>}
       {v.waitingOn && !v.done && v.waitingOn !== 'mentor' && (
         <div className="mb-4 rounded-xl bg-warn-soft px-4 py-3 text-small text-ink" data-testid="text-waiting">{v.waitingReason}</div>
       )}

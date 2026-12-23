@@ -157,9 +157,10 @@ test("Daily plans keep the original, track work, comments, and separate dates", 
   await btn("Post").click();
   expect((await save).postData()).not.toContain('"link":');
   await expect(page.getByRole("link", { name: "Legacy photo reference" })).toHaveCount(0);
-  await expect(
-    page.getByText("Ready for calibration", { exact: true }),
-  ).toBeVisible();
+  // The draft also contains this text. Escape is intentionally ignored during a save.
+  const postedNote = page.getByRole("article").getByText("Ready for calibration", { exact: true });
+  await expect(postedNote).toBeVisible();
+  await expect(page.getByLabel("Add a comment")).toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(btn("Notes for Test the audio")).toBeVisible();
   await page.getByRole("checkbox", { name: "Test the audio" }).click();
@@ -183,9 +184,7 @@ test("Daily plans keep the original, track work, comments, and separate dates", 
   await expect(btn("Notes for Temporary task")).toHaveCount(0);
   await open();
   await btn("Notes for Test the audio").click();
-  await expect(
-    page.getByText("Ready for calibration", { exact: true }),
-  ).toBeVisible();
+  await expect(postedNote).toBeVisible();
 });
 
 for (const reason of ["mismatched job", "no linked job", "no Photos access"]) {

@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { dailyReports, engineeringRuns, photos, projects, userPermissionOverrides } from '@shared/schema';
 import { engineeringField } from '@shared/schema/engineering-field';
 import { items, projects as materials, productManuals } from '@shared/schema/projects';
+import { localDate } from '../../server/lifecycle/store';
 import { observationTick } from '../../server/engineering/observations';
 import { configure } from '../../server/engineering/settings';
 import { resetEnvCache } from '../../server/env';
@@ -187,7 +188,7 @@ it('keeps failed paid receipts, rejects incomplete answers and requires explicit
 });
 
 it('appends only opted-in outcomes once, before or after a daily report, without firing purchasing or scope actions', async () => {
-  const { actor, url, job } = await fixture();
+  const { actor, url, job, tech } = await fixture();
   const outcome = async (report: boolean, fix: string) => {
     const { body: turn } = await actor.post(url).send(ask()).expect(200);
     const endpoint = url + '/' + turn.id + '/outcome';
@@ -201,7 +202,17 @@ it('appends only opted-in outcomes once, before or after a daily report, without
   expect((await actor.get(url + '/notes')).body.notes).toHaveLength(1);
   expect(await db.select().from(dailyReports)).toHaveLength(0);
   const report = '/api/lifecycle/jobs/' + job.id + '/daily-reports';
-  const { body } = await actor.post(report).send({ done: 'Wired', notes: 'Original note' }).expect(201);
+  const manager = await createUser({ email: 'pm-report@example.test', role: 'project_manager' });
+  const pm = await loggedIn(manager.email);
+  const date = localDate();
+  const pending = await pm.get(report + '/day').expect(200);
+  expect(pending.body).toMatchObject({ noteCount:1, lead:null, revision:1 });
+  expect(JSON.stringify(pending.body.notes)).not.toContain('Private outcome');
+  expect((await pm.get('/api/lifecycle/daily-reports/missing')).body.missing).toContainEqual(
+    expect.objectContaining({ jobId:job.id,leadName:null,noteCount:1 }));
+  const assigned = await pm.put(report + '/lead').send({ date, revision: pending.body.revision, leadId: tech.id, attendeeIds: [tech.id] }).expect(200);
+  const signed = { date, confirmed: true, decisions: { toOrder: 'none', changeOrders: 'none', scopeChanges: 'none' } };
+  const { body } = await actor.post(report).send({ ...signed, revision: assigned.body.revision, done: 'Wired', notes: 'Original note' }).expect(201);
   expect(body.purchaseRequests).toEqual([]);
   expect(body.changeOrderLines).toEqual([]);
   await outcome(true, 'Reset port');
@@ -210,7 +221,8 @@ it('appends only opted-in outcomes once, before or after a daily report, without
   expect(saved.sections.notes).not.toContain('Private outcome');
   expect(saved.sections.notes.match(/Moved cable/g)).toHaveLength(1);
   expect(saved.sections.notes.match(/Reset port/g)).toHaveLength(1);
-  await actor.post(report).send({ done: 'Updated', notes: saved.sections.notes }).expect(201);
+  const { revision } = (await actor.get(report + '/day')).body;
+  await actor.post(report).send({ ...signed, revision, done: 'Updated', notes: saved.sections.notes }).expect(201);
   expect((await db.select().from(dailyReports))[0].sections.notes).toBe(saved.sections.notes);
 });
 

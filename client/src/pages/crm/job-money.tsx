@@ -1,3 +1,4 @@
+import { OwnerGuide } from '../service/OwnerGuide';
 // Money and closeout on the job hub (docs/features/money-service.md): the Invoices tab (milestone tracker, pre-send
 // check, Ben's approval, invoice number, payment; office only), the Labor tab (budgeted vs clocked hours) and the
 // Closeout tab (installed per line, change orders, service register, client guide, service plan, final invoice).
@@ -17,7 +18,14 @@ import { cn } from '@/lib/utils';
 import { MILESTONE_STATUS_LABELS, type MilestoneStatus } from '@shared/money';
 import { PLAN_TIERS } from '@shared/service';
 import { Chip, longDay, MILESTONE_TONE, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
+import { InstallationEvidence } from './installation-evidence';
+import { CollectionPanel } from '../money/collection-review';
+import { FollowUpControl } from '../money/follow-up';
+import type { FollowUpHold } from '@shared/money';
+import type { JobHistoryReview } from '@shared/job-invoice-history';
+import { JobHistory, ReviewCharge } from '../money/job-history';
 import { BillingCard, useCopy } from '../money/billing';
+import { JobHandover } from './job-handover';
 
 // ---------- Invoices (MNY-010..025) ----------
 
@@ -26,10 +34,12 @@ interface Milestone {
   id: string; seq: number; label: string; percent: number; trigger: string; triggerLabel: string; dueDate: string | null; dueSource: string; status: MilestoneStatus; daysOverdue: number;
   scheduledCents: number; amountCents: number; amountChanged: boolean; approvalStatus: string; approvalNote: string | null;
   invoiceNumber: string | null; invoiceUrl: string | null; invoicedAt: string | null; paidAt: string | null; paidCents: number | null; paidSource: string | null; paymentRef: string | null;
-  reminders: Array<{ level: number; status: string; detail: string | null }>;
+  followUpHold: FollowUpHold | null; requiresReview: boolean;
+  reminders: Array<{ level: number; status: string; textStatus: string | null; detail: string | null }>;
 }
 interface IssuedInvoice { id: string; number: string; status: string; balanceCents: number; pendingCents: number; sendState: string; sendDetail: string | null; payUrl: string }
 interface InvoicesView {
+  history: JobHistoryReview | null;
   schedule: { terms: string; termsName: string; totalCents: number; totalSource: string; acceptedOn: string | null } | null;
   milestones: Milestone[]; checks: Record<string, Check[]>; protechInvoices?: Record<string, IssuedInvoice>;
   sources: { proposalCents: number | null; proposalNames: string[]; proposalHasSchedule: boolean; dtoolsCents: number | null };
@@ -46,7 +56,8 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
   const invoiced = data.milestones.filter((m) => m.invoicedAt).reduce((t, m) => t + m.amountCents, 0);
   return (
     <div className="space-y-4" data-testid="tab-invoices">
-      <BillingCard jobId={jobId} />
+      {data.history && <JobHistory history={data.history} />}
+      <BillingCard jobId={jobId} history={data.history} title={data.history ? 'ProTech OS invoices and payments' : undefined} />
       {!data.schedule || setup ? (
         <ScheduleSetup jobId={jobId} view={data} onDone={() => setSetup(false)} />
       ) : (
@@ -56,11 +67,11 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
               <div className="font-medium" data-testid="text-invoice-terms">{data.schedule.termsName}</div>
               <div className="text-muted-foreground">{usd(data.schedule.totalCents)} from the {TOTAL_SOURCE[data.schedule.totalSource] ?? data.schedule.totalSource} · invoiced {usd(invoiced)} · paid {usd(paid)}</div>
             </div>
-            {!data.milestones.some((m) => m.invoicedAt || m.paidAt) && <Button size="sm" variant="outline" onClick={() => setSetup(true)} data-testid="button-change-terms">Change terms or total</Button>}
+            {!data.sources.proposalHasSchedule && !data.milestones.some((m) => m.invoiceNumber || m.invoicedAt || m.paidAt) && <Button size="sm" variant="outline" onClick={() => setSetup(true)} data-testid="button-change-terms">Change terms or total</Button>}
           </CardContent>
         </Card>
       )}
-      {data.schedule && !setup && data.milestones.map((m) => <MilestoneCard key={m.id} jobId={jobId} m={m} checks={data.checks[m.id]} approve={data.permissions.approve} issued={data.protechInvoices?.[m.id] ?? null} />)}
+      {data.schedule && !setup && data.milestones.map((m) => <MilestoneCard key={m.id} jobId={jobId} history={data.history} m={m} signed={data.sources.proposalHasSchedule || data.schedule?.terms === 'proposal'} checks={data.checks[m.id]} approve={data.permissions.approve} issued={data.protechInvoices?.[m.id] ?? null} />)}
       <p className="text-xs text-muted-foreground">ProTech OS issues each milestone’s invoice (INV-…) with a pay link for the client, card or bank. An invoice already sent from QuickBooks can still be recorded by its number.</p>
     </div>
   );
@@ -70,7 +81,7 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
   const act = useAct();
   const [terms, setTerms] = useState(view.sources.proposalHasSchedule ? 'proposal' : 'standard');
   const auto = view.sources.proposalCents ?? view.sources.dtoolsCents;
-  const [total, setTotal] = useState(auto ? '' : '');
+  const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -82,19 +93,24 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
   };
   return (
     <Card data-testid="card-invoice-setup">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Set up invoicing</CardTitle></CardHeader>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Set up invoicing</CardTitle>
+        {view.history && !view.sources.proposalHasSchedule && <p className="text-small text-ink-muted">
+          Use the signed agreement. If neither split matches, leave the schedule unset and review any new charge manually.
+        </p>}
+      </CardHeader>
       <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor="inv-terms">Payment terms</Label>
-          <select id="inv-terms" className={nativeSelect} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
+          <select id="inv-terms" className={nativeSelect} disabled={view.sources.proposalHasSchedule} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
             {view.sources.proposalHasSchedule && <option value="proposal">From the accepted proposal</option>}
-            <option value="standard">Standard 50/40/10</option>
-            <option value="wholeHome">Whole-home 30/30/30/10</option>
+            <option value="standard">Existing home or other 50/40/10</option>
+            <option value="newConstruction">New construction 30/30/30/10</option>
           </select>
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="inv-total">Contract total</Label>
-          <Input id="inv-total" type="number" min={0} step="0.01" inputMode="decimal" placeholder={auto ? `${(auto / 100).toFixed(2)} (${view.sources.proposalCents ? 'proposal' : 'job price'})` : 'Type the total'}
+          <Input disabled={view.sources.proposalHasSchedule} id="inv-total" type="number" min={0} step="0.01" inputMode="decimal" placeholder={auto ? `${(auto / 100).toFixed(2)} (${view.sources.proposalCents ? 'proposal' : 'job price'})` : 'Type the total'}
             value={total} onChange={(e) => setTotal(e.target.value)} data-testid="input-invoice-total" />
         </div>
         <div className="flex items-end gap-2">
@@ -106,11 +122,18 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
   );
 }
 
-function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m: Milestone; checks?: Check[]; approve: boolean; issued: IssuedInvoice | null }) {
+function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: { history: JobHistoryReview | null; jobId: string; m: Milestone; signed: boolean; checks?: Check[]; approve: boolean; issued: IssuedInvoice | null }) {
   const act = useAct();
   const copy = useCopy();
-  const [dialog, setDialog] = useState<null | 'invoiced' | 'paid' | 'edit'>(null);
+  const [dialog, setDialog] = useState<null | 'invoiced' | 'paid' | 'edit' | 'review'>(null);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const issue = async () => {
+    const archiveReview = history?.needsReconciliation ? { revision: history.revision, distinctCharge: true } : undefined;
+    if (await act(() => post('/api/money/milestones/' + m.id + '/issue', { archiveReview }), 'Invoice issued')) setDialog(null);
+  };
   const failed = (checks ?? []).filter((c) => !c.ok);
+  const earned = !!checks?.some(c => c.key === 'evidence' && c.ok);
+  const editableDate = ['date', 'mid_project'].includes(m.trigger);
   return (
     <Card data-testid={`card-milestone-${m.seq}`}>
       <CardContent className="space-y-3 py-4 text-sm">
@@ -125,6 +148,9 @@ function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m
             <Chip tone={MILESTONE_TONE[m.status]} testId={`status-milestone-${m.seq}`}>{MILESTONE_STATUS_LABELS[m.status]}{m.status === 'overdue' ? ` ${m.daysOverdue} days` : ''}</Chip>
           </div>
         </div>
+        {!earned && !m.invoicedAt && m.requiresReview && <Chip tone="warn">Needs review</Chip>}
+        {!earned && !m.invoicedAt && approve && ['prewire_complete', 'first_install_day', 'substantial_completion'].includes(m.trigger) &&
+          <Link className="block text-sm text-primary hover:underline" href={'/projects/' + jobId + '?tab=closeout'}>Review work dates in Closeout</Link>}
         {!m.invoicedAt && checks && (
           <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2" data-testid={`list-checks-${m.seq}`}>
             {checks.map((c) => (
@@ -152,8 +178,11 @@ function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m
             {issued.status !== 'paid' && issued.status !== 'void' && <button type="button" className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline" onClick={() => void copy(issued.payUrl)}><Copy className="size-3" /> pay link</button>}
           </div>
         )}
+        {!issued && m.invoicedAt && !m.paidAt && <FollowUpControl subject="milestones" id={m.id} hold={m.followUpHold} />}
+        {!issued && m.invoicedAt && !m.paidAt && <CollectionPanel subject="milestones" id={m.id} />}
         {m.reminders.length > 0 && (
-          <div className="text-xs text-muted-foreground">Reminders: {m.reminders.map((r) => `${r.level} days ${r.status === 'sent' ? 'sent' : `held (${r.detail ?? ''})`}`).join(' · ')}</div>
+          <div className="text-xs text-muted-foreground">{m.reminders.map(r => 'Day ' + r.level + ' · ' + r.status +
+            (r.textStatus === 'draft' ? ' · text draft' : '') + (r.detail ? ' · ' + r.detail : '')).join(' / ')}</div>
         )}
         <div className="flex flex-wrap gap-2">
           {!m.invoicedAt && m.approvalStatus !== 'pending' && m.approvalStatus !== 'approved' && (
@@ -163,20 +192,37 @@ function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m
           )}
           {approve && m.approvalStatus === 'pending' && (
             <>
-              <Button size="sm" onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'approve' }), 'Approved')} data-testid={`button-approve-invoice-${m.seq}`}>Approve</Button>
+              <Button size="sm" disabled={!earned} onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'approve' }), 'Approved')} data-testid={`button-approve-invoice-${m.seq}`}>Approve</Button>
               <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'decline', note: window.prompt('Why send it back?') ?? undefined }), 'Sent back')}>Send back</Button>
             </>
           )}
-          {!issued && !m.invoicedAt && !m.paidAt && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/issue`), 'Invoice issued')} data-testid={`button-issue-invoice-${m.seq}`}><FileText /> Issue invoice now</Button>}
-          {!issued && !m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record an invoice</Button>}
+          {!issued && !m.invoicedAt && !m.paidAt && <Button size="sm" disabled={!earned} variant="outline" onClick={() => {
+            if (!history?.needsReconciliation) void issue();
+            else { setConfirmed(null); setDialog('review'); }
+          }} data-testid={`button-issue-invoice-${m.seq}`}><FileText /> {history?.needsReconciliation ? 'Review before issuing' : 'Issue invoice now'}</Button>}
+          {!issued && !m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" disabled={!earned} onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record an invoice</Button>}
           {!m.paidAt && <Button size="sm" variant="outline" onClick={() => setDialog('paid')} data-testid={`button-mark-paid-${m.seq}`}>Mark paid</Button>}
-          {!m.invoicedAt && <Button size="sm" variant="ghost" onClick={() => setDialog('edit')} data-testid={`button-edit-milestone-${m.seq}`}>Change date or amount</Button>}
+          {!issued && !m.invoicedAt && (!signed || editableDate) && <Button size="sm" variant="ghost" onClick={() => setDialog('edit')} data-testid={`button-edit-milestone-${m.seq}`}>{signed ? 'Set agreed date' : 'Change date or amount'}</Button>}
           {m.paidAt && approve && <Button size="sm" variant="ghost" onClick={() => act(() => del(`/api/money/milestones/${m.id}/paid`), 'Payment undone')}>Undo payment</Button>}
         </div>
       </CardContent>
+      {dialog === 'review' && history?.needsReconciliation && <Dialog open onOpenChange={open => { if (!open) setDialog(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review prior billing</DialogTitle>
+            <DialogDescription>{m.label} · {usd(m.amountCents)}. If an earlier invoice covers this milestone, record that invoice instead.</DialogDescription>
+          </DialogHeader>
+          <ReviewCharge history={history} cents={m.amountCents} checked={confirmed === history.revision}
+            onChange={v => setConfirmed(v ? history.revision : null)} />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button>
+            <Button disabled={!earned || confirmed !== history.revision} onClick={() => void issue()}>Issue invoice</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>}
       {dialog === 'invoiced' && <RecordInvoiceDialog m={m} admin={approve} onClose={() => setDialog(null)} />}
       {dialog === 'paid' && <MarkPaidDialog m={m} onClose={() => setDialog(null)} />}
-      {dialog === 'edit' && <EditMilestoneDialog m={m} onClose={() => setDialog(null)} />}
+      {dialog === 'edit' && <EditMilestoneDialog signed={signed} m={m} onClose={() => setDialog(null)} />}
     </Card>
   );
 }
@@ -227,22 +273,22 @@ function MarkPaidDialog({ m, onClose }: { m: Milestone; onClose: () => void }) {
   );
 }
 
-function EditMilestoneDialog({ m, onClose }: { m: Milestone; onClose: () => void }) {
+function EditMilestoneDialog({ m, signed, onClose }: { m: Milestone; signed: boolean; onClose: () => void }) {
   const act = useAct();
   const [due, setDue] = useState(m.dueDate ?? '');
   const [amount, setAmount] = useState((m.amountCents / 100).toFixed(2));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>{m.label}</DialogTitle><DialogDescription>The schedule says {usd(m.scheduledCents)}. A different amount is flagged by the pre-send check.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{m.label}</DialogTitle><DialogDescription>The schedule says {usd(m.scheduledCents)}. {signed ? 'Use the date in the signed agreement.' : 'Entering a date cannot confirm work on site.'}</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label htmlFor="ms-due">Due date</Label><Input id="ms-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} data-testid="input-milestone-due" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="ms-amount">Amount</Label><Input id="ms-amount" type="number" step="0.01" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+          {!signed && <div className="grid gap-1.5"><Label htmlFor="ms-amount">Amount</Label><Input id="ms-amount" type="number" step="0.01" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button data-testid="button-save-milestone" onClick={async () => {
-            if (await act(() => patch(`/api/money/milestones/${m.id}`, { dueDate: due || null, amountCents: Math.round(Number(amount) * 100) }), 'Saved')) onClose();
+            if (await act(() => patch(`/api/money/milestones/${m.id}`, { dueDate: due || null, ...(signed ? {} : { amountCents: Math.round(Number(amount) * 100) }) }), 'Saved')) onClose();
           }}>Save</Button>
         </DialogFooter>
       </DialogContent>
@@ -307,12 +353,13 @@ export function LaborTab({ jobId }: { jobId: string }) {
 
 interface Closeout {
   steps: Array<{ key: string; label: string; done: boolean; detail: string | null }>;
-  lines: Array<{ id: string; name: string; location: string | null; required: number; installed: number; done: boolean }>;
+  lines: Array<{ id: string; name: string; location: string | null; required: number; installed: number; tracked: boolean; hold: boolean; done: boolean }>;
   openChangeOrders: Array<{ id: string; seq: number; status: string; lines: number }>;
   site: { id: string; name: string } | null;
   plan: { tierName: string; billingPeriod: string; renewalDate: string } | null;
   planDecision: { decision: string } | null;
-  finalMilestone: { label: string; invoiced: boolean; triggeredAt: string | null } | null;
+  finalEligible: boolean;
+  finalMilestone: { state: string; label: string; invoiced: boolean; triggeredAt: string | null } | null;
   racks: Array<{ id: string; name: string }>;
   ready: boolean; sealing: boolean;
   permissions: { runsJobs: boolean; field: boolean; finances: boolean; approve: boolean };
@@ -329,7 +376,9 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="tab-closeout">
       <Link className="text-sm text-brand lg:col-span-3" href={`/service/contracts?jobId=${jobId}`}>Service contracts</Link>
-      <div className="space-y-4 lg:col-span-2">
+      <div className="min-w-0 space-y-4 lg:col-span-2">
+        {data.permissions.field && <InstallationEvidence key={'install-' + jobId} jobId={jobId} />}
+        <JobHandover key={jobId} jobId={jobId} />
         <Card>
           <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4" /> Installed, line by line</CardTitle></CardHeader>
           <CardContent className="divide-y p-0 text-sm" data-testid="list-closeout-lines">
@@ -340,7 +389,12 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                   <div className="truncate font-medium">{l.name}</div>
                   <div className="text-xs text-muted-foreground">{[l.location, `${l.installed} of ${l.required} installed`].filter(Boolean).join(' · ')}</div>
                 </div>
-                {l.done ? (
+                {l.tracked ? (
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Chip tone={l.hold ? 'warn' : l.done ? 'good' : 'muted'}>{l.hold ? 'Review needed' : l.done ? 'Installed' : 'In progress'}</Chip>
+                    <span className="text-xs text-ink-muted">Inventory staging</span>
+                  </div>
+                ) : l.done ? (
                   <div className="flex shrink-0 items-center gap-2">
                     <Chip tone="good" testId={`installed-${l.id}`}>Installed</Chip>
                     {data.permissions.field && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/lines/${l.id}/installed`, { installed: false }), 'Marked not installed')}>Undo</Button>}
@@ -354,7 +408,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
         </Card>
         {runs && (
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Hand-over</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-base">Service and billing</CardTitle></CardHeader>
             <CardContent className="space-y-4 text-sm">
               {data.openChangeOrders.length > 0 && !step('change_orders').done && (
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
@@ -370,10 +424,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                 </Button>
                 {data.site && <Link href={`/service/sites/${data.site.id}`} className="text-xs text-primary hover:underline" data-testid="link-closeout-site">{data.site.name}</Link>}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" asChild><a href={`/api/money/jobs/${jobId}/closeout/guide.pdf`} target="_blank" rel="noreferrer" data-testid="link-client-guide" onClick={() => setTimeout(() => act(async () => null, null), 1500)}><FileText /> Client guide (PDF)</a></Button>
-                {data.sealing && <Button size="sm" variant="ghost" asChild><a href={`/api/money/jobs/${jobId}/closeout/guide.pdf?secrets=1`} target="_blank" rel="noreferrer" data-testid="link-client-guide-secrets">With usernames and passwords</a></Button>}
-              </div>
+              <OwnerGuide jobId={jobId} />
               {data.racks.length > 0 && (
                 <div className="text-xs text-muted-foreground">Rack printouts: {data.racks.map((r, i) => <span key={r.id}>{i ? ', ' : ''}<a className="text-primary hover:underline" href={`/api/rackbuilder/racks/${r.id}/print.pdf`} target="_blank" rel="noreferrer">{r.name}</a></span>)}</div>
               )}
@@ -386,10 +437,10 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                     </>}
               </div>
               <div className="border-t pt-3">
-                <Button size="sm" disabled={step('final_invoice').done} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/final-invoice`, {}), 'Final invoice is due: the office has been told')} data-testid="button-final-invoice">
-                  <Receipt /> {step('final_invoice').done ? 'Final invoice triggered' : 'Trigger the final invoice'}
+                <Button size="sm" disabled={!data.finalEligible || step('final_invoice').done} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/final-invoice`, {}), 'Final installment sent to the office for review')} data-testid="button-final-invoice">
+                  <Receipt /> {step('final_invoice').done ? 'Final installment recorded' : 'Notify office of handover'}
                 </Button>
-                <p className="mt-1 text-xs text-muted-foreground">{data.finalMilestone ? `${data.finalMilestone.label} becomes due today.` : 'There is no invoice schedule yet; the office is told to set one up.'} Needs every line installed and no open change orders.</p>
+                <p className="mt-1 text-xs text-muted-foreground">{step('final_invoice').detail}</p>
               </div>
             </CardContent>
           </Card>

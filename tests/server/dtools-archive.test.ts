@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { db, createUser, loggedIn, resetDb } from './helpers';
+import request from 'supertest';
+import { app, db, createUser, loggedIn, resetDb } from './helpers';
 import { resetEnvCache } from '../../server/env';
 
 const manifest = vi.hoisted(() => ({ approvedDigest: '' }));
@@ -77,4 +78,31 @@ it('validates the exact snapshot, checks encrypted records on retry, and keeps r
   await submit(body([entry, entry])).expect(409);
   await submit(body([entry, { ...entry, key: 'INV-2' }])).expect(409);
   expect((await user.get(url + '?kind=invoice').expect(200)).body.total).toBe(1);
+});
+
+it('limits archive searches to authorized billing fields and requires CRM with Balances for agents', async () => {
+  const person = await createUser({ email: 'office@example.test', role: 'admin' });
+  const user = await loggedIn(person.email);
+  const secret = 'PRIVATE-HISTORY';
+  const summary = { ...entry, data: { ...entry.data, invoiceNumber: 'INV-1', date: '2020-01-20', projectNumber: 42 } };
+  const full = { ...summary, data: { ...summary.data, payer: { name: secret }, phone: secret, link: 'https://example.test/pay/' + secret,
+    wageCents: 1, supplierCostCents: 2, methodDetail: secret, token: secret, status: 'https://example.test/pay/' + secret } };
+  await user.post(url + '/reconcile').send(body([full])).expect(200);
+  expect((await user.get(url + '?kind=invoice').expect(200)).body.rows).toEqual([full]);
+  const name = tool + 'balances_dtools_archive';
+  const auth = async (scopes: string[]) => {
+    const res = await user.post('/api/admin/tokens').send({ name: 'Synthetic archive role', userId: person.id, scopes }).expect(201);
+    return 'Bearer ' + res.body.token;
+  };
+  const limited = await auth(['balances:read']);
+  await request(app).get(url + '?kind=invoice').set('Authorization', limited).expect(403);
+  await request(app).post(name).set('Authorization', limited).send({ kind: 'invoice' }).expect(403);
+  const granted = await auth(['balances:read', 'crm:read']);
+  const get = (kind: string, search = '') => request(app).get(url).query({ kind, search }).set('Authorization', granted);
+  await get('account').expect(403);
+  expect((await get('invoice', 'residence').expect(200)).body.rows).toEqual([summary]);
+  expect((await get('invoice', secret).expect(200)).body.total).toBe(0);
+  const result = await request(app).post(name).set('Authorization', granted).send({ kind: 'invoice' }).expect(200);
+  expect(result.body.result.rows).toEqual([summary]);
+  expect((await user.post(name).send({ kind: 'invoice' }).expect(200)).body.result.rows).toEqual([summary]);
 });

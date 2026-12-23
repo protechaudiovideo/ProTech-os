@@ -10,24 +10,25 @@ import {
   EVENT_TYPES, REPLY_TYPES, SEND_MODES, smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsTemplates,
   type SmsEvent, type SmsSettings,
 } from '@shared/schema';
+import { SMS_UNCERTAIN } from '@shared/autosms/delivery';
 import { SMS_TIMEZONES } from '@shared/autosms/format';
 import type { Db } from '../db';
 import { env, outboundEnabled } from '../env';
 import { safeEqual, sha256 } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound, parseBody } from '../lib/http';
 import { requireModule } from '../access/middleware';
-import { clicksendConfig, clicksendConfigured, validateCredentials, type SendResult } from './clicksend';
+import { clicksendConfig, clicksendConfigured, validateCredentials } from './clicksend';
 import { calendarEventCurrent, isCalendarConnected, listCalendars, NOT_CONNECTED_STATUS, refreshCalendar, syncCalendarEvents } from './calendar';
 import { CALENDAR_SETTINGS_PATH, getConnection } from '../integrations/calendar';
 import {
-  dedupeKeyFor, deleteEvents, ensureSeeded, ensureSettings, eventById, firstRuleFor, getSettings, listTemplates, log, messagesForEvent, notifyReply,
-  parsedFields, pickTemplate, recordOnTimeline, renderFor, statusFromParse, updateEvent, updateSettings,
+  deleteEvents, ensureSeeded, ensureSettings, eventById, getSettings, listTemplates, log, messagesForEvent, notifyReply,
+  parsedFields, recordOnTimeline, renderFor, statusFromParse, updateEvent, updateSettings,
 } from './core';
 import { normalizePhone, parseEvent } from './parser';
 import { excludedAppointment } from './exclusions';
-import { claimAndSend, insertOnce, sendExisting } from './outbound';
+import { claimAndSend, submitReminder } from './outbound';
 import { now, runScheduler } from './scheduler';
-import { eventStats, eventTimeframe, isOptedOut, previewTemplate, waitingMessage } from './reads';
+import { eventStats, eventTimeframe, isOptedOut, previewTemplate, appointmentBlocker, reminderState, withReminderStatus } from './reads';
 import './tools';
 
 const view = requireModule('autosms', 'view');
@@ -193,7 +194,8 @@ export function autosmsRoutes(db: Db) {
   r.get('/events', view, async (req, res) => {
     const timeframe = String(req.query.timeframe ?? 'upcoming');
     const where = eventTimeframe(timeframe, now());
-    res.json(await db.select().from(smsEvents).where(where).orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`));
+    const events = await db.select().from(smsEvents).where(where).orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`);
+    res.json(await withReminderStatus(db,events));
   });
 
   r.post('/events', edit, async (req, res) => {
@@ -210,61 +212,39 @@ export function autosmsRoutes(db: Db) {
   r.post('/events/:id/send-now', edit, async (req, res) => {
     const event = await eventById(db, idParam(req));
     if (!event) throw notFound('Event not found');
+    const expected = parseBody(z.object({
+      expectedStart:z.iso.datetime({offset:true}).optional(), expectedUpdatedAt:z.iso.datetime({offset:true}).optional(),
+    }).strict(),req);
+    if ((expected.expectedStart && Date.parse(expected.expectedStart) !== event.eventStart.getTime()) ||
+        (expected.expectedUpdatedAt && Date.parse(expected.expectedUpdatedAt) !== event.updatedAt.getTime())) {
+      throw conflict('This appointment changed. Review the current details before sending.', 'stale_appointment');
+    }
     if (excludedAppointment(event)) throw conflict('Auto SMS skips this appointment.', 'excluded_appointment');
     if (!event.phoneNormalized) throw badRequest('No phone number');
     if (await isOptedOut(db, event.phoneNormalized)) throw badRequest(OPTED_OUT, 'opted_out');
-    const settings = await getSettings(db);
-    if (event.calendarEventId && ['sent', 'confirmed'].includes(event.status)) {
-      throw conflict('A text for this appointment time was already sent.', 'already_sent');
+    const state = await reminderState(db,event);
+    if (state.blocker === 'delivery_unknown' || state.blocker === 'in_progress') throw conflict(SMS_UNCERTAIN, 'delivery_unknown');
+    if (state.blocker === 'stale_phone') throw conflict('The appointment phone changed. Review the saved text.', 'stale_phone');
+    if (state.blocker || appointmentBlocker(event,now())) {
+      throw conflict('This appointment is not eligible for another reminder. Check message history.', state.blocker ?? 'ineligible_appointment');
     }
+    const settings = await getSettings(db);
     if (!await calendarEventCurrent(db, event, settings)) {
       throw conflict('Could not verify the current appointment. Refresh Calendar before sending.', 'stale_calendar_event');
     }
-    const isDryRun = !settings?.globalSendEnabled || settings?.sendMode === 'dry_run';
-
-    // A-SMS-14: approving a Manual Approval (queued) or held text sends that text, not a second one.
-    const waiting = await waitingMessage(db, event);
-    if (waiting) {
-      if (waiting.phone !== event.phoneNormalized) throw conflict('The appointment phone has changed. Review this text again.', 'stale_phone');
-      if (isDryRun) {
-        await db.update(smsMessages).set({ status: 'dry_run', errorDetails: null, sentAt: new Date() }).where(eq(smsMessages.id, waiting.id));
-        await updateEvent(db, event.id, { status: 'sent' });
-        return res.json({ success: true, dryRun: true, body: waiting.body });
-      }
-      const outcome = await sendExisting(db, waiting, event);
-      if (!outcome) throw conflict('This text is already being sent.', 'already_sent');
-      return res.json(await afterManualSend(event.id, outcome.result));
-    }
-
-    const templates = await listTemplates(db);
-    const rules = await db.select().from(smsRules);
-    const rule = firstRuleFor(rules, event);
-    const template = pickTemplate(templates, event, rule);
-    if (!template) throw badRequest('No template available');
-    const body = renderFor(template.body, event, settings);
-    // Share the scheduler's claim for the same calendar appointment and rule.
-    const manualDedupeKey = dedupeKeyFor(event, event.calendarEventId && rule ? rule.id : 'manual');
-    const base = { eventId: event.id, templateId: template.id, phone: event.phoneNormalized, body, sendOffset: 'manual', dedupeKey: manualDedupeKey };
-
-    if (isDryRun) {
-      const row = await insertOnce(db, { ...base, direction: 'outbound', status: 'dry_run', sentAt: new Date() });
-      if (!row) throw conflict('A text for this appointment time was already sent.', 'already_sent');
-      await updateEvent(db, event.id, { status: 'sent' });
-      return res.json({ success: true, dryRun: true, body });
-    }
-    const outcome = await claimAndSend(db, base, event);
-    if (!outcome) throw conflict('A text for this appointment time was already sent.', 'already_sent');
-    res.json(await afterManualSend(event.id, outcome.result));
+    // A-SMS-14: approve the saved text for this occurrence, if any.
+    const { waiting } = state;
+    const template = waiting ? null : await previewTemplate(db,event);
+    if (!waiting && !template) throw badRequest('No template available');
+    const body = waiting ? waiting.body : renderFor(template!.body,event,settings);
+    const result = await submitReminder(db,event,{templateId:waiting ? waiting.templateId : template!.id, body, sendOffset:'manual'},
+      {manual:true, waiting},settings,now());
+    if (!result) throw conflict('The appointment changed or a reminder was already claimed. Check message history.', 'reminder_unavailable');
+    if (result.status === 'dry_run') return res.json({success:true,dryRun:true,body});
+    if (result.status === 'held') return res.json({success:false,held:true,error:result.reason});
+    if (result.status === 'failed' && result.uncertain) return res.json({success:false,uncertain:true,error:SMS_UNCERTAIN});
+    res.json({success:result.status === 'sent',error:result.status === 'failed' ? result.error : undefined});
   });
-
-  async function afterManualSend(eventId: string, result: SendResult) {
-    if (result.status === 'held') {
-      await updateEvent(db, eventId, { status: 'scheduled' });
-      return { success: false, held: true, error: result.reason };
-    }
-    await updateEvent(db, eventId, { status: result.status === 'sent' ? 'sent' : 'error' });
-    return { success: result.status === 'sent', error: result.status === 'failed' ? result.error : undefined };
-  }
 
   // SMS-016 (API only, kept as an admin endpoint)
   r.post('/events/reparse-all', manage, async (_req, res) => {

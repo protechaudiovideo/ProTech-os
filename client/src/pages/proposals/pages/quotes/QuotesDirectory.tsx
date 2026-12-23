@@ -167,11 +167,12 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
   const choices = open.filter(o => [o.name, idx.clients.get(o.clientId)?.name].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
   const selected = choices.find(o => o.id === opportunityId);
   const [templateId, setTemplateId] = useState('');
+  const [constructionType, setConstructionType] = useState<'existing' | 'new_construction'>('existing');
   const [error, setError] = useState<unknown>(null);
   const create = async () => {
     setError(null);
     try {
-      const res = templateId ? await run({ type: 'quote.createFromTemplate', opportunityId, templateId }) : await run({ type: 'quote.create', opportunityId });
+      const res = templateId ? await run({ type: 'quote.createFromTemplate', opportunityId, templateId }) : await run({ type: 'quote.create', opportunityId, constructionType });
       onClose();
       navigate(`/quotes/${res.selectedId}`);
     } catch (e) {
@@ -227,10 +228,17 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
           </Field>
           </>
         )}
+        {!templateId && <Field label="Construction type">
+          {p => <Select {...p} value={constructionType} data-testid="select-blank-construction"
+            onChange={e => setConstructionType(e.target.value as typeof constructionType)}>
+            <option value="existing">Existing home or other (50/40/10)</option>
+            <option value="new_construction">New construction (30/30/30/10)</option>
+          </Select>}
+        </Field>}
         <Field label="Start from" hint={ws.templates.length ? undefined : 'Save a template from any proposal’s menu to reuse it here.'}>
           {(p) => (
             <Select {...p} value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-              <option value="">Blank proposal (default scope, terms and 50/40/10 schedule)</option>
+              <option value="">Blank proposal</option>
               {ws.templates.map((t) => (
                 <option key={t.id} value={t.id}>
                   Template: {t.name}

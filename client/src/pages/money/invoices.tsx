@@ -19,6 +19,7 @@ import { post, put } from '@/lib/api';
 import { MILESTONE_STATUS_LABELS, type MilestoneStatus, type MoneySettings } from '@shared/money';
 import { NotFoundPage } from '../main';
 import { Chip, longDay, MILESTONE_TONE, shortDay, useAct, useSeesFinances, usd } from './common';
+import { CollectionQueue } from './collection-review';
 import { InvoiceChip, type InvoiceRow } from './billing';
 import { Field, Pad, rowLink, rows, Section, StatLine } from '../clean-kit';
 
@@ -26,6 +27,7 @@ interface Overview {
   jobs: Array<{ jobId: string; jobName: string; customerName: string | null; terms: string; totalCents: number; invoicedCents: number; paidCents: number; outstandingCents: number; milestones: number; paidMilestones: number }>;
   due: Array<{ milestoneId: string; jobId: string; jobName: string; customerName: string | null; label: string; dueDate: string; status: MilestoneStatus; daysOverdue: number; amountCents: number; invoiced: boolean; approvalStatus: string; url: string }>;
   heldReminders: number;
+  summary: { outstanding: number; overdue: number; overdueCents: number; upcoming: number };
   recentPayments: Array<{ id: string; jobId: string; label: string; paidAt: string; paidCents: number; source: string | null }>;
   labor: Array<{ jobId: string; jobName: string; budgetHours: number | null; actualHours: number; varianceHours: number | null; usedPercent: number | null }>;
   untagged: { totalHours: number; untaggedHours: number; untaggedPercent: number | null };
@@ -52,8 +54,7 @@ function Invoices() {
   }, [toast]);
   if (error) return <LoadError label="invoices" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
-  const outstanding = data.jobs.reduce((t, j) => t + j.outstandingCents, 0);
-  const overdue = data.due.filter((d) => d.status === 'overdue');
+  const { outstanding, overdue, overdueCents, upcoming } = data.summary;
   const admin = !!user?.isAdmin;
   return (
     <div className="mx-auto max-w-6xl">
@@ -61,15 +62,16 @@ function Invoices() {
       <DToolsArchive initial="invoice" />
       <StatLine className="max-md:[&>dl]:grid max-md:[&>dl]:w-full max-md:[&>dl]:grid-cols-2 max-md:[&>dl]:gap-y-3 max-md:[&>dl]:divide-x-0 max-md:[&_dd]:whitespace-normal max-md:[&_dd]:[overflow-wrap:anywhere] max-md:[&_dt]:whitespace-normal" items={[
         { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
-        { label: 'Overdue', value: `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, testId: 'stat-overdue', tone: overdue.length ? 'bad' : undefined },
-        { label: 'Due in 30 days', value: String(data.due.length - overdue.length), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
+        { label: 'Overdue', value: overdue + ' (' + usd(overdueCents) + ')', testId: 'stat-overdue', tone: overdue ? 'bad' : undefined },
+        { label: 'Due in 30 days', value: String(upcoming), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
       ]} />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
+          <CollectionQueue />
           <IssuedInvoices />
-          <Section title="Due and overdue">
+          <Section title="Job milestones due">
             <div className={rows} data-testid="list-invoices-due">
-              {data.due.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Nothing due in the next 30 days.</p>}
+              {data.due.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No job milestones due in the next 30 days.</p>}
               {data.due.map((d) => (
                 <a key={d.milestoneId} href={d.url} className={rowLink} data-testid={`row-due-${d.milestoneId}`}>
                   <div className="min-w-0"><div className="font-medium">{d.customerName ?? d.jobName} · {d.label}</div><div className="text-xs text-muted-foreground">{d.jobName} · <span className="whitespace-nowrap">due {shortDay(d.dueDate)}</span>{d.approvalStatus === 'pending' ? ' · waiting for Ben' : ''}</div></div>
@@ -166,7 +168,7 @@ function ReminderSettings({ admin }: { admin: boolean }) {
   return (
     <Section title="Overdue reminders" testId="card-reminder-settings">
       <Pad>
-        <p className="text-xs text-muted-foreground">At 7, 14 and 30 days past due, admins are told in ProTech OS. The client email goes out only when this is on and sending is switched on for ProTech OS; otherwise it is kept as “held”.</p>
+        <p className="text-xs text-muted-foreground">Deposit, service and other standard invoices use email at 7, 14 and 30 days past due when sending is enabled. Progress drafts, texts, final balances and change orders stay with the office for review.</p>
         <label className="flex items-center justify-between gap-2"><span>Email the client</span><Switch checked={draft.remindersToClient} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, remindersToClient: v })} data-testid="switch-reminders-client" /></label>
         <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" className="h-9" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
         <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" className="h-9" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
@@ -197,7 +199,7 @@ function IssuedInvoices() {
         {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
         {data?.invoices.map((i) => (
           <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>
-            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
+            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
             <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
           </Link>
         ))}

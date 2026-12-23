@@ -15,7 +15,8 @@ import type { Db } from '../db';
 import { env } from '../env';
 import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
-import type { Principal } from '../access/permissions';
+import { loadPrincipal, type Principal } from '../access/permissions';
+import { notificationVisibility, recipientCheck } from './notification-privacy';
 
 export interface NotifyInput {
   userIds: string[];
@@ -73,7 +74,16 @@ type PushReport = { accepted: number; expired: number; failed: number; reason?: 
 async function dispatch(db: Db, input: NotifyInput, report?: PushReport): Promise<number> {
   if (!input.userIds.length) return 0;
   const category = notificationCategory(input.category);
-  const active = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
+  const candidates = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
+  const allowed = recipientCheck(input);
+  const active = [];
+  for (const user of candidates) {
+    if (allowed) {
+      const p = await loadPrincipal(db, user.id);
+      if (!p || !allowed(p)) continue;
+    }
+    active.push(user);
+  }
   if (!active.length) return 0;
   const prefs = new Map(
     (await db.select().from(notificationPreferences).where(and(inArray(notificationPreferences.userId, active.map((u) => u.id)), eq(notificationPreferences.category, category.key))))
@@ -109,10 +119,12 @@ async function pushOne(db: Db, n: typeof notifications.$inferSelect, report?: Pu
     if (report) report.reason = 'No devices registered. Turn on notifications on your phone first.';
     return;
   }
+  const p = await loadPrincipal(db, n.userId);
+  if (!p || recipientCheck(n)?.(p) === false) return;
   const [{ unread }] = (await db
     .select({ unread: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, n.userId), isNull(notifications.readAt)))) as [{ unread: number }];
+    .where(and(eq(notifications.userId, n.userId), notificationVisibility(p), isNull(notifications.readAt)))) as [{ unread: number }];
   const payload = JSON.stringify({ id: n.id, title: n.title, body: n.body ?? '', url: n.url ?? '/notifications', badge: unread });
   let delivered = false;
   for (const s of subs) {
@@ -157,19 +169,28 @@ export async function sendPrivateTestNotification(db: Db, p: Principal, kind: 'g
 export function notificationRoutes(db: Db) {
   const r = Router();
 
+  // Only an interactive session can receive raw messages, change read
+  // receipts or enroll devices. Agents have scoped metadata-only tools.
+  r.use((req, res, next) => {
+    if (currentPrincipal(req).via !== 'session') return next(forbidden('Use core_notifications for scoped alert metadata.'));
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+
   // @mcp core_notifications
   r.get('/', async (req, res) => {
     const p = currentPrincipal(req);
+    const visible = and(eq(notifications.userId, p.userId), notificationVisibility(p));
     const [items, counts] = await Promise.all([
-      db.select().from(notifications).where(eq(notifications.userId, p.userId)).orderBy(desc(notifications.createdAt)).limit(50),
-      db.select({ unread: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.userId, p.userId), isNull(notifications.readAt))),
+      db.select().from(notifications).where(visible).orderBy(desc(notifications.createdAt)).limit(50),
+      db.select({ unread: sql<number>`count(*)::int` }).from(notifications).where(and(visible, isNull(notifications.readAt))),
     ]);
     res.json({ items, unread: counts[0]?.unread ?? 0 });
   });
 
   r.post('/read-all', async (req, res) => {
     const p = currentPrincipal(req);
-    await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, p.userId), isNull(notifications.readAt)));
+    await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, p.userId), notificationVisibility(p), isNull(notifications.readAt)));
     res.json({ ok: true });
   });
 
@@ -178,7 +199,7 @@ export function notificationRoutes(db: Db) {
     await db
       .update(notifications)
       .set({ readAt: new Date() })
-      .where(and(eq(notifications.id, uuidParam.parse(req.params.id)), eq(notifications.userId, p.userId), isNull(notifications.readAt)));
+      .where(and(eq(notifications.id, uuidParam.parse(req.params.id)), eq(notifications.userId, p.userId), notificationVisibility(p), isNull(notifications.readAt)));
     res.json({ ok: true });
   });
 

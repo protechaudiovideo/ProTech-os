@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import type { JobLinkModule } from '@shared/job-links';
 import type { Db } from '../db';
+import { jobIntakes, type JobIntakes } from '../intake/sites';
 import { linkedRecords } from './links';
 
 export interface JobSummary {
@@ -56,35 +57,26 @@ export function registerJobCount(name: string, fn: CountFn) {
 type Row = Record<string, unknown>;
 const one = async (db: Db, q: ReturnType<typeof sql>) => Number(((await db.execute(q)).rows[0] as Row | undefined)?.n ?? 0);
 
-/** The address of the job: its own property, else the customer's first non-billing one. */
-function formatAddress(r: Row | undefined): string | null {
-  if (!r) return null;
-  const cityLine = [r.city, [r.state, r.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  return [r.address1, r.address2, cityLine].filter(Boolean).join(', ') || null;
-}
-
-export async function getJobSummary(db: Db, coreProjectId: string): Promise<JobSummary | null> {
+export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?: JobIntakes): Promise<JobSummary | null> {
   const [p] = (await db.execute(sql`select p.*, c.display_name, c.email, c.phone, c.mobile from core.projects p
     left join core.customers c on c.id = p.customer_id where p.id = ${coreProjectId}`)).rows as Row[];
   if (!p) return null;
   const customerId = p.customer_id ? String(p.customer_id) : null;
-  const where = p.property_id ? sql`id = ${String(p.property_id)}` : customerId ? sql`customer_id = ${customerId}` : sql`false`;
-  const [addr] = (await db.execute(sql`select * from core.properties where ${where} order by is_billing asc, created_at asc limit 1`)).rows as Row[];
+  const site = resolvedSite ?? await jobIntakes(db, coreProjectId);
   const links = await linkedRecords(db, coreProjectId);
   const ids = (m: JobLinkModule) => links[m].map((r) => r.id);
   const inList = (list: string[]) => (list.length ? sql.join(list.map((v) => sql`${v}`), sql`, `) : sql`null`);
   const projectIds = ids('projects');
   const timeclockIds = ids('timeclock');
 
-  const [equipmentLines, timeEntries, packages, signDocuments, intakes] = await Promise.all([
+  const [equipmentLines, timeEntries, packages, signDocuments] = await Promise.all([
     projectIds.length ? one(db, sql`select count(*)::int as n from projects.items i where i.project_id in (${inList(projectIds)}) and ${sql.raw(COUNTED_ITEM_SQL)}`) : 0,
     timeclockIds.length ? one(db, sql`select count(*)::int as n from timeclock.time_entries where project_id in (${inList(timeclockIds)})`) : 0,
     projectIds.length ? one(db, sql`select count(distinct l.package_id)::int as n from projects.package_item_links l join projects.items i on i.id = l.project_item_id where i.project_id in (${inList(projectIds)})`) : 0,
     customerId ? one(db, sql`select count(*)::int as n from sign.documents where customer_id = ${customerId} and deleted_at is null`) : 0,
-    customerId ? one(db, sql`select count(*)::int as n from intake.intakes where customer_id = ${customerId}`) : 0,
   ]);
   const counts: JobSummary['counts'] = {
-    equipmentLines, racks: null, timeEntries, packages, signDocuments, intakes,
+    equipmentLines, racks: null, timeEntries, packages, signDocuments, intakes: site.current,
     proposals: links.proposals.length, designs: links.origin.length + links.kgear.length,
   };
   for (const [name, fn] of extraCounts) counts[name] = await fn(db, { id: coreProjectId, customerId });
@@ -115,7 +107,7 @@ export async function getJobSummary(db: Db, coreProjectId: string): Promise<JobS
     stage: { group: p.dtools_stage_group ? String(p.dtools_stage_group) : null, stage: p.dtools_stage ? String(p.dtools_stage) : null, label: stage.join(' · ') || null },
     projectManager: p.project_manager ? String(p.project_manager) : null,
     customer: customerId ? { id: customerId, name: String(p.display_name ?? ''), email: (p.email as string | null) ?? null, phone: ((p.mobile ?? p.phone) as string | null) ?? null } : null,
-    address: formatAddress(addr),
+    address: site.address,
     equipment,
     links,
     source,

@@ -8,13 +8,40 @@ import type { Db } from '../../db';
 // Older opportunities without a booking keep their existing client address.
 export const bookedSiteJoin = `
   left join lateral (
-    select a.lead_id, a.property_id, l.customer_id, p.id as verified_site,
+    select a.id as booking_id, a.lead_id, site.property_id, l.customer_id, p.id as verified_site,
       left(concat_ws(', ', nullif(p.address1,''), nullif(p.address2,''), nullif(p.city,''),
-        nullif(concat_ws(' ',nullif(p.state,''),nullif(p.postal_code,'')),'')), 500) as address
+        nullif(concat_ws(' ',nullif(p.state,''),nullif(p.postal_code,'')),'')), 500) as address,
+      coalesce((cb.starts_at at time zone 'America/New_York')::date, plan.visit_on, a.visit_on)::text as visit_on,
+      cb.id as calendar_id, case when plan.action='calendar' then coalesce(cb.status,'unavailable') end as calendar_status,
+      result.created_at as result_at,
+      case
+        when result.action in ('missed','cancelled') and exists (
+          select 1 from core.sales_inquiries i where i.state='lead' and i.lead_id=l.id and i.customer_id=l.customer_id
+            and i.received_at > result.created_at and i.channel in ('website','email','text')
+        ) then 'replied'
+        when result.action in ('completed','missed','cancelled','replied','stop') then result.action
+        else 'booked'
+      end as visit_result
     from core.lead_call_outcomes a
     join core.leads l on l.id=a.lead_id
     join proposals.clients c on c.id=o.client_id and c.tenant_id=o.tenant_id
-    left join core.properties p on p.id=a.property_id and p.customer_id=l.customer_id and p.customer_id=c.customer_id
+    left join lateral (
+      select u.id, u.property_id from core.consultation_updates u
+      where u.booking_id=a.id and u.action='site' order by u.created_at desc, u.id desc limit 1
+    ) changed on true
+    cross join lateral (select case when changed.id is null then a.property_id else changed.property_id end as property_id) site
+    left join core.properties p on p.id=site.property_id and p.customer_id=l.customer_id and p.customer_id=c.customer_id
+    left join lateral (
+      select u.action, u.visit_on, u.calendar_booking_id from core.consultation_updates u
+      where u.booking_id=a.id and u.action in ('date','calendar') order by u.created_at desc, u.id desc limit 1
+    ) plan on true
+    left join core.calendar_bookings cb on cb.id=plan.calendar_booking_id and cb.event_type='consultation'
+      and cb.customer_id=c.customer_id and cb.customer_id=l.customer_id and (cb.project_id is null or cb.project_id=o.core_project_id)
+    left join lateral (
+      select u.action, u.created_at from core.consultation_updates u
+      where u.booking_id=a.id and u.action in ('date','calendar','completed','missed','cancelled','replied','stop')
+      order by u.created_at desc, u.id desc limit 1
+    ) result on true
     where a.opportunity_id=o.id and a.outcome='booked'
     order by a.created_at desc, a.id desc limit 1
   ) booking on true`;

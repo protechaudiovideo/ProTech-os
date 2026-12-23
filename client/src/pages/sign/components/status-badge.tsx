@@ -12,12 +12,12 @@ const STYLES: Record<string, string> = {
   Voided: "bg-muted text-muted-foreground border-border line-through decoration-1",
 };
 
-export function StatusBadge({ status, className }: { status?: string | null; className?: string }) {
+export function StatusBadge({ status, className, portalManaged }: { status?: string | null; className?: string; portalManaged?: boolean }) {
   const s = status || "Pending";
   return (
     <span data-testid={`status-${s}`} className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] border border-transparent px-1.5 py-px text-[11px] font-medium leading-4", STYLES[s] ?? "bg-secondary text-secondary-foreground border-border", className)}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />
-      {s}
+      {portalManaged && s === 'Sent' ? 'Awaiting signature' : s}
     </span>
   );
 }

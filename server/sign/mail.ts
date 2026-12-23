@@ -11,6 +11,7 @@ import { seal, sealingConfigured, unseal } from '../lib/seal';
 import { emailSender, type EmailMessage } from '../platform/email';
 import { audit, cancelQueued, hash, linkBase, newToken, settings, type Conn, type Doc, type Recipient } from './core';
 import { fileBytes } from './files';
+import { managedByPortal, requireIndependentFile } from './portal';
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -36,11 +37,23 @@ export async function queueEmail(c: Conn, d: Pick<Doc, 'id' | 'finalKey' | 'cert
  * to, queues the invitation. The audit names who asked for the link and from where (A-SGN-03).
  */
 export async function issueLink(c: Conn, d: Doc, r: Recipient, opts: { sendEmail?: boolean; actor?: string; req?: Request } = {}) {
+  await requireIndependentFile(c, d.preparedKey);
+  return issueRecipientLink(c, d, r, opts);
+}
+
+/** Only the client reopening a proposal or change on their authorized page.
+ * Never enqueue or expose this link through a staff action. */
+export function openPortalSignature(c: Conn, d: Doc, r: Recipient, actor: 'Customer link' | 'Client portal', req: Request) {
+  return issueRecipientLink(c, d, r, { sendEmail: false, actor, req, portal: true });
+}
+
+async function issueRecipientLink(c: Conn, d: Doc, r: Recipient, opts: { sendEmail?: boolean; actor?: string; req?: Request; portal?: boolean }) {
   const raw = newToken();
   await c.update(signRecipients).set({ tokenHash: hash(raw), codeHash: null, codeExpires: null, codeAttempts: 0 }).where(eq(signRecipients.id, r.id));
   await cancelQueued(c, d.id, ['invitation'], r.email);
   const url = `${linkBase(opts.req)}/sign/${raw}`;
-  await audit(c, d, 'Signing link issued', opts.actor ?? r.email, opts.req, `Recipient-scoped, expiring bearer link for ${r.email}; previous link revoked.${opts.sendEmail === false ? ' Link shown to staff to share; not emailed.' : ''}`);
+  const detail = opts.portal ? ' Opened on the private client page. No invitation emailed.' : opts.sendEmail === false ? ' Link shown to staff to share; not emailed.' : '';
+  await audit(c, d, 'Signing link issued', opts.actor ?? r.email, opts.req, `Recipient-scoped, expiring bearer link for ${r.email}; previous link revoked.${detail}`);
   if (opts.sendEmail !== false) {
     await queueEmail(c, d, r.email, 'invitation', `Signature requested: ${d.title}`, `Hello ${r.name},\nPlease review and sign ${d.title}.${d.message ? `\n\n${d.message}` : ''}`, url);
   }
@@ -84,6 +97,12 @@ export async function processQueue(db: Db) {
     if (!jobId) break;
     const [job] = await db.select().from(signEmailJobs).where(eq(signEmailJobs.id, jobId));
     if (!job?.payload) continue;
+    // An old worker may already have queued a reminder. Never release a
+    // separate portal invitation even if delivery has since been enabled.
+    if (job.kind === 'invitation' && await managedByPortal(db, job.documentId)) {
+      await cancelQueued(db, job.documentId, ['invitation']);
+      continue;
+    }
     let httpStatus: number | null = null;
     try {
       const { finalKey, certificateKey, ...message } = unseal<Payload>(job.payload, {} as Payload);
@@ -148,6 +167,7 @@ export async function runReminders(db: Db) {
         counts.expired++;
         return;
       }
+      if (await managedByPortal(c, d.id)) return;
       const s = await settings(c);
       if (!s.reminderDays || !s.senderEmail) return;
       const last = (d.lastReminderAt ?? d.sentAt)?.getTime() ?? Date.now();

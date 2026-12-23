@@ -27,7 +27,18 @@ const schedule = z.object({ name: text(100), milestones: z.array(milestone).min(
   (s) => Math.abs(s.milestones.reduce((t, m) => t + m.percent, 0) - 100) < 0.001,
   { message: 'Milestones must add up to 100%.' },
 );
+const newConstructionTerms = {
+  name: 'New construction (30/30/30/10)',
+  milestones: [
+    { label: 'Deposit', percent: 30, due: 'On acceptance' },
+    { label: 'Prewire', percent: 30, due: 'When all prewire work is finished' },
+    { label: 'Equipment', percent: 30, due: 'First install day (equipment installed on site)' },
+    { label: 'Completion', percent: 10, due: 'Substantial completion' },
+  ],
+};
+
 export const paymentTermsSchema = z.object({
+  newConstruction: schedule.default(() => structuredClone(newConstructionTerms)),
   standard: schedule,
   wholeHome: schedule,
   neverFullUpfront: z.boolean(),
@@ -71,7 +82,7 @@ export const orderTimingSchema = z.object({
 });
 
 export const cardSplitSchema = z.object({
-  /** Orders above this total are split across payment methods (cents). */
+  /** Whole vendor charge at or above this threshold uses the designated rewards card (cents). */
   thresholdCents: money,
   note: optText(1000),
 });
@@ -150,13 +161,13 @@ export function isBusinessRuleKey(v: unknown): v is BusinessRuleKey {
 /** Plain-language titles for the admin page. */
 export const BUSINESS_RULE_TITLES: Record<BusinessRuleKey, { title: string; description: string }> = {
   laborRates: { title: 'Labor rates', description: 'Hourly project labor and change-order labor.' },
-  paymentTerms: { title: 'Payment terms', description: 'Invoice milestones for standard and whole-home jobs.' },
+  paymentTerms: { title: 'Payment terms', description: 'New construction includes prewire. Existing homes use standard terms regardless of size. Signed terms stay in effect.' },
   shipTo: { title: 'Ship-to', description: 'Where orders are delivered.' },
   poNaming: { title: 'PO naming', description: 'What goes in the PO name field.' },
   vendorRouting: { title: 'Vendor routing', description: 'Which vendor to try first for each kind of item.' },
   purchaseApproval: { title: 'Purchase approval', description: 'When an order is approved automatically, and when it needs Ben.' },
   orderTiming: { title: 'Order timing', description: 'When orders are placed before the install date.' },
-  cardSplit: { title: 'Card split', description: 'When a large order is split across cards.' },
+  cardSplit: { title: 'Rewards card', description: 'Use the whole vendor charge, including tax and shipping.' },
   visibility: { title: 'Who sees what', description: 'What each role may see. The server enforces these rules.' },
   proposalPricing: { title: 'Proposal pricing', description: 'PM, mobilization, UniFi markup, validity, service plans and the deposit on new proposals.' },
 };
@@ -179,10 +190,11 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
       name: 'Standard (50/40/10)',
       milestones: [
         { label: 'Deposit', percent: 50, due: 'On acceptance' },
-        { label: 'Equipment', percent: 40, due: 'First install day (equipment delivery day)' },
+        { label: 'Equipment', percent: 40, due: 'First install day (equipment installed on site)' },
         { label: 'Completion', percent: 10, due: 'Substantial completion' },
       ],
     },
+    newConstruction: newConstructionTerms,
     wholeHome: {
       name: 'Whole-home (30/30/30/10)',
       milestones: [
@@ -193,7 +205,7 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
       ],
     },
     neverFullUpfront: true,
-    notes: 'The 40% invoice is due on the first install day, which is equipment delivery day (D-40).',
+    notes: 'Bill installation when equipment is first installed. Substantial completion means the client has been trained and can use the system. Track minor punch work separately.',
   },
   shipTo: {
     primary: { name: 'NextFab', line1: '1800 N American St', line2: '', city: 'Philadelphia', state: 'PA', postalCode: '19122' },
@@ -223,8 +235,8 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
       'The cart matches the approved lines exactly',
     ],
     otherwiseApprover: 'Ben',
-    neverWithoutApproval: ['Substitutions', 'Backordered items', 'Items showing "Call" instead of a price'],
-    notes: 'Technicians have no purchasing (D-39). Mike has no set purchase limit (D-41).',
+    neverWithoutApproval: ['Substitutions', 'Backordered items', 'Items showing "Call" instead of a price', 'Price increases', 'Test purchases'],
+    notes: 'Project managers can handle unexpected costs up to $500 per issue across vendors. Test purchases require owner review in Engineering.',
   },
   orderTiming: {
     standardDaysBefore: 14,
@@ -232,7 +244,7 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     recheckDaysBefore: 2,
     notes: 'Standard orders about T-14; courier to the site at T-4; recheck everything at T-2 (buy-out rules).',
   },
-  cardSplit: { thresholdCents: 500_000, note: 'Orders over $5,000 are split across cards.' },
+  cardSplit: { thresholdCents: 500_000, note: 'Use the designated rewards card at or above the threshold. Keep each vendor charge together.' },
   visibility: {
     field: ['Scope of work', 'MSRP only (never cost, margin, totals, payroll or payments)'],
     projectManager: ['Sundry prices', 'Not business finances, project equipment cost or margin, payroll or payments'],

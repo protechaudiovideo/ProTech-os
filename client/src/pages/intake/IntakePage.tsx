@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { IntakeSite } from '@shared/intake/site';
+import { IntakeSitePanel } from './IntakeSitePanel';
 import { LoadError } from '@/components/load-error';
 import { useAuth } from '@/hooks/use-auth';
 import { del, get, patch, post } from '@/lib/api';
@@ -10,7 +12,7 @@ import { atLeast, type AccessLevel } from '@shared/modules';
 import { Header, Modal, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
 
 interface ListEntry { id: string; name: string; customerId: string | null; customerName: string | null; pct: number }
-interface Intake { id: string; name: string; customerId: string | null; customerName: string | null; version: number; answers: Answers; secretsHidden: boolean; secretsEnabled: boolean; clientUpdatedAt: string | null }
+interface Intake { site?: IntakeSite; id: string; name: string; customerId: string | null; customerName: string | null; version: number; answers: Answers; secretsHidden: boolean; secretsEnabled: boolean; clientUpdatedAt: string | null }
 type ModalState = { kind: 'new' } | { kind: 'rename' } | { kind: 'delete' } | { kind: 'customer' } | { kind: 'link' } | null;
 
 const CURRENT_KEY = 'intake:current';
@@ -22,15 +24,21 @@ export function IntakePage() {
   const level = (user?.access.intake ?? 'none') as AccessLevel;
   const canEdit = atLeast(level, 'edit');
   const qc = useQueryClient();
-  const { data: list, error, refetch } = useQuery<ListEntry[]>({ queryKey: ['/api/intake/intakes'] });
-  const [selected, setCurrentId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id') ?? remembered());
+  const { data: list, error, refetch, isFetching } = useQuery<ListEntry[]>({ queryKey: ['/api/intake/intakes'], refetchOnMount: 'always' });
+  const linkedId = new URLSearchParams(window.location.search).get('id');
+  const [selected, setCurrentId] = useState<string | null>(() => linkedId ?? remembered());
   const section = useSection();
   // Pin the fallback selection too. A background refresh can reorder the list.
-  const currentId = list?.find((row) => row.id === selected)?.id ?? list?.[0]?.id ?? null;
+  const found = list?.find(row => row.id === selected);
+  // A just-created job intake can be missing from the cached list. A deep link
+  // must never open an unrelated person's first form during that refresh.
+  const missingLink = !!linkedId && linkedId === selected && !found;
+  const currentId = found?.id ?? list?.[0]?.id ?? null;
   useEffect(() => {
-    if (list && currentId !== selected) setCurrentId(currentId);
-  }, [list, currentId, selected]);
-  if (!list) return error
+    if (list && !missingLink && currentId !== selected) setCurrentId(currentId);
+  }, [list, currentId, selected, missingLink]);
+  if (list && missingLink && !isFetching) return <LoadError label="the linked intake" error={error} retry={() => void refetch()} />;
+  if (!list || missingLink) return error
     ? <LoadError label="intakes" error={error} retry={() => void refetch()} />
     : <p role="status">Loading intakes…</p>;
 
@@ -48,6 +56,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
   currentId: string | null; list: ListEntry[]; setCurrentId: (id: string | null) => void;
   canEdit: boolean; section: ReturnType<typeof useSection>; refreshList: () => Promise<void>;
 }) {
+  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
@@ -60,12 +69,18 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
 
   const save = useCallback(async (p: Record<string, Answer | null>, opts?: { keepalive?: boolean }) => {
     if (!currentId) throw new Error('No intake selected');
-    await sendJson('PATCH', `/api/intake/intakes/${currentId}`, { answers: p }, opts?.keepalive);
+    const saved = await sendJson('PATCH', `/api/intake/intakes/${currentId}`, { answers: p }, opts?.keepalive);
+    if (saved?.version) setIntake(prev => prev && prev.id === currentId ? { ...prev, site: saved.site, version: saved.version } : prev);
   }, [currentId]);
   const autosave = useAutosave(save);
 
   useEffect(() => {
     remember(currentId);
+    const url = new URL(window.location.href);
+    if (currentId && url.searchParams.has('id') && url.searchParams.get('id') !== currentId) {
+      url.searchParams.set('id', currentId);
+      window.history.replaceState(window.history.state, '', url);
+    }
     setSectionIndex(0);
     if (!currentId) return;
     let live = true;
@@ -115,14 +130,42 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
       await refreshList();
       setCurrentId(row.id);
     } else if (modal.kind === 'rename' && intake && modalInput.trim()) {
-      await patch(`/api/intake/intakes/${intake.id}`, { name: modalInput.trim() });
-      setIntake({ ...intake, name: modalInput.trim() });
+      const saved = await patch<Pick<Intake, 'name' | 'site' | 'version'>>(`/api/intake/intakes/${intake.id}`, { name: modalInput.trim() });
+      setIntake({ ...intake, ...saved });
       await refreshList();
     } else if (modal.kind === 'delete' && intake) {
       await del(`/api/intake/intakes/${intake.id}`);
       const next = list.filter((i) => i.id !== intake.id);
       await refreshList();
       setCurrentId(next[0]?.id ?? null);
+    }
+  }
+
+  async function reviewSite(action: 'confirm' | 'start' | 'refresh', propertyId?: string) {
+    if (!intake?.site || busy) return;
+    setBusy(true);
+    try {
+      if (!(await autosave.flush())) throw new Error('Save the latest changes first.');
+      const jobId = intake.site.jobId;
+      if (action === 'confirm') {
+        await post(`/api/intake/intakes/${intake.id}/site`, {
+          confirmed: true, propertyId, expectedVersion: intake.version, expectedSiteVersion: intake.site.version,
+        });
+      }
+      if (action === 'start') {
+        const created = await post<{ id: string }>(`/api/lifecycle/jobs/${jobId}/intake`);
+        await refreshList();
+        setCurrentId(created.id);
+      } else {
+        const updated = await get<Intake>(`/api/intake/intakes/${intake.id}`);
+        setIntake(updated);
+        setAnswers(updated.answers);
+      }
+      for (const path of ['/api/today', `/api/lifecycle/jobs/${jobId}`, `/api/jobs/${jobId}/summary`, `/api/jobs/${jobId}/documents`]) {
+        void qc.invalidateQueries({ queryKey: [path] });
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -146,7 +189,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
             <>
               <button className="btn-action" disabled={!intake} onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</button>
               <button className="btn-action secondary" onClick={copyAsText} disabled={!intake} data-testid="button-intake-copy">Copy as text</button>
-              {canEdit && <button className="btn-action secondary" onClick={() => open('link')} disabled={!intake} data-testid="button-intake-client-link">Client link</button>}
+              {canEdit && (!intake?.site || intake.site.state === 'current') && <button className="btn-action secondary" onClick={() => open('link')} disabled={!intake} data-testid="button-intake-client-link">Client link</button>}
             </>
           }
         >
@@ -160,14 +203,14 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
             {canEdit && (
               <div className="project-row">
                 <button onClick={() => open('new')} data-testid="button-intake-new">New</button>
-                <button disabled={!intake} onClick={() => open('rename')} data-testid="button-intake-rename">Rename</button>
-                <button disabled={!intake} onClick={() => open('delete')} data-testid="button-intake-delete">Delete</button>
+                <button disabled={!intake || intake.site?.readOnly} onClick={() => open('rename')} data-testid="button-intake-rename">Rename</button>
+                <button disabled={!intake || (!!intake.site && intake.site.state !== 'current')} onClick={() => open('delete')} data-testid="button-intake-delete">Delete</button>
               </div>
             )}
             {intake && (
               <div className="customer-link" data-testid="text-intake-customer">
                 {intake.customerId ? <>Customer: <Link href={`/customers/${intake.customerId}`}>{intake.customerName}</Link></> : 'No customer linked'}
-                {canEdit && <> · <a href="#" className="touch:inline-flex touch:items-center" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
+                {canEdit && !intake.site && <> · <a href="#" className="touch:inline-flex touch:items-center" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
               </div>
             )}
           </div>
@@ -177,6 +220,9 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
           <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
             aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
           <Header name={intake?.name ?? null} />
+          {intake?.site && <IntakeSitePanel key={intake.version} site={intake.site} customerId={intake.customerId} canEdit={canEdit}
+            formAddress={answers.site_address?.value} confirm={id => reviewSite('confirm', id)}
+            start={() => reviewSite('start')} refresh={() => reviewSite('refresh')} />}
           {!currentId ? (
             <div className="empty-state">
               <h2>Start an intake</h2>
@@ -186,7 +232,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
           ) : intake ? (
             <SectionsView
               sections={SECTIONS} sectionIndex={sectionIndex} answers={answers} onAnswer={onAnswer} onSection={goto}
-              readOnly={!canEdit} secretsHidden={intake.secretsHidden} secretsDisabled={!intake.secretsEnabled} notesField="notes" showClientNotes
+              readOnly={!canEdit || intake.site?.readOnly} secretsHidden={intake.secretsHidden} secretsDisabled={!intake.secretsEnabled} notesField="notes" showClientNotes
             />
           ) : loadError ? (
             <LoadError label="this intake" error={loadError} retry={() => { setLoadError(null); setAttempt((n) => n + 1); }} />

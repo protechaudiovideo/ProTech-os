@@ -24,12 +24,12 @@ function paged<T>(rows: T[], start: number, size: number) {
 
 function requestSummary(r: PurchaseRequest) {
   return { id: r.id, projectItemId: r.projectItemId, item: itemLabel(r.itemName, null), partNumber: r.partNumber,
-    quantity: r.quantity, status: r.status, vendor: r.vendor, source: r.source, neededBy: r.neededBy };
+    quantity: r.quantity, status: r.status, vendor: r.vendor, source: r.source, purpose:r.purpose, neededBy: r.neededBy };
 }
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, current deposit clearance, order timing, current demand and saved open or flagged requests. Pages by job, including jobs with no shortage. Pass a projectId for one job or unassignedOnly for requests without a job. Does not sync, prepare or place orders. Demand and saved request quantities overlap and must not be added together.',
+  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Pass projectId for one job or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand and request quantities overlap and must not be added together.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -47,7 +47,7 @@ registerTool({
       for (const job of result.items) {
         const { shortages, requests } = await jobDemand(tx, job, rules);
         items.push({
-          projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, timing: timingFor(job.installDate, rules),
+          projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, customerReviewRequired: !!job.customerConflict, timing: timingFor(job.installDate, rules),
           requests: requests.map(requestSummary),
           demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId }) => ({
             projectItemId: line.id, item: itemLabel(line.itemName, null), partNumber: line.partNumber,

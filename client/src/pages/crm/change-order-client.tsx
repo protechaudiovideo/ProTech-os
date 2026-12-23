@@ -7,17 +7,19 @@ import { SendStatusLine, SendToClientDialog, useSendStatus } from '@/components/
 
 type Props = {
   coId: string; seq: number; status: string; hasLines: boolean; canSend: boolean; canApprove: boolean;
+  refresh:()=>Promise<void>;
   field?: { signed: boolean; declined: boolean; onExtend?: () => void };
 };
 
-export function ChangeOrderClientRow({ coId, seq, status, hasLines, canSend, canApprove, field }: Props) {
+export function ChangeOrderClientRow({ coId, seq, status, hasLines, canSend, canApprove, field, refresh }: Props) {
   const [open, setOpen] = useState(false);
   const allowed = hasLines && status !== 'declined' && ((canApprove && ['draft', 'ready', 'approved', 'sent'].includes(status)) || (canSend && ['approved', 'sent'].includes(status)));
   const visible = canSend || canApprove;
   const s = useSendStatus('change-orders', coId, visible);
   if (!visible || (!allowed && !s.data?.document)) return null;
   const doc = s.data?.document;
-  const signed = !!(field?.signed || (doc?.acceptedAt && doc.signedAt && !doc.declinedAt));
+  const linkReady = !!(s.data?.link || doc?.firstSentAt || doc?.signedAt);
+  const signed = !!field?.signed;
   const declined = !!field && (field.declined || !!doc?.declinedAt);
   const canShare = allowed && !signed && !doc?.acceptedAt && !declined && (!field || (!!s.data && !s.isError && !doc?.signedAt));
   return (
@@ -31,9 +33,9 @@ export function ChangeOrderClientRow({ coId, seq, status, hasLines, canSend, can
               {field.onExtend && <Button variant="outline" className="min-h-11" onClick={field.onExtend} data-testid={`button-extend-change-order-${seq}`}>Request additional work</Button>}
             </> : <>
               <p className="text-muted-foreground">{s.isError ? 'Unable to confirm approval. Keep work on hold.' :
-                doc?.firstSentAt || doc?.signedAt ? 'Wait for client approval before starting this work.' :
+                linkReady ? 'Wait for client approval before starting this work.' :
                   'Share a private link so the client can sign on their phone. Wait for approval before starting.'}</p>
-              {(s.isError || doc?.firstSentAt || doc?.signedAt) && <Button variant="outline" className="min-h-11" disabled={s.isFetching} onClick={() => void s.refetch()}><RefreshCw /> Check signature</Button>}
+              {(s.isError || linkReady) && <Button variant="outline" className="min-h-11" disabled={s.isFetching} onClick={() => void Promise.all([s.refetch(),refresh()])}><RefreshCw /> Check signature</Button>}
             </>}
         </div>
       )}

@@ -5,7 +5,16 @@ import './return-tools';
 import './watch';
 import './lifecycle-wiring';
 
-export { purchasingRoutes, neededRoutes, purchasingWebhookRoutes } from './routes';
+import { Router } from 'express';
+import type { Db } from '../db';
+import { purchasingRoutes as purchasingBoard } from './routes';
+import { scopePurchaseEvidence } from './views';
+import { checkoutRoutes } from './checkout';
+
+export function purchasingRoutes(db:Db) {
+  return Router().use(scopePurchaseEvidence(db)).use(checkoutRoutes(db)).use(purchasingBoard(db));
+}
+export { neededRoutes, purchasingWebhookRoutes } from './routes';
 export { requestPurchaseApproval, decidePurchaseApproval, prepareOrders } from './orders';
 export { createPurchaseRequest } from './requests';
 export { purchasingToday, checkInstallDateMoves } from './watch';
