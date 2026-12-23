@@ -42,6 +42,10 @@ const eastern = new Intl.DateTimeFormat('en-US', {
 const allowed = (p: Principal | null, module: string) =>
   !p || (atLeast(p.access[module] ?? 'none', 'view') && hasScope(p, module, 'view'));
 
+export function canCheckBookingSources(p: Principal) {
+  return allowed(p, 'autosms') && allowed(p, 'proposals');
+}
+
 /**
  * Local context only. Missing or inaccessible records never establish that
  * somebody did or did not book. A hit prompts verification, never a calendar

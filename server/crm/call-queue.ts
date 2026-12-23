@@ -9,7 +9,7 @@ import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import { timelineVisibility } from './timeline';
-import { appointmentChecks, appointmentReview } from './inquiries/bookings';
+import { appointmentChecks, appointmentReview, canCheckBookingSources } from './inquiries/bookings';
 import { callFits } from './call-fit';
 import { callSources } from './intake-sources';
 import { forbidden } from '../lib/http';
@@ -36,6 +36,7 @@ interface Reminder {
   note: string | null;
   assigneeId: string | null;
   assignee: string | null;
+  sameDayRetry: boolean;
 }
 
 interface Candidate extends Record<string, unknown> {
@@ -104,7 +105,12 @@ async function candidates(db: Db, principal: Principal, leadId?: string) {
     left join core.properties site on site.id=l.property_id and site.customer_id=l.customer_id
     cross join lateral (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', f.id, 'dueOn', f.due_on, 'note', f.note, 'assigneeId', f.assignee_user_id, 'assignee', a.name
+        'id', f.id, 'dueOn', f.due_on, 'note', f.note, 'assigneeId', f.assignee_user_id, 'assignee', a.name,
+        'sameDayRetry', exists (
+          select 1 from core.lead_call_outcomes missed
+          where missed.lead_id=f.lead_id and missed.follow_up_id=f.id and missed.outcome='no_answer'
+            and missed.retry_on=f.due_on and (missed.created_at at time zone 'America/New_York')::date=f.due_on
+        )
       ) order by f.due_on, f.id), '[]'::jsonb) as reminders
       from core.follow_ups f left join core.users a on a.id=f.assignee_user_id
       where f.lead_id=l.id and f.done_at is null
@@ -155,17 +161,17 @@ export function dialNumber(value: string | null) {
   return /^\+?\d{7,15}$/.test(number) ? number : null;
 }
 
-// Only unscheduled inquiries need this extra check. A separate promised
-// callback stays due even when another appointment is on the calendar.
-export function applyAppointmentChecks(page: TodayCardItem[], reasons: Map<string, string>, p: Principal) {
+// The caller includes only unplanned calls and same-day No answer retries.
+// An appointment is a reason to review, never a reason to mark a call done.
+function applyAppointmentChecks(page: TodayCardItem[], reasons: Map<string, string>, p: Principal) {
   for (const item of page) {
     const call = item.call;
     const reason = reasons.get(item.id);
-    if (!call || call.dueOn || !reason) continue;
+    if (!call || !reason) continue;
     call.bookingReview = reason;
     call.version = sha256(JSON.stringify([call.version, reason]));
     if (p.via !== 'session') call.phone = null;
-    item.badge = 'Check booking';
+    if (!call.dueOn) item.badge = 'Check booking';
     item.subtitle = reason;
     item.tone = 'attention';
   }
@@ -213,11 +219,15 @@ export async function listCalls(db: Db, p: Principal, query: CallQuery, today = 
     };
     // The target breaks ties only between equally ranked unscheduled leads.
     const target = !dueOn && fit?.kind === 'target';
-    return [{ item, score, target, dueOn, owner, created: Date.parse(row.createdAt) }];
+    // A separate promise due now takes priority, even if this lead also has
+    // an automatic retry. A later reminder must not mask a new booking today.
+    const checkBooking = !dueOn || (!future && reminders.every(r => r.dueOn > today || r.sameDayRetry));
+    return [{ item, score, target, dueOn, owner, checkBooking, created: Date.parse(row.createdAt) }];
   });
   items.sort((a, b) => (a.dueOn ?? 'z').localeCompare(b.dueOn ?? 'z')
     || b.score - a.score || Number(b.target) - Number(a.target) || a.created - b.created || a.item.id.localeCompare(b.item.id));
-  const page = items.slice(query.offset, query.offset + query.limit).map(i => i.item);
+  const slice = items.slice(query.offset, query.offset + query.limit);
+  const page = slice.map(i => i.item);
   // A new inbound message must invalidate an older decision even when the
   // contact and CRM notes are unchanged. Preserve the queue on a read outage.
   const sources = await callSources(db, page.map(item => item.id)).catch(() => null);
@@ -231,19 +241,27 @@ export async function listCalls(db: Db, p: Principal, query: CallQuery, today = 
       call.allowedOutcomes = [];
     }
   }
-  const bookingChecks = new Map(page.filter(item => item.call?.opportunities.length && !item.call.dueOn)
+  const review = slice.filter(i => i.checkBooking).map(i => i.item);
+  const bookingChecks = new Map(review.filter(item => item.call?.opportunities.length)
     .map(item => [item.id, 'An open opportunity may already cover this work. Check before calling.']));
-  const unscheduled = page.flatMap(({ id, call }) => !call || call.dueOn ? [] : [{
+  const subjects = review.flatMap(({ id, call }) => !call ? [] : [{
     id, customerId: call.customerId, propertyId: call.propertyId, createdAt: call.receivedAt,
     phone: call.phone, email: call.email,
   }]);
-  const visitEvidence = await appointmentChecks(db, p, unscheduled).catch(() => null);
+  const visitEvidence = await appointmentChecks(db, p, subjects).catch(() => null);
   if (visitEvidence) {
     for (const [id, reason] of visitEvidence) bookingChecks.set(id, reason);
   } else {
-    for (const { id } of unscheduled) bookingChecks.set(id, appointmentReview);
+    for (const { id } of subjects) bookingChecks.set(id, appointmentReview);
   }
-  applyAppointmentChecks(page, bookingChecks, p);
+  // A restricted caller sees the same generic retry check with or without
+  // an appointment in an inaccessible source. Do not reveal its existence.
+  if (!canCheckBookingSources(p)) {
+    for (const item of review) {
+      if (item.call?.dueOn && !bookingChecks.has(item.id)) bookingChecks.set(item.id, appointmentReview);
+    }
+  }
+  applyAppointmentChecks(review, bookingChecks, p);
   return {
     date: today, count: items.length, items: page,
     callCounts: {
