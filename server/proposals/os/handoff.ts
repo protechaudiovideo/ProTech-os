@@ -19,6 +19,7 @@ import type { Project, QuoteLine } from '@shared/proposals/schemas';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { draftRequests } from '@shared/schema/rackbuilder';
 import { readPlanning } from './handoff-planning';
+import { linkBookedLead } from './booked-site';
 import { latestMap, networkTasks } from '../../engineering/network-map';
 import { acceptedPlan } from '../../projects/accepted-plan';
 import { technicianChecklists } from '@shared/schema/projects';
@@ -133,6 +134,9 @@ export async function handOffProject(
     } else {
       await t.execute(sql`update core.projects set price_cents = ${project.contractCents}, customer_id = coalesce(customer_id, ${customerId}), updated_at = now() where id = ${jobId}`);
     }
+    const booking = await linkBookedLead(t, {
+      tenantId, opportunityId: project.opportunityId, projectId, jobId, customerId, signedAddress: project.accepted.client.address,
+    });
     await t.execute(sql`update proposals.projects set core_project_id = ${jobId} where tenant_id = ${tenantId} and id = ${projectId}`);
     await t.execute(sql`update proposals.opportunities set core_project_id = ${jobId} where tenant_id = ${tenantId} and id = ${project.opportunityId} and core_project_id is null`);
 
@@ -151,7 +155,8 @@ export async function handOffProject(
           clientName: String(refs.client_name ?? '') || null,
           clientEmail: String(refs.email ?? '') || null,
           clientPhone: String(refs.phone ?? '') || null,
-          siteAddress: String(refs.address ?? '') || null,
+          siteAddress: booking === 'unbooked' ? String(refs.address ?? '') || null
+            : booking === 'linked' ? project.accepted.client.address || null : null,
           scopeOfWork: (project.contractQuote.scope || '').slice(0, 20_000) || null,
           notes: `Created from accepted proposal ${label} in ProTech OS.`,
           coreProjectId: jobId,

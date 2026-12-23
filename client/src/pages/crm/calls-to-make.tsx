@@ -1,0 +1,239 @@
+import { useState } from 'react';
+import { Link } from 'wouter';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, ChevronRight, ExternalLink, Phone } from 'lucide-react';
+import { CALL_LABELS, type CallDetails, type CallOutcome, type CallPage, type CallReceipt } from '@shared/calls';
+import { formatPhone } from '@shared/phone';
+import { easternDate, type TodayCard, type TodayCardItem } from '@shared/today';
+import { StatusBadge } from '@/components/ds';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { IntakeStatus } from './intake-status';
+import { ApiError, post } from '@/lib/api';
+
+const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const dateTime = (value: string) => new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+function elapsed(iso: string, today: string) {
+  const received = new Date(iso);
+  const days = Math.round((Date.parse(today) - Date.parse(easternDate(received))) / 864e5);
+  if (days > 1) return `${days} days ago`;
+  if (days === 1) return 'Yesterday';
+  const minutes = Math.floor((Date.now() - received.getTime()) / 60_000);
+  if (minutes < 1) return 'Just now';
+  return minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
+}
+
+function SourceLink({ source }: { source: CallDetails['sources'][number] }) {
+  const cls = 'inline-flex min-h-11 min-w-0 items-center gap-1 text-small font-medium text-brand [overflow-wrap:anywhere]';
+  if (/^\/(?![\\/])/.test(source.href)) return <Link href={source.href} className={cls}>{source.label}<ChevronRight className="size-4 shrink-0" /></Link>;
+  if (/^https:\/\//i.test(source.href)) return <a href={source.href} target="_blank" rel="noreferrer" className={cls}>{source.label}<ExternalLink className="size-4 shrink-0" /></a>;
+  return null;
+}
+
+type Entry = TodayCardItem & { call: CallDetails };
+type Open = { item: Entry; mode: 'request' | 'outcome' };
+const asEntry = (item: TodayCardItem): item is Entry => !!item.call;
+
+function CallRow({ item, today, open }: { item: Entry; today: string; open: (value: Open) => void }) {
+  const c = item.call;
+  const latest = c.lastOutcome;
+  const late = c.dueOn && c.dueOn < today;
+  const due = late ? `Overdue · ${shortDate(c.dueOn!)}` : item.badge;
+  const reason = c.reminders[0]?.note || c.notes || c.reasons.join(' · ');
+  const history = [elapsed(c.receivedAt, today), !latest && 'Check last contact',
+    latest && !reason.startsWith(CALL_LABELS[latest.outcome]) && CALL_LABELS[latest.outcome],
+    !c.owner && 'Unassigned'].filter(Boolean).join(' · ');
+  return (
+    <li data-testid={`today-item-calls-to-make-${item.id}`} className="grid min-w-0 gap-x-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="min-w-0 [overflow-wrap:anywhere] xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-center xl:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-[15px] font-semibold leading-[22px]">{item.title}</h3>
+            <StatusBadge tone={late ? 'danger' : c.dueOn ? 'warn' : 'neutral'} dot={false}>{due}</StatusBadge>
+          </div>
+          {item.title !== c.title && <p className="text-sm leading-5">{c.title}</p>}
+        </div>
+        <div className="min-w-0">
+          {(reason || c.source) && <p className="line-clamp-2 text-small text-ink-muted">{[c.source, reason].filter(Boolean).join(' · ')}</p>}
+          <p className="mt-0.5 text-small text-ink-muted">{history}</p>
+        </div>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
+        {c.phone ? <Button asChild variant="secondary" size="sm" className="h-11">
+          <a href={`tel:${c.phone}`} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
+        </Button> : <span className="text-small text-ink-muted">No phone</span>}
+        {c.allowedOutcomes.length > 0 && <Button variant="outline" size="sm" className="h-11"
+          onClick={() => open({ item, mode: 'outcome' })} aria-label={`Record outcome for ${item.title}`}>Outcome</Button>}
+        <Button size="sm" variant="ghost" className="h-11 max-w-full gap-0.5 px-1 text-brand"
+          aria-label={`Open request for ${item.title}`} onClick={() => open({ item, mode: 'request' })}>
+          {c.sources.length ? 'Details' : 'Request'} <ChevronRight />
+        </Button>
+      </div>
+      {!!c.sources.length && <div className="flex min-w-0 flex-wrap gap-x-3">
+        {c.sources.slice(0, 3).map(s => <SourceLink source={s} key={s.href} />)}
+        {c.sources.length > 3 && <Button size="sm" variant="ghost" className="h-11 text-brand" onClick={() => open({ item, mode: 'request' })}>All {c.sources.length} messages</Button>}
+      </div>}
+    </li>
+  );
+}
+
+function RequestDetails({ item }: { item: Entry }) {
+  const c = item.call;
+  return (
+    <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
+      <div>
+        <p className="font-medium">{c.title}</p>
+        <p className="text-small text-ink-muted">{c.source || 'CRM lead'} · {dateTime(c.receivedAt)}</p>
+        {c.property && <p>{c.property}</p>}
+        <p className="mt-2 whitespace-pre-wrap">{c.notes || 'No request notes on file.'}</p>
+        {!!c.sources.length && <div className="flex flex-wrap gap-x-3">{c.sources.map(s => <SourceLink source={s} key={s.href} />)}</div>}
+      </div>
+      <div className="border-t border-line pt-3">
+        <p>{c.owner ? `Assigned to ${c.owner}` : 'Unassigned'}</p>
+        {c.email && <p>{c.email}</p>}
+        {c.phone ? <a className="inline-flex h-11 items-center gap-2 text-brand" href={`tel:${c.phone}`}><Phone className="size-4" />{formatPhone(c.phone)}</a> : <p>No phone on file</p>}
+        {c.lastOutcome ? <p>{CALL_LABELS[c.lastOutcome.outcome]} · {dateTime(c.lastOutcome.at)}{c.lastOutcome.note && ` · ${c.lastOutcome.note}`}</p> : <p>Check last contact</p>}
+        {c.lastContact && <p className="text-small text-ink-muted">Latest {c.lastContact.kind} on this contact’s timeline · {dateTime(c.lastContact.at)}</p>}
+        {c.reminders.map(r => <p key={r.id}>Follow up {shortDate(r.dueOn)}{r.note && ` · ${r.note}`}</p>)}
+        {c.customerId && <Link className="inline-flex h-11 items-center text-brand" href={`/customers/${c.customerId}`}>Open contact <ChevronRight className="size-4" /></Link>}
+      </div>
+    </div>
+  );
+}
+
+function CallDialog({ selection, today, close, saved }: {
+  selection: Open;
+  today: string;
+  close: () => void;
+  saved: (result: CallReceipt, name: string) => void;
+}) {
+  const { item } = selection;
+  const c = item.call;
+  const [editing, setEditing] = useState(selection.mode === 'outcome');
+  const [outcome, setOutcome] = useState<CallOutcome | null>(null);
+  const [retryOn, setRetryOn] = useState('');
+  const [visitOn, setVisitOn] = useState('');
+  const [note, setNote] = useState('');
+  const [requestId] = useState(() => crypto.randomUUID());
+  const retry = outcome && outcome !== 'pass' && outcome !== 'booked';
+  const due = c.reminders.filter(r => r.dueOn <= today || outcome === 'pass');
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => post<CallReceipt>(`/api/crm/leads/${item.id}/call`, {
+      requestId, expectedVersion: c.version, outcome,
+      retryOn: retry && retryOn ? retryOn : undefined,
+      visitOn: outcome === 'booked' && visitOn ? visitOn : undefined,
+      note: note.trim() || undefined,
+    }),
+    onSuccess: result => saved(result, item.title),
+    onError: () => void queryClient.invalidateQueries({ queryKey: ['/api/today'] }),
+  });
+  const busy = mutation.isPending;
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)]">
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">{editing ? 'Record call outcome' : 'Original request'}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">{item.title}{editing && ` · ${c.title}`}</DialogDescription>
+        </DialogHeader>
+        {editing ? (
+          <form className="min-w-0 space-y-4" onSubmit={e => { e.preventDefault(); if (outcome && !busy) mutation.mutate(); }}>
+            <fieldset disabled={busy} className="flex min-w-0 flex-wrap gap-2">
+              <legend className="sr-only">Call outcome</legend>
+              {c.allowedOutcomes.map(choice => <Button type="button" key={choice} size="sm"
+                variant={outcome === choice ? 'secondary' : 'outline'} aria-pressed={outcome === choice}
+                onClick={() => { setOutcome(choice); mutation.reset(); }}
+                className="h-11 whitespace-normal">
+                {outcome === choice && <Check />}{CALL_LABELS[choice]}
+              </Button>)}
+            </fieldset>
+            {retry && <div className="space-y-1">
+              <Label htmlFor="call-return">Return date</Label>
+              <Input className="h-11 min-w-0" type="date" id="call-return" min={today} required value={outcome === 'no_answer' ? retryOn || today : retryOn} onChange={e => setRetryOn(e.target.value)} />
+              <p className="text-small text-ink-muted">{outcome === 'no_answer' ? 'The call stays open. Choose a later date to move it out of Today.' : 'The reminder will come back on this date.'}</p>
+            </div>}
+            {outcome === 'booked' && <div className="space-y-1">
+              <Label htmlFor="call-visit">Consultation date (optional)</Label>
+              <Input className="h-11 min-w-0" type="date" id="call-visit" value={visitOn} onChange={e => setVisitOn(e.target.value)} />
+              <p className="text-small text-ink-muted">Moves this inquiry to Opportunities. No invitation or message will be sent.</p>
+            </div>}
+            {outcome === 'pass' && <p className="text-sm text-danger">This closes the lead and its reminders. The contact and history stay on file.</p>}
+            {due.length > 1 && <details className="text-small text-ink-muted">
+              <summary className="h-11 cursor-pointer py-3">Saving resolves {due.length} reminders</summary>
+              {due.map(r => <p className="[overflow-wrap:anywhere]" key={r.id}>{shortDate(r.dueOn)} · {r.note || 'Follow-up'}</p>)}
+            </details>}
+            <div className="space-y-1">
+              <Label htmlFor="call-note">Note (optional)</Label>
+              <Textarea id="call-note" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
+            </div>
+            {mutation.error && <p role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">{mutation.error instanceof ApiError ? mutation.error.message : 'Could not confirm the save. Check Today or retry this outcome.'}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+              <Button type="submit" variant={outcome === 'pass' ? 'destructive' : 'default'} disabled={!outcome || busy}>
+                {busy ? 'Saving…' : outcome === 'pass' ? 'Pass on lead' : 'Save outcome'}
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : <>
+          <RequestDetails item={item} />
+          <DialogFooter>
+            <Button variant="outline" onClick={close}>Done</Button>
+            {c.allowedOutcomes.length > 0 && <Button onClick={() => setEditing(true)}>Record outcome</Button>}
+          </DialogFooter>
+        </>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CallsToMake({ card, date }: { card: TodayCard; date: string }) {
+  const [selection, setSelection] = useState<Open | null>(null);
+  const [last, setLast] = useState<{ result: CallReceipt; name: string } | null>(null);
+  const [offset, setOffset] = useState(0);
+  const queryClient = useQueryClient();
+  const page = useQuery<CallPage>({ queryKey: [`/api/crm/calls?offset=${offset}&limit=4`], enabled: offset > 0, refetchInterval: 120_000 });
+  const data = offset === 0 ? card : page.data;
+  const count = data?.count ?? card.count;
+  const items = data?.items.filter(asEntry) ?? [];
+  const failed = card.error || (offset > 0 && page.isError);
+  const saved = (result: CallReceipt, name: string) => {
+    setSelection(null);
+    setLast({ result, name });
+    setOffset(0);
+    void queryClient.invalidateQueries({ predicate: q => /^\/api\/(today|crm\/)/.test(String(q.queryKey[0])) });
+  };
+  return (
+    <section className="min-w-0 md:col-span-2 xl:col-span-3" data-testid="card-today-calls-to-make">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 className="text-[15px] font-semibold">
+          Calls to make {!failed && <span className="ml-1 text-small tabular-nums text-ink-muted" data-testid="text-today-count-calls-to-make">{count}</span>}
+        </h2>
+        <Button asChild size="sm" variant="ghost" className="h-11 px-1 text-brand"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
+      </div>
+      <IntakeStatus />
+      {items.some(i => i.call.sourcesUnavailable) && <p className="pb-2 text-small text-danger" role="alert">
+        Original messages could not load. Refresh before recording an outcome.
+      </p>}
+      {last && <div role="status" className="mb-2 text-small text-ok [overflow-wrap:anywhere]">
+        {last.name} · {CALL_LABELS[last.result.outcome]}{last.result.retryOn && ` · Follow up ${shortDate(last.result.retryOn)}`}
+        {last.result.opportunityId && <Link className="ml-1 inline-flex h-11 items-center text-brand" href={`/proposals/opportunities?focus=${last.result.opportunityId}`}>Open opportunity <ChevronRight className="size-4" /></Link>}
+      </div>}
+      {failed ? <p role="alert" className="text-sm text-danger">Calls could not load.
+        <Button variant="ghost" className="h-11 text-brand" onClick={() => offset ? void page.refetch() : void queryClient.invalidateQueries({ queryKey: ['/api/today'] })}>Retry</Button>
+      </p> : !data ? <p role="status" className="text-small text-ink-muted">Loading calls…</p> : items.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          {items.map(item => <CallRow key={item.id} item={item} today={date} open={setSelection} />)}
+        </ul>
+      ) : <p className="text-small text-ink-muted" data-testid="text-today-empty-calls-to-make">{offset ? 'No more calls on this page.' : card.empty}</p>}
+      {(offset > 0 || (count ?? 0) > items.length) && <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+        <Button variant="ghost" size="sm" className="h-11 text-brand" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 4))}>Previous</Button>
+        {!!items.length && <span className="text-small text-ink-muted">{offset + 1}–{offset + items.length} of {count}</span>}
+        <Button variant="ghost" size="sm" className="h-11 text-brand" disabled={!items.length || offset + items.length >= (count ?? 0)} onClick={() => setOffset(offset + 4)}>Next</Button>
+      </div>}
+      {selection && <CallDialog selection={selection} today={date} close={() => setSelection(null)} saved={saved} />}
+    </section>
+  );
+}

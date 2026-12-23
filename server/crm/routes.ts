@@ -5,13 +5,15 @@ import { z } from 'zod';
 import { contacts, customers, followUps, leads, products, projects, properties, timelineEvents, users } from '@shared/schema';
 import type { Db } from '../db';
 import { notFound, parseBody, uuidParam } from '../lib/http';
+import { isOperationsOwner } from '../access/owner';
+import { lossChoice } from './pipeline';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { compareNames, letterOffsets } from '@shared/alphabet-index';
 import { audit } from '../core/audit';
 import { opt, propertyInput, contactInput, addCustomerRecord, editCustomerRecord } from './customer-records';
-import { visibleCustomer } from './visible';
-import { addTimeline, TIMELINE_KINDS } from './timeline';
+import { directoryClient, visibleCustomer } from './visible';
+import { addTimeline, TIMELINE_KINDS, timelineVisibility } from './timeline';
 import { seesMoney } from '@shared/lifecycle';
 import { registerCustomerHub } from './hub';
 import { registerClientProfiles } from './client-profiles';
@@ -42,10 +44,13 @@ export function crmRoutes(db: Db) {
       .object({
         q: z.string().trim().max(100).optional(), kind: z.enum(['residential', 'commercial']).optional(),
         active: z.enum(['all', 'active', 'inactive']).default('active'), page: z.coerce.number().int().min(1).default(1),
-        alphabet: z.literal('1').optional(),
+        alphabet: z.literal('1').optional(), directory: z.enum(['clients', 'all']).optional(),
       })
       .parse(req.query);
     const conds = [visibleCustomer()];
+    // Plain directory reads default to clients. Search and contact pickers
+    // still find lead-only contacts, including those with a scheduled visit.
+    if ((q.directory ?? (q.q ? 'all' : 'clients')) === 'clients') conds.push(directoryClient());
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
       conds.push(or(ilike(customers.displayName, like), ilike(customers.email, like), ilike(customers.phone, like), ilike(customers.mobile, like), ilike(customers.number, like),
@@ -58,11 +63,11 @@ export function crmRoutes(db: Db) {
     const start = (q.page - 1) * PAGE;
     const rows = db.select({
       id: customers.id, kind: customers.kind, displayName: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile,
-      number: customers.number, source: customers.source, isActive: customers.isActive,
+      number: customers.number, source: customers.source, isActive: customers.isActive, isClient: directoryClient(),
       city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
       openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
       // The customer list's "Last activity" column (plan 5.11): the newest timeline event, read only.
-      lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id")`,
+      lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id" and ${timelineVisibility(currentPrincipal(req),sql`t.module`)})`,
     }).from(customers);
     if (q.alphabet) {
       // Use the same natural order across page boundaries as the client. Only this page needs contact and activity details.
@@ -99,10 +104,12 @@ export function crmRoutes(db: Db) {
       db.select().from(projects).where(eq(projects.customerId, id)).orderBy(desc(projects.dtoolsCreatedAt), desc(projects.createdAt)),
       db.select({ lead: leads, ownerName: users.name }).from(leads).leftJoin(users, eq(leads.ownerUserId, users.id)).where(eq(leads.customerId, id)).orderBy(desc(leads.createdAt)),
     ]);
+    const p = currentPrincipal(req);
+    const owner = ls.length > 0 && p.via === 'session' && await isOperationsOwner(db, p);
     const fus = ls.length ? await db.select().from(followUps).where(inArray(followUps.leadId, ls.map((l) => l.lead.id))).orderBy(asc(followUps.dueOn)) : [];
     res.json({
       customer, properties: props, contacts: people, projects: projs.map(priceFor(currentPrincipal(req))),
-      leads: ls.map((l) => ({ ...l.lead, ownerName: l.ownerName, followUps: fus.filter((f) => f.leadId === l.lead.id) })),
+      leads: ls.map((l) => ({ ...l.lead, lossChoice: lossChoice(l.lead.stage, owner), ownerName: l.ownerName, followUps: fus.filter((f) => f.leadId === l.lead.id) })),
     });
   });
 
@@ -167,7 +174,7 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const before = z.string().datetime().optional().parse(req.query.before);
     const kind = z.enum(TIMELINE_KINDS).optional().parse(req.query.kind || undefined);
-    const conds = [eq(timelineEvents.customerId, id)];
+    const conds = [eq(timelineEvents.customerId, id), timelineVisibility(currentPrincipal(req))];
     if (before) conds.push(lt(timelineEvents.occurredAt, new Date(before)));
     if (kind) conds.push(eq(timelineEvents.kind, kind));
     const items = await db

@@ -9,6 +9,7 @@ import type { Db } from "../db";
 import { env } from "../env";
 import { registerJob } from "../platform/jobs";
 import { runDueScans } from "./scan";
+import { scanInquiryMail } from "../crm/inquiries/mail";
 import { backfillVendorLabels } from "./vendor-labels";
 
 // TRK-090. The scan job already holds a cross-instance lease. Record the last
@@ -38,6 +39,12 @@ registerJob({
     const deadline = Math.min(started + 275_000, Date.now() + 20_000);
     if (Date.now() < deadline) {
       await maintainVendorLabels(db, deadline).catch(() => console.error("[protrack] vendor label backfill failed"));
+    }
+    // Independent opt-in, checkpoint and failure state. Keep package tracking
+    // isolated if a CRM feed is unavailable or too little lease time remains.
+    const intakeDeadline = Math.min(started + 278_000, Date.now() + 25_000);
+    if (Date.now() < intakeDeadline) {
+      await scanInquiryMail(db, intakeDeadline).catch(() => console.warn("[crm] Inquiry checks unavailable."));
     }
     return result;
   },

@@ -46,14 +46,15 @@ export function CustomersPage() {
   const level = useCrmLevel();
   const [, navigate] = useLocation();
   const [q, setQ] = useState('');
+  const [directory, setDirectory] = useState<'clients' | 'all'>('clients');
   const [active, setActive] = useState<'active' | 'inactive' | 'all'>('active');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const query = useDebounced(q.trim());
-  const params = new URLSearchParams({ active, page: String(page), alphabet: '1' });
+  const params = new URLSearchParams({ active, directory, page: String(page), alphabet: '1' });
   if (query) params.set('q', query);
-  const filterKey = `${active}:${query}`;
-  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery<Paged<CustomerRow> & { offsets?: Record<string, number> }>({
+  const filterKey = `${directory}:${active}:${query}`;
+  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery<Paged<CustomerRow & { isClient: boolean }> & { offsets?: Record<string, number> }>({
     queryKey: [`/api/crm/customers?${params}`],
     meta: { filterKey },
     // Keep the index mounted during a jump, but never carry rows over to different filters.
@@ -69,12 +70,13 @@ export function CustomersPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Clients"
-        description="Everyone ProTech works for, with their addresses, contacts, projects and history."
+        description="Inquiries stay in Pipeline until a proposal is accepted. Returning clients stay here."
         actions={canEdit(level) ? <div className="flex items-center gap-2"><ClientArchive /><Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button></div> : null}
       />
       <div className="mb-4 space-y-2">
         <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Name, email, phone, address or number" label="Search clients" testId="input-customer-search" />
         <div className={directoryFilters}>
+          <FilterSwitch label="Directory" value={directory} onChange={(v) => { setDirectory(v); setPage(1); }} options={[{ value: 'clients', label: 'Clients' }, { value: 'all', label: 'All contacts' }]} />
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
         </div>
       </div>
@@ -106,6 +108,7 @@ export function CustomersPage() {
                       {c.kind === 'commercial' ? <Building2 className="size-3" /> : <Home className="size-3" />}
                       <span>{c.kind === 'commercial' ? 'Commercial' : 'Residential'}</span>
                       {c.number && <span>· {c.number}</span>}
+                      {c.isClient === false && <StatusBadge dot={false}>Inquiry</StatusBadge>}
                       {!c.isActive && <StatusBadge dot={false}>Inactive</StatusBadge>}
                     </div>
                   </TableCell>
@@ -119,7 +122,9 @@ export function CustomersPage() {
                 </TableRow>
               ))}
               {!isLoading && items.length === 0 && (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No clients match.' : 'No clients yet.'}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{directory === 'clients' ? (
+                    <>{query ? 'No clients match.' : 'No clients yet.'} <Button variant="ghost" className="min-h-11 text-brand" onClick={() => { setDirectory('all'); setPage(1); }}>Include inquiries</Button></>
+                  ) : query ? 'No contacts match.' : 'No contacts yet.'}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

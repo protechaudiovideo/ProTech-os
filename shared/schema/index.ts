@@ -30,3 +30,4 @@ export * from './engineering-tests';
 export * from './engineering-field';
 export * from './engineering-inquiries';
 export * from './engineering-observations';
+export * from './inquiries';

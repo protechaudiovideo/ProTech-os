@@ -37,6 +37,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | --- | --- | --- | --- | --- |
 | Clocked in / Not clocked in (`clock`) | if he has a Timeclock employee | yes | yes | Timeclock open entry; shortcut to `/timeclock` |
 | Today's job (`jobs-today`) | – | yes (all jobs today) | yes (their crew's jobs and unassigned ones) | Job schedule: install window (job lifecycle), calendar bookings (project, service call) and the materials list's job date. Rows: the job (hub), Directions (Google Maps), Checklist and materials list, Equipment for this job (lines not staged yet; no prices). Shortcut "Open My day". |
+| [Calls to make](calls-to-make.md) (`calls-to-make`) | All, including unassigned | Own assignments with CRM edit | – | Open CRM calls due by today and new inquiries without a next step |
 | Decisions waiting (`inbox`) | yes | – (no Mission Control access) | – | Open inbox items, approvals first; summary by type ("1 purchase approval · 3 decisions") |
 | Change orders not sent (`change-orders`) | yes (with totals) | – | – | Job lifecycle `unsentChangeOrders` |
 | Jobs at risk this week (`readiness`) | yes | yes | – | Job lifecycle `computeReadiness` for jobs from today to Sunday that are not ready (first blocker, lines short) |

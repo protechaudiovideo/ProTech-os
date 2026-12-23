@@ -29,6 +29,8 @@ export async function loadTicket(db: Db, id: string): Promise<ServiceTicket> {
 export interface NewTicket {
   customerId?: string | null; siteId?: string | null; jobId?: string | null; title: string; description?: string; channel: string; priority: string;
   contactName?: string; contactPhone?: string; contactEmail?: string; sourceRef?: string | null;
+  /** Keep original inbox content on the ticket, outside the general CRM timeline. */
+  privateDescription?: boolean;
   by: { userId: string | null; name: string; via: 'person' | 'bot' };
 }
 
@@ -85,7 +87,7 @@ export async function createTicket(db: Db, t: NewTicket): Promise<{ ticket: Serv
     values(${row.id},${contract?.id??null},${safety?'Escalate to the designated human and provider immediately':!siteId?'Confirm the property':!deadline?'Verify hours and response target':'Respond to the client'},${deadline},${safety},${covered?'remote':'review'})`);
   if(safety)await alertTeam(db,row.id);
   if (customerId) {
-    await addTimeline(db, { customerId, projectId: t.jobId ?? null, kind: 'note', module: 'service', sourceRef: `ticket:${row.id}`, title: `Service ticket ${row.number}: ${row.title}`, body: t.description ?? null, actorUserId: t.by.userId });
+    await addTimeline(db, { customerId, projectId: t.jobId ?? null, kind: 'note', module: 'service', sourceRef: `ticket:${row.id}`, title: `Service ticket ${row.number}: ${row.title}`, body: t.privateDescription ? null : t.description ?? null, actorUserId: t.by.userId });
   }
   return { ticket: row, deduped: false };
 }

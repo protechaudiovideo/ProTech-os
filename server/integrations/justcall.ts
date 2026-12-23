@@ -47,6 +47,16 @@ export function parseDuration(v: unknown): number | null {
 
 const CALL_EVENTS = new Set(['call.completed', 'call.missed', 'call.voicemail', 'jc.call_ai_generated']);
 
+// Existing timeline imports can fall back to receipt time. Future-only
+// inquiry capture must reject events without a reliable provider timestamp.
+export function callTimestamp(data:Obj) {
+  const date = str(data.call_date, data.date);
+  const time = str(data.call_time, data.time);
+  const stamp = str(data.datetime, data.created_at, data.timestamp, data.call_datetime) ?? (date ? `${date}${time ? `T${time}` : ''}` : null);
+  const occurredAt = stamp ? new Date(/Z|[+-]\d\d:?\d\d$/.test(stamp) || !time ? stamp : `${stamp}Z`) : null;
+  return occurredAt && Number.isFinite(+occurredAt) ? occurredAt : null;
+}
+
 export function normalizeJustCall(raw: unknown): JustCallEvent | null {
   const root = obj(raw);
   const data = Object.keys(obj(root.data)).length ? obj(root.data) : root;
@@ -72,11 +82,7 @@ export function normalizeJustCall(raw: unknown): JustCallEvent | null {
   const summary = str(obj(data.justcall_ai).call_summary)?.slice(0, 12000) ?? null;
   if (type === 'jc.call_ai_generated' && !summary) return null;
 
-  const date = str(data.call_date, data.date);
-  const time = str(data.call_time, data.time);
-  const stamp = str(data.datetime, data.created_at, data.timestamp, data.call_datetime) ?? (date ? `${date}${time ? `T${time}` : ''}` : null);
-  let occurredAt = stamp ? new Date(/Z|[+-]\d\d:?\d\d$/.test(stamp) || !time ? stamp : `${stamp}Z`) : new Date();
-  if (Number.isNaN(occurredAt.getTime())) occurredAt = new Date();
+  const occurredAt = callTimestamp(data) ?? new Date();
 
   return {
     id, channel: 'call', direction, missed, voicemail, contactNumber,

@@ -43,7 +43,7 @@ export async function winOpportunity(env: WriteEnv, quoteId: string): Promise<st
     fingerprint: acc?.fingerprint ?? null,
     acceptedAt: acc?.acceptedAt ?? null,
     approverName: acc?.approverName ?? null,
-    client: acc?.client ?? { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: client.address },
+    client: acc?.client ?? { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: opp.siteAddress ?? client.address },
     company,
   };
   const bom = content.lines.filter(isLineIncluded).map((l) => structuredClone(l));

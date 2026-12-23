@@ -491,7 +491,7 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
   const toast = useToast();
   const { run, pending } = useCommand();
   const { quotes, project } = useLinked(o);
-  const clientLocked = o.stage === 'won' || quotes.some((q) => q.status === 'presented' || q.status === 'accepted');
+  const clientLocked = o.siteAddress !== undefined || o.stage === 'won' || quotes.some((q) => q.status === 'presented' || q.status === 'accepted');
   const [form, setForm] = useState({ name: o.name, clientId: o.clientId, targetDate: o.targetDate, notes: o.notes });
   const [error, setError] = useState<unknown>(null);
   // Revision reviewed in this editor; another tab's or an agent's change to this opportunity yields a conflict instead of an overwrite.
@@ -560,7 +560,7 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
             </Banner>
           )}
           <Field label="Name">{(p) => <Input {...p} value={form.name} maxLength={180} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-          <Field label="Client" hint={clientLocked ? 'Locked: a proposal was presented/accepted or the opportunity is Won.' : undefined}>
+          <Field label="Client" hint={o.siteAddress !== undefined ? o.siteAddress || 'Site to confirm' : clientLocked ? 'The client is fixed after presentation or acceptance.' : undefined}>
             {(p) => (
               <Select {...p} value={form.clientId} disabled={clientLocked} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
                 {ws.clients.map((c) => (
