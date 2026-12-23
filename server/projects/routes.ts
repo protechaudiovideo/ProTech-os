@@ -37,7 +37,7 @@ function pickupErrorBody(error: PickupValidationError) {
 }
 import { 
   insertProjectSchema, 
-  insertItemSchema, 
+  projectLaborFields,
   insertDropdownOptionSchema,
   PROJECT_DOCUMENT_CATEGORIES,
   technicianChecklistSectionsSchema,
@@ -1010,6 +1010,7 @@ export async function registerRoutes(
   });
 
   // ============= ITEMS =============
+  // @mcp projects_list_project_items
   app.get("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
     try {
       const items = await storage.getItemsByProject(req.params.projectId);
@@ -1031,6 +1032,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_create_item
   app.post("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
     try {
       if ("inventoryReservedNote" in req.body || "inventory_reserved_note" in req.body) {
@@ -1045,6 +1047,7 @@ export async function registerRoutes(
         location: z.string().optional(),
         itemType: z.string().optional(),
         system: z.string().optional(),
+        ...projectLaborFields,
         qtyRequired: z.coerce.number().int().min(0).optional(),
         qtyOrdered: z.coerce.number().int().min(0).optional(),
         qtyFromLocker: z.coerce.number().int().min(0).optional(),
@@ -1093,6 +1096,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_get_item
   app.get("/api/items/:id", isAuthenticated, async (req, res) => {
     try {
       if (req.query.refreshInventoryNote === "1") {
@@ -1110,6 +1114,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp projects_update_item
   app.patch("/api/items/:id", isAuthenticated, async (req, res) => {
     try {
       if ("inventoryReservedNote" in req.body || "inventory_reserved_note" in req.body) {
@@ -1125,6 +1130,7 @@ export async function registerRoutes(
         location: z.string().optional(),
         itemType: z.string().optional(),
         system: z.string().optional(),
+        ...projectLaborFields,
         qtyRequired: z.coerce.number().int().min(0).optional(),
         qtyOrdered: z.coerce.number().int().min(0).optional(),
         qtyFromLocker: z.coerce.number().int().min(0).optional(),

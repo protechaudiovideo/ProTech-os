@@ -2,13 +2,29 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '../../server/access/permissions';
 import type { Db } from '../../server/db';
 import type { AppContext } from '../../server/proposals/context';
-import { readHandoff } from '../../server/proposals/os/handoff';
+import { equipmentLabor, readHandoff } from '../../server/proposals/os/handoff';
 import { reviewHandoff } from '../../server/proposals/os/handoff-review';
 
 vi.mock('../../server/db', () => ({ getDb: () => ({}), getPool: () => ({}) }));
 
 const line = { id: 'ln_1', name: 'Thermostat', sku: 'STAT-1', model: 'Comfort', location: 'First floor', quantity: 2 };
 const item = { id: 'item_1', lineId: null, modelPartSku: 'STAT-1', itemName: 'Thermostat', location: 'First floor', qtyRequired: 2 };
+
+describe('accepted equipment labor estimates', () => {
+  it('carries the quoted per-unit hours into just the identified category', () => {
+    for (const laborType of ['', 'INSTALL', ' Installation labor ']) {
+      expect(equipmentLabor({ laborHours: 0.375, laborType })).toEqual({ installHoursPerUnit: 0.375 });
+    }
+    expect(equipmentLabor({ laborHours: 1.25, laborType: ' Programming ' })).toEqual({ programmingHoursPerUnit: 1.25 });
+  });
+
+  it('leaves ambiguous labor and default zeros unset', () => {
+    for (const laborType of ['Install + programming', 'Design', 'Project management']) {
+      expect(equipmentLabor({ laborHours: 1, laborType })).toEqual({});
+    }
+    expect(equipmentLabor({ laborHours: 0, laborType: '' })).toEqual({});
+  });
+});
 
 describe('accepted equipment handoff review', () => {
   it('resolves a unique model or the actual SKU and normalizes case and spacing', () => {

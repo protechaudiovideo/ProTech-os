@@ -2,7 +2,8 @@ import type { Express } from "express4";
 import { z } from "zod";
 import { companyCamUrlField } from "@shared/projects/company-cam";
 import { WIFI_FIELDS, WIFI_PASSWORD_KEYS, wifiTextField, wifiChangeRequestedField } from "@shared/projects/project-wifi";
-import { insertProjectSchema, insertItemSchema, technicianChecklistSectionsSchema, DROPDOWN_TYPES } from "@shared/schema/projects";
+import { laborSummary, plannedLaborSummary } from "@shared/projects/labor";
+import { type Item, projectLaborFields, insertProjectSchema, insertItemSchema, technicianChecklistSectionsSchema, DROPDOWN_TYPES } from "@shared/schema/projects";
 import { FEATURE_DEFINITIONS } from "@shared/projects/feature-settings";
 import { routeOperation, MCP_FILE_LIMIT } from "./mcp-route-adapter";
 import { uploadInput, validatedUpload, preflightFileOperation } from "./mcp-files";
@@ -46,6 +47,7 @@ const item = insertItemSchema.omit({
   projectId: true, updatedByUserId: true, status1UpdatedAt: true, status2UpdatedAt: true,
 }).strict();
 const itemWrite = z.object({
+  ...projectLaborFields,
   itemName: z.string().min(1).max(2000).optional(),
   itemDescription: z.string().max(10000).optional(),
   group: z.string().max(100).optional(), location: z.string().max(255).optional(),
@@ -156,6 +158,10 @@ tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 
 export const MCP_TOOL_MANIFEST = definitions;
 const extraDescriptions: Record<string, string> = {
+  list_project_items: "List project items with estimated install and programming hours per unit and per line. projectLabor covers the full project before pagination. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
+  get_item: "Read an item including per-unit estimates and labor totals for installed and required quantities. Requires projects:read.",
+  create_item: "Create a project item. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
+  update_item: "Edit a project item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",
@@ -207,6 +213,34 @@ export function safeOutput(value: unknown, depth = 0): unknown {
   return value;
 }
 
+function estimates(rows: Item[]) {
+  return { installed: laborSummary(rows), planned: plannedLaborSummary(rows) };
+}
+
+function itemWithLabor(row: Item) {
+  return { ...safeOutput(row) as Record<string, unknown>, labor: estimates([row]) };
+}
+
+function laborPage(rows: Item[], offset: number, limit: number, by?: "location" | "system" | "locationSystem") {
+  const projectLabor = estimates(rows);
+  if (!by) {
+    return { projectLabor, total: rows.length, offset, limit, data: rows.slice(offset, offset + limit).map(itemWithLabor) };
+  }
+  const groups = new Map<string, { location?: string; system?: string; items: Item[] }>();
+  for (const row of rows) {
+    const location = by === "system" ? undefined : row.location || "General";
+    const system = by === "location" ? undefined : row.system || "Uncategorized";
+    const key = JSON.stringify([location, system]);
+    const group = groups.get(key) ?? { location, system, items: [] as Item[] };
+    group.items.push(row);
+    groups.set(key, group);
+  }
+  const data = [...groups.values()].slice(offset, offset + limit).map(({ items, location, system }) => ({
+    location, system, itemCount: items.length, labor: estimates(items),
+  }));
+  return { projectLabor, total: groups.size, offset, limit, data };
+}
+
 /**
  * ProTech OS: the app's tools on the one ProTech OS MCP endpoint (plan §5), named projects_<tool>. Read tools
  * need projects:read; write, settings and delete tools need projects:write, and the token's user needs the
@@ -227,7 +261,7 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
   info("list_features", "Implemented feature definitions; use projects_get_feature_settings for current gates.", FEATURE_DEFINITIONS);
   info("get_data_model", "Public entity relationships, without authentication data.", {
     projects: "Projects own equipment items, documents and a versioned technician checklist.",
-    items: "Equipment procurement, quantities, cost, status, installation and comments; belongs to a project.",
+    items: "Equipment, quantities, costs, status, comments and per-unit install and programming estimates. Use projects_list_project_items for section and project totals.",
     manuals: "Product manual metadata linked to items by item-manual relationships.",
     settings: "Dropdown configuration and feature switches.",
   });
@@ -244,6 +278,10 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
     }
     if (["list_package_item_links", "list_package_sync_log"].includes(def.name)) shape.projectId = id.optional();
     if (def.name === "list_package_sync_log") shape.decision = z.enum(["matched", "unmatched", "ambiguous", "applied", "skipped", "no_mapping"]).optional();
+    if (def.name === "list_project_items") {
+      shape.laborGroupBy = z.enum(["location", "system", "locationSystem"]).optional()
+        .describe("Return paginated labor sections instead of items. locationSystem splits each room by system.");
+    }
     if (def.name === "list_daily_checklists") shape.date = z.iso.date().optional();
     if (def.name === "list_manuals") {
       shape.fileStatus = z.enum(["stored", "link", "missing"]).optional();
@@ -303,7 +341,10 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
         }
         const offset = Number(args.offset || 0);
         const limit = Number(args.limit || 100);
-        const projected = ["list_inventory_deduction_outbox", "list_package_item_links", "list_package_sync_log", "sync_project_packages"].includes(def.name) ? result : def.binary ? result : def.name === "list_admin_audit"
+        const projected = def.name === "list_project_items" && Array.isArray(result)
+          ? laborPage(result, offset, limit, args.laborGroupBy)
+          : def.name === "get_item" ? itemWithLabor(result as Item)
+          : ["list_inventory_deduction_outbox", "list_package_item_links", "list_package_sync_log", "sync_project_packages"].includes(def.name) ? result : def.binary ? result : def.name === "list_admin_audit"
           ? { data: safeOutput(result), offset, limit, hasMore: (result as any[]).length === limit }
           : Array.isArray(result)
           ? { data: safeOutput(result.slice(offset, offset + limit)), total: result.length, offset, limit }

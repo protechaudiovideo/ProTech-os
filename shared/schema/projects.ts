@@ -9,6 +9,7 @@ import {
   varchar,
   integer,
   decimal,
+  doublePrecision,
   boolean,
   timestamp,
   date,
@@ -204,6 +205,10 @@ export const items = pgTable(
     itemName: text("item_name"),
     itemDescription: text("item_description"), // Short description
     
+    // Per-unit estimates. Null means unknown, zero means no labor of this type.
+    installHoursPerUnit: doublePrecision("install_hours_per_unit"),
+    programmingHoursPerUnit: doublePrecision("programming_hours_per_unit"),
+
     // Quantities
     qtyRequired: integer("qty_required").default(0),
     qtyOrdered: integer("qty_ordered").default(0),
@@ -285,7 +290,13 @@ export const itemsRelations = relations(items, ({ one, many }) => ({
   activityLogs: many(itemActivityLog),
 }));
 
-export const insertItemSchema = createInsertSchema(items).omit({
+const hoursPerUnit = z.number().finite().min(0).max(1_000_000).nullable().optional();
+export const projectLaborFields = {
+  installHoursPerUnit: hoursPerUnit,
+  programmingHoursPerUnit: hoursPerUnit,
+};
+
+export const insertItemSchema = createInsertSchema(items, projectLaborFields).omit({
   inventoryReservedNote: true,
   id: true,
   extendedCost: true,

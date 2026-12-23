@@ -52,6 +52,8 @@ const itemFormSchema = z.object({
   itemName: z.string().optional(),
   itemDescription: z.string().optional(),
   brand: z.string().optional(),
+  installHoursPerUnit: z.number().min(0).max(1000000).nullable().optional(),
+  programmingHoursPerUnit: z.number().min(0).max(1000000).nullable().optional(),
   qtyRequired: z.coerce.number().min(0).optional(),
   qtyOrdered: z.coerce.number().min(0).optional(),
   qtyFromLocker: z.coerce.number().min(0).optional(),
@@ -250,6 +252,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
       itemDescription: "",
       brand: "",
       qtyRequired: 0,
+      installHoursPerUnit: null,
+      programmingHoursPerUnit: null,
       qtyOrdered: 0,
       qtyFromLocker: 0,
       costPerUnit: "",
@@ -288,6 +292,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
         itemDescription: "",
         brand: "",
         qtyRequired: 1,
+        installHoursPerUnit: null,
+        programmingHoursPerUnit: null,
         qtyOrdered: 0,
         qtyFromLocker: 0,
         costPerUnit: "",
@@ -323,6 +329,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
         itemDescription: (item as any).itemDescription || "",
         brand: item.brand || "",
         qtyRequired: item.qtyRequired || 0,
+        installHoursPerUnit: item.installHoursPerUnit ?? null,
+        programmingHoursPerUnit: item.programmingHoursPerUnit ?? null,
         qtyOrdered: item.qtyOrdered || 0,
         qtyFromLocker: item.qtyFromLocker || 0,
         costPerUnit: item.costPerUnit || "",
@@ -742,6 +750,26 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     </div>
 
                     <div className="space-y-3 border-t-2 pt-3">
+                      <h4 className="text-sm font-semibold">Estimated hours per unit</h4>
+                      <div className="grid grid-cols-2 gap-2 md:gap-4">
+                        {(["installHoursPerUnit", "programmingHoursPerUnit"] as const).map(name => (
+                          <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>{name === "installHoursPerUnit" ? "Install" : "Programming"}</FormLabel>
+                              <FormControl>
+                                <Input type="number" inputMode="decimal" step="any" min="0" max="1000000"
+                                  placeholder="—" {...field} value={field.value ?? ""}
+                                  onChange={e => field.onChange(e.target.value === "" ? null : e.target.valueAsNumber)}
+                                  onKeyDown={handleKeyboardDismiss} enterKeyHint="done" data-testid={name} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                        ))}
+                      </div>
+                      <p className="text-[13px] text-muted-foreground">Leave blank if unknown. Enter 0 if no time is needed.</p>
+                    </div>
+                    <div className="space-y-3 border-t pt-3">
                       <h4 className="text-sm font-semibold">Status & Location</h4>
 
                       <div className="grid grid-cols-1 items-end gap-2 min-[420px]:grid-cols-2 md:gap-4">

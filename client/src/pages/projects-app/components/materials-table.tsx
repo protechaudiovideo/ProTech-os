@@ -1,3 +1,4 @@
+import { LaborLine } from "./project-labor";
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -54,6 +55,7 @@ interface PackageMatch {
 }
 
 interface MaterialsTableProps {
+  planned?: boolean;
   items: Item[];
   onItemClick: (itemId: string) => void;
   projectId: string;
@@ -64,7 +66,7 @@ interface MaterialsTableProps {
   packageMatches?: Map<string, PackageMatch>;
 }
 
-export function MaterialsTable({ items: allItems, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
+export function MaterialsTable({ items: allItems, planned = false, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
   // PRO-303 option F: never render dropped rows (qty 0, never ordered),
   // on desktop or mobile, even if a caller passes them in.
   const items = allItems.filter((item) => !isDroppedItem(item));
@@ -539,6 +541,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                       <span className="text-xs text-muted-foreground">Installed</span>
                     </button>
                 </div>
+                <LaborLine items={[item]} product planned={planned} />
               </div>
             </div>
           );
@@ -565,13 +568,14 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                   data-testid="checkbox-select-all"
                 />
               </TableHead>
-              <TableHead className="min-w-[300px]">Item Name</TableHead>
+              <TableHead className="min-w-[220px]">Item Name</TableHead>
               <TableHead className="min-w-[140px]">Model / Part #</TableHead>
+              <TableHead className="min-w-[158px]">Est. labor</TableHead>
               <TableHead className="w-20 text-right">Required</TableHead>
               <TableHead className="w-20 text-right">Ordered</TableHead>
               <TableHead className="w-28">Pickup Status</TableHead>
               <TableHead className="w-32">Item Status</TableHead>
-              <TableHead className="w-24">Pickup Location</TableHead>
+              <TableHead className="min-w-[105px]">Pickup Location</TableHead>
               <TableHead className="w-16 text-center">Installed</TableHead>
               <TableHead className="w-10"></TableHead>
             </TableRow>
@@ -627,6 +631,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                     {item.modelPartSku || ""}
                   </span>
                 </TableCell>
+                <TableCell><LaborLine items={[item]} product planned={planned} /></TableCell>
                 <TableCell className="text-right tabular-nums">{item.qtyRequired || 0}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {desktopEditable ? (
