@@ -14,6 +14,7 @@ import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
+import { toolWriteReceipt } from './tool-audit';
 
 export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
@@ -94,10 +95,7 @@ async function callTool(db: Db, req: Request, name: string, rawArgs: unknown) {
   const args = parsed.data;
   const result = await tool.handler(args, { db, principal: p, req });
   if (tool.access === 'write') {
-    // The private conversation and estimator clarifications already live in Consultations.
-    const after = name === 'consultations_draft'
-      ? { id: args.id ?? null, suppliedTranscript: Boolean(args.transcript), withNotes: Boolean(args.notes), revise: Boolean(args.revise) }
-      : args;
+    const after = toolWriteReceipt(name, args, result);
     await audit(db, req, { module: tool.module, action: `tool.${name}`, after });
   }
   return result;

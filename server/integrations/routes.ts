@@ -18,7 +18,7 @@ import { rateLimit } from '../lib/rate-limit';
 import { currentPrincipal, requireAdmin, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
 import { eventCounts, missingCredentials, getIntegrationSetting, INTEGRATIONS, recentEvents, recordEvent, setIntegrationSetting, statusFor } from './settings';
-import { handleJustCall } from './justcall';
+import { handleInbound } from '../crm/inquiries/justcall';
 import { handleFireflies } from './fireflies';
 import { BookingRejected, bookingOrder, bookingPeriod, checkSlot, readableCalendarIds, saveBooking, writeBlockedReason } from './google-calendar';
 import { calendarIntegrationStatus, connectionStatus } from './calendar';
@@ -225,12 +225,13 @@ export function integrationWebhookRoutes(db: Db) {
     }
   });
 
+  // @mcp skip Authenticated provider delivery only. Use crm_inquiry_status for local health.
   r.post('/justcall/:secret', async (req, res) => {
     const secret = await credential(db, 'JUSTCALL_WEBHOOK_SECRET');
     if (!secret) throw notFound();
     if (!secretMatches(String(req.params.secret), secret)) throw forbidden();
     if (await offAnswer(db, 'justcall')) return res.json({ ok: true, ignored: 'switched_off' });
-    const out = await handleJustCall(db, req.body);
+    const out = await handleInbound(db, req.body);
     res.json({ ok: true, status: out.status });
   });
 

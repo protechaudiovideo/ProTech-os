@@ -21,7 +21,7 @@ export interface IntegrationDef {
 export const INTEGRATIONS: readonly IntegrationDef[] = [
   {
     key: 'justcall', name: 'JustCall', sends: false, envNeeded: ['JUSTCALL_WEBHOOK_SECRET'],
-    description: 'Calls and voicemails match clients by phone. Unknown numbers go to review. Text messages are ignored.',
+    description: 'Calls and voicemails match clients by phone. Unknown numbers go to review. Sales texts require a separate opt-in under Pipeline → Inquiry sources.',
   },
   {
     key: 'fireflies', name: 'Fireflies', sends: false, envNeeded: ['FIREFLIES_WEBHOOK_SECRET', 'FIREFLIES_API_KEY'],

@@ -151,6 +151,7 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
       env.assertFresh(opp.rev, 'This opportunity');
       let clientId = opp.clientId;
       if (cmd.clientId !== undefined && cmd.clientId !== opp.clientId) {
+        if (opp.siteAddress !== undefined) throw conflict('This opportunity belongs to a booked CRM inquiry. Keep its client and site together.', 'client_locked');
         if (opp.stage === 'won') throw conflict('The client cannot change after an opportunity is Won.', 'client_locked');
         const locked = (await quotesForOpportunity(db, env.tenantId, opp.id)).some((q) => q.status === 'presented' || q.status === 'accepted');
         if (locked) throw conflict('The client cannot change after a proposal has been Presented or Accepted.', 'client_locked');

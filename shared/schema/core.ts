@@ -308,7 +308,29 @@ export const followUps = core.table(
     createdById: uuid('created_by_id'),
     createdAt: createdAt(),
   },
-  (t) => [index('follow_ups_due_idx').on(t.dueOn)],
+  (t) => [index('follow_ups_due_idx').on(t.dueOn), index('follow_ups_lead_idx').on(t.leadId, t.dueOn)],
+);
+
+export const leadCallOutcomes = core.table(
+  'lead_call_outcomes',
+  {
+    id: uuid('id').primaryKey(), // caller's request ID
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    actorUserId: uuid('actor_user_id').notNull(),
+    requestFingerprint: text('request_fingerprint').notNull(),
+    outcome: text('outcome').$type<import('../calls').CallOutcome>().notNull(),
+    note: text('note'),
+    retryOn: date('retry_on'),
+    visitOn: date('visit_on'),
+    followUpId: uuid('follow_up_id').references(() => followUps.id, { onDelete: 'set null' }),
+    propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'set null' }),
+    opportunityId: text('opportunity_id'), // references proposals.opportunities in SQL
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('lead_call_outcomes_lead_idx').on(t.leadId, t.createdAt),
+    index('lead_call_outcomes_opportunity_idx').on(t.opportunityId).where(sql`${t.opportunityId} is not null`),
+  ],
 );
 
 export const projects = core.table(

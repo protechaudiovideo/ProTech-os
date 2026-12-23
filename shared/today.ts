@@ -9,6 +9,7 @@ export const TODAY_ROLES: readonly TodayRole[] = ['admin', 'project_manager', 't
 export type TodayTone = 'default' | 'attention' | 'good';
 
 export interface TodayCardItem {
+  call?: import('./calls').CallDetails;
   id: string;
   title: string;
   subtitle?: string | null;
@@ -19,6 +20,7 @@ export interface TodayCardItem {
 }
 
 export interface TodayCard {
+  callCounts?: import('./calls').CallCounts;
   /** The provider id (stable; used for test ids). */
   id: string;
   title: string;

@@ -48,14 +48,17 @@ export async function searchCustomers(db: Db, q: string, activeOnly = false) {
 }
 
 /** The Proposals client for a CRM customer: the linked one, else a new one copied from the customer and linked. */
-export async function clientForCustomer(db: Db, p: CorePrincipal, customerId: string): Promise<string> {
+export async function clientForCustomer(db: Db, p: CorePrincipal, customerId: string, propertyId?: string | null): Promise<string> {
   const { ctx, tenantId } = await os();
   const existing = await ctx.db.prepare('SELECT id FROM clients WHERE tenant_id = ? AND customer_id = ? ORDER BY created_at ASC LIMIT 1').get(tenantId, customerId) as Row | undefined;
   if (existing) return String(existing.id);
   const [c] = await db.select().from(customers).where(eq(customers.id, customerId));
   if (!c) throw notFound('Customer not found.');
   const [contact] = await db.select().from(contacts).where(eq(contacts.customerId, customerId)).orderBy(asc(contacts.createdAt)).limit(1);
-  const [addr] = await db.select().from(properties).where(eq(properties.customerId, customerId)).orderBy(asc(properties.isBilling), asc(properties.createdAt)).limit(1);
+  // A lead's site is explicit. Null means unknown, so never guess from another property.
+  const [addr] = propertyId === null ? [] : await db.select().from(properties).where(and(
+    eq(properties.customerId, customerId), propertyId ? eq(properties.id, propertyId) : undefined,
+  )).orderBy(asc(properties.isBilling), asc(properties.createdAt)).limit(1);
   const address = addr ? [addr.address1, addr.address2, [addr.city, [addr.state, addr.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : '';
   const full = { name: c.displayName.slice(0, 120), contact: (contact?.name ?? '').slice(0, 120), email: c.email ?? '', phone: c.mobile ?? c.phone ?? '', address: address.slice(0, 500) };
   // A customer's email or phone that Fieldline's stricter rules refuse is left off the client copy (the CRM keeps it).

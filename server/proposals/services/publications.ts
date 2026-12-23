@@ -60,7 +60,7 @@ export async function clientIdentityFor(ctx: AppContext, tenantId: string, quote
   if (!opp) throw notFound('Opportunity');
   const client = await getClient(ctx.db, tenantId, opp.clientId);
   if (!client) throw notFound('Client');
-  return { identity: { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: client.address }, projectName: opp.name };
+  return { identity: { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: opp.siteAddress ?? client.address }, projectName: opp.name };
 }
 
 /** Builds the live customer document from saved state (never from unsaved browser state). */

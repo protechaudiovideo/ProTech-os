@@ -21,6 +21,7 @@ import { notificationRoutes } from './platform/notifications';
 import './platform/notification-tools';
 import { revision } from './platform/mcp-refresh';
 import { agentRestRoutes, mcpRoutes } from './platform/mcp';
+import { inquiryRoutes } from './crm/inquiries/routes';
 import { crmRoutes } from './crm/routes';
 import { pipelineRoutes } from './crm/pipeline';
 import { crmAdminRoutes } from './crm/admin';
@@ -219,6 +220,7 @@ export function createApp(db: Db) {
   api.use('/onboarding', requireUser, onboardingRoutes(db));
   api.use('/inbox', requireUser, inboxRoutes(db));
   api.use('/today', requireUser, todayRoutes(db));
+  api.use('/crm/inquiries', requireUser, inquiryRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

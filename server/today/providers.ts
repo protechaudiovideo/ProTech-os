@@ -4,6 +4,8 @@ import { INBOX_TYPE_LABELS, isApprovalType, type InboxType } from '@shared/inbox
 import type { TodayCardItem } from '@shared/today';
 import { listInbox } from '../inbox/store';
 import { registerTodayProvider } from './registry';
+import { status as inquiryStatus } from '../crm/inquiries/feeds';
+import { listCalls } from '../crm/call-queue';
 import { unsentChangeOrders } from '../lifecycle/change-orders';
 import { missingDailyReports } from '../lifecycle/daily-reports';
 import { computeReadiness } from '../lifecycle/readiness';
@@ -15,6 +17,30 @@ const money = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'numeric', day: 'numeric' });
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 const mapsLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
+// ---------- Sales callbacks and unassigned inquiries ----------
+registerTodayProvider({
+  id: 'calls-to-make',
+  roles: ['admin', 'project_manager', 'office'],
+  module: 'crm', level: 'edit', order: 5,
+  async load({ db, principal, today }) {
+    const page = await listCalls(db, principal, { scope: 'today', offset: 0, limit: 4 }, today);
+    // The web card already loads the live source summary. Include the same
+    // warning on the MCP preview so missing sources cannot look like no work.
+    const health = principal.via === 'token' ? await inquiryStatus(db).catch(() => null) : null;
+    const summary = health
+      ? health.sources.filter(s => s.status === 'connected').length + ' of ' + health.sources.length +
+        ' sources connected · ' + health.reviewCount + ' inquiries to review'
+      : 'Check inquiry sources and unresolved matches before relying on the call count.';
+    return {
+      title: 'Calls to make', count: page.count, callCounts: page.callCounts,
+      tone: page.callCounts.overdue ? 'attention' : 'default',
+      items: page.items, wide: true,
+      summary,
+      href: '/pipeline', linkLabel: 'Pipeline', empty: 'No CRM calls due today.',
+    };
+  },
+});
 
 // ---------- Decisions waiting (Ben) ----------
 registerTodayProvider({

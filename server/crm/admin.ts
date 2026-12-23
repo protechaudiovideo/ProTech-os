@@ -4,7 +4,7 @@ import { finishReview, restoreCustomer } from './review-actions';
 import { Router } from 'express';
 import { and, desc, eq, inArray, isNotNull, isNull, notLike, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { customerLinks, customers, leads, matchReviews, products, projects, syncRuns, timelineEvents } from '@shared/schema';
+import { customerLinks, customers, leads, matchReviews, products, projects, salesInquiries, syncRuns, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
@@ -107,6 +107,7 @@ async function foldInto(db: Db, keepId: string, otherIds: string[], actorUserId:
     const others = await tx.select().from(customers).where(inArray(customers.id, otherIds));
     for (const o of others) {
       await tx.update(leads).set({ customerId: keepId }).where(eq(leads.customerId, o.id));
+      await tx.update(salesInquiries).set({ customerId: keepId }).where(eq(salesInquiries.customerId, o.id));
       await tx.update(projects).set({ customerId: keepId }).where(eq(projects.customerId, o.id));
       await tx.update(timelineEvents).set({ customerId: keepId }).where(eq(timelineEvents.customerId, o.id));
       await tx.execute(sql`update core.client_archive set customer_id=${keepId}, updated_at=now() where customer_id=${o.id}`);

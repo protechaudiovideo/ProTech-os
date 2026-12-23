@@ -606,14 +606,14 @@ describe('inside ProTech OS', () => {
     expect(list.status).toBe(200);
     const names = (list.body.result.tools as Array<{ name: string }>).map((t) => t.name).filter((n) => n.startsWith('proposals_')).sort();
     expect(names).toEqual([
-      'proposals_assets', 'proposals_catalog', 'proposals_catalog_export',
+      'proposals_assets', 'proposals_audio_match', 'proposals_catalog', 'proposals_catalog_export',
       'proposals_catalog_import_preview', 'proposals_catalog_imports', 'proposals_catalog_library',
       'proposals_catalog_library_add', 'proposals_catalog_product', 'proposals_change_order_links',
       'proposals_create_client', 'proposals_create_opportunity', 'proposals_design_standards', 'proposals_draft_proposal',
-      'proposals_edit_proposal', 'proposals_estimate_result', 'proposals_handoff',
+      'proposals_edit_proposal', 'proposals_equipment_coverage', 'proposals_estimate_result', 'proposals_handoff',
       'proposals_history', 'proposals_import_transcript', 'proposals_list_estimates',
-      'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check',
-      'proposals_proposal', 'proposals_recording_capacity', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
+      'proposals_network_plan', 'proposals_new_version', 'proposals_payment_schedule', 'proposals_pricing_check',
+      'proposals_proposal', 'proposals_recheck_equipment', 'proposals_recording_capacity', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
       'proposals_transcript', 'proposals_workspace',
     ]);
     const call = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'proposals_workspace', arguments: {} } });

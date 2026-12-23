@@ -156,7 +156,7 @@ const workspaceTool = defineTool({
   name: 'fieldline_workspace',
   title: 'Read Fieldline workspace',
   description:
-    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. For linked imports with CRM read access the published original supplies the total, version and recorded status. Read-only. Call this first.',
+    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. With CRM read access, booked opportunities include siteAddress (empty means unknown), and linked imports use the published total, version and recorded status. Read-only. Call this first.',
   input: z.object({}).strict(),
   annotations: READ_ONLY,
   async run(ctx, p) {
@@ -169,7 +169,8 @@ const workspaceTool = defineTool({
       sampleData: t.sample_data === 1,
       company: tenantCompany(t),
       clients: clients.map((c) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone })),
-      opportunities: opps.map((o) => ({ id: o.id, name: o.name, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', stage: o.stage, budgetCents: o.budgetCents, targetDate: o.targetDate })),
+      opportunities: opps.map((o) => ({ id: o.id, name: o.name, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', stage: o.stage, budgetCents: o.budgetCents, targetDate: o.targetDate,
+        ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress } : {}) })),
       proposals: (await withOriginals(ctx.db, p.tenantId, await listQuotes(ctx.db, p.tenantId), p.canReadHistory)).map((q) => ({
         id: q.id,
         number: q.number,

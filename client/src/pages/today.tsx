@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/page-chrome';
 import { cn } from '@/lib/utils';
+import { CallsToMake } from './crm/calls-to-make';
 import type { TodayCard, TodayCardItem, TodayTone, TodayView } from '@shared/today';
 
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
@@ -136,7 +137,9 @@ export function TodaySection() {
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted" data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</p>
       ) : (
         <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3" data-testid="grid-today" data-role={data.role}>
-          {data.cards.map((c) => <TodayCardView key={c.id} card={c} />)}
+          {data.cards.map((c) => c.id === 'calls-to-make'
+            ? <CallsToMake key={c.id} card={c} date={data.date} />
+            : <TodayCardView key={c.id} card={c} />)}
         </div>
       )}
     </>

@@ -68,6 +68,7 @@ function greeting(name: string, at: Date) {
 // their data joins and read-only behavior have been reviewed.
 const agentCards = {
   clock: ['timeclock'],
+  'calls-to-make': ['crm'],
   packages: ['protrack'],
   'low-stock': ['inventory'],
   'jobs-today': ['projects', 'crm'],

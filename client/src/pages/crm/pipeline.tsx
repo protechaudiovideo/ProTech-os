@@ -2,7 +2,9 @@
 import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
+import { IntakeStatus } from './intake-status';
+import { InquiriesPage } from './inquiries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarClock, Check, MoreHorizontal, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -34,6 +36,13 @@ const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'So
 const refreshCrm = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/crm') });
 
 export function PipelinePage() {
+  const params = new URLSearchParams(useSearch());
+  const view = params.get('inquiries'), id = params.get('inquiry');
+  if (id || view) return <InquiriesPage view={view} id={id} />;
+  return <PipelineBoard />;
+}
+
+function PipelineBoard() {
   const level = useCrmLevel();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -82,6 +91,7 @@ export function PipelinePage() {
         description="Every lead at its stage, from first call to closeout."
         actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
       />
+      {canEdit(level) && <div className="mb-3 -mt-4"><IntakeStatus /></div>}
       <div className={cn(filterBar, 'mb-3')}>
         <FilterSwitch label="Owner" value={owner} onChange={setOwner} options={[{ value: 'all', label: "Everyone's leads" }, { value: 'me', label: 'My leads' }]} />
         <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
@@ -323,18 +333,22 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
   const [draft, setDraft] = useState({
     title: lead.title, stage: lead.stage, status: lead.status, ownerUserId: lead.ownerUserId ?? '', value: lead.estimatedValueCents != null ? String(lead.estimatedValueCents / 100) : '', notes: lead.notes ?? '', closedReason: lead.closedReason ?? '',
   });
+  const [confirmed, setConfirmed] = useState(false);
+  const clientDecline = lead.status === 'open' && draft.status === 'lost' && lead.lossChoice === 'client_declined';
   const [fu, setFu] = useState({ dueOn: '', note: '' });
   const [error, setError] = useState<string | null>(null);
   const refreshFus = () => qc.invalidateQueries({ queryKey: [fusKey] });
 
   async function save() {
     setError(null);
+    if (clientDecline && (!confirmed || !draft.closedReason.trim())) return setError('Confirm the client declined and record how they told you.');
     const value = draft.value.trim() ? Math.round(Number(draft.value.replace(/[$,]/g, '')) * 100) : null;
     if (value != null && !Number.isFinite(value)) return setError('Estimated value must be a number.');
     try {
       await patch(`/api/crm/leads/${lead.id}`, {
         title: draft.title, stage: draft.stage, status: draft.status, ownerUserId: draft.ownerUserId || null, estimatedValueCents: value, notes: draft.notes || null,
         closedReason: draft.status === 'open' ? null : draft.closedReason || null,
+        ...(clientDecline ? { clientDeclined: true } : {}),
       });
       onClose();
     } catch (err) {
@@ -376,11 +390,21 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
             <Label>Status</Label>
             <Select value={draft.status} onValueChange={(v) => setDraft({ ...draft, status: v as Lead['status'] })} disabled={!editable}>
               <SelectTrigger data-testid="select-lead-status"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem><SelectItem value="lost">Lost</SelectItem></SelectContent>
+              <SelectContent>
+                <SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem>
+                {(lead.status === 'lost' || lead.lossChoice === 'lost') && <SelectItem value="lost">Lost</SelectItem>}
+                {lead.status === 'open' && lead.lossChoice === 'client_declined' && <SelectItem value="lost" disabled={draft.stage !== lead.stage}>Client declined</SelectItem>}
+              </SelectContent>
             </Select>
           </div>
           {draft.status !== 'open' && (
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ld-reason">Why</Label><Input id="ld-reason" value={draft.closedReason} onChange={(e) => setDraft({ ...draft, closedReason: e.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="ld-reason">{clientDecline ? 'How did the client decline?' : 'Why'}</Label>
+              <Input id="ld-reason" maxLength={500} value={draft.closedReason} onChange={(e) => setDraft({ ...draft, closedReason: e.target.value })} />
+              {clientDecline && <label className="flex min-h-11 items-center gap-2 text-sm">
+                <Checkbox checked={confirmed} onCheckedChange={v => setConfirmed(v === true)} />The client confirmed they declined.
+              </label>}
+            </div>
           )}
           <div className="space-y-1.5">
             <Label>Owner</Label>

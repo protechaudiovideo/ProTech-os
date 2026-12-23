@@ -191,6 +191,8 @@ export interface Product {
 
 export const opportunityStageSchema = z.enum(OPPORTUNITY_STAGES);
 export interface Opportunity {
+  /** Booked site only. An empty address means the property still needs confirmation. */
+  siteAddress?: string;
   id: string;
   name: string;
   clientId: string;

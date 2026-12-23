@@ -68,7 +68,7 @@ export function ReviewTab({
         expiresOn: draft.expiresOn,
         projectName: opportunity?.name ?? '',
         company: ws.company,
-        client: { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: client.address },
+        client: { name: client.name, contact: client.contact, email: client.email, phone: client.phone, address: opportunity?.siteAddress ?? client.address },
       });
       return { ...doc, allowances: summaryAllowances(content, calculateQuote(content)) };
     } catch {

@@ -6,7 +6,8 @@ import { currentPrincipal } from '../access/middleware';
 import { conflict, notFound } from '../lib/http';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
-import { visibleCustomer } from './visible';
+import { easternDate } from '@shared/today';
+import { directoryClient, visibleCustomer } from './visible';
 import { opt, propertyInput } from './customer-records';
 import { addTimeline } from './timeline';
 
@@ -57,9 +58,9 @@ export const crmAssignees = (db: Db) => db.select({ id: users.id, name: users.na
   .where(eq(users.isActive, true)).orderBy(asc(users.name), users.id);
 
 export async function crmSummary(db: Db, userId: string) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = easternDate();
     const [[c], [l], [due]] = await Promise.all([
-      db.select({ n: sql<number>`count(*)::int` }).from(customers).where(and(eq(customers.isActive, true), visibleCustomer())),
+      db.select({ n: sql<number>`count(*)::int` }).from(customers).where(and(eq(customers.isActive, true), visibleCustomer(), directoryClient())),
       db.select({ n: sql<number>`count(*)::int` }).from(leads).where(eq(leads.status, 'open')),
       db.select({ n: sql<number>`count(*)::int` }).from(followUps).where(and(isNull(followUps.doneAt), sql`${followUps.dueOn} <= ${today}`, eq(followUps.assigneeUserId, userId))),
     ]);

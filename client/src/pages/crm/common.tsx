@@ -27,6 +27,7 @@ export interface Contact {
 }
 export interface FollowUp { id: string; leadId: string; dueOn: string; assigneeUserId: string | null; note: string | null; doneAt: string | null }
 export interface Lead {
+  lossChoice?: 'lost' | 'client_declined' | null;
   id: string; customerId: string | null; title: string; stage: string; source: string | null; notes: string | null; status: 'open' | 'won' | 'lost';
   stageChangedAt: string; ownerUserId: string | null; ownerName: string | null; estimatedValueCents: number | null; closedReason: string | null;
   customerName?: string | null; nextFollowUp?: string | null; followUps?: FollowUp[];

@@ -2,7 +2,7 @@
 
 Status: **new** (platform review plan section 5.12, decision D-42). ID prefix **INTG** (the Intake form already uses INT-).
 
-ProTech OS connects to JustCall (calls and voicemails), Fireflies (meeting transcripts), Google Calendar (jobs, service calls, consultations), Slack (team notifications) and, since wave 4B, the Plaud recorder (recordings → notes or reviewed drafts; [consultations.md](consultations.md), CNS-001..CNS-006). Each connection has its own setup and delivery rules. Calendar access does not enable outbound jobs.
+ProTech OS connects to JustCall (calls, voicemails and separately opted-in inbound texts), Fireflies (meeting transcripts), Google Calendar (jobs, service calls, consultations), Slack (team notifications) and, since wave 4B, the Plaud recorder (recordings → notes or reviewed drafts; [consultations.md](consultations.md), CNS-001..CNS-006). Each connection has its own setup and delivery rules. Calendar access does not enable outbound jobs.
 
 ## Shared Google Calendar
 
@@ -44,9 +44,9 @@ Use Fireflies V2 with Meeting Summarized only, signed with the matching secret. 
 | INTG-002 | Per-connection on/off switch, stored in `core.integration_settings`, default **off**; changes are audited. | Hard rule: every outside connection defaults off. | `PATCH /api/admin/integrations/:key` | server "lists each connection…", e2e |
 | INTG-003 | Admins manage shared Calendar access in a signed-in session. | Shared read-only scheduling | `server/integrations` | Calendar and integration tests |
 | INTG-004 | "Sending is held" note when a sending connection is on but `OUTBOUND_ENABLED` is off. | Ben sees why nothing went out. | `statusFor().sendingHeld`, page | server, e2e |
-| INTG-005 | Last event and recent events per connection (`core.integration_events`): one plain line each, no message bodies, no secrets. | "Is it working?" at a glance. | `recordEvent`, `recentEvents` | server (no SMS ingestion), e2e |
+| INTG-005 | Last event and recent events per connection (`core.integration_events`): one plain line each, no message bodies, no secrets. | "Is it working?" at a glance. | `recordEvent`, `recentEvents` | server integrations and inquiry feeds, e2e |
 | INTG-006 | Webhooks are authenticated (shared secret compared in constant time, or Fireflies' HMAC signature), rate-limited per address (300 a minute), and 404 when their secret is not set. A webhook that arrives while switched off is answered `ignored` and logged, nothing filed. | Same pattern as the Auto SMS ClickSend webhook (A-SMS-02), plus a rate limit. | `integrationWebhookRoutes` | server JustCall "needs the secret…", Fireflies signature test |
-| INTG-010 | JustCall posts completed calls, missed calls, voicemails and AI reports to the private address. Ignore messages and unfinished calls. | Match follow-up reports by call ID and phone. | `normalizeJustCall` | server integrations |
+| INTG-010 | JustCall posts completed calls, missed calls, voicemails and AI reports to the private address. The timeline ignores texts and unfinished calls. [Sales inquiries](inquiry-intake.md) can separately receive incoming texts on a selected line. | Match follow-up reports by call ID and phone. | `normalizeJustCall` | server integrations |
 | INTG-011 | A unique matching phone files the call with its client. Append late notes, voicemail text or summary once. | Protect shared numbers. | `handleJustCall` | server integrations |
 | INTG-012 | Each call id is filed once (`integration_events` unique per provider id, and the timeline's own source key). | Webhooks can repeat. | `claimExternal` | server "adds a call… once" |
 | INTG-013 | Unknown or shared numbers go to the CRM review list, one item per number ("Calls with (610) 555-0199"); once Ben picks the customer, those and later calls go to that customer; "Not a customer, skip it" stops them. | Plan §3 matching: one clear match links, otherwise Ben decides. | `importTimeline` (source `justcall`) | server "sends unknown numbers…" |

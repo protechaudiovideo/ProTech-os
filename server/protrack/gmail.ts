@@ -2,8 +2,8 @@
 // rules are supplemented by native shipment evidence and a private review queue.
 //  - Gmail is reached with ProTech's own Google OAuth client (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, plan §5),
 //    over Google's REST API instead of the googleapis package, through the app's own request transport
-//    (gmail-transport.ts: 30 s deadline, no retries, 50 MB cap). Only three Gmail calls exist, all reads:
-//    messages.list, messages.get and messages.attachments.get. Nothing here sends, deletes, labels or otherwise
+//    (gmail-transport.ts: 30 s deadline, no retries, 50 MB cap). Gmail calls are read-only:
+//    messages.list/get, attachments.get, profile and labels.list. Nothing here sends, deletes, labels or otherwise
 //    changes mail; any non-GET request to the Gmail API is refused unless OUTBOUND_ENABLED=true (there is none).
 //  - The stored access and refresh tokens are sealed (server/lib/seal.ts) and never logged.
 //  - Tests never reach Google: `setGoogleFetch` swaps the transport for a fake.
@@ -164,9 +164,11 @@ function gmailApi(initialToken: string, refreshToken: string | null, scanSignal?
   };
   return {
     users: {
+      getProfile: () => get('/profile'),
+      labels: { list: () => get('/labels') },
       messages: {
-        list: (p: { userId?: string; q?: string; maxResults?: number; includeSpamTrash?: boolean; pageToken?: string }) =>
-          get('/messages', { q: p.q, maxResults: p.maxResults, includeSpamTrash: p.includeSpamTrash, pageToken: p.pageToken }),
+        list: (p: { userId?: string; q?: string; maxResults?: number; includeSpamTrash?: boolean; pageToken?: string; labelIds?: string }) =>
+          get('/messages', { q: p.q, maxResults: p.maxResults, includeSpamTrash: p.includeSpamTrash, pageToken: p.pageToken, labelIds: p.labelIds }),
         get: (p: { userId?: string; id: string; format?: string }) =>
           get(`/messages/${encodeURIComponent(p.id)}`, { format: p.format }),
         attachments: {

@@ -603,6 +603,20 @@
       "when": 1797541500085,
       "tag": "0085_project_item_labor",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797541500086,
+      "tag": "0086_lead_call_outcomes",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797541500087,
+      "tag": "0087_crm_inquiries",
+      "breakpoints": true
     }
   ]
 }

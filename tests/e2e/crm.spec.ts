@@ -98,6 +98,7 @@ test('admins manage the customer link; the customer opens it without logging in'
   const outsider = await browser.newPage();
   await outsider.goto(path);
   await expect(outsider.getByTestId('text-link-customer')).toHaveText('Smith Residence');
+  await outsider.locator('summary').filter({ hasText: /^Proposals/ }).click();
   await expect(outsider.getByText('No proposals yet.')).toBeVisible();
 
   await page.getByTestId('button-revoke-link').click();
