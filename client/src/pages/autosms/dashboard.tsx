@@ -443,14 +443,14 @@ export default function Dashboard() {
             size="sm"
             onClick={() => refreshMutation.mutate()}
             disabled={refreshMutation.isPending}
-            aria-label="Refresh events" data-testid="button-refresh"
+            className="max-sm:size-11" aria-label="Refresh events" data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>
           </Button>
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button size="sm" data-testid="button-add-event">
+              <Button size="sm" className="max-sm:h-11" data-testid="button-add-event">
                 <Plus className="w-4 h-4 sm:mr-1.5" />
                 Add Event
               </Button>
@@ -466,7 +466,7 @@ export default function Dashboard() {
       </div>
 
       {statsError && <LoadError label="message totals" error={statsError} retry={() => void retryStats()} />}
-      <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="grid grid-cols-2 min-[480px]:grid-cols-4 divide-x divide-line max-[480px]:[&>button:nth-child(-n+2)]:border-b max-[480px]:[&>button:nth-child(2)]:border-r-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <StatCard
           title="Upcoming"
           value={statsError ? "—" : stats?.upcoming ?? "—"}
@@ -529,10 +529,10 @@ export default function Dashboard() {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input
-          placeholder="Search name or phone..."
+          aria-label="Search events by name or phone" placeholder="Search name or phone..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="h-9 pl-9"
+          className="h-9 pl-9 max-sm:h-11"
           data-testid="input-search-events"
         />
       </div>

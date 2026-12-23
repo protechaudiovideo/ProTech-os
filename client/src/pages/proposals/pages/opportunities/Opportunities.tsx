@@ -246,9 +246,9 @@ function StagePicker({ stages, opportunities, picked, onPick }: {
           : <SlidingHighlight index={stages.indexOf(picked)} count={stages.length} />}
         {stages.map((s) => {
           const count = opportunities.filter((o) => o.stage === s).length;
-          const label = s === 'proposal' ? 'Sent' : STAGE_LABELS[s];
+          const label = s === 'new' ? 'New' : s === 'proposal' ? 'Sent' : STAGE_LABELS[s];
           return (
-            <button key={s} type="button" role="tab" aria-label={`${STAGE_LABELS[s]} ${count}`}
+            <button key={s} type="button" role="tab" aria-label={`${s === 'new' ? 'New opportunities' : STAGE_LABELS[s]} ${count}`}
               aria-selected={s === picked} className="board-pick-chip" onClick={() => onPick(s)}>
               {glass.on && s === picked && <span aria-hidden data-glass-highlight="" />}
               <span>{label}</span>

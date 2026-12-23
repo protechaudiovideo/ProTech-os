@@ -85,7 +85,7 @@ function TicketsPage() {
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
         ]} />
         <details className="mb-3">
-          <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Service reports</summary>
+          <summary className="min-h-10 max-sm:min-h-11! cursor-pointer py-2 text-sm text-brand">Service reports</summary>
           <StatLine items={[
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
           { label: 'Free work, 30 days', value: `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, testId: 'stat-free-work' },
@@ -94,10 +94,10 @@ function TicketsPage() {
         </div>
       )}
       <div className="mb-3 flex flex-col gap-1.5 sm:flex-row">
-        <select className={`${pillSelect} max-sm:h-10`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
+        <select className={`${pillSelect} max-sm:h-11`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
           <option value="open">Open</option><option value="closed">Resolved and closed</option><option value="all">All</option>
         </select>
-        <input className={`${pillInput} max-sm:h-10 max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
+        <input className={`${pillInput} max-sm:h-11 max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
       </div>
       {error ? <LoadError label={summaryError ? "service tickets and totals" : "service tickets"} error={error} retry={() => { void refetch(); if (summaryError) void retrySummary(); }} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <button type="button" className="text-brand underline" onClick={() => setStatus('closed')}>View resolved tickets</button></> : 'No tickets here.'}</p></Section>

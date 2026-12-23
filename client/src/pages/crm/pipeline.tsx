@@ -26,7 +26,7 @@ import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
 import { useTabStrip } from '@/components/page-chrome';
-import { FilterSwitch, filterBar } from '../grouped';
+import { FilterSwitch, directoryFilters, filterBar } from '../grouped';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
 
 /** The stages shown as their own column by default (plan 5.11); the rest share the "Other stages" column. */
@@ -89,10 +89,10 @@ function PipelineBoard() {
       <PageHeader
         title="Pipeline"
         description="Every lead at its stage, from first call to closeout."
-        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
+        actions={canEdit(level) ? <Button size="sm" className="max-md:h-11" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
       />
       {canEdit(level) && <div className="mb-3 -mt-4"><IntakeStatus /></div>}
-      <div className={cn(filterBar, 'mb-3')}>
+      <div className={cn(directoryFilters, 'mb-3')}>
         <FilterSwitch label="Owner" value={owner} onChange={setOwner} options={[{ value: 'all', label: "Everyone's leads" }, { value: 'me', label: 'My leads' }]} />
         <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
         <label className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
@@ -110,7 +110,7 @@ function PipelineBoard() {
             <button
               key={col.id} type="button" role="tab" aria-selected={on}
               onClick={() => setPick(col.keys[0]!)}
-              className={cn('flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
+              className={cn('flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
               data-testid={`button-stage-pick-${col.id}`}
             >
               {col.label}<span className="tabular-nums opacity-80">{n}</span>
@@ -242,7 +242,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="max-md:[&_input]:h-11 max-md:[&_button]:min-h-11!">
           <DialogHeader>
             <DialogTitle>New lead{customer ? ` for ${customer.displayName}` : ''}</DialogTitle>
             <DialogDescription>Nothing is sent to the customer.</DialogDescription>
@@ -251,21 +251,21 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
             {error && <p className="text-sm text-destructive sm:col-span-2" data-testid="text-lead-error">{error}</p>}
             {!customer && (
               <div className="space-y-2 sm:col-span-2">
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" variant={f.mode === 'existing' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'existing' })}>Existing customer</Button>
-                  <Button type="button" size="sm" variant={f.mode === 'new' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'new' })} data-testid="button-lead-new-customer">New customer</Button>
+                <div className="flex gap-2 max-sm:[&>button]:flex-auto max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-2">
+                  <Button type="button" size="sm" aria-pressed={f.mode === 'existing'} variant={f.mode === 'existing' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'existing' })}>Existing customer</Button>
+                  <Button type="button" size="sm" aria-pressed={f.mode === 'new'} variant={f.mode === 'new' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'new' })} data-testid="button-lead-new-customer">New customer</Button>
                 </div>
                 {f.mode === 'existing' ? (
                   f.customerId ? (
                     <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                      <span className="font-medium">{f.customerLabel}</span>
+                      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{f.customerLabel}</span>
                       <Button type="button" variant="ghost" size="sm" onClick={() => setF({ ...f, customerId: '', customerLabel: '' })}>Change</Button>
                     </div>
                   ) : (
-                    <div className="relative">
+                    <div className="space-y-2">
                       <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customers" aria-label="Customer" data-testid="input-lead-customer-search" />
-                      {q.length >= 2 && matches && (
-                        <div className="absolute left-0 right-0 top-10 z-10 max-h-56 overflow-y-auto rounded-md border bg-popover shadow-md">
+                      {q.length >= 2 && q === search.trim() && matches && (
+                        <div className="max-h-56 overflow-y-auto rounded-md border bg-popover [overflow-wrap:anywhere]">
                           {matches.items.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>}
                           {matches.items.map((c) => (
                             <button type="button" key={c.id} className="hover-elevate block w-full px-3 py-2 text-left text-sm" onClick={() => setF({ ...f, customerId: c.id, customerLabel: c.displayName })}>
@@ -288,16 +288,16 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
             )}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="l-title">What they want</Label><Input id="l-title" required value={f.title} onChange={set('title')} placeholder="e.g. Whole-home audio" data-testid="input-lead-title" /></div>
             <div className="space-y-1.5">
-              <Label>Stage</Label>
+              <Label htmlFor="l-stage">Stage</Label>
               <Select value={f.stage} onValueChange={(v) => setF({ ...f, stage: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="l-stage"><SelectValue /></SelectTrigger>
                 <SelectContent>{stages.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Owner</Label>
+              <Label htmlFor="l-owner">Owner</Label>
               <Select value={f.owner || user?.id || ''} onValueChange={(v) => setF({ ...f, owner: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="l-owner"><SelectValue /></SelectTrigger>
                 <SelectContent>{people.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
