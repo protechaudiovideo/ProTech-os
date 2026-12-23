@@ -1,27 +1,24 @@
 // The shortage engine (plan 5.4 step 1, PUR-020..PUR-026): for each job line,
-//   to order = required − ordered − taken from the locker − already on a purchase request or unplaced order − free stock
+//   to order = required − covered units − already on a purchase request or unplaced order − free stock
 // where free stock is Inventory stock outside project folders minus what other jobs were promised
 // (server/inventory/availability.ts, SPN-060). Lines already covered by stock or delivered (Inventory, Locker,
 // NextFab, Van, Onsite), client-supplied, returned or dropped lines need nothing. Each shortage becomes an
 // open purchase request ("shortage" source) routed to its vendor; the order-by dates come from the business
 // rules' order timing (T-14 standard, T-4 courier, T-2 recheck).
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { isActiveLot } from '@shared/fulfillment';
+import { isClientSupplied, isCoveredEquipmentStatus, isDeliveryStatus } from '@shared/projects/equipment-status';
 import { isDroppedItem } from '@shared/projects/item-visibility';
 import { purchaseOrderEvents,purchaseOrderLines,purchaseOrders,purchaseRequests, type PurchaseRequest } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
-import { accountedFor, credited, itemTimings, matchedStock, matchesStock, roomRecords } from './fulfillment-data';
+import { accountedFor, credited, itemTimings, matchedStock, matchesStock, roomRecords, type Room } from './fulfillment-data';
 import { addDays, daysBetween, todayLocal, type JobContext } from './context';
 import { routeLine, type RouteResult } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 type Row = Record<string, unknown>;
 
-/** Statuses meaning the line is already covered (from stock, or it arrived). */
-const COVERED_STATUSES = new Set(['installed', 'staged', 'delivered', 'received', 'inventory', 'locker', 'staples', 'nextfab', 'van', 'onsite']);
-const SKIP_STATUSES = new Set(['client supplied', 'returned']);
-/** On the way: covered by what was ordered (older data may say Ordered with no ordered quantity). */
-const ON_THE_WAY = new Set(['ordered', 'couriered', 'in transit']);
 /** Orders not placed yet: their quantities still count as "on order" here. */
 export const UNPLACED_ORDER_STATUSES = ['prepared', 'needs_approval', 'approved', 'claimed','failed'] as const;
 
@@ -39,6 +36,8 @@ export interface JobLine {
   qtyRequired: number;
   qtyOrdered: number;
   qtyFromLocker: number;
+  counted: number;
+  placed: number;
   status: string;
   unitCostCents: number | null;
   isSundry: boolean;
@@ -46,12 +45,24 @@ export interface JobLine {
 
 export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
   const rows = (await db.execute(sql`select id, item_name, brand, model_part_sku, category, system, "group", item_type, vendor, who_supplies_item,
-      qty_required, qty_ordered, qty_from_locker, last_updated_status_1, cost_per_unit, installed
-    from projects.items where project_id = ${projectId} order by "group" nulls last, item_name`)).rows as Row[];
+      qty_required, qty_ordered, qty_from_locker, qty_staged, qty_installed, in_bin_ready, last_updated_status_1,
+      cost_per_unit, installed, placed.quantity as placed, placed.received
+    from projects.items i left join (
+      select l.project_item_id, sum(greatest(coalesce(l.placed_quantity, l.quantity), l.received_quantity)) as quantity,
+        sum(l.received_quantity) as received
+      from purchasing.order_lines l join purchasing.orders o on o.id = l.order_id
+      where o.project_id = ${projectId} and o.status in ('placed','shipped','partial','received')
+      group by l.project_item_id
+    ) placed on placed.project_item_id = i.id
+    where i.project_id = ${projectId} order by "group" nulls last, item_name`)).rows as Row[];
   return rows
     .filter((r) => norm(r.installed) !== 'yes' && !isDroppedItem({ qtyRequired: r.qty_required as number | null, qtyOrdered: r.qty_ordered as number | null, qtyFromLocker: r.qty_from_locker as number | null, lastUpdatedStatus1: r.last_updated_status_1 as string | null, installed: r.installed as string | null }))
     .map((r) => {
       const cost = r.cost_per_unit == null ? null : Math.round(Number(r.cost_per_unit) * 100);
+      const required = Number(r.qty_required ?? 0);
+      // Only a null count permits the legacy all-units checkmark. An installed
+      // line is already excluded above, even if old partial counts remain.
+      const staged = Number(r.qty_staged ?? (norm(r.in_bin_ready) === 'yes' ? required : 0));
       return {
         id: String(r.id),
         itemName: String(r.item_name ?? '').trim() || String(r.model_part_sku ?? 'Item'),
@@ -63,7 +74,9 @@ export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
         itemType: (r.item_type as string | null) ?? null,
         vendor: (r.vendor as string | null) ?? null,
         whoSupplies: (r.who_supplies_item as string | null) ?? null,
-        qtyRequired: Number(r.qty_required ?? 0),
+        qtyRequired: required,
+        counted: Math.max(0, staged, Number(r.qty_installed ?? 0), Number(r.received ?? 0)),
+        placed: Number(r.placed ?? 0),
         qtyOrdered: Number(r.qty_ordered ?? 0),
         qtyFromLocker: Number(r.qty_from_locker ?? 0),
         status: String(r.last_updated_status_1 ?? 'Not Ordered'),
@@ -71,6 +84,28 @@ export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
         isSundry: /sundr/i.test(`${r.item_type ?? ''} ${r.group ?? ''}`),
       };
     });
+}
+
+// Shared by the demand scan and the live checkout guard. A room plan or a
+// reservation alone cannot establish how many units reached an old location.
+// An existing vendor receipt still counts after a list quantity is edited.
+export function purchaseNeed(line: JobLine, rooms: Room[]) {
+  if (line.placed > line.qtyOrdered)
+    return { needed: 0, hold: 'Reconcile existing vendor orders with the project quantity before ordering more.' };
+  const ordered = Math.max(0, line.qtyOrdered);
+  const locker = Math.max(0, line.qtyFromLocker);
+  const delivered = rooms.some((r) => r.lots.some((l) =>
+    isActiveLot(l.state) && l.state !== 'reserved' && l.state !== 'picked_up'));
+  if (isDeliveryStatus(line.status) && !ordered)
+    return { needed: 0, hold: 'Confirm the existing shipment quantity before ordering more.' };
+  // Ordering a unit does not prove how many reached a recorded location.
+  // Even a zero staged count leaves that location unexplained.
+  const hold = isCoveredEquipmentStatus(line.status) && !line.counted && !locker && !delivered
+    ? 'Confirm the quantity at the recorded location or correct the shipment status before ordering more.' : null;
+  // One unit can be ordered, checked in, staged and installed. A separate
+  // stock allocation is additive only within the confirmed supply totals.
+  const covered = Math.max(line.counted, accountedFor({ ordered, locker }, rooms));
+  return { needed: Math.max(0, line.qtyRequired - covered), hold };
 }
 
 /** Units of each line already asked for: open requests plus lines on orders that are not placed yet. */
@@ -145,27 +180,24 @@ export function isAllowance(name: string, rules: BusinessRules) {
 export async function computeShortages(db: Db, job: JobContext, rules: BusinessRules): Promise<ShortageLine[]> {
   const all = await jobLines(db,job.projectId);
   const rooms=await roomRecords(db,all.map(l=>l.id));
-  const tracked=new Set(rooms.map(r=>r.itemId));
-  const lines = all.filter((l) => {
-    const s = norm(l.status);
-    if (isAllowance(l.itemName, rules) || SKIP_STATUSES.has(s) || /client/i.test(l.whoSupplies ?? '') || /^returns?$/i.test(l.group ?? '')) return false;
-    // A legacy location alone can suppress a duplicate purchase, but cannot
-    // fill a partial count or substitute for tracked physical custody.
-    return !COVERED_STATUSES.has(s) || tracked.has(l.id) || l.qtyOrdered>0 || l.qtyFromLocker>0;
-  });
+  const lines = all.filter((l) =>
+    !isAllowance(l.itemName, rules) && !isClientSupplied(l.status, l.whoSupplies) &&
+    !['installed', 'returned'].includes(norm(l.status)) && !/^returns?$/i.test(l.group ?? ''));
   const pending = await pendingByLine(db, lines.map((l) => l.id));
   const stock = await matchedStock(db, lines.flatMap((l) => [l.itemName, l.partNumber ?? '']));
   const open = lines.length ? await db.select({ id: purchaseRequests.id, projectItemId: purchaseRequests.projectItemId }).from(purchaseRequests)
     .where(and(inArray(purchaseRequests.projectItemId, lines.map((l) => l.id)), inArray(purchaseRequests.status, ['open', 'flagged']))) : [];
   const out: ShortageLine[] = [];
   for (const l of lines) {
-    const onTheWay = ON_THE_WAY.has(norm(l.status)) && l.qtyOrdered === 0 && !tracked.has(l.id) ? l.qtyRequired : 0;
-    const assigned=accountedFor({ordered:l.qtyOrdered,locker:l.qtyFromLocker},rooms.filter(r=>r.itemId===l.id));
-    const needed = Math.max(0, l.qtyRequired - assigned - onTheWay);
+    const assigned = rooms.filter(r => r.itemId === l.id);
+    const { needed, hold } = purchaseNeed(l, assigned);
     if (needed <= 0) continue;
     const p = pending.get(l.id) ?? 0;
     const own = stock.filter(row=>matchesStock({item:l.itemName,model:l.partNumber},row))
       .reduce((n,row)=>n+credited(row,l.id),0);
+    // A partially converted Inventory promise still has units set aside for
+    // this job. Show those units only if they cover the balance in full.
+    if (hold && (!assigned.length || own < needed)) continue;
     let free=Math.min(needed,own);
     for (const row of stock) {
       if (!matchesStock({item:l.itemName,model:l.partNumber},row)) continue;
@@ -179,6 +211,13 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
     out.push({ line: l, needed, pending: p, freeStock: free, toOrder, route: routeLine(l, rules), openRequestId: open.find((o) => o.projectItemId === l.id)?.id ?? null });
   }
   return out;
+}
+
+// The pending count includes this open request. Reuse the same limit for
+// synchronization and preparation of saved request IDs, even without a refresh.
+export function remainingRequest(s: ShortageLine, currentQuantity: number) {
+  const elsewhere = Math.max(0, s.pending - currentQuantity);
+  return s.route.inventoryOnly ? 0 : Math.max(0, s.needed - elsewhere - s.freeStock);
 }
 
 // Recompute only the open orders that actually contain a changed line. A
@@ -239,9 +278,8 @@ export async function syncShortageRequests(db: Db, job: JobContext, rules: Busin
   for (const s of shortages) {
     const mine = existing.find((r) => r.projectItemId === s.line.id);
     const neededBy=windows.has(s.line.id) ? windows.get(s.line.id)!.orderBy : timing.orderBy;
-    // The quantity this request should ask for: the pending count includes the request itself.
-    const want = Math.max(0, s.needed - (s.pending - (mine?.quantity ?? 0)) - s.freeStock);
-    if (s.route.inventoryOnly || want <= 0) continue;
+    const want = remainingRequest(s, mine?.quantity ?? 0);
+    if (want <= 0) continue;
     if (mine) {
       seen.add(mine.id);
       const changedPart=mine.itemName!==s.line.itemName || mine.brand!==s.line.brand || mine.partNumber!==s.line.partNumber;

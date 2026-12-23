@@ -150,8 +150,8 @@ function DayJobCard({ j, date, primary, reporting, setReporting }: {
       </CardContent></Card>}
       {capturing && <AddChangeDialog jobId={j.id} money={false} onClose={() => setCapturing(false)} />}
 
-      <Group title="Equipment" aside={<span data-testid="text-day-equipment">{t.ready} of {t.lines} here</span>} divided={false}>
-        <ReadinessLines lines={j.readiness.lines} />
+      <Group title="Equipment" aside={<span data-testid="text-day-equipment">{t.ready} of {t.lines} {t.lines === 1 ? 'line' : 'lines'} here</span>} divided={false}>
+        <ReadinessLines lines={j.readiness.lines} totals={t} />
       </Group>
       <Group title="Logins and Wi-Fi" divided={false} bodyClassName="px-4 py-3">
         <LoginsList jobId={j.id} logins={j.logins} canReveal />

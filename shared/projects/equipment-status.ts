@@ -21,6 +21,21 @@ export const EQUIPMENT_STATUSES = [
 
 export type EquipmentStatusValue = (typeof EQUIPMENT_STATUSES)[number]['value'];
 
+// Legacy lists can name a place or a shipment without recording how many
+// units were there. Purchasing and field checks must recognize the same labels.
+const equipmentKey = (value?: string | null) => (value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+const coveredLocations = new Set([
+  'installed', 'staged', 'delivered', 'received', 'inventory', 'locker', 'staples',
+  'nextfab', 'next fab', 'van', 'onsite', 'on site',
+]);
+const deliveryLabels = new Set(['ordered', 'couriered', 'in transit']);
+
+export const isCoveredEquipmentStatus = (value?: string | null) => coveredLocations.has(equipmentKey(value));
+export const isDeliveryStatus = (value?: string | null) => deliveryLabels.has(equipmentKey(value));
+export const isClientSupplied = (status?: string | null, who?: string | null) =>
+  /^(?:(?:client|customer) (?:supplied|provided)|(?:provided|supplied) by (?:client|customer))$/.test(equipmentKey(status)) ||
+  /client|\bcustomer\b/i.test(who ?? '');
+
 /** Stored value → display label for the few values whose name changed. */
 export const STATUS_DISPLAY_LABELS: Readonly<Record<string, string>> = { staples: 'NextFab' };
 /** Typed/display label → stored value. */

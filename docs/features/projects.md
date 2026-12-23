@@ -415,11 +415,17 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Where:** `routes.ts:1212`–`1222`.
 - **Proof:** Server test per status.
 
-#### PRJ-054 Ordered fills Qty Ordered
-- **What:** Changing status to Ordered sets Qty Ordered = Qty Required.
-- **Why:** Notion training SOP ("bulk Ordered populated Qty Ord with required quantities").
-- **Where:** `routes.ts:1235`.
-- **Proof:** Server test.
+#### PRJ-054 Ordered defaults to Required
+
+When you change **Delivery Status** to **Ordered**, an untouched **Ordered** field takes the **Required** quantity, including a new requirement saved at the same time. A number you enter, even zero, takes priority. Saving an item already marked Ordered leaves the count alone unless you edit it.
+
+For a partial order, open the materials project in **Projects**. Tap the item's information button on a phone or choose **View Details** from the row menu on desktop. In **Quantities & Cost**, enter the total units ordered. For two speakers out of five, keep **Required** at 5 and enter **Ordered** as 2. Set **Delivery Status** to **Ordered**, then select **Save Changes**. Check that the saved item shows 2.
+
+Changing only the status in the table or bulk editor fills all five, following the Projects training SOP. If **Ordered** is missing, someone with Projects manage access can add the standard choices under **Settings → Lists → Statuses → Add missing SOP statuses**.
+
+If all five were ordered and only two arrived, keep **Ordered** at 5. For a placed purchase order, a Purchasing editor records the cumulative received count under **Purchasing → Orders** and selects **Check in**.
+
+`PATCH /api/projects/items/:id` and `projects_update_item` use this same rule. Send `{"lastUpdatedStatus1":"Ordered","qtyOrdered":2}` as the update body for two units. Omit `qtyOrdered` on that transition to fill from the new or existing `qtyRequired`. A status alone cannot confirm delivery.
 
 #### PRJ-055 Taken implies Van
 - **What:** Setting staging to Taken without a status sets status Van (server and UI).
@@ -912,7 +918,7 @@ All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, i
 | list_project_items | read | Items of a project | GET /api/projects/:projectId/items |
 | get_item | read | One item | GET /api/items/:id |
 | create_item | write | New item | POST /api/projects/:projectId/items |
-| update_item | write | Edit item | PATCH /api/items/:id |
+| update_item | write | Edit an item. Include qtyOrdered for a partial count or zero when changing to Ordered. | PATCH /api/items/:id |
 | duplicate_item | write | Copy item | POST /api/items/:id/duplicate |
 | delete_item | delete (+write, confirm) | Delete item | DELETE /api/items/:id |
 | rename_project_group | write (confirm) | Rename system/location | PATCH /api/projects/:id/rename-group |
@@ -1065,7 +1071,7 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-051 Add a dropdown value while editing (changed: needs Projects edit) | features: PRJ-051 anyone who can edit Projects adds a dropdown option while editing an item |
 | PRJ-052 Extended cost | features: PRJ-052 extended cost = qty × cost − discount, recomputed on every save; money inputs drop $ and commas |
 | PRJ-053 Status sets staging | features: PRJ-053/054/058 status changes set staging, fill Qty Ordered and the empty Pickup 1 |
-| PRJ-054 Ordered fills Qty Ordered | features: PRJ-053/054/058 … |
+| PRJ-054 Ordered defaults to Required | `projects-features.test.ts`, `projects/ordered-quantity.test.ts` (staff and MCP), `ordered-quantity.spec.ts` (phone and desktop) |
 | PRJ-055 Taken implies Van | inventory-deduction-integration: Taken derives Van and logs the derived status…; browser: PRJ-045/062 … (bulk Taken → Van) |
 | PRJ-056 Returned clears installed/tested | features: PRJ-056 (server side) the payload the table sends for Returned saves staging N/A and installed No; browser: PRJ-044/046/056 … Returned fades the row. Bug also in the Replit app, fixed on Ben's go-ahead (Dec 9): tested is not cleared |
 | PRJ-057 Pickup locations locked | pickup-locations (6 tests); mcp-integration: application CRUD, pickup rules… |

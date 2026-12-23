@@ -109,6 +109,12 @@ again at execution. Draft plans and shortages do not authorize an order.
 
 ### Room visits and quality checks
 
+The configured extra parts allowance stays on the original financial record. Exclude it from physical counts, room pulls, visits and installation evidence. A specific bracket or box of ties still needs its own entry.
+
+In `job_readiness`, `job_lifecycle_get` and `job_my_day`, `totals.short` counts all lines with uncovered units. `totals.toVerify` is the subset needing confirmation. Report these separately. A job with 49 short and 49 to verify needs 49 counts. Do not tell the buyer to order 49 lines. A line’s `short` is the number of units yet to be accounted for. If `verifyQuantity` is true, confirm the quantity with the supplier, warehouse, crew or client. Keep visit readiness blocked until actual evidence exists. Use Purchasing to determine whether an order is needed.
+
+Compare current demand in `purchasing_queue` with `job_readiness`. A physical location with one unit ordered out of ten and no count requires verification. Ordering one does not prove that the other nine are missing. When `quantityReviewRequired` appears, reconcile the count in Projects and refresh To Order. Never add the saved request to the demand. `purchasing_preview_orders` can reject a stale request even when the original approval predated a delivery. Recheck holds before claiming and immediately before checkout. Only people can verify physical counts or installation.
+
 Use `job_readiness` for the project-wide equipment summary. Field staff with CRM and Projects read scopes see applicable visit summaries there and in `job_lifecycle_get`. Use `job_field_visits` with the CRM job ID to inspect the room, visit date, crew, dependencies, quantities, open checks and dispatch status. Optional `date`, `visitId` and `history` narrow the result or include earlier proof. Technicians see their assigned rooms. Private media references additionally require Photos access and read scope. See the [field guide](features/field-visits.md).
 
 Project managers with Projects write scope and CRM read scope can call `job_plan_visit` to save a tentative room plan. Read the current `roomKey`, `fingerprint`, item IDs and crew IDs first. For edits, supply the visit ID and its current `version` as `expectedVersion`. Include the full plan. A technical edit requires new proof. A schedule change expires the affected dispatch checks.

@@ -14,7 +14,7 @@ import { jobIntakes } from '../intake/sites';
 import { getJobSummary, type JobSummary } from '../spine/summary';
 import { PROJECT_STAGES, STAGE_REACHES } from '@shared/project-stages';
 import { kickoffStatus } from './kickoff';
-import { computeReadiness, type Readiness } from './readiness';
+import { computeReadiness, quantityBlockers, type Readiness } from './readiness';
 import { getLifecycle, jobOr404, localDate, prettyDate, type JobRef } from './store';
 
 type Row = Record<string, unknown>;
@@ -103,9 +103,9 @@ function auto(key: StageKey, f: Facts): { done: boolean; detail?: string; blocke
       return { done: true, detail: summary.equipment.reconciled === true ? 'Equipment list reconciled' : 'Equipment list in Projects' };
     case 'ordered': {
       if (!readiness.hasMaterialsList || !readiness.lines.length) return { done: false, blockers: ['No equipment lines yet.'] };
-      const notOrdered = readiness.lines.filter((l) => l.short > 0);
-      return notOrdered.length
-        ? { done: false, blockers: [`${notOrdered.length} line${notOrdered.length === 1 ? '' : 's'} not ordered: ${notOrdered.slice(0, 3).map((l) => l.name).join(', ')}${notOrdered.length > 3 ? '…' : ''}`] }
+      const blockers = quantityBlockers(readiness.lines, true);
+      return blockers.length
+        ? { done: false, blockers }
         : { done: true, detail: `All ${readiness.lines.length} lines ordered or in hand` };
     }
     case 'ready': return null;

@@ -15,9 +15,9 @@ import { notify } from '../platform/notifications';
 import { postInboxItem } from '../inbox/store';
 import { getBusinessRules } from '../rules/store';
 import { jobInstallDate } from '../lifecycle/install-date';
-import { isDeliveryStatus, jobLines, lineReadiness, type ReadinessLine } from '../lifecycle/readiness';
+import { isDeliveryStatus, jobLines, lineReadiness, unitsToReconcile, type ReadinessLine } from '../lifecycle/readiness';
 import { loadJobs } from '../purchasing/context';
-import { computeShortages, isAllowance } from '../purchasing/shortage';
+import { computeShortages } from '../purchasing/shortage';
 import { fulfillmentEvidence } from '../purchasing/fulfillment';
 import { addDays, localDate, prettyDate } from '../lifecycle/store';
 import { benAndManagers, isRuleOn, markRuleRun, runSafely } from './store';
@@ -50,7 +50,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // us whether it still needs ordering. Neither a location nor a reservation
 // proves receipt, and a counted delivery may still be awaiting inspection.
 async function timingLines(db: Db, jobId: string, rules: BusinessRules) {
-  const { rows } = await jobLines(db, jobId);
+  const { rows } = await jobLines(db, jobId, rules);
   const lists = await loadJobs(db, [...new Set(rows.map(r => String(r.project_id)))]);
   const short: ReminderLine[] = [], transit: ReminderLine[] = [], verify: ReminderLine[] = [];
   const checkTracking: string[] = [];
@@ -63,12 +63,10 @@ async function timingLines(db: Db, jobId: string, rules: BusinessRules) {
     for (const item of items) {
       const stock = counts.get(String(item.id));
       const l = lineReadiness(item, stock);
-      if (!l.required || l.ready || isAllowance(l.name, rules)) continue;
+      if (!l.required || l.ready) continue;
       // A booked courier is a delivery to confirm, never an instruction to
       // order the same units again. Actual shipping counts take precedence.
-      const dueOnSite = stock?.rooms.reduce((n, r) =>
-        n + (r.courier ? Math.max(0, r.required - r.received - r.reserved) : 0), 0) ?? 0;
-      const accounted = stock ? stock.received + stock.reserved + Math.max(dueOnSite, stock.inTransit) : l.onHand + l.inTransit;
+      const accounted = stock ? unitsToReconcile(stock) : l.onHand + l.inTransit;
       const buy = Math.min(order.get(l.id) ?? 0, l.short, Math.max(0, l.required - accounted));
       if (buy) short.push({ l, n: buy });
       if (l.inTransit) transit.push({ l, n: l.inTransit });

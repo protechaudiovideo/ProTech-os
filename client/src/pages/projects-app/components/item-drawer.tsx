@@ -110,6 +110,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   const manualMatchingEnabled = Boolean(features?.manual_matching);
   const manualItemActionsEnabled = manualUploadsEnabled && manualMatchingEnabled;
   const isCreateMode = mode === "create";
+  // A deliberate zero can equal the displayed default, so track actual input.
+  const orderedEdited = useRef(false);
   const phone = useIsPhone();
   const [saved, setSaved] = useState(false);
   useEffect(() => { setSaved(false); }, [itemId]);
@@ -283,6 +285,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   });
 
   useEffect(() => {
+    orderedEdited.current = false;
     if (isCreateMode) {
       form.reset({
         location: "",
@@ -365,6 +368,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
       return apiRequest("PATCH", `/api/items/${itemId}`, data);
     },
     onSuccess: () => {
+      orderedEdited.current = false;
       queryClient.invalidateQueries({ queryKey: ["/api/items", itemId] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
@@ -434,7 +438,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
     if (isCreateMode) {
       createMutation.mutate(data);
     } else {
-      updateMutation.mutate(data);
+      updateMutation.mutate({ ...data, qtyOrdered: orderedEdited.current ? data.qtyOrdered : undefined });
     }
   };
 
@@ -686,7 +690,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <FormItem>
                               <FormLabel>Ordered</FormLabel>
                               <FormControl>
-                                <Input type="number" min="0" {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" inputMode="numeric" data-testid="input-qty-ordered" />
+                                <Input type="number" min="0" {...field} onInput={() => { orderedEdited.current = true; }}
+                                  onKeyDown={handleKeyboardDismiss} enterKeyHint="done" inputMode="numeric" data-testid="input-qty-ordered" />
                               </FormControl>
                             </FormItem>
                           )}

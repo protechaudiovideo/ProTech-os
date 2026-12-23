@@ -1,5 +1,6 @@
 import { wirePurchase } from '../engineering/wire-purchase';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { isClientSupplied } from '@shared/projects/equipment-status';
 import { purchaseRequests, type PurchaseRequest, type PurchaseOrder, type PurchaseOrderLine } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
@@ -9,7 +10,6 @@ import { conflict } from '../lib/http';
 import { getBusinessRules } from '../rules/store';
 import { getPurchasingSettings, loadJob, type JobContext } from './context';
 import {
-  accountedFor,
   availableFor,
   getContext,
   itemTimings,
@@ -21,7 +21,7 @@ import {
   roomRecords,
   roomVisit,
 } from './fulfillment-data';
-import { isAllowance, jobLines, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
+import { isAllowance, jobLines, pendingByLine, purchaseNeed, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
 import { routeLine, vendorDef } from './vendors';
 
 export const issueLimitCents = 50_000;
@@ -266,8 +266,8 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
           m.item !== l.itemName ||
           m.model !== l.partNumber ||
           m.brand !== l.brand ||
-          /client/i.test(m.supplier ?? '') ||
-          ['client supplied', 'returned', 'installed'].includes(m.status) ||
+          isClientSupplied(m.status, m.supplier) ||
+          ['returned', 'installed'].includes(m.status) ||
           isAllowance(m.item, rules) ||
           /^returns?$/i.test(line.group ?? '')
         ) {
@@ -303,8 +303,10 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
           0,
           (pending.get(m.itemId) ?? 0) - (UNPLACED_ORDER_STATUSES.some((s) => s === order.status) ? l.quantity : 0),
         );
-        const need = Math.max(0, m.quantity - accountedFor(m, assigned) - elsewhere);
-        if (l.quantity > need) holds.push('This cart exceeds the remaining shortage.');
+        const coverage = purchaseNeed(line, assigned);
+        const need = Math.max(0, coverage.needed - elsewhere);
+        if (coverage.hold) holds.push(coverage.hold);
+        else if (l.quantity > need) holds.push('This cart exceeds the remaining shortage.');
         if (need > 0 && stock.some((s) => availableFor(s, m.itemId) > 0 && matchesStock(m, s)))
           holds.push('Reserve matching usable stock before ordering the remaining units.');
       }

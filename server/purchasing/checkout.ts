@@ -141,7 +141,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including cable measurement evidence. Never include payment credentials. Read-only, no purchase.',
+    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including current physical counts, existing shipments and cable measurements. Never include payment credentials. Read-only, no purchase.',
   input: checkout,
   handler: (cart, { db, principal }) => verifyCheckout(db, principal, cart),
 });

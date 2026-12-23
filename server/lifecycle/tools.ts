@@ -53,7 +53,7 @@ registerTool({
 
 registerTool({
   name: 'job_lifecycle_get', module: 'crm', prefix: 'job', access: 'read',
-  description: 'A job’s stage (Lead → … → Service), what is blocking the next step, including intake site matches, the current kickoff checklist (job_kickoff_get has the PM package), the install schedule and the T-2 readiness check (lines required vs on hand vs in transit, van sundries). Assigned field staff with Projects scope also see room visit summaries. No prices.',
+  description: 'A job’s stage (Lead → … → Service), what is blocking the next step, including intake site matches, the current kickoff checklist (job_kickoff_get has the PM package), the install schedule and the T-2 readiness check (lines required vs on hand vs in transit, van sundries). Assigned field staff with Projects scope also see room visit summaries. The short total includes toVerify lines. Verify those quantities first. No price or purchase authority.',
   input: { jobId: z.string().uuid() },
   async handler({ jobId }, { db, principal }) {
     const view = await computeLifecycle(db, jobId, principal);
@@ -63,7 +63,7 @@ registerTool({
       stages: view.stages.map((s) => ({ stage: s.label, done: s.done, how: s.how, detail: s.detail })),
       kickoff: view.kickoff.map((k) => ({ item: k.label, done: k.done, detail: k.detail })),
       schedule: { installStart: view.schedule.installStart, installEnd: view.schedule.installEnd, crew: view.schedule.crew.map((c) => c.name) },
-      readiness: { ready: readiness.ready, totals: readiness.totals, blockers: readiness.blockers, notReady: readiness.lines.filter((l) => !l.ready).map((l) => ({ item: l.name, required: l.required, onHand: l.onHand, inTransit: l.inTransit, status: l.status })) },
+      readiness: { ready: readiness.ready, totals: readiness.totals, blockers: readiness.blockers, notReady: readiness.lines.filter((l) => !l.ready).map((l) => ({ item: l.name, required: l.required, onHand: l.onHand, inTransit: l.inTransit, status: l.status, short: l.short, verifyQuantity: l.verifyQuantity })) },
     };
   },
 });
@@ -91,7 +91,7 @@ function page<T>(rows: T[], { limit = 25, offset = 0 }: { limit?: number; offset
 
 registerTool({
   name: 'job_readiness', module: 'crm', prefix: 'job', access: 'read', strictInput: true,
-  description: 'Inspect one CRM job’s materials readiness, engineering blockers, counted equipment, ETA, staging, pull lists and van sundries. The whole-job summary does not release work. With Projects access see room visit holds and dispatch status. Use job_field_visits for evidence and job_lifecycle_get for kickoff.',
+  description: 'Inspect one CRM job’s materials readiness, engineering blockers, counted equipment, ETA, staging, pull lists and van sundries. totals.toVerify is the subset of totals.short needing a count. A line with verifyQuantity needs verification of its short units first. These gaps are never order quantities. The whole-job summary does not release work. With Projects access see room visit holds and dispatch status. Use job_field_visits for evidence and job_lifecycle_get for kickoff.',
   input: { jobId: z.string().uuid() },
   async handler({ jobId }, { db, principal }) {
     const job = await jobOr404(db, jobId);
@@ -101,7 +101,7 @@ registerTool({
 
 registerTool({
   name: 'job_my_day', module: 'crm', prefix: 'job', access: 'read', strictInput: true, permitted: isFieldUser,
-  description: 'Field team only. Show the caller’s day, install windows, site details, readiness, pull lists, confirmed lead, filing status and upcoming assignments. Projects scope also includes open follow-ups and prior work. Technicians see their own and unassigned jobs. Managers see the full day. If siteReview is present, use its link to check the property before travel. Never infer a route from another property. No logins.',
+  description: 'Field team only. Show the caller’s day, install windows, site details, readiness, pull lists, confirmed lead, filing status and upcoming assignments. Projects scope also includes open follow-ups and prior work. Technicians see their own and unassigned jobs. In readiness, toVerify is included in short. Check verifyQuantity lines before reporting missing gear. Managers see the full day. If siteReview is present, use its link to check the property before travel. Never infer a route from another property. No logins.',
   input: dayInput,
   async handler({ date }, { db, principal }) {
     if (!isFieldUser(principal)) throw forbidden();

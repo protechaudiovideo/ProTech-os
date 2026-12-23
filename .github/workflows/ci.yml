@@ -6,7 +6,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 75 # the browser suite covers every module, desktop and phone (about 45 minutes in CI)
+    timeout-minutes: 150 # Server tests and both browser profiles run in sequence and take about 100 minutes.
     services:
       postgres:
         image: postgres:16

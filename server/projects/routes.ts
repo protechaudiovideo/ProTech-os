@@ -1211,8 +1211,10 @@ export async function registerRoutes(
             updateData.pickupLocation1 = officialPickupSpelling(LOCKER_PICKUP, await loadPickupOptions());
           }
         }
-        if (statusChanged && statusLower === "ordered" && oldItem) {
-          updateData.qtyOrdered = oldItem.qtyRequired || 0;
+        // PRJ-054 defaults a new order to the requirement in this save.
+        // An explicit count, including zero, is the actual order quantity.
+        if (statusChanged && statusLower === "ordered" && oldItem && parsed.data.qtyOrdered === undefined) {
+          updateData.qtyOrdered = parsed.data.qtyRequired ?? oldItem.qtyRequired ?? 0;
         }
       }
 

@@ -181,6 +181,16 @@ describe('Timeclock module', () => {
     // Technicians cannot delete their own entries (A-TCK-05); admins can.
     expect((await tech.delete(`/api/timeclock/time-entries/${entry!.id}`)).status).toBe(403);
     expect((await admin.delete(`/api/timeclock/time-entries/${entry!.id}`)).status).toBe(200);
+
+    // Deletion returns before the audit worker writes its notification. Check delivery before
+    // the next test truncates the users and notifications referenced by that write.
+    await vi.waitFor(async () => {
+      const changes = (await notesFor('admin@example.com')).filter((n) => n.kind === 'time-change-audit');
+      expect(changes).toHaveLength(2);
+      const deleted = changes.find((n) => n.title === 'Time entry deleted');
+      expect(deleted?.body).toContain('Source: user_delete');
+      expect(deleted?.body).toContain(`Time entry ID: ${entry!.id}`);
+    }, { timeout: 5_000 });
   });
 
   it('only admins can create or edit projects and projects with historical hours cannot be deleted (A-TCK-01, TCK-073)', async () => {
