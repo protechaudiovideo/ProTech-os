@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ApiError, get, put } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import type { JobLinkModule, JobRef } from '@shared/job-links';
 
@@ -40,7 +41,9 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
   const key = ['job-link', module, id];
   const qc = useQueryClient();
   const { data, error } = useJobLink(module, id);
-  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  // Remember the destination the person saw, even if a refetch finishes during the choice.
+  const [editing, setEditing] = useState<LinkState | null>(null);
   if (!id || error || !data) return null;
   const job = data.job;
   return (
@@ -59,18 +62,32 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
         <span className="text-muted-foreground" data-testid="text-no-job">Not linked to a job</span>
       )}
       {data.canEdit && (
-        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setOpen(true)} data-testid="button-change-job">
+        <Button variant="ghost" size="sm" className="!min-h-11 px-2" onClick={() => setEditing(data)} data-testid="button-change-job">
           <Link2 className="size-3.5" /> {job ? 'Change' : 'Link to job'}
         </Button>
       )}
-      {open && (
+      {editing?.module === module && editing.recordId === id && (
         <JobPicker
-          current={job}
-          onClose={() => setOpen(false)}
+          current={editing.job}
+          onClose={() => setEditing(null)}
           onPick={async (coreProjectId) => {
-            const next = await put<LinkState>(`/api/jobs/links/${module}/${encodeURIComponent(id)}`, { coreProjectId });
-            qc.setQueryData(key, { ...next, canEdit: data.canEdit });
-            setOpen(false);
+            try {
+              const next = await put<LinkState>(`/api/jobs/links/${module}/${encodeURIComponent(id)}`, {
+                coreProjectId, ...(module === 'projects' && { expectedCoreProjectId: editing.coreProjectId }),
+              });
+              qc.setQueryData(key, { ...next, canEdit: data.canEdit });
+              setEditing(null);
+            } catch (err) {
+              if (!(err instanceof ApiError) || err.status !== 409) throw err;
+              setEditing(null);
+              toast({ title: 'Link not changed', description: err.message, variant: 'destructive' });
+              await qc.invalidateQueries({ queryKey: key });
+            }
+            void qc.invalidateQueries({ queryKey: ['/api/jobs/link-review/items'] });
+            const affected = [coreProjectId, editing.coreProjectId].filter(Boolean);
+            void qc.invalidateQueries({ predicate: q => affected.some(jobId =>
+              [`/api/lifecycle/jobs/${jobId}`, `/api/jobs/${jobId}`].some(prefix => String(q.queryKey[0]).startsWith(prefix)),
+            ) });
           }}
         />
       )}
@@ -119,16 +136,16 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
               className={cn('hover-elevate w-full rounded-md border px-3 py-2 text-left text-sm', current?.id === r.id && 'border-primary')}
               data-testid={`option-job-${r.id}`}
             >
-              <div className="font-medium">{r.name}</div>
-              <div className="text-xs text-muted-foreground">{[r.customerName, r.status].filter(Boolean).join(' · ')}</div>
+              <div className="font-medium [overflow-wrap:anywhere]">{r.name}</div>
+              <div className="text-small text-ink-muted [overflow-wrap:anywhere]">{[r.number, r.customerName, r.status].filter(Boolean).join(' · ')}</div>
             </button>
           ))}
           {rows.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No jobs{q ? ' match' : ''}.</p>}
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
-          {current ? <Button variant="outline" disabled={busy} onClick={() => pick(null)} data-testid="button-unlink-job">Remove link</Button> : <span />}
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          {current ? <Button variant="outline" className="!min-h-11" disabled={busy} onClick={() => pick(null)} data-testid="button-unlink-job">Remove link</Button> : <span />}
+          <Button variant="ghost" className="!min-h-11" onClick={onClose}>Cancel</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

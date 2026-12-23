@@ -98,7 +98,7 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
       const corrections = ['return', 'damage', 'credit', 'restock', 'release', 'archive', 'cleanup'];
       if (
         !job ||
-        ((!job.active ||
+        ((!job.open ||
           !job.accepted ||
           m.status === 'returned' ||
           m.quantity < 1 ||

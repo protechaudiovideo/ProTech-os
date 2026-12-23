@@ -52,7 +52,11 @@ export interface JobContext {
   fromDTools: boolean;
   /** The equipment list was made from an accepted ProTech OS proposal (plan 5.9): reconciled by its source. */
   fromProposal: boolean;
+  /** Still tracked for inventory and deposit verification, including paused lists. */
+  open: boolean;
+  /** Eligible for purchasing activity, subject to acceptance and all other gates. */
   active: boolean;
+  purchaseHold: string | null;
   accepted: boolean;
   managedDeposit?: boolean;
   depositRecorded: boolean;
@@ -68,8 +72,9 @@ export interface JobContext {
 
 type Row = Record<string, unknown>;
 
-/** Purchasing's view of one or more materials lists (only active, accepted jobs when ids is omitted). */
-export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
+/** The default queue contains active accepted lists. Exact lookups retain the
+ * underlying evidence so saved orders can be checked even after a pause. */
+export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?: boolean }): Promise<JobContext[]> {
   if (ids && !ids.length) return [];
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
   const rows = (await db.execute(sql`
@@ -93,13 +98,21 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
   const out: JobContext[] = [];
   for (const r of rows) {
     const projectId = String(r.id);
-    const f = flags.find((x) => x.projectId === projectId) ?? null;
+    // Manual acceptance and clearance belong to this exact list and job.
+    // An unbound flag applies only while the list itself is unbound.
+    const coreProjectId = r.core_project_id ? String(r.core_project_id) : null;
+    const f = flags.find((x) => x.projectId === projectId && x.coreProjectId === coreProjectId) ?? null;
     const fromDTools = !!r.dtools_project_id || !!r.core_dtools_id;
     const stage = String(r.dtools_stage ?? '').trim().toLowerCase();
     const confirmations = (r.confirmations ?? {}) as Record<string, { at?: string }>;
-    const active = !r.completed_at && !confirmations.complete?.at &&
-      ![r.status, r.core_status, stage, r.dtools_stage_group].some(v =>
-        /^(archived|closed|completed?|cancelled|canceled|lost|declined|inactive)$/i.test(String(v ?? '').trim()));
+    const statuses = [r.status, r.core_status, stage, r.dtools_stage_group].map(v => String(v ?? '').trim());
+    const open = !r.completed_at && !confirmations.complete?.at &&
+      !statuses.some(v => /^(archived|closed|completed?|cancelled|canceled|lost|declined|inactive)$/i.test(v));
+    const paused = statuses.findIndex(v => /^on[\s_-]*hold$/i.test(v));
+    const purchaseHold = open && paused !== -1
+      ? (paused === 0 ? 'The materials list in Projects' : 'The linked CRM job') + ' is on hold. Wait until work resumes before ordering.'
+      : null;
+    const active = open && !purchaseHold;
     // An import ID alone says nothing about acceptance. The project pipeline starts at Deposit Paid.
     const inPipeline = PROJECT_STAGES.some(s => s !== 'Completed' && s.toLowerCase() === stage);
     // Scheduling or starting installation is not proof of payment.
@@ -109,10 +122,9 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     const depositRecorded = customerConflict || r.settled_deposit===false ? false : r.proposal_release == null
       ? !!confirmations.deposit_cleared?.at || stage === 'deposit paid'
       : r.proposal_release === 'released' && !!confirmations.deposit_cleared?.at;
-    const linkedFlags = !f?.coreProjectId || f.coreProjectId === r.core_project_id;
-    const accepted = !!(linkedFlags && f?.acceptedAt) || !!confirmations.accepted?.at || !!r.handed_off ||
+    const accepted = !!f?.acceptedAt || !!confirmations.accepted?.at || !!r.handed_off ||
       inPipeline || ['accepted', 'won', 'install'].includes(stage);
-    if (!ids && (!active || !accepted)) continue;
+    if (!ids && (!accepted || !(options?.includeHeld ? open : active))) continue;
     const customerId = r.customer_id ? String(r.customer_id) : null;
     let siteAddress: ShipToAddress | null = null;
     if (customerId) {
@@ -131,17 +143,17 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       status: String(r.status ?? 'Active'),
       installDate: r.install_date ? String(r.install_date) : null,
       installDateCleared: !!r.install_date_cleared,
-      coreProjectId: r.core_project_id ? String(r.core_project_id) : null,
+      coreProjectId,
       jobName: String(r.core_name ?? r.name),
       customer: customerId ? { id: customerId, kind: String(r.kind ?? 'residential'), displayName: String(r.display_name ?? ''), companyName: (r.company_name as string | null) ?? null, firstName: (r.first_name as string | null) ?? null } : null,
       clientName: (r.client_name as string | null) ?? null,
       siteAddress,
       fromDTools,
       fromProposal,
-      active, accepted, depositRecorded, managedDeposit:r.settled_deposit!=null,
+      open, active, purchaseHold, accepted, depositRecorded, managedDeposit:r.settled_deposit!=null,
       customerConflict,
       depositCleared: customerConflict || r.settled_deposit===false ? false : r.proposal_release == null
-        ? depositRecorded || (linkedFlags && !!f?.depositClearedAt) : r.proposal_release === 'released',
+        ? depositRecorded || !!f?.depositClearedAt : r.proposal_release === 'released',
       depositClearedByName: f?.depositClearedByName ?? null,
       reconciled,
       // D-51: no longer holds a list back (nothing is reconciled with D-Tools any more).
@@ -162,8 +174,9 @@ export function firstNameOf(job: JobContext): string | null {
 }
 
 /** The job gates for purchasing its quoted lines (plan 5.4 step 4; D-41 buy-out rules). */
-export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' | 'reconciled'; ok: boolean; label: string; managed?: boolean; customerReviewRequired?: boolean }> {
+export function jobGates(job: JobContext): Array<{ key: 'hold' | 'accepted' | 'deposit' | 'reconciled'; ok: boolean; label: string; managed?: boolean; customerReviewRequired?: boolean }> {
   return [
+    ...(job.purchaseHold ? [{ key: 'hold' as const, ok: false, label: job.purchaseHold }] : []),
     { key: 'accepted', ok: job.accepted, label: job.accepted ? 'Project accepted' : 'Project not marked accepted' },
     { key: 'deposit', ok: job.depositCleared, managed: job.managedDeposit,
       customerReviewRequired: !!job.customerConflict, label: job.customerConflict ? 'Review the original customer and job' : job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },

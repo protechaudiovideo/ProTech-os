@@ -51,7 +51,7 @@ const dollars = z.number().min(0).max(1_000_000);
 
 registerTool({
   name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',strictInput:true,
-  description: 'Unclaimed approved orders still matching the accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations and shipments can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
+  description: 'Unclaimed approved orders still matching the active, accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations and shipments can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
   input: {},
   async handler(_args, { db, principal }) {
     const rows = await readyOrders(db, claimantOf(principal));
@@ -70,7 +70,7 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_claim', module: 'purchasing', access: 'write',strictInput:true,
-  description: 'Claim one approved order once. Rechecks the current job, customer, payment, scope, measured cable runs, stock, staged and installed quantities, vendor orders, costs and timing. Reconcile an uncounted location or shipment first. Verify the final cart before any authorized submission. Never reclaim on expiry. Reconcile the vendor result first.',
+  description: 'Claim one approved order once. Rechecks project holds, customer, payment, scope, measured cable runs, stock, staged and installed quantities, vendor orders, costs and timing. Reconcile an uncounted location or shipment first. Verify the final cart before any authorized submission. Never reclaim on expiry. Reconcile the vendor result first.',
   input: { orderId },
   async handler(args, { db, principal }) {
     const lines=await orderLines(db,args.orderId);

@@ -53,7 +53,7 @@ import { filedReport } from './report-day';
 import { reportRoutes } from './report-routes';
 import { myDay } from './my-day';
 import { listStoredPurchaseRequests } from './purchasing-hooks';
-import { computeReadiness } from './readiness';
+import { readinessForViewer } from './materials-review';
 import { visitRoutes } from './visit-routes';
 import { computeLifecycle } from './stages';
 import { getCommSettings, getSundriesTemplate, jobOr404, saveSetting, updateLifecycle } from './store';
@@ -237,7 +237,7 @@ export function lifecycleRoutes(db: Db) {
   // @mcp job_readiness
   r.get('/jobs/:id/readiness', async (req, res) => {
     const job = await jobParam(db, req);
-    res.json(await computeReadiness(db, job.id));
+    res.json(await readinessForViewer(db, job.id, currentPrincipal(req)));
   });
 
   r.post('/jobs/:id/sundries', async (req, res) => {
@@ -252,7 +252,7 @@ export function lifecycleRoutes(db: Db) {
       else delete next[item];
       return { sundries: next };
     });
-    res.json(await computeReadiness(db, job.id));
+    res.json(await readinessForViewer(db, job.id, p));
   });
 
   // ---------- Settings (client messages, sundries template) ----------

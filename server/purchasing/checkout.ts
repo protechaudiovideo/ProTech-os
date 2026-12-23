@@ -141,7 +141,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including current physical counts, existing shipments and cable measurements. Never include payment credentials. Read-only, no purchase.',
+    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including a project on hold, current physical counts, existing shipments and cable measurements. Never include payment credentials. Read-only, no purchase.',
   input: checkout,
   handler: (cart, { db, principal }) => verifyCheckout(db, principal, cart),
 });
@@ -168,7 +168,8 @@ async function previewScope(db: Db, p: Principal, ids: string[]) {
   const job = rows[0]!.projectId ? await loadJob(db, rows[0]!.projectId) : null;
   return {
     projectId: rows[0]!.projectId,
-    scope: !job?.customerConflict && (await purchaseOwner(db, p)) === 'owner' ? previewBasis(rows, job) : null,
+    ...(job?.purchaseHold ? { purchaseHold: job.purchaseHold } : {}),
+    scope: !job?.purchaseHold && !job?.customerConflict && (await purchaseOwner(db, p)) === 'owner' ? previewBasis(rows, job) : null,
     requests: rows.map((r) => requestView(p, r)),
     issues: [...related.values()].map((issue) => ({
       requests: issue.rows.map((r) => r.id),
@@ -183,7 +184,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Preview related unexpected costs across vendors and visible item prices for open request IDs from purchasing_queue. The preview is valid only for the current customer and job. Staff edit issue groups in Purchasing. Only the signed-in company owner may grant a scoped early purchase or clear a proposed substitution there. No purchases or writes.',
+    'Preview related unexpected costs across vendors and visible item prices for open request IDs from purchasing_queue. The preview is valid only for the current customer and job. A purchaseHold prevents early approval. Staff edit issue groups in Purchasing. Only the signed-in company owner may grant a scoped early purchase or clear a proposed substitution there. No purchases or writes.',
   input: selection,
   handler: ({ requestIds }, { db, principal }) => previewScope(db, principal, requestIds),
 });

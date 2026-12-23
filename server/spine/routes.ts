@@ -8,19 +8,19 @@
 //   GET  /api/jobs/link-review/items           records not linked automatically               (Customers manage)
 //   POST /api/jobs/link-review/:id/resolve|dismiss, POST /api/jobs/link-review/run
 import { Router, type Request } from 'express';
-import { and, desc, eq, like, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
 import { matchReviews } from '@shared/schema';
 import { sha256 } from '../lib/crypto';
-import { jobLinkReviewSource, isJobLinkModule, JOB_LINK_REVIEW_PREFIX, type JobLinkModule } from '@shared/job-links';
+import { jobLinkReviewSource, isJobLinkModule, JOB_LINK_MODULES, JOB_LINK_REVIEW_PREFIX, type JobLinkModule } from '@shared/job-links';
 import { equipmentStatusLabel } from '@shared/projects/equipment-status';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, hasScope, requireModule } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
-import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, setJobLink } from './links';
+import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, lockMaterialsList, setJobLink } from './links';
 import { getJobSummary } from './summary';
 
 type Row = Record<string, unknown>;
@@ -54,8 +54,12 @@ function moduleParam(req: Request): JobLinkModule {
   return m;
 }
 
+function canReadModule(p: Principal, module: string) {
+  return atLeast(p.access[module] ?? 'none', 'view') && hasScope(p, module, 'view');
+}
+
 function needModule(p: Principal, module: string) {
-  if (!atLeast(p.access[module] ?? 'none', 'view')) throw forbidden();
+  if (!canReadModule(p, module)) throw forbidden();
 }
 
 async function jobOr404(db: Db, req: Request) {
@@ -76,19 +80,43 @@ export function reviewVersion(row: typeof matchReviews.$inferSelect) {
   return sha256(JSON.stringify([row.id, row.source, row.sourceRef, row.status, row.label, row.reason, row.details]));
 }
 
+const versionInput = z.string().regex(/^[0-9a-f]{64}$/).optional();
+
+/** Lock in the same order as matching. A pending review is never authority to replace a saved link. */
+async function pendingReview(db: Db, p: Principal, id: string, expectedVersion?: string, toolSource?: JobLinkModule) {
+  const where = and(eq(matchReviews.id, id),
+    toolSource ? eq(matchReviews.source, jobLinkReviewSource(toolSource)) : like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`),
+    toolSource && designOwnerFilter(toolSource, matchReviews.sourceRef, p.userId));
+  const [initial] = await db.select().from(matchReviews).where(where);
+  if (!initial || (toolSource && initial.status !== 'pending')) throw notFound();
+  const module = initial.source.slice(JOB_LINK_REVIEW_PREFIX.length);
+  if (!isJobLinkModule(module)) throw badRequest('Unknown module.');
+  needModule(p, module);
+  if (module === 'projects' && (await lockMaterialsList(db, initial.sourceRef))?.coreProjectId)
+    throw conflict('The list is already linked. Reload the review.');
+  const [row] = await db.select().from(matchReviews).where(where).for('update');
+  if (!row || row.status !== 'pending' || row.source !== initial.source || row.sourceRef !== initial.sourceRef ||
+      ((module === 'projects' || expectedVersion) && reviewVersion(row) !== expectedVersion))
+    throw conflict('Review changed. Read the candidates again.');
+  return { module, row };
+}
+
 export async function dismissReview(db: Db, req: Request, id: string, check?: { module: JobLinkModule; expectedVersion: string }) {
   const p = currentPrincipal(req);
-  const source = check ? eq(matchReviews.source, jobLinkReviewSource(check.module)) : like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`);
+  if (!check && !canSetJobLinks(p)) throw forbidden();
+  const version = check?.expectedVersion ?? parseBody(z.object({ expectedVersion: versionInput }), req).expectedVersion;
   return db.transaction(async tx => {
-    const [row] = await tx.select().from(matchReviews).where(and(eq(matchReviews.id, id), source, eq(matchReviews.status, 'pending'),
-      check && designOwnerFilter(check.module, matchReviews.sourceRef, p.userId))).for('update');
-    if (!row) throw notFound();
-    if (check && reviewVersion(row) !== check.expectedVersion) throw conflict('Review changed. Read the candidates again.');
+    await pendingReview(tx, p, id, version, check?.module);
     await tx.update(matchReviews).set({ status: 'dismissed', outcome: 'not_a_job', resolvedById: p.userId, resolvedAt: new Date() })
       .where(eq(matchReviews.id, id));
     await audit(tx, req, { module: 'crm', action: 'job_links.dismissed', entity: 'match_review', entityId: id });
     return { ok: true };
   });
+}
+
+async function saveLink(db: Db, req: Request, module: JobLinkModule, recordId: string, jobId: string | null, expected?: string | null) {
+  const change = await setJobLink(db, module, recordId, jobId, currentPrincipal(req).userId, expected);
+  await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: recordId, before: change.before, after: change.after });
 }
 
 export function spineRoutes(db: Db) {
@@ -100,25 +128,32 @@ export function spineRoutes(db: Db) {
 
   // @mcp crm_link_reviews
   r.get('/link-review/items', crmManage, async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canSetJobLinks(p)) throw forbidden();
+    const modules = JOB_LINK_MODULES.filter(m => canReadModule(p, m));
+    const sources = inArray(matchReviews.source, modules.map(jobLinkReviewSource));
     const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
     const rows = await db.select().from(matchReviews)
-      .where(and(like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`), status === 'all' ? undefined : eq(matchReviews.status, status)))
+      .where(and(sources, status === 'all' ? undefined : eq(matchReviews.status, status)))
       .orderBy(desc(matchReviews.createdAt)).limit(500);
     const candidateIds = [...new Set(rows.flatMap((r) => ((r.details as { candidateIds?: string[] } | null)?.candidateIds ?? [])))];
     const jobs = candidateIds.length
       ? ((await db.execute(sql`select p.id, p.name, p.number, c.display_name as customer_name from core.projects p left join core.customers c on c.id = p.customer_id where p.id in (${inList(candidateIds)})`)).rows as Row[])
       : [];
     const [counts] = (await db.execute(sql`select count(*) filter (where status = 'pending')::int as pending, count(*) filter (where status = 'resolved')::int as resolved,
-      count(*) filter (where status = 'dismissed')::int as dismissed from core.match_reviews where source like ${`${JOB_LINK_REVIEW_PREFIX}%`}`)).rows as Row[];
+      count(*) filter (where status = 'dismissed')::int as dismissed from core.match_reviews where ${sources}`)).rows as Row[];
     res.json({
-      items: rows.map((r) => ({ ...r, module: r.source.slice(JOB_LINK_REVIEW_PREFIX.length) })),
+      items: rows.map((r) => ({ ...r, module: r.source.slice(JOB_LINK_REVIEW_PREFIX.length), version: reviewVersion(r) })),
       jobs: jobs.map((j) => ({ id: j.id, name: j.name, number: j.number, customerName: j.customer_name })),
-      counts,
+      counts, canRun: modules.length > 0,
     });
   });
 
   r.post('/link-review/run', crmManage, async (req, res) => {
-    const counts = await autoLinkJobs(db);
+    const p = currentPrincipal(req);
+    const modules = JOB_LINK_MODULES.filter(m => canReadModule(p, m));
+    if (!canSetJobLinks(p) || !modules.length) throw forbidden();
+    const counts = await autoLinkJobs(db, modules);
     await audit(db, req, { module: 'crm', action: 'job_links.auto_link', after: counts });
     res.json(counts);
   });
@@ -128,14 +163,11 @@ export function spineRoutes(db: Db) {
     const p = currentPrincipal(req);
     if (!canSetJobLinks(p)) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
     const id = uuidParam.parse(req.params.id);
-    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid() }), req);
-    const [row] = await db.select().from(matchReviews).where(and(eq(matchReviews.id, id), like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`)));
-    if (!row) throw notFound();
-    if (row.status !== 'pending') throw conflict('Already handled.');
-    const module = row.source.slice(JOB_LINK_REVIEW_PREFIX.length);
-    if (!isJobLinkModule(module)) throw badRequest('Unknown module.');
-    const change = await setJobLink(db, module, row.sourceRef, coreProjectId, p.userId);
-    await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: row.sourceRef, before: change.before, after: change.after });
+    const { coreProjectId, expectedVersion } = parseBody(z.object({ coreProjectId: z.string().uuid(), expectedVersion: versionInput }), req);
+    await db.transaction(async tx => {
+      const { module, row } = await pendingReview(tx, p, id, expectedVersion);
+      await saveLink(tx, req, module, row.sourceRef, coreProjectId);
+    });
     res.json({ ok: true });
   });
 
@@ -152,6 +184,11 @@ export function spineRoutes(db: Db) {
     const module = moduleParam(req);
     needModule(p, module);
     const recordId = String(req.params.recordId);
+    if (p.via === 'token') {
+      needModule(p, 'crm');
+      const owner = designOwnerFilter(module, recordId, p.userId);
+      if (owner && !(await db.execute(sql`select 1 where ${owner}`)).rows.length) throw notFound();
+    }
     const link = await getJobLink(db, module, recordId);
     res.json({ ...link, canEdit: await canEditRecordLink(db, p, module, recordId) });
   });
@@ -163,10 +200,14 @@ export function spineRoutes(db: Db) {
     needModule(p, module);
     const recordId = String(req.params.recordId);
     if (!(await canEditRecordLink(db, p, module, recordId))) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
-    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid().nullable() }), req);
-    const change = await setJobLink(db, module, recordId, coreProjectId, p.userId);
-    await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: recordId, before: change.before, after: change.after });
-    res.json(await getJobLink(db, module, recordId));
+    const { coreProjectId, expectedCoreProjectId } = parseBody(z.object({
+      coreProjectId: z.string().uuid().nullable(), expectedCoreProjectId: z.string().uuid().nullable().optional(),
+    }), req);
+    const link = await db.transaction(async tx => {
+      await saveLink(tx, req, module, recordId, coreProjectId, expectedCoreProjectId);
+      return getJobLink(tx, module, recordId);
+    });
+    res.json(link);
   });
 
   // ---------- The job hub ----------

@@ -279,7 +279,7 @@ async function nativeJob() {
 it.each(['invoice', 'direct', 'lifecycle', 'purchasing'] as const)('holds a native %s deposit for the original customer only', async via => {
   const { person, admin, assign, jobId, listId, a, b } = await nativeJob();
   if (via === 'lifecycle') await admin.post('/api/lifecycle/jobs/' + jobId + '/stages/deposit_cleared/confirm').send({ note: 'Cleared for first customer' }).expect(200);
-  else if (via === 'purchasing') await admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared: true }).expect(200);
+  else if (via === 'purchasing') await admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared: true, expectedCoreProjectId: jobId, expectedCustomerId: a.id }).expect(200);
   else {
     const { milestones } = await createMilestoneSchedule(db, jobId, { terms: 'standard', userId: null });
     if (via === 'invoice') await runInvoiceAutomation(db, { jobId });
@@ -297,7 +297,7 @@ it.each(['invoice', 'direct', 'lifecycle', 'purchasing'] as const)('holds a nati
 });
 
 it('does not transfer an owner’s deliberate early purchase exception to another customer', async () => {
-  const { admin, assign, listId, a, b } = await nativeJob();
+  const { admin, assign, listId, jobId, a, b } = await nativeJob();
   const item = await createPurchaseRequest(db, { projectId: listId, itemName: 'Cable', quantity: 1, unitCostCents: 2000,
     vendor: 'B&H', requestedBy: { role: 'project_manager', name: 'Manager' } });
   const selection = { requestIds: [item.id] };
@@ -313,7 +313,7 @@ it('does not transfer an owner’s deliberate early purchase exception to anothe
   const claim = () => claimOrder(db, order.id, { key: 'fixture', name: 'Test operator' });
   await assign(b.id);
   await expect(claim()).rejects.toThrow(/customer|exception|deposit/i);
-  const set = (depositCleared: boolean) => admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared }).expect(200);
+  const set = (depositCleared: boolean) => admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared, expectedCoreProjectId: jobId, expectedCustomerId: b.id }).expect(200);
   await set(true);
   expect(await isDepositCleared(db, { projectId: listId })).toBe(true);
   await expect(claim()).rejects.toThrow(/customer/i);
@@ -323,9 +323,9 @@ it('does not transfer an owner’s deliberate early purchase exception to anothe
 });
 
 it('holds both an older approval with conflicting deposit proof and a new order after clearance for another customer', async () => {
-  const { admin, person, assign, listId, a, b } = await nativeJob();
-  const paid = () => admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared: true }).expect(200);
-  await paid();
+  const { admin, person, assign, listId, jobId, a, b } = await nativeJob();
+  const paid = (expectedCustomerId: string) => admin.post('/api/purchasing/jobs/' + listId + '/flags').send({ depositCleared: true, expectedCoreProjectId: jobId, expectedCustomerId }).expect(200);
+  await paid(a.id);
   const item = await createPurchaseRequest(db, { projectId: listId, itemName: 'Cable', quantity: 1, unitCostCents: 2000,
     vendor: 'B&H', requestedBy: { role: 'project_manager', name: 'Manager' } });
   const [order] = await prepareOrders(db, { requestIds: [item.id] }, { kind: 'person', name: person.name, userId: person.id });
@@ -339,11 +339,11 @@ it('holds both an older approval with conflicting deposit proof and a new order 
   await expect(claim()).rejects.toThrow(/customer/i);
   expect(await db.select().from(purchaseOrders)).toEqual(saved);
   await db.update(purchaseOrders).set({ reviewBasis: original });
-  await paid();
+  await paid(b.id);
   expect(await isDepositCleared(db, { projectId: listId })).toBe(true);
   await expect(claim()).rejects.toThrow(/customer/i);
   await assign(a.id);
-  await paid();
+  await paid(a.id);
   expect((await claim()).status).toBe('claimed');
 });
 

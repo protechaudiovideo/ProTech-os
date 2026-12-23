@@ -178,6 +178,7 @@ export function isAllowance(name: string, rules: BusinessRules) {
 
 /** The job's shortages (no writes). */
 export async function computeShortages(db: Db, job: JobContext, rules: BusinessRules): Promise<ShortageLine[]> {
+  if (job.purchaseHold) return [];
   const all = await jobLines(db,job.projectId);
   const rooms=await roomRecords(db,all.map(l=>l.id));
   const lines = all.filter((l) =>

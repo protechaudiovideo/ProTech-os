@@ -56,7 +56,7 @@ async function accepted(db: Db, directory: Client[]) {
         or exists(select 1 from proposals.job_handoffs h where h.core_project_id=j.id)
         or exists(select 1 from core.job_lifecycle l where l.job_id=j.id and l.stage_confirmations->'accepted'->>'at' is not null)
         or exists(select 1 from projects.projects p join purchasing.job_flags f on f.project_id=p.id
-          where p.core_project_id=j.id and f.accepted_at is not null and (f.core_project_id is null or f.core_project_id=j.id)))
+          where p.core_project_id=j.id and f.accepted_at is not null and f.core_project_id=j.id))
     order by j.id`);
   const jobs: Candidate[] = result.rows.map(job => {
     const client = directory.find(c => c.id === job.customerId);

@@ -6,6 +6,12 @@ Status: built. `S` = server test (`tests/server/lifecycle.test.ts`), `B` = brows
 
 Nothing here sends, orders or pays anything. Client messages are prepared only; every kind is **off** until an admin turns it on, and even then they go out only through the existing Auto SMS and email paths, which hold everything while `OUTBOUND_ENABLED` is not `true`.
 
+## When the equipment list is missing
+
+An authorized project manager or administrator with access to Clients and Projects can open **Readiness → All equipment → Review list**. This comparison is available for a separate, active D-Tools list with the same ID, number and title. The app checks for conflicting clients or installation sites. Confirm any missing address against the signed job. Check the equipment in Projects before an authorized person links it. A comparison leaves readiness, ordering, payment status and the original records unchanged.
+
+A conflicting, paused, completed or ambiguous record gives office staff a reason to check the originals without showing its contents. Previously dismissed records and jobs with a signed handoff or kickoff history stay out of these suggestions. If there is no suggestion, check the source records before starting another list.
+
 ## Who can do what (checked on the server)
 
 | Who | Can |

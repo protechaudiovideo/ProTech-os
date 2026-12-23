@@ -8,6 +8,18 @@ Status: built. `S` = server test in `tests/server/purchasing.test.ts`. `B` = bro
 
 See [Receiving and staging](room-fulfillment.md) for room allocations, placement holds, physical custody, issue-level cost limits and the current MCP workflow.
 
+## Protecting payment confirmations
+
+The signed-in board submits the job and customer shown when a person clicks the deposit button. Use both `expectedCoreProjectId` and `expectedCustomerId`, including explicit nulls for an unlinked list. A legacy direct session request without these fields can only mark the first deposit on unchanged records with the same original D-Tools ID. It cannot overwrite or withdraw a confirmation. Browser requests always include both IDs. If either changed, refresh the project before trying again. A manual confirmation on an earlier link is preserved. Check the current job’s stages in Projects and confirm against actual payment evidence. The date watcher can keep its existing schedule when the first manual confirmation is recorded. Only an administrator signed into Purchasing can set its deposit flag. This action records a fact and never initiates payment.
+
+## When a project is on hold
+
+**On Hold** in Projects or on the linked CRM job pauses new purchases. The list leaves **To order**, and automatic checks stop generating requests. Existing requests, receipts and approval history stay on file. Neither a cleared deposit nor an early purchase exception overrides the pause. Check the project status before preparing, approving, claiming or checking out a saved order.
+
+If a vendor submission was already in progress, verify the result once. Record any actual receipt and review differences. Continue tracking deliveries, checking in equipment and handling returns. The same inventory permissions and deposit checks still apply. When work resumes, refresh **To order** and recheck the original cart.
+
+Use `purchasing_queue` with the exact materials list `projectId` to read the `purchaseHold` reason and saved requests. The held list has no new demand. For a saved cart use `purchasing_order_holds` to see what needs attention.
+
 ## When an installation moves
 
 Purchasing works backward from a matching room visit. Otherwise it uses the job schedule. Older jobs can still use a materials list date until a project manager sets or clears the job date. Clearing the date keeps affected orders on hold. A cancelled linked visit needs a new visit selection. Other rooms keep their own dates.
@@ -31,6 +43,8 @@ Review the current evidence when preparing an order and again before releasing i
 Only the signed-in company owner may authorize an early purchase, approve or decline a requested order, clear a substitution, resolve a receipt difference or settle an uncertain checkout. Purchasing and Inbox enforce the same rule. Tools can show current holds and visible costs. They cannot make these decisions. The original claimant can still report a real supplier result once.
 
 When several administrators are active, set `PROTECH_OWNER_USER_ID` to the eligible owner's account ID. Without a setting, a single active administrator who can sign in is the owner. An ambiguous, inactive, ineligible or invalid account blocks decisions. Before claim and checkout, the app verifies the exception's current owner, job, scope, deposit history and evidence. If the owner changes, obtain a fresh decision or wait for deposit clearance. Original receipts and decisions remain in the history.
+
+A standalone materials list can have its own acceptance and deposit confirmation. When it is linked to a CRM job, those confirmations stay with the original record. Check the current job for its own acceptance and deposit evidence, even if the customer is the same.
 
 A reassigned job cannot use another customer's signed agreement, deposit, clearance or early purchase approval to release work. When the customer records disagree, review the original agreement and job link before proceeding. The `purchasing_queue` tool reports `customerReviewRequired` and holds clearance. The technician checklist stays open for planning. New and renewed manual clearances record the current customer ID. New orders and early purchase reviews include the customer in the approval checks. Older entries stay unchanged and retain their existing rules unless the recorded evidence conflicts.
 
@@ -64,7 +78,7 @@ A reassigned job cannot use another customer's signed agreement, deposit, cleara
 | ID | Feature | Why | Code | Test |
 | --- | --- | --- | --- | --- |
 | PUR-001 | Purchasing module in the sidebar (Delivery). Admin has manage, Project Manager has edit, technicians have none, and the server enforces it. | §5.4, D-39, D-41 | `shared/modules.ts`, migration 0026 | S "technicians have no purchasing…", B "a technician has no Purchasing…" |
-| PUR-002 | Purchasing uses the Projects materials list and its linked CRM job. Evaluate active status and acceptance independently of import IDs. | Equipment lines and the install date live on the materials list | `context.ts` `loadJobs` | S "blocks the job lines…" |
+| PUR-002 | Purchasing uses the Projects materials list and its linked CRM job. Evaluate active status and acceptance independently of import IDs. On Hold stops purchasing while keeping custody and deposit evidence. | Equipment lines and the install date live on the materials list | `context.ts` `loadJobs` | S "blocks the job lines…", `tests/server/purchasing-holds.test.ts` |
 | PUR-003 | Every job purchase needs an accepted job and cleared deposit. A verified owner exception can release the reviewed items early. Native equipment must still match the accepted, reviewed scope. | Buy-out rules (D-41) | `context.ts` `jobGates`, `orders.ts` `prepareOrders` | S, B |
 | PUR-004 | Unpaid or reversed acceptance installments block checkout. A signed-in administrator can record legacy clearance where no linked payment controls release. | §5.4, wave plan | `POST /api/purchasing/jobs/:id/flags` | S "…Mike can't say the client paid" |
 | PUR-005 | `isDepositCleared` for the lifecycle gates | Shared gate | `requests.ts` | S |

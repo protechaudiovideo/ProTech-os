@@ -147,7 +147,7 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   const kickoff = kickoffState(life, racks, pkg);
   const [dep] = (await db.execute(sql`select exists(
     select 1 from purchasing.job_flags jf join projects.projects p on p.id = jf.project_id
-    where p.core_project_id = ${jobId} and jf.deposit_cleared_at is not null) as cleared,
+    where p.core_project_id = ${jobId} and jf.core_project_id = p.core_project_id and jf.deposit_cleared_at is not null) as cleared,
     ${depositCustomerMatches(sql`${jobId}`)} as matches`)).rows as Row[];
   const payerConflict = dep?.matches === false;
   const payerReview = 'Review the original customer and job before releasing work.';
