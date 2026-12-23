@@ -1,6 +1,7 @@
 // Read-only queries over other modules' data used by the Today cards and the alert feed (TOD-001..TOD-035).
 // Each returns field-safe columns only: no costs, prices or pay.
 import { sql } from 'drizzle-orm';
+import { deliveryDay, estimateDay } from '../protrack/delivery-day';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import { SITE_NAMES, REASON_LABELS, isSiteId, type SiteData, type SiteReason } from '@shared/balances/types';
 import { JOB_LINK_REVIEW_PREFIX } from '@shared/job-links';
@@ -42,17 +43,27 @@ export async function lowStockItems(db: Db, limit = 50): Promise<LowStockRow[]> 
 
 export interface PackageRow { id: string; name: string; tracking: string; carrier: string; status: string; po: string | null; eta: string | null; location: string | null }
 
-const easternDay = (col: string) => sql.raw(`(${col} at time zone 'America/New_York')::date`);
-
-/** Not-archived packages due today (estimated delivery today in Eastern time) or already delivered today. */
-export async function packagesToday(db: Db, day: string): Promise<PackageRow[]> {
+/** One preview per parcel. Count the full sets before limiting the card to eight rows. */
+export async function packagesToday(db: Db, day: string) {
   const rows = (await db.execute(sql`
-    select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, carrier, status, po_number, estimated_delivery, current_location
-    from protrack.packages
-    where coalesce(is_archived, false) = false and is_return = false and status not in ('processed', 'canceled')
-      and (${easternDay('estimated_delivery')} = ${day}::date or ${easternDay('actual_delivery')} = ${day}::date or status = 'out_for_delivery')
-    order by status = 'delivered', estimated_delivery nulls last limit 50`)).rows as Row[];
-  return rows.map(pkg);
+    with inbound as (
+      select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, carrier,
+        status, po_number, estimated_delivery, current_location, last_updated,
+        case
+          when status = 'delivered' then ${deliveryDay(sql`actual_delivery`)} = ${day}::date
+          when status = 'out_for_delivery' then true
+          else ${estimateDay(sql`estimated_delivery`)} = ${day}::date
+        end as due
+      from protrack.packages
+      where is_archived is not true and is_return = false and status not in ('picked_up','processed','canceled')
+    )
+    select *, count(*) filter (where due) over () as arrivals,
+      count(*) filter (where status = 'exception') over () as problems
+    from inbound where due or status = 'exception'
+    order by (status = 'exception') desc, case when status = 'exception' then last_updated end desc nulls last,
+      (status = 'delivered'), estimated_delivery nulls last, id
+    limit 8`)).rows as Row[];
+  return { count: Number(rows[0]?.arrivals ?? 0), problems: Number(rows[0]?.problems ?? 0), preview: rows.map(pkg) };
 }
 
 /** Packages the carrier reports a problem with. */

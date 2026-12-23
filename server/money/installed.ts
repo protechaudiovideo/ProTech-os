@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { productCheckHold } from '@shared/product-checks';
 import type { Db } from '../db';
 import { jobLines } from '../lifecycle/readiness';
 import { fulfillmentEvidence } from '../purchasing/fulfillment';
@@ -15,9 +16,13 @@ export async function installationLines(db: Db, jobId: string) {
     const legacy = Number(line.qty_installed ?? 0);
     const installed = physical ? tracked!.installed
       : legacy > 0 ? legacy : line.installed === 'Yes' ? required : 0;
-    const hold = physical && !!tracked!.hold;
+    // The discrepancy follows the line even before the warehouse assigns a
+    // room. Keep the actual count visible while approval is on hold.
+    const check = tracked?.hold === productCheckHold;
+    const hold = check || (physical && !!tracked!.hold);
     const done = !hold && installed > 0 && installed >= required;
-    return { line, required, installed, tracked: physical, hold, done };
+    return { line, required, installed, tracked: physical, hold, done,
+      ...(check ? { checkProjectId: String(line.project_id) } : {}) };
   });
   return { rows, hasMaterialsList: list.hasMaterialsList };
 }
@@ -25,7 +30,9 @@ export async function installationLines(db: Db, jobId: string) {
 /** Recheck current custody even when a job has no formal room visit plan.
  * Partially installed work needs an open minor punch item with a return owner. */
 export async function trackedInstallationConflict(db: Db, jobId: string, allowMinor = false): Promise<string | null> {
-  const tracked = (await installationLines(db, jobId)).rows.filter(r => r.tracked);
+  const { rows } = await installationLines(db, jobId);
+  if (rows.some(r => r.checkProjectId !== undefined)) return productCheckHold;
+  const tracked = rows.filter(r => r.tracked);
   if (tracked.some(r => r.hold)) return 'Review the current room allocation and equipment checks.';
   if (!tracked.length) return null;
   if (!tracked.some(r => r.installed > 0)) return 'Confirm the physical installation in Inventory.';

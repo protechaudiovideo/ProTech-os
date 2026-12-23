@@ -1,6 +1,6 @@
 # Purchasing and the GrokBot connector: feature list
 
-New in ProTech OS, plan §5.4 ("Purchasing, the big one"), decisions D-37 (ProTech OS prepares orders, GrokBot places them), D-39 (technicians have no purchasing; Mike sees sundry prices, not the business's finances) and D-41 (Mike has no set purchase limit; the Notion buy-out rules decide when orders are placed).
+ProTech OS prepares orders for authorized checkout. Technicians have no purchasing access. The PM can see authorized parts prices. The current limit for an unexpected purchase is $500 for the whole related issue, including related costs across carts. Bring anything higher to the owner. Lower approval thresholds still apply. These rules supersede the original D-41 note about an unlimited PM allowance.
 
 **Nothing is ordered, paid or sent by the app.** ProTech OS works out what to buy, builds each order and applies the approval rules. GrokBot places approved orders on the vendor sites and reports back with proof. Slack, tracking and the vendor inbox are off until their settings exist (and Slack and tracking also need `OUTBOUND_ENABLED=true`).
 
@@ -11,6 +11,12 @@ See [Receiving and staging](room-fulfillment.md) for room allocations, placement
 ## Protecting payment confirmations
 
 The signed-in board submits the job and customer shown when a person clicks the deposit button. Use both `expectedCoreProjectId` and `expectedCustomerId`, including explicit nulls for an unlinked list. A legacy direct session request without these fields can only mark the first deposit on unchanged records with the same original D-Tools ID. It cannot overwrite or withdraw a confirmation. Browser requests always include both IDs. If either changed, refresh the project before trying again. A manual confirmation on an earlier link is preserved. Check the current job’s stages in Projects and confirm against actual payment evidence. The date watcher can keep its existing schedule when the first manual confirmation is recorded. Only an administrator signed into Purchasing can set its deposit flag. This action records a fact and never initiates payment.
+
+## When a customer selection and the equipment disagree
+
+Open **Receiving and staging** on the affected item to see its [model, fit or finish review](room-fulfillment.md). Leave it out of new purchases. Continue with unrelated lines that have their own clearance. A cart with a linked discrepancy cannot be released until reviewed. A cleared review changes the evidence, so recheck the cart and obtain fresh approval where required.
+
+If checkout might already have happened, reconcile the supplier evidence. Keep a real order or receipt on file, separate the product and record any return through the normal process. Never order a replacement just because someone flagged a discrepancy. The owner still decides substitutions, early purchases and testing purchases.
 
 ## When a project is on hold
 
@@ -37,6 +43,14 @@ A location or shipment label can be a reason to pause buying even while the crew
 If ten units are required, one is ordered and the line says Onsite, the order does not tell you how many are there. Ask the team to count them. Use **Inventory → Project reservations → Receiving and staging** to check in actual units by room. For a linked shipment use the receipt on the order. If one arrived, the other nine may be needed. Check other stock and open orders first. If the goods are still with the vendor, correct the status and enter the actual order quantity. Keep the original receipt and approval.
 
 Review the current evidence when preparing an order and again before releasing it. A saved approval belongs to its original cart. If someone records equipment already supplied, staged or installed, reconcile the cart before checking out. An uncertain external submission requires provider evidence before another attempt. Do not rewrite the prior approval.
+
+## Warehouse and supplier checks
+
+**Check stock** lists shortages that need a count or a model check. **From inventory** shows matching units available to reserve. For a partial supply, reserve those units and order only the uncovered balance. **Receiving and staging** takes warehouse staff to the materials list. Project folders, physical holds, shelf links and earlier commitments reduce what other jobs can use.
+
+An inventory-only item stays in the warehouse workflow even when zero units are available or someone enters a vendor. Check the shelf and compare the original model or part number. If different models share the same label, keep the disputed units out of the cart until the team verifies them. Preserve an earlier hold until it is released or the exact part is confirmed.
+
+Choose **Other vendor…** only for a verified seller missing from the list. Enter its name without payment details, links or account information. The supplier stays on the existing request. If the request changes first, read it again. When a linked equipment line lacks a model, review the original record. A named custom item still allows an explicit owner decision.
 
 ## Owner decisions
 
@@ -90,9 +104,10 @@ A reassigned job cannot use another customer's signed agreement, deposit, cleara
 | PUR-014 | Courier note and the expected ship method when the T-14 window is gone: "Will Call pickup, courier to the site by T-4, recheck T-2" | Courier-first (S150) | `prepareOrders` | S |
 | PUR-015 | The standard deadline starts 14 days before installation. Allow longer for supplier lead time, shipping, testing and staging. Recheck affected orders after a visit changes. | §5.4 step 2 | `shortage.ts` `timingFor` | S "works out order-by dates…" |
 | PUR-020 | Subtract counted supply and pending requests once, including room reservations and matching free stock. A location flag cannot fill a partial delivery. Exclude dropped, returned and client-supplied lines and proposal allowances. | §5.4 step 1 | `shortage.ts` `computeShortages` | S "computes shortages…" |
-| PUR-021 | Shortages become open "shortage" requests by themselves, when To order is opened and daily. One request per line. The quantity follows the shortage, and a request that is no longer needed is cancelled. Requests that people or bots added are left alone. | "Shortages become purchase requests automatically" | `syncShortageRequests` | S "…no duplicates" |
+| PUR-021 | Eligible shortages become open requests when To order is opened and during daily checks. Inventory-only lines and disputed stock stay out of new suggestions. One request per line. The quantity follows the shortage, and a request that is no longer needed is cancelled. Requests that people or bots added are left alone. | "Shortages become purchase requests automatically" | `syncShortageRequests` | S "…no duplicates" |
 | PUR-022 | Mike or Ben adds an item by hand (on a job or as Business Expenses), changes the vendor or quantity, or removes it | §5.4 step 1 | `POST/PATCH /api/purchasing/requests`, To order screen | S, B |
-| PUR-023 | Items that come from inventory only, or that free stock covers, are listed under "From inventory, not ordered" | Inventory check | `to-order.tsx` | S |
+| PUR-023 | Separate stock that can be reserved from missing or ambiguous units. Inventory-only items remain blocked for manual requests and older carts. | Inventory check | `to-order.tsx`, `shortage.ts`, `fulfillment.ts`, `procurement.ts` | S, B |
+| PUR-026 | Save a verified seller on the original request and reject stale edits. | Supplier check | `request-vendor.ts`, `purchasing_request_vendor` | S, B |
 | PUR-024 | `createPurchaseRequest` for the daily report and bots | §5.6 | `requests.ts` | S |
 | PUR-025 | The To order screen lists jobs sorted by urgency (late, courier, due, due soon, later), each with its gates, timing chip, requests, vendor pickers and "Prepare orders" | §5.4 | `to-order.tsx` | B |
 | PUR-030 | Prepare: one order per vendor for each job batch. Each order stores its lines (linked to the Projects lines), PO name, ship-to, payment and courier notes, vendor fallbacks, install and order-by dates, and the approved total (dealer cost). | §5.4 step 3 | `orders.ts` `prepareOrders` | S, B |

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { fieldPrivate, type FieldRoom, type MaterialProof } from '@shared/field-visits';
 import type { FieldVisitRow } from '@shared/schema/field-visits';
 import { atLeast } from '@shared/modules';
+import { productCheckHold } from '@shared/product-checks';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
@@ -222,6 +223,8 @@ export function visitMaterials(row: FieldVisitRow, room: FieldRoom | undefined, 
       else if (allocation.staged < needed) hold = 'Finish staging for this room.';
     }
     if (row.phase === 'commissioning' && installed < needed) hold = 'Verify installation in this room before testing.';
+    // This check follows a required line even before allocation or in a later phase.
+    if (inventory?.hold === productCheckHold) hold = productCheckHold;
     lines.push({
       id,
       name: item?.name ?? 'Missing equipment',

@@ -12,9 +12,10 @@ import { isDroppedItem } from '@shared/projects/item-visibility';
 import { purchaseOrderEvents,purchaseOrderLines,purchaseOrders,purchaseRequests, type PurchaseRequest } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
-import { accountedFor, credited, itemTimings, matchedStock, matchesStock, roomRecords, type Room } from './fulfillment-data';
+import { accountedFor, credited, hasStockConflict, itemTimings, matchedStock, matchesStock, roomRecords, type Room } from './fulfillment-data';
 import { addDays, daysBetween, todayLocal, type JobContext } from './context';
 import { routeLine, type RouteResult } from './vendors';
+import { openProductChecks } from './product-check-data';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 type Row = Record<string, unknown>;
@@ -54,7 +55,7 @@ export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
       where o.project_id = ${projectId} and o.status in ('placed','shipped','partial','received')
       group by l.project_item_id
     ) placed on placed.project_item_id = i.id
-    where i.project_id = ${projectId} order by "group" nulls last, item_name`)).rows as Row[];
+    where i.project_id = ${projectId} order by "group" nulls last, item_name, i.id`)).rows as Row[];
   return rows
     .filter((r) => norm(r.installed) !== 'yes' && !isDroppedItem({ qtyRequired: r.qty_required as number | null, qtyOrdered: r.qty_ordered as number | null, qtyFromLocker: r.qty_from_locker as number | null, lastUpdatedStatus1: r.last_updated_status_1 as string | null, installed: r.installed as string | null }))
     .map((r) => {
@@ -167,9 +168,13 @@ export interface ShortageLine {
   pending: number;
   freeStock: number;
   toOrder: number;
+  stockConflict?: boolean;
+  productCheckDueOn?: string;
   route: RouteResult;
   openRequestId: string | null;
 }
+
+export const stockConflictHold = 'Check the model in Projects against the stock labels in Inventory. Different parts share a name.';
 
 // Proposal allowance, never a physical part. Keep named sundries like wire ties.
 export function isAllowance(name: string, rules: BusinessRules) {
@@ -185,6 +190,7 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
     !isAllowance(l.itemName, rules) && !isClientSupplied(l.status, l.whoSupplies) &&
     !['installed', 'returned'].includes(norm(l.status)) && !/^returns?$/i.test(l.group ?? ''));
   const pending = await pendingByLine(db, lines.map((l) => l.id));
+  const checks = await openProductChecks(db, lines.map(l => l.id));
   const stock = await matchedStock(db, lines.flatMap((l) => [l.itemName, l.partNumber ?? '']));
   const open = lines.length ? await db.select({ id: purchaseRequests.id, projectItemId: purchaseRequests.projectItemId }).from(purchaseRequests)
     .where(and(inArray(purchaseRequests.projectItemId, lines.map((l) => l.id)), inArray(purchaseRequests.status, ['open', 'flagged']))) : [];
@@ -192,6 +198,17 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
   for (const l of lines) {
     const assigned = rooms.filter(r => r.itemId === l.id);
     const { needed, hold } = purchaseNeed(l, assigned);
+    const productCheckDueOn = checks.get(l.id);
+    if (productCheckDueOn) {
+      // Leave this request visible. Until the product is confirmed neither a
+      // vendor order nor a warehouse pull can consume the available units.
+      out.push({
+        line: l, needed, pending: pending.get(l.id) ?? 0, freeStock: 0, toOrder: 0, productCheckDueOn,
+        route: { vendor: null, fallbacks: [], routeItems: null, note: null, inventoryOnly: false },
+        openRequestId: open.find(o => o.projectItemId === l.id)?.id ?? null,
+      });
+      continue;
+    }
     if (needed <= 0) continue;
     const p = pending.get(l.id) ?? 0;
     const own = stock.filter(row=>matchesStock({item:l.itemName,model:l.partNumber},row))
@@ -207,9 +224,17 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
       row.available-=take;
       if (free>=needed) break;
     }
-    const afterPending = Math.max(0, needed - p);
-    const toOrder = Math.max(0, afterPending - free);
-    out.push({ line: l, needed, pending: p, freeStock: free, toOrder, route: routeLine(l, rules), openRequestId: open.find((o) => o.projectItemId === l.id)?.id ?? null });
+    const route = routeLine(l, rules);
+    // Keep uncertain units out of both available stock and new purchases.
+    // Unlike toOrder, the conflict must survive the line's own open request.
+    const stockConflict = free < needed && hasStockConflict({ item: l.itemName, model: l.partNumber }, stock);
+    const toOrder = route.inventoryOnly || stockConflict ? 0 : Math.max(0, needed - p - free);
+    if (stockConflict) route.note = stockConflictHold;
+    out.push({
+      line: l, needed, pending: p, freeStock: free, toOrder, route,
+      ...(stockConflict ? { stockConflict } : {}),
+      openRequestId: open.find((o) => o.projectItemId === l.id)?.id ?? null,
+    });
   }
   return out;
 }
@@ -218,7 +243,7 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
 // synchronization and preparation of saved request IDs, even without a refresh.
 export function remainingRequest(s: ShortageLine, currentQuantity: number) {
   const elsewhere = Math.max(0, s.pending - currentQuantity);
-  return s.route.inventoryOnly ? 0 : Math.max(0, s.needed - elsewhere - s.freeStock);
+  return s.productCheckDueOn || s.route.inventoryOnly || s.stockConflict ? 0 : Math.max(0, s.needed - elsewhere - s.freeStock);
 }
 
 // Recompute only the open orders that actually contain a changed line. A
@@ -278,6 +303,11 @@ export async function syncShortageRequests(db: Db, job: JobContext, rules: Busin
   const seen = new Set<string>();
   for (const s of shortages) {
     const mine = existing.find((r) => r.projectItemId === s.line.id);
+    if (s.productCheckDueOn || (s.stockConflict && !s.route.inventoryOnly)) {
+      // A count awaiting review cannot prove that a saved request is unnecessary.
+      if (mine) seen.add(mine.id);
+      continue;
+    }
     const neededBy=windows.has(s.line.id) ? windows.get(s.line.id)!.orderBy : timing.orderBy;
     const want = remainingRequest(s, mine?.quantity ?? 0);
     if (want <= 0) continue;
@@ -302,8 +332,10 @@ export async function syncShortageRequests(db: Db, job: JobContext, rules: Busin
     }).onConflictDoNothing();
     added++;
   }
+  // An equipment status change may also remove a line from the shortage calculation.
+  const held = await openProductChecks(db, existing.flatMap(r => !seen.has(r.id) && r.projectItemId ? [r.projectItemId] : []));
   for (const r of existing) {
-    if (seen.has(r.id)) continue;
+    if (seen.has(r.id) || (r.projectItemId && held.has(r.projectItemId))) continue;
     await db.update(purchaseRequests).set({ status: 'cancelled', note: 'No longer short.', updatedAt: new Date() }).where(and(eq(purchaseRequests.id, r.id),eq(purchaseRequests.status,'open')));
     cancelled++;
   }

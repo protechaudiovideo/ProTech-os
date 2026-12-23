@@ -65,6 +65,10 @@ export function moneyPermissions(p: Principal) {
   return { finances: finances(p), runsJobs: jobAccess && runsJobs(p), field: jobAccess && isFieldUser(p), approve: p.isAdmin && session(p) };
 }
 
+function staffCloseout(p: Principal, view: Awaited<ReturnType<typeof closeoutView>>) {
+  return { ...view, lines: agent.closeoutLines(p, view.lines), sealing: sealingConfigured(), permissions: moneyPermissions(p) };
+}
+
 async function jobParam(db: Db, req: Request) {
   return jobOr404(db, uuidParam.parse(req.params.id));
 }
@@ -480,7 +484,7 @@ export function moneyRoutes(db: Db) {
     const p = currentPrincipal(req);
     need(session(p) && crmView(p) && projectAccess(p, 'view') && (runsJobs(p) || isFieldUser(p)), 'The closeout is for the field team and project managers.');
     const job = await jobParam(db, req);
-    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json(staffCloseout(p, await closeoutView(db, job.id, finances(p))));
   });
 
   r.post('/jobs/:id/closeout/lines/:itemId/installed', async (req, res) => {
@@ -491,7 +495,7 @@ export function moneyRoutes(db: Db) {
     const itemId = z.string().min(1).max(100).parse(req.params.itemId);
     const view = await confirmLineInstalled(db, job.id, itemId, { userId: p.userId, name: p.name }, body.installed);
     await audit(db, req, { module: 'projects', action: body.installed ? 'item.installed_confirmed' : 'item.installed_undone', entity: 'project_item', entityId: itemId, after: { jobId: job.id } });
-    res.json({ ...view, sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json(staffCloseout(p, view));
   });
 
   r.post('/jobs/:id/closeout/change-orders/ack', async (req, res) => {
@@ -501,7 +505,7 @@ export function moneyRoutes(db: Db) {
     const body = parseBody(z.object({ note: operationalNote.min(3).max(300) }), req);
     await saveCloseout(db, job.id, { changeOrdersAck: mark({ userId: p.userId, name: p.name }, body.note) });
     await audit(db, req, { module: 'crm', action: 'closeout.change_orders_acknowledged', entity: 'job', entityId: job.id, after: body });
-    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json(staffCloseout(p, await closeoutView(db, job.id, finances(p))));
   });
 
   r.post('/jobs/:id/closeout/register', async (req, res) => {
@@ -510,7 +514,7 @@ export function moneyRoutes(db: Db) {
     const job = await jobParam(db, req);
     const out = await syncRegister(db, job.id, { userId: p.userId, name: p.name });
     await audit(db, req, { module: 'service', action: 'site.register_synced', entity: 'service_site', entityId: out.site.id, after: { jobId: job.id, added: out.added, updated: out.updated } });
-    res.json({ ...(await closeoutView(db, job.id)), added: out.added, updated: out.updated, sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json({ ...staffCloseout(p, await closeoutView(db, job.id)), added: out.added, updated: out.updated });
   });
 
   // @mcp service_guide_preview
@@ -556,7 +560,7 @@ export function moneyRoutes(db: Db) {
       await saveCloseout(db, job.id, { planDecision: { ...mark({ userId: p.userId, name: p.name }, body.note), decision: 'declined' } });
       await audit(db, req, { module: 'crm', action: 'closeout.plan_declined', entity: 'job', entityId: job.id, after: { note: body.note } });
     }
-    res.json({ ...(await closeoutView(db, job.id, finances(p))), sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json(staffCloseout(p, await closeoutView(db, job.id, finances(p))));
   });
 
   // @mcp skip A human signs in to manage or approve invoices. Agents can use money_milestones and money_milestone_check.
@@ -567,7 +571,7 @@ export function moneyRoutes(db: Db) {
     const body = parseBody(z.object({ override: z.string().trim().max(300).optional() }), req);
     const view = await triggerFinalInvoice(db, job.id, { userId: p.userId, name: p.name, isAdmin: p.isAdmin }, body.override);
     await audit(db, req, { module: 'crm', action: 'closeout.final_invoice_triggered', entity: 'job', entityId: job.id, after: { override: body.override ?? null } });
-    res.json({ ...view, sealing: sealingConfigured(), permissions: moneyPermissions(p) });
+    res.json(staffCloseout(p, view));
   });
 
   // ---------- Today cards (for the lead's Today page; also handy for checks) ----------

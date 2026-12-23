@@ -99,6 +99,23 @@ function address(value: string) {
   return /^(?:"[^"<>@\r\n]*"\s*|[^<>,@"\r\n]*)<([^<>,\s]+)>$/.exec(raw)?.[1] ?? raw;
 }
 
+const currentMessage = (text: string) =>
+  text.split(/^\s*(?:>|On .{1,220}wrote:|---+\s*Original Message)/im)[0].trim();
+
+// An authenticated platform can refer many unrelated people from one mailbox.
+// Look for a referral notice or a customer block alongside contact fields.
+// These are reasons to pause only. Never take an identity from the body.
+function relayedContact(subject: string, message: string) {
+  const body = message.replace(/\s+/g, ' ');
+  if (!/\b(?:e-?mail(?: address)?|phone(?: number)?|mobile) *:|@[a-z0-9.-]+\.[a-z]{2,}\b/i.test(body)) return false;
+  const notice =
+    /\byou(?:['’]ve| have)? (?:just )?(?:received|got) (?:a|an|new) (?:[\w-]+ ){0,6}(?:inquiry|lead|referral|request)\b/i;
+  const referralTitle = /^new (?:customer )?(?:lead|referral)(?:$| *[!:.–-]| from\b)/i;
+  const customer =
+    /\b(?:customer|client|homeowner|consumer|lead)(?:['’]s)? (?:contact )?(?:details|info(?:rmation)?|e-?mail(?: address)?|phone(?: number)?)\b(?= *:| (?:first |full )?name\b| e-?mail\b| phone\b)/i;
+  return notice.test(subject) || notice.test(body) || referralTitle.test(subject) || customer.test(body);
+}
+
 export function parseMail(mail: Mail, channel: MailChannel, labelId: string | null): ParsedMessage | null {
   if (!Array.isArray(mail.labelIds) || mail.labelIds.some((k) => ['SENT', 'DRAFT', 'SPAM', 'TRASH'].includes(k)))
     return null;
@@ -122,7 +139,8 @@ export function parseMail(mail: Mail, channel: MailChannel, labelId: string | nu
     return review('Verify the sender and recipient in Gmail.');
   }
   let facts: InquiryFacts | null;
-  const text = textPart(mail.payload, 'text/plain') || textPart(mail.payload, 'text/html');
+  const plain = textPart(mail.payload, 'text/plain');
+  const text = plain || textPart(mail.payload, 'text/html');
   if (channel === 'website') {
     if (from !== wixSender || !wixSubject.test(subject) || to !== BUSINESS_MAILBOX)
       return review('Check the form notification in Gmail.');
@@ -130,7 +148,13 @@ export function parseMail(mail: Mail, channel: MailChannel, labelId: string | nu
   } else {
     if (/^(auto-replied|auto-generated)/i.test(one('auto-submitted')))
       return review('Check whether this is an automatic reply.');
-    const excerpt = text.split(/^\s*(?:>|On .{1,220}wrote:|---+\s*Original Message)/im)[0].trim();
+    const excerpt = currentMessage(text);
+    // A plain-text fallback may contain only a link to the HTML notification.
+    if (
+      relayedContact(subject, excerpt) ||
+      (plain && relayedContact(subject, currentMessage(textPart(mail.payload, 'text/html'))))
+    )
+      return review('Check first. Verify the referred customer in Gmail before selecting a contact.');
     const name = /^([^<>@]+)</.exec(one('from'))?.[1].trim().replace(/^"|"$/g, '');
     facts = excerpt
       ? {

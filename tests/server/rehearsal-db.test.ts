@@ -1,4 +1,5 @@
 // The Phase 6 rehearsal database switch (server/platform/rehearsal-db.ts).
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copyAccountsFromMain, pickDatabaseUrl, prepareRehearsalDatabase, usesRehearsalDatabase } from '../../server/platform/rehearsal-db';
@@ -15,15 +16,39 @@ describe('which database a process uses', () => {
   });
 });
 
-describe('preparing a schema-only rehearsal branch', () => {
-  const name = 'rehearsal_prep_test';
-  const adminUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_test');
-  let pool: pg.Pool;
-  const admin = async (sql: string) => {
-    const c = new pg.Client({ connectionString: adminUrl.toString() });
-    await c.connect();
-    try { await c.query(sql); } finally { await c.end(); }
+const adminUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_test');
+
+// Demo and production candidate tests can share a server. Only drop a scratch
+// database that this particular run successfully created.
+async function newRehearsal(kind: 'prep' | 'accounts') {
+  const name = `rehearsal_${kind}_${randomUUID().replaceAll('-', '')}_test`;
+  const admin = new pg.Client({ connectionString: adminUrl.toString() });
+  await admin.connect();
+  try {
+    await admin.query(`create database "${name}"`);
+  } catch (error) {
+    await admin.end();
+    throw error;
+  }
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  const pool = new pg.Pool({ connectionString: url.toString() });
+  return {
+    pool,
+    async close() {
+      try {
+        await pool.end();
+        await admin.query(`drop database "${name}"`);
+      } finally {
+        await admin.end();
+      }
+    },
   };
+}
+
+describe('preparing a schema-only rehearsal branch', () => {
+  let pool: pg.Pool;
+  let rehearsal: Awaited<ReturnType<typeof newRehearsal>> | undefined;
   // What a schema-only branch of main looks like: the app's schemas and tables, an empty migration history.
   const schemaOnly = async () => {
     await pool.query(`drop schema if exists core cascade; drop schema if exists kgear cascade; drop schema if exists drizzle cascade;
@@ -33,14 +58,11 @@ describe('preparing a schema-only rehearsal branch', () => {
   };
 
   beforeAll(async () => {
-    await admin(`drop database if exists ${name}`);
-    await admin(`create database ${name}`);
-    const url = new URL(adminUrl); url.pathname = `/${name}`;
-    pool = new pg.Pool({ connectionString: url.toString() });
+    rehearsal = await newRehearsal('prep');
+    pool = rehearsal.pool;
   });
   afterAll(async () => {
-    await pool.end();
-    await admin(`drop database if exists ${name}`);
+    await rehearsal?.close();
   });
 
   it('an empty database needs nothing', async () => {
@@ -90,14 +112,7 @@ describe('bringing the ProTech OS accounts across to the rehearsal database', ()
     await db.insert(userPermissionOverrides).values({ userId: tech.id, module: 'inventory', level: 'edit' });
 
     // "Rehearsal": an empty database with the schema and built-in roles, as a fresh preview build leaves it.
-    const adminUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_test');
-    const name = 'rehearsal_accounts_test';
-    const admin = new pg.Client({ connectionString: adminUrl.toString() });
-    await admin.connect();
-    await admin.query(`drop database if exists ${name}`);
-    await admin.query(`create database ${name}`);
-    const url = new URL(adminUrl); url.pathname = `/${name}`;
-    const pool = new pg.Pool({ connectionString: url.toString() });
+    const { pool, close } = await newRehearsal('accounts');
     let pat: { id: string } | undefined;
     try {
       const rdb = drizzle(pool);
@@ -133,9 +148,7 @@ describe('bringing the ProTech OS accounts across to the rehearsal database', ()
       expect(level.level).toBe('view');
       expect((await pool.query(`select module, level::text from core.user_permission_overrides`)).rows).toEqual([{ module: 'inventory', level: 'edit' }]);
     } finally {
-      await pool.end();
-      await admin.query(`drop database if exists ${name}`);
-      await admin.end();
+      await close();
     }
   }, 120_000);
 });

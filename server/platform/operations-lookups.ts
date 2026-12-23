@@ -24,7 +24,7 @@ async function lookup(ctx: ToolContext, module: 'projects' | 'inventory' | 'prot
 
 registerTool({
   name: 'protrack_delivery_status', module: 'protrack', access: 'read',
-  description: 'Check one inbound package by exact tracking number. Returns stored carrier, status and dates only. No carrier refresh.',
+  description: 'Check one inbound package by exact tracking number. Returns stored carrier, status and dates only. Use Eastern delivery time. A midnight UTC estimate is a calendar date. A delivery scan alone cannot confirm physical receipt. No carrier refresh.',
   input: { trackingNumber: z.string().trim().min(1).max(120).regex(/^[a-zA-Z0-9 -]+$/) },
   handler: ({ trackingNumber }, ctx) => lookup(ctx, 'protrack', async () => {
     const matches = await ctx.db.select({

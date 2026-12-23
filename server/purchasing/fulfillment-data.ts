@@ -4,6 +4,7 @@ import { custody, requirements, type Requirement } from '@shared/schema/fulfillm
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
+import { estimateDay } from '../protrack/delivery-day';
 import { promisedStock, type HoldCredits } from '../inventory/availability';
 import { kickoffProof } from '../lifecycle/kickoff';
 import { visitSchedule } from '../lifecycle/visit-schedule';
@@ -181,6 +182,8 @@ export interface Stock extends StockOption {
   barcode: string | null;
   quantity: number;
   credits: HoldCredits;
+  /** Distinct nonblank codes on eligible warehouse rows with this exact normalized display name. */
+  nameCodes: ReadonlySet<string>;
 }
 export function credited(stock: Stock, itemId: string) {
   return stock.credits.get(itemId)?.get(stock.id) ?? 0;
@@ -188,12 +191,32 @@ export function credited(stock: Stock, itemId: string) {
 export function availableFor(stock: Stock, itemId: string) {
   return stock.available + credited(stock, itemId);
 }
-export function matchesStock(m: { item: string; model: string | null }, row: Stock) {
-  const code = norm(m.model);
-  return (
-    !!(code && (code === norm(row.barcode) || code === norm(row.name))) ||
-    (!!norm(m.item) && norm(m.item) === norm(row.name) && (!code || !norm(row.barcode)))
-  );
+type StockNeed = Pick<Material, 'item' | 'model'>;
+
+// A code resolves an individual unit. A label alone cannot disambiguate different models.
+// Ignore quantities here so a hold or a previous allocation never changes identity.
+function stockMatch(m: StockNeed, row: Stock) {
+  const model = norm(m.model), barcode = norm(row.barcode), name = norm(row.name);
+  if (model && barcode === model) return 'match';
+  if (!name || (name !== model && name !== norm(m.item))) return 'other';
+  if (model && barcode && name !== model) return 'other';
+  if (row.nameCodes.size > 1) return 'conflict';
+  if (model && !barcode && row.nameCodes.size && !row.nameCodes.has(model)) return 'conflict';
+  return 'match';
+}
+
+export function matchesStock(m: StockNeed, row: Stock) {
+  return stockMatch(m, row) === 'match';
+}
+
+/** Exact units can still be used. Verify an ambiguous balance before buying more. */
+export function hasStockConflict(m: StockNeed, stock: readonly Stock[]) {
+  return stock.some(row => stockMatch(m, row) === 'conflict');
+}
+
+/** Restock only. An existing lot records where it came from even if a second model now shares its name. */
+export function isOriginalStock(m: StockNeed, row: Stock, inventoryId: string | null) {
+  return inventoryId === row.id && stockMatch(m, row) !== 'other';
 }
 export async function matchedStock(db: Db, keys: string[], lock = false): Promise<Stock[]> {
   const names = [...new Set(keys.map(norm).filter(Boolean))];
@@ -202,20 +225,29 @@ export async function matchedStock(db: Db, keys: string[], lock = false): Promis
     names.map((v) => sql`${v}`),
     sql`,`,
   );
-  const { rows } = await db.execute<Omit<Stock, 'available' | 'credits'>>(sql`
+  const { rows } = await db.execute<Omit<Stock, 'available' | 'credits' | 'nameCodes'>>(sql`
     select i.id,i.name,i.barcode,i.quantity,f.name as folder,l.name as location from inventory.items i
     join inventory.folders f on f.id=i.folder_id join inventory.locations l on l.id=f.location_id
     where lower(trim(l.name))<>'projects' and l.type='warehouse' and i.source_item_id is null
       and i.is_ordered is not true and (i.project_status is null or i.project_status='inventory')
       and i.quantity >= 0 and i.category<>'wire' and i.wire_length_ft is null and i.low_stock_length_ft is null
       and (i.category<>'consumable' or i.sundry_tracking_mode='quantity')
-      and (lower(trim(i.name)) in (${list}) or lower(trim(coalesce(i.barcode,''))) in (${list}))
+      and (lower(trim(regexp_replace(i.name, '[[:space:]]+', ' ', 'g'))) in (${list})
+        or lower(trim(regexp_replace(i.barcode, '[[:space:]]+', ' ', 'g'))) in (${list}))
     order by i.id ${lock ? sql`for update of i` : sql``}`);
+  const codes = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const name = norm(row.name), barcode = norm(row.barcode);
+    const group = codes.get(name) ?? new Set<string>();
+    if (barcode) group.add(barcode);
+    codes.set(name, group);
+  }
   const credits: HoldCredits = new Map();
   const promised = rows.length ? await promisedStock(db, credits) : new Map();
   return rows.map((r) => ({
     ...r,
     credits,
+    nameCodes: codes.get(norm(r.name))!,
     available: Math.max(0, r.quantity - (promised.get(r.id)?.promisedQuantity ?? 0)),
   }));
 }
@@ -234,7 +266,8 @@ export async function suppliers(db: Db, ids: string[]) {
     }>(sql`
     select l.id,l.project_item_id as "itemId",o.number,o.status,coalesce(l.placed_quantity,l.quantity) as placed,l.received_quantity as received,
       coalesce((select sum(c.quantity)::int from purchasing.custody c where c.order_line_id=l.id and c.replaces_id is null),0) as checked,
-      (select max(s.estimated_delivery)::text from purchasing.shipments s where s.order_id=o.id) as eta
+      (select to_char(max(${estimateDay(sql`s.estimated_delivery at time zone 'UTC'`)}), 'YYYY-MM-DD')
+        from purchasing.shipments s where s.order_id=o.id) as eta
     from purchasing.order_lines l join purchasing.orders o on o.id=l.order_id join projects.items i on i.id=l.project_item_id
     where l.project_item_id in (${sql.join(
       ids.map((id) => sql`${id}`),

@@ -11,9 +11,11 @@ import { dismissEmail } from "./inbox";
 import { audit } from "../core/audit";
 import { getPurchasingSettings, loadJobs } from './context';
 import { itemLabel } from './ledger-import';
-import { jobDemand, orderFilters, queuedRequests } from './queue-reads';
+import { jobDemand, linkedStockHold, orderFilters, productHoldFields, queuedRequests, requestChecks } from './queue-reads';
 import { searchOrdered } from './returns';
 import { remainingRequest, timingFor } from './shortage';
+import { requestVersion, requiresModelReview, routeLine, stockOnlyHold } from './vendors';
+import type { BusinessRules } from '@shared/business-rules';
 
 const projectId = z.string().trim().min(1).max(80).optional().describe('Projects materials list ID from purchasing_queue.');
 const offset = z.number().int().min(0).max(1_000_000).optional();
@@ -22,14 +24,17 @@ function paged<T>(rows: T[], start: number, size: number) {
   return { items: rows.slice(0, size), nextOffset: rows.length > size && start + size <= 1_000_000 ? start + size : null };
 }
 
-function requestSummary(r: PurchaseRequest) {
+function requestSummary(r: PurchaseRequest, rules: BusinessRules, neededBy = r.neededBy) {
   return { id: r.id, projectItemId: r.projectItemId, item: itemLabel(r.itemName, null), partNumber: r.partNumber,
-    quantity: r.quantity, status: r.status, vendor: r.vendor, source: r.source, purpose:r.purpose, neededBy: r.neededBy };
+    requestVersion: requestVersion(r),
+    ...(requiresModelReview(r) ? { modelReviewRequired: true } : {}),
+    ...(routeLine(r, rules).inventoryOnly ? { purchaseHold: stockOnlyHold } : {}),
+    quantity: r.quantity, status: r.status, vendor: r.vendor, source: r.source, purpose:r.purpose, neededBy };
 }
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. Manual acceptance and deposit clearance apply only to the same list and job. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Held lists stay out of the queue. Pass projectId to review a held list’s purchaseHold and saved requests without new demand, or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Never add them to demand.',
+  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. Manual acceptance and deposit clearance apply only to the same list and job. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Held lists stay out of the queue. Pass projectId to review a held list’s purchaseHold and saved requests without new demand, or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Use requestVersion and current vendor with purchasing_request_vendor for a confirmed seller. Respect purchaseHold on each item. A productCheckDueOn date means stop now, including before the deadline. Resolve the model, finish or fit in Receiving and staging. Verify modelReviewRequired on the original project line. Check stockConflict in Inventory before buying or reserving. Inventory-only demand with too little free stock needs warehouse review.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -37,7 +42,10 @@ registerTool({
       const rules = await getBusinessRules(tx);
       if (unassignedOnly) {
         const rows = await queuedRequests(tx, null, rules);
-        return { kind: 'unassigned', ...paged(rows.slice(offset).map(requestSummary), offset, limit) };
+        const checks = await requestChecks(tx, rows);
+        return { kind: 'unassigned', ...paged(rows.slice(offset).map(r => ({
+          ...requestSummary(r, rules), ...productHoldFields(r.projectItemId ? checks.get(r.projectItemId) : undefined),
+        })), offset, limit) };
       }
       const jobs = (await loadJobs(tx, projectId ? [projectId] : undefined)).filter(j => j.open && j.accepted);
       if (projectId && !jobs.length) throw notFound('That job is not on the order list.');
@@ -45,18 +53,25 @@ registerTool({
       const result = paged(jobs.slice(offset), offset, limit);
       const items = [];
       for (const job of result.items) {
-        const { shortages, byItem, requests } = await jobDemand(tx, job, rules);
+        const { shortages, byItem, requests, deadlines, checks } = await jobDemand(tx, job, rules);
         items.push({
           ...(job.purchaseHold ? { purchaseHold: job.purchaseHold } : {}),
           projectId: job.projectId, name: job.name, jobName: job.jobName, depositCleared: job.depositCleared, customerReviewRequired: !!job.customerConflict, timing: timingFor(job.installDate, rules),
           requests: requests.map(r => {
-            const s = r.source === 'shortage' && r.projectItemId ? byItem.get(r.projectItemId) : undefined;
-            return s && r.quantity > remainingRequest(s, r.quantity)
-              ? { ...requestSummary(r), quantityReviewRequired: true } : requestSummary(r);
+            const s = r.projectItemId ? byItem.get(r.projectItemId) : undefined;
+            const summary = requestSummary(r, rules, deadlines.get(r.id));
+            if (r.projectItemId && checks.has(r.projectItemId))
+              return { ...summary, ...productHoldFields(checks.get(r.projectItemId)) };
+            const hold = linkedStockHold(s);
+            if (hold) return { ...summary, ...(s?.stockConflict ? { stockConflict: true } : {}), purchaseHold: hold.message };
+            return r.source === 'shortage' && s && r.quantity > remainingRequest(s, r.quantity)
+              ? { ...summary, quantityReviewRequired: true } : summary;
           }),
-          demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId }) => ({
+          demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId, stockConflict, productCheckDueOn }) => ({
             projectItemId: line.id, item: itemLabel(line.itemName, null), partNumber: line.partNumber,
-            needed, pending, freeStock, inventoryOnly: route.inventoryOnly, toOrder: route.inventoryOnly ? 0 : toOrder, openRequestId,
+            needed, pending, freeStock, inventoryOnly: (productCheckDueOn ? routeLine(line, rules) : route).inventoryOnly, toOrder, openRequestId,
+            ...productHoldFields(productCheckDueOn),
+            ...(stockConflict ? { stockConflict } : {}),
           })),
         });
       }
@@ -119,12 +134,12 @@ registerTool({
 
 registerTool({
   name: 'purchasing_preview_orders', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Check open request IDs from purchasing_queue against actual preparation gates, including project holds and updated equipment quantities for generated requests. Preview groups by project and vendor. No order, approval, notification or claim is created.',
+  description: 'Check open request IDs from purchasing_queue against actual preparation gates, including project holds and updated equipment quantities for generated requests. Inventory-only items stay out even with a vendor. Stock conflicts and open model, fit or finish checks still block linked items after staff correct the quantity. Preview groups by project and vendor. Verify modelReviewRequired before approval. No order, approval, notification or claim is created.',
   input: { requestIds: z.array(z.string().uuid()).min(1).max(200) },
   async handler({ requestIds }, { db }) {
-    const { groups } = await planOrders(db, { requestIds });
+    const { groups, rules } = await planOrders(db, { requestIds });
     return Array.from(groups.values(), rows => ({
-      projectId: rows[0]!.projectId, vendor: rows[0]!.vendor, requests: rows.map(requestSummary),
+      projectId: rows[0]!.projectId, vendor: rows[0]!.vendor, requests: rows.map(r => requestSummary(r, rules)),
     }));
   },
 });

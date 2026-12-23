@@ -12,11 +12,14 @@ import { scopePurchaseEvidence } from './views';
 import { checkoutRoutes } from './checkout';
 import { requireModule } from '../access/middleware';
 import { confirmForCurrentJob } from './confirmations';
+import { editRequestVendor } from './request-vendor';
 
 export function purchasingRoutes(db:Db) {
   const routes = Router().use(scopePurchaseEvidence(db)).use(checkoutRoutes(db));
   // @mcp skip A person confirms acceptance. Only a signed-in admin may confirm payment.
   routes.post('/jobs/:projectId/flags', requireModule('purchasing', 'edit'), confirmForCurrentJob(db, purchasingBoard));
+  // @mcp purchasing_request_vendor
+  routes.patch('/requests/:id', requireModule('purchasing', 'edit'), editRequestVendor(db));
   return routes.use(purchasingBoard(db));
 }
 export { neededRoutes, purchasingWebhookRoutes } from './routes';

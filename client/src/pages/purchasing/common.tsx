@@ -26,7 +26,8 @@ export interface Request {
   partNumber: string | null; quantity: number; isSundry: boolean; vendor: string | null; note: string | null; neededBy: string | null;
   requestedByName: string | null; orderId: string | null; unitCostCents: number | null; priceHidden: boolean;
   canReviewCosts: boolean; issueRef: string | null; purpose: 'standard' | 'unexpected' | 'test' | 'substitution'; ancillaryCents: number | null;
-  freeStock?: number; needed?: number | null; routeNote?: string | null; fallbacks?: string[];
+  requestVersion?: string; modelReviewRequired?: boolean; freeStock?: number; needed?: number | null; routeNote?: string | null; fallbacks?: string[];
+  purchaseHold?: string; productCheckDueOn?: string;
 }
 
 export interface Timing { installDate: string | null; orderBy: string | null; courierBy: string | null; recheckOn: string | null; state: string; label: string; courier: boolean }

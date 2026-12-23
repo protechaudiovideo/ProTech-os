@@ -1,6 +1,7 @@
 import { phaseName, type FieldCheck, type VisitEvidence, type VisitView } from '@shared/field-visits';
 import type { FieldEvidenceRow, FieldVisitRow } from '@shared/schema/field-visits';
 import { atLeast } from '@shared/modules';
+import { productCheckHold } from '@shared/product-checks';
 import { isFieldUser, runsJobs } from '@shared/lifecycle';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
@@ -62,6 +63,8 @@ export function evaluateVisits(
     if (!manager) documentHolds.push('Assign an active project manager.');
     if (!room?.accepted && !room?.blockers.length) documentHolds.push('Accept this room at kickoff.');
     documentHolds.push(...(room?.blockers ?? []), ...engineering);
+    // Keep this visible on field and rack checks even after a previous dispatch.
+    for (const line of lines) if (line.hold === productCheckHold) documentHolds.push(line.name + ' · ' + line.hold);
     if (s.deposit !== true) documentHolds.push('Confirm the cleared deposit before releasing work.');
     if (row.phase === 'pre_drywall' && !prior?.approved)
       documentHolds.push('Finish the prewire inspection for this room.');
@@ -70,7 +73,7 @@ export function evaluateVisits(
     if (row.cancelledAt) documentHolds.push('This visit was cancelled.');
     const prepHolds = uniq([
       ...documentHolds,
-      ...lines.flatMap((l) => (l.hold ? [l.name + ' · ' + l.hold + (l.eta ? ' Due ' + l.eta + '.' : '')] : [])),
+      ...lines.flatMap((l) => (l.hold && l.hold !== productCheckHold ? [l.name + ' · ' + l.hold + (l.eta ? ' Due ' + l.eta + '.' : '')] : [])),
     ]);
     const historyRows = events.filter((e) => e.visitId === row.id);
     const history: VisitEvidence[] = historyRows.map((e) => ({

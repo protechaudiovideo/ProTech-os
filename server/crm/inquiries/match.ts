@@ -21,7 +21,7 @@ import {
   type MatchResult,
 } from '../matching';
 import { directoryClient, visibleCustomer } from '../visible';
-import { conflictingWork, requestEvidence, writtenSites } from './evidence';
+import { conflictingSites, conflictingWork, multipleSites, requestEvidence, writtenSites } from './evidence';
 
 const ids = (m: MatchResult) =>
   m.status === 'matched' ? [m.customerId] : m.status === 'several' ? m.candidateIds : [];
@@ -157,6 +157,9 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
   if (unclear) return review('Confirm whether this is new work or service.');
   if (f.phone && !usPhone(f.phone)) return review('Check the full telephone number.');
   if (!f.email && !f.phone) return review('Find a phone number or email in the original request.');
+  const mentioned = writtenSites(f);
+  if (multipleSites(f, mentioned))
+    return review('This request may cover more than one property. Confirm the contact and site.');
   const match = await identify(db, f);
   if (match.exact.length > 1 || (!match.exact.length && match.candidates.length)) return review(contactConflict);
   if (!match.exact.length) {
@@ -177,8 +180,7 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
   const matchingSites = f.address1 ? c.sites.filter((s) => sameSite(s, f)) : c.sites;
   if (matchingSites.length > 1 || (c.sites.length && !matchingSites.length)) return review(siteConflict);
   const site = matchingSites[0];
-  const mentioned = writtenSites(f);
-  if (mentioned.size > 1 || (site && mentioned.size && !mentioned.has(normAddress(site.address1)!)))
+  if (site && conflictingSites(mentioned, { address1: site.address1, address2: site.address2 ?? undefined }))
     return review(siteConflict);
   if (f.postalCode && site?.postalCode && normAddress(f.postalCode) !== normAddress(site.postalCode))
     return review(siteConflict);
@@ -231,7 +233,7 @@ export async function propose(db: Db, row: InquiryRow, canService: boolean): Pro
     const evidence = history.filter((h) => h.leadId === lead.id);
     const refs = evidence.flatMap((h) => (h.facts.projectRef ? [h.facts.projectRef] : []));
     if (f.postalCode && evidence.some((h) => h.facts.postalCode && h.facts.postalCode !== f.postalCode)) return false;
-    if (mentioned.size && evidence.some((h) => [...writtenSites(h.facts)].some((s) => !mentioned.has(s)))) return false;
+    if (evidence.some((h) => conflictingSites(mentioned, h.facts))) return false;
     if (f.projectRef) return refs.includes(f.projectRef);
     if (conflictingWork(row, lead.title, evidence)) return false;
     if (f.work && normName(f.work) !== normName(lead.title)) return false;

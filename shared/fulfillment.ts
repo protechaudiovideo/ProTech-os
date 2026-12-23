@@ -126,7 +126,14 @@ export const warehouseInput = { eventId: uuid, change: warehouseAction };
 export type WarehouseChange = z.infer<typeof warehouseAction>;
 export type WarehouseAction = WarehouseChange['action'];
 export type WarehouseEvent = { eventId: string; change: WarehouseChange };
+export interface StockCheck {
+  status: 'available' | 'partial' | 'unavailable' | 'no_match' | 'conflict';
+  needed: number;
+  available: number;
+}
 export interface WarehouseTask {
+  inventoryOnly?: boolean;
+  stockCheck?: StockCheck;
   projectId: string;
   jobId: string | null;
   project: string;
@@ -145,6 +152,7 @@ export interface StockOption {
   available: number;
 }
 export interface CustodyLot {
+  pullHold?: string;
   id: string;
   requirementId: string;
   state: CustodyState;
@@ -187,6 +195,12 @@ export interface RoomRequirement {
   remaining: number;
 }
 export interface WarehouseItem {
+  checkVersion?: string;
+  productCheck?: import('./product-checks').ProductCheck | null;
+  inventoryOnly?: boolean;
+  /** Preview only. Other lines on this list already counted these unreserved units. */
+  countedElsewhere?: number;
+  stockCheck?: StockCheck;
   itemId: string;
   item: string;
   room: string | null;
@@ -209,6 +223,8 @@ export interface WarehouseItem {
   }>;
 }
 export interface WarehouseBoard {
+  canVerifyCheck?: boolean;
+  canDismissCheck?: boolean;
   projects: Array<{ projectId: string; name: string; date: string | null }>;
   tasks: WarehouseTask[];
   visits: Array<{ visitId: string; phase: string; room: string; visitDate: string; itemIds: string[] }>;

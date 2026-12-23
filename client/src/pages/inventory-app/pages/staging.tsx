@@ -24,6 +24,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { productCheckHold } from '@shared/product-checks';
+import { canCheck, hasOpenCheck, ProductCheckDialog, ProductCheckNotice, type CheckEdit } from './product-check';
 import {
   isUsable,
   phaseLabel,
@@ -31,12 +33,14 @@ import {
   warehouseAction,
   type CustodyLot,
   type WarehouseBoard,
+  type StockCheck,
   type RoomRequirement,
   type WarehouseAction,
   type WarehouseItem,
 } from '@shared/fulfillment';
 
 const path = '/api/inventory/staging';
+const heldActions = new Set<WarehouseAction>(['reserve', 'pull', 'inspect', 'bench', 'stage', 'load', 'install']);
 const select = 'h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base sm:text-sm';
 const section = 'divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-line/70';
 const shortDate = (date: string | null) =>
@@ -73,7 +77,10 @@ type Open = (edit: Edit) => void;
 function actions(lot: CustodyLot, room: RoomRequirement, canCredit: boolean, canInstall: boolean): WarehouseAction[] {
   const options: WarehouseAction[] = [];
   const state = lot.state;
-  if (state === 'reserved') options.push('pull', 'release');
+  if (state === 'reserved') {
+    if (!lot.pullHold) options.push('pull');
+    options.push('release');
+  }
   if (state === 'picked_up') options.push('checkin');
   if (state === 'received') options.push('inspect');
   if (state === 'usable') {
@@ -96,6 +103,21 @@ function actions(lot: CustodyLot, room: RoomRequirement, canCredit: boolean, can
   return state === 'installed' ? options.reverse() : options;
 }
 
+function stockGuidance(check: StockCheck) {
+  switch (check.status) {
+    case 'no_match':
+      return 'No matching stock. Check the exact part and quantity in Inventory. Correct the label or barcode only if the parts are identical.';
+    case 'conflict':
+      return 'Stock details conflict. Check the exact part and model in Inventory before reserving.';
+    case 'unavailable':
+      return 'No matching units are free. Check the count and other reservations in Inventory.';
+    case 'partial':
+      return `Only ${check.available} of ${check.needed} available. Verify the part and check the remaining quantity in Inventory.`;
+    case 'available':
+      return `${check.available} available now. Verify the part, then reserve ${check.needed}. Stock is shared until reserved.`;
+  }
+}
+
 export default function StagingPage() {
   const params = new URLSearchParams(useSearch());
   const projectId = params.get('projectId') ?? '';
@@ -103,6 +125,7 @@ export default function StagingPage() {
   const [, go] = useLocation();
   const [filter, setFilter] = useState('');
   const [editing, setEditing] = useState<Edit>();
+  const [checking, setChecking] = useState<CheckEdit>();
   const cache = useQueryClient();
   const url = path + (projectId ? '?projectId=' + encodeURIComponent(projectId) : '');
   const { data, error, refetch } = useQuery({
@@ -113,7 +136,7 @@ export default function StagingPage() {
   });
   const close = () => setEditing(undefined);
   const back = projectId ? '/staging' : '/reservations';
-  if (error)
+  if (error && (!checking || !data))
     return (
       <div className="p-4">
         <Link className="text-sm text-primary" href={back}>
@@ -149,7 +172,7 @@ export default function StagingPage() {
         description={
           data.project
             ? 'Track each room from delivery to checkout.'
-            : 'NextFab · Pickups, inspections and bins ready for the crew.'
+            : 'NextFab · Stock checks, pickups, inspections and bins for the crew.'
         }
         className="mb-4"
         stats={
@@ -191,7 +214,8 @@ export default function StagingPage() {
             <div className={section}>
               {data.tasks.length === 0 && (
                 <p className="p-4 text-muted-foreground">
-                  Choose an accepted project to assign its first room. Receiving and checkout tasks will appear here.
+                  Choose an accepted project to assign its first room. Stock checks and receiving tasks appear
+                  here.
                 </p>
               )}
               {data.tasks.map((task, i) => (
@@ -200,7 +224,17 @@ export default function StagingPage() {
                   href={'~' + task.href}
                   className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted/50"
                 >
-                  <PackageCheck className="size-5 shrink-0 text-primary" />
+                  {task.stockCheck ? (
+                    <Boxes
+                      className={
+                        task.stockCheck.status === 'available'
+                          ? 'size-5 shrink-0 text-primary'
+                          : 'size-5 shrink-0 text-warn'
+                      }
+                    />
+                  ) : (
+                    <PackageCheck className="size-5 shrink-0 text-primary" />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{task.action}</span>
                     <span className="text-muted-foreground">
@@ -215,7 +249,9 @@ export default function StagingPage() {
           ) : (
             <>
               {!data.canEdit && (
-                <p className="text-muted-foreground">View only. An inventory editor can record custody.</p>
+                <p className="text-muted-foreground">
+                  {!data.canVerifyCheck && !data.canDismissCheck && 'View only. '}An inventory editor can record custody.
+                </p>
               )}
               {itemId ? (
                 <Link
@@ -256,24 +292,48 @@ export default function StagingPage() {
                             .join(' · ')}
                         </p>
                       </div>
-                      {data.canEdit && item.unassigned > 0 && (
-                        <Button size="sm" variant="outline" onClick={() => setEditing({ action: 'plan', item })}>
-                          <Plus />
-                          Assign room
-                        </Button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {canCheck('flag', data, item) && (
+                          <Button size="sm" variant="ghost" onClick={() => setChecking({ item, action: 'flag' })}>
+                            Flag discrepancy
+                          </Button>
+                        )}
+                        {data.canEdit && item.unassigned > 0 && (
+                          <Button size="sm" variant="outline" onClick={() => setEditing({ action: 'plan', item })}>
+                            <Plus />
+                            Assign room
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                    {item.hold && <p className="text-sm text-warn">{item.hold}</p>}
-                    {!!item.stock.length && (
-                      <p className="flex items-center gap-1.5 text-muted-foreground">
-                        <Boxes className="size-4 shrink-0" />
-                        {item.stock.reduce((n, s) => n + s.available, 0)} available in stock
+                    <ProductCheckNotice item={item} board={data} open={setChecking} />
+                    {item.hold && !(hasOpenCheck(item) && item.hold === productCheckHold) && (
+                      <p className="text-sm text-warn">{item.hold}</p>
+                    )}
+                    {item.stockCheck && !hasOpenCheck(item) ? (
+                      <p
+                        className={item.stockCheck.status === 'available' ? 'text-muted-foreground' : 'text-warn'}
+                      >
+                        <span className="font-medium">{item.inventoryOnly ? 'Stock only. ' : 'Warehouse stock. '}</span>
+                        {stockGuidance(item.stockCheck)}
+                      </p>
+                    ) : (
+                      !!item.stock.length && (
+                        <p className="flex items-center gap-1.5 text-muted-foreground">
+                          <Boxes className="size-4 shrink-0" />
+                          {item.stock.reduce((n, s) => n + s.available, 0)} available in stock
+                        </p>
+                      )
+                    )}
+                    {!!item.countedElsewhere && (
+                      <p className="text-muted-foreground">
+                        {item.countedElsewhere} already counted for other lines on this list. This estimate does not reserve stock.
                       </p>
                     )}
                     {item.orders.map((o) => (
                       <p key={o.id} className="text-muted-foreground">
-                        Order {o.number} · {o.received} received to inspect · {Math.max(0, o.pending - o.received)}{' '}
-                        outstanding
+                        Order {o.number} · {o.received} received{!hasOpenCheck(item) && ' to inspect'} ·{' '}
+                        {Math.max(0, o.pending - o.received)} outstanding
                       </p>
                     ))}
                   </div>
@@ -308,6 +368,9 @@ export default function StagingPage() {
           )}
         </>
       )}
+      {checking && (
+        <ProductCheckDialog edit={checking} board={data} path={path} close={() => setChecking(undefined)} />
+      )}
       {editing && (
         <EditDialog
           edit={editing}
@@ -337,6 +400,7 @@ function Room({
   open: Open;
 }) {
   const choose = (action: WarehouseAction, lot?: CustodyLot) => open({ action, item, room, lot });
+  const held = hasOpenCheck(item);
   return (
     <section className="space-y-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -366,7 +430,7 @@ function Room({
           </DropdownMenu>
         )}
       </div>
-      {room.hold && <p className="text-warn">{room.hold}</p>}
+      {room.hold && !(held && room.hold === productCheckHold) && <p className="text-warn">{room.hold}</p>}
       {room.returnRisk && !!room.remaining && <p className="text-warn">The return window may end before the visit.</p>}
       {room.courier ? (
         <p className="flex items-start gap-2">
@@ -379,7 +443,7 @@ function Room({
       )}
       {room.remaining > 0 && board.canEdit && (
         <div className="flex flex-wrap gap-2">
-          {item.stock.some((s) => s.available > 0) && (
+          {!held && item.stock.some((s) => s.available > 0) && (
             <Button size="sm" variant="outline" onClick={() => choose('reserve')}>
               Reserve stock
             </Button>
@@ -393,7 +457,8 @@ function Room({
         </div>
       )}
       {room.lots.map((l) => {
-        const [first, ...more] = actions(l, room, board.canCredit, board.canInstall);
+        const [first, ...more] = actions(l, room, board.canCredit, board.canInstall)
+          .filter((action) => !held || !heldActions.has(action));
         return (
           <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sunk p-3">
             <div className="min-w-0 flex-1 basis-48">
@@ -414,6 +479,9 @@ function Room({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+              {l.pullHold && !(held && l.pullHold === productCheckHold) && (
+                <p className="mt-1 text-warn">{l.pullHold}</p>
+              )}
               {l.creditPending && <p className="text-xs text-warn">Vendor credit pending</p>}
             </div>
             {board.canEdit && first && (

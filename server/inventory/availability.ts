@@ -67,11 +67,11 @@ interface StockRow {
   isReserved?: boolean;
 }
 
-const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
+const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
- * Works out how much of each stock row is promised to jobs. Linked lines take from their item; other lines
- * take from same-name (or barcode = part number) rows outside Projects, in the order given, until satisfied.
+ * Count existing room holds and links first, then exact barcodes, then older name-based promises.
+ * Preserve the supplied order within each group. A promise alone does not verify model compatibility.
  * `candidates` must include every stock row a line could come from (not only the rows on screen).
  */
 export function allocatePromises(candidates: StockRow[], promises: Awaited<ReturnType<typeof openInventoryPromises>>, credits?:HoldCredits): Map<string, Promised> {
@@ -95,16 +95,35 @@ export function allocatePromises(candidates: StockRow[], promises: Awaited<Retur
     return q;
   };
   const stock = candidates.filter((c) => !c.isReserved && !isProjectsLocation(c.locationName ?? ""));
-  for (const line of promises) {
-    let want = line.quantity;
-    const linked = line.linkedItemId ? stock.find((c) => c.id === line.linkedItemId) : undefined;
-    if (line.linkedItemId) {
-      if (linked) take(linked, line, want);
-      continue;
+  const byId = new Map(stock.map(row => [row.id, row]));
+  const byName = new Map<string, StockRow[]>();
+  const byCode = new Map<string, StockRow[]>();
+  for (const row of stock) {
+    for (const [index, key] of [[byName, norm(row.name)], [byCode, norm(row.barcode)]] as const) {
+      if (!key) continue;
+      const group = index.get(key) ?? [];
+      group.push(row);
+      index.set(key, group);
     }
-    for (const row of stock) {
-      if (want <= 0) break;
-      if (norm(row.name) === norm(line.itemName) || (!!line.sku && norm(row.barcode) === norm(line.sku))) want -= take(row, line, want);
+  }
+  for (const line of promises) {
+    if (!line.linkedItemId) continue;
+    const row = byId.get(line.linkedItemId);
+    if (row) take(row, line, line.quantity);
+  }
+  const remaining = promises.filter(line => !line.linkedItemId).map(line => {
+    let want = line.quantity;
+    for (const row of byCode.get(norm(line.sku)) ?? []) {
+      want -= take(row, line, want);
+      if (!want) break;
+    }
+    return { line, want };
+  });
+  for (const { line, want } of remaining) {
+    let left = want;
+    for (const row of byName.get(norm(line.itemName)) ?? []) {
+      if (left <= 0) break;
+      left -= take(row, line, left);
     }
   }
   return out;
@@ -117,7 +136,10 @@ async function stockFor(names: string[], ids: string[], database = db): Promise<
   const rows = (await database.execute(sql`
     select it.id, it.name, it.barcode, it.quantity, loc.name as location_name
     from inventory.items it join inventory.folders f on f.id = it.folder_id join inventory.locations loc on loc.id = f.location_id
-    where lower(trim(loc.name)) <> 'projects' and (lower(it.name) in (${list(names)}) or lower(coalesce(it.barcode, '')) in (${list(names)}) or it.id in (${list(ids)}))
+    where lower(trim(loc.name)) <> 'projects' and (
+      lower(trim(regexp_replace(it.name, '[[:space:]]+', ' ', 'g'))) in (${list(names)})
+      or lower(trim(regexp_replace(it.barcode, '[[:space:]]+', ' ', 'g'))) in (${list(names)})
+      or it.id in (${list(ids)}))
     order by loc.sort_order, loc.name, f.sort_order, f.name, it.sort_order, it.created_at`)).rows as Row[];
   return rows.map((r) => ({ id: String(r.id), name: String(r.name), barcode: (r.barcode as string | null) ?? null, quantity: Number(r.quantity ?? 0), locationName: String(r.location_name) }));
 }

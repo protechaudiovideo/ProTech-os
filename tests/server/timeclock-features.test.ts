@@ -2,9 +2,9 @@
 // rules, the approval switch, admin edits, workers, paychecks, Wise quotes (fake Wise), bot tools.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { notifications } from '@shared/schema';
-import { clockInRequests, paychecks, projects, ptoRequests, timeEntries, users as workers } from '@shared/schema/timeclock';
+import { appSettings, clockInRequests, paychecks, projects, ptoRequests, timeEntries, users as workers } from '@shared/schema/timeclock';
 import { payrollDateRange } from '@shared/timeclock/payroll-period';
 import { resetTimeclockApp } from '../../server/timeclock';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
@@ -32,6 +32,21 @@ async function setup() {
 
 const entry = (userId: string, start: string, end: string | null, extra: Record<string, unknown> = {}) =>
   ({ userId, locationType: 'warehouse', clockInTime: new Date(start), clockOutTime: end ? new Date(end) : null, ...extra });
+
+// Entry writes return before the audit worker finishes. Wait for its final delivery write
+// before resetDb truncates the users and notifications referenced by that worker.
+async function expectAuditDelivery(...events: [entryId: string, action: 'created' | 'updated' | 'deleted', source: string][]) {
+  await vi.waitFor(async () => {
+    const rows = await db.select().from(appSettings).where(like(appSettings.key, 'time-change-audit:%'));
+    expect(rows.map(({ value }) => JSON.parse(value).status)).toEqual(events.map(() => 'delivered'));
+  }, { timeout: 5_000 });
+
+  const audits = await db.select().from(notifications).where(eq(notifications.kind, 'time-change-audit'));
+  for (const [id, action, source] of events) {
+    const note = audits.find((n) => n.title === `Time entry ${action}` && n.body?.includes(`Time entry ID: ${id}`));
+    expect(note?.body).toContain(`Source: ${source}`);
+  }
+}
 
 describe('Timeclock features', () => {
   it('TCK-030/031/032/034/035: owner checks, one pending request per entry, and the approval switch', async () => {
@@ -61,6 +76,10 @@ describe('Timeclock features', () => {
     const adminReq = await admin.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-02T13:00:00Z', requestedClockOutTime: '2026-12-02T15:00:00Z', locationType: 'warehouse' });
     expect(adminReq.body.status).toBe('approved');
     expect(adminReq.body.entry.isManual).toBe(true);
+    await expectAuditDelivery(
+      [auto.body.entry.id, 'created', 'autoapproved_clock_in_request'],
+      [adminReq.body.entry.id, 'created', 'autoapproved_clock_in_request'],
+    );
   });
 
   it('TCK-057/058/060: admin and project-manager edits follow the app rules; only admins delete', async () => {
@@ -78,6 +97,7 @@ describe('Timeclock features', () => {
     const list = (await admin.get('/api/timeclock/time-adjustment/users')).body as Array<Record<string, unknown>>;
     expect(Object.keys(list[0]!).sort()).toEqual(['displayName', 'driveTimeAllowance', 'employmentType', 'id', 'isActive', 'role', 'username']);
     expect((await admin.delete(`/api/timeclock/time-entries/${e!.id}`)).status).toBe(200);
+    await expectAuditDelivery([e!.id, 'updated', 'admin_time_entry_edit'], [e!.id, 'deleted', 'user_delete']);
   });
 
   it('keeps historical jobs on corrections but rejects new time against unlinked or invented projects', async () => {
@@ -103,6 +123,7 @@ describe('Timeclock features', () => {
     const correction = await edit({ notes: 'Adjusted notes' });
     expect(correction.status).toBe(200);
     expect(correction.body).toMatchObject({ projectId: old!.id, notes: 'Adjusted notes' });
+    await expectAuditDelivery([past!.id, 'updated', 'admin_time_entry_edit']);
   });
 
   it('TCK-074/083 (A-TCK-12): archived workers keep their names in project hours and cannot get new time', async () => {
@@ -273,5 +294,10 @@ describe('Timeclock features', () => {
     const review = (await call('review_weekly_inconsistencies', { weekStart: '2026-11-30T12:00:00Z' })).body.result;
     expect(review.timezone).toBe('America/New_York');
     expect(review.findings.some((f: { code: string }) => f.code === 'open_shift')).toBe(true);
+    await expectAuditDelivery(
+      [e!.id, 'updated', 'mcp'],
+      [e!.id, 'deleted', 'mcp'],
+      [approved.body.result.entry.id, 'created', 'mcp_approved_clock_in_request'],
+    );
   });
 });

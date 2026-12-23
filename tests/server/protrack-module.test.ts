@@ -1279,6 +1279,41 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     expect((await db.select().from(PT.scanState).where(eq(PT.scanState.userId, bot.id)))[0]!.requestedAt).toBeTruthy();
   });
 
+  it('finds split shipments by exact purchase order with the processed screen’s partial search and separate returns', async () => {
+    const { bot, mint } = await botTokens('Receiving', 'technician');
+    const token = await mint(['protrack:read']);
+    const [actor] = await db.insert(PT.users).values({ coreUserId: bot.id, email: bot.email, role: 'technician' }).returning();
+    const rows = await db.insert(PT.packages).values(
+      ['  PO-%_78  ', 'po-%_78', 'PO-%_781', 'PO-99978', null, 'Po-%_78'].map((poNumber, index) => ({
+        userId: actor.id, name: index === 4 ? 'PO-%_78' : 'Supplier', trackingNumber: 'TEST-SHIP-' + index,
+        poNumber, isReturn: index === 5, isArchived: index === 1, carrier: 'fedex' as const,
+        status: index === 1 ? 'delivered' as const : 'processed' as const, photos: ['/objects/private-fixture'],
+        emailSubject: 'private-fixture', amazonTrackingUrl: 'https://example.test/private-fixture',
+      })),
+    ).returning();
+    const ids = async (args: Record<string, unknown>) => {
+      const res = await call(token, 'list_packages', args);
+      expect(res.isError, res.text).toBe(false);
+      expect(res.text).not.toContain('private-fixture');
+      return res.json.items.map((item: { id: string }) => item.id).sort();
+    };
+    const filter = { poNumber: '  po-%_78 ' };
+    expect(await ids(filter)).toEqual([rows[0].id, rows[1].id].sort());
+    expect(await ids({ ...filter, archived: false })).toEqual([rows[0].id]);
+    expect(await ids({ ...filter, status: 'delivered' })).toEqual([rows[1].id]);
+    expect(await ids({ ...filter, isReturn: true })).toEqual([rows[5].id]);
+    expect(await ids({ ...filter, search: 'Ship-1' })).toEqual([rows[1].id]);
+    expect(await ids({ poNumber: 'po-%' })).toEqual([]);
+    expect((await call(token, 'list_packages', { poNumber: '  ' })).isError).toBe(true);
+    const first = await ids({ ...filter, limit: 1 });
+    expect([...first, ...await ids({ ...filter, limit: 1, offset: 1 })].sort()).toEqual(await ids(filter));
+    for (const search of ['fedEX', '781']) {
+      const screen = await storage.getProcessedPackagesPage({ search, limit: 20, offset: 0 });
+      expect(screen.total).toBe(search === '781' ? 1 : 4);
+      expect(await ids({ search, status: 'processed' })).toEqual(screen.packages.map(p => p.id).sort());
+    }
+  });
+
   it('outputs are redacted (TRK-113) and read tools page', async () => {
     const { mint } = await botTokens('GrokBot', 'admin');
     const token = await mint(['protrack:read', 'protrack:write']);

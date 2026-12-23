@@ -757,6 +757,13 @@
       "when": 1797541500107,
       "tag": "0107_payment_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797541500108,
+      "tag": "0108_product_checks",
+      "breakpoints": true
     }
   ]
 }

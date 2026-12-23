@@ -12,9 +12,10 @@ import type { OrderMismatch, PurchaseOrder, PurchaseOrderLine, PurchaseRequest }
 import type { RequestHandler } from 'express';
 import type { Principal } from '../access/permissions';
 import { STATUS_LABELS, getOrderRow, orderLines, orderTitle } from './orders';
-import { vendorDef } from './vendors';
+import { requestVersion, requiresModelReview, vendorDef } from './vendors';
 import { purchaseOwner } from './owner';
 import { claimChecks } from './procurement';
+import { productHoldFields, requestChecks } from './queue-reads';
 
 // Approval is historical. Read current dates for an open cart without
 // refreshing the list or exposing the price-sensitive reasons for a hold.
@@ -105,6 +106,8 @@ export function requestView(p: Principal, r: PurchaseRequest) {
   const cost = seesLineCost(p, r);
   return {
     id: r.id, projectId: r.projectId, projectItemId: r.projectItemId, source: r.source, status: r.status, itemName: r.itemName, brand: r.brand,
+    requestVersion: requestVersion(r),
+    ...(requiresModelReview(r) ? { modelReviewRequired: true } : {}),
     issueRef:r.issueRef, purpose:r.purpose, ancillaryCents:cost ? r.ancillaryCents : null,
     canReviewCosts:p.via==='session' && (p.isAdmin || (cost && p.roleKey==='project_manager' && r.source!=='shortage')),
     partNumber: r.partNumber, quantity: r.quantity, isSundry: r.isSundry, vendor: r.vendor, note: r.note, neededBy: r.neededBy,
@@ -135,7 +138,29 @@ async function scopeOrderTotals(db: Db, orders: ResponseRow[]) {
     ? {...o, totalHidden:true, approvedTotalCents:null, placedTotalCents:null}
     : o);
 }
+// The board already applies the caller's line and cost permissions. Attach only
+// the generic hold and due date, including on requests with no current shortage.
+type BoardRequest = { projectItemId: string | null };
+type BoardResult = { requests?: BoardRequest[]; jobs?: { requests: BoardRequest[] }[]; other?: BoardRequest[] };
+async function includeProductHolds(db: Db, result: BoardResult) {
+  const rows = [...(result.requests ?? []), ...(result.other ?? []), ...(result.jobs ?? []).flatMap(job => job.requests)];
+  const checks = await requestChecks(db, rows);
+  for (const row of rows) {
+    if (row.projectItemId) Object.assign(row, productHoldFields(checks.get(row.projectItemId)));
+  }
+  return result;
+}
 export const scopePurchaseEvidence = (db:Db):RequestHandler => async (req,res,next)=>{
+  if ((req.method === 'GET' && /^\/to-order(?:\/[^/]+)?\/?$/i.test(req.path)) ||
+      (req.method === 'POST' && /^\/jobs\/[^/]+\/flags\/?$/i.test(req.path))) {
+    const send = res.json.bind(res);
+    res.json = (body?: BoardResult) => {
+      if (!body?.jobs && !body?.requests) return send(body);
+      includeProductHolds(db, body).then(send).catch(next);
+      return res;
+    };
+    return next();
+  }
   if (req.method!=='GET') return next();
   if (/^\/meta\/?$/i.test(req.path) && req.principal) {
     const status = await purchaseOwner(db,req.principal);

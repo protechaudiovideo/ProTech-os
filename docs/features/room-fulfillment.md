@@ -14,6 +14,15 @@ Open **Inventory → Project reservations → Receiving and staging**. A purchas
 
 An item on order, a location flag and a courier ETA do not count as staged. A room hold cannot cancel a crew's other work. Review the current material, site and staffing constraints for each visit.
 
+## Check a model, fit or finish
+
+Open the project in **Receiving and staging** and choose **Flag discrepancy** on the affected line. This works on an accepted project even if a prior order has no linked purchase order in ProTech OS.
+
+1. Choose model, fit or finish. Record what is known about the approved selection and what is actually present. Leave unknown values blank. Give the PM a due date and a short reference such as “Packing slip, line 3”. Omit client correspondence, contact details, prices and passwords.
+2. Keep the item separate. Review the original selection, the exact product and the physical label or measurement. Receiving and corrections remain available. A carrier scan, warehouse location or cleared deposit cannot resolve this check. Unrelated work with sufficient evidence can still proceed.
+3. Once the product matches, a signed-in project manager or administrator can **Verify match** with the confirmed value and a verification reference. If a recorded selection differs, the check stays open. If the line or customer has changed, review it again. Previous selection details are hidden on a reassigned line. Only the signed-in owner can **Dismiss error**, with a reason.
+4. Recheck purchasing and the affected visit. A match never approves a substitution, authorizes a purchase, changes a client selection, replaces receipt or commissioning evidence, or sends a message.
+
 ## Purchase review
 
 All job purchases require an active accepted project and cleared deposit. A calendar hold, promised payment or PM handoff cannot clear the payment gate. Current unpaid or reversed acceptance installments take precedence over older confirmations. **Review early purchase** lets a signed-in owner review the exact selected requests and record evidence. Changing the approved items, quantities, prices or payment record requires fresh review. The exception leaves field work and the deposit status unchanged.

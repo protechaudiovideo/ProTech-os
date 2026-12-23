@@ -47,7 +47,7 @@ test('directory filters and payment summaries stay reachable without sideways sc
   }
 });
 
-test('status controls fit on narrow phones and document titles have space beside the tablet sidebar', async ({ page }) => {
+test('status controls fit on narrow phones and document titles have space beside the tablet sidebar', async ({ page, baseURL }, info) => {
   await login(page, 'admin@e2e.test');
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/auto-sms');
@@ -56,7 +56,22 @@ test('status controls fit on narrow phones and document titles have space beside
   // Keep all four summaries on one line without clipping their labels.
   expect(await stats.evaluateAll(rows => new Set(rows.map(row => row.getBoundingClientRect().top)).size)).toBe(1);
   expect(await stats.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
+
+  // An empty workspace shows a welcome panel instead of the board's stage tabs.
+  const workspace = '/api/proposals/workspace';
+  let { revision } = await (await page.request.get(workspace)).json();
+  async function save(command: object) {
+    const response = await page.request.post(workspace, { headers: { Origin: baseURL! }, data: { command, revision } });
+    await expect(response).toBeOK();
+    const saved = await response.json();
+    revision = saved.revision;
+    return saved.selectedId;
+  }
+  const name = `Media room ${info.project.name} ${info.retry}`;
+  const clientId = await save({ type: 'client.save', client: { name: `Layout fixture ${name}` } });
+  await save({ type: 'opportunity.create', clientId, name });
   await page.goto('/proposals/opportunities');
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
   const tabs = page.locator('.board-pick-chip');
   await expect(tabs.first()).toBeVisible();
   expect(await tabs.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);

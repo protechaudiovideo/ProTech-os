@@ -21,6 +21,7 @@ import {
   submitOrder,
 } from './orders';
 import { loadJob } from './context';
+import { selectionHold } from './queue-reads';
 import { claimChecks, procurementCheck, relatedIssues, previewBasis } from './procurement';
 import { lockOrder, norm } from './fulfillment-data';
 import { paymentNoteFor } from './vendors';
@@ -88,13 +89,20 @@ async function reviewOrder(db: Db, order: PurchaseOrder, p: Principal) {
 }
 
 export async function verifyCheckout(db: Db, p: Principal, cart: z.infer<typeof cartSchema>) {
+  return db.transaction(async tx => {
+    await lockOrder(tx, cart.orderId);
+    return verifyLockedCheckout(tx, p, cart);
+  });
+}
+
+async function verifyLockedCheckout(db: Db, p: Principal, cart: z.infer<typeof cartSchema>) {
   const order = await getOrderRow(db, cart.orderId);
   if (order.status !== 'claimed' || order.claimedBy !== claimantOf(p).key)
     throw forbidden('Only the current claimant can check this cart.');
   const lines = await orderLines(db, order.id);
   if (!orderCostsVisible(p, lines))
     throw forbidden('Ask an authorized buyer with access to the complete order to check this cart.');
-  const { holds } = await claimChecks(db, order, lines);
+  const { holds } = await claimChecks(db, order, lines, true);
   if (!order.claimExpiresAt || order.claimExpiresAt <= new Date())
     holds.push('The checkout claim expired. Reconcile with the vendor.');
   if (norm(cart.vendor) !== norm(order.vendor)) holds.push('The vendor changed.');
@@ -141,7 +149,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including a project on hold, current physical counts, existing shipments and cable measurements. Never include payment credentials. Read-only, no purchase.',
+    'Current claimant only. Immediately before vendor submission check exact approved line IDs, SKUs, quantities, unit prices, ship method and complete charge including tax and shipping, all in cents. Stop on differences or changed gates, including a project on hold, current physical counts, existing shipments, stock-only routing, open or changed product checks, unresolved equipment identity and cable measurements. Never include payment credentials. Read-only, no purchase.',
   input: checkout,
   handler: (cart, { db, principal }) => verifyCheckout(db, principal, cart),
 });
@@ -151,7 +159,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Review current purchase holds, schedule changes, order-by date and uncertain vendor checkout status for one existing order. A held or uncertain order must not be retried. Only the signed-in company owner may verify an uncertain receipt or absence in Purchasing.',
+    'Review current purchase holds, schedule changes, order-by date and uncertain vendor checkout status for one existing order. A held or uncertain order must not be retried. Open product checks block checkout. After verification, staff must recheck the existing cart and obtain fresh approval. Only the signed-in company owner may verify an uncertain receipt or absence in Purchasing.',
   input: id,
   handler: async ({ orderId }, { db, principal }) => reviewOrder(db, await getOrderRow(db, orderId), principal),
 });
@@ -166,10 +174,12 @@ async function previewScope(db: Db, p: Principal, ids: string[]) {
     throw conflict('Choose open requests for one project.');
   const related = await relatedIssues(db, rows);
   const job = rows[0]!.projectId ? await loadJob(db, rows[0]!.projectId) : null;
+  const rules = await getBusinessRules(db);
+  const purchaseHold = await selectionHold(db, job, rows, rules);
   return {
     projectId: rows[0]!.projectId,
-    ...(job?.purchaseHold ? { purchaseHold: job.purchaseHold } : {}),
-    scope: !job?.purchaseHold && !job?.customerConflict && (await purchaseOwner(db, p)) === 'owner' ? previewBasis(rows, job) : null,
+    ...(purchaseHold ? { purchaseHold } : {}),
+    scope: !purchaseHold && !job?.customerConflict && (await purchaseOwner(db, p)) === 'owner' ? await previewBasis(db, rows, job) : null,
     requests: rows.map((r) => requestView(p, r)),
     issues: [...related.values()].map((issue) => ({
       requests: issue.rows.map((r) => r.id),
@@ -184,7 +194,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   description:
-    'Preview related unexpected costs across vendors and visible item prices for open request IDs from purchasing_queue. The preview is valid only for the current customer and job. A purchaseHold prevents early approval. Staff edit issue groups in Purchasing. Only the signed-in company owner may grant a scoped early purchase or clear a proposed substitution there. No purchases or writes.',
+    'Preview related unexpected costs across vendors and visible item prices for open request IDs from purchasing_queue. The preview is valid only for the current customer and job. A purchaseHold prevents early approval, including inventory-only items, unresolved stock conflicts and product checks. Check any modelReviewRequired against the sold scope. Staff edit issue groups in Purchasing. Only the signed-in company owner may grant a scoped early purchase or clear a proposed substitution there. No purchases or writes.',
   input: selection,
   handler: ({ requestIds }, { db, principal }) => previewScope(db, principal, requestIds),
 });

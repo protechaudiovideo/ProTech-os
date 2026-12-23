@@ -175,7 +175,7 @@ export function CostReview({ request: r }: { request: Request }) {
   );
 }
 
-export function StagingLink({ projectId }: { projectId: string }) {
+export function StagingLink({ projectId, itemId }: { projectId: string; itemId?: string }) {
   const { user } = useAuth();
   if (
     !user?.access.inventory ||
@@ -186,7 +186,7 @@ export function StagingLink({ projectId }: { projectId: string }) {
     return null;
   return (
     <Button asChild size="sm" variant="outline">
-      <Link href={'/inventory/staging?projectId=' + encodeURIComponent(projectId)}>
+      <Link href={'/inventory/staging?projectId=' + encodeURIComponent(projectId) + (itemId ? '&itemId=' + encodeURIComponent(itemId) : '')}>
         <Boxes />
         Receiving and staging
       </Link>
