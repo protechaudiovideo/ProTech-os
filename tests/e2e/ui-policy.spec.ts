@@ -30,6 +30,7 @@ test('directory filters and payment summaries stay reachable without sideways sc
     await page.goto('/' + route);
     const search = page.getByLabel('Search ' + name, { exact: true }).first();
     await expect(search).toBeVisible();
+    expect((await search.boundingBox())!.height).toBeLessThanOrEqual(36);
     await search.fill('Example');
     await search.clear();
     if (route === 'projects') {
@@ -52,6 +53,8 @@ test('status controls fit on narrow phones and document titles have space beside
   await page.goto('/auto-sms');
   await expect(page.getByTestId('stat-confirmed')).toBeVisible();
   const stats = page.locator('[data-testid^="stat-"]');
+  // Keep all four summaries on one line without clipping their labels.
+  expect(await stats.evaluateAll(rows => new Set(rows.map(row => row.getBoundingClientRect().top)).size)).toBe(1);
   expect(await stats.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true);
   await page.goto('/proposals/opportunities');
   const tabs = page.locator('.board-pick-chip');
@@ -61,8 +64,13 @@ test('status controls fit on narrow phones and document titles have space beside
     id: 'review', title: 'Change order for the family room audio installation', status: 'Completed',
     createdAt: '2026-01-01T12:00:00Z', updatedAt: '2026-01-01T12:00:00Z', recipients: [], fields: [], pageCount: 2,
   }] }));
-  await page.setViewportSize({ width: 820, height: 900 });
   await page.goto('/sign/documents');
+  const status = page.getByTestId('select-status');
+  const sort = page.getByTestId('select-sort');
+  await expect(status).toBeVisible();
+  await expect(sort).toBeVisible();
+  expect((await status.boundingBox())!.y).toBe((await sort.boundingBox())!.y);
+  await page.setViewportSize({ width: 820, height: 900 });
   const title = page.getByText('Change order for the family room audio installation');
   await expect(title).toBeVisible();
   expect((await title.boundingBox())!.height).toBeLessThan(80);

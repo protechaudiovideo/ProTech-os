@@ -72,7 +72,7 @@ function Capture({ close }: { close: () => void }) {
         if (!open && !save.isPending) close();
       }}
     >
-      <DialogContent className="max-md:[&_input:not([type=checkbox])]:h-11 max-md:[&_select]:h-11 max-md:[&_form_button]:min-h-11!">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Log an inquiry</DialogTitle>
           <DialogDescription>
@@ -89,7 +89,7 @@ function Capture({ close }: { close: () => void }) {
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="manual-channel">Source</Label>
-              <select id="manual-channel" name="channel" className={fieldClass + ' min-h-11 w-full px-3'}>
+              <select id="manual-channel" name="channel" className={fieldClass + ' h-9 w-full px-3'}>
                 {channels.map((k) => (
                   <option value={k} key={k}>
                     {channelLabel[k]}
@@ -107,7 +107,7 @@ function Capture({ close }: { close: () => void }) {
             </div>
             <div>
               <Label htmlFor="manual-intent">Request type</Label>
-              <select id="manual-intent" name="intent" className={fieldClass + ' min-h-11 w-full px-3'}>
+              <select id="manual-intent" name="intent" className={fieldClass + ' h-9 w-full px-3'}>
                 <option value="unknown">Check first</option>
                 <option value="sales">New work</option>
                 <option value="service">Service</option>
@@ -216,12 +216,12 @@ function History({ view }: { view: 'review' | 'all' }) {
         title="Inquiries"
         description="Check uncertain matches before linking a contact or project."
         actions={
-          <Button className="min-h-11 max-md:h-11" onClick={() => setAdding(true)}>
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus /> Log inquiry
           </Button>
         }
       />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <Segmented
           aria-label="Inquiry status"
           value={view}
@@ -241,7 +241,7 @@ function History({ view }: { view: 'review' | 'all' }) {
           <select
             id="filter-inquiry"
             value={channel}
-            className={fieldClass + ' min-h-11 max-md:h-11 max-w-full px-3'}
+            className={fieldClass + ' h-9 max-w-full px-3'}
             onChange={(e) => {
               setChannel(e.target.value);
               setPage(1);
@@ -255,7 +255,7 @@ function History({ view }: { view: 'review' | 'all' }) {
             ))}
           </select>
         </div>
-        <Button asChild variant="link" className="min-h-11 px-1 md:ml-auto">
+        <Button asChild variant="link" className="px-1 md:ml-auto">
           <Link href={inquiryPage + 'sources'}>Check sources</Link>
         </Button>
       </div>

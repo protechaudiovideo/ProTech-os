@@ -26,7 +26,7 @@ export function ServiceTabs() {
   );
 }
 
-export const serviceForm = 'max-sm:[&_input]:min-h-11! max-sm:[&_select]:min-h-11! max-sm:[&_button:not([aria-label])]:min-h-11!';
+export const serviceForm = '[&_input]:min-w-0 [&_select]:min-w-0';
 
 /** Search CRM customers by name, email or phone. */
 export function CustomerPicker({ value, onChange, testId = 'input-customer-search' }: { value: { id: string; name: string } | null; onChange: (c: { id: string; name: string } | null) => void; testId?: string }) {
@@ -44,7 +44,7 @@ export function CustomerPicker({ value, onChange, testId = 'input-customer-searc
         </div>
       )}
       {q.trim().length >= 2 && (data?.items ?? []).slice(0, 6).map((c) => (
-        <button key={c.id} type="button" className="block min-h-11! w-full rounded-lg bg-surface-sunk px-3 py-2 text-left [overflow-wrap:anywhere] text-sm hover:bg-accent" onClick={() => onChange({ id: c.id, name: c.displayName })} data-testid={`option-customer-${c.id}`}>
+        <button key={c.id} type="button" className="block w-full rounded-lg bg-surface-sunk px-2 py-1.5 text-left [overflow-wrap:anywhere] text-sm hover:bg-accent" onClick={() => onChange({ id: c.id, name: c.displayName })} data-testid={`option-customer-${c.id}`}>
           {c.displayName}{c.city ? <span className="text-muted-foreground"> · {c.city}</span> : null}
         </button>
       ))}

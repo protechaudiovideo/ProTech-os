@@ -39,7 +39,7 @@ export function PlansPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Service plans" description="Review coverage, renewal dates and pending approvals."
-        actions={perm?.runs && <Button className="max-sm:min-h-11!" size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
+        actions={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
       {data && (
         <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
           {data.tiers.map((t) => (
@@ -52,7 +52,7 @@ export function PlansPage() {
         </Section>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <select className={`${pillSelect} max-sm:min-h-11!`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
+        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
         {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">{data.stripe.label}</span>}
       </div>
       {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (

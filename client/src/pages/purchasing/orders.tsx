@@ -50,10 +50,10 @@ export function OrdersPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PurchasingTabs />
-      <PageHeader title="Orders" description="Follow orders from approval through delivery." actions={<Button variant="secondary" size="sm" className="max-md:h-11" asChild><Link href="/purchasing/ledger">Order ledger</Link></Button>} className="mb-4" />
+      <PageHeader title="Orders" description="Follow orders from approval through delivery." actions={<Button variant="secondary" size="sm" asChild><Link href="/purchasing/ledger">Order ledger</Link></Button>} className="mb-4" />
       <label className="mb-4 flex min-h-11 items-center justify-between gap-3 text-sm font-medium sm:hidden">
         Filter orders
-        <select className="min-h-11! min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
+        <select className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
           value={filters.find(f => f.active)?.href ?? filters[0].href}
           onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
           {filters.map(f => <option key={f.href} value={f.href}>{f.label}</option>)}

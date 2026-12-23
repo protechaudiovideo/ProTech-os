@@ -93,7 +93,7 @@ export function FilterSwitch<T extends string>({ value, onChange, options, label
 export const filterBar = 'no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0';
 
 // Keep directory filters visible together, even with four status choices and a stage picker.
-export const directoryFilters = 'flex flex-col gap-2 max-md:[&>div>button]:h-11 max-md:[&>div>button]:flex-auto max-md:[&>div>button]:px-1 md:flex-row md:flex-wrap md:items-center';
+export const directoryFilters = 'flex flex-col gap-2 max-md:[&>div>button]:flex-auto max-md:[&>div>button]:px-1 md:flex-row md:flex-wrap md:items-center';
 
 export function DirectorySearch({ label, hint, value, onChange, testId, className }: {
   label: string; hint: string; value: string; onChange: ChangeEventHandler<HTMLInputElement>; testId: string; className?: string;
@@ -101,7 +101,7 @@ export function DirectorySearch({ label, hint, value, onChange, testId, classNam
   return (
     <div className={cn('relative', className)}>
       <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" value={value} onChange={onChange} className="pl-8 max-md:h-11"
+      <Input type="search" value={value} onChange={onChange} className="pl-8"
         placeholder={label} aria-label={label} title={hint} data-testid={testId} />
     </div>
   );

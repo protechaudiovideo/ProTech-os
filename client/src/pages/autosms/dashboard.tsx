@@ -95,14 +95,14 @@ function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick
   return (
     <button
       type="button"
-      className={`min-w-0 px-3 py-2 text-left transition-colors ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
+      className={`min-w-0 px-1 py-1.5 text-center sm:px-3 sm:py-2 sm:text-left transition-colors ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
       onClick={onClick}
       aria-pressed={active}
       data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}
     >
       <p className="text-[15px] font-semibold leading-5 tabular-nums">{value}</p>
-      <p className={`flex items-center gap-1 whitespace-nowrap text-[11px] leading-4 ${labelColor || "text-muted-foreground"}`}>
-        <Icon className={`size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
+      <p className={`flex items-center justify-center sm:justify-start gap-1 whitespace-nowrap text-xs leading-4 ${labelColor || "text-muted-foreground"}`}>
+        <Icon className={`hidden sm:block size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
       </p>
     </button>
   );
@@ -443,14 +443,14 @@ export default function Dashboard() {
             size="sm"
             onClick={() => refreshMutation.mutate()}
             disabled={refreshMutation.isPending}
-            className="max-sm:size-11" aria-label="Refresh events" data-testid="button-refresh"
+            aria-label="Refresh events" data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>
           </Button>
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button size="sm" className="max-sm:h-11" data-testid="button-add-event">
+              <Button size="sm" data-testid="button-add-event">
                 <Plus className="w-4 h-4 sm:mr-1.5" />
                 Add Event
               </Button>
@@ -466,7 +466,7 @@ export default function Dashboard() {
       </div>
 
       {statsError && <LoadError label="message totals" error={statsError} retry={() => void retryStats()} />}
-      <div className="grid grid-cols-2 min-[480px]:grid-cols-4 divide-x divide-line max-[480px]:[&>button:nth-child(-n+2)]:border-b max-[480px]:[&>button:nth-child(2)]:border-r-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <StatCard
           title="Upcoming"
           value={statsError ? "—" : stats?.upcoming ?? "—"}
@@ -532,7 +532,7 @@ export default function Dashboard() {
           aria-label="Search events by name or phone" placeholder="Search name or phone..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="h-9 pl-9 max-sm:h-11"
+          className="h-9 pl-9"
           data-testid="input-search-events"
         />
       </div>

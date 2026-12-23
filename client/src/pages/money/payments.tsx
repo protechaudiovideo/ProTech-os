@@ -33,6 +33,8 @@ export function PaymentsPage() {
   return <Payments />;
 }
 
+const datePill = `${pill} max-[390px]:flex-col max-[390px]:items-stretch max-[390px]:gap-0 max-[390px]:h-auto! max-[390px]:pt-0.5`;
+
 function Payments() {
   const search = useSearch();
   const [, navigate] = useLocation();
@@ -53,18 +55,18 @@ function Payments() {
       ]} />}
       <div data-testid="payment-filters">
         <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
-          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-11 sm:max-w-xs md:h-9" data-testid="input-payment-search" /></div>
-        <FilterBar wrap>
-          <label htmlFor="pf-from" className={pill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
-          <label htmlFor="pf-to" className={pill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
-          <label htmlFor="pf-status" className={pill}><span className="text-ink-muted">Status</span>
+          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
+        <FilterBar wrap className="max-[390px]:[&>div]:grid-cols-[1.25fr_1fr]">
+          <label htmlFor="pf-from" className={datePill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+          <label htmlFor="pf-to" className={datePill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+          <label htmlFor="pf-status" className={pill}><span className="sr-only">Status</span>
             <select id="pf-status" className={pillControl} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} data-testid="select-payment-status">
-              <option value="">All</option>{PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABELS[s]}</option>)}<option value="voided">Undone</option>
+              <option value="">All statuses</option>{PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABELS[s]}</option>)}<option value="voided">Undone</option>
             </select>
           </label>
-          <label htmlFor="pf-method" className={pill}><span className="text-ink-muted">Method</span>
+          <label htmlFor="pf-method" className={pill}><span className="sr-only">Method</span>
             <select id="pf-method" className={pillControl} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} data-testid="select-payment-method-filter">
-              <option value="">All</option>{PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
+              <option value="">All methods</option>{PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
             </select>
           </label>
         </FilterBar>

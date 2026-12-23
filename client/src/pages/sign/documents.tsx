@@ -35,20 +35,22 @@ export default function Documents() {
       <PageHeader title="Documents" description="Find a document or signer."
         actions={<Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>} />
       {/* Size controls and columns against the space remaining beside the sidebar. */}
-      <div className="mb-4 grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[38rem]:flex">
-        <div className="relative @[22rem]:col-span-2 @[38rem]:flex-1">
+      <div className="mb-4 grid grid-cols-2 gap-2 @[38rem]:flex">
+        <div className="relative col-span-2 @[38rem]:flex-1">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" className="h-11 @[38rem]:h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" className="h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search" />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger aria-label="Filter by status" className="h-11 min-w-0 bg-surface text-[13px] @[38rem]:h-9 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by status" className="h-9 min-w-0 bg-surface text-[13px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.values(DocumentStatus).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-          <SelectTrigger aria-label="Sort documents" className="h-11 min-w-0 bg-surface text-[13px] @[38rem]:h-9 @[38rem]:w-44" data-testid="select-sort"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Sort documents" className="h-9 min-w-0 bg-surface text-[13px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-sort">
+            <SelectValue>{sort === "updated" ? <><span className="@max-[22rem]:hidden">Recently updated</span><span className="@[22rem]:hidden">Updated</span></> : undefined}</SelectValue>
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="updated">Recently updated</SelectItem>
             <SelectItem value="created">Newest first</SelectItem>
