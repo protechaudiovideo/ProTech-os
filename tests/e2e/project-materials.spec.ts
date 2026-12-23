@@ -14,6 +14,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   const item = { id: 'ap', projectId: project.id, location: 'Third Floor', system: 'Network', itemName: name,
     qtyRequired: 12, qtyOrdered: 1, pickupLocation1: null, installed: 'No', lastUpdatedStatus1: 'Stock' };
   const data: Record<string, unknown> = {
+    '/api/engineering/tests': { tasks: [] },
     '/api/auth/state': { user }, '/api/modules': modules, '/api/inbox/count': { open: 0 },
     '/api/notifications': { items: [], unread: 0 }, '/api/notifications/preferences': { categories: [] },
     '/api/projects/auth/user': user, '/api/projects/settings/features': {},
@@ -33,6 +34,13 @@ test.beforeEach(async ({ page, baseURL }) => {
     const { origin, pathname } = new URL(request.url());
     if (origin !== new URL(baseURL!).origin) return route.abort();
     if (!pathname.startsWith('/api/')) return route.continue();
+    if (page.url().includes('labor=1') && pathname === '/api/projects/projects/qa/items') {
+      return route.fulfill({ json: [
+        { ...item, qtyInstalled: 2, installHoursPerUnit: 1.5, programmingHoursPerUnit: 0.25 },
+        { ...item, id: 'tv', system: 'Video', itemName: 'TV', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 2, programmingHoursPerUnit: 0 },
+        { ...item, id: 'rack', location: 'Office', itemName: 'Rack', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 1, programmingHoursPerUnit: 1 },
+      ] });
+    }
     if (pathname === '/api/projects/items/ap' && request.method() === 'PATCH') {
       Object.assign(item, request.postDataJSON());
       return route.fulfill({ json: item });
@@ -274,11 +282,32 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
     await page.getByRole('option', { name: value, exact: true }).tap();
     await expect(trigger).toContainText(value);
     await expect(search).toHaveCount(0);
-    await resize(852);
+    await resize(page.viewportSize()!.height);
   }
+  await page.getByTestId('installHoursPerUnit').fill('0.75');
+  await page.getByTestId('programmingHoursPerUnit').fill('0');
   const saved = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/api/projects/items/ap'));
   await page.getByTestId('button-save-item').tap();
   expect((await saved).postDataJSON()).toMatchObject({
-    location: 'Kitchen', pickupLocation1: pickup, lastUpdatedStatus1: 'Ready',
+    location: 'Kitchen', pickupLocation1: pickup, lastUpdatedStatus1: 'Ready', installHoursPerUnit: 0.75, programmingHoursPerUnit: 0,
   });
+});
+
+test('labor estimates switch from installed to required units at every level', async ({ page }) => {
+  await page.goto('/jobs/projects/qa?labor=1');
+  const project = page.getByTestId('project-labor');
+  const room = page.locator('[data-material-room="Third Floor"]');
+  const system = room.getByTestId('header-system-network');
+  const row = room.getByTestId('row-item-ap').filter({ visible: true });
+  await expect(project).toContainText('7.5 h');
+  await expect(room.getByTestId('labor-line').first()).toContainText('5.5 h total');
+  await expect(system).toContainText('3.5 h total');
+  await expect(row).toContainText('Install 3 h');
+  await expect(row).toContainText('Programming 0.5 h');
+  await project.getByRole('button', { name: 'All required' }).click();
+  await expect(row).toContainText('21 h total');
+  await expect(system).toContainText('21 h total');
+  await expect(room.getByTestId('labor-line').first()).toContainText('23 h total');
+  await expect(project).toContainText('25 h');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });

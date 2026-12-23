@@ -1,3 +1,4 @@
+import { ProjectLabor, LaborLine } from "../components/project-labor";
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { EditIcon } from "@/components/ds/edit-icon";
@@ -151,6 +152,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [plannedLabor, setPlannedLabor] = useState(false);
   const [itemView, setItemView] = useState<"system" | "devices">("system");
   const jobLink = useJobLink("projects", id);
   const phone = useIsPhone();
@@ -984,6 +986,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </Group>
         </div>
 
+        {!itemsLoading && !itemError && projectItems.length > 0 && (
+          <ProjectLabor items={projectItems} planned={plannedLabor} onChange={setPlannedLabor} />
+        )}
         <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
           {stats.map((stat) => (
             <button
@@ -1304,6 +1309,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                       </span>
                     </div>
                     
+                    <LaborLine items={Object.values(groupedByLocationAndSystem[location]).flat()} planned={plannedLabor} />
                     {/* Systems within this location */}
                     <div className="space-y-2 pl-0 md:pl-4">
                       {systemsInLocation.map((system) => {
@@ -1374,11 +1380,13 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                       </span>
                                     </div>
                                   </div>
+                                  <LaborLine items={items} planned={plannedLabor} />
                                 </CardHeader>
                               </CollapsibleTrigger>
                               <CollapsibleContent>
                                 <CardContent className="p-0 border-t border-border/60">
-                                  <MaterialsTable 
+                                  <MaterialsTable
+                                    planned={plannedLabor}
                                     items={items} 
                                     onItemClick={(itemId) => setSelectedItemId(itemId)}
                                     projectId={id!}

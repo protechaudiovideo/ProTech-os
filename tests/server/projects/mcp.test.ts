@@ -39,7 +39,7 @@ import multer from "multer";
 import { eq, like } from "drizzle-orm";
 import { db, resetDb } from "../helpers";
 import { auditLog } from "@shared/schema";
-import { projects } from "@shared/schema/projects";
+import { items, projects } from "@shared/schema/projects";
 import { resetProjectsApp } from "../../../server/projects";
 import { MCP_TOOL_MANIFEST, safeOutput } from "../../../server/projects/mcp-tools";
 import { routeOperation, MCP_FILE_LIMIT } from "../../../server/projects/mcp-route-adapter";
@@ -187,6 +187,47 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     assert.ok(audits.some(a => a.action === "tool.projects_delete_project"));
     const auditText = JSON.stringify(audits);
     assert.ok(!auditText.includes(read) && !auditText.includes(full));
+  });
+
+  it("reports estimates across pages and sections, with writes limited to project editors", async () => {
+    const tools = await listTools(full);
+    assert.match(JSON.stringify(tools.find(t => t.name === "projects_list_project_items")?.inputSchema), /laborGroupBy/);
+    assert.match(JSON.stringify(tools.find(t => t.name === "projects_create_item")?.inputSchema), /installHoursPerUnit/);
+    const project = await callTool(full, "create_project", { body: { name: "Labor estimates" } });
+    assert.ok(!project.isError, project.text);
+    const projectId = project.json.id;
+    const body = { itemName: "AP", system: "Network", location: "Office", qtyRequired: 2,
+      installHoursPerUnit: 1.5, programmingHoursPerUnit: 0.25 };
+    const created = await callTool(full, "create_item", { projectId, body });
+    assert.ok(!created.isError, created.text);
+    const id = created.json.id;
+    await db.update(items).set({ qtyInstalled: 1 }).where(eq(items.id, id));
+    const second = await callTool(full, "create_item", { projectId, body: { ...body, location: "Hall" } });
+    assert.ok(!second.isError, second.text);
+    const detail = await callTool(read, "get_item", { id });
+    assert.equal(detail.json.programmingHoursPerUnit, 0.25);
+    assert.equal(detail.json.labor.installed.totalHours, 1.75);
+    const page = await callTool(read, "list_project_items", { projectId, limit: 1 });
+    assert.equal(page.json.data.length, 1);
+    assert.equal(page.json.data[0].labor.planned.installHours, 3);
+    assert.equal(page.json.projectLabor.installed.totalHours, 1.75);
+    assert.equal(page.json.projectLabor.planned.totalHours, 7);
+    const rooms = await callTool(read, "list_project_items", { projectId, laborGroupBy: "locationSystem" });
+    assert.equal(rooms.json.total, 2);
+    assert.equal(rooms.json.data[0].labor.planned.programmingHours, 0.5);
+    const systems = await callTool(read, "list_project_items", { projectId, laborGroupBy: "system" });
+    assert.equal(systems.json.total, 1);
+    assert.equal(systems.json.data[0].labor.planned.totalHours, 7);
+    const update = { id, body: { installHoursPerUnit: null, programmingHoursPerUnit: 0 } };
+    assert.equal((await callTool(read, "update_item", update)).isError, true);
+    assert.equal((await callTool(full, "update_item", { id, body: { installHoursPerUnit: -1 } })).isError, true);
+    const edited = await callTool(full, "update_item", update);
+    assert.ok(!edited.isError, edited.text);
+    const saved = await callTool(read, "get_item", { id });
+    assert.equal(saved.json.installHoursPerUnit, null);
+    assert.equal(saved.json.programmingHoursPerUnit, 0);
+    const audits = await db.select().from(auditLog).where(eq(auditLog.module, "projects"));
+    assert.ok(audits.some(a => a.action === "tool.projects_update_item"));
   });
 });
 

@@ -47,6 +47,26 @@ export interface HandoffResult {
 
 const RULE_ONLY = new Set(['pm', 'mobilization', 'invisible_labor', 'extra_parts']);
 
+/** Equipment has one per-unit "Install hours" field and an optional labor type.
+ * Zero is the proposal default. Keep unassigned categories unknown, and never
+ * spread standalone labor lines across equipment. */
+export function equipmentLabor({ laborHours, laborType }: Pick<QuoteLine, 'laborHours' | 'laborType'>) {
+  if (!Number.isFinite(laborHours) || laborHours <= 0) return {};
+  switch ((laborType ?? '').trim().toLowerCase()) {
+    case '':
+    case 'install':
+    case 'installation':
+    case 'install labor':
+    case 'installation labor':
+      return { installHoursPerUnit: laborHours };
+    case 'programming':
+    case 'programming labor':
+      return { programmingHoursPerUnit: laborHours };
+    default:
+      return {};
+  }
+}
+
 /** The proposal lines that become the job's equipment list. */
 export function equipmentLinesOf(bom: QuoteLine[]): QuoteLine[] {
   return bom.filter((l) => isLineIncluded(l) && l.kind === 'equipment' && !RULE_ONLY.has(l.ruleKey ?? '') && l.quantity > 0);
@@ -156,6 +176,7 @@ export async function handOffProject(
         itemName: l.name,
         itemDescription: l.description || null,
         qtyRequired: Math.max(1, Math.ceil(l.quantity)),
+        ...equipmentLabor(l),
         brand: l.manufacturer || null,
         category: l.category || null,
         modelPartSku: l.sku || l.model || null,
