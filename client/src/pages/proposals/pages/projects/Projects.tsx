@@ -3,16 +3,17 @@ import { FolderKanban, Search } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { formatDateOnly } from '@shared/proposals/dates';
+import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
+import { newestVersionFirst, opportunityRows } from '@shared/proposals/opportunities';
 import type { DToolsProject } from '@shared/proposals/dtools-projects';
 import { osFetch } from '../../lib/osApi';
-import { ProjectHistory, HistoryRow } from './ProjectHistory';
+import { ProjectHistory, HistoryStatus, historyPath, projectLabel } from './ProjectHistory';
 import { ProjectStatusBadge } from '../../components/StatusBadges';
 import { Badge, EmptyState, Input, Money, PageHeader, Segmented } from '../../components/ui';
 import { nextTask, projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useWs } from '../../lib/workspace';
-import { compareDateOnly } from '@shared/proposals/dates';
+import './projects.css';
 
 type Filter = 'active' | 'planning' | 'in_progress' | 'complete' | 'all';
 
@@ -28,8 +29,11 @@ export default function Projects() {
   const imported = history.data ?? [];
   const selected = imported.find(p => p.id === params.get('history'));
   const projects = [...ws.projects, ...imported];
-  const quotesFor = (project: DToolsProject) => ws.quotes.filter(q => project.opportunityIds.includes(q.opportunityId))
-    .sort((a, b) => b.version - a.version);
+  const clientFor = (p: typeof projects[number]) => 'jobId' in p ? p.customer : idx.clients.get(p.clientId)?.name || p.accepted.client.name;
+  const byOpportunity = new Map(opportunityRows(ws.opportunities, ws.clients, ws.quotes).map(o => [o.id, o.versions]));
+  const versionsFor = (p: typeof projects[number]) => 'jobId' in p
+    ? p.opportunityIds.flatMap(id => byOpportunity.get(id) ?? []).sort(newestVersionFirst)
+    : byOpportunity.get(p.opportunityId) ?? [];
   const matches = (p: typeof projects[number], f: Filter) =>
     f === 'all' || (f === 'active' ? p.status === 'planning' || p.status === 'in_progress' : p.status === f);
   const [filter, setFilter] = useState<Filter>(() => {
@@ -40,9 +44,13 @@ export default function Projects() {
   const needle = q.trim().toLowerCase();
   const list = projects
     .filter(p => matches(p, filter))
-    .filter(p => !needle || [p.name, p.number, 'jobId' in p ? p.customer : idx.clients.get(p.clientId)?.name]
-      .some(f => f?.toLowerCase().includes(needle)))
-    .sort((a, b) => compareNames(a.name, b.name));
+    .map(project => {
+      const versions = versionsFor(project);
+      return { project, versions, ...projectLabel(clientFor(project), project.name, versions) };
+    })
+    .filter(({ title, subtitle, project }) => !needle || [title, subtitle, project.name, project.number]
+      .some(f => f.toLowerCase().includes(needle)))
+    .sort((a, b) => compareNames(a.title, b.title) || compareNames(a.subtitle, b.subtitle));
   const count = (f: Filter) => projects.filter(p => matches(p, f)).length;
   const activeContracts = ws.projects.filter(p => matches(p, 'active'));
 
@@ -56,7 +64,7 @@ export default function Projects() {
       />
       <div className="row-between dir-controls">
         <Segmented<Filter>
-          className="seg-bar max-sm:[&_button]:px-1.5!"
+          className="seg-bar project-filters"
           label="Project status"
           value={filter}
           onChange={setFilter}
@@ -70,7 +78,7 @@ export default function Projects() {
         />
         <div className="input-affix dir-search" style={{ minWidth: 240 }}>
           <Search size={15} className="affix" aria-hidden />
-          <Input aria-label="Search projects" placeholder="Name, number or client" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Search projects" placeholder="Client, project or number" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
       {history.isLoading && <p className="muted" role="status">Loading project history…</p>}
@@ -81,7 +89,7 @@ export default function Projects() {
         </div>
       )}
       {selected && (
-        <ProjectHistory project={selected} quotes={quotesFor(selected)} onClose={() => {
+        <ProjectHistory project={selected} quotes={versionsFor(selected)} onClose={() => {
           const next = new URLSearchParams(params);
           next.delete('history');
           setParams(next, { replace: true });
@@ -98,73 +106,75 @@ export default function Projects() {
           <EmptyState title="No projects match" />
         </div>
       ) : (
-        <AlphabetIndex names={list.map(p => p.name)}>
-        <div className="card table-wrap">
-          <table className="table" data-phone-cards>
-            <thead>
-              <tr>
-                <th>Project</th>
-                <th>Client</th>
-                <th>Status</th>
-                <th className="r">{imported.length ? 'Value' : 'Contract'}</th>
-                <th style={{ minWidth: 150 }}>{imported.length ? ws.projects.length ? 'Tasks / proposals' : 'Proposals' : 'Tasks'}</th>
-                <th>{imported.length ? 'Details' : 'Next task'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((p, i) => {
-                if ('jobId' in p) {
+        <AlphabetIndex names={list.map(p => p.title)}>
+          <div className="card table-wrap project-list">
+            <table className="table project-directory" data-phone-cards>
+              <thead>
+                <tr>
+                  <th>Client / project</th>
+                  <th className="project-wide">Number</th>
+                  <th>Status</th>
+                  <th>Proposals</th>
+                  <th className="project-wide">{imported.length ? 'Details' : 'Next task'}</th>
+                  <th className="r">{imported.length ? 'Value' : 'Contract'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map(({ project: p, title, subtitle, versions }, i) => {
+                  const historical = 'jobId' in p;
                   const next = new URLSearchParams(params);
-                  next.set('history', p.id);
-                  return <HistoryRow key={`history-${p.id}`} project={p} quoteCount={quotesFor(p).length} index={i} href={`?${next}`} />;
-                }
-                const prog = projectProgress(p);
-                const nt = nextTask(p);
-                const overdue = nt?.dueDate ? compareDateOnly(nt.dueDate, ws.today) < 0 : false;
-                return (
-                  <tr key={p.id} data-alpha-index={i}>
-                    <td>
-                      <Link className="rowlink" to={`/projects/${p.id}`}>
-                        {p.name}
-                      </Link>
-                      <div className="xs muted truncate" style={{ maxWidth: 260 }}>
-                        {p.number}
-                      </div>
-                    </td>
-                    <td className="small">{idx.clients.get(p.clientId)?.name}</td>
-                    <td data-phone="end2">
-                      <ProjectStatusBadge status={p.status} />
-                    </td>
-                    <td className="r" data-phone="end">
-                      <Money cents={p.contractCents} />
-                      {p.contractCents !== p.baseContractCents && <div className="xs muted">base {formatCents(p.baseContractCents)}</div>}
-                    </td>
-                    <td data-phone="hide">
-                      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                        <div className="progress grow" aria-hidden>
-                          <span style={{ width: `${prog.percent}%` }} />
-                        </div>
-                        <span className="xs num muted" aria-label={`${prog.done} of ${prog.total} tasks complete`}>
-                          {prog.done}/{prog.total}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="small" data-phone="meta">
-                      {nt ? (
-                        <span>
-                          {nt.title}{' '}
-                          {nt.dueDate ? <Badge plain tone={overdue ? 'danger' : 'neutral'}>{formatDateOnly(nt.dueDate)}</Badge> : <span className="xs muted">(no date)</span>}
-                        </span>
-                      ) : (
-                        <span className="muted">No next task</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  if (historical) next.set('history', p.id);
+                  const href = historical ? `?${next}` : `/projects/${p.id}`;
+                  const amount = historical ? p.priceCents : p.contractCents;
+                  const countLabel = versions.length ? `${versions.length} version${versions.length === 1 ? '' : 's'}` : '';
+                  const nt = historical ? null : nextTask(p);
+                  const prog = historical ? null : projectProgress(p);
+                  const overdue = nt?.dueDate ? compareDateOnly(nt.dueDate, ws.today) < 0 : false;
+                  return (
+                    <tr key={historical ? `history-${p.id}` : p.id} data-alpha-index={i} data-testid={historical ? 'dtools-project-row' : undefined}>
+                      <td className="project-identity">
+                        <Link className="rowlink" to={href}>
+                          <span>{title}</span>
+                          {subtitle && <span className="small muted">{subtitle}</span>}
+                          <span className="xs muted project-meta">
+                            {[p.number, historical && 'D-Tools'].filter(Boolean).join(' · ')}
+                            {countLabel && <span className="md:hidden">{(p.number || historical) && ' · '}{countLabel}</span>}
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="small project-wide" data-phone="hide">
+                        {p.number || '—'}
+                        {historical && <div className="xs muted">D-Tools</div>}
+                      </td>
+                      <td data-phone="end2">
+                        {historical ? <HistoryStatus status={p.status} /> : <ProjectStatusBadge status={p.status} />}
+                      </td>
+                      <td className="small whitespace-nowrap" data-phone="hide">
+                        {countLabel ? <Link to={href}>{countLabel}</Link> : '—'}
+                      </td>
+                      <td className="small project-wide" data-phone="hide">
+                        {historical ? (
+                          p.published ? <Link to={historyPath(p)}>D-Tools record</Link>
+                            : p.jobId ? <a href={`/projects/${encodeURIComponent(p.jobId)}`}>Open job</a>
+                              : <Link to={href}>Project links</Link>
+                        ) : (
+                          <>
+                            {nt ? <span>{nt.title} {nt.dueDate && <Badge plain tone={overdue ? 'danger' : 'neutral'}>{formatDateOnly(nt.dueDate)}</Badge>}</span>
+                              : <span className="muted">No next task</span>}
+                            {prog && prog.total > 0 && <div className="xs num muted">{prog.done}/{prog.total} tasks complete</div>}
+                          </>
+                        )}
+                      </td>
+                      <td className="r" data-phone="end">
+                        {amount == null ? '—' : <Money cents={amount} />}
+                        {!historical && p.contractCents !== p.baseContractCents && <div className="xs muted">base {formatCents(p.baseContractCents)}</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </AlphabetIndex>
       )}
     </div>

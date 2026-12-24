@@ -315,7 +315,12 @@ it('carries one booked site through review, acceptance and handoff without affec
   const proposalsOnly = await mint(['proposals:read']);
   const links = (await tool(scoped, 'proposals_workspace').expect(200)).body.result.opportunities;
   expect(links).toContainEqual(expect.objectContaining({ id: secondOpp, siteAddress: secondAddress }));
-  expect((await tool(proposalsOnly, 'proposals_workspace').expect(200)).body.result.opportunities[0]).not.toHaveProperty('siteAddress');
+  const focused = (await tool(scoped, 'proposals_workspace', { opportunityId: secondOpp }).expect(200)).body.result;
+  expect(focused.clients).toMatchObject([{ customerId: contact.id }]);
+  expect(focused.opportunities).toMatchObject([{ id: secondOpp, siteAddress: secondAddress }]);
+  const restricted = (await tool(proposalsOnly, 'proposals_workspace', { opportunityId: secondOpp }).expect(200)).body.result;
+  expect(restricted.opportunities[0]).not.toHaveProperty('siteAddress');
+  expect(restricted.clients[0]).not.toHaveProperty('customerId');
   const other = await command({ type: 'client.save', client: { name: 'Other client' } });
   await command({ type: 'opportunity.update', opportunityId: secondOpp, clientId: other }, 409);
   const quoteId = await command({ type: 'quote.create', opportunityId: secondOpp });

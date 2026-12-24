@@ -129,6 +129,8 @@ export const clientInputSchema = z.object({
 export type ClientInput = z.infer<typeof clientInputSchema>;
 export interface Client {
   id: string;
+  /** Internal workspace navigation only, present for CRM readers with a linked client. */
+  customerId?: string;
   name: string;
   contact: string;
   email: string;
@@ -318,6 +320,8 @@ export const quoteContentSchema = z.object({
   laborCostCents: centsSchema.default(6_500),
   /** D-01: the named labor rate the proposal was priced with ('' = typed in). */
   laborRateName: text(LIMITS.name).default(''),
+  /** Company profile is distinct from project-specific evidence used by Engineering. */
+  companyIntro: text(LIMITS.summary).optional(),
   summary: text(LIMITS.summary).default(''),
   scope: text(LIMITS.longText).default(''),
   terms: text(LIMITS.longText).default(''),
@@ -357,6 +361,7 @@ export const quoteContentPatchSchema = z.object({
   laborRateCents: centsSchema.optional(),
   laborCostCents: centsSchema.optional(),
   laborRateName: text(LIMITS.name).optional(),
+  companyIntro: text(LIMITS.summary).optional(),
   summary: text(LIMITS.summary).optional(),
   scope: text(LIMITS.longText).optional(),
   terms: text(LIMITS.longText).optional(),

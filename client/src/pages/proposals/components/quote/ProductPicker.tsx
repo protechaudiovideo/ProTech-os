@@ -39,6 +39,7 @@ export interface ProductPickerProps {
   /** Existing rooms offered as suggestions. */
   locations?: string[];
   title?: string;
+  replacing?: string;
 }
 
 function useDebounced<T>(value: T, ms: number) {
@@ -51,7 +52,7 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 /** Server-side catalog search picker (works with 10,000+ products; never loads the whole catalog). */
-export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = '', locations = [], title = 'Add products from catalog' }: ProductPickerProps) {
+export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = '', locations = [], replacing, title = 'Add products from catalog' }: ProductPickerProps) {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [offset, setOffset] = useState(0);
@@ -82,6 +83,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
   const data = query.data;
   const toggle = (p: Product) => {
     setChosen((m) => {
+      if(replacing)return new Map([[p.id,p]]);
       const next = new Map(m);
       if (next.has(p.id)) next.delete(p.id);
       else next.set(p.id, p);
@@ -100,13 +102,13 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       open={open}
       onOpenChange={onOpenChange}
       wide
-      title={title}
+      title={replacing ? 'Replace '+replacing : title}
       description="Prices shown include the UniFi markup where applicable. Later catalog edits will not change these proposal lines."
       footer={
         <>
           <div className="grow small muted" aria-live="polite">
             {missingPrice ? `Enter a unit price for ${missingPrice.name}` :
-              chosen.size ? `${chosen.size} selected${location.trim() ? ` → ${location.trim()}` : ' (no room yet)'}` : 'Select one or more products'}
+              chosen.size ? `${chosen.size} selected${location.trim() ? ` → ${location.trim()}` : ' (no room yet)'}` : replacing?'Select a replacement':'Select one or more products'}
           </div>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
@@ -118,7 +120,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
               onOpenChange(false);
             }}
           >
-            Add {chosen.size || ''} {chosen.size === 1 ? 'item' : 'items'}
+            {replacing ? 'Replace item' : <>Add {chosen.size || ''} {chosen.size === 1 ? 'item' : 'items'}</>}
           </Button>
         </>
       }
@@ -183,7 +185,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
               return (
                 <li key={p.id} className={`picker-item ${checked ? 'is-checked' : ''} ${allowed ? '' : 'is-blocked'}`}>
                   <label className="picker-label">
-                    <input type="checkbox" checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
+                    <input type={replacing?"radio":"checkbox"} checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
                     <ProductThumb src={p.imageUrl} alt={p.name} />
                     <span className="grow" style={{ minWidth: 0 }}>
                       <span className="picker-name truncate">{p.name}</span>

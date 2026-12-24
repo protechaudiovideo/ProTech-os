@@ -49,7 +49,7 @@ export async function loadWorkspace(ctx: AppContext, tenantId: string, canReadHi
     revision: t.revision,
     company: tenantCompany(t),
     sampleData: t.sample_data === 1,
-    clients: await listClients(ctx.db, tenantId),
+    clients: await listClients(ctx.db, tenantId, canReadHistory),
     opportunities: await listOpportunities(ctx.db, tenantId),
     quotes: await withOriginals(ctx.db, tenantId, await listQuotes(ctx.db, tenantId), canReadHistory),
     templates: await listTemplates(ctx.db, tenantId),

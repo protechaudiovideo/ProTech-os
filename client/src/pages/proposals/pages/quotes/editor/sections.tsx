@@ -1,7 +1,13 @@
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import { CREW_LABELS, crewRate } from '@shared/proposals/pricing-rules';
+import { formatPhone } from '@shared/phone';
+import { Link } from 'react-router';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import './overview.css';
 import { projectFees } from '@shared/proposals/project-fees';
 import { policyLabels, policyLines, recommendPlans, standardOffers, monitoringPlans, servicePlansForTotal, isMonitoring } from '@shared/proposals/service-plans';
 import { PLAN_TIERS } from '@shared/service';
-import { LockKeyhole, ChevronRight, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import { ExternalLink, Info, LockKeyhole, ChevronRight, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { validatePaymentSchedule, allocatePayments, supportPlanMonthlyTotal } from '@shared/proposals/calc';
 import { LIMITS } from '@shared/proposals/constants';
@@ -13,9 +19,16 @@ import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quot
 import type { Draft } from './useQuoteDraft';
 import { activeItems } from '@shared/proposals/proposalLibrary';
 import { useWorkspace } from '../../../lib/workspace';
-import { useIsPhone } from '@/components/ds/use-phone';
+import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { EditIcon } from '@/components/ds/edit-icon';
+import { PROTECH_INTRO, PROTECH_TERMS } from '@shared/proposals/protech-copy';
+import { splitQuoteAssumptions, updateCustomerAssumptions } from '@shared/proposals/proposal-text';
+import { scheduleFromTerms } from '@shared/proposals/pricing-rules';
+import { osFetch, type RulesView } from '../../../lib/osApi';
 import './editor.css';
 import './service-offers.css';
+import './scope.css';
 
 /** Active items of one kind from the proposals library (D-01/D-02/D-03). */
 function useLibrary() {
@@ -117,74 +130,95 @@ export function OverviewSection({
   opportunity: Opportunity | null;
 }) {
   const rates = activeItems(useLibrary(), 'labor_rate');
+  // A business-rule crew or an older library entry can have the same name as a
+  // current rate, but the saved proposal keeps its own sell and cost amounts.
+  const active = rates.find((r) => r.name === draft.laborRateName && r.data.rateCents === draft.laborRateCents && r.data.costCents === draft.laborCostCents);
+  const savedLabel = draft.crew && draft.laborRateName === crewRate(DEFAULT_BUSINESS_RULES, draft.crew).label
+    ? CREW_LABELS[draft.crew]
+    : draft.laborRateName;
+  const job = opportunity?.name && ![client?.name, draft.title].some(v => v?.trim().toLowerCase() === opportunity.name.trim().toLowerCase()) ? opportunity.name : '';
+  const contact = client && [client.contact !== client.name && client.contact, formatPhone(client.phone), client.email].filter(Boolean).join(' · ');
+
   return (
     <div className="qe-overview">
-      <div className="card card-pad stack">
-        <h2 className="qe-h2">Proposal</h2>
-        <div className="grid-2">
-          <Field label="Title" className="qe-span-2">
-            {(p) => <CommitText {...p} value={draft.title} disabled={disabled} maxLength={180} onCommit={(v) => setDraft((d) => ({ ...d, title: v.trim() || d.title }))} />}
-          </Field>
-          <Field id="quote-valid" label="Valid through" hint="Proposals must be unexpired to present or record approval.">
-            {(p) => <Input {...p} type="date" value={draft.expiresOn} disabled={disabled} onChange={(e) => setDraft((d) => ({ ...d, expiresOn: e.target.value }))} />}
-          </Field>
-          <div className="field">
-            <span className="field-label">Client</span>
-            <div className="qe-readonly">
-              {client ? (
-                <>
-                  <details><summary className="cursor-pointer py-1 font-semibold">{client.name}</summary>
-                  <span className="small muted">{[client.contact, client.email, client.phone].filter(Boolean).join(' · ') || 'No contact details'}</span></details>
-                </>
-              ) : (
-                <span className="muted">Unknown client</span>
-              )}
-              {opportunity && <span className="xs muted">Opportunity: {opportunity.name}</span>}
-            </div>
-          </div>
+      <div className="card card-pad qo-project">
+        <div className="qo-client">
+          <h2 className="qe-h2">
+            {client?.customerId ? (
+              <a href={`/customers/${encodeURIComponent(client.customerId)}`} target="_blank" rel="noopener noreferrer">
+                {client.name} <ExternalLink aria-label="Open client in a new tab" />
+              </a>
+            ) : client ? (
+              <Link to={`/clients?focus=${encodeURIComponent(client.id)}`}>{client.name} <ChevronRight aria-label="Open client" /></Link>
+            ) : 'Unknown client'}
+          </h2>
+          {job && <span className="small">{job}</span>}
+          {contact && <span className="small muted">{contact}</span>}
         </div>
+        <Field label="Proposal title">
+          {(p) => <CommitText {...p} value={draft.title} disabled={disabled} maxLength={180} onCommit={(v) => setDraft((d) => ({ ...d, title: v.trim() || d.title }))} />}
+        </Field>
+        <Field id="quote-valid" label="Valid through">
+          {(p) => <Input {...p} type="date" value={draft.expiresOn} disabled={disabled} onChange={(e) => setDraft((d) => ({ ...d, expiresOn: e.target.value }))} />}
+        </Field>
       </div>
 
-      <div className="card card-pad stack">
-        <h2 className="qe-h2">Pricing</h2>
-        <div className="grid-3">
-          <Field label="Labor rate" hint="From the proposal library; the proposal keeps the rate it was priced with">
+      <div className="card card-pad qo-pricing">
+        <div className="row-between">
+          <h2 className="qe-h2">Pricing</h2>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="s" variant="ghost" iconOnly aria-label="How pricing works" icon={<Info aria-hidden />} />
+            </PopoverTrigger>
+            <PopoverContent align="end" collisionPadding={8} aria-label="How pricing works" className="space-y-2">
+              <p>The client price applies to installation hours unless an item has its own rate. Internal cost affects profit only.</p>
+              <p>Choosing a library rate sets both hourly amounts. Editing either amount makes the rate custom.</p>
+              <p>The discount applies to equipment and labor before adjustments. Enter a negative adjustment for a credit.</p>
+              <p>Check both tax rates for this job. Sales tax applies to taxable equipment and adjustments. Labor tax applies to taxable labor.</p>
+            </PopoverContent>
+          </Popover>
+        </div>
+        <div className="qo-labor">
+          <Field label="Labor rate">
             {(p) => (
               <Select
                 {...p}
-                value={rates.some((r) => r.name === draft.laborRateName) ? draft.laborRateName : ''}
+                title={draft.laborRateName || 'Custom rate'}
+                value={active?.id ?? (draft.laborRateName ? 'saved' : '')}
                 disabled={disabled}
                 onChange={(e) => {
-                  const r = rates.find((x) => x.name === e.target.value);
+                  const r = rates.find((x) => x.id === e.target.value);
                   setDraft((d) => (r ? { ...d, laborRateName: r.name, laborRateCents: r.data.rateCents, laborCostCents: r.data.costCents } : { ...d, laborRateName: '' }));
                 }}
               >
-                <option value="">{draft.laborRateName && !rates.some((r) => r.name === draft.laborRateName) ? `${draft.laborRateName} (no longer in the library)` : 'Custom rate'}</option>
+                {!active && draft.laborRateName && <option value="saved">{savedLabel}</option>}
+                <option value="">Custom rate</option>
                 {rates.map((r) => (
-                  <option key={r.id} value={r.name}>
+                  <option key={r.id} value={r.id}>
                     {r.name} · {formatCents(r.data.rateCents)}/h
                   </option>
                 ))}
               </Select>
             )}
           </Field>
-          <Field label="Labor sell rate" hint="Per hour, default for attached install labor">
-            {(p) => <MoneyInput {...p} cents={draft.laborRateCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborRateCents ? d : { ...d, laborRateCents: v, laborRateName: '' }))} />}
+          <Field label="Client price / hr">
+            {(p) => <MoneyInput {...p} aria-label="Client price / hr (labor sell rate)" cents={draft.laborRateCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborRateCents ? d : { ...d, laborRateCents: v, laborRateName: '' }))} />}
           </Field>
-          <Field label="Labor cost rate" hint="Internal cost per hour">
-            {(p) => <MoneyInput {...p} cents={draft.laborCostCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborCostCents ? d : { ...d, laborCostCents: v, laborRateName: '' }))} />}
+          <Field label="Internal cost / hr">
+            {(p) => <MoneyInput {...p} aria-label="Internal cost / hr (labor cost rate)" cents={draft.laborCostCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborCostCents ? d : { ...d, laborCostCents: v, laborRateName: '' }))} />}
           </Field>
-          <Field id="quote-discount" label="Discount" hint="Applied to equipment + labor before adjustments">
+        </div>
+        <div className="qo-tax">
+          <Field id="quote-discount" label="Discount">
             {(p) => <PercentInput {...p} bps={draft.discountBps} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, discountBps: v }))} />}
           </Field>
-          <Field label="Equipment tax rate" hint="Also applies to taxable adjustments">
+          <Field label="Sales tax">
             {(p) => <PercentInput {...p} bps={draft.taxBps} maxBps={LIMITS.taxBpsMax} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, taxBps: v }))} />}
           </Field>
-          <Field label="Labor tax rate" hint="Applies to taxable labor only">
+          <Field label="Labor tax">
             {(p) => <PercentInput {...p} bps={draft.laborTaxBps} maxBps={LIMITS.taxBpsMax} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, laborTaxBps: v }))} />}
           </Field>
         </div>
-        <p className="xs muted">Tax rates and taxability are what you enter; ProTech OS does not determine tax jurisdictions or legal treatment.</p>
         <AdjustmentsEditor adjustments={draft.adjustments} disabled={disabled} onChange={(adjustments) => setDraft((d) => ({ ...d, adjustments }))} />
       </div>
 
@@ -197,14 +231,12 @@ export function OverviewSection({
 }
 
 export function AdjustmentsEditor({ adjustments, onChange, disabled }: { adjustments: Adjustment[]; onChange: (a: Adjustment[]) => void; disabled: boolean }) {
+  if (disabled && !adjustments.length) return null;
   const set = (id: string, patch: Partial<Adjustment>) => onChange(adjustments.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="qo-adjustments">
       <div className="row-between">
-        <div>
-          <h3 className="qe-h3">Fixed adjustments</h3>
-          <p className="xs muted">Signed amounts added after the discount (use a negative amount for a credit). Taxable adjustments use the equipment tax rate.</p>
-        </div>
+        {!!adjustments.length && <h3 className="qe-h3">Adjustments</h3>}
         {!disabled && (
           <Button
             size="s"
@@ -216,9 +248,7 @@ export function AdjustmentsEditor({ adjustments, onChange, disabled }: { adjustm
           </Button>
         )}
       </div>
-      {adjustments.length === 0 ? (
-        <p className="small muted">No adjustments.</p>
-      ) : (
+      {!!adjustments.length && (
         <ul className="qe-list">
           {adjustments.map((a) => (
             <li key={a.id} className="qe-adj">
@@ -237,83 +267,146 @@ export function AdjustmentsEditor({ adjustments, onChange, disabled }: { adjustm
 // ---------------------------------------------------------------------------
 // Scope & terms
 // ---------------------------------------------------------------------------
-const TEXT_FIELDS: { key: keyof Draft; label: string; max: number; hint?: string; rows?: number }[] = [
-  { key: 'summary', label: 'Opening summary', max: LIMITS.summary, hint: 'A short introduction shown near the top of the proposal.', rows: 4 },
-  { key: 'scope', label: 'Scope of work', max: LIMITS.longText, rows: 8 },
-  { key: 'assumptions', label: 'Assumptions', max: LIMITS.longText, hint: 'Start lines with “- ” to show a bulleted list.' },
-  { key: 'exclusions', label: 'Exclusions', max: LIMITS.longText },
-  { key: 'terms', label: 'Payment terms', max: LIMITS.longText },
-  { key: 'serviceTerms', label: 'Terms of service', max: LIMITS.serviceTerms, rows: 8 },
-  { key: 'revisionNote', label: 'Revision note', max: LIMITS.revisionNote, hint: 'What changed in this version (shown to the customer when present).', rows: 3 },
-];
+type CopyKey = 'companyIntro' | 'terms' | 'serviceTerms';
+type SectionProps = { draft: Draft; setDraft: SetDraft; disabled: boolean };
 
-export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Draft; setDraft: SetDraft; disabled: boolean; totals: QuoteTotals | null }) {
+/** Ordinary project edits never put the company or legal copy into edit mode. */
+function ProposalCopy({ field, label, draft, setDraft, disabled }: SectionProps & { field: CopyKey; label: string }) {
+  const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const value = draft[field] ?? '';
+  const excerpt = value.trim().replace(/^Philosophy\s*\r?\n/i, '');
+  if (!value && disabled) return null;
   return (
-    <div className="qe-terms">
-      <div className="card card-pad stack">
-        <nav className="row small text-brand" aria-label="Scope sections">
-          {['Text', 'Schedule', 'Presentation'].map(label => (
-            <button key={label} type="button" className="min-h-10 px-1 underline" onClick={() => {
-              const heading = document.getElementById('terms-' + label);
-              heading?.focus({ preventScroll: true });
-              heading?.scrollIntoView({ block: 'start' });
-            }}>{label}</button>
-          ))}
-        </nav>
-        <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Text">Proposal text</h2>
-        <p className="xs muted">Plain text. Blank lines start new paragraphs; nothing is interpreted as HTML.</p>
-        {TEXT_FIELDS.map((f) => (
-          <Field key={f.key} label={f.label} hint={`${f.hint ? f.hint + ' ' : ''}${String(draft[f.key] ?? '').length.toLocaleString()} / ${f.max.toLocaleString()}`}>
-            {(p) => (
-              <Textarea
-                {...p}
-                rows={draft[f.key] ? f.rows ?? 5 : 2}
-                maxLength={f.max}
-                value={String(draft[f.key] ?? '')}
-                disabled={disabled}
-                onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-              />
-            )}
-          </Field>
-        ))}
-        <Field label="Cover image URL" hint="Optional. HTTPS image or an uploaded asset path (/api/assets/…).">
-          {(p) => <CommitText {...p} value={draft.coverImageUrl} disabled={disabled} maxLength={2000} onCommit={(v) => setDraft((d) => ({ ...d, coverImageUrl: v.trim() }))} />}
-        </Field>
+    <section className="qe-copy">
+      <div className="qe-copy-header">
+        {value && !editing ? (
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <ChevronRight aria-hidden />{label}
+          </button>
+        ) : <span>{label}</span>}
+        {!disabled && (
+          <Button size="s" variant="ghost" icon={!editing && <EditIcon />} aria-label={`${editing ? 'Done editing' : 'Edit'} ${label}`}
+            onClick={() => setEditing(!editing)}>
+            {editing ? 'Done' : value ? 'Edit' : 'Add'}
+          </Button>
+        )}
       </div>
-      <div className="stack-l">
+      {editing && !disabled ? (
+        <>
+          <Textarea aria-label={label} rows={field === 'serviceTerms' ? 10 : 5}
+            maxLength={field === 'terms' ? LIMITS.longText : field === 'companyIntro' ? LIMITS.summary : LIMITS.serviceTerms} value={value}
+            onChange={event => {
+              const text = event.target.value;
+              setDraft(d => ({ ...d, [field]: text }));
+            }} />
+          {field !== 'terms' && !value.trim() && (
+            <Button size="s" onClick={() => setDraft(d => ({ ...d, [field]: field === 'companyIntro' ? PROTECH_INTRO : PROTECH_TERMS }))}>
+              Restore standard text
+            </Button>
+          )}
+        </>
+      ) : expanded ? (
+        <p className="small prewrap">{value}</p>
+      ) : field === 'companyIntro' && excerpt ? (
+        <p className="small muted qe-intro-preview">{excerpt}</p>
+      ) : null}
+    </section>
+  );
+}
+
+const OPTIONAL_COPY = [
+  { key: 'summary', label: 'Project overview', max: LIMITS.summary },
+  { key: 'assumptions', label: 'Assumptions', max: LIMITS.longText },
+  { key: 'exclusions', label: 'Exclusions', max: LIMITS.longText },
+  { key: 'revisionNote', label: 'Revision note', max: LIMITS.revisionNote },
+] as const;
+
+export function TermsSection({ draft, setDraft, disabled, totals }: SectionProps & { totals: QuoteTotals | null }) {
+  const props = { draft, setDraft, disabled };
+  // Keep engineering calculations intact when editing customer-facing assumptions.
+  const { customer: assumptions, engineering } = draft.companyIntro
+    ? splitQuoteAssumptions(draft.assumptions)
+    : { customer: draft.assumptions, engineering: [] };
+  const details = OPTIONAL_COPY.map(field => ({
+    ...field,
+    value: field.key === 'assumptions' ? assumptions : draft[field.key],
+    max: field.key === 'assumptions' ? Math.max(0, field.max - engineering.reduce((n, line) => n + line.length + 1, 0)) : field.max,
+  }));
+  const populated = details.filter(({ value }) => value.trim());
+  return (
+    <div className="qe-scope">
+      <div className="card card-pad qe-section">
+        <ProposalCopy field="companyIntro" label="About ProTech" {...props} />
+        <div className="qe-scope-text">
+          <h2 className="qe-h2"><label htmlFor="proposal-scope">Scope of work</label></h2>
+          {disabled ? <p className="small prewrap">{draft.scope || 'No scope provided.'}</p> :
+            <Textarea id="proposal-scope" rows={6} maxLength={LIMITS.longText} value={draft.scope}
+              placeholder="Describe the work included in this project."
+              onChange={event => {
+                const scope = event.target.value;
+                setDraft(d => ({ ...d, scope }));
+              }} />}
+        </div>
+        {(!disabled || populated.length > 0) && (
+          <details>
+            <summary><ChevronRight aria-hidden />Additional project details{populated.length ? ` (${populated.length})` : ''}</summary>
+            <div className="stack">
+              {(disabled ? populated : details).map(({ key, label, max, value }) => (
+                <Field key={key} label={label}>
+                  {p => <Textarea {...p} rows={3} maxLength={max} value={value} disabled={disabled}
+                    onChange={event => {
+                      const text = event.target.value;
+                      setDraft(d => ({
+                        ...d,
+                        [key]: key === 'assumptions' && d.companyIntro ? updateCustomerAssumptions(d.assumptions, text) : text,
+                      }));
+                    }} />}
+                </Field>
+              ))}
+            </div>
+          </details>
+        )}
+        <ProposalCopy field="serviceTerms" label="Terms of service" {...props} />
+      </div>
+      <div className="qe-scope-side">
+        <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled}
+          onChange={(paymentSchedule, paymentTermsKey = '') => setDraft(d => ({ ...d, paymentSchedule, paymentTermsKey }))}>
+          {editing => (editing || draft.terms.trim()) && <ProposalCopy field="terms" label="Payment terms" {...props} />}
+        </ScheduleEditor>
+        <details className="card card-pad">
+          <summary><ChevronRight aria-hidden />Presentation</summary>
+          <div className="stack">
+            <Field label="Group equipment by">
+              {p => (
+                <Select {...p} value={draft.presentation.groupBy} disabled={disabled} onChange={event => {
+                  const groupBy = event.target.value as Draft['presentation']['groupBy'];
+                  setDraft(d => ({ ...d, presentation: { ...d.presentation, groupBy } }));
+                }}>
+                  <option value="location">Location</option>
+                  <option value="system">System</option>
+                  {draft.presentation.groupBy === 'phase' && <option value="phase">Phase (saved)</option>}
+                </Select>
+              )}
+            </Field>
+            <Checkbox label="Show item prices" checked={draft.presentation.showItemPrices} disabled={disabled}
+              onChange={event => {
+                const showItemPrices = event.target.checked;
+                setDraft(d => ({ ...d, presentation: { ...d.presentation, showItemPrices } }));
+              }} />
+            <Checkbox label="Show labor hours" checked={draft.presentation.showLaborHours} disabled={disabled}
+              onChange={event => {
+                const showLaborHours = event.target.checked;
+                setDraft(d => ({ ...d, presentation: { ...d.presentation, showLaborHours } }));
+              }} />
+            <Field label="Cover image URL">
+              {p => <CommitText {...p} value={draft.coverImageUrl} disabled={disabled} maxLength={2000}
+                onCommit={v => setDraft(d => ({ ...d, coverImageUrl: v.trim() }))} />}
+            </Field>
+          </div>
+        </details>
         <AgreementTerms plans={draft.supportPlans} disabled={disabled}
           onChange={supportPlans => setDraft(d => ({ ...d, supportPlans }))} />
-        <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
-        <div className="card card-pad stack">
-          <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Presentation">Presentation</h2>
-          <Field label="Group equipment in the proposal by">
-            {(p) => (
-              <Select
-                {...p}
-                value={draft.presentation.groupBy}
-                disabled={disabled}
-                onChange={(e) => setDraft((d) => ({ ...d, presentation: { ...d.presentation, groupBy: e.target.value as Draft['presentation']['groupBy'] } }))}
-              >
-                <option value="location">Room / location</option>
-                <option value="system">System</option>
-                <option value="phase">Phase</option>
-              </Select>
-            )}
-          </Field>
-          <Checkbox
-            label="Show item prices"
-            checked={draft.presentation.showItemPrices}
-            disabled={disabled}
-            onChange={(e) => setDraft((d) => ({ ...d, presentation: { ...d.presentation, showItemPrices: e.target.checked } }))}
-          />
-          <Checkbox
-            label="Show labor hours"
-            checked={draft.presentation.showLaborHours}
-            disabled={disabled}
-            onChange={(e) => setDraft((d) => ({ ...d, presentation: { ...d.presentation, showLaborHours: e.target.checked } }))}
-          />
-          <p className="xs muted">These control what the customer document shows. Totals are always shown.</p>
-        </div>
       </div>
     </div>
   );
@@ -325,113 +418,106 @@ export function ScheduleEditor({
   disabled,
   totalCents,
   pickFromLibrary,
+  children,
 }: {
   schedule: Milestone[];
-  onChange: (s: Milestone[]) => void;
+  onChange: (s: Milestone[], key?: Draft['paymentTermsKey']) => void;
   disabled: boolean;
   totalCents: number | null;
-  /** D-02: offer the library's payment options. */
   pickFromLibrary?: boolean;
+  children?: (editing: boolean) => ReactNode;
 }) {
-  const phone = useIsPhone();
+  // A library entry is already in a dedicated edit dialog.
+  const [editing, setEditing] = useState(!pickFromLibrary);
+  const editable = !disabled && editing;
   const options = activeItems(useLibrary(), 'payment_option');
+  const rules = useQuery({
+    queryKey: ['os-rules', 'schedule'],
+    queryFn: () => osFetch<RulesView>('/rules'),
+    enabled: !!pickFromLibrary && editable,
+  });
   const issues = validatePaymentSchedule(schedule);
   const sum = schedule.reduce((s, m) => s + m.basisPoints, 0);
-  let amounts: number[] | null = null;
-  if (!issues.length && totalCents !== null) {
-    try {
-      amounts = allocatePayments(totalCents, schedule).map((m) => m.amountCents);
-    } catch {
-      amounts = null;
-    }
-  }
-  const set = (i: number, patch: Partial<Milestone>) => onChange(schedule.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const amounts = !issues.length && totalCents !== null && Number.isSafeInteger(totalCents) && totalCents >= 0
+    ? allocatePayments(totalCents, schedule) : null;
+  const set = (i: number, patch: Partial<Milestone>) => onChange(schedule.map((m, j) => j === i ? { ...m, ...patch } : m));
   return (
-    <div className="card card-pad stack">
-      <div className="row-between">
-        <div>
-          <h2 className="qe-h2 scroll-mt-10" tabIndex={-1} id="terms-Schedule">Payment schedule</h2>
-          <p className="xs muted">Percentages must total exactly 100%. The last milestone receives any rounding remainder so amounts always add up.</p>
-        </div>
-        {!disabled && pickFromLibrary && options.length > 0 && (
-          <Select
-            sizeVariant="s"
-            aria-label="Use a payment option"
-            value=""
-            onChange={(e) => {
-              const o = options.find((x) => x.id === e.target.value);
-              if (o) onChange(o.data.milestones.map((m) => ({ ...m })));
-            }}
-          >
-            <option value="">Use a payment option…</option>
-            {options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
-        )}
-        {!disabled && (
-          <Button
-            size="s"
-            icon={<Plus aria-hidden />}
-            disabled={schedule.length >= LIMITS.milestones}
-            onClick={() => onChange([...schedule, { id: milestoneIdFromLabel('Milestone', schedule), label: 'Milestone', basisPoints: Math.max(1, 10_000 - sum), due: '' }])}
-          >
-            Add milestone
-          </Button>
+    <section className="card card-pad qe-section qe-payments" aria-label="Payment schedule">
+      <div className="qe-copy-header">
+        <h2 className="qe-h2">Payment schedule</h2>
+        {!disabled && pickFromLibrary && (
+          <Button size="s" variant="ghost" icon={!editing && <EditIcon />}
+            aria-label={editing ? 'Done editing payment schedule' : 'Edit payment schedule'}
+            onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</Button>
         )}
       </div>
-      <ol className="qe-list qe-schedule">
+      {editable && pickFromLibrary && (
+        <>
+          <Select sizeVariant="s" aria-label="Use a payment option" value="" onChange={event => {
+            const value = event.target.value;
+            const company = rules.data?.paymentTerms.find(t => value === 'rules-' + t.key);
+            if (company && rules.data) onChange(scheduleFromTerms(rules.data.rules, company.key), company.key);
+            else {
+              const library = options.find(o => value === 'library-' + o.id);
+              if (library) onChange(library.data.milestones.map(m => ({ ...m })));
+            }
+          }}>
+            <option value="">Choose a schedule…</option>
+            {rules.data?.paymentTerms.map(t => <option key={t.key} value={'rules-' + t.key}>{t.name}</option>)}
+            {options.map(o => <option key={o.id} value={'library-' + o.id}>{o.name}</option>)}
+          </Select>
+          {rules.isError && <Banner kind="warn" action={<Button onClick={() => void rules.refetch()}>Retry</Button>}>Company schedules unavailable.</Banner>}
+        </>
+      )}
+      <ol className="qe-payment-list">
         {schedule.map((m, i) => (
-          <li key={`${m.id}-${i}`} className="qe-ms">
-            <details className="w-full min-w-0" open={totalCents !== null || i === 0}>
-              <summary className="cursor-pointer py-2 text-sm [overflow-wrap:anywhere]">{m.label || 'Milestone'} · {formatBps(m.basisPoints)} · {m.due || 'Due event not set'}</summary>
-            <div className="qe-ms-main">
-              <Field label="Milestone">
-                {(p) => <CommitText {...p} small value={m.label} disabled={disabled} maxLength={180} onCommit={(v) => set(i, { label: v.trim() || m.label })} />}
-              </Field>
-              <Field label="Share">{(p) => <PercentInput {...p} small bps={m.basisPoints} disabled={disabled} onCommit={(v) => set(i, { basisPoints: v })} />}</Field>
-              <div className="field">
-                <span className="field-label">Amount</span>
-                <span className="money qe-ms-amt">{amounts ? formatCents(amounts[i]) : '—'}</span>
+          <li key={m.id}>
+            {editable ? (
+              <div className="qe-payment-edit">
+                <Field label="Milestone">
+                  {p => <CommitText {...p} small value={m.label} maxLength={180} onCommit={v => set(i, { label: v.trim() || m.label })} />}
+                </Field>
+                <Field label="Share">{p => <PercentInput {...p} small bps={m.basisPoints} onCommit={v => set(i, { basisPoints: v })} />}</Field>
+                <Field label="When it is due" className="qe-due">
+                  {p => <Input {...p} sizeVariant="s" value={m.due} maxLength={300} onChange={event => set(i, { due: event.target.value })} />}
+                </Field>
+                <div className="qe-payment-actions">
+                  {amounts && <strong className="money">{formatCents(amounts[i].amountCents)}</strong>}
+                  <Button size="s" variant="ghost" iconOnly aria-label={`Move ${m.label} up`} disabled={i === 0} icon={<ArrowUp aria-hidden />} onClick={() => onChange(reorderLines(schedule, m.id, schedule[i - 1].id))} />
+                  <Button size="s" variant="ghost" iconOnly aria-label={`Move ${m.label} down`} disabled={i === schedule.length - 1} icon={<ArrowDown aria-hidden />} onClick={() => onChange(reorderLines(schedule, m.id, schedule[i + 1].id))} />
+                  <Button size="s" variant="ghost" iconOnly aria-label={`Remove ${m.label}`} disabled={schedule.length <= 1} icon={<Trash2 aria-hidden />} onClick={() => onChange(schedule.filter((_, j) => j !== i))} />
+                </div>
               </div>
-              <Field label="When it is due" className="qe-span-3">
-                {(p) => phone
-                  ? <Textarea {...p} rows={2} value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onChange={(event) => set(i, { due: event.target.value })} />
-                  : <CommitText {...p} small value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onCommit={(v) => set(i, { due: v })} />}
-              </Field>
-              <details><summary style={{cursor:"pointer",paddingBlock:8}}>Advanced</summary>
-              <Field label="Milestone ID" hint="Stable identity used for payment requests.">
-                {(p) => <CommitText {...p} small value={m.id} disabled={disabled} maxLength={80} onCommit={(v) => set(i, { id: v.trim() || m.id })} />}
-              </Field>
-              </details>
-            </div>
-            {!disabled && (
-              <div className="qe-ms-actions">
-                <Button size="s" variant="ghost" iconOnly aria-label={`Move ${m.label} up`} disabled={i === 0} icon={<ArrowUp aria-hidden />} onClick={() => onChange(reorderLines(schedule, m.id, schedule[i - 1].id))} />
-                <Button size="s" variant="ghost" iconOnly aria-label={`Move ${m.label} down`} disabled={i === schedule.length - 1} icon={<ArrowDown aria-hidden />} onClick={() => onChange(reorderLines(schedule, m.id, schedule[i + 1].id))} />
-                <Button size="s" variant="ghost" iconOnly aria-label={`Remove ${m.label}`} disabled={schedule.length <= 1} icon={<Trash2 aria-hidden />} onClick={() => onChange(schedule.filter((_, j) => j !== i))} />
+            ) : (
+              <div className="qe-payment-row">
+                <strong>{m.label}</strong>
+                <span className="muted">{formatBps(m.basisPoints)}</span>
+                <span className="money">{amounts ? formatCents(amounts[i].amountCents) : '—'}</span>
+                {m.due && <span className="muted qe-due">{m.due}</span>}
               </div>
             )}
-            </details>
           </li>
         ))}
       </ol>
-      <div className={`qe-sum ${sum === 10_000 ? 'ok' : 'bad'}`} role="status">
-        Running total: <strong>{formatBps(sum)}</strong>
-        {sum !== 10_000 && <span> — {sum < 10_000 ? `${formatBps(10_000 - sum)} unassigned` : `${formatBps(sum - 10_000)} over`}</span>}
+      {editable && (
+        <Button size="s" icon={<Plus aria-hidden />} disabled={schedule.length >= LIMITS.milestones}
+          onClick={() => onChange([...schedule, { id: milestoneIdFromLabel('Milestone', schedule), label: 'Milestone', basisPoints: Math.max(1, 10_000 - sum), due: '' }])}>
+          Add milestone
+        </Button>
+      )}
+      <div className="qe-payment-row" role="status">
+        <strong>Total</strong><span>{formatBps(sum)}</span>
+        {totalCents !== null && <strong className="money">{amounts ? formatCents(totalCents) : '—'}</strong>}
       </div>
       {issues.length > 0 && (
         <Banner kind="danger" title="Fix the payment schedule before saving">
           <ul className="qe-issues">
-            {issues.map((iss, n) => (
-              <li key={n}>{iss.message}</li>
-            ))}
+            {issues.map((iss, n) => <li key={n}>{iss.message}</li>)}
           </ul>
         </Banner>
       )}
-    </div>
+      {children?.(editable)}
+    </section>
   );
 }
 

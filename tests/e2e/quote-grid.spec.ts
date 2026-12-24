@@ -5,7 +5,11 @@ import { login } from './login';
 async function call(page: Page, method: string, path: string, body?: unknown) {
   return page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(p as string, { method: m as string, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+      const r = await fetch(p as string, {
+        method: m as string,
+        headers: { 'Content-Type': 'application/json' },
+        body: b ? JSON.stringify(b) : undefined,
+      });
       const text = await r.text();
       return { status: r.status, body: text ? JSON.parse(text) : null };
     },
@@ -22,7 +26,9 @@ test('quote workspace filters and edits real lines by room without changing proj
   const name = 'Taylor Residence';
   const phone = info.project.name === 'phone';
   if (!phone) await page.setViewportSize({ width: 1536, height: 970 });
-  await page.route('https://catalog.example.test/**', (r) => r.fulfill({ path: 'client/public/rack-art/' + new URL(r.request().url()).pathname.slice(1) }));
+  await page.route('https://catalog.example.test/**', (r) =>
+    r.fulfill({ path: 'client/public/rack-art/' + new URL(r.request().url()).pathname.slice(1) }),
+  );
   await login(page, 'pm@e2e.test');
   const made = await call(page, 'POST', '/api/crm/customers', {
     displayName: name,
@@ -44,7 +50,19 @@ test('quote workspace filters and edits real lines by room without changing proj
   const quoteId = new URL(page.url()).pathname.split('/').pop()!;
   const sku = 'SOUNDBAR-' + Date.now();
   const created = await call(page, 'POST', '/api/proposals/workspace', {
-    command: { type: 'product.save', product: { name: 'Theater Soundbar', sku, manufacturer: 'Sonos', priceCents: 99000, costCents: 65000, laborHours: 1, pricingStatus: 'verified', category: 'Audio' } },
+    command: {
+      type: 'product.save',
+      product: {
+        name: 'Theater Soundbar',
+        sku,
+        manufacturer: 'Sonos',
+        priceCents: 99000,
+        costCents: 65000,
+        laborHours: 1,
+        pricingStatus: 'verified',
+        category: 'Audio',
+      },
+    },
     revision: (await call(page, 'GET', '/api/proposals/workspace')).body.revision,
   });
   expect(created.status).toBe(200);
@@ -74,7 +92,10 @@ test('quote workspace filters and edits real lines by room without changing proj
     category: i === 4 ? 'Routers' : 'Electronics',
     phase: 'Install',
   }));
-  const saved = await call(page, 'POST', '/api/proposals/workspace', { command: { type: 'quote.save', quoteId, patch: { lines } }, revision: ws.revision });
+  const saved = await call(page, 'POST', '/api/proposals/workspace', {
+    command: { type: 'quote.save', quoteId, patch: { lines } },
+    revision: ws.revision,
+  });
   expect(saved.status, JSON.stringify(saved.body).slice(0, 160)).toBe(200);
   await page.reload();
   await expect(page.getByLabel('Quantity for Denon AVR-X2800H')).toBeVisible();
@@ -87,6 +108,31 @@ test('quote workspace filters and edits real lines by room without changing proj
 
   const amount = page.locator('.qe-aside .qe-grand dd');
   const original = await amount.innerText();
+  const options = page.getByRole('button', { name: 'Quote display options' });
+  const menu = async (name: string) => {
+    await options.click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  await expect(page.locator('.le-facet-toggle')).toHaveText(['Locations', 'Systems']);
+  await menu('Show/hide columns');
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(12);
+  for (const key of ['Unit price', 'Margin', 'Sell unit', 'Avl inventory', 'Taxable']) {
+    await page.getByRole('menuitemcheckbox', { name: key, exact: true }).click();
+  }
+  await page.getByRole('menuitem', { name: 'Apply', exact: true }).click();
+  await expect(page.getByLabel('Unit price for Denon AVR-X2800H')).toBeVisible();
+  await noSidewaysScroll(page);
+  await menu('Sort by');
+  await expect(page.getByRole('menuitemradio')).toHaveCount(11);
+  await page.getByRole('menuitemradio', { name: 'Name (A-Z)' }).click();
+  await expect(page.locator('.le-name').first()).toHaveText('Apple TV 4K');
+  await expect(amount).toHaveText(original);
+  await expect(page.locator('.le-handle')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.le-name').first()).toHaveText('Apple TV 4K');
+  await menu('Sort by');
+  await page.getByRole('menuitemradio', { name: 'Display order' }).click();
+  await expect(page.locator('.le-name').first()).toHaveText('Denon AVR-X2800H');
   if (phone) await page.getByLabel('Filter group').selectOption('1');
   else await page.locator('.le-pane-item').filter({ hasText: 'Equipment Closet' }).click();
   await expect(page.locator('.le-row')).toHaveCount(2);
@@ -95,14 +141,19 @@ test('quote workspace filters and edits real lines by room without changing proj
   await expect(page.locator('.le-row')).toHaveCount(1);
   await page.getByRole('button', { name: 'Show all fields for Araknis AN-220' }).click();
   await noSidewaysScroll(page);
-  const quantity = page.getByLabel('Quantity for Araknis AN-220');
+  const drawer = page.locator('[role=dialog][data-state=open]');
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator('input:focus,textarea:focus')).toHaveCount(0);
+  const quantity = drawer.getByLabel('Quantity for Araknis AN-220');
   await quantity.fill('3');
   await quantity.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
   await expect(amount).not.toHaveText(original);
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect(page.getByText('All changes saved').first()).toBeAttached();
   await page.reload();
-  await expect(quantity).toHaveValue('3');
+  await expect(page.getByLabel('Quantity for Araknis AN-220')).toHaveValue('3');
   await page.getByLabel('Group lines by').selectOption('system');
   await expect(page.locator('.le-group-label')).toHaveText(['Audio & Video', 'Network']);
   await noSidewaysScroll(page);
@@ -112,5 +163,15 @@ test('quote workspace filters and edits real lines by room without changing proj
   await noSidewaysScroll(page);
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByText('Custom equipment item', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Hide all fields for Custom item' })).toBeVisible();
+  await expect(drawer).toContainText('Custom item');
+  await drawer.getByRole('button', { name: 'Replace', exact: true }).click();
+  await drawer.getByLabel('Search catalog').fill(sku);
+  await drawer.getByText('Theater Soundbar', { exact: true }).first().click();
+  await drawer.getByRole('button', { name: 'Replace item' }).click();
+  await expect(drawer).toContainText('Theater Soundbar');
+  await expect(drawer.getByText('ea', { exact: true })).toBeVisible();
+  await drawer.getByRole('button', { name: 'Copy item' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.le-name').filter({ hasText: 'Theater Soundbar' })).toHaveCount(3);
+  await noSidewaysScroll(page);
 });

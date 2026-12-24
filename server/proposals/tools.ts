@@ -37,7 +37,7 @@ for (const tool of AGENT_TOOLS) {
     name: toolName(tool.name),
     module: 'proposals',
     access: tool.annotations.readOnlyHint ? 'read' : 'write',
-    strictInput: tool.name === 'fieldline_edit_proposal',
+    strictInput: tool.name === 'fieldline_edit_proposal' || tool.name === 'fieldline_workspace',
     description: tool.description,
     input: (tool.input as unknown as ZodObject<ZodRawShape>).shape,
     async handler(args, { principal: p }) {
@@ -45,7 +45,12 @@ for (const tool of AGENT_TOOLS) {
       const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
       const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName, canReadHistory: canRead(p, 'crm') };
       try {
-        return await callAgentTool(ctx, principal, tool.name, args);
+        const result = await callAgentTool(ctx, principal, tool.name, args);
+        // Only translate our static guidance. Client data and identifiers remain verbatim.
+        if (tool.name === 'fieldline_workspace' && result && typeof result === 'object' && 'guidance' in result && typeof result.guidance === 'string') {
+          return { ...result, guidance: result.guidance.replaceAll('fieldline_', 'proposals_').replaceAll('Fieldline', 'ProTech OS') };
+        }
+        return result;
       } catch (error) {
         if (error instanceof AppError && error.code === 'quote_protected') throw conflict(error.message, error.code);
         throw error;

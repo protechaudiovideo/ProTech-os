@@ -167,22 +167,25 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page, browser, baseURL 
   await test.step('4. keyboard reorder with explicit move controls', async () => {
     await page.getByLabel('Group lines by').selectOption('none');
     await page.getByRole('button', { name: `Show all fields for ${ids.ampName}` }).click();
-    await page.getByRole('button', { name: `Move ${ids.ampName} down` }).click();
+    await page.getByRole('button', {name:'Item actions'}).click();
+    await page.getByRole('menuitem',{name:'Move down'}).click();
     await expect(page.getByText('Unsaved', { exact: false }).first()).toBeAttached(); // hidden on phones, like the saved state
-    await page.getByRole('button', { name: `Move ${ids.ampName} up` }).click();
+    await page.getByRole('button', {name:'Item actions'}).click();
+    await page.getByRole('menuitem',{name:'Move up'}).click();
   });
 
   await test.step('5. preserve, change, preserve again, compare', async () => {
     await page.goto(`/proposals/quotes/${ids.quote}?tab=review`);
-    await page.getByRole('button', { name: 'Preserve fixed snapshot' }).click();
+    await page.getByRole('button', { name: 'Save a copy' }).click();
     await expect.poll(async () => (await api(page, `/api/proposals?quoteId=${ids.quote}`)).body.publications.length).toBe(1);
     const rev = (await api(page, '/api/workspace')).body.revision;
     await api(page, '/api/agent', { body: { name: 'fieldline_edit_proposal', arguments: { quoteId: ids.quote, summary: 'Updated summary for the E2E comparison.', revision: rev, requestId: `e2e-edit-${run}` } } });
     await page.reload();
-    await page.getByRole('button', { name: 'Preserve fixed snapshot' }).click();
+    await page.getByRole('button', { name: 'Save a copy' }).click();
     await expect.poll(async () => (await api(page, `/api/proposals?quoteId=${ids.quote}`)).body.publications.length).toBe(2);
     await page.reload();
-    await page.getByRole('button', { name: /^Compare snapshot/ }).first().click();
+    await page.getByText('Saved copies',{exact:true}).click();
+    await page.getByRole('button', { name: /^Compare copy/ }).first().click();
     await expect(page.getByRole('dialog').getByText('Summary').first()).toBeVisible();
     await page.keyboard.press('Escape');
   });
@@ -418,11 +421,13 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await expect(row).toContainText('Discovery');
   if (info.project.use.isMobile) {
     expect((await row.locator('.opp-name').boundingBox())!.height).toBeLessThanOrEqual(40);
-    await row.getByRole('button', { name }).click();
-    await expect(page.getByRole('dialog').getByRole('heading', { name })).toBeVisible();
-    await expect(page.getByRole('dialog').getByLabel('Name', { exact: true })).not.toBeFocused();
-    await page.keyboard.press('Escape');
   }
+  await row.getByRole('button', { name }).click();
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByRole('heading', { name: `Board client ${tag}` })).toBeVisible();
+  await expect(detail).toContainText(name);
+  await expect(detail.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('group', { name: 'Stage filter' }).getByRole('button', { name: /^Won/ }).click();
   await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });

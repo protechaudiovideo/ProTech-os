@@ -99,6 +99,7 @@ export function proposalsRoutes(): Router {
         // what this person may do.
         scopes: ['owner', 'agent'],
         canReadHistory: canRead(p, 'crm'),
+        canReadInbox: p.via === 'session' && canRead(p, 'missioncontrol'),
       };
 
       const headers = new Headers();

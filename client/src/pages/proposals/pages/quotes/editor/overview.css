@@ -1,0 +1,105 @@
+/* Measure the actual proposal pane. A landscape tablet can share the
+   viewport with a full OS navigation rail or a second app. */
+.fl-root .qe-panel:has(> .qe-overview) {
+  container: overview / inline-size;
+}
+.fl-root .qe-panel .qe-overview {
+  gap: 12px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.fl-root .qe-overview .card {
+  min-width: 0;
+}
+.fl-root .qe-overview .qo-project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 154px;
+  gap: 12px;
+  align-items: end;
+  padding-block: 16px;
+}
+.fl-root .qo-client {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.fl-root .qo-client a svg {
+  display: inline;
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+}
+.fl-root .qe-overview .qo-pricing {
+  container: pricing / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+}
+.fl-root .qe-overview .qo-pricing > .row-between {
+  margin-bottom: -6px;
+}
+.fl-root .qo-labor,
+.fl-root .qo-tax,
+.fl-root .qo-adjustments {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+}
+.fl-root .qo-labor {
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(110px, 0.55fr));
+}
+.fl-root .qo-tax {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fl-root .qo-pricing .field {
+  gap: 4px;
+}
+.fl-root .qo-pricing :is(.input-affix, .input, .select),
+.fl-root .qo-project .input {
+  min-width: 0;
+}
+.fl-root .qo-pricing .input-affix .input {
+  font-variant-numeric: tabular-nums;
+}
+.fl-root .qo-adjustments {
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--fl-line);
+  padding-top: 12px;
+}
+.fl-root .qo-adjustments .qe-adj {
+  grid-template-columns: minmax(0, 1fr) 110px auto auto;
+}
+@container pricing (max-width: 490px) {
+  .fl-root .qo-labor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fl-root .qo-labor > .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .fl-root .qo-tax {
+    gap: 8px;
+  }
+  .fl-root .qo-adjustments .qe-adj {
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 0.8fr);
+  }
+  .fl-root .qo-adjustments .qe-adj button {
+    justify-self: end;
+  }
+}
+@container overview (max-width: 670px) {
+  .fl-root .qe-panel .qe-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container overview (max-width: 490px) {
+  .fl-root .qe-overview .qo-project {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .fl-root .qe-overview .card {
+    padding: 12px;
+  }
+}

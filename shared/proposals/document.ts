@@ -1,3 +1,4 @@
+import { splitQuoteAssumptions } from './proposal-text';
 import { isDocumentFee, projectFees, type ProjectFees } from './project-fees';
 import { allocatePayments, type QuoteTotals, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
 import type { GroupBy, LineKind } from './constants';
@@ -83,6 +84,7 @@ export interface CustomerDocument {
   };
   preparedBy: Company;
   preparedFor: ClientIdentity;
+  companyIntro?: string;
   summary: string;
   scope: string;
   assumptions: string;
@@ -216,9 +218,10 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
     },
     preparedBy: { ...src.company },
     preparedFor: { ...src.client },
+    ...(c.companyIntro ? { companyIntro: c.companyIntro } : {}),
     summary: c.summary,
     scope: c.scope,
-    assumptions: c.assumptions,
+    assumptions: c.companyIntro ? splitQuoteAssumptions(c.assumptions).customer : c.assumptions,
     exclusions: c.exclusions,
     paymentTerms: c.terms,
     serviceTerms: c.serviceTerms,
@@ -320,7 +323,7 @@ export function compareDocuments(a: CustomerDocument, b: CustomerDocument): { ch
     ['project', a.proposal.projectName, b.proposal.projectName],
     ['identity', [a.preparedBy, a.preparedFor], [b.preparedBy, b.preparedFor]],
     ['validity', a.proposal.expiresOn, b.proposal.expiresOn],
-    ['summary', a.summary, b.summary],
+    ['summary', [a.companyIntro ?? '', a.summary], [b.companyIntro ?? '', b.summary]],
     ['scope', a.scope, b.scope],
     ['assumptions', a.assumptions, b.assumptions],
     ['exclusions', a.exclusions, b.exclusions],

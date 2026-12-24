@@ -37,7 +37,10 @@ test('review a consultation, resolve the site, keep a missed visit open and reco
     return response.json();
   };
   await page.goto(opportunity);
-  const dialog = page.getByRole('dialog', { name: 'Audio consultation ' + info.project.name, exact: true });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Audio consultation ' + info.project.name });
+  const showVisit = dialog.getByRole('button', { name: 'Consultation', exact: true });
+  await expect(dialog.getByRole('link', { name: 'View client' })).toHaveAttribute('href', '/customers/' + id);
+  await showVisit.click();
   const visit = dialog.getByRole('region', { name: 'Consultation' });
   const choice = visit.getByLabel('Update consultation');
   const save = visit.getByRole('button', { name: 'Save visit update' });
@@ -77,6 +80,7 @@ test('review a consultation, resolve the site, keep a missed visit open and reco
     await expect(reminder).toContainText('Review a private draft');
     await reminder.getByRole('link').click();
   }
+  await showVisit.click();
   await expect(visit).toContainText('Draft for review · Unsent');
   await expect(visit.getByRole('button', { name: /send/i })).toHaveCount(0);
   await choice.selectOption('reviewed');
@@ -87,9 +91,12 @@ test('review a consultation, resolve the site, keep a missed visit open and reco
   await save.click();
   await expect(visit).toContainText('No calendar appointment linked');
   await expect(visit).not.toContainText('Next review');
-  await expect(dialog.getByLabel('Target decision date')).toHaveValue('');
+  await expect(dialog.getByLabel('Target decision date')).toHaveCount(0);
+  const { opportunities } = await (await page.request.get('/api/proposals/workspace')).json();
+  expect(opportunities.find((o: { id: string }) => o.id === opportunityId)?.targetDate).toBe('');
   expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.reload();
+  await showVisit.click();
   await expect(visit).toContainText('No calendar appointment linked');
   await expect(visit).not.toContainText('Missed appointment');
   await expect(dialog).toContainText('4 Beach Ave');

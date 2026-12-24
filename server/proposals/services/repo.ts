@@ -1,4 +1,6 @@
 import type { DB } from '../db';
+import { PROTECH_TENANT } from './tenants';
+import { withProTechCopy } from './proposalDefaults';
 import { bookedSiteJoin } from '../os/booked-site';
 import { parseJson } from '../db';
 import type {
@@ -56,6 +58,7 @@ export async function nextNumber(db: DB, tenantId: string, column: 'next_quote_n
 // ---------------------------------------------------------------------------
 interface ClientRow {
   id: string;
+  customer_id?: string | null;
   name: string;
   contact: string;
   email: string;
@@ -80,8 +83,12 @@ export async function getClient(db: DB, tenantId: string, id: string): Promise<C
   const r = await db.prepare('SELECT * FROM clients WHERE tenant_id = ? AND id = ?').get(tenantId, id) as ClientRow | undefined;
   return r ? mapClient(r) : null;
 }
-export async function listClients(db: DB, tenantId: string): Promise<Client[]> {
-  return (await db.prepare('SELECT * FROM clients WHERE tenant_id = ? ORDER BY lower(name)').all(tenantId) as ClientRow[]).map(mapClient);
+export async function listClients(db: DB, tenantId: string, canReadCrm = false, clientId?: string): Promise<Client[]> {
+  const rows = clientId === undefined
+    ? await db.prepare('SELECT * FROM clients WHERE tenant_id = ? ORDER BY lower(name)').all<ClientRow>(tenantId)
+    : await db.prepare('SELECT * FROM clients WHERE tenant_id = ? AND id = ?').all<ClientRow>(tenantId, clientId);
+  // Keep the CRM link off the shared client mapper used for publications and exports.
+  return rows.map(row => canReadCrm && row.customer_id ? { ...mapClient(row), customerId: row.customer_id } : mapClient(row));
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +137,7 @@ export async function listOpportunities(db: DB, tenantId: string): Promise<Oppor
 // Quotes
 // ---------------------------------------------------------------------------
 export interface QuoteRow {
+  editable_copy?: boolean;
   id: string;
   opportunity_id: string;
   number: string;
@@ -153,8 +161,29 @@ export function normalizeContent(c: QuoteContent): QuoteContent {
   return { ...c, laborRateName: c.laborRateName ?? '', supportPlans: (c.supportPlans ?? []).map((p) => ({ ...p, annualCents: p.annualCents ?? 0 })) };
 }
 
+// This is a read projection, not a historical backfill. Older open drafts
+// gain defaults on their next normal save. Do not change shared copies,
+// reopened presentations, imported history or closed opportunities.
+const quoteQuery = `SELECT q.*,
+  CASE WHEN q.tenant_id = ? AND q.status = 'open' AND q.source = ''
+    AND q.accepted_publication_id IS NULL AND q.acceptance_snapshot IS NULL
+  THEN EXISTS (SELECT 1 FROM opportunities o WHERE o.tenant_id = q.tenant_id
+         AND o.id = q.opportunity_id AND o.stage NOT IN ('lost','won'))
+    AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.tenant_id = q.tenant_id
+         AND p.quote_id = q.id AND p.shared_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM core.engineering_presentations e WHERE e.quote_id = q.id AND e.presented_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM activity a WHERE a.tenant_id = q.tenant_id AND a.ref_type = 'quote'
+         AND a.ref_id = q.id AND a.kind IN ('quote.presented','quote.status','quote.accepted'))
+  ELSE FALSE END AS editable_copy
+  FROM quotes q WHERE q.tenant_id = ?`;
+
+function quoteContent(r: QuoteRow) {
+  const content = normalizeContent(JSON.parse(r.content) as QuoteContent);
+  return r.editable_copy ? withProTechCopy(content) : content;
+}
+
 export const mapQuote = (r: QuoteRow): Quote => ({
-  ...normalizeContent(JSON.parse(r.content) as QuoteContent),
+  ...quoteContent(r),
   id: r.id,
   opportunityId: r.opportunity_id,
   number: r.number,
@@ -171,14 +200,14 @@ export const mapQuote = (r: QuoteRow): Quote => ({
   updatedAt: r.updated_at,
 });
 export async function getQuote(db: DB, tenantId: string, id: string): Promise<Quote | null> {
-  const r = await db.prepare('SELECT * FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, id) as QuoteRow | undefined;
+  const r = await db.prepare(quoteQuery + ' AND q.id = ?').get(PROTECH_TENANT, tenantId, id) as QuoteRow | undefined;
   return r ? mapQuote(r) : null;
 }
 export async function listQuotes(db: DB, tenantId: string): Promise<Quote[]> {
-  return (await db.prepare('SELECT * FROM quotes WHERE tenant_id = ? ORDER BY created_at DESC').all(tenantId) as QuoteRow[]).map(mapQuote);
+  return (await db.prepare(quoteQuery + ' ORDER BY q.created_at DESC').all(PROTECH_TENANT, tenantId) as QuoteRow[]).map(mapQuote);
 }
 export async function quotesForOpportunity(db: DB, tenantId: string, opportunityId: string): Promise<Quote[]> {
-  return (await db.prepare('SELECT * FROM quotes WHERE tenant_id = ? AND opportunity_id = ? ORDER BY version').all(tenantId, opportunityId) as QuoteRow[]).map(mapQuote);
+  return (await db.prepare(quoteQuery + ' AND q.opportunity_id = ? ORDER BY q.version').all(PROTECH_TENANT, tenantId, opportunityId) as QuoteRow[]).map(mapQuote);
 }
 
 /** Extracts the reusable QuoteContent from a quote (drops identity/status fields). */
@@ -192,6 +221,7 @@ export function contentOf(q: Quote | QuoteContent): QuoteContent {
     laborRateCents: q.laborRateCents,
     laborCostCents: q.laborCostCents,
     laborRateName: q.laborRateName ?? '',
+    companyIntro: q.companyIntro,
     summary: q.summary,
     scope: q.scope,
     terms: q.terms,
@@ -302,9 +332,14 @@ export async function getProject(db: DB, tenantId: string, id: string): Promise<
   const tasks = (await db.prepare('SELECT * FROM tasks WHERE tenant_id = ? AND project_id = ? ORDER BY position').all(tenantId, id) as TaskRow[]).map(mapTask);
   return mapProject(r, tasks);
 }
-export async function listProjects(db: DB, tenantId: string): Promise<Project[]> {
-  const rows = await db.prepare('SELECT * FROM projects WHERE tenant_id = ? ORDER BY created_at DESC').all(tenantId) as ProjectRow[];
-  const taskRows = await db.prepare('SELECT * FROM tasks WHERE tenant_id = ? ORDER BY project_id, position').all(tenantId) as TaskRow[];
+export async function listProjects(db: DB, tenantId: string, opportunityId?: string): Promise<Project[]> {
+  const rows = opportunityId === undefined
+    ? await db.prepare('SELECT * FROM projects WHERE tenant_id = ? ORDER BY created_at DESC').all<ProjectRow>(tenantId)
+    : await db.prepare('SELECT * FROM projects WHERE tenant_id = ? AND opportunity_id = ? ORDER BY created_at DESC').all<ProjectRow>(tenantId, opportunityId);
+  if (!rows.length) return [];
+  const taskRows = opportunityId === undefined
+    ? await db.prepare('SELECT * FROM tasks WHERE tenant_id = ? ORDER BY project_id, position').all<TaskRow>(tenantId)
+    : await db.prepare('SELECT * FROM tasks WHERE tenant_id = ? AND project_id = ANY(?::text[]) ORDER BY project_id, position').all<TaskRow>(tenantId, rows.map(row => row.id));
   const byProject = new Map<string, Task[]>();
   for (const t of taskRows) byProject.set(t.project_id, [...(byProject.get(t.project_id) ?? []), mapTask(t)]);
   return rows.map((r) => mapProject(r, byProject.get(r.id) ?? []));

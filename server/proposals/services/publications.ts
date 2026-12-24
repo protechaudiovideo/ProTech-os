@@ -183,7 +183,7 @@ function summarize(row: PublicationRow, events: PublicationEvent[]): Publication
   };
 }
 
-export async function listPublications(ctx: AppContext, tenantId: string, quoteId: string, canReadHistory = false) {
+export async function listPublications(ctx: AppContext, tenantId: string, quoteId: string, canReadHistory = false, canReadInbox = false) {
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal');
   const rows = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND quote_id = ? ORDER BY created_at DESC, id').all(tenantId, quoteId) as PublicationRow[];
@@ -201,6 +201,7 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
   } catch (e) {
     liveError = e instanceof Error ? e.message : 'The live preview could not be built.';
   }
+  const review = live ? await estimateReview(ctx, tenantId, quote, live.fingerprint) : null;
   return {
     quoteId,
     quoteStatus: view?.status ?? quote.status,
@@ -213,7 +214,8 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
     } : null,
     currentError: liveError,
     engineeringHold: live && quote.status !== 'accepted' ? holdCategory(await quoteGate(ctx.db, quote.id)) : null,
-    estimateReview: live ? (await estimateReview(ctx, tenantId, quote, live.fingerprint))?.status ?? null : null,
+    estimateReview: review?.status ?? null,
+    ...(canReadInbox && review?.inboxItemId ? { reviewInboxItemId: review.inboxItemId } : {}),
     publications: rows.map((r) => summarize(r, events.get(r.id) ?? [])),
     limit: LIMITS.snapshotsPerQuote,
     delivery: { ...DELIVERY_STATUS, onlineSignature: rows.some(r => events.get(r.id)?.some(e => e.kind === 'signed_acceptance')) },

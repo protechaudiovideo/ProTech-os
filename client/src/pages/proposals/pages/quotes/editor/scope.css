@@ -1,0 +1,139 @@
+.fl-root .qe-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.fl-root .qe-scope-side {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fl-root .qe-scope .card.card-pad {
+  padding: 10px 16px;
+}
+.fl-root .qe-section > * + :is(.qe-scope-text, details, .qe-copy, .qe-payment-row) {
+  border-top: 1px solid var(--fl-line);
+}
+.fl-root .qe-copy,
+.fl-root .qe-scope-text {
+  padding-block: 5px;
+}
+.fl-root .qe-copy-header,
+.fl-root .qe-copy-header > button:first-child,
+.fl-root .qe-payment-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fl-root .qe-copy-header {
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 14px;
+}
+.fl-root .qe-copy-header > button:first-child {
+  text-align: left;
+  min-height: 32px;
+}
+.fl-root .qe-scope details[open] > summary > svg,
+.fl-root .qe-copy-header > button[aria-expanded=true] svg {
+  transform: rotate(90deg);
+}
+.fl-root .qe-copy .small {
+  margin-block: 2px 8px;
+}
+.fl-root .qe-intro-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.fl-root .qe-scope-text .qe-h2 {
+  margin-block: 4px 8px;
+}
+.fl-root .qe-scope-text .textarea {
+  min-height: 148px;
+  max-height: 50dvh;
+  resize: vertical;
+}
+.fl-root .qe-scope summary {
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  padding-block: 10px;
+}
+.fl-root .qe-scope summary:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+}
+.fl-root .qe-scope summary:has(> svg)::-webkit-details-marker {
+  display: none;
+}
+.fl-root .qe-scope-side > details.card.card-pad {
+  padding-block: 4px;
+}
+.fl-root .qe-scope details[open] > .stack {
+  padding-bottom: 10px;
+}
+.fl-root .qe-payment-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.fl-root .qe-payment-list > li {
+  border-top: 1px solid var(--fl-line);
+}
+.fl-root .qe-payment-row {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto minmax(6em, 34%);
+  overflow-wrap: anywhere;
+  gap: 2px 6px;
+  padding-block: 8px;
+  font-size: 13px;
+}
+.fl-root .qe-payment-row[role=status] {
+  margin-top: 2px;
+}
+.fl-root .qe-payment-row .money {
+  text-align: right;
+}
+.fl-root .qe-due,
+.fl-root .qe-payment-actions {
+  grid-column: 1 / -1;
+}
+.fl-root .qe-payment-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px;
+  gap: 6px;
+  padding-block: 8px;
+}
+.fl-root .qe-payment-edit .field {
+  min-width: 0;
+}
+.fl-root .qe-payment-actions {
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.fl-root .qe-payment-actions .money {
+  margin-right: auto;
+}
+.fl-root .qe-payments > button,
+.fl-root .qe-payments > .select {
+  margin-block: 6px;
+}
+@media (max-width: 980px) {
+  .fl-root .qe-scope {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+@media (max-width: 767px) {
+  .fl-root .qe-scope .card.card-pad {
+    padding-inline: 12px;
+  }
+}

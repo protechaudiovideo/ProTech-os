@@ -1,14 +1,15 @@
-import { ChevronDown, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
+import { ChevronDown, ChevronRight, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
-import { formatDateOnly } from '@shared/proposals/dates';
-import type { Opportunity } from '@shared/proposals/schemas';
+import { matchesOpportunity, opportunityRows, type OpportunityRow } from '@shared/proposals/opportunities';
+import type { Opportunity, Project } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select, Textarea, useToast } from '../../components/ui';
+import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
-import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
+import { useCommand, useWs } from '../../lib/workspace';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { useGlassHost } from '@/components/ui/glass';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
@@ -22,7 +23,8 @@ type StageFilter = 'active' | 'on_hold' | 'won' | 'lost' | 'all';
 
 export default function Opportunities() {
   const ws = useWs();
-  const idx = indexWorkspace(ws);
+  const rows = useMemo(() => opportunityRows(ws.opportunities, ws.clients, ws.quotes), [ws]);
+  const projects = useMemo(() => new Map(ws.projects.map(p => [p.opportunityId, p])), [ws.projects]);
   const [params, setParams] = useSearchParams();
   const phone = useIsPhone();
   const [view, setView] = useState<View>(() => (localStorage.getItem('fl.opp.view') as View) || 'board');
@@ -44,8 +46,8 @@ export default function Opportunities() {
   }, [view]);
 
   const needle = q.trim().toLowerCase();
-  const matches = (o: Opportunity) => !needle || o.name.toLowerCase().includes(needle) || (idx.clients.get(o.clientId)?.name ?? '').toLowerCase().includes(needle);
-  const results = needle ? ws.opportunities.filter(matches) : ws.opportunities;
+  const opened = rows.find(o => o.id === openId);
+  const results = needle ? rows.filter(o => matchesOpportunity(o, needle)) : rows;
   const filtered = results.filter((o) => {
     if (filter === 'all') return true;
     if (filter === 'active') return (ACTIVE_STAGES as readonly string[]).includes(o.stage);
@@ -94,7 +96,7 @@ export default function Opportunities() {
           {phone && <span className="sr-only" role="status">{filtered.length} shown</span>}
           <div className="input-affix dir-search" style={{ minWidth: 220 }}>
             <Search size={15} className="affix" aria-hidden />
-            <Input aria-label="Search opportunities" placeholder="Search name or client" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input aria-label="Search opportunities" placeholder="Search client or job" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <Segmented<View>
             label="View"
@@ -129,9 +131,9 @@ export default function Opportunities() {
           </EmptyState>
         </div>
       ) : view === 'board' ? (
-        <Board stages={stagesShown} opportunities={filtered} onOpen={setOpenId} />
+        <Board stages={stagesShown} search={needle} opportunities={filtered} projects={projects} onOpen={setOpenId} />
       ) : (
-        <OppTable opportunities={filtered} onOpen={setOpenId} />
+        <OppTable opportunities={filtered} projects={projects} onOpen={setOpenId} />
       )}
 
       <CreateOpportunityDialog
@@ -145,25 +147,21 @@ export default function Opportunities() {
         }}
         onCreated={(id) => setOpenId(id)}
       />
-      {openId && idx.opportunities.get(openId) && <OpportunityDialog opportunity={idx.opportunities.get(openId)!} onClose={closeDetail} />}
+      {opened && <OpportunityDialog key={opened.id} opportunity={opened} project={projects.get(opened.id)} onClose={closeDetail} />}
     </div>
   );
 }
 
-function useLinked(o: Opportunity) {
-  const ws = useWs();
-  const quotes = ws.quotes.filter((q) => q.opportunityId === o.id).sort((a, b) => a.version - b.version);
-  const project = ws.projects.find((p) => p.opportunityId === o.id) ?? null;
-  return { quotes, project };
-}
+type DirectoryProps = { opportunities: OpportunityRow[]; projects: Map<string, Project>; onOpen: (id: string) => void };
 
-function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; opportunities: Opportunity[]; onOpen: (id: string) => void }) {
+function Board({ stages, search, opportunities, projects, onOpen }: DirectoryProps & { stages: OpportunityStage[]; search: string }) {
   const { run } = useCommand();
   const toast = useToast();
   const [dragOver, setDragOver] = useState<OpportunityStage | null>(null);
   // Phones show one stage at a time (UI-035): the picked stage (first one with opportunities until you pick),
   // which follows an opportunity you move.
   const [pick, setPick] = useState<OpportunityStage | null>(null);
+  useEffect(() => setPick(null), [search]);
   const picked = (pick && stages.includes(pick) ? pick : null) ?? stages.find((s) => opportunities.some((o) => o.stage === s)) ?? stages[0];
 
   const move = async (id: string, stage: OpportunityStage) => {
@@ -192,7 +190,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
     {stages.length > 1 && (
       <StagePicker stages={stages} opportunities={opportunities} picked={picked} onPick={setPick} />
     )}
-    <div className="board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(240px, 1fr))` }}>
+    <div className="board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(158px, 1fr))` }}>
       {stages.map((s) => {
         const list = opportunities.filter((o) => o.stage === s);
         return (
@@ -217,7 +215,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
             <div className="board-cards">
               {list.length === 0 && <div className="xs muted board-empty">No opportunities</div>}
               {list.map((o) => (
-                <OppCard key={o.id} o={o} onOpen={onOpen} onMove={move} />
+                <OppCard key={o.id} o={o} project={projects.get(o.id)} onOpen={onOpen} onMove={move} />
               ))}
             </div>
           </section>
@@ -269,11 +267,8 @@ function VisitSummary({ opportunity: o }: { opportunity: Opportunity }) {
   </span>;
 }
 
-function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) => void; onMove: (id: string, s: OpportunityStage) => void }) {
-  const ws = useWs();
-  const client = ws.clients.find((c) => c.id === o.clientId);
-  const { quotes, project } = useLinked(o);
-  const latest = quotes[quotes.length - 1];
+function OppCard({ o, project, onOpen, onMove }: { o: OpportunityRow; project?: Project; onOpen: (id: string) => void; onMove: (id: string, s: OpportunityStage) => void }) {
+  const { versions } = o;
   const movable = o.stage !== 'won';
   return (
     <article
@@ -285,15 +280,14 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
       }}
     >
       <button type="button" className="opp-card-main" onClick={() => onOpen(o.id)}>
-        <span className="opp-name">{o.name}</span>
-        <span className="xs muted truncate">{client?.name}</span>
+        <span className="opp-name">{o.clientName}</span>
+        {o.jobName && <span className="xs muted opp-job">{o.jobName}</span>}
         <VisitSummary opportunity={o} />
-        {o.targetDate && <span className="xs muted opp-date">Decision {formatDateOnly(o.targetDate)}</span>}
-        {(latest || project) && (
+        {(versions.length > 0 || project) && (
           <span className="row xs muted opp-linked" style={{ gap: 8, marginTop: 4 }}>
-            {latest && (
+            {versions.length > 0 && (
               <span className="row" style={{ gap: 4 }}>
-                <FileText size={12} aria-hidden /> {quotes.length} version{quotes.length === 1 ? '' : 's'}
+                <FileText size={12} aria-hidden /> {versions.length} version{versions.length === 1 ? '' : 's'}
               </span>
             )}
             {project && (
@@ -307,7 +301,7 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
       {movable && (
         <label className="opp-move">
           <span aria-hidden className="opp-stage-label">
-            {o.stage === 'proposal' ? 'Sent' : STAGE_LABELS[o.stage]} <ChevronDown size={13} />
+            {o.stage === 'new' ? 'New' : o.stage === 'proposal' ? 'Sent' : STAGE_LABELS[o.stage]} <ChevronDown size={13} />
           </span>
           <Select sizeVariant="s" value={o.stage} onChange={(e) => onMove(o.id, e.target.value as OpportunityStage)} aria-label={`Stage for ${o.name}`}>
             {OPPORTUNITY_STAGES.filter((s) => s !== 'won').map((s) => (
@@ -322,47 +316,39 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
   );
 }
 
-function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onOpen: (id: string) => void }) {
-  const ws = useWs();
-  const idx = indexWorkspace(ws);
+function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
   if (!opportunities.length) return <div className="card"><EmptyState title="No opportunities match" /></div>;
   return (
     <div className="card table-wrap">
       <table className="table opp-table" data-phone-cards>
         <thead>
           <tr>
-            <th>Opportunity</th>
             <th>Client</th>
+            <th>Opportunity</th>
             <th>Stage</th>
-            <th>Decision date</th>
             <th>Proposals</th>
           </tr>
         </thead>
         <tbody>
-          {opportunities.map((o) => {
-            const quotes = ws.quotes.filter((q) => q.opportunityId === o.id).sort((a,b) => b.version - a.version);
-            const project = idx.projectByOpportunity.get(o.id);
+          {opportunities.map(o => {
+            const project = projects.get(o.id);
             return (
               <tr key={o.id}>
                 <td>
-                  <button type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}>
-                    <span className="opp-name">{o.name}</span>
-                    <VisitSummary opportunity={o} />
+                  <button type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}
+                    aria-label={[o.clientName, o.jobName].filter(Boolean).join(' · ')}>
+                    <span className="opp-name">{o.clientName}</span>
                   </button>
                 </td>
-                <td className="opp-client">{idx.clients.get(o.clientId)?.name}{o.targetDate && <span className="md:hidden"> · {formatDateOnly(o.targetDate)}</span>}</td>
-                <td data-phone="end">
-                  <StageBadge stage={o.stage} />
+                <td className="small">
+                  {o.jobName && <span className="opp-job">{o.jobName}</span>}
+                  <VisitSummary opportunity={o} />
                 </td>
-                <td className="num" data-phone="hide">{formatDateOnly(o.targetDate) || <span className="muted">—</span>}</td>
+                <td data-phone="end"><StageBadge stage={o.stage} /></td>
                 <td className="small" data-phone="end2">
-                  {quotes.length ? <Link to={'/quotes/' + quotes[0]!.id}>{quotes.length === 1 ? 'Proposal' : quotes.length + ' versions'}</Link> : <span className="muted max-md:hidden">None</span>}
-                  {project && (
-                    <>
-                      {' · '}
-                      <Link to={`/projects/${project.id}`}>{project.number}</Link>
-                    </>
-                  )}
+                  {o.versions.length ? <span>{o.versions.length} version{o.versions.length === 1 ? '' : 's'}</span>
+                    : <span className="muted max-md:hidden">None</span>}
+                  {project && <> · <Link to={`/projects/${project.id}`}>{project.number}</Link></>}
                 </td>
               </tr>
             );
@@ -376,7 +362,7 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
 function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
   const ws = useWs();
   const { run, pending } = useCommand();
-  const [form, setForm] = useState({ clientId: '', name: '', targetDate: '', notes: '' });
+  const [form, setForm] = useState({ clientId: '', name: '' });
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     if (open) setError(null);
@@ -401,8 +387,8 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
   const submit = async () => {
     setError(null);
     try {
-      const res = await run({ type: 'opportunity.create', clientId: form.clientId, name: form.name, targetDate: form.targetDate, notes: form.notes });
-      setForm({ clientId: '', name: '', targetDate: '', notes: '' });
+      const res = await run({ type: 'opportunity.create', clientId: form.clientId, name: form.name });
+      setForm({ clientId: '', name: '' });
       onOpenChange(false);
       if (res.selectedId) onCreated(res.selectedId);
     } catch (e) {
@@ -484,55 +470,43 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
             </span>
           </>
         )}
-        <Field label="Opportunity name" hint="e.g. Lakeview residence — whole-home audio and network">
+        <Field label="Opportunity name" hint="Use the job name, like Whole-home AV or Network installation.">
           {(p) => <Input {...p} value={form.name} maxLength={180} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
         </Field>
-        <div className="grid-2">
-          <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
-        </div>
-        <Field label="Notes">{(p) => <Textarea {...p} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
       </div>
     </Dialog>
   );
 }
 
-function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportunity; onClose: () => void }) {
+function OpportunityDialog({ opportunity: o, project, onClose }: {
+  opportunity: OpportunityRow; project?: Project; onClose: () => void;
+}) {
   const ws = useWs();
   const navigate = useNavigate();
   const toast = useToast();
   const { run, pending } = useCommand();
-  const { quotes, project } = useLinked(o);
-  const clientLocked = o.siteAddress !== undefined || o.stage === 'won' || quotes.some((q) => q.status === 'presented' || q.status === 'accepted');
-  const [form, setForm] = useState({ name: o.name, clientId: o.clientId, targetDate: o.targetDate, notes: o.notes });
-  const [error, setError] = useState<unknown>(null);
-  // Revision reviewed in this editor; another tab's or an agent's change to this opportunity yields a conflict instead of an overwrite.
-  const [baseRevision, setBaseRevision] = useState(ws.revision);
-  const dirty = form.name !== o.name || form.clientId !== o.clientId || form.targetDate !== o.targetDate || form.notes !== o.notes;
+  const { versions, client } = o;
   const closed = o.stage === 'won' || o.stage === 'lost';
+  const clientLocked = o.siteAddress !== undefined || o.stage === 'won' || versions.some(q => q.status === 'presented' || q.status === 'accepted');
+  const [edit, setEdit] = useState<{ name: string; clientId: string; revision: number } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [visitOpen, setVisitOpen] = useState(false);
 
   const save = async () => {
+    if (!edit) return;
     setError(null);
     try {
-      const res = await run(
-        { type: 'opportunity.update', opportunityId: o.id, name: form.name, targetDate: form.targetDate, notes: form.notes, ...(form.clientId !== o.clientId ? { clientId: form.clientId } : {}) },
-        { revision: baseRevision },
-      );
-      setBaseRevision(res.revision);
+      await run({
+        type: 'opportunity.update', opportunityId: o.id, name: edit.name,
+        ...(edit.clientId !== o.clientId ? { clientId: edit.clientId } : {}),
+      }, { revision: edit.revision });
+      setEdit(null);
       toast.show({ kind: 'success', message: 'Opportunity saved' });
     } catch (e) {
       setError(e);
     }
   };
-  const setStage = async (stage: OpportunityStage) => {
-    setError(null);
-    try {
-      const res = await run({ type: 'opportunity.stage', opportunityId: o.id, stage });
-      if (!dirty) setBaseRevision(res.revision);
-      toast.show({ kind: 'success', message: `${o.name}: ${STAGE_LABELS[stage]}` });
-    } catch (e) {
-      setError(e);
-    }
-  };
+
   const newProposal = async () => {
     setError(null);
     try {
@@ -547,103 +521,84 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
   return (
     <Dialog
       open
-      wide
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={open => !open && onClose()}
       pinnedHeader
       focusTitle
-      title={o.name}
-      description={<span className="row" style={{ gap: 8 }}><StageBadge stage={o.stage} /> {ws.clients.find((c) => c.id === o.clientId)?.name}</span>}
-      footer={
-        <>
-          <Button onClick={onClose}>Close</Button>
-          <Button variant="primary" pending={pending} disabled={!dirty || !form.name.trim()} onClick={save}>
-            Save changes
-          </Button>
-        </>
-      }
+      title={edit ? 'Edit opportunity' : o.clientName}
+      description={edit ? undefined : <span className="flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+        {o.jobName && <span>{o.jobName}</span>}<StageBadge stage={o.stage} />
+      </span>}
+      footer={edit && <>
+        <Button disabled={pending} onClick={() => { setEdit(null); setError(null); }}>Cancel</Button>
+        <Button variant="primary" pending={pending} disabled={!edit.name.trim() || (edit.name === o.name && edit.clientId === o.clientId)} onClick={save}>
+          Save changes
+        </Button>
+      </>}
     >
-      <div className="opp-detail">
-        <div className="stack">
-          {!!error && (
-            <Banner kind="danger">
-              {errorMessage(error)}
-              <IssueList error={error} />
-            </Banner>
-          )}
-          <Field label="Name">{(p) => <Input {...p} value={form.name} maxLength={180} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-          <Field label="Client" hint={o.siteAddress !== undefined ? o.siteAddress || 'Review site. No property confirmed.' : clientLocked ? 'The client is fixed after presentation or acceptance.' : undefined}>
-            {(p) => (
-              <Select {...p} value={form.clientId} disabled={clientLocked} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-                {ws.clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {o.siteAddress !== undefined && <VisitPanel opportunity={o} dirty={dirty || pending} onSaved={setBaseRevision} />}
-          <div className="grid-2">
-            <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
-          </div>
-          <Field label="Notes">{(p) => <Textarea {...p} rows={4} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
-          {o.stage !== 'won' && <div className="border-t pt-2">
-          {!closed && (
-            <Button variant="danger" onClick={() => setStage('lost')} disabled={pending}>
-              Mark lost
-            </Button>
-          )}
-          {o.stage === 'lost' && (
-            <Button onClick={() => setStage('discovery')} disabled={pending}>
-              Reopen
-            </Button>
-          )}
-          </div>}
-          {o.stage !== 'won' && (
-            <Field label="Stage" hint="Won is recorded by converting an Accepted proposal into a project.">
-              {(p) => (
-                <Select {...p} value={o.stage} disabled={pending} onChange={(e) => setStage(e.target.value as OpportunityStage)}>
-                  {OPPORTUNITY_STAGES.filter((s) => s !== 'won').map((s) => (
-                    <option key={s} value={s}>
-                      {STAGE_LABELS[s]}
-                    </option>
-                  ))}
-                </Select>
-              )}
+      <div className="stack opp-detail">
+        {!!error && <Banner kind="danger">{errorMessage(error)}<IssueList error={error} /></Banner>}
+        {edit ? (
+          <>
+            <Field label="Opportunity name">{p => <Input {...p} value={edit.name} maxLength={180}
+              onChange={e => setEdit({ ...edit, name: e.target.value })} />}</Field>
+            <Field label="Client" hint={clientLocked ? 'The client is fixed for this opportunity.' : undefined}>
+              {p => <Select {...p} value={edit.clientId} disabled={clientLocked} onChange={e => setEdit({ ...edit, clientId: e.target.value })}>
+                {ws.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>}
             </Field>
-          )}
-        </div>
-        <aside className="stack">
-          <div className="row-between">
-            <h3 style={{ fontSize: 'var(--fl-text-m)' }}>Proposals</h3>
-            <Button size="s" icon={<Plus aria-hidden />} disabled={closed || pending} onClick={newProposal} title={closed ? 'Won and Lost opportunities cannot get new proposals' : undefined}>
-              New proposal
-            </Button>
-          </div>
-          {quotes.length === 0 ? (
-            <p className="small muted">No proposals yet.</p>
-          ) : (
-            <ul className="linked-list">
-              {quotes.map((q) => (
-                <li key={q.id}>
-                  <Link to={`/quotes/${q.id}`} onClick={onClose}>
-                    <span className="grow truncate">
-                      <strong>{q.number}</strong> v{q.version}
-                    </span>
-                    <QuoteStatusBadge status={q.status} />
-                    <Money cents={quoteTotal(q)} className="small" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {project ? (
-            <Banner kind="success" title={`Project ${project.number}`} action={<Link className="btn btn-s" to={`/projects/${project.id}`} onClick={onClose}>Open</Link>}>
-              Converted from an accepted proposal.
-            </Banner>
-          ) : null}
-          {o.stage === 'lost' && <Banner kind="warn">Reopen this opportunity before creating new proposal versions.</Banner>}
-        </aside>
+          </>
+        ) : (
+          <>
+            <div className="row-between">
+              {client?.customerId ? (
+                <a className="btn btn-s" href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a>
+              ) : client ? (
+                <Link className="btn btn-s" to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link>
+              ) : <span className="muted small">No linked client</span>}
+              <Button size="s" variant="ghost" icon={<EditIcon aria-hidden />} aria-label="Edit opportunity" disabled={pending}
+                onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>
+                Edit
+              </Button>
+            </div>
+            <div className="row-between opp-proposals-head">
+              <h3>Proposals</h3>
+              {!closed && <Button variant="primary" size="s" icon={<Plus aria-hidden />} pending={pending} onClick={newProposal}>New proposal</Button>}
+            </div>
+            {!versions.length ? <p className="small muted">No proposals yet.</p> : (
+              <ul className="opp-versions">
+                {versions.map(q => (
+                  <li key={q.id}>
+                    <Link to={`/quotes/${q.id}`}>
+                      <span className="opp-quote-info">
+                        <strong>{q.title}</strong>
+                        <span className="muted">{q.number} · <Money cents={quoteTotal(q)} /></span>
+                      </span>
+                      <QuoteStatusBadge status={q.status} />
+                      <strong className="num" aria-label={`Version ${q.version}`}>v{q.version}</strong>
+                      <ChevronRight aria-hidden size={16} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {project && <Link to={`/projects/${project.id}`}>Open project {project.number}</Link>}
+            {o.stage === 'lost' && <Button disabled={pending} onClick={async () => {
+              setError(null);
+              try { await run({ type: 'opportunity.stage', opportunityId: o.id, stage: 'discovery' }); }
+              catch (e) { setError(e); }
+            }}>Reopen opportunity</Button>}
+            {o.siteAddress !== undefined && <>
+              <Button size="s" variant="ghost" aria-expanded={visitOpen} onClick={() => setVisitOpen(open => !open)}
+                icon={visitOpen ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}>
+                Consultation
+              </Button>
+              {visitOpen && <>
+                <span className="small">{o.siteAddress || 'Review site. No property confirmed.'}</span>
+                <VisitPanel opportunity={o} dirty={pending} onSaved={() => setError(null)} />
+              </>}
+            </>}
+          </>
+        )}
       </div>
     </Dialog>
   );

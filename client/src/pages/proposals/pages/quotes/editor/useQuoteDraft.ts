@@ -19,6 +19,7 @@ export function draftFromQuote(q: Quote): Draft {
     laborRateCents: q.laborRateCents,
     laborCostCents: q.laborCostCents,
     laborRateName: q.laborRateName ?? '',
+    companyIntro: q.companyIntro,
     summary: q.summary,
     scope: q.scope,
     terms: q.terms,
@@ -52,6 +53,10 @@ export interface DraftValidation {
 export function validateDraft(d: Draft): DraftValidation {
   const issues: ContentIssue[] = [];
   if (!isValidDateOnly(d.expiresOn)) issues.push({ path: 'expiresOn', message: 'Enter a valid expiry date.' });
+  if (d.companyIntro !== undefined) {
+    if (!d.companyIntro.trim()) issues.push({ path: 'companyIntro', message: 'Enter a company introduction.' });
+    if (!d.serviceTerms.trim()) issues.push({ path: 'serviceTerms', message: 'Enter the terms of service.' });
+  }
   const parsed = quoteContentSchema.safeParse(contentOfDraft(d));
   if (!parsed.success) {
     for (const i of parsed.error.issues.slice(0, 20)) issues.push({ path: i.path.map(String).join('.'), message: i.message });

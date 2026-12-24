@@ -36,6 +36,7 @@ export interface Principal {
   scopes: string[];
   tokenId?: string;
   canReadHistory?: boolean;
+  canReadInbox?: boolean;
 }
 
 export function nowIso(ctx: Pick<AppContext, 'clock'>): string {

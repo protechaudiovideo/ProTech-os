@@ -1,15 +1,14 @@
-// The proposal editor's "Drafted from consultation — review" banner (CNS-052): links back to the transcript and
-// shows the open questions at the top. Shown only to people who can see consultations (Proposals edit).
+// Technical checks belong alongside the engineering review.
 import { useQuery } from '@tanstack/react-query';
 import { AudioLines } from 'lucide-react';
 import { Link } from 'react-router';
-import { Banner } from '../../components/ui';
+
 import { osFetch } from '../../lib/osApi';
 import { useCanConsult } from './api';
 
 interface Found { id: string; title: string; recordedAt: string | null; openQuestions: string[]; latest: boolean }
 
-export function ConsultationBanner({ quoteId }: { quoteId: string }) {
+export function ConsultationBanner({ quoteId, calculations }: { quoteId: string; calculations: string[] }) {
   const can = useCanConsult();
   const q = useQuery({
     queryKey: ['consultation-for-quote', quoteId],
@@ -18,24 +17,23 @@ export function ConsultationBanner({ quoteId }: { quoteId: string }) {
     staleTime: 60_000,
   });
   const c = q.data?.consultation;
-  if (!c) return null;
+  if (!can || (!c && !calculations.length)) return null;
+  const questions = c?.openQuestions ?? [];
   return (
-    <div data-testid="banner-consultation">
-      <Banner
-        kind="warn"
-        title={<span className="row" style={{ gap: 6 }}><AudioLines size={14} aria-hidden /> Drafted from a consultation — review before sending</span>}
-        action={<Link className="btn btn-s" to={`/consultations/${c.id}`}>Open the transcript</Link>}
-      >
-        Claude drafted this from “{c.title}” using catalog products only. Check quantities, rooms and labor.
-        {c.openQuestions.length > 0 && (
-          <>
-            <strong style={{ display: 'block', marginTop: 6 }}>Open questions</strong>
-            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-              {c.openQuestions.map((x) => <li key={x}>{x}</li>)}
-            </ul>
-          </>
-        )}
-      </Banner>
-    </div>
+    <details data-testid="banner-consultation" className="rounded-xl border bg-card px-3 text-sm [overflow-wrap:anywhere]">
+      <summary className="cursor-pointer py-2 font-semibold">
+        {c ? 'Consultation' : 'Estimate'} · {questions.length > 0 && `${questions.length} open question${questions.length===1?'':'s'}`}
+        {questions.length > 0 && calculations.length > 0 && ' · '}
+        {calculations.length > 0 && 'Design calculations'}
+        {!questions.length && !calculations.length && 'Source transcript'}
+      </summary>
+      {c && <Link to={`/consultations/${c.id}`} className="inline-flex items-center gap-2 pb-2">
+        <AudioLines size={14} aria-hidden /> Open transcript · {c.title}
+      </Link>}
+      {!!questions.length && <ul className="list-disc space-y-1 pb-3 pl-5">
+        {questions.map((x,i) => <li key={i}>{x.replace(/^Design review · /, '')}</li>)}
+      </ul>}
+      {!!calculations.length && <ul className="space-y-1 pb-3">{calculations.map((x,i)=><li key={i}>{x}</li>)}</ul>}
+    </details>
   );
 }

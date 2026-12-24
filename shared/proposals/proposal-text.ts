@@ -8,9 +8,11 @@ export function proposalSections(doc: CustomerDocument) {
       ? { title: first.trim(), body: rest.join('\n').trim() }
       : { title: fallback, body: source };
   };
-  const intro = doc.summary.trim().split(/\r?\n(?=Company Profile (?:&|and) Services\s*(?:\r?\n|$))/i)
+  const profile = doc.companyIntro?.trim();
+  const intro = (profile || doc.summary.trim()).split(/\r?\n(?=Company Profile (?:&|and) Services\s*(?:\r?\n|$))/i)
     .filter(Boolean)
-    .map(text => split(text, 'Summary', /^(?:Philosophy|Company Profile (?:&|and) Services)$/i));
+    .map(text => split(text, profile ? 'Company profile' : 'Summary', /^(?:Philosophy|Company Profile (?:&|and) Services)$/i));
+  if (profile && doc.summary.trim()) intro.push({ title: 'Project overview', body: doc.summary });
   return {
     intro,
     scope: split(doc.scope, 'Scope of Work', /^Scope of Work(?:\s*[-–—:]\s*.+)?$/i),
@@ -61,4 +63,30 @@ export function proposalTextBlocks(text: string, headings = true): ProposalTextB
     }
   }
   return blocks;
+}
+
+// The estimator historically interleaved capacity calculations and customer
+// caveats. Match its whole generated bullets only. Keep contract language,
+// storage/retention assumptions and any authored annotations intact.
+const calculations = [
+  /^• Network · \d+(?:\/\d+)? ports \(\d+ PoE, \d+ LAN, \d+ extra drops, 1 uplink\)\. Known PoE [\d.]+ W, [\d.]+(?:\/[\d.]+)? W with 20% allowance\.$/,
+  /^• Rack · \d+\/\d+U occupied including \d+U of vents\. \d+U empty \(\d+%\)\.$/,
+  /^• Rack · \d+U known, including ventilation\. At least \d+U required with 20% empty\.$/,
+  /^• Origin [^·]+ · \d+ outputs for [^·]+ · (?:70V at [\d.]+ W|low impedance) · peak channel \d+%\.$/,
+  /^• KGEAR [^·]+ · [^·]+ · [^·]+ · \d+ × [^·]+ at [\d.]+ Ω on \d+ channels\.$/,
+];
+
+export function splitQuoteAssumptions(assumptions: string) {
+  const engineering: string[] = [];
+  const customer: string[] = [];
+  for (const line of assumptions.split(/\r?\n/)) {
+    (calculations.some(pattern => pattern.test(line)) ? engineering : customer).push(line);
+  }
+  return { engineering, customer: engineering.length ? customer.join('\n') : assumptions };
+}
+
+export function updateCustomerAssumptions(assumptions: string, edited: string) {
+  const { engineering, customer } = splitQuoteAssumptions(assumptions);
+  if (customer === edited) return assumptions;
+  return [...engineering, edited].filter(Boolean).join('\n');
 }

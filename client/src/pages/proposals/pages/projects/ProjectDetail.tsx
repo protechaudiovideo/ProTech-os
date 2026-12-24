@@ -1,9 +1,10 @@
 import { JobLink } from '@/components/job-link';
-import { ArrowLeft, CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, QUOTE_STATUS_LABELS, type ProjectStatus } from '@shared/proposals/constants';
 import { compareDateOnly, formatDateOnly, formatInstant } from '@shared/proposals/dates';
+import { newestVersionFirst } from '@shared/proposals/opportunities';
 import { formatBps, formatCents } from '@shared/proposals/money';
 import type { ChangeOrder, Project } from '@shared/proposals/schemas';
 import { MilestonePayPanel } from '../../components/payments/MilestonePayPanel';
@@ -13,6 +14,7 @@ import { projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
 import { ChangeOrderEditor, NewChangeOrderDialog } from './ChangeOrders';
 import { ProjectHandoff } from '../../components/protech/ProjectHandoff';
+import { projectLabel, ProjectVersions } from './ProjectHistory';
 import './projects.css';
 
 export default function ProjectDetail() {
@@ -29,7 +31,9 @@ export default function ProjectDetail() {
   }
   const client = idx.clients.get(project.clientId);
   const quote = idx.quotes.get(project.quoteId);
-  const prog = projectProgress(project);
+  const versions = ws.quotes.filter(q => q.opportunityId === project.opportunityId).sort(newestVersionFirst);
+  const { title, subtitle } = projectLabel(client?.name || project.accepted.client.name, project.name, versions);
+  const otherQuotes = versions.filter(q => q.id !== project.quoteId);
   const delta = project.contractCents - project.baseContractCents;
   return (
     <div className="stack-l">
@@ -37,38 +41,57 @@ export default function ProjectDetail() {
         <ArrowLeft size={14} aria-hidden /> Projects
       </Link>
       <PageHeader
-        eyebrow={project.number}
-        title={project.name}
-        sub={
-          <span className="row" style={{ gap: 8 }}>
-            {client?.name}
-            {client?.contact ? ` · ${client.contact}` : ''}
-          </span>
-        }
-        actions={<StatusControl project={project} />}
+        title={title}
+        sub={[subtitle, project.number, client?.contact].filter(Boolean).join(' · ')}
+        actions={<>
+          {client?.customerId ? <a className="btn btn-s" href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a>
+            : client && <Link className="btn btn-s" to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link>}
+          <StatusControl project={project} />
+        </>}
       />
       {/* SPN-005: the job (CRM project) this proposal project belongs to. */}
       <JobLink module="proposals" recordId={project.id} />
-      <ProjectHandoff projectId={project.id} />
       <section className="grid-2" aria-label="Contract summary">
+        <section className="card card-pad small project-agreement" aria-labelledby="acc-h">
+          <div className="row-between">
+            <h2 id="acc-h">Accepted proposal</h2>
+            {quote ? <Link to={`/quotes/${encodeURIComponent(quote.id)}`} className="row">
+              <FileText size={14} aria-hidden /> {project.accepted.quoteNumber} · v{project.accepted.quoteVersion}
+            </Link> : <span>{project.accepted.quoteNumber} · v{project.accepted.quoteVersion}</span>}
+          </div>
+          {project.accepted.publicationId ? (
+            <Link to={`/proposal/${project.accepted.publicationId}`} className="row">
+              <ExternalLink size={14} aria-hidden /> View approved copy
+            </Link>
+          ) : (
+            <span className="muted">No fixed snapshot is linked to this acceptance.</span>
+          )}
+          {project.accepted.approverName && (
+            <p className="muted">
+              Offline approval reported by <strong>{project.accepted.approverName}</strong>
+              {project.accepted.acceptedAt ? ` · recorded ${formatInstant(project.accepted.acceptedAt)}` : ''}. Not an electronic signature.
+            </p>
+          )}
+          <p className="xs muted">
+            Client at acceptance · {project.accepted.client.name}
+            {project.accepted.client.email ? ` · ${project.accepted.client.email}` : ''}
+          </p>
+          {!!otherQuotes.length && <details>
+            <summary>Other proposals and versions ({otherQuotes.length})</summary>
+            <ProjectVersions quotes={otherQuotes} />
+          </details>}
+        </section>
         <div className="card stat">
           <span className="stat-label">Current contract</span>
           <span className="stat-value">{formatCents(project.contractCents)}</span>
-          <span className="stat-sub">{project.appliedChangeOrderIds.length} change order{project.appliedChangeOrderIds.length === 1 ? '' : 's'} applied</span>
-          <span className="stat-sub">Original · {formatCents(project.baseContractCents)} (milestones)</span>
-          <span className="stat-sub">Approved changes · {formatCents(delta)} (separate balance)</span>
-        </div>
-        <div className="card stat">
-          <span className="stat-label">Tasks</span>
-          <span className="stat-value">
-            {prog.done}/{prog.total}
-          </span>
-          <div className="progress" aria-hidden>
-            <span style={{ width: `${prog.percent}%` }} />
-          </div>
+          {project.appliedChangeOrderIds.length > 0 || delta !== 0 ? <>
+            <span className="stat-sub">{project.appliedChangeOrderIds.length} change order{project.appliedChangeOrderIds.length === 1 ? '' : 's'} applied</span>
+            <span className="stat-sub">Original · {formatCents(project.baseContractCents)} (milestones)</span>
+            <span className="stat-sub">Approved changes · {formatCents(delta)} (separate balance)</span>
+          </> : <span className="stat-sub">Original contract · No changes</span>}
         </div>
       </section>
-
+      <ProjectHandoff projectId={project.id} />
       <div className="project-grid">
         <div className="stack-l">
           <Tasks project={project} />
@@ -76,40 +99,6 @@ export default function ProjectDetail() {
           <ChangeOrders project={project} />
         </div>
         <div className="stack-l">
-          <section className="card" aria-labelledby="acc-h">
-            <div className="card-head">
-              <h2 id="acc-h">Accepted proposal</h2>
-            </div>
-            <div className="card-body stack small">
-              <div className="row-between">
-                <span>
-                  {project.accepted.quoteNumber} v{project.accepted.quoteVersion}
-                </span>
-                {quote && (
-                  <Link to={`/quotes/${quote.id}`} className="row" style={{ gap: 4 }}>
-                    <FileText size={14} aria-hidden /> Open proposal
-                  </Link>
-                )}
-              </div>
-              {project.accepted.publicationId ? (
-                <Link to={`/proposal/${project.accepted.publicationId}`} className="row" style={{ gap: 4 }}>
-                  <ExternalLink size={14} aria-hidden /> View the approved fixed snapshot
-                </Link>
-              ) : (
-                <span className="muted">No fixed snapshot is linked to this acceptance.</span>
-              )}
-              {project.accepted.approverName && (
-                <p className="muted">
-                  Offline approval reported by <strong>{project.accepted.approverName}</strong>
-                  {project.accepted.acceptedAt ? ` · recorded ${formatInstant(project.accepted.acceptedAt)}` : ''}. Not an electronic signature.
-                </p>
-              )}
-              <p className="xs muted">
-                Client identity frozen at acceptance: {project.accepted.client.name}
-                {project.accepted.client.email ? ` · ${project.accepted.client.email}` : ''}
-              </p>
-            </div>
-          </section>
           <section className="card" aria-labelledby="pay-h">
             <div className="card-head">
               <h2 id="pay-h">Payment schedule</h2>
@@ -183,6 +172,7 @@ function Tasks({ project }: { project: Project }) {
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
   const [error, setError] = useState<unknown>(null);
+  const prog = projectProgress(project);
   const locked = project.status === 'complete';
   const add = async (e: FormEvent) => {
     e.preventDefault();
@@ -198,9 +188,12 @@ function Tasks({ project }: { project: Project }) {
   return (
     <section className="card" aria-labelledby="tasks-h">
       <div className="card-head">
-        <h2 id="tasks-h">Delivery checklist</h2>
+        <h2 id="tasks-h">Delivery checklist{prog.total > 0 && <span className="small muted"> · {prog.done}/{prog.total} complete</span>}</h2>
         <span className="xs muted">Checklist labels — no purchasing or scheduling is automated</span>
       </div>
+      {prog.total > 0 && <div className="progress" aria-hidden>
+        <span style={{ width: `${prog.percent}%` }} />
+      </div>}
       {locked && (
         <div className="card-body" style={{ paddingBottom: 0 }}>
           <Banner kind="info">This project is Complete. Change the status to reopen it before editing tasks.</Banner>

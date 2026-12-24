@@ -1,3 +1,4 @@
+import { splitQuoteAssumptions } from '@shared/proposals/proposal-text';
 import { isProjectFee } from '@shared/proposals/project-fees';
 import { PresentButton, presentationSearch, type PresentationFormat } from '../../components/proposal/PresentButton';
 import DToolsHistory from '../DToolsHistory';
@@ -51,7 +52,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'plans', label: 'Service plans' },
   { id: 'review', label: 'Review' },
   // ProTech OS (plan 5.9): pricing rules, the job and racks, and the client's page.
-  { id: 'protech', label: 'Pricing & client' },
+  { id: 'protech', label: 'Rules & sharing' },
   { id: 'engineering', label: 'Engineering' },
 ];
 
@@ -149,8 +150,8 @@ function Editor({ quoteId }: { quoteId: string }) {
   const previewActions = (held = false) => (
     <div className="qe-preview-actions" role="group" aria-label="Proposal views">
       <PresentButton disabled={previewDisabled || held} onPresent={openPreview} />
-      <Button size="s" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
-        Client preview
+      <Button size="s" className="qe-preview-btn" aria-label="Client preview" title="Client preview" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
+        <span>Client preview</span>
       </Button>
     </div>
   );
@@ -170,58 +171,44 @@ function Editor({ quoteId }: { quoteId: string }) {
     setTab('review');
   };
 
+  const jump = tab === 'quoting' && !phone && <button className="qe-jump" type="button" title="View proposal totals" onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({block:'center'})}>
+            {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
+          </button>;
   const saveState = imported ? 'Read only' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
 
   return (
     <div className={tab === 'quoting' ? 'qe qe-items' : 'qe'}>
-      <nav aria-label="Breadcrumb" className="qe-crumbs small">
-        <Link to="/quotes">
-          <ArrowLeft size={14} aria-hidden /> Proposals
-        </Link>
-        {opportunity && !phone && (
-          <>
-            <span aria-hidden>/</span>
-            <Link to={`/opportunities?focus=${opportunity.id}`}>{opportunity.name}</Link>
-          </>
-        )}
-      </nav>
-
       <header className="qe-head">
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="mono small muted">
-              {quote.number} · v{quote.version}
-            </span>
+          <nav aria-label="Breadcrumb" className="qe-crumbs small">
+            <Link to={opportunity ? `/opportunities?focus=${opportunity.id}` : '/quotes'}>
+              <ArrowLeft size={14} aria-hidden /> {opportunity ? 'Opportunity' : 'Proposals'}
+            </Link>
+            <span className="mono small muted">{quote.number} · v{quote.version}</span>
             <QuoteStatusBadge status={quote.status} expired={expired} />
-            {!phone && opportunity && <StageBadge stage={opportunity.stage} />}
-          </div>
+            {!phone && opportunity && <span className="qe-stage"><StageBadge stage={opportunity.stage} /></span>}
+          </nav>
           <h1 className="qe-title">{draft.title}</h1>
-          <div className="small muted">
+          <div className="small muted qe-client-line">
             {client?.name ?? 'Unknown client'}
-            {client?.contact ? ` · ${client.contact}` : ''} · valid through {formatDateOnly(draft.expiresOn) || '—'}
-            {quote.parentQuoteId && (
-              <>
-                {' · '}
-                <Link to={`/quotes/${quote.parentQuoteId}`}>previous version</Link>
-              </>
-            )}
+            {client?.contact && client.contact!==client.name ? ` · ${client.contact}` : ''}<span className="qe-validity"> · valid through {formatDateOnly(draft.expiresOn) || '—'}</span>
+            {jump && <span className="qe-inline-total">{jump}</span>}
+            {quote.parentQuoteId && <> · <Link to={`/quotes/${quote.parentQuoteId}`}>previous version</Link></>}
           </div>
         </div>
         <div className="qe-head-actions">
-          {tab === 'quoting' && !phone && <button className="qe-jump" type="button" title="View proposal totals" onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({block:'center'})}>
-            {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
-          </button>}
+          {jump && <div className="qe-main-total">{jump}</div>}
           <span className={`qe-savestate ${dirty ? 'is-dirty' : ''}`} role="status" aria-live="polite">
             {saveState}
           </span>
           {!locked && (
-            <Button className="qe-header-save" icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
-              Save
+            <Button aria-label="Save" title={saveState} className="qe-header-save" icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
+              <span>Save</span>
             </Button>
           )}
           {!quote.original && tab !== 'review' && !phone && previewActions()}
           {!phone && !locked && (
-            <Button variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
+            <Button className="qe-create" variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
             </Button>
           )}
@@ -259,6 +246,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               ...(phone && !locked ? [{ label: 'Create proposal', icon: <Sparkles aria-hidden />, onSelect: () => void createProposal(), disabled: saving, separatorBefore: true }] : []),
               ...(phone && opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
               ...(phone && (project || oppProject) ? [{ label: 'Open project', onSelect: () => navigate(`/projects/${(project ?? oppProject)!.id}`) }] : []),
+              { label: 'All proposals', onSelect: () => navigate('/quotes') },
               { label: 'New version…', separatorBefore: true, icon: <CopyPlus aria-hidden />, onSelect: () => setDialog('version'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' },
               { label: 'Save as template…', icon: <FileStack aria-hidden />, onSelect: () => setDialog('template') },
               { label: 'Ask a connected agent…', icon: <Bot aria-hidden />, onSelect: () => setDialog('agent'), disabled: quote.status !== 'open' },
@@ -272,7 +260,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         </div>
       </header>
 
-      <ConsultationBanner quoteId={quote.id} />
+
       {imported && (
         <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported quote</span>}>
           {quote.original ? <>
@@ -294,7 +282,7 @@ function Editor({ quoteId }: { quoteId: string }) {
           {quote.status === 'accepted'
             ? 'Accepted proposals cannot change. Create a new version for a revised offer, or use a project change order once a project exists.'
             : quote.status === 'presented'
-              ? 'It was recorded as Presented. Reopen it to edit (snapshots are kept), mark it declined, or record approval from the Review tab.'
+              ? 'It was recorded as Presented. Reopen it to edit (saved copies are kept), mark it declined, or record approval from the Review tab.'
               : quote.status === 'declined'
                 ? 'It was marked Declined. Reopen it to edit, or create a new version.'
                 : opportunity?.stage === 'won'
@@ -329,7 +317,12 @@ function Editor({ quoteId }: { quoteId: string }) {
       <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
-        {tab === 'engineering' && <EngineeringTab quote={quote} dirty={dirty || saving || conflict} />}
+        {tab === 'engineering' && (
+          <div className="stack">
+            <ConsultationBanner quoteId={quote.id} calculations={splitQuoteAssumptions(draft.assumptions).engineering} />
+            <EngineeringTab quote={quote} dirty={dirty || saving || conflict} />
+          </div>
+        )}
         {tab === 'overview' && quote.original && <DToolsHistory quoteSourceId={quote.original.sourceId} />}
         {tab === 'overview' && !quote.original && <OverviewSection draft={draft} setDraft={setDraft} totals={totals} disabled={locked} client={client} opportunity={opportunity} />}
         {tab === 'quoting' && (
@@ -452,7 +445,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         open={dialog === 'decline'}
         onOpenChange={(o) => setDialog(o ? 'decline' : null)}
         title="Mark this proposal declined?"
-        body="Records that the client declined this version. Its snapshots are kept, and you can reopen it or create a new version later."
+        body="Records that the client declined this version. Its saved copies are kept, and you can reopen it or create a new version later."
         confirmLabel="Mark declined"
         danger
         onConfirm={async () => {
@@ -465,7 +458,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         open={dialog === 'reopen'}
         onOpenChange={(o) => setDialog(o ? 'reopen' : null)}
         title="Reopen for editing?"
-        body="The proposal returns to Open so you can change it. Existing fixed snapshots stay unchanged; present it again when ready."
+        body="The proposal returns to Open so you can change it. Saved copies stay unchanged. Present it again when ready."
         confirmLabel="Reopen"
         onConfirm={async () => {
           await run({ type: 'quote.transition', quoteId: quote.id, to: 'open' });
@@ -511,7 +504,7 @@ function NewVersionDialog({ open, onOpenChange, onCreate, dirty }: { open: boole
         onOpenChange(o);
       }}
       title="Create a new version"
-      description="Copies the saved content into an independent Open draft with a fresh expiry. Approvals, snapshots and transcript links are not copied."
+      description="Copies the saved content into an independent Open draft with a fresh expiry. Approvals, saved copies and transcript links are not copied."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)} disabled={pending}>

@@ -1,3 +1,4 @@
+import { matchesOpportunity, opportunityRows } from '@shared/proposals/opportunities';
 import { HistoryLink } from '../ProposalHistory';
 import { FileText, Plus, Search, UserRound } from 'lucide-react';
 import { CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
@@ -158,13 +159,13 @@ export default function QuotesDirectory() {
 
 function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCustomer: () => void }) {
   const ws = useWs();
-  const idx = indexWorkspace(ws);
+  const rows = useMemo(() => opportunityRows(ws.opportunities, ws.clients, ws.quotes), [ws]);
   const navigate = useNavigate();
   const { run, pending } = useCommand();
-  const open = ws.opportunities.filter((o) => o.stage !== 'won' && o.stage !== 'lost');
+  const open = rows.filter((o) => o.stage !== 'won' && o.stage !== 'lost');
   const [search, setSearch] = useState('');
   const [opportunityId, setOpportunityId] = useState(open.length === 1 ? open[0].id : '');
-  const choices = open.filter(o => [o.name, idx.clients.get(o.clientId)?.name].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
+  const choices = open.filter(o => matchesOpportunity(o, search.trim().toLowerCase()));
   const selected = choices.find(o => o.id === opportunityId);
   const [templateId, setTemplateId] = useState('');
   const [constructionType, setConstructionType] = useState<'existing' | 'new_construction'>('existing');
@@ -220,7 +221,7 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
                 <option value="">{choices.length ? 'Choose an opportunity…' : 'No matches'}</option>
                 {choices.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.name} — {idx.clients.get(o.clientId)?.name}
+                    {[o.clientName, o.jobName].filter(Boolean).join(' — ')}
                   </option>
                 ))}
               </Select>
@@ -248,7 +249,7 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
           )}
         </Field>
         <div role="status" className="[overflow-wrap:anywhere]">
-          {selected ? <><strong>{idx.clients.get(selected.clientId)?.name ?? 'Unknown client'}</strong><div>{selected.name}</div></>
+          {selected ? <><strong>{selected.clientName}</strong><div>{selected.jobName}</div></>
             : open.length > 0 && `${choices.length} matching opportunities`}
         </div>
         {templateId && (

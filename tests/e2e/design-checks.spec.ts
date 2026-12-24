@@ -124,7 +124,7 @@ test('a designer can review missing items, measurements and a presentation hold 
   );
   await page.goto(path + '?tab=review');
   const actions = page.locator('.qe-review-side');
-  await expect(actions.getByRole('button', { name: 'Preserve fixed snapshot' })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Save a copy' })).toBeEnabled();
   await expect(actions.getByRole('button', { name: 'Present', exact: true })).toBeDisabled();
   await expect(actions.getByRole('button', { name: 'Client preview' })).toBeEnabled();
   await expect(actions.getByRole('button', { name: 'Mark as presented…' })).toBeDisabled();

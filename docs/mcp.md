@@ -25,6 +25,23 @@ Codex builds that support `mcp_tool_list_changed` can opt in with `codex feature
 
 Verify a release with read-only discovery. Compare the live revision and the client tool list. A fresh connection proves server availability. Verify a pre-existing thread separately before claiming it refreshed.
 
+### Finding a client’s proposal versions
+
+Call `proposals_workspace` with `{}` to find the client and job. Pass the
+chosen opportunity’s `id` as `opportunityId` to limit the result to one job,
+its client, proposal versions in descending order and linked projects.
+With CRM read access, use a linked
+client’s `customerId` with `crm_get_customer`. Never guess a link by name.
+Read the chosen version with `proposals_proposal` using its `id` as `quoteId` to check
+line items, locations, systems and editability. Sorting and column visibility
+are personal display settings and do not change a saved proposal.
+
+Use `proposals_quote_stock` with linked catalog `productIds` for sell units.
+Set `includeInventory` to true for unpromised warehouse quantities with Inventory
+read access. Missing counts are unknown. Rows for the same product share a balance.
+This lookup does not reserve inventory. The signed-in Review page links to a pending
+decision only for users with Inbox access. `proposals_history` reports its state.
+
 ### Reviewing saved proposal designs
 
 Proposal editors with `proposals:write` can call `proposals_design_review` with a

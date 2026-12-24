@@ -165,9 +165,14 @@ test('choosing a project site at booking keeps the billing address out of this o
   await dialog.getByRole('button', { name: 'Save outcome' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('link', { name: 'Open opportunity' }).click();
+  await expect(dialog.getByRole('link', { name: 'View client' })).toHaveAttribute('href', '/customers/' + id);
+  await dialog.getByRole('button', { name: 'Consultation', exact: true }).click();
   await expect(dialog).toContainText('4 Beach Ave');
   await expect(dialog).not.toContainText('12 Oak Street');
-  await expect(dialog.getByLabel('Target decision date')).toHaveValue('');
+  await expect(dialog.getByLabel('Target decision date')).toHaveCount(0);
+  const { opportunities } = await (await page.request.get('/api/proposals/workspace')).json();
+  const focus = new URL(page.url()).searchParams.get('focus');
+  expect(opportunities.find((o: { id: string }) => o.id === focus)?.targetDate).toBe('');
   await noSideScroll(page);
 });
 

@@ -75,6 +75,7 @@ import './crm/tools';
 import './sign/jobs';
 import './proposals/portal/jobs';
 import './proposals/tools';
+import './proposals/os/quote-stock';
 import './proposals/consultations/mcp';
 import './proposals/consultations/today';
 import { benchRoutes } from './engineering/bench';

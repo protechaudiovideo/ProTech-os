@@ -66,7 +66,7 @@ test('a designer keeps a private draft and preview while release stays with the 
   await expect(page.getByTestId('button-open-send-client')).toHaveCount(0);
   await expect(page.getByTestId('button-share-client')).toHaveCount(0);
   await page.goto(`/proposals/quotes/${quoteId}?tab=review`);
-  await expect(page.getByRole('button', { name: 'Preserve fixed snapshot' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save a copy' })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Mark as presented/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Present', exact: true }).first()).toBeEnabled();
   await noSidewaysScroll(page);
