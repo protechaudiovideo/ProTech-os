@@ -4,6 +4,7 @@
 // reads) comes from UI SDK's slider; the drag is the glass's own. Needs @ui-sdk/core and
 // @ui-sdk/react.
 
+import { scrubTo } from '@ui-sdk/core/number'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Slider, SliderThumb, SliderTrack } from '@ui-sdk/react/slider'
 import { useRef, type PointerEvent } from 'react'
@@ -11,6 +12,7 @@ import { useRef, type PointerEvent } from 'react'
 import { GlassCounter } from '../glass-counter'
 import { drawTrack, scaleOptics } from './glass/draw'
 import { PRESS, pressedLens, sliderOptics, stepSpring, saturate, type Spring } from './glass/physics'
+import { glassTokens } from './glass/tokens'
 import { useGlassCanvas } from './glass/useGlassCanvas'
 import { Icon, type IconName } from './Icon'
 import { useElementSize, useSyncedState, type Theme } from './shared'
@@ -102,10 +104,12 @@ export function RangeSlider({
     const lens = pressedLens(s.press.x, REST, held, restFrost, optics)
     const pc = saturate(s.press.x)
     const inset = lens.hx * (1 - 0.44 * pc)
+    // The plain CSS thumb has no springs: it stands where the value is.
+    if (failed) return { lens, x: Math.min(length - REST.w / 2, Math.max(REST.w / 2, fraction * length)) }
     return { lens, x: Math.min(length - inset, Math.max(inset, s.value.x * length - PRESS_LEAD * scale * pc)) }
   }
 
-  const { canvasRef } = useGlassCanvas({
+  const { canvasRef, failed } = useGlassCanvas({
     width: areaW + MARGIN.x * 2 * unit,
     height: (MARGIN.top + MARGIN.bottom) * unit,
     unit,
@@ -156,7 +160,7 @@ export function RangeSlider({
 
   const setFraction = (f: number) => {
     const raw = min + saturate(f) * (max - min)
-    setCurrent(Math.min(max, Math.max(min, Math.round(raw / step) * step)))
+    setCurrent(scrubTo(raw, { min, max, step }).value)
   }
   const localX = (e: PointerEvent<HTMLDivElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
 
@@ -196,7 +200,7 @@ export function RangeSlider({
       {(label || showValue) && (
         <div className="flex items-center justify-between px-1 text-[13px] font-medium">
           <FieldLabel className="text-neutral-900 dark:text-white">{label}</FieldLabel>
-          {showValue && <GlassCounter value={Math.round(current)} follow className="text-neutral-500" />}
+          {showValue && <GlassCounter value={current} format={{ maximumFractionDigits: 20 }} follow className="text-neutral-500" />}
         </div>
       )}
       <Slider
@@ -228,8 +232,21 @@ export function RangeSlider({
               top: areaH / 2 - MARGIN.top * unit,
               width: areaW + MARGIN.x * 2 * unit,
               height: (MARGIN.top + MARGIN.bottom) * unit,
+              visibility: failed ? 'hidden' : undefined,
             }}
           />
+          {/* Without WebGL2: the same track and thumb in plain CSS. */}
+          {failed && (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+              <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-[#c6c5c9] dark:bg-[#34353b]" style={{ height: TRACK * unit }}>
+                <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${fraction * 100}%`, background: color ?? glassTokens.light.accent }} />
+              </span>
+              <span
+                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/10 bg-white"
+                style={{ left: `clamp(${(REST.w * unit) / 2}px, ${fraction * 100}%, calc(100% - ${(REST.w * unit) / 2}px))`, width: REST.w * unit, height: REST.h * unit }}
+              />
+            </span>
+          )}
           {/* The thumb carries the input that takes focus; the canvas draws the glass. */}
           <SliderThumb className="pointer-events-none size-px" />
         </SliderTrack>

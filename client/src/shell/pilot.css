@@ -45,11 +45,7 @@
   height: 44px;
   border-radius: 999px;
   font-size: 16px;
-  background: hsl(var(--surface) / .82);
-  border: 1px solid hsl(var(--ink-muted) / .42);
-  box-shadow: inset 0 1px 1px #fff2, 0 3px 12px #0001;
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid transparent;
 }
 .pilot-action > :is(button,a) { height: 42px; padding: 0 15px; font-size: 14px; border-radius: 999px; }
 @media (max-width: 767px) {
@@ -86,16 +82,15 @@
     .pilot-row h1 .pilot-trigger { display: none; }
     .pilot-sections {
       display: flex;
-      gap: 21px;
+      gap: 2px;
       align-items: center;
       margin-left: 12px;
       color: hsl(var(--ink-muted));
       font-size: 13px;
       font-weight: 500;
     }
-    .pilot-sections::before { content: ''; height: 18px; border-left: 1px solid hsl(var(--border)); }
-    .pilot-sections a { height: var(--top-row-height); border-bottom: 2px solid transparent; }
-    .pilot-sections a:hover, .pilot-sections button:hover { color: hsl(var(--ink)); }
-    .pilot-sections [aria-current] { color: hsl(var(--brand)); border-color: currentColor; }
+    .pilot-sections :is(a,button) { height: 30px; border-radius: 999px; padding-inline: 10px; }
+    .pilot-sections :is(a,button):hover { color: hsl(var(--ink)); background: hsl(var(--ink) / .05); }
+    .pilot-sections [aria-current] { color: hsl(var(--brand)); background: hsl(var(--brand) / .13); }
   }
 }

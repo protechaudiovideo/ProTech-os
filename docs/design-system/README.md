@@ -1,6 +1,6 @@
 # ProTech OS design system
 
-**Current standard · December 23, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
+**Current standard · December 24, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
 
 ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, inventory, time, proposals and money, used mostly on an iPhone in a truck or on a job site, and on a laptop in the office. This system is what makes every screen look and work the same. It replaces the five separate button-and-dialog kits that came over with the old apps, which is why screens look different from module to module today.
 
@@ -98,11 +98,15 @@ For a custom surface, use `motionStyle` to choose the matching timings. Keep the
 
 ## Glass
 
-Use Liquid Glass only for navigation and search bars. The shared policy is in `client/src/components/ui/glass.tsx`. A qualifying host is the bottom navigation pill, a tab list that navigates between views, or the bar around a search input. Keep the selection and search text legible without WebGL. Honor reduced transparency, reduced motion and the device capability check.
+Use Liquid Glass only on navigation and search. [DesignSurfaceProvider](../../client/src/components/ui/design-surface.tsx) sets the hybrid material from the [vendored kit](../../client/src/components/liquid-glass/README.md) once for the entire client. New routes and portals inherit it. Keep page code independent of the renderer.
+
+- Use the shared shell or portal header, section switcher and document toolbar for navigation. The backdrop uses the kit’s frost and saturation values. Leave the foreground icons, title and individual commands crisp.
+- Pass the field to `PageTools` or `PilotHeader` through `search`. Those slots and the sidebar use `SearchSurface`. Keep adjacent actions and search results outside it. The CRM dialog uses the same CSS material on the field alone. Embedded forms and table filters remain solid.
+- [The host policy](../../client/src/components/ui/glass.tsx) restricts rendering to eligible navigation and search. Keep the fallback readable during startup and without WebGL. Reduced transparency, high contrast, forced colors, printing and the device opt-out use opaque surfaces. Respect reduced motion. Check focus while typing and switching between tabs.
 
 | Surface | Treatment |
 |---|---|
-| Navigation and search | Glass is optional. Keep a solid fallback and clear selection or keyboard focus. Icons that perform actions next to a search field remain flat. |
+| Navigation and search | Use the shared treatment. Keep a solid fallback and clear selection or keyboard focus. Icons that perform actions next to a search field remain flat. |
 | Buttons, button links and floating add actions | Solid primary, tinted secondary or plain ghost. Use the same label and icon positions in normal, hover, pressed, busy, disabled and focus states. |
 | Filter segments, switches and checkboxes | Flat selection, visible state and accessible names. Keep filter changes distinct from section navigation. |
 | Menus, dropdowns, search results, popovers, sheets, dialogs and toasts | Opaque themed surface, hairline edge, restrained shadow where elevated. The backdrop can dim the underlying page. |
@@ -120,7 +124,7 @@ Use Liquid Glass only for navigation and search bars. The shared policy is in `c
 
 Run daily in the dedicated Codex conversation or whenever Ben asks for a UI review. A named screen takes priority. Use the last successfully reviewed production SHA from the thread as the cursor. Retain unresolved routes on the next pass. If the cursor is absent, inspect the last 24 hours and any backlog. Never discard changes because a scheduled run was missed.
 
-1. Fetch main and the demo branch. Run `node scripts/ui-review.mjs <reviewed-production-sha> origin/main` in the repository. Inspect added and modified routes, page imports, lazy modules, shared controls, styles and navigation. Follow shared changes to representative consumers. Include permission-specific, detail and nested routes. Record uncovered pages and reasons. On demand, check requested screens even if the diff is empty.
+1. Fetch main and the demo branch. Run `node scripts/ui-review.mjs <reviewed-production-sha> origin/main` in the repository. Inspect added and modified routes, page imports, lazy modules, shared controls, styles and navigation. Follow shared changes to representative consumers. Include permission-specific, detail and nested routes. Run `node scripts/ui-surface-coverage.mjs` on the clean review tree. Check the [route inventory](surface-coverage.md), including URL guards, before regenerating with `--write`. The inventory verifies routing and shared wiring. Check actual browser behavior separately. Record uncovered pages and reasons. On demand, check requested screens even if the diff is empty.
 2. Use a clean snapshot, local fixture accounts and disposable databases. Review live MCP discovery and applicable permissions. Never use real client actions as probes. Capture the unchanged version before editing. Record route, role, state, viewport, theme and fixture. Use synthetic data in screenshots.
 3. Check 320 and 393px phones, 820px tablet and 1440px desktop. Include WebKit touch and Chromium desktop, light and dark, reduced motion, long names and large amounts. Try opening, searching, filtering, clearing, tabbing, Escape, back, opening a detail and returning. Check the last row, keyboard, safe areas and sticky controls. Test dialogs and menus near screen edges. Use the same data for comparisons.
 4. Compare the number of visible records, the position of the first result and any extra scrolling before and after. Keep filters on one line when the labels fit. Avoid blanket minimum heights and unnecessary stacking. Measure document width against the viewport (allow 1px rounding), inspect clipped text and overlapping controls, verify tap sizes, 16px phone inputs, readable contrast, focus order, accessible names and zoom. Check console errors and failed requests. Inspect screenshots as well as measurements. Repeat failed checks against the baseline to isolate regressions.

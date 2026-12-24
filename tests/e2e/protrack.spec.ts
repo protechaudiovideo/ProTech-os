@@ -367,9 +367,14 @@ test('phone: only package search uses the shared glass treatment', async ({ page
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack');
   await expect(app(page)).toBeVisible();
-  const bar = page.locator('.pilot-search input');
+  const bar = page.locator('.pilot-search[data-design-search]');
+  await expect(bar.locator('input')).toBeVisible();
   await expect(page.getByTestId('button-package-camera')).toHaveCSS('backdrop-filter', 'none');
   await expect(bar).toBeVisible();
+  if (await bar.getAttribute('data-glass-ready') !== null) {
+    await expect(bar.locator('canvas')).toBeAttached();
+    return;
+  }
   const style = await bar.evaluate((el) => {
     const s = getComputedStyle(el);
     return { blur: s.backdropFilter || (s as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter, shadow: s.boxShadow };

@@ -9,7 +9,8 @@ test('glass is reserved for navigation and search even on capable devices', asyn
   await expect(primary).toBeVisible();
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('[data-glass-host] > #global-search-input')).toBeAttached();
-  const unexpected = page.locator('[data-glass-host]:not([role="tablist"], :has(> input[type="search"]))');
+  await expect(page.locator('[data-design-search] > [aria-label="Sample search"]')).toBeVisible();
+  const unexpected = page.locator('[data-glass-host]:not([role="tablist"], [data-design-search]:has(input))');
   await expect(unexpected).toHaveCount(0);
   await expect(primary.locator('canvas')).toHaveCount(0);
   for (const [key, role] of [['menu', 'menu'], ['select', 'listbox'], ['dialog', 'dialog']] as const) {
@@ -136,4 +137,42 @@ test('the shared kit keeps flat actions, selectable controls and directory rows 
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
   }
+});
+
+test('shared search stays usable with the renderer enabled and with solid surfaces', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
+  await login(page, 'admin@e2e.test');
+  await page.goto('/proposals/projects');
+  const pill = page.locator('.pilot-dock [data-design-search="page"]');
+  const input = pill.locator('input');
+  await expect(input).toBeVisible();
+  await expect(pill).toHaveAttribute('data-glass-host', '');
+  const canvas = pill.locator('canvas');
+  await expect(canvas).toHaveAttribute('aria-hidden', 'true');
+  await expect(canvas).toHaveCSS('pointer-events', 'none');
+  await input.fill('Smith');
+  await expect(input).toBeFocused();
+  await expect(page.locator('[data-shell-main] [data-glass-host], .pilot-action canvas')).toHaveCount(0);
+  await page.emulateMedia({ forcedColors: 'active' });
+  if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+    await expect(canvas).toHaveCount(0);
+    await expect(input).toHaveValue('Smith');
+    await expect(input).toBeFocused();
+  }
+  await page.emulateMedia({ forcedColors: 'none' });
+  await expect(canvas).toHaveCount(1);
+});
+
+test('device opt-out keeps both CSS and rendered glass off', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('protech-glass', 'off'));
+  await login(page, 'admin@e2e.test');
+  await page.goto('/inventory/staging');
+  const search = page.locator('.pilot-search');
+  await expect(search.locator('input')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-solid-surfaces', '');
+  await expect(page.locator('[data-glass-host]')).toHaveCount(0);
+  await expect(search).toHaveCSS('backdrop-filter', 'none');
+  await expect(search).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await search.locator('input').fill('test');
+  await expect(search.locator('input')).toBeFocused();
 });

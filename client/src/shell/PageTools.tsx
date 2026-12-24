@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AppBackButton } from './AppBack';
@@ -38,7 +39,7 @@ export function PageTools({ search, action, filters, more }: {
   const content = <>
     {search ? (
       <div className="pilot-dock">
-        <div className="pilot-search">{search}</div>
+        <SearchSurface>{search}</SearchSurface>
         {action && <div className="pilot-action">{action}</div>}
       </div>
     ) : action && <div className="page-actions">{action}</div>}

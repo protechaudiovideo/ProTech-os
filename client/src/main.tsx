@@ -6,11 +6,14 @@ import './index.css';
 import { installMotionTokens } from '@/components/ds/motion';
 // The shared kit's base for native fields and icons (after index.css: it uses the layers index.css declares).
 import './styles/kit-base.css';
+import { DesignSurfaceProvider } from '@/components/ui/design-surface';
 
 installMotionTokens(document.documentElement);
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <DesignSurfaceProvider>
+      <App />
+    </DesignSurfaceProvider>
   </StrictMode>,
 );
 

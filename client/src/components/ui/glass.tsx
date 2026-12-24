@@ -14,7 +14,7 @@
 // - Every glass canvas is aria-hidden and pointer-events: none, so it never takes a tap.
 import * as React from 'react';
 import { GlassLayer, type GlassOptics } from '@/components/liquid-glass/glass-layer';
-import type { GlassViewSpec } from '@/components/liquid-glass/controls/glass/runtime';
+
 
 export { GlassLayer };
 
@@ -56,19 +56,12 @@ export function glassCapable(): boolean {
   return capable;
 }
 
-function reducedTransparency() {
-  try {
-    return window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
+const SOLID_MEDIA = '(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more), print';
 
 // Test the host itself. A button in a navigation bar is still an ordinary button,
 // and the results next to a search input are still an ordinary menu.
 function isGlassSurface(node: Element): boolean {
-  return node.matches('[data-tab-bar-pill], [role="tablist"]')
-    || !!node.querySelector(':scope > input[type="search"]');
+  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search]');
 }
 
 /**
@@ -94,7 +87,15 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
   }, []);
   const [allowed, setAllowed] = React.useState(false);
   React.useLayoutEffect(() => {
-    setAllowed(!!node && wanted && context && isGlassSurface(node) && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency() && glassCapable());
+    if (!node || !wanted || !context || !isGlassSurface(node) || node.closest(NO_GLASS_SELECTOR)) {
+      setAllowed(false);
+      return;
+    }
+    const solid = window.matchMedia(SOLID_MEDIA);
+    const update = () => setAllowed(!solid.matches && glassCapable());
+    update();
+    solid.addEventListener('change', update);
+    return () => solid.removeEventListener('change', update);
   }, [node, wanted, context]);
   const covered = useUnderModal(allowed ? node : null);
   return { on: allowed && !!node, ref, node, covered };
@@ -237,51 +238,4 @@ export function useGlassPane<T extends HTMLElement>(forwarded: React.Ref<T> | un
   const on = host.on && !over;
   const clips = /(^|\s)overflow-hidden(\s|$)/.test(className ?? '');
   return { on, ref: host.ref, props: surfaceHostProps(on, on && !clips ? { ...style, overflow: 'visible' } : style) };
-}
-
-/**
- * A canvas drawn by the kit's control renderer (the one behind its Switch and Checkbox), for our own Radix controls:
- * `ready` turns true once the glass has drawn, so the control can hide its CSS look; it stays false without WebGL2.
- */
-export function useGlassControlCanvas(spec: GlassViewSpec, enabled: boolean) {
-  const canvasRef = React.useRef<HTMLCanvasElement>(null);
-  const specRef = React.useRef(spec);
-  specRef.current = spec;
-  const handle = React.useRef<{ invalidate: () => void; dispose: () => void; stats: () => { renders: number } } | null>(null);
-  const [ready, setReady] = React.useState(false);
-  React.useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!enabled || !canvas) return;
-    let disposed = false;
-    let frame = 0;
-    import('@/components/liquid-glass/controls/glass/runtime')
-      .then(({ getGlassRuntime }) => getGlassRuntime())
-      .then((runtime) => runtime.createView(canvas, () => specRef.current))
-      .then((view) => {
-        if (disposed) return view.dispose();
-        handle.current = view;
-        let tries = 0;
-        const wait = () => {
-          if (disposed) return;
-          if (view.stats().renders > 0) setReady(true);
-          else if (++tries < 120) frame = requestAnimationFrame(wait);
-        };
-        wait();
-      })
-      .catch(() => {
-        // No WebGL2: the control keeps its CSS look.
-      });
-    return () => {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      handle.current?.dispose();
-      handle.current = null;
-      setReady(false);
-    };
-  }, [enabled]);
-  React.useEffect(() => {
-    handle.current?.invalidate();
-  });
-  const invalidate = React.useCallback(() => handle.current?.invalidate(), []);
-  return { canvasRef, ready, invalidate };
 }

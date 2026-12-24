@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 // /design (D-45, UI-047): the design-system showcase for Ben and for whoever rebuilds a module screen. Every
 // component in client/src/components/ds in its states, with realistic ProTech data, plus the colours, type and
 // buttons it builds on. The preview can be switched between light and dark without changing the app's theme.
@@ -266,7 +267,7 @@ export function DesignPage() {
             </Specimen>
             <Specimen label="Fields: input, select, native select, text area">
               <div className="grid max-w-sm gap-2">
-                <Input placeholder="Search packages" aria-label="Search packages" />
+                <Input placeholder="Package name" aria-label="Package name" />
                 <Select defaultValue="shop">
                   <SelectTrigger aria-label="Where"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -482,7 +483,7 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" title="App navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Keep search and the primary action together.">
+        <Section id="navigation" title="App navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Use hybrid glass for navigation and search. Keep actions, menus and results flat.">
           <div className="flex items-center justify-between gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger className="text-title">{section} ⌄</DropdownMenuTrigger>
@@ -490,7 +491,7 @@ export function DesignPage() {
                 {['Packages', 'Returns', 'History'].map(name => <DropdownMenuItem key={name} onSelect={() => setSection(name)} aria-current={section === name ? 'page' : undefined}>{name}</DropdownMenuItem>)}
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="pilot-search"><input type="search" className="px-3" aria-label="Sample search" placeholder="Search" /></div>
+            <SearchSurface><input type="search" className="px-3" aria-label="Sample search" placeholder="Search" /></SearchSurface>
             <Button onClick={say('Add package')} aria-label="Add package" data-testid="design-fab"><Plus /></Button>
           </div>
         </Section>
