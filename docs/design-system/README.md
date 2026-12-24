@@ -70,6 +70,9 @@ Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) 
 
 ## Navigation on phones
 
+**C3 pilot only** — Staging (task list), Opportunities and Invoices use `shell/PilotHeader`. Keep the page title and the single Back chevron at the left. On wide screens put section links beside the app name in the top row. Group search, filter, optional action and overflow against the right edge of the title row without reserving unused slots. At narrower widths use the title as the section picker. Below 768px float search and the optional action above the safe area or keyboard. Hide the old tab bar and local navigation on these lists. Keep details and all other apps unchanged until the pilot is reviewed.
+
+
 One floating glass bar at the bottom of the screen, the same in every app; what is in it changes with where you are (D-50, `client/src/shell/PhoneNav.tsx`, `shell/app-bar.tsx`). The left drawer opens from any module. The bookmarked Apps page remains available at /more.
 
 - **On OS pages** (Today, Inbox, Apps, notifications, account) the bar holds the OS tabs: Today, Projects, Track and Clock. Track opens Package Track. People without Package Track access can see Inbox there if they have permission.

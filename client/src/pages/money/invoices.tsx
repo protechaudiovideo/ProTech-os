@@ -6,8 +6,13 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, RefreshCw } from 'lucide-react';
-import { PageHeader } from '@/components/page-chrome';
+import { Archive, Bell, BriefcaseBusiness, ChevronDown, ChevronRight, Ellipsis, RefreshCw, Search } from 'lucide-react';
+import { PilotHeader } from '@/shell/PilotHeader';
+import { scrollPageTop } from '@/lib/scroll-page';
+import { INVOICE_STATUS_LABELS } from '@shared/payments';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -46,6 +51,8 @@ function Invoices() {
   const act = useAct();
   const { toast } = useToast();
   const { user } = useAuth();
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
   const { data, isLoading, error, refetch } = useQuery<Overview>({ queryKey: ['/api/money/overview'] });
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('qbo');
@@ -53,22 +60,58 @@ function Invoices() {
     if (q === 'failed') toast({ title: 'QuickBooks did not connect', description: 'Try Connect again.', variant: 'destructive' });
   }, [toast]);
   if (error) return <LoadError label="invoices" error={error} retry={() => void refetch()} />;
-  if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
+  if (isLoading || !data) return <div className="text-sm text-muted-foreground">Loading…</div>;
   const { outstanding, overdue, overdueCents, upcoming } = data.summary;
   const admin = !!user?.isAdmin;
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." className="mb-4" />
-      <DToolsArchive initial="invoice" />
-      <StatLine wrap items={[
+    <div className="min-w-0">
+      <PilotHeader kind="invoices"
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" aria-label="Search invoices" value={search} maxLength={100}
+              onChange={e => { setSearch(e.target.value); scrollPageTop(); }}
+              placeholder="Search invoices" className="min-w-0 pl-9" data-testid="input-invoice-search" />
+          </div>
+        }
+        filters={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="gap-1 px-1 text-ink-muted" data-testid="button-invoices-all">
+                {filters[status]}<ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" aria-label="Invoice status">
+              <DropdownMenuRadioGroup value={status} onValueChange={value => { setStatus(value); scrollPageTop(); }}>
+                {Object.entries(filters).map(([key, label]) => (
+                  <DropdownMenuRadioItem key={key} value={key}>{label}</DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+        more={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="Invoice options"><Ellipsis /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => jumpTo('archive')}><Archive />D-Tools history</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => jumpTo('jobs')}><BriefcaseBusiness />Jobs and milestones</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => jumpTo('reminders')}><Bell />Overdue reminders</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+      <StatLine wrap className="mb-1 border-b border-line [&_dl]:rounded-none [&_dl]:bg-transparent [&_dl]:ring-0 [&_dl]:divide-x-0 [&_dl>div]:px-0 [&_dt]:text-xs" items={[
         { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
         { label: 'Overdue (' + overdue + ')', value: usd(overdueCents), testId: 'stat-overdue', tone: overdue ? 'bad' : undefined },
         { label: 'Due in 30 days', value: String(upcoming), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
       ]} />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
+      <IssuedInvoices status={status} q={search} />
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div id="invoice-jobs" className="min-w-0 scroll-mt-32 space-y-5 lg:col-span-2">
           <CollectionQueue />
-          <IssuedInvoices />
           <Section title="Job milestones due">
             <div className={rows} data-testid="list-invoices-due">
               {data.due.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No job milestones due in the next 30 days.</p>}
@@ -126,7 +169,8 @@ function Invoices() {
             </div>
           </Section>
         </div>
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
+          <div id="invoice-archive" className="scroll-mt-32"><DToolsArchive initial="invoice" /></div>
           <Section title="QuickBooks" testId="card-qbo">
             <Pad>
               <Chip tone={data.qbo.state === 'connected' ? 'good' : 'muted'} testId="text-qbo-state">{data.qbo.label}</Chip>
@@ -151,7 +195,7 @@ function Invoices() {
               {data.recentPayments.map((p) => <a key={p.id} href={`/projects/${p.jobId}?tab=invoices`} className={rowLink}><span className="min-w-0">{p.label} · {shortDay(p.paidAt)}</span><span className="shrink-0 tabular-nums">{usd(p.paidCents)}</span></a>)}
             </div>
           </Section>
-          <ReminderSettings admin={admin} />
+          <div id="invoice-reminders" className="scroll-mt-32"><ReminderSettings admin={admin} /></div>
         </div>
       </div>
     </div>
@@ -182,31 +226,52 @@ function ReminderSettings({ admin }: { admin: boolean }) {
 
 interface IssuedList { invoices: InvoiceRow[] }
 
-/** Invoices issued by ProTech OS (docs/features/payments.md PAY-001): open ones first; all on request. */
-function IssuedInvoices() {
-  const [all, setAll] = useState(false);
-  const [q, setQ] = useState('');
-  const { data, error, refetch } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
-  const emptyMessage = q.trim()
-    ? (all ? 'No invoices match your search.' : 'No open invoices match your search.')
-    : (all ? 'No invoices yet.' : 'No open invoices.');
+const filters: Record<string, string> = { '': 'All invoices', open: 'Open', ...INVOICE_STATUS_LABELS };
+
+function jumpTo(target: 'archive' | 'jobs' | 'reminders') {
+  // Wait until the menu restores focus and releases its scroll lock.
+  requestAnimationFrame(() => {
+    const section = document.getElementById('invoice-' + target);
+    const firstControl = section?.querySelector<HTMLElement>('button, a, input');
+    if (target === 'archive' && firstControl?.getAttribute('aria-expanded') === 'false') firstControl.click();
+    firstControl?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: 'start' });
+  });
+}
+
+function IssuedInvoices({ status, q }: { status: string; q: string }) {
+  const { data, error, refetch } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${status}&q=${encodeURIComponent(q)}`] });
+  const emptyMessage = q.trim() ? 'No invoices match your search.' : status ? 'No invoices with this status.' : 'No invoices yet.';
+  const columns = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[1.2fr_1fr_1fr_minmax(6.5rem,0.8fr)_1rem]';
   return (
-    <Section testId="card-issued-invoices" title="Invoices from ProTech OS"
-      action={<>
-        <Input type="search" aria-label="Search invoices" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoices" className="h-8 w-40 text-[13px]" data-testid="input-invoice-search" />
-        <Button size="sm" variant={all ? 'outline' : 'secondary'} onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
-      </>}>
-      <div className={rows} data-testid="list-issued-invoices">
+    <section aria-label="Invoices from ProTech OS" data-testid="card-issued-invoices">
+      <div className={`${columns} hidden border-b border-line py-2 text-label text-ink-muted md:grid`}>
+        <span>Invoice</span><span>Client</span><span>Status</span><span className="text-right">Amount</span>
+      </div>
+      <div className="divide-y divide-line border-b border-line" data-testid="list-issued-invoices">
         {error && <LoadError label="issued invoices" error={error} retry={() => void refetch()} />}
-        {!error && !data && <p className="px-4 py-2.5 text-sm text-muted-foreground">Loading…</p>}
-        {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{emptyMessage}</p>}
-        {data?.invoices.map((i) => (
-          <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>
-            <div className="min-w-0 [overflow-wrap:anywhere]"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
-            <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
+        {!error && !data && <p className="py-3 text-sm text-ink-muted">Loading…</p>}
+        {data && data.invoices.length === 0 && <p role="status" className="py-3 text-sm text-ink-muted">{emptyMessage}</p>}
+        {data?.invoices.map(i => (
+          <Link key={i.id} href={`/invoices/${i.id}`} className={`${columns} py-2.5 text-sm hover:bg-surface-sunk`} data-testid={`row-issued-${i.number}`}>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <div className="font-medium">{i.number}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}</div>
+              <div className="truncate text-small text-ink-muted max-md:hidden" title={i.kindLabel + ' · ' + i.label}>{i.kindLabel} · {i.label}</div>
+            </div>
+            <div className="col-start-1 row-start-2 truncate text-small text-ink-muted md:col-auto md:row-auto md:text-sm">
+              {i.customerName ?? i.jobName ?? 'Client'}
+            </div>
+            <div className="col-start-2 row-start-2 text-right md:col-auto md:row-auto md:text-left">
+              <InvoiceChip inv={i} />
+            </div>
+            <div className="col-start-2 row-start-1 text-right font-medium tabular-nums [overflow-wrap:anywhere] md:col-auto md:row-auto">
+              {usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}
+              {i.dueDate && <div className="text-xs font-normal text-ink-muted max-md:hidden">Due {shortDay(i.dueDate)}</div>}
+            </div>
+            <ChevronRight className="hidden size-4 text-ink-muted md:block" />
           </Link>
         ))}
       </div>
-    </Section>
+    </section>
   );
 }

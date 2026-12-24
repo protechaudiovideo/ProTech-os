@@ -1,7 +1,9 @@
-import { useState, useEffect, useId, type FormEvent } from 'react';
+import { SerialField } from './serial-field';
+import { StagingBoard } from './staging-board';
+import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ScanLine, Boxes, ChevronRight, PackageCheck, Plus, Truck } from 'lucide-react';
+import { Boxes, Plus, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
@@ -135,7 +137,9 @@ export default function StagingPage() {
     gcTime: 0,
   });
   const close = () => setEditing(undefined);
-  const back = projectId ? '/staging' : '/reservations';
+  const back = '/staging';
+  if (!projectId)
+    return <StagingBoard data={data} error={error} refresh={() => void refetch()} />;
   if (error && (!checking || !data))
     return (
       <div className="p-4">
@@ -164,15 +168,11 @@ export default function StagingPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 px-4 pb-28 pt-2 text-sm [overflow-wrap:anywhere] lg:px-6">
       <Link href={back} className="inline-flex min-h-9 items-center gap-1 text-primary">
-        {projectId ? 'Warehouse tasks' : 'Project reservations'}
+        Warehouse tasks
       </Link>
       <PageHeader
-        title={data.project ?? 'Receiving and staging'}
-        description={
-          data.project
-            ? 'Track each room from delivery to checkout.'
-            : 'NextFab · Stock checks, pickups, inspections and bins for the crew.'
-        }
+        title={data.project ?? 'Materials list'}
+        description="Track each room from delivery to checkout."
         className="mb-4"
         stats={
           data.project
@@ -209,44 +209,6 @@ export default function StagingPage() {
               ))}
             </select>
           </div>
-          {!projectId ? (
-            <div className={section}>
-              {data.tasks.length === 0 && (
-                <p className="p-4 text-muted-foreground">
-                  Choose an accepted project to assign its first room. Stock checks and receiving tasks appear
-                  here.
-                </p>
-              )}
-              {data.tasks.map((task, i) => (
-                <Link
-                  key={i}
-                  href={'~' + task.href}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted/50"
-                >
-                  {task.stockCheck ? (
-                    <Boxes
-                      className={
-                        task.stockCheck.status === 'available'
-                          ? 'size-5 shrink-0 text-primary'
-                          : 'size-5 shrink-0 text-warn'
-                      }
-                    />
-                  ) : (
-                    <PackageCheck className="size-5 shrink-0 text-primary" />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{task.action}</span>
-                    <span className="text-muted-foreground">
-                      {task.project} · {task.room} · {task.item}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{shortDate(task.due)}</span>
-                  <ChevronRight className="size-4 shrink-0" />
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <>
               {!data.canEdit && (
                 <p className="text-muted-foreground">
                   {!data.canVerifyCheck && !data.canDismissCheck && 'View only. '}An inventory editor can record custody.
@@ -363,8 +325,6 @@ export default function StagingPage() {
                   )}
                 </article>
               ))}
-            </>
-          )}
         </>
       )}
       {checking && (
@@ -815,86 +775,5 @@ function EditDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function SerialField() {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [active, setActive] = useState(false);
-  const [serial, setSerial] = useState('');
-  const [warning, setWarning] = useState('');
-  useEffect(() => {
-    if (!active) return;
-    let closed = false;
-    let reader: import('html5-qrcode').Html5Qrcode | undefined;
-    async function stop() {
-      if (reader?.isScanning) await reader.stop().catch(() => undefined);
-    }
-    async function start() {
-      try {
-        const { Html5Qrcode } = await import('html5-qrcode');
-        if (closed) return;
-        reader = new Html5Qrcode('camera-' + id, { verbose: false });
-        await reader.start(
-          { facingMode: 'environment' },
-          { fps: 8 },
-          (value) => {
-            if (closed) return;
-            const code = value.trim();
-            if (!code || code.length > 120 || !/^[a-zA-Z0-9][a-zA-Z0-9_.:/ -]*$/.test(code)) {
-              setWarning('Use the printed serial number on the unit.');
-            } else {
-              setSerial(code);
-              setWarning('Check the scanned number against the label before saving.');
-            }
-            setActive(false);
-          },
-          () => undefined,
-        );
-        if (closed) await stop();
-      } catch {
-        if (!closed) {
-          setWarning('Camera unavailable. Type the serial number or use a handheld scanner.');
-          setActive(false);
-        }
-      }
-    }
-    void start();
-    return () => {
-      closed = true;
-      void stop();
-    };
-  }, [active, id]);
-  return (
-    <div className="grid min-w-0 gap-1.5">
-      <Label htmlFor={'serial-' + id}>Serial number, if present</Label>
-      <div className="flex items-center gap-2">
-        <Input
-          id={'serial-' + id}
-          name="serial"
-          value={serial}
-          onChange={(e) => setSerial(e.target.value)}
-          autoComplete="off"
-          maxLength={120}
-        />
-        <Button
-          variant="outline"
-          type="button"
-          onClick={() => {
-            setWarning('');
-            setActive(!active);
-          }}
-        >
-          <ScanLine />
-          {active ? 'Stop' : 'Scan'}
-        </Button>
-      </div>
-      <div id={'camera-' + id} hidden={!active} className="min-w-0 overflow-hidden rounded-lg" />
-      {warning && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {warning}
-        </p>
-      )}
-    </div>
   );
 }

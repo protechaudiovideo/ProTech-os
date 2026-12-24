@@ -139,38 +139,8 @@
 .fl-root .opp-visit .input, .fl-root .opp-visit button { min-height: 44px; }
 .fl-root .board-pick, .fl-root .opp-stage-label { display: none; }
 
-@media (max-width: 767px) {
-  .fl-root.fl-in-shell .opp-toolbar {
-    width: 100%;
-    flex-wrap: wrap;
-    padding: 5px 0;
-  }
-  .fl-root .opp-toolbar h1 {
-    margin: 0 auto 0 0;
-    font-size: 21px;
-    letter-spacing: -.025em;
-    line-height: 1.2;
-  }
-  .fl-root.fl-in-shell .main:has(> .opp-directory) { padding-top: 4px; }
-  .fl-root.fl-in-shell .opp-directory { gap: 8px; }
-  .fl-root.fl-in-shell .opp-directory .dir-tools { order: -1; flex-wrap: nowrap; }
-  .fl-root.fl-in-shell .opp-directory .dir-tools .dir-search { flex: 1 1 0; }
-  .fl-root .opp-directory .dir-search input { height: 36px; }
-  .fl-root .opp-directory .dir-search input::placeholder { font-size: 13px; }
-  .fl-root.fl-in-shell .opp-directory .seg button {
-    min-height: 32px;
-    font-size: 12px;
-    padding: 0 6px;
-  }
-  .fl-root.fl-in-shell .opp-directory .opp-status {
-    display: grid;
-    grid-template-columns: 1.2fr 1.3fr 1fr 1fr .9fr;
-    width: 100%;
-  }
-  .fl-root.fl-in-shell .opp-directory .opp-status button { padding: 0 2px; min-width: 0; }
-  .fl-root .opp-status .seg-count { font-size: 12px; }
-
-}
+.fl-root.fl-in-shell .main:has(> .opp-directory) { padding-top: 8px; max-width: none; }
+.fl-root.fl-in-shell .opp-directory { gap: 8px; }
 
 /* With the desktop sidebar open, portrait tablets can have less room than a phone in landscape. */
 @container (max-width: 839px) {
@@ -296,8 +266,6 @@
 }
 @media (max-width: 374px) {
   .fl-root.fl-in-shell .opp-stage-track .board-pick-chip { letter-spacing: -.3px; }
-  .fl-root .opp-directory .dir-tools .seg svg { display: none; }
-  .fl-root .opp-directory .opp-status .seg-count { display: none; }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   .fl-root .board-col:not(.board-col-off) .board-cards { animation: opp-reveal var(--pt-results-enter) var(--pt-ease-out); }

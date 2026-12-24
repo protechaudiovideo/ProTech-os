@@ -1,0 +1,95 @@
+[data-slot="sidebar-inset"]:has(> .pilot-slot) { container: pilot / inline-size; }
+.pilot-app { font-size: 15px; font-weight: 600; }
+.pilot-sections { display: none; }
+.pilot-trigger, .pilot-sections a { display: inline-flex; align-items: center; gap: 5px; }
+.pilot-trigger[data-state="open"] svg { transform: rotate(180deg); }
+.pilot-menu { width: min(255px, calc(100vw - 24px)); max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
+.pilot-menu [role="menuitem"] { min-height: 37px; font-size: 14px; gap: 10px; }
+.pilot-menu [aria-current="page"] { background: hsl(var(--brand) / .16); color: hsl(var(--brand)); }
+.pilot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid hsl(var(--border));
+  color: hsl(var(--ink));
+}
+.pilot-row h1 { display: flex; align-items: center; margin-right: auto; font-size: 24px; font-weight: 650; letter-spacing: -.035em; }
+.pilot-row h1 .pilot-trigger { font: inherit; letter-spacing: inherit; }
+.pilot-row h1 .pilot-trigger svg { color: hsl(var(--brand)); }
+.pilot-row h1 > span { display: none; }
+.pilot-row [data-app-back] { margin: 0 -2px 0 0; }
+.pilot-row :is(.pilot-filter,.pilot-more) { display: flex; align-items: center; }
+.pilot-filter > button { color: hsl(var(--ink-muted)); font-size: 13px; font-weight: 500; padding: 0 3px; gap: 4px; }
+.pilot-filter > button svg { width: 14px; height: 14px; }
+.pilot-more > button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.pilot-dock {
+  position: fixed;
+  z-index: 19;
+  bottom: max(0px, calc(100dvh - var(--vv-height,100dvh) - var(--vv-top,0px)));
+  inset-inline: 0;
+  padding: 20px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(transparent,hsl(var(--canvas) / .84) 70%);
+  pointer-events: none;
+}
+.pilot-search, .pilot-action { display: flex; align-items: center; pointer-events: auto; }
+.pilot-search { flex: 1; min-width: 0; }
+.pilot-search input {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  font-size: 16px;
+  background: hsl(var(--surface) / .82);
+  border: 1px solid hsl(var(--ink-muted) / .42);
+  box-shadow: inset 0 1px 1px #fff2, 0 3px 12px #0001;
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.pilot-action > button { height: 42px; padding: 0 15px; font-size: 14px; border-radius: 999px; }
+@media (max-width: 767px) {
+  .pilot-slot + [data-shell-main] { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .pilot-row h1 { font-size: clamp(19px,6.2vw,24px); }
+  :root:has([data-covers-bar]) .pilot-dock { visibility: hidden; }
+}
+@media (max-width: 360px) {
+  .pilot-row { gap: 4px; padding-inline: 12px; }
+  .pilot-filter > button { font-size: 12px; }
+  .pilot-action > button { padding-inline: 10px; }
+}
+@media (min-width: 768px) {
+  .pilot-row { min-height: 60px; padding-inline: 24px; gap: 14px; }
+  .pilot-dock { display: contents; }
+  .pilot-search { flex: 0 1 252px; }
+  .pilot-search input { height: 34px; font-size: 14px; }
+  .pilot-action { order: 2; }
+  .pilot-action > button { height: 32px; font-size: 13px; padding-inline: 12px; }
+  .pilot-more { order: 3; }
+  @container pilot (max-width: 760px) {
+    .pilot-row { gap: 7px; padding-inline: 16px; }
+    .pilot-row h1 { font-size: 20px; }
+    .pilot-action > button { padding-inline: 8px; }
+    .pilot-action > button span span { display: none; }
+  }
+  @container pilot (min-width: 790px) {
+    .pilot-row h1 > span { display: inline; }
+    .pilot-row h1 .pilot-trigger { display: none; }
+    .pilot-sections {
+      display: flex;
+      gap: 21px;
+      align-items: center;
+      margin-left: 12px;
+      color: hsl(var(--ink-muted));
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .pilot-sections::before { content: ''; height: 18px; border-left: 1px solid hsl(var(--border)); }
+    .pilot-sections a { height: var(--top-row-height); border-bottom: 2px solid transparent; }
+    .pilot-sections a:hover, .pilot-sections button:hover { color: hsl(var(--ink)); }
+    .pilot-sections [aria-current] { color: hsl(var(--brand)); border-color: currentColor; }
+  }
+}

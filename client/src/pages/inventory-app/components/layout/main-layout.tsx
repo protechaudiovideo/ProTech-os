@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { createContext, ReactNode, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
-import { Link, useLocation, useRoute } from "wouter";
+import { Link, useLocation, useRoute, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
@@ -45,6 +45,16 @@ interface MainLayoutProps {
 export const FolderSearchSlot = createContext<HTMLDivElement | null>(null);
 
 export function MainLayout({ children }: MainLayoutProps) {
+  const [path] = useLocation();
+  const query = useSearch();
+  // Staging uses the OS header and dock. Cancel Inventory's edge-to-edge margin on this list only.
+  if (/^\/staging\/?$/.test(path) && !new URLSearchParams(query).get('projectId')) {
+    return <div className="p-4 sm:p-6">{children}</div>;
+  }
+  return <InventoryLayout>{children}</InventoryLayout>;
+}
+
+function InventoryLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
   const phone = useIsPhone();
   const exportCSV = useInventoryExport();

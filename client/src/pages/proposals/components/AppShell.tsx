@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { useIsPhone } from '@/components/ds/use-phone';
 import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
 import { ApiError, apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
@@ -119,8 +118,7 @@ export function AppShell() {
   const location = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const canConsult = useCanConsult();
-  const phone = useIsPhone();
-  const compactOpps = phone && location.pathname.replace(/\/$/, '') === '/opportunities';
+  const pilot = location.pathname.replace(/\/$/, '') === '/opportunities';
   const more = MORE.filter(t => canConsult || !['/consultations', '/engineering'].includes(t.href));
   const section = /^\/quotes(?:\/|$)/.test(location.pathname) ? '/opportunities' : location.pathname;
 
@@ -145,7 +143,7 @@ export function AppShell() {
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <ModuleTabs
+      {!pilot && <ModuleTabs
         className="mb-0 bg-background px-2 sm:px-4 md:max-[900px]:[&_.module-tab>svg]:hidden"
         label="Proposals sections"
         fixedPhoneTabs={TABS.length}
@@ -155,8 +153,7 @@ export function AppShell() {
         location={section}
         linkComponent={RouterTabLink}
         end={
-          <div className={compactOpps ? 'fl-tab-actions opp-toolbar' : 'fl-tab-actions'}>
-            {compactOpps && <h1>Opportunities</h1>}
+          <div className="fl-tab-actions">
             {ws.data?.sampleData && <TestBadge>Fictional sample data</TestBadge>}
             <Button disabled={!ready} variant="ghost" size="s" iconOnly aria-label="Search (Command K)" title="Search proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Search aria-hidden />} />
             <Menu
@@ -173,7 +170,7 @@ export function AppShell() {
             />
           </div>
         }
-      />
+      />}
       <div className="shell">
         <div className="main-col">
           <main id="main" className="main" tabIndex={-1}>
@@ -189,7 +186,7 @@ export function AppShell() {
               <Opening error={ws.error} />
             ) : (
               <Suspense fallback={<Opening page />}>
-                <Outlet />
+                <Outlet context={{ openPalette: () => setPaletteOpen(true) }} />
               </Suspense>
             )}
           </main>
