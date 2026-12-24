@@ -30,9 +30,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
   resetEnvCache();
 });
-it.each(['new', 'partial', 'resumed', 'upgraded'])(
+it.each(['new', 'partial', 'resumed', 'upgraded', 'unversioned'])(
   'reconciles %s meetings without replaying answered actions',
   async (mode) => {
+    const held = mode === 'upgraded' || mode === 'unversioned';
     const [customer] = await db.insert(customers).values({ displayName: 'Example business' }).returning();
     const customerId = customer!.id;
     const actor = await createUser({ email: 'staff@protech.test', role: 'admin' });
@@ -167,7 +168,7 @@ it.each(['new', 'partial', 'resumed', 'upgraded'])(
           ':' +
           createHash('sha256').update('arrange samples').digest('hex').slice(0, 16),
       });
-      if (mode === 'resumed' || mode === 'upgraded') {
+      if (mode === 'resumed' || held) {
         await db
           .update(inboxItems)
           .set({ status: 'expired', answeredByLabel: 'Meeting consolidation' })
@@ -189,8 +190,11 @@ it.each(['new', 'partial', 'resumed', 'upgraded'])(
             data: {
               meetingId,
               phase: 'finished',
-              ...(mode === 'upgraded'
-                ? { processor: 2, result: { phase: 'finished', revision: { review: ['Old hold'] } } }
+              ...(held
+                ? {
+                    ...(mode === 'upgraded' ? { processor: 2 } : {}),
+                    result: { phase: 'finished', revision: { review: ['Old hold'] } },
+                  }
                 : { result: { phase: 'finished' } }),
             },
           },
@@ -199,11 +203,11 @@ it.each(['new', 'partial', 'resumed', 'upgraded'])(
     }
     const denied = await run(await auth(['missioncontrol:write']));
     expect([403, 404]).toContain(denied.status);
-    if (mode === 'upgraded') {
+    if (held) {
       expect((await run(token)).body.result.revision.review).toEqual(['Old hold']);
       expect(fetch).not.toHaveBeenCalled();
     }
-    const result = await run(token, mode === 'upgraded');
+    const result = await run(token, held);
     expect(result.status, result.text).toBe(200);
     const r = result.body.result;
     expect(r.revision?.draftId, result.text).toBeTruthy();
