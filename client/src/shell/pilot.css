@@ -73,7 +73,7 @@
   .pilot-search { flex: 0 1 252px; }
   .pilot-search input { height: 34px; font-size: 14px; }
   .pilot-action { order: 2; }
-  .pilot-action > :is(button,a) { height: 32px; font-size: 13px; padding-inline: 12px; }
+  .pilot-action > :is(button,a) { height: 32px; font-size: 13px; padding-inline: 12px; border-radius: var(--radius); }
   .pilot-more { order: 3; }
   @container pilot (max-width: 760px) {
     .pilot-row { gap: 7px; padding-inline: 16px; }

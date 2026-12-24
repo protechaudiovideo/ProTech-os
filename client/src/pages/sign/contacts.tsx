@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useMemo, useRef, useState } from "react";
@@ -85,7 +86,7 @@ export default function Contacts() {
           action={<Button onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact">Add contact</Button>} />
       ) : (
         <AlphabetIndex names={rows.map(c => c.name)}>
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <ul className={groupedRows}>
           {rows.map((c, i) => (
             <li data-alpha-index={i} key={c.id} className="flex items-center gap-2.5 py-2 pl-3 pr-1.5" data-testid={`row-contact-${c.id}`}>
               <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-sunk text-xs font-medium text-ink-muted">

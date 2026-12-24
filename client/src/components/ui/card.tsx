@@ -8,9 +8,9 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      // Design system: a white card on the grey page, 16px corners like ListGroup, a hairline edge and the one card shadow (none in
-      // dark mode). It does not lift on hover: only things that open something do.
-      'rounded-xl border border-line bg-card text-card-foreground shadow-card',
+      // Design system: a white card on the grey page, 12px corners like ListGroup and a hairline edge in
+      // both themes. It does not lift on hover: only things that open something do.
+      'rounded-lg border border-line bg-card text-card-foreground',
       className,
     )}
     {...props}

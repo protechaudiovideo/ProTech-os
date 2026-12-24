@@ -616,8 +616,8 @@ export default function Home() {
                       return (
                         <button key={status} type="button" aria-pressed={active} onClick={() => setStatusFilter(status)}
                           data-testid={status === "all" ? "button-view-active" : "button-view-processed"}
-                          className={cn("h-8 rounded-md px-3 text-[13px] font-medium max-[350px]:px-2",
-                            active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}>
+                          className={cn("h-8 rounded-sm px-3 text-[13px] font-medium max-[350px]:px-2",
+                            active ? "bg-brand-soft text-brand-ink" : "text-muted-foreground")}>
                           {status === "all" ? "Active" : "Processed"}
                         </button>
                       );
@@ -644,8 +644,9 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
+                      className={`h-8 w-8 rounded-sm [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('grid')}
+                      aria-pressed={viewMode === 'grid'}
                       data-testid="button-view-grid"
                       title="Grid view"
                     >
@@ -654,8 +655,9 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
+                      className={`h-8 w-8 rounded-sm [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('list')}
+                      aria-pressed={viewMode === 'list'}
                       data-testid="button-view-list"
                       title="List view"
                     >

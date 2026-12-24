@@ -2,13 +2,7 @@ import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
-import { GlassLens } from '@/components/liquid-glass/glass-lens';
-import { useGlassHost } from '@/components/ui/glass';
-
-// Liquid Glass (D-46): the tab strip is the kit's travelling lens on our Radix Tabs. The selected tab carries a flat
-// highlight (`data-glass-highlight`); when the selection changes the lens leaves it, swells into clear glass that
-// bends the tabs it passes, and settles on the new one. Radix keeps the behaviour (roles, arrow keys, focus,
-// controlled and uncontrolled values). Without WebGL2 the flat marker travels; reduced motion updates it instantly.
+import { choiceLabel, choiceMarker, choiceTrack } from './collection-styles';
 
 /** The selected value, for the triggers to draw the highlight in the selected one. */
 const TabsValueContext = React.createContext<string | undefined>(undefined);
@@ -40,20 +34,19 @@ const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, children, ...props }, ref) => {
-  const { on, ref: setRef, node, covered } = useGlassHost<HTMLDivElement>(true, ref);
+  const [node, setNode] = React.useState<HTMLDivElement | null>(null);
+  React.useImperativeHandle(ref, () => node!, [node]);
   const value = React.useContext(TabsValueContext);
-  useSelectionTravel(on ? null : node, value);
+  useSelectionTravel(node, value);
   return (
     <TabsPrimitive.List
-      ref={setRef}
-      data-glass-host={on ? '' : undefined}
+      ref={setNode}
       className={cn(
-        'relative isolate inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
+        'relative isolate inline-flex h-9 items-center justify-center text-ink-muted', choiceTrack,
         className,
       )}
       {...props}
     >
-      {on && <GlassLens value={value ?? null} disabled={covered} />}
       {children}
     </TabsPrimitive.List>
   );
@@ -70,16 +63,15 @@ const TabsTrigger = React.forwardRef<
       ref={ref}
       value={value}
       className={cn(
-        'relative inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground [[data-glass-moving]_&]:transition-none',
+        'relative inline-flex items-center justify-center px-3 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-brand-ink', choiceLabel,
         className,
       )}
       {...props}
     >
-      {/* The flat highlight of the selected tab: the lens's colour and corners, hidden while the lens travels. */}
       <span
         aria-hidden
         data-glass-highlight={selected ? '' : undefined}
-        className={cn('pointer-events-none absolute inset-0 rounded-[inherit] bg-background shadow [[data-glass-moving]_&]:opacity-0', !selected && 'invisible')}
+        className={cn('pointer-events-none absolute inset-0 rounded-[inherit] ', choiceMarker, !selected && 'invisible')}
       />
       <span className="relative z-20 inline-flex items-center justify-center gap-[inherit]">{children}</span>
     </TabsPrimitive.Trigger>

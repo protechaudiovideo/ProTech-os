@@ -103,3 +103,37 @@ test('status controls fit on narrow phones and document titles have space beside
   expect((await title.boundingBox())!.height).toBeLessThan(80);
   await expect(page.getByTestId('select-sort')).toBeInViewport({ ratio: 0.99 });
 });
+
+test('the shared kit keeps flat actions, selectable controls and directory rows consistent', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/design');
+  const primary = page.getByTestId('design-button-primary');
+  await expect(primary).toHaveCSS('border-radius', '12px');
+  await expect(primary).toHaveCSS('background-image', 'none');
+  const rows = page.getByTestId('design-list').locator('ul');
+  await expect(rows).toHaveCSS('border-radius', '12px');
+  await expect(rows).toHaveCSS('box-shadow', 'none');
+  const segment = page.getByTestId('design-segmented');
+  const target = segment.getByRole('button').nth(1);
+  await target.click();
+  await expect(target).toHaveAttribute('aria-pressed', 'true');
+  await expect(segment.locator('[aria-pressed=true]')).toHaveCount(1);
+  for (const id of ['check', 'switch']) {
+    const choice = page.locator('#design-kit-' + id);
+    await expect(choice).toBeChecked();
+    await choice.focus();
+    await page.keyboard.press('Space');
+    await expect(choice).not.toBeChecked();
+    await choice.click();
+    await expect(choice).toBeChecked();
+  }
+  for (const [key, role] of [['select', 'listbox'], ['menu', 'menu']] as const) {
+    const trigger = page.getByTestId('design-kit-' + key);
+    await trigger.click();
+    const popup = page.getByRole(role).last();
+    await expect(popup).toHaveCSS('border-radius', '12px');
+    await expect(popup.getByRole(key === 'select' ? 'option' : 'menuitem').first()).toHaveCSS('border-radius', '8px');
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+  }
+});

@@ -1,3 +1,4 @@
+import { choiceTrack, listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
@@ -217,7 +218,7 @@ export default function Dashboard() {
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <div role="group" aria-label="Project view" className="flex rounded-xl bg-muted p-0.5">
+              <div role="group" aria-label="Project view" className={cn('flex', choiceTrack)}>
                 {views.map(({ id, label, Icon }) => (
                   <Button
                     key={id}
@@ -227,7 +228,7 @@ export default function Dashboard() {
                     title={label}
                     aria-pressed={view === id}
                     data-testid={`button-projects-${id}-view`}
-                    className={cn("size-10 sm:size-8", view === id ? "bg-surface text-ink shadow-sm" : "text-ink-muted")}
+                    className={cn("size-10 rounded-sm sm:size-8", view === id ? "bg-brand-soft text-brand-ink hover:bg-brand-soft" : "text-ink-muted")}
                     onClick={() => changeView(id)}
                   >
                     <Icon aria-hidden />
@@ -265,7 +266,7 @@ export default function Dashboard() {
             </Card>
           ) : (
             <AlphabetIndex names={recent ? [] : filteredProjects.map(clientTitle)}>
-              <div data-testid="project-results" data-view={view} className={tiled ? tileGrid : "rounded-xl bg-card divide-y divide-border/60"}>
+              <div data-testid="project-results" data-view={view} className={tiled ? tileGrid : cn(listSurface, rowDividers)}>
                 {filteredProjects.map((project, i) => (
                   <ProjectCard
                     key={project.id}
@@ -424,10 +425,10 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
           >
             <CardHeader className={cn(
               "flex-1 min-w-0 space-y-0 px-3 pb-0 sm:px-4",
-              tiled ? "flex-col-reverse justify-end gap-2 pt-3 max-[360px]:px-2" : "flex-row items-start gap-2 pt-2.5 pr-11 sm:pr-12 md:items-center md:pb-2.5 md:pr-2",
+              tiled ? "flex-col-reverse justify-end gap-2 pt-3 max-[360px]:px-2" : "flex-row items-start gap-2 pt-2 pr-11 sm:pr-12 md:items-center md:pb-2.5 md:pr-2",
             )}>
               <div className="min-w-0 flex-1">
-                <CardTitle className={cn("text-[15px] font-semibold leading-snug line-clamp-2 break-words", tiled && "min-h-[2.75em]")} title={project.name}>
+                <CardTitle className={cn("line-clamp-2 break-words", tiled ? "text-[15px] font-semibold leading-snug min-h-[2.75em]" : rowTitle)} title={project.name}>
                   {title}
                 </CardTitle>
                 {business && compareNames(title, business) !== 0 && (

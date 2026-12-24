@@ -5,6 +5,7 @@ import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { post } from '@/lib/api';
 import { CalendarDays, Download } from 'lucide-react';
+import { Group, GroupNote } from '../grouped';
 import { Segmented } from '@/components/ds/segmented';
 import { fieldClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
@@ -17,10 +18,10 @@ import { usd } from '../money/common';
 
 const url = '/api/service/contracts';
 const path = '/service/contracts';
-const input = fieldClass + ' min-h-11 min-w-0 w-full max-w-full px-3 py-2';
+const input = fieldClass + ' min-h-9 min-w-0 w-full max-w-full px-3 py-1.5';
 const box = 'min-w-0 rounded-xl border bg-card p-4 space-y-3 [overflow-wrap:anywhere]';
 const link = 'text-brand underline-offset-4 hover:underline inline-flex items-center min-h-10';
-const formGrid = 'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] [&>label]:min-w-0 [&>label]:grid [&>label]:content-start [&>label]:gap-1.5 [&>label:has(input[type=checkbox])]:flex [&>label:has(input[type=checkbox])]:items-center [&>label:has(input[type=checkbox])]:min-h-11';
+const formGrid = 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] [&>label]:min-w-0 [&>label]:grid [&>label]:content-start [&>label]:gap-1.5 [&>label:has(input[type=checkbox])]:flex [&>label:has(input[type=checkbox])]:items-center [&>label:has(input[type=checkbox])]:min-h-9';
 const day = (d?: string) =>
   d
     ? new Date(d.slice(0, 10) + 'T12:00Z').toLocaleDateString('en-US', {
@@ -178,30 +179,30 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
           </label>
         )}
       </details>
-      <div className="divide-y rounded-xl border bg-card">
+      <Group as="div">
         {!matches.length && (
-          <p className="p-5 text-muted-foreground">
+          <GroupNote>
             No matching agreements. Check the filters or review provider records in Transition.
-          </p>
+          </GroupNote>
         )}
         {matches.map((c) => (
           <Link
             key={c.id}
             href={path + '/' + c.id}
-            className="grid min-w-0 gap-3 p-4 hover:bg-muted/50 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr] xl:items-center [&>*]:min-w-0 [overflow-wrap:anywhere]"
+            className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm hover:bg-surface-sunk/60 focus-visible:outline-offset-[-2px] xl:grid-cols-[1.4fr_1fr_1fr_1fr] xl:items-center [&>*]:min-w-0 [overflow-wrap:anywhere]"
           >
-            <div>
-              <strong>
+            <div className="col-span-2 sm:col-span-1">
+              <strong className="font-medium">
                 {calendar ? day(c.next_bill || c.ends) + ' · ' : ''}
                 {c.customer}
               </strong>
-              <p className="text-muted-foreground">
+              <p className="text-xs text-ink-muted">
                 {c.address || c.site} · #{c.number}
               </p>
             </div>
             <div>
               {label(c.tier)}
-              <p className="text-muted-foreground">{money ? usd(c.amount_cents) + ' / ' + c.cadence : c.family}</p>
+              <p className="text-xs text-ink-muted">{money ? usd(c.amount_cents) + ' / ' + c.cadence : c.family}</p>
             </div>
             <div>
               {money
@@ -209,14 +210,14 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
                   ? 'Paid through ' + day(c.paid_through)
                   : 'Payment unverified'
                 : 'Coverage through ' + day(c.ends)}
-              <p className="text-muted-foreground">
+              <p className="text-xs text-ink-muted">
                 {c.next_bill ? 'Next ' + day(c.next_bill) : c.provider || c.billing_owner}
               </p>
             </div>
-            <span className="font-medium text-brand">{issue(c, today)}</span>
+            <span className="col-span-2 text-xs font-medium text-brand sm:col-span-1 xl:text-right">{issue(c, today)}</span>
           </Link>
         ))}
-      </div>
+      </Group>
     </>
   );
 }
@@ -329,7 +330,7 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
           {d.admin && (
             <Segmented
               aria-label="Contract view"
-              className="max-md:[&>button]:flex-auto max-md:[&>button>span]:px-2 [&>button]:min-h-11!"
+              className="max-md:[&>button]:flex-auto max-md:[&>button>span]:px-2"
               options={[
                 { value: 'list', label: 'Agreements' },
                 { value: 'Transition', label: 'Transition' },

@@ -43,7 +43,7 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 ## Space, shape, size
 
 - Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
-- Corners: `radius-sm` 6px (badges), `radius-md` 12px (buttons, inputs, lists, cards), `radius-lg` 16px (sheets, bars). Pills only for segmented controls.
+- Corners: `radius-sm` 6px (badges), `radius-md` 12px (buttons, inputs, lists, cards), `radius-lg` 16px (sheets, bars). Reserve pill shapes for search and the adjacent floating action.
 - Use 32px for compact buttons and inline actions, 36px for standard buttons and fields, and 40px for prominent actions. Preserve the 56px header plus safe areas. Use extra invisible hit space only when it cannot overlap neighboring actions. Reserve larger visible controls for a demonstrated need.
 
 ## Controls: one look in every app
@@ -55,7 +55,7 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 | Edit and rename | Use the shared `EditIcon` with a filled pencil and an open rounded square. The artwork is **12px** in every control and follows the text colour. Keep the full tap target. |
 | Other icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. One stroke everywhere: **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
 | Buttons | Flat fills, no raised rim, lens, gradient or inner glow. 14px semibold, 12px corners; `sm` 32px (13px), default 36px, `lg` 40px, `icon` 36px square. Standard icons inside are 16px. |
-| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 10px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
+| Menus, select lists, popovers | One floating surface: 12px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 8px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
 | Fields | `Input`, `Textarea` and the `Select` trigger are one field: 36px, 12px corners, the 3:1 `control-border` edge, see-through ground, 16px text on phones (no zoom) and 14px on desktop, a blue edge with a soft 3px halo on focus. Native `<select>`s get the same chevron and corners. |
 | Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: a solid track with a contrasting thumb. Radios: grey ring, blue when chosen. Native ones are tinted blue. |
 | Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |
@@ -67,6 +67,13 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 Screens (phone, 393×852 at 2x), before and after: `screens/kit-menu-theme-*.png` (header menu), `kit-select-customers-*.png` (a select list), `kit-dialog-customers-*.png` (a long form dialog), `kit-sheet-design-*.png` and `kit-confirm-design-*.png` (bottom sheets), `kit-buttons-design-*.png` and `kit-badges-design-*.png`. After only: `kit-controls-design-after.png` (the whole set on /design), `kit-menu-design-after.png`, `kit-select-design-after.png`, `kit-dialog-design-after.png`, `kit-alert-design-after.png` and `kit-menu-timeclock-after.png` (Time Clock's menu: the page's own icon spacing is evened out by the kit).
 
 Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) renders these components, and its fields, cards and button-links take the same look from `pages/proposals/styles/kit.css`. The client-facing proposal document keeps its own look. Screens: `screens/final-proposals-*-{before,after}.png` (list, quote editor, locked editor, catalog, menu, dialog, and the proposal document, unchanged).
+
+## Lists and selection
+
+- Use the styles in `components/ui/collection-styles.ts` for `ListGroup`, `Group`, `Section` and custom staff directories. Keep related records on one solid surface with 12px corners, a hairline edge and one separator per row. Use 12px horizontal and 8px vertical padding. Keep tables for comparative data and preserve tile views for visual browsing.
+- Start with a 14px semibold name and 12px muted supporting text. Align amounts on the right using tabular figures. Keep statuses readable without relying on color. Allow important names to wrap when space permits. Keep the existing compact sidebar typography.
+- Use `Segmented` or `FilterSwitch` for short filters. Use `Tabs` for tab panels. Use the same flat blue selection on a neutral track with 8px inner corners. Show a check for selected menu options and a dash for partially selected checkboxes.
+- Use flat 12px corners for ordinary buttons, including the desktop primary action. Mobile search keeps its separate rounded action. Confirm that filtering and keyboard focus work at every width and compare the number of visible records before and after.
 
 ## App navigation (C3)
 

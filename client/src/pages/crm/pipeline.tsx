@@ -1,4 +1,6 @@
 // Pipeline board (one column per stage), lead dialogs and the follow-ups list.
+import { ListGroup } from '@/components/ds/list';
+import { CustomerMatches } from './customer-matches';
 import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
@@ -133,19 +135,20 @@ function PipelineBoard() {
                 {other && <div className="text-xs text-muted-foreground">{col.keys.map(stageLabel).join(', ')}</div>}
                 {total > 0 && <div className="text-xs text-muted-foreground">{money(total)}</div>}
               </header>
-              <div className="space-y-2">
-                {inCol.length === 0 && <p className="px-1 py-6 text-center text-sm text-muted-foreground md:hidden">No leads at this stage.</p>}
-                {inCol.map((l) => {
-                  const late = l.nextFollowUp && l.nextFollowUp < due;
-                  const isToday = l.nextFollowUp === due;
-                  const meta = [l.estimatedValueCents != null ? money(l.estimatedValueCents) : null, l.ownerName].filter(Boolean).join(' · ');
-                  const next = nextStage(l.stage);
-                  return (
-                    <Card key={l.id} data-testid={`card-lead-${l.id}`}>
-                      <CardContent className="space-y-1.5 px-3 py-2.5">
+              {inCol.length === 0 ? (
+                <p className="px-1 py-6 text-center text-sm text-muted-foreground md:hidden">No leads at this stage.</p>
+              ) : (
+                <ListGroup>
+                  {inCol.map((l) => {
+                    const late = l.nextFollowUp && l.nextFollowUp < due;
+                    const isToday = l.nextFollowUp === due;
+                    const meta = [l.estimatedValueCents != null ? money(l.estimatedValueCents) : null, l.ownerName].filter(Boolean).join(' · ');
+                    const next = nextStage(l.stage);
+                    return (
+                      <li key={l.id} data-testid={`card-lead-${l.id}`} className="space-y-1 px-3 py-2">
                         <button className="block w-full text-left" onClick={() => setOpen(l)}>
-                          <span className="line-clamp-2 text-[15px] font-semibold leading-5 [overflow-wrap:anywhere] hover:underline">{l.title}</span>
-                          <span className="block truncate text-small text-ink-muted">{l.customerName ?? '—'}</span>
+                          <span className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline">{l.title}</span>
+                          <span className="block truncate text-xs text-ink-muted">{l.customerName ?? '—'}</span>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                           {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
@@ -172,7 +175,7 @@ function PipelineBoard() {
                             ) : <span className="flex-1 text-xs text-muted-foreground">Last stage</span>}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-10" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
+                                <Button variant="ghost" size="icon" className="size-8" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Move {l.title} to stage</DropdownMenuLabel>
@@ -183,11 +186,11 @@ function PipelineBoard() {
                             </DropdownMenu>
                           </div>
                         )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
+                      </li>
+                    );
+                  })}
+                </ListGroup>
+              )}
             </section>
           );
         })}
@@ -257,7 +260,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                 </div>
                 {f.mode === 'existing' ? (
                   f.customerId ? (
-                    <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-1 text-sm">
                       <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{f.customerLabel}</span>
                       <Button type="button" variant="ghost" size="sm" onClick={() => setF({ ...f, customerId: '', customerLabel: '' })}>Change</Button>
                     </div>
@@ -265,15 +268,12 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                     <div className="space-y-2">
                       <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customers" aria-label="Customer" data-testid="input-lead-customer-search" />
                       {q.length >= 2 && q === search.trim() && matches && (
-                        <div className="max-h-56 overflow-y-auto rounded-md border bg-popover [overflow-wrap:anywhere]">
-                          {matches.items.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>}
-                          {matches.items.map((c) => (
-                            <button type="button" key={c.id} className="hover-elevate block w-full px-3 py-2 text-left text-sm" onClick={() => setF({ ...f, customerId: c.id, customerLabel: c.displayName })}>
-                              <span className="font-medium">{c.displayName}</span>
-                              <span className="block text-xs text-muted-foreground">{[c.city, c.email, formatPhone(c.phone)].filter(Boolean).join(' · ')}</span>
-                            </button>
-                          ))}
-                        </div>
+                        matches.items.length ? (
+                          <CustomerMatches items={matches.items}
+                            details={(c) => [c.city, c.email, formatPhone(c.phone)].filter(Boolean).join(' · ')}
+                            onPick={(c) => setF({ ...f, customerId: c.id, customerLabel: c.displayName })}
+                          />
+                        ) : <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>
                       )}
                     </div>
                   )
@@ -483,18 +483,18 @@ export function FollowUpsPage() {
                 {g.items.map((f) => (
                   <div key={f.id} className="flex items-start gap-3 px-4 py-2.5" data-testid={`row-follow-up-${f.id}`}>
                     {canEdit(level) && (
-                      <Button variant="outline" size="icon" className="size-11 shrink-0 rounded-xl" aria-pressed={!!f.doneAt} aria-label={(f.doneAt ? 'Reopen ' : 'Mark done · ') + (f.note || f.leadTitle)} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
+                      <Button variant="outline" size="icon" className="shrink-0" aria-pressed={!!f.doneAt} aria-label={(f.doneAt ? 'Reopen ' : 'Mark done · ') + (f.note || f.leadTitle)} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
                         <Check className={f.doneAt ? "text-brand" : "text-ink-muted"} />
                       </Button>
                     )}
                     <div className="min-w-0 flex-1 text-sm">
-                      <div className="text-[15px] font-medium leading-[22px]">{f.note || f.leadTitle}</div>
-                      <div className="text-small text-ink-muted">
+                      <div className="font-medium [overflow-wrap:anywhere]">{f.note || f.leadTitle}</div>
+                      <div className="text-xs text-ink-muted [overflow-wrap:anywhere]">
                         {f.customerId ? <Link href={`/customers/${f.customerId}`} className="hover:underline">{f.customerName}</Link> : f.customerName} · {f.leadTitle}
                         {scope === 'all' && f.assigneeName ? ` · ${f.assigneeName}` : ''}
                       </div>
                     </div>
-                    <span className={cn('shrink-0 pt-0.5 text-small tabular-nums', f.dueOn < t && !f.doneAt ? 'font-medium text-danger' : 'text-ink-muted')}>{day(f.dueOn)}</span>
+                    <span className={cn('shrink-0 pt-0.5 text-xs tabular-nums', f.dueOn < t && !f.doneAt ? 'font-medium text-danger' : 'text-ink-muted')}>{day(f.dueOn)}</span>
                   </div>
                 ))}
               </CardContent>

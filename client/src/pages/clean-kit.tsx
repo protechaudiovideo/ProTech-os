@@ -1,3 +1,4 @@
+import { listSurface, rowDividers, rowPad } from '@/components/ui/collection-styles';
 // Page-level layout pieces for the money, service, purchasing, parking, auto SMS and admin screens: grouped sections
 // in the iOS Settings manner (a small muted title over a plain white group with hairline dividers, no card chrome),
 // a slim inline row of headline numbers instead of stat tiles, and a one-row scrolling filter bar instead of filter
@@ -19,7 +20,7 @@ export function Section({ title, action, children, className, bodyClassName, tes
           {action && <div className="flex flex-wrap items-center gap-1.5">{action}</div>}
         </div>
       )}
-      <div className={cn(!plain && 'overflow-hidden rounded-xl bg-surface ring-1 ring-line/70', bodyClassName)} data-testid={bodyTestId}>{children}</div>
+      <div className={cn(!plain && listSurface, bodyClassName)} data-testid={bodyTestId}>{children}</div>
     </section>
   );
 }
@@ -30,9 +31,9 @@ export function Pad({ children, className, testId }: { children: ReactNode; clas
 }
 
 /** Rows with hairlines between them, inside a Section. */
-export const rows = 'divide-y divide-line';
+export const rows = rowDividers;
 /** One row: text at the left, value or controls at the right. */
-export const row = 'flex min-h-11 w-full min-w-0 items-center justify-between gap-3 px-4 py-2 text-left text-sm';
+export const row = 'flex min-h-11 w-full min-w-0 items-center justify-between gap-3 text-left text-sm ' + rowPad;
 /** A row that opens something. */
 export const rowLink = `${row} text-inherit no-underline hover:bg-surface-sunk/60 active:bg-surface-sunk`;
 

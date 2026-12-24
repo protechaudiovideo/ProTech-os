@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 // The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
 // with search by name across every folder the person may see.
@@ -97,7 +98,7 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
     <div data-testid="drive-search-results">
       <p className="mb-1.5 px-1 text-small text-ink-muted">{isFetching && !data ? 'Searching…' : `${hits.length} result${hits.length === 1 ? '' : 's'} for “${debounced}”`}</p>
       {hits.length > 0 && (
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <div className={groupedRows}>
           {hits.map((h) => (
             <div key={`${h.type}:${h.id ?? h.at}`} className="min-w-0 px-3 py-2" data-testid="drive-search-hit" data-name={h.name}>
               <button type="button" onClick={() => open(h)} className="flex min-h-10 w-full min-w-0 items-center gap-2.5 text-left">
@@ -140,7 +141,7 @@ function TrashView() {
       {error ? <LoadError label="the trash" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !entries.length ? (
         <p className="rounded-xl border border-line bg-surface py-8 text-center text-small text-ink-muted shadow-card" data-testid="drive-trash-empty">The trash is empty.</p>
       ) : (
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <div className={groupedRows}>
           {entries.map((e) => (
             <div key={`${e.type}:${e.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2" data-testid="drive-trash-row" data-name={e.name}>
               <div className="flex min-w-0 flex-1 items-start gap-2.5 max-sm:basis-full">

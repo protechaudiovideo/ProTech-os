@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { PageHeader } from '@/components/page-chrome';
 import { useState } from "react";
 import { useLocation, useParams } from "wouter";
@@ -122,7 +123,7 @@ function DocumentView({ doc }: { doc: Document }) {
 
       <section className="mb-6">
         <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Recipients {doc.sequential && <span className="font-normal">· signing in order</span>}</h2>
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <ul className={groupedRows}>
           {sorted.map((r) => {
             const idx = doc.recipients.findIndex((x) => x.id === r.id);
             const done = !!r.signedAt;

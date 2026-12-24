@@ -1,3 +1,4 @@
+import { listSurface, rowTitle } from '@/components/ui/collection-styles';
 import { DToolsArchive } from './dtools-archive';
 // The Invoices overview (plan 5.7; MNY-060..063), for admins and Account Balances users only (business finances,
 // D-39): what is due or overdue, every job's schedule (invoiced, paid, outstanding), recent payments, QuickBooks
@@ -244,21 +245,21 @@ function IssuedInvoices({ status, q }: { status: string; q: string }) {
   const emptyMessage = q.trim() ? 'No invoices match your search.' : status ? 'No invoices with this status.' : 'No invoices yet.';
   const columns = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[1.2fr_1fr_1fr_minmax(6.5rem,0.8fr)_1rem]';
   return (
-    <section aria-label="Invoices from ProTech OS" data-testid="card-issued-invoices">
-      <div className={`${columns} hidden border-b border-line py-2 text-label text-ink-muted md:grid`}>
+    <section className={listSurface} aria-label="Invoices from ProTech OS" data-testid="card-issued-invoices">
+      <div className={`${columns} hidden border-b border-line px-3 py-2 text-label text-ink-muted md:grid`}>
         <span>Invoice</span><span>Client</span><span>Status</span><span className="text-right">Amount</span>
       </div>
-      <div className="divide-y divide-line border-b border-line" data-testid="list-issued-invoices">
+      <div className="divide-y divide-line" data-testid="list-issued-invoices">
         {error && <LoadError label="issued invoices" error={error} retry={() => void refetch()} />}
-        {!error && !data && <p className="py-3 text-sm text-ink-muted">Loading…</p>}
-        {data && data.invoices.length === 0 && <p role="status" className="py-3 text-sm text-ink-muted">{emptyMessage}</p>}
+        {!error && !data && <p className="px-3 py-2 text-sm text-ink-muted">Loading…</p>}
+        {data && data.invoices.length === 0 && <p role="status" className="px-3 py-2 text-sm text-ink-muted">{emptyMessage}</p>}
         {data?.invoices.map(i => (
-          <Link key={i.id} href={`/invoices/${i.id}`} className={`${columns} py-2.5 text-sm hover:bg-surface-sunk`} data-testid={`row-issued-${i.number}`}>
+          <Link key={i.id} href={`/invoices/${i.id}`} className={`${columns} px-3 py-2 text-sm hover:bg-surface-sunk`} data-testid={`row-issued-${i.number}`}>
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <div className="font-medium">{i.number}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}</div>
+              <div className={rowTitle}>{i.number}{i.sendState === 'uncertain' && ' · Check delivery'}{i.sendState === 'sending' && ' · Sending'}</div>
               <div className="truncate text-small text-ink-muted max-md:hidden" title={i.kindLabel + ' · ' + i.label}>{i.kindLabel} · {i.label}</div>
             </div>
-            <div className="col-start-1 row-start-2 truncate text-small text-ink-muted md:col-auto md:row-auto md:text-sm">
+            <div className="col-start-1 row-start-2 truncate text-xs text-ink-muted md:col-auto md:row-auto md:text-sm">
               {i.customerName ?? i.jobName ?? 'Client'}
             </div>
             <div className="col-start-2 row-start-2 text-right md:col-auto md:row-auto md:text-left">

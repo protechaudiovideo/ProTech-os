@@ -1,3 +1,4 @@
+import { listSurface, rowDividers, rowMeta, rowPad, rowTitle } from '@/components/ui/collection-styles';
 // ListGroup and ListRow (docs/design-system/component-ListRow.md): the one row used for every list on a phone
 // (packages, jobs, customers, items, invoices, time entries). Lead icon tinted by status, title over one meta line,
 // one badge or amount at the end, and a chevron. The whole row is the tap target (44px minimum) and opens the detail
@@ -29,7 +30,7 @@ export function ListGroup({ title, action, children, className, testId }: ListGr
         </div>
       )}
       {/* Content stays solid (D-46): nothing in a list of rows is drawn as glass, so a long list carries no glass layers. */}
-      <ul data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+      <ul data-glass-off="" className={cn(listSurface, rowDividers)}>
         {children}
       </ul>
     </section>
@@ -68,14 +69,14 @@ export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', le
   const body = (
     <>
       {lead ?? (Icon && (
-        <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl', toneClasses[tone])} data-tone={tone}>
+        <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-sm', toneClasses[tone])} data-tone={tone}>
           <Icon className="size-[18px]" />
         </span>
       ))}
       <span className="block min-w-0 flex-1">
-        <span className={cn('block truncate text-ink', compact ? 'text-[13px] font-medium leading-4' : 'text-[15px] font-semibold leading-[22px]')}>{title}</span>
+        <span className={cn('block truncate text-ink', compact ? 'text-[13px] font-medium leading-4' : rowTitle)}>{title}</span>
         {/* Only the drawer's secondary line opts out of the phone's 12px minimum. */}
-        {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-[9px]! font-medium leading-3' : 'text-small')}>{meta}</span>}
+        {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-[9px]! font-medium leading-3' : rowMeta)}>{meta}</span>}
       </span>
       {(end || showChevron) && (
         <span className="flex shrink-0 items-center gap-1 text-ink-muted">
@@ -86,8 +87,8 @@ export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', le
     </>
   );
   const cls = cn(
-    'flex min-h-11 w-full min-w-0 items-center gap-3 px-4 text-left text-inherit no-underline',
-    compact ? 'min-h-11! py-1.5' : 'py-3',
+    'flex min-h-11 w-full min-w-0 items-center gap-3 text-left text-inherit no-underline',
+    compact ? 'min-h-11! px-4 py-1.5' : rowPad,
     interactive && 'cursor-pointer hover:bg-surface-sunk/60 active:bg-surface-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
     selected && 'bg-brand-soft',
     disabled && 'opacity-50',
