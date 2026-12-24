@@ -46,7 +46,9 @@ const leaseFor = (name: string) => env().VERCEL_ENV ? keyFor(name) : name;
 // per-job pauses still win. Never enable another schedule with this switch.
 const partnerFeed = (name: string) => name === 'balances-snapone' && env().VERCEL_ENV === 'production'
   && process.env.PARTNER_STORE_GMAIL_DAILY === 'true';
-const defaultEnabled = (name: string) => partnerFeed(name) || (!env().VERCEL_ENV && env().NODE_ENV === 'test');
+// Internal meeting processing only. Keep every other schedule and explicit pause intact.
+const meetingWorker = (name:string)=> name==='meeting-follow-through' && env().VERCEL_ENV==='production';
+const defaultEnabled = (name: string) => meetingWorker(name) || partnerFeed(name) || (!env().VERCEL_ENV && env().NODE_ENV === 'test');
 
 function masterHold(name: string) {
   // The pilot value releases only this worker for individual approval in Integration Health.
@@ -55,7 +57,7 @@ function masterHold(name: string) {
   const packagePilot = mode === 'protrack-email-checks' && name === mode;
   // This permits only the named worker. Its signed-in admin switch and cron credential still apply.
   const servicePilot = name === 'service-reconcile' && env().SERVICE_RECONCILE_ENABLED === 'true';
-  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot && !partnerFeed(name) && !servicePilot) {
+  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !meetingWorker(name) && !packagePilot && !partnerFeed(name) && !servicePilot) {
     return 'Production schedules are held for launch review.';
   }
   if (!env().CRON_SECRET) return 'Scheduler credentials are missing.';

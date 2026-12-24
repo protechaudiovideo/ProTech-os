@@ -11,7 +11,7 @@
     "build": "vite build && node scripts/build-server.mjs",
     "build:vercel": "bash scripts/vercel-build.sh",
     "start": "NODE_ENV=production node dist/server/index.mjs",
-    "check": "tsc --noEmit && npm run mcp:check",
+    "check": "node --max-old-space-size=6144 ./node_modules/typescript/bin/tsc --noEmit && npm run mcp:check",
     "mcp:check": "tsx scripts/check-mcp.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",

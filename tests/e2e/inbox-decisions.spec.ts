@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+import { login } from './login';
+
+test('one meeting review links its proposal and evidence, keeps client work separate and records only a review', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 393 : 1440, height: 852 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await login(page, 'admin@e2e.test');
+  const group = 'Morgan Residence';
+  const path = '/proposals/quotes/qt_sample';
+  const evidenceUrl = 'https://app.fireflies.ai/view/EXAMPLE';
+  const review = {
+    id: 'revision', status: 'open', group, createdAt: new Date(Date.now() - 3600000).toISOString(), evidenceUrl,
+    title: 'Review the updated proposal', body: 'A private revision is ready. Nothing has been sent.',
+    meeting: { lane: 'decision', meetingId: 'EXAMPLE', path, actions: ['Added a patio speaker', 'Updated installation labor'] },
+  };
+  const waiting = {
+    ...review, id: 'waiting', status: 'answered', title: 'Confirm patio finish', body: 'Patio speakers',
+    meeting: { lane: 'waiting', meetingId: 'EXAMPLE', actions: ['Confirm patio finish'] },
+  };
+  const activity = {
+    ...review, id: 'activity', status: 'answered', title: 'Updated the proposal', body: null,
+    meeting: { ...review.meeting, lane: 'activity', actions: [...review.meeting.actions, 'Checked rack space', 'Checked available power'] },
+  };
+  const answers: unknown[] = [];
+  await page.route('**/api/inbox/count', route => route.fulfill({ json: { open: answers.length ? 0 : 1 } }));
+  await page.route(/\/api\/inbox(\?.*)?$/, route => {
+    const lane = new URL(route.request().url()).searchParams.get('lane');
+    const items = lane === 'waiting' ? [waiting] : lane === 'activity' ? [activity] : answers.length ? [] : [review];
+    return route.fulfill({ json: { items, groups: [{ group, items }], open: answers.length ? 0 : 1 } });
+  });
+  await page.route('**/api/inbox/revision/answer', route => {
+    answers.push(route.request().postDataJSON());
+    return route.fulfill({ json: { item: { ...review, status: 'answered' }, already: false } });
+  });
+  await page.goto('/inbox');
+  const card = page.getByTestId('inbox-item-revision');
+  await expect(card.getByRole('link', { name: 'Review proposal' })).toHaveAttribute('href', path);
+  await expect(card.getByRole('link', { name: 'View meeting' })).toHaveAttribute('href', evidenceUrl);
+  await expect(card.getByRole('button')).toHaveCount(1);
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await expect(card.getByText('Added a patio speaker')).toBeVisible();
+  await expect(page.getByText('Confirm patio finish')).toHaveCount(0);
+  await page.getByTestId('tab-inbox-waiting').click();
+  await expect(page.getByText('Confirm patio finish')).toBeVisible();
+  await expect(page.getByTestId('inbox-item-waiting').getByRole('button')).toHaveCount(0);
+  await page.getByTestId('tab-inbox-answered').click();
+  const progress = page.getByTestId('inbox-item-activity');
+  await progress.getByRole('button', { name: 'Show 1 more' }).click();
+  await expect(progress.getByText('Checked available power')).toBeVisible();
+  await expect(progress.getByRole('button', { name: 'Mark reviewed' })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId('tab-inbox-waiting')).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: isMobile ? 320 : 820, height: 780 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByTestId('tab-inbox-open').click();
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  expect(answers).toEqual([]);
+  await card.getByRole('button', { name: 'Mark reviewed' }).click();
+  await expect(page.getByTestId('text-inbox-empty')).toBeVisible();
+  expect(answers).toEqual([{ answer: 'Reviewed' }]);
+});
+
+test('read-only Inbox access keeps the evidence but cannot review or open a restricted quote', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 820, height: 780 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  // Default field roles have no Inbox. Simulate the optional view-only grant without touching a role.
+  await login(page, 'tech@e2e.test');
+  await page.route('**/api/auth/state', async route => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.user.access.missioncontrol = 'view';
+    await route.fulfill({ response, json: state });
+  });
+  const group = 'Morgan Residence';
+  const items = [{
+    id: 'private', status: 'open', group, createdAt: new Date().toISOString(), title: 'Meeting review',
+    evidenceUrl: 'https://app.fireflies.ai/view/EXAMPLE',
+    meeting: { lane: 'decision', meetingId: 'EXAMPLE', path: '/proposals/quotes/qt_sample', actions: ['A'.repeat(200)] },
+  }];
+  await page.route('**/api/inbox', route => route.fulfill({ json: { items, groups: [{ group, items }], open: 1 } }));
+  await page.goto('/inbox');
+  const card = page.getByTestId('inbox-item-private');
+  await expect(card.getByRole('link', { name: 'View meeting' })).toBeVisible();
+  await expect(card.getByRole('link')).toHaveCount(1);
+  await expect(card.getByRole('button')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});

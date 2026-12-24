@@ -89,6 +89,28 @@ describe('ProTech Estimating', () => {
     expect(plan.finished).toBe(false);
   });
 
+  it('does not substitute a Halo Touch or a white turret during specialty recovery', async () => {
+    const touch = { ...equipment, id: 'touch', manufacturer: 'Control4', name: 'Halo Touch Black', model: 'Halo Touch', sku: 'C4-HALO-TS-BL' };
+    const turret = { ...equipment, id: 'turret', manufacturer: 'UniFi', name: 'G6 Turret White', model: 'G6 Turret', sku: 'UVC-G6-Turret-W' };
+    const tv = { ...equipment, id: 'tv', manufacturer: 'Samsung', name: '77-inch S95H OLED TV', model: 'S95H', sku: 'QN77S95HAFXZA' };
+    const citations = ['Use a Halo remote.', 'Install a black turret camera.', 'Use the 77-inch S95H in the living room.'];
+    const products = [touch, turret, tv];
+    const empty = await estimateAI(fixture({ ...draft, items: [] }));
+    const options = fixture({ ...draft, items: products.map((p, index) => ({
+      ...item, productId: p.id, quantity: 1, citations: [citations[index]],
+    })) }, products);
+    options.transcript = citations.join(' ');
+    const { plan } = await estimateAI(options, {
+      previous: empty,
+      specialtyOnly: true,
+      feedback: [],
+      products: products.map(({ id, name, manufacturer, model, sku, category }) =>
+        ({ id, name, manufacturer, sku, model, category, preferredFor: [] })),
+    });
+    expect(plan.lines.map((line) => line.sku)).toEqual(['QN77S95HAFXZA']);
+    expect(plan.openQuestions).toHaveLength(3);
+  });
+
   it('meters malformed outputs and does not issue a second request', async () => {
     const bad = fixture({ ...draft, markup: 38 });
     await expect(estimateAI(bad)).rejects.toThrow('complete, valid estimate');

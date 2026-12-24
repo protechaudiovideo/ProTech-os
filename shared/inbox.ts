@@ -105,6 +105,7 @@ export interface InboxItemView {
   answeredBy: string | null;
   answeredAt: string | null;
   needsPerson: boolean;
+  meeting?: { lane: 'decision' | 'waiting' | 'activity'; path?: string; meetingId: string; actions: string[] };
 }
 
 export interface InboxList {

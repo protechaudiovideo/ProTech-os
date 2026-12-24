@@ -3,7 +3,7 @@ import { audioSpeaker } from './audio-matching';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
 // This function cannot create a customer, save a quote, contact a vendor or place an order.
 import { z } from 'zod';
-import { cleanTranscript, compileDesign, designSkus, requirements } from './design';
+import { cleanTranscript, compileDesign, designSkus, requirements, suppliedEquipmentOnly, wiringOnly } from './design';
 import { partKey } from '@shared/proposals/catalogIdentity';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
@@ -25,6 +25,7 @@ export interface EstimatePass {
   searches: string[];
   options?: string[];
   designed?: boolean;
+  specialtyRecovery?: boolean;
 }
 export interface EstimateOptions {
   origin?: Awaited<ReturnType<typeof loadOrigin>>;
@@ -77,6 +78,10 @@ const families: Array<[RegExp, string[]]> = [
   ],
 ];
 const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, '');
+const standardPartKeys = new Set(designSkus.map(compact));
+export function isStandardEstimatePart(sku: string) {
+  return standardPartKeys.has(compact(sku));
+}
 const phonetics = (s: string) =>
   compact(s)
     .replace(/ph/g, 'f')
@@ -198,6 +203,7 @@ const readOutput = output.extend({
 });
 type Candidate = Awaited<ReturnType<typeof shortlist>>[number];
 type Feedback = {
+  specialtyOnly?: boolean;
   existing: Array<{ sku: string; name: string; room: string; quantity: number }>;
   engineering: string[];
   openQuestions: string[];
@@ -294,6 +300,9 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
           ]
         : []),
       ...excerpts(opts.rulesText).filter((s) => !/^preferred product:/i.test(s)),
+      ...(feedback?.specialtyOnly ? [
+        'Standard assemblies are already built. Only fill specifically requested specialty products in the outstanding catalog lookups. Use the exact model, size, variant and finish supported by the final transcript. Spoken names and transcribed model numbers may have punctuation or be spelled out. Never substitute a different model or add a separately sold dependency. Keep proposed options and unresolved or unpriced matches out of items. Retain unresolved design questions. Return empty requirements so standard assemblies are not repeated.',
+      ] : []),
     ].join('\n'),
     input: JSON.stringify({
       transcript: opts.standards ? transcript.map((t, i) => '[' + (i + 1) + '] ' + t) : transcript,
@@ -362,7 +371,7 @@ const smallNumbers = [
   'twelve',
 ];
 
-function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity>, sentences: string[]) {
+function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity>, sentences: string[], specialtyOnly?: boolean) {
   const verified = item.citations.filter(
     (quote) =>
       quote.length >= 4 &&
@@ -392,7 +401,13 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   const matches = named || sameFamily || [...words].some((w) => w.length > 3 && label.includes(w.replace(/s$/, '')));
   // Accessories may cite their parent device. For a direct request require an actual
   // product anchor, so a line cannot be justified just by citing an unrelated room.
-  if (!matches && (item.basis === 'requested' || !item.reason)) return null;
+  if (specialtyOnly) {
+    const unrequestedHaloTouch = /\bhalo touch\b/.test(label) && /\bhalo\b/.test(text) && !/\btouch\b/.test(text);
+    const wrongTurretFinish = /\bturret\b/.test(label) && /\bblack\b/.test(text) &&
+      !/\bblack\b/.test(label) && !/-b\b/.test(product.sku.toLowerCase());
+    if (unrequestedHaloTouch || wrongTurretFinish) return null;
+  }
+  if (!matches && (specialtyOnly || item.basis === 'requested' || !item.reason)) return null;
   const count = words.has(String(item.quantity)) || words.has(smallNumbers[item.quantity]);
   // A single unit can follow from a named installation. Inferred quantities have to be
   // explained and surfaced separately. A model cannot present them as an explicit request.
@@ -402,7 +417,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
 
 export async function estimateAI(
   opts: EstimateOptions,
-  correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[] },
+  correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[]; specialtyOnly?: boolean },
 ): Promise<EstimatePass> {
   if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
   if (!opts.transcript.trim()) throw new OpenAIDraftError('The consultation is empty.');
@@ -422,6 +437,7 @@ export async function estimateAI(
   const feedback =
     correction && prior
       ? {
+          specialtyOnly: correction.specialtyOnly,
           existing: prior.plan.lines.map(({ sku, name, room, quantity }) => ({ sku, name, room, quantity })),
           engineering: correction.feedback
             .filter((t) => !restricted.test(t))
@@ -463,7 +479,7 @@ export async function estimateAI(
     title: draft.title,
     summary: draft.summary,
     scope: draft.scope,
-    assumptions: draft.assumptions,
+    assumptions: correction?.specialtyOnly && prior ? prior.plan.assumptions : draft.assumptions,
     rooms: [...(prior?.plan.rooms ?? [])],
     lines: [...(prior?.plan.lines ?? [])],
     labor: [],
@@ -477,7 +493,7 @@ export async function estimateAI(
   for (const i of draft.items) {
     const p = current.get(i.productId);
     const price = p ? productLinePrice(p, pricing) : null;
-    const proof = p && evidenceFor(i, p, transcript);
+    const proof = p && evidenceFor(i, p, transcript, correction?.specialtyOnly);
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
     // Look beyond a quoted fragment so a bare device name cannot turn an
     // optional or owner-provided line into a purchase on a correction pass.
@@ -492,6 +508,7 @@ export async function estimateAI(
     }
     if (
       !p ||
+      (correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku))) ||
       plan.lines.length >= 100 ||
       prior?.plan.lines.some(
         (l) =>
@@ -632,5 +649,6 @@ export async function estimateAI(
     compileDesign(plan, draft.requirements ?? [], inventory, opts.transcript, evidence, alternatives,
       origin);
   }
-  return { plan, evidence, searches, options: alternatives, designed };
+  const specialtyRecovery = designed && !wiringOnly(transcript) && !suppliedEquipmentOnly(opts.transcript);
+  return { plan, evidence, searches, options: alternatives, designed, specialtyRecovery };
 }

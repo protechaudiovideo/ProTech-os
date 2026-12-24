@@ -12,7 +12,7 @@ With a tested OpenAI key, new Plaud and Zapier recordings tagged [Sales] or titl
 
 The sample uses a single verified catalog product and a fictional transcript. It must return exactly two units in the Den, excluding the client's existing television and a speculative addition. A new or replaced API key stays inactive until this check passes. Removing the key stops future drafts.
 
-The server sends filtered transcript excerpts, approved nonfinancial guidance and matching catalog identities to GPT-6.3 Astra. Spoken information can still contain personal details. Never include account credentials. The server rechecks product identifiers, availability, quantities and supporting quotations, then applies local selling prices and labor. Unresolved requests are questions. Confirm the client and review every proposal before sending.
+The server sends filtered transcript excerpts, approved nonfinancial guidance and matching catalog identities to GPT-6.3 Astra. Spoken information can still contain personal details. Never include account credentials. The server rechecks product identifiers, availability, quantities and supporting quotations, then applies local selling prices and labor. After building standard assemblies, the estimator can perform one additional catalog pass for explicitly requested specialty items. It keeps unavailable models and variants open for review. Unresolved requests are questions. Confirm the client and review every proposal before sending.
 
 ## ProTech Estimating
 

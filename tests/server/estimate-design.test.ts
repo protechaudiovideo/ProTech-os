@@ -138,6 +138,9 @@ describe('design from consultation functions', () => {
         .parts,
     ).toEqual([]);
     expect(build('Install two Ring cameras.', [requirement('camera', 1, 2)]).parts).toEqual([]);
+    const theta = build('Install two UniFi AI Theta cameras.', [requirement('camera', 1, 2)]);
+    expect(theta.parts).not.toContain('UVC-G6-Turret-W');
+    expect(theta.plan.openQuestions.join(' ')).toContain('No standard substitution');
     expect(build('Prewire only. Leave a place for the camera.', [requirement('camera', 2)]).parts).toEqual([]);
     expect(
       build('Install a camera. Direct mounting only.', [

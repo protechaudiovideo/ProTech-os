@@ -45,7 +45,7 @@ const keypad =
 const apProduct =
   /\b(?:access points?|waps?|aps?|(?:unifi|ubiquiti) (?:u[67]|e7)\b|u[67] (?:outdoor|lite|pro|in wall)|an \d+ ap)\b/;
 const cameraProduct =
-  /\b(?:cameras?|(?:outdoor|indoor|floodlight|spotlight|stick up) cam|(?:unifi|ubiquiti|uvc) g[3-9] (?:pro |mini )?(?:turret|dome|bullet|instant|ins|flex|180)|uvc ai (?:ptz|ms))\b/;
+  /\b(?:cameras?|(?:outdoor|indoor|floodlight|spotlight|stick up) cam|(?:unifi|ubiquiti|uvc) g[3-9] (?:pro |mini )?(?:turret|dome|bullet|instant|ins|flex|180)|uvc ai (?:ptz|ms)|uvc ai theta)\b/;
 const attachment =
   /\b(?:mounts?|mounting|brackets?|stands?|covers?|cables?|wires?|pre ?wir\w*|boxes|injectors?|adapters?|grilles?|apple tv|drops?|runs?|junction box|skins?)\b/;
 const replace = /\breplace (?:the |our |their )?existing\b/;
@@ -122,11 +122,12 @@ const entry = /\b(?:door ?bells?|(?:unifi|uvc) g[56] (?:pro )?entry)\b/;
 const outdoor = /\b(?:outdoor|exterior|outside|an \d+ ap o)\b/;
 const suppliedAccessory =
   /\b(?:uacc|junction|camera jb|hub cover|protector|replacement lens|rack ears|screws|wall plate|insert|trim kit|back box)\b/;
+const thetaAccessory = /\b(?:theta (?:pro )?(?:hub|lens|mount)|uacc ai theta)\b/;
 const alarmSmoke = /\b(?:monitored|supplemental|alarm (?:system|panel)|security (?:system|panel))\b/;
 function matchesDevice(name: string, product: RegExp, label: string) {
   if (suppliedAccessory.test(label) && name !== 'storage drives') return false;
   if (name === 'equipment racks' && /\b(?:sr wms? \d+u|0e wmr\w+)\b/.test(label)) return true;
-  if (name === 'cameras' && entry.test(label)) return false;
+  if (name === 'cameras' && (entry.test(label) || thetaAccessory.test(label))) return false;
   if (name === 'doorbells' && /\b(?:chime|transformer|wedge|button cover)\b/.test(label)) return false;
   return product.test(label) && !attachment.test(label);
 }
@@ -332,8 +333,8 @@ export function checkDependencies(
     parts.reduce((n, { device, qty }) => (pattern.test(device) && !attachment.test(device) ? n + qty : n), 0);
   const aps = devices(apProduct);
   const cameras = count(
-    /\b(?:(?:ip|poe|security|surveillance|dome|bullet|turret) cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex))\b/,
-    /\b(?:bracket|junction box|wireless|battery)\b/,
+    /\b(?:(?:ip|poe|security|surveillance|dome|bullet|turret) cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex)|uvc ai theta)\b/,
+    /\b(?:bracket|junction box|wireless|battery|theta (?:pro )?(?:hub|lens|mount)|uacc ai theta)\b/,
   );
   const endpoints = aps + cameras;
   const network = endpoints || has(networkSwitch) || has(router);

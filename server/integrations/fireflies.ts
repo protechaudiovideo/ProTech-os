@@ -4,7 +4,7 @@
 // meeting note on the customer whose email matches an attendee, and keeps the action items on the note. Each
 // meeting id is filed once, however many times the webhook fires (Zapier used to re-fire and duplicate notes).
 // Meetings with no clear customer go to the CRM review list.
-import { createHash } from 'node:crypto';
+
 import { eq, sql } from 'drizzle-orm';
 import { meetingNotes, users, type MeetingNote } from '@shared/schema';
 import type { Db } from '../db';
@@ -13,8 +13,8 @@ import { env } from '../env';
 import { importTimeline } from '../crm/admin';
 import { matchCustomer, normEmail } from '../crm/matching';
 import { claimExternal, finishEvent } from './settings';
-import { inboxPeople, postInboxItem } from '../inbox/store';
-import { notify } from '../platform/notifications';
+
+
 
 export const FIREFLIES_API = 'https://api.fireflies.ai/graphql';
 /** ProTech's own people are never matched as the customer. */
@@ -110,37 +110,12 @@ async function internalEmails(db: Db): Promise<Set<string>> {
 
 const isInternal = (email: string, staff: Set<string>) => staff.has(email) || INTERNAL_DOMAINS.some((d) => email.endsWith(`@${d}`));
 
-/**
- * Hand-off to the approvals inbox (plan 5.2, INTG-023, TOD-024): one inbox item ("action item") per action item, with
- * the meeting as the evidence. The dedupe key is the meeting id and the item's text, so a repeat never posts twice;
- * then meeting_notes.action_items_handed_at is set.
- */
-export async function onMeetingActionItems(db: Db, note: MeetingNote): Promise<{ handed: boolean; reason: string; posted?: number }> {
-  if (!note.actionItems.length) return { handed: false, reason: 'no action items' };
-  let posted = 0;
-  const when = note.occurredAt.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
-  for (const text of note.actionItems) {
-    const key = createHash('sha256').update(text.trim().toLowerCase()).digest('hex').slice(0, 16);
-    const { created } = await postInboxItem(db, {
-      type: 'action_item', dedupeKey: `fireflies:${note.meetingId}:${key}`, customerId: note.customerId ?? null,
-      clientLabel: note.customerId ? null : note.title.slice(0, 200),
-      title: text.slice(0, 300), body: `From the meeting “${note.title}” on ${when}.`,
-      evidenceUrl: note.transcriptUrl ?? (note.customerId ? `/customers/${note.customerId}` : null),
-      source: 'fireflies', createdBy: 'Fireflies', notify: false,
-    });
-    if (created) posted++;
-  }
-  await db.update(meetingNotes).set({ actionItemsHandedAt: new Date() }).where(eq(meetingNotes.id, note.id));
-  if (posted) {
-    const people = await inboxPeople(db);
-    if (people.length) {
-      await notify(db, {
-        userIds: people, module: 'missioncontrol', kind: 'inbox_items', category: 'inbox',
-        title: `${posted} action item${posted === 1 ? '' : 's'} from “${note.title}”`.slice(0, 300), url: '/inbox', dedupeKey: `fireflies-items:${note.meetingId}`,
-      });
-    }
-  }
-  return { handed: true, reason: 'posted to the inbox', posted };
+// Persist a single work record. A scheduled processor reads the full transcript
+// outside the webhook timeout and never converts individual bullets to approvals.
+export async function onMeetingActionItems(db: Db, note: MeetingNote) {
+  const { queueMeeting } = await import('../inbox/meeting-flow');
+  const queued = await queueMeeting(db, note);
+  return { handed: queued, reason: queued ? 'queued' : 'no new work', posted: 0 };
 }
 
 export function noteBody(t: FirefliesTranscript, items: string[], attendees: Array<{ name: string | null; email: string | null }>): string {
@@ -168,7 +143,11 @@ export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOu
       (event !== 'meeting.summarized' && event !== 'Transcription completed')) return { status: 'ignored' };
 
   const [already] = await db.select({ id: meetingNotes.id }).from(meetingNotes).where(eq(meetingNotes.meetingId, meetingId));
-  if (already) return { status: 'duplicate', noteId: already.id };
+  if (already) {
+    const [existing] = await db.select().from(meetingNotes).where(eq(meetingNotes.id,already.id));
+    if(existing && !existing.actionItemsHandedAt) await onMeetingActionItems(db,existing);
+    return { status: 'duplicate', noteId: already.id };
+  }
   const claimed = await claimExternal(db, 'fireflies', 'meeting', meetingId);
   if (!claimed) return { status: 'duplicate' };
 

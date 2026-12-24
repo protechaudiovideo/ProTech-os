@@ -94,6 +94,8 @@ const FIRST_REMINDER_MS = 24 * 3600_000;
  */
 export async function postInboxItem(db: Db, input: PostInboxInput): Promise<{ item: InboxItem; created: boolean }> {
   const v = inboxPostInput.parse(input);
+  if ((v.source === 'meeting-flow' || v.dedupeKey.startsWith('meeting-flow:')) && typeof input.createdBy !== 'string')
+    throw forbidden('Meeting records are managed by ProTech OS.');
   if (v.onAnswer && !handlers.has(v.onAnswer)) throw badRequest(`No inbox handler named ${v.onAnswer}.`);
   const actor: InboxActor = typeof input.createdBy === 'string' ? { id: null, label: input.createdBy, kind: 'system' } : input.createdBy;
   const [created] = await db.insert(inboxItems).values({
@@ -165,6 +167,8 @@ export async function answerInboxItem(
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
   if (item.status !== 'open') return { item, already: true };
+  if (item.source === 'meeting-flow' && (actor.kind !== 'person' || input.answer !== 'Reviewed' || !opts.req?.principal?.isAdmin))
+    throw forbidden('Review the meeting in ProTech OS as an administrator.');
   if (item.type === 'purchase_approval' || item.handler === 'purchasing.approve') {
     if (opts.viaTool || opts.runHandler === false)
       throw forbidden('The company owner must decide this purchase in ProTech OS.');
@@ -255,7 +259,15 @@ export function toView(r: Row): InboxItemView {
     answer: r.answer,
     answeredBy: r.answeredByLabel,
     answeredAt: r.answeredAt?.toISOString() ?? null,
-    needsPerson: isApprovalType(type),
+    needsPerson: isApprovalType(type) || r.source === 'meeting-flow',
+    ...(r.source === 'meeting-flow' && r.createdByKind === 'system' && typeof r.data.meetingId === 'string' ? {
+      meeting: {
+        lane: status === 'open' ? 'decision' as const : r.data.lane === 'waiting' ? 'waiting' as const : 'activity' as const,
+        meetingId: r.data.meetingId,
+        actions: Array.isArray(r.data.actions) ? r.data.actions.filter((x): x is string => typeof x === 'string') : [],
+        path: typeof r.data.path === 'string' ? r.data.path : undefined,
+      },
+    } : {}),
   };
 }
 
@@ -272,6 +284,7 @@ async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number)
 }
 
 export interface ListOptions {
+  lane?: 'waiting' | 'activity' | 'decision';
   status?: 'open' | 'settled' | 'all';
   type?: string;
   customerId?: string;
@@ -281,10 +294,13 @@ export interface ListOptions {
 
 /** Open items oldest first (current before older), grouped by client; settled ones newest answer first. */
 export async function listInbox(db: Db, opts: ListOptions = {}): Promise<InboxList> {
-  const status = opts.status ?? 'open';
+  const status = opts.lane ? (opts.lane === 'decision' ? 'open' : 'settled') : opts.status ?? 'open';
   const conds: SQL[] = [];
   if (status === 'open') conds.push(eq(inboxItems.status, 'open'));
   if (status === 'settled') conds.push(ne(inboxItems.status, 'open'));
+  const waiting = sql`(${inboxItems.source} = 'meeting-flow' and coalesce(${inboxItems.data}->>'lane','') = 'waiting')`;
+  if (opts.lane === 'waiting') conds.push(waiting);
+  if (opts.lane === 'activity') conds.push(sql`not ${waiting} and ${inboxItems.answeredByLabel} is distinct from 'Meeting consolidation'`);
   if (opts.type) conds.push(eq(inboxItems.type, opts.type));
   if (opts.customerId) conds.push(eq(inboxItems.customerId, opts.customerId));
   if (opts.coreProjectId) conds.push(eq(inboxItems.coreProjectId, opts.coreProjectId));

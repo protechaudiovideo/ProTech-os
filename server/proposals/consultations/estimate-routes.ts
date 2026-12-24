@@ -244,6 +244,11 @@ function reportSummary(report: EstimateReport) {
       topics: designStandards.applications.filter(a => Array.isArray(report.standards?.applications) &&
         report.standards.applications.some(b => b?.topic === a.topic)).map(a => a.topic),
     } : null,
+    catalogCorrections: Array.isArray(report.revisions) ? {
+      attempts: report.revisions.length,
+      searches: report.revisions.reduce((total, revision) => total + (numeric(revision?.searches) ?? 0), 0),
+      added: report.revisions.reduce((total, revision) => total + (count(revision?.added) ?? 0), 0),
+    } : null,
     designReviewCount: Array.isArray(report.questions) ? report.questions.filter(q => typeof q === 'string' && q.startsWith('Design review ·')).length : null,
     version: numeric(report.version), totalCents: numeric(report.totalCents), hours: numeric(report.hours),
     equipmentCents: numeric(report.equipmentCents), laborCents: numeric(report.laborCents),
@@ -265,7 +270,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read changed calculator names and the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, review counts and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read changed calculator names and the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, catalog correction activity and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);
