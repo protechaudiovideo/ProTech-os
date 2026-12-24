@@ -435,7 +435,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 ### Proposal Studio (transcripts and AI)
 
 #### FLD-051 Import a call transcript
-- **What:** Paste or upload .txt/.md/.srt/.vtt (<300 KB, 40–100,000 characters) for an opportunity, title from filename, source kind (Plaud export, pasted, file, Plaud via agent, agent). Same source + same text = already imported (200); same source + different text = refused (409).
+- **What:** Paste or upload .txt/.md/.srt/.vtt (<300 KB, at least 40 characters) for an opportunity, title from filename, source kind (Plaud export, pasted, file, Plaud via agent, agent). Same source + same text = already imported (200); same source + different text = refused (409).
 - **Where:** `server/routes/transcripts.ts:15,22,29`; `server/services/transcripts.ts:105-230`; `client/pages/studio/Studio.tsx`.
 - **Status:** ✅
 - **Proof:** Server tests "transcript import API".

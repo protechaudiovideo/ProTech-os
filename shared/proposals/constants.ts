@@ -14,7 +14,6 @@ export const LIMITS = {
   transcriptsPerOwner: 1_000,
   transcriptsListed: 100,
   transcriptMinChars: 40,
-  transcriptMaxChars: 100_000,
   transcriptFileBytes: 300 * 1024,
   transcriptSegmentChars: 1_200,
   paymentRequestsPerOwner: 100,

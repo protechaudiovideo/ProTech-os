@@ -123,8 +123,12 @@ describe('transcript import API', () => {
     const { env, owner, opportunityId } = await setup();
     const short = await api(env, owner, 'POST', '/api/proposal-assistant', { opportunityId, title: 'x', sourceKind: 'pasted', transcript: 'too short' });
     expect(short.status).toBe(422);
-    const huge = await api(env, owner, 'POST', '/api/proposal-assistant', { opportunityId, title: 'x', sourceKind: 'pasted', transcript: 'a '.repeat(50_001) });
-    expect(huge.status).toBe(422);
+    const transcript = 'Discuss wiring. '.repeat(8_000) + 'Keep the existing projector.';
+    const long = await api(env, owner, 'POST', '/api/proposal-assistant', { opportunityId, title: 'x', sourceKind: 'pasted', transcript });
+    expect(long.status).toBe(201);
+    const detail = await api(env, owner, 'GET', '/api/proposal-assistant/' + long.body.session.id);
+    expect(detail.body.transcript).toBe(transcript);
+    expect(detail.body.segments.at(-1).text).toContain('Keep the existing projector.');
     const other = await makeOwner(env);
     const cross = await api(env, other, 'POST', '/api/proposal-assistant', { opportunityId, title: 'x', sourceKind: 'pasted', transcript: LONG_TEXT });
     expect(cross.status).toBe(404);

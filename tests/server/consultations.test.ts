@@ -619,7 +619,7 @@ describe('CNS-062, 070..073 access and MCP tools', () => {
     await catalog();
     await janeSmith();
     setConsultationDeps({ claude: () => scriptedClaude([]), fetch: noNetwork });
-    const blocked = await call('consultations_draft', { title: 'Blocked', transcript: TRANSCRIPT });
+    const blocked = await call('consultations_draft', { title: 'Blocked', transcript: 'a'.repeat(400_001), notes: "Room details. ".repeat(400) });
     expect(blocked.body.result?.error ?? blocked.body.error).toMatch(/disabled/);
     vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true);
     const drafted = await call('consultations_draft', { title: 'From GrokBot', transcript: TRANSCRIPT });

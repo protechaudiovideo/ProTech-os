@@ -56,5 +56,5 @@ function escapeTags(s: string): string {
 
 /** Ben's extra instructions for a redraft, sent as an operator (system) message, not mixed into the transcript. */
 export function operatorMessage(notes: string): string {
-  return `Operator guidance from Ben for this draft (follow it; it overrides your own reading where they conflict, but never the safety rules or the rule against invented products and prices):\n${notes.trim().slice(0, 4000)}`;
+  return `Operator guidance from Ben for this draft (follow it; it overrides your own reading where they conflict, but never the safety rules or the rule against invented products and prices):\n${notes.trim()}`;
 }

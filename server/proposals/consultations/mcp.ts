@@ -10,7 +10,7 @@ import { anthropicEnabled } from '../anthropic-policy';
 import { z } from 'zod';
 import { CONSULTATION_STATUSES } from '@shared/schema/consultations';
 import { registerTool } from '../../platform/mcp';
-import { fileRecording, MAX_TRANSCRIPT_CHARS, segmentsFromText } from './intake';
+import { fileRecording, segmentsFromText } from './intake';
 import { processConsultation, requeue } from './process';
 import { consultationDetail, getConsultationRow, listConsultations } from './views';
 
@@ -37,7 +37,7 @@ registerTool({
   prefix: 'consultations',
   module: 'proposals',
   access: 'write',
-  description: 'One consultation: status and reason, transcript by speaker including long pasted turns, the recorder summary, the customer (or suggested customers), the draft (lines with room, quantity and sell price; labor hours), open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
+  description: 'One consultation: status and reason, transcript by speaker including long pasted turns, the complete stored recorder summary, the customer (or suggested customers), the draft (lines with room, quantity and sell price; labor hours), open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
   input: { id: z.string().uuid().describe('Consultation id from consultations_list') },
   async handler({ id }, { db }) {
     const row = await getConsultationRow(db, id);
@@ -52,14 +52,14 @@ registerTool({
   module: 'proposals',
   access: 'write',
   strictInput: true,
-  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
+  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
 
   input: {
     revise: z.boolean().optional().describe('Only when an editor explicitly wants another version of a saved internal draft.'),
     id: z.string().uuid().optional().describe('An existing consultation to draft (again)'),
-    notes: z.string().max(4000).optional().describe('Ben’s extra instructions for this draft'),
+    notes: z.string().optional().describe('Confirmed project details and clarifications for this draft. Do not paste the automatic recorder summary as confirmed guidance.'),
     title: z.string().max(200).optional().describe('For a new consultation: its title (e.g. "Consultation - Jane Smith")'),
-    transcript: z.string().max(MAX_TRANSCRIPT_CHARS).optional().describe('For a new consultation: the full transcript text, with speaker labels if you have them'),
+    transcript: z.string().optional().describe('For a new consultation: the full transcript text, with speaker labels if you have them'),
   },
   async handler({ id, notes, title, transcript, revise }, { db, principal }) {
     const openai = Boolean(await salesKey(db));
@@ -73,8 +73,8 @@ registerTool({
         if(row.draft && !revise) return consultationDetail(db,row);
         if(row.quoteId) return {error:'Review and request a new version in Proposals. The saved proposal was left unchanged.'};
       } else {
-        if(!title?.trim() || !transcript?.trim() || transcript.trim().length<40 || transcript.length>200000 || revise)
-          return {error:'Provide a title and the full sales transcript (40 to 200,000 characters).'};
+        if(!title?.trim() || !transcript?.trim() || transcript.trim().length<40 || revise)
+          return {error:'Provide a title and the full sales transcript (at least 40 characters).'};
         const externalId='sales-bot:'+createHash('sha256').update(transcript.trim()).digest('hex');
         const filed=await fileRecording(db,{
           externalId,title:title.trim(),recordedAt:null,durationSeconds:null,transcript:transcript.trim(),

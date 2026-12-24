@@ -41,7 +41,7 @@ import {
   quotesForOpportunity,
   tenantCompany,
 } from './repo';
-import { createLinkedDraft, getTranscriptRow, importTranscript, linesFromCatalog, transcriptDetail } from './transcripts';
+import { createLinkedDraft, getTranscriptRow, importTranscript, importTranscriptSchema, linesFromCatalog, transcriptDetail } from './transcripts';
 
 /**
  * The ten Fieldline agent tools. MCP (POST /mcp) and REST (POST /api/agent) both call
@@ -388,7 +388,7 @@ const importTranscriptTool = defineTool({
       sourceId: z.string().trim().min(1).max(LIMITS.sourceIdMax).describe('Plaud recording/file ID or another stable source identifier.'),
       sourceKind: z.enum(AGENT_TRANSCRIPT_SOURCE_KINDS),
       sourceName: z.string().trim().max(LIMITS.sourceIdMax).optional(),
-      transcript: z.string().min(LIMITS.transcriptMinChars).max(LIMITS.transcriptMaxChars),
+      transcript: importTranscriptSchema.shape.transcript.describe('Full transcript across all pages. Send one complete request within the transport byte budget. Never omit later turns to make it fit.'),
     })
     .strict(),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

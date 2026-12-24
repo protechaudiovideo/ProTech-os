@@ -47,7 +47,7 @@ async function schedule(task: () => Promise<void>) {
 // are accepted. Namespace with ':' so a Studio transcript cannot address it.
 const blindInput = z.strictObject({
   requestId: z.string().uuid(),
-  transcript: z.string().trim().min(30).max(200_000),
+  transcript: z.string().trim().min(30),
 });
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 

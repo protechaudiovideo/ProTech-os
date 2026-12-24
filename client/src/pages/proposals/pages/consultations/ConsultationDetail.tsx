@@ -304,7 +304,7 @@ function RedraftDialog({ again, pending, onClose, onSubmit, questions, initialNo
       <div className="stack">
         {questions.length>0 && <ul className="cns-questions">{questions.map(q=><li key={q}>{q}</li>)}</ul>}
         <Field label="Confirmed project details" hint="Optional. Keep answers that still apply. These details go to OpenAI with the original transcript.">
-          {props=><Textarea {...props} data-testid="input-redraft-notes" rows={4} maxLength={4000} disabled={pending} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="We will pull two Cat6 cables to each of three TVs through the open basement."/>}
+          {props=><Textarea {...props} data-testid="input-redraft-notes" rows={4} disabled={pending} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="We will pull two Cat6 cables to each of three TVs through the open basement."/>}
         </Field>
         <p className="small muted">Uses paid API credits. Review quantities, pricing and labor before presenting. Nothing is sent to the client.</p>
       </div>

@@ -300,7 +300,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     text: { format: { type: 'json_schema', name: 'protech_estimate', strict: true, schema } },
   });
   if (Buffer.byteLength(body) > 320_000)
-    throw new OpenAIDraftError('Split this recording into smaller consultations before estimating.');
+    throw new OpenAIDraftError('The complete estimate request exceeds the single-pass budget. Review the full transcript and split the scope before estimating.');
   let response: Response;
   try {
     response = await (opts.fetch ?? globalThis.fetch)('https://api.openai.com/v1/responses', {
@@ -401,8 +401,8 @@ export async function estimateAI(
   correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[] },
 ): Promise<EstimatePass> {
   if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
-  if (!opts.transcript.trim() || opts.transcript.length > 200_000 || opts.rulesText.length > 6000)
-    throw new OpenAIDraftError('The consultation is empty or exceeds the estimating limit.');
+  if (!opts.transcript.trim()) throw new OpenAIDraftError('The consultation is empty.');
+  if (opts.rulesText.length > 6000) throw new OpenAIDraftError('Review the drafting rules. They exceed the estimating limit.');
   opts.signal.throwIfAborted();
   const transcript = cleanTranscript(opts.transcript);
   if (!transcript.length) throw new OpenAIDraftError('No usable transcript excerpts. Review this recording.');

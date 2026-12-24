@@ -185,7 +185,8 @@ async function suggest(opts: Options, sample?: Row) {
   const model = opts.model?.trim() || process.env.OPENAI_PROPOSAL_MODEL?.trim() || 'gpt-6.3-astra';
   if (!opts.apiKey.trim() || !Number.isFinite(opts.timeoutMs) || opts.timeoutMs < 1) throw new OpenAIDraftError('OpenAI drafting is not ready.');
   const text = c.transcript?.trim() || c.segments.map(s => s.text).join('\n');
-  if (!text || text.length > 80_000 || opts.rulesText.length > 6000) throw new OpenAIDraftError('Review the transcript and drafting rules before drafting. The input is missing or too long.');
+  if (!text) throw new OpenAIDraftError('The consultation is empty.');
+  if (opts.rulesText.length > 6000) throw new OpenAIDraftError('Review the drafting rules. They exceed the drafting limit.');
   const transcript = excerpts(text);
   if (!transcript.length) throw new OpenAIDraftError('No usable transcript excerpts. Review the recording.');
   const preferred = preferences(opts.rulesText);
@@ -204,7 +205,8 @@ async function suggest(opts: Options, sample?: Row) {
     return preferredFor.length ? { ...identity(p), preferredFor } : identity(p);
   });
   const input = JSON.stringify({ transcript, products });
-  if (input.length > 120_000) throw new OpenAIDraftError('Split this recording into smaller consultations before drafting.');
+  // Bound the complete model input only, never truncate the source to fit a draft.
+  if (input.length > 120_000) throw new OpenAIDraftError('The complete draft request exceeds the single-pass budget. Review the full transcript and split the scope before drafting.');
   const { draft, inputTokens, outputTokens } = await generate(opts, model, input, !!sample);
   const ids = [...new Set(draft.items.map(i => i.productId).filter((id): id is string => !!id && candidates.has(id)))];
   const available = await catalog(db, ids, true);

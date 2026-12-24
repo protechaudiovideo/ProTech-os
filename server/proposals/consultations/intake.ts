@@ -12,7 +12,6 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { consultations, type Consultation, type ConsultationSource, type TranscriptSegmentRow } from '@shared/schema/consultations';
 import type { Db } from '../../db';
 
-export const MAX_TRANSCRIPT_CHARS = 400_000;
 const MAX_TITLE = 200;
 
 export interface NormalizedRecording {
@@ -55,10 +54,10 @@ function pick(map: Map<string, unknown>, names: string[]): unknown {
   return undefined;
 }
 
-const str = (v: unknown, max: number): string | null => {
+const str = (v: unknown, max?: number): string | null => {
   if (v === undefined || v === null) return null;
   const s = (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '').replace(/\u0000/g, '').trim();
-  return s ? s.slice(0, max) : null;
+  return s ? (max === undefined ? s : s.slice(0, max)) : null;
 };
 
 function parseDate(v: unknown): Date | null {
@@ -158,10 +157,10 @@ export function segmentsFromText(text: string): TranscriptSegmentRow[] {
 
 function segmentsFromArray(arr: unknown[]): TranscriptSegmentRow[] {
   const out: TranscriptSegmentRow[] = [];
-  for (const item of arr.slice(0, 20_000)) {
+  for (const item of arr) {
     if (!item || typeof item !== 'object') continue;
     const m = flatten(item);
-    const text = str(pick(m, ['text', 'content', 'transcript', 'sentence', 'words']), 20_000);
+    const text = str(pick(m, ['text', 'content', 'transcript', 'sentence', 'words']));
     if (!text) continue;
     const speakerRaw = pick(m, ['speaker', 'speakername', 'name', 'role', 'speakerid']);
     const speaker = typeof speakerRaw === 'number' ? `Speaker ${speakerRaw + 1}` : str(speakerRaw, 60) ?? 'Speaker';
@@ -224,7 +223,7 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
   const rawId = str(pick(map, ID_KEYS), 200);
   const externalId = rawId ? `plaud:${rawId.replace(/\s+/g, '')}` : null;
   const arr = findArray(parsed);
-  if (arr && (arr.length > 20000 || pick(map, ['nextcursor']) ||
+  if (arr && (pick(map, ['nextcursor']) ||
     (map.has('contentfingerprint') && (Number(map.get('total')) > arr.length || Number(map.get('offset')) > 0)))) {
     throw badRequest('Incomplete transcript. Combine all Plaud pages for the same recording before submitting.');
   }
@@ -232,10 +231,10 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
   let transcript: string | null = null;
   const tv = pick(map, TRANSCRIPT_KEYS);
   if (typeof tv === 'string' && tv.trim()) {
-    transcript = tv.slice(0, MAX_TRANSCRIPT_CHARS);
+    transcript = tv.replace(/\u0000/g, '');
     if (!segments.length) segments = segmentsFromText(transcript);
   } else if (segments.length) {
-    transcript = transcriptFromSegments(segments).slice(0, MAX_TRANSCRIPT_CHARS);
+    transcript = transcriptFromSegments(segments);
   }
   const audioRaw = pick(map, AUDIO_KEYS);
   const audioUrl = httpsUrl(audioRaw);
@@ -254,7 +253,7 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
     durationSeconds: parseDuration(map),
     transcript,
     segments,
-    summary: str(pick(map, SUMMARY_KEYS), 20_000),
+    summary: str(pick(map, SUMMARY_KEYS)),
     audioUrl,
     event,
     notes,
@@ -266,6 +265,28 @@ export interface FileResult {
   created: boolean;
   /** True when an existing recording got something it was missing (a transcript or a link). */
   updated: boolean;
+}
+
+// Earlier intake clipped a summary or array turn at 20k and assembled text at
+// 400k. Only accept an exact continuation at one of these historical cutoffs.
+function extendsClippedText(old: string | null, next: string | null, cutoff: number) {
+  return old?.length === cutoff && !!next && next.length > cutoff && next.startsWith(old);
+}
+
+function restoresTranscript(existing: Consultation, rec: NormalizedRecording) {
+  if (!existing.transcript || !rec.transcript || existing.draft || existing.quoteId) return false;
+  if (extendsClippedText(existing.transcript, rec.transcript, 400_000)) return true;
+  // A clipped turn in the middle of a segment array is not a prefix of
+  // the full recording. Require every other turn and its metadata to match.
+  if (existing.segments.length !== rec.segments.length ||
+      !existing.segments.some(s => s.text.length === 20_000) ||
+      existing.transcript !== transcriptFromSegments(existing.segments) ||
+      rec.transcript !== transcriptFromSegments(rec.segments)) return false;
+  return rec.transcript.length > existing.transcript.length && existing.segments.every((s, i) => {
+    const incoming = rec.segments[i]!;
+    return s.speaker === incoming.speaker && s.start === incoming.start && s.end === incoming.end &&
+      (s.text === incoming.text || extendsClippedText(s.text, incoming.text, 20_000));
+  });
 }
 
 /**
@@ -313,16 +334,21 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   const [existing] = await db.select().from(consultations).where(eq(consultations.externalId, externalId));
   if (!existing) throw new Error('Consultation vanished while filing');
   const patch: Partial<typeof consultations.$inferInsert> = {};
-  if (!existing.transcript && rec.transcript) Object.assign(patch, { transcript: rec.transcript, segments: rec.segments });
+  const repairTranscript = webhook && !!rec.externalId && restoresTranscript(existing, rec);
+  if ((!existing.transcript && rec.transcript) || repairTranscript) {
+    Object.assign(patch, { transcript: rec.transcript, segments: rec.segments });
+  }
   if (!existing.audioUrl && rec.audioUrl) patch.audioUrl = rec.audioUrl;
-  if (!existing.summary && rec.summary) patch.summary = rec.summary;
+  if (rec.summary && (!existing.summary || (webhook && rec.externalId && extendsClippedText(existing.summary, rec.summary, 20_000)))) {
+    patch.summary = rec.summary;
+  }
   if (!existing.recordedAt && rec.recordedAt) patch.recordedAt = rec.recordedAt;
   if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
   if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
   // Waiting for a transcript or a recording? Then it can go again.
   // The file, transcript and recording time can arrive in separate deliveries.
   // Only reconsider a newly completed recording, never an old replay or a private tag.
-  const fresh = tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
+  const fresh = !repairTranscript && tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
     !!(patch.transcript || patch.recordedAt) && !!(existing.transcript || patch.transcript) &&
     Date.now()-existing.createdAt.getTime()<7*86400000;
   const protectedTag = (title:string) => /^\[/.test(title.trim()) && !eligibleRecording({title,source});
@@ -338,7 +364,9 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
     .update(consultations)
     .set({ ...patch, ...(waiting ? { status: 'received' as const, statusReason: null, attempts: 0 } : {}), updatedAt: new Date() })
     .where(and(eq(consultations.id, existing.id), isNull(consultations.quoteId),
-      ...(patch.transcript ? [isNull(consultations.transcript)] : []),
+      ...(patch.transcript ? [existing.transcript ? eq(consultations.transcript, existing.transcript) : isNull(consultations.transcript)] : []),
+      ...(repairTranscript ? [isNull(consultations.draft)] : []),
+      ...(patch.summary ? [existing.summary ? eq(consultations.summary, existing.summary) : isNull(consultations.summary)] : []),
       ...(patch.recordedAt ? [isNull(consultations.recordedAt)] : []),
       ...(waiting ? [eq(consultations.status,'needs_person'),isNull(consultations.draft)] : [])))
     .returning();

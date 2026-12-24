@@ -54,7 +54,7 @@ export interface StudioOverview {
   total: number;
   listed: number;
   limit: number;
-  limits: { minChars: number; maxChars: number; fileBytes: number };
+  limits: { minChars: number; fileBytes: number };
 }
 
 export const STUDIO_KEY = ['proposal-assistant'] as const;

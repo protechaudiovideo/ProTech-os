@@ -37,8 +37,7 @@ export const importTranscriptSchema = z.object({
   sourceId: z.string().trim().max(LIMITS.sourceIdMax).default(''),
   transcript: z
     .string()
-    .min(LIMITS.transcriptMinChars, `Transcripts need at least ${LIMITS.transcriptMinChars} characters`)
-    .max(LIMITS.transcriptMaxChars, `Transcripts can be at most ${LIMITS.transcriptMaxChars.toLocaleString()} characters`),
+    .min(LIMITS.transcriptMinChars, `Transcripts need at least ${LIMITS.transcriptMinChars} characters`),
 });
 export type ImportTranscriptInput = z.input<typeof importTranscriptSchema>;
 
