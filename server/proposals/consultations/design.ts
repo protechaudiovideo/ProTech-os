@@ -120,6 +120,20 @@ export function cleanTranscript(raw: string) {
     .filter(Boolean);
 }
 
+export function wiringOnly(sentences: string[]) {
+  return sentences.some((s) =>
+    /^(?:(?:this (?:job|project) is|we.re (?:only )?doing|just|only) )?(?:pre[ -]?wir\w*|rough[ -]?in|wiring|cabling) only[.! ]*$/i.test(
+      s,
+    ),
+  );
+}
+
+export function suppliedEquipmentOnly(transcript: string) {
+  return /\b(?:labor only|owner supplies all (?:equipment|materials)|all equipment (?:is )?(?:provided|supplied) by)\b/i.test(
+      transcript,
+  );
+}
+
 const withheld =
   /\b(?:(?:electrician|owner|client|builder|contractor|homeowner) (?:will )?(?:supply|supplies|provides?|purchas\w*|buys?|handles?|installs?|brings?)|do not|don't|skip|no need for|exclude|not doing|not installing|opt(?:ionally|ional)|as an option|quote separately|owner[- ]supplied|by others|already (?:have|own)|reuse|maybe later|next phase|defer\w*)\b/i;
 const sensitive =
@@ -127,7 +141,7 @@ const sensitive =
 const outside = /\b(?:outdoors?|outside|exterior|deck|porch|patio|back ?yard|pool|garden|terrace|driveway)\b/i;
 const notStandard = {
   network: /\b(?:eero|omada|mesh|meraki|ruckus)\b/i,
-  camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|black|dome|bullet)\b/i,
+  camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|theta|black|dome|bullet)\b/i,
   alarm: /\b(?:qolsys|dsc|simplisafe|adt|ring|vivint)\b/i,
 };
 const singular = new Set<Role>([
@@ -499,11 +513,7 @@ export function compileDesign(
     );
   const alarmRoles: Role[] = ['alarm', 'keypad', 'cellular', 'smoke', 'motion', 'contact', 'glass'];
   const alarmConflict = platform(alarmRoles, notStandard.alarm);
-  const scopeOnly = sentences.some((s) =>
-    /^(?:(?:this (?:job|project) is|we.re (?:only )?doing|just|only) )?(?:pre[ -]?wir\w*|rough[ -]?in|wiring|cabling) only[.! ]*$/i.test(
-      s,
-    ),
-  );
+  const scopeOnly = wiringOnly(sentences);
   const selected = rows.filter(
     (r) =>
       r.state === 'include' &&
@@ -528,10 +538,7 @@ export function compileDesign(
     plan.lines.find((l) => /rack/i.test(l.room))?.room ??
     'Equipment Location';
 
-  const laborOnly =
-    /\b(?:labor only|owner supplies all (?:equipment|materials)|all equipment (?:is )?(?:provided|supplied) by)\b/i.test(
-      transcript,
-    );
+  const laborOnly = suppliedEquipmentOnly(transcript);
   if (laborOnly || scopeOnly) {
     if (plan.lines.length) {
       plan.lines = [];

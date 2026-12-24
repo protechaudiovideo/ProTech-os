@@ -12,7 +12,10 @@ vi.mock('../../server/proposals/consultations/estimate-search', async (importOri
   ...(await importOriginal<typeof import('../../server/proposals/consultations/estimate-search')>()),
   searchEstimateCatalog: vi.fn(async () => [{ id: 'matched' }]),
 }));
-vi.mock('../../server/proposals/consultations/estimate-ai', () => ({ estimateAI: vi.fn() }));
+vi.mock('../../server/proposals/consultations/estimate-ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../server/proposals/consultations/estimate-ai')>()),
+  estimateAI: vi.fn(),
+}));
 
 function pass(parts: string[], searches: string[]): EstimatePass {
   return {
@@ -73,5 +76,30 @@ it('preserves the design with a warning when there is no time for a paid correct
   const result = await reviseEstimate(opts, 'id', Date.now() + 1000, pass(['Lock'], ['Bridge']));
   expect(result.plan.lines).toHaveLength(1);
   expect(result.plan.openQuestions.join(' ')).toContain('correction window');
+  expect(estimateAI).not.toHaveBeenCalled();
+});
+
+it('recovers a named specialty product after a standard design without adding fallback assemblies', async () => {
+  vi.clearAllMocks();
+  vi.mocked(reviewEstimate).mockResolvedValueOnce({ status: 'local', findings: [], searches: 0, costCents: 0 });
+  const first = { ...pass(['Mount'], ['Samsung 77 inch S95H']), designed: true, specialtyRecovery: true };
+  first.plan.openQuestions = ['Confirm the mounting surface.'];
+  const options = [{ id: 'tv', sku: 'QN77S95HAFXZA' }, { id: 'camera', sku: 'UVC-G6-Turret-W' }];
+  vi.mocked(searchEstimateCatalog).mockResolvedValueOnce(options as Awaited<ReturnType<typeof searchEstimateCatalog>>);
+  vi.mocked(estimateAI).mockResolvedValueOnce(pass(['Mount', 'Samsung S95H'], ['Control4 Halo remote']));
+  const result = await reviseEstimate(opts, 'id', Date.now() + 180000, first);
+  expect(estimateAI).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(estimateAI).mock.calls[0][1]).toMatchObject({ specialtyOnly: true, products: [options[0]] });
+  expect(result.revisions).toMatchObject([{ added: ['1 × Samsung S95H · Hall'] }]);
+  expect(result.plan.openQuestions).toContain('Confirm the mounting surface.');
+  expect(result.plan.openQuestions.join(' ')).toContain('Control4 Halo remote');
+});
+
+it('skips specialty buying when the design is for prewire only', async () => {
+  vi.clearAllMocks();
+  vi.mocked(reviewEstimate).mockResolvedValueOnce({ status: 'local', findings: [], searches: 0, costCents: 0 });
+  await reviseEstimate(opts, 'id', Date.now() + 180000,
+    { ...pass([], ['Samsung 77 inch S95H']), designed: true, specialtyRecovery: false });
+  expect(searchEstimateCatalog).not.toHaveBeenCalled();
   expect(estimateAI).not.toHaveBeenCalled();
 });

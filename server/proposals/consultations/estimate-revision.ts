@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EstimateReport } from '@shared/estimating';
-import { estimateAI, type EstimateOptions, type EstimatePass } from './estimate-ai';
+import { estimateAI, isStandardEstimatePart, type EstimateOptions, type EstimatePass } from './estimate-ai';
 import { checkDependencies, holdUnsupportedPromises } from './estimate-dependencies';
 import { standardsGaps } from './standards-checks';
 import { designFeedback, reviewEstimate } from './estimate-engineering';
@@ -73,8 +73,9 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   let stalled = false;
   async function repair(round: number, feedback: string[]) {
     const dependencies = review();
+    const specialtyOnly = Boolean(first.designed);
     const requested = searchPhrases(
-      [
+      specialtyOnly ? draft.searches : [
         ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
         ...dependencies
           .filter((d) => d.critical)
@@ -104,16 +105,20 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
     try {
       requested.forEach((q) => seen.add(q));
       const excluded = new Set(draft.plan.lines.map((l) => l.productId).filter((v): v is string => !!v));
-      const products = await searchEstimateCatalog(opts.db, requested, opts.rulesText, excluded);
+      const matched = await searchEstimateCatalog(opts.db, requested, opts.rulesText, excluded);
+      const products = specialtyOnly
+        ? matched.filter((p) => !isStandardEstimatePart(p.sku))
+        : matched;
       rev.searches = requested.length;
       if (!products.length) return hold('No additional verified catalog matches. Check the outstanding requirements.');
-      const time = Math.min(70000, deadline - Date.now() - 10000);
+      const time = Math.min(specialtyOnly ? 105000 : 70000, deadline - Date.now() - 10000);
       if (time < 15000) return hold('Insufficient time for another correction. Review remaining design requirements.');
       const corrected = await estimateAI(
         { ...opts, signal: AbortSignal.timeout(time) },
         {
           previous: draft,
           products,
+          specialtyOnly,
           feedback: [
             ...dependencies.filter((d) => d.key.startsWith('scope.')),
             ...dependencies.filter((d) => !d.key.startsWith('scope.')),
@@ -138,6 +143,9 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
         return hold('Review duplicate materials allowances. The proposed additions were held.');
       added.push(...newLines.map((l) => l.quantity + ' × ' + l.name + ' · ' + l.room));
       notes.push('Added only verified catalog lines with supporting transcript excerpts.');
+      if (specialtyOnly) {
+        corrected.plan.openQuestions = [...new Set([...draft.plan.openQuestions, ...corrected.plan.openQuestions])];
+      }
       draft = corrected;
       return true;
     } catch (e) {
@@ -148,9 +156,10 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       );
     }
   }
-  // Complete systems are built once from explicit requirements. A later AI
-  // addition must not duplicate a dependency or resurrect an exclusion.
-  if(!first.designed) await repair(1, designFeedback(draft.plan));
+  // Standard assemblies are built once. Resolve only outstanding specialty
+  // searches for a designed estimate, using one add-only correction.
+  if (!first.designed || (first.specialtyRecovery && first.searches.length))
+    await repair(1, first.designed ? [] : designFeedback(draft.plan));
   // Engineering inspects the corrected configuration. Its review can request one
   // more catalog pass. Reserve against the monthly allowance for every paid check.
   let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline, opts.blind);
