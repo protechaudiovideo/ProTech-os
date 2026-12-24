@@ -1,0 +1,22 @@
+[data-app-back] {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  color: hsl(var(--brand));
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+[data-app-back]:focus-visible { outline: 2px solid currentColor; border-radius: 6px; }
+[data-app-back="title"] {
+  flex: none;
+  margin: 3px 6px 0 0;
+  position: relative;
+}
+[data-app-back="title"]::before { content: ""; position: absolute; inset: -4px; }
+.shell-menu-stack { display: grid; justify-items: center; }
+/* Custom editors without a page title share the existing top row. */
+[data-shell-header]:has(+ [data-shell-main] [data-app-back="title"]) [data-app-back="toolbar"] { display: none; }
+.shell-menu-stack:has([data-app-back]) [data-sidebar="trigger"] { min-height: 0; height: 28px; }

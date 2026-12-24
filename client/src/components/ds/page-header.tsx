@@ -1,3 +1,4 @@
+import { AppBackButton } from "@/shell/AppBack";
 // PageHeader (docs/design-system/component-PageHeader.md): the top of every page and the app's only page title
 // (components/page-chrome.tsx re-exports this one). One large title in the display style, one line of context (where
 // the data comes from, how fresh it is), at most three headline numbers (plain number over label, not tiles, each
@@ -51,7 +52,10 @@ export function PageHeader({ title, description, actions, primaryAction, stats, 
     <div className={cn('mb-6', className)} data-page-header>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-display text-ink max-[379px]:text-[24px] max-[379px]:leading-[30px]" data-testid={testId}>{title}</h1>
+          <div className="flex min-w-0 items-start">
+            <AppBackButton />
+            <h1 className="text-display text-ink max-[379px]:text-[24px] max-[379px]:leading-[30px]" data-testid={testId}>{title}</h1>
+          </div>
           {description && <p className="mt-1 text-small text-ink-muted">{description}</p>}
         </div>
         {(actions || P) && (

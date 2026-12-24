@@ -6,7 +6,7 @@ import { ExtraActions } from './common';
 import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { lazy, Suspense, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,7 @@ import {
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
 import { ClientProfile } from './client-profile';
-import { ClientInvoices } from './client-invoices';
+import { ClientInvoices, InvoicePreview } from './client-invoices';
 import { ClientArchive } from './client-archive';
 import { BillingCard } from '../money/billing';
 import { CustomerPhotosTab } from '../photos/tabs';
@@ -251,6 +251,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?customerId=${id}`], enabled: seesPhotos });
   // Invoices, payments and balance (docs/features/payments.md PAY-061): admins and Account Balances users only.
   const finances = useSeesFinances();
+  const invoicePreview = new URLSearchParams(useSearch()).get('invoicePreview');
+  const preview = finances && invoicePreview;
   // ?tab=jobs etc. opens a tab directly.
   const [tab, setTabState] = useState<HubTab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as HubTab | null;
@@ -276,12 +278,14 @@ export function CustomerDetailPage({ id }: { id: string }) {
   return (
     <>
     <CrmNav top />
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
+    {preview && <InvoicePreview customerId={id} selected={preview} />}
+    {/* Keep filters and expanded invoice rows mounted while viewing a PDF. */}
+    <div className="mx-auto max-w-6xl" hidden={!!preview}>
+      {!preview && <PageHeader
         className="mb-3"
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
-      />
+      />}
       {tab !== 'overview' && (c.phone || c.mobile || c.email) && <div className="mb-2 flex flex-wrap items-center gap-x-4 text-sm text-brand md:hidden">
         {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={justCallHref(c.phone || c.mobile)}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
         {c.email && <a className="flex min-h-10 items-center gap-2 break-all" href={`mailto:${c.email}`}><Mail className="size-4 shrink-0" />{c.email}</a>}

@@ -3,7 +3,9 @@
 // for our thumbs"), then, once the grid button left the apps' bars: "make the sliding tray moved over to the left side
 // instead of the right" (D-51). It is the way from inside an app to the other apps, with the header's menu button.
 //
-//  - Opens from the LEFT edge: a finger that starts within 24px of the left edge and moves right pulls the panel in
+//  - Inside an app the left-edge swipe follows the same Back action as the blue chevron. The header menu
+//    still opens the panel on every page.
+//  - On front pages the panel opens from the LEFT edge: a finger that starts within 24px of the left edge and moves right pulls the panel in
 //    under it; let go past a third of the way (or with a quick flick) and it opens, else it slides back. The header's
 //    menu button (top left, the panel's side) opens it too. Only a mostly sideways move from the edge strip counts, so
 //    sideways scrollers and vertical scrolling keep working. The Home Screen app has no system back swipe there; in a
@@ -20,6 +22,7 @@ import { LogOut } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
+import { useAppBack } from './AppBack';
 import { AppDirectory, useSignOut } from './AppDirectory';
 import { drawerFade } from './BarMotion';
 import { DrawerCrmSearch } from './DrawerCrmSearch';
@@ -50,6 +53,7 @@ function screenCovered() {
 
 export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
+  const goBack = useAppBack();
   const signOut = useSignOut();
   const [dragging, setDragging] = useState(false);
   const [mounted, setMounted] = useState(open);
@@ -71,8 +75,13 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   // While the panel is in the shell, the left edge is its swipe: other edge gestures (Inventory's swipe back) stand aside.
   useEffect(() => {
     const el = document.documentElement;
+    const previous = el.style.overscrollBehaviorX;
+    el.style.overscrollBehaviorX = 'contain';
     el.setAttribute('data-edge-panel', '');
-    return () => el.removeAttribute('data-edge-panel');
+    return () => {
+      el.removeAttribute('data-edge-panel');
+      el.style.overscrollBehaviorX = previous;
+    };
   }, []);
 
   // Read only when taking over a moving panel or starting a settle.
@@ -169,14 +178,14 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     if (keepOpen !== open) onOpenChange(keepOpen);
   }, [open, onOpenChange]);
 
-  // The edge swipe that opens the panel, listened for on the whole page while it is closed.
+  // One recognizer for both destinations so a back gesture never pulls in the drawer.
   useEffect(() => {
     if (open) return;
     let track: Track | null = null;
     const start = (e: TouchEvent) => {
       if (track?.phase === 'drag') finish(0, true);
       track = null;
-      if (e.touches.length !== 1) return;
+      if (e.defaultPrevented || e.touches.length !== 1) return;
       const t = e.touches[0];
       if (t.clientX > EDGE_SWIPE_ZONE || screenCovered()) return;
       if ((e.target as Element | null)?.closest?.('[data-no-edge-swipe]')) return;
@@ -185,6 +194,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     };
     const move = (e: TouchEvent) => {
       if (!track) return;
+      // WebKit can claim an edge gesture for native history. Never navigate a second time.
+      if (!e.cancelable || e.touches.length !== 1) { cancel(); return; }
       const t = e.touches[0];
       const dx = t.clientX - track.x;
       const dy = Math.abs(t.clientY - track.y);
@@ -197,22 +208,29 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         // Up, down or to the left: not ours (the page scrolls as usual).
         if (dx <= 0 || dy > dx) { track = null; return; }
         track.phase = 'drag';
-        track.origin = visibleShare();
+        if (!goBack) track.origin = visibleShare();
       }
       e.preventDefault();
       const now = performance.now();
       if (now > track.lastT) track.v = (t.clientX - track.lastX) / (now - track.lastT);
       track.lastX = t.clientX;
       track.lastT = now;
-      dragTo(clamp01(track.origin + dx / panelWidth()));
+      if (!goBack) dragTo(clamp01(track.origin + dx / panelWidth()));
     };
     const end = (e: TouchEvent) => {
       if (!track) return;
       const was = track;
       track = null;
       if (was.phase !== 'drag') return;
+      if (!e.cancelable || screenCovered()) { finish(0, true); return; }
       e.preventDefault();
-      finish(flick(was));
+      if (!goBack) { finish(flick(was)); return; }
+      // Avoid navigating on a tap wobble, vertical scroll or a pull that reversed before release.
+      const point = e.changedTouches?.[0];
+      const dx = (point?.clientX ?? was.lastX) - was.x;
+      const dy = Math.abs((point?.clientY ?? was.y) - was.y);
+      const velocity = flick(was);
+      if (dx >= 2 * dy && velocity >= -FLICK && (dx >= 80 || (dx >= 40 && velocity > FLICK))) goBack();
     };
     const cancel = () => {
       if (track?.phase === 'drag') finish(0, true);
@@ -222,13 +240,15 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     document.addEventListener('touchmove', move, { passive: false });
     document.addEventListener('touchend', end, { passive: false });
     document.addEventListener('touchcancel', cancel);
+    window.addEventListener('popstate', cancel);
     return () => {
       document.removeEventListener('touchstart', start);
       document.removeEventListener('touchmove', move);
       document.removeEventListener('touchend', end);
       document.removeEventListener('touchcancel', cancel);
+      window.removeEventListener('popstate', cancel);
     };
-  }, [open, finish, dragTo, visibleShare]);
+  }, [open, finish, dragTo, visibleShare, goBack]);
 
   // Swiping the open panel back out to the left (on the panel or on the dimmed page).
   useEffect(() => {
