@@ -71,6 +71,7 @@ test('sales and quality each have an accountable next step on Today', async ({pa
 test('portal settings clarify that follow-ups are reviewed privately', async ({page}, info) => {
   await login(page,'admin@e2e.test');
   await page.goto('/admin/integrations');
+  await page.getByRole('link', {name: /^Client portal/}).click();
   const timing = page.getByTestId('input-client-remind');
   await expect(timing).toBeVisible();
   await expect(page.getByTestId('card-client-portal')).toContainText('No messages are sent automatically.');

@@ -1,9 +1,7 @@
-// The approvals inbox (plan 5.2, TOD-010..TOD-016): every decision, approval and action item waiting for Ben, in
-// plain language, grouped by client, answered in one tap. Settled items are listed under "Answered" and never
-// come back. Mission Control's TV shows the same questions.
+// Keep meeting reviews separate from actual approvals. Reading a quote and marking a review never send it.
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, HelpCircle, Send, X } from 'lucide-react';
 import { StatusBadge } from '@/components/ds';
@@ -28,14 +26,21 @@ const ago = (iso: string) => {
   return days === 1 ? 'yesterday' : `${days} days ago`;
 };
 
-function InboxTabs() {
+const lanes = {
+  decision: { url: '/api/inbox', description: 'Decisions and approvals that need your attention.', empty: 'You’re caught up. New decisions and approvals will appear here.' },
+  waiting: { url: '/api/inbox?lane=waiting', description: 'Replies and decisions expected from others.', empty: 'No outstanding replies from meetings.' },
+  activity: { url: '/api/inbox?lane=activity', description: 'Automatic updates and previous decisions.', empty: 'Completed reviews and automatic updates will appear here.' },
+};
+
+function InboxTabs({ lane }: { lane: keyof typeof lanes }) {
   return (
     <ModuleTabs
       label="Inbox"
       bleed
       tabs={[
-        { href: '/inbox', label: 'Waiting', active: 'exact', testId: 'tab-inbox-open' },
-        { href: '/inbox/answered', label: 'Answered', testId: 'tab-inbox-answered' },
+        { href: '/inbox', label: 'Decisions', active: lane === 'decision', testId: 'tab-inbox-open' },
+        { href: '/inbox?lane=waiting', label: 'Waiting', active: lane === 'waiting', testId: 'tab-inbox-waiting' },
+        { href: '/inbox/answered', label: 'Activity', active: lane === 'activity', testId: 'tab-inbox-answered' },
       ]}
     />
   );
@@ -44,32 +49,34 @@ function InboxTabs() {
 export function InboxPage({ settled = false }: { settled?: boolean }) {
   const { user } = useAuth();
   const canAnswer = ['edit', 'manage'].includes(user?.access.missioncontrol ?? 'none');
-  const url = settled ? '/api/inbox?status=settled' : '/api/inbox';
+  const params = new URLSearchParams(useSearch());
+  const lane = settled ? 'activity' : params.get('lane') === 'waiting' ? 'waiting' : 'decision';
+  const { url, description, empty } = lanes[lane];
   const { data, isLoading, error, refetch } = useQuery<InboxList>({ queryKey: [url], refetchInterval: 30_000 });
-  const hasPurchases = !!user?.isAdmin && !settled && !!data?.items.some(i => i.type === 'purchase_approval');
+  const hasPurchases = !!user?.isAdmin && lane === 'decision' && !!data?.items.some(i => i.type === 'purchase_approval');
   const purchaseOwner = usePurchasingMeta(hasPurchases).data?.purchaseOwner;
-  const focus = new URLSearchParams(window.location.search).get('item');
+  const focus = params.get('item');
 
   useEffect(() => {
     if (!focus || !data) return;
-    document.querySelector(`[data-testid="inbox-item-${focus}"]`)?.scrollIntoView({ block: 'center' });
+    document.querySelector(`[data-testid="inbox-item-${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'center' });
   }, [focus, data]);
 
   return (
     <>
-      <InboxTabs />
+      <InboxTabs lane={lane} />
       <div className="mx-auto max-w-3xl">
         <PageHeader
           title="Inbox"
-          description={settled ? 'Decisions already made. They never come back.' : 'Decisions and approvals waiting for you, grouped by client.'}
+          description={description}
           className="mb-4"
-          actions={!settled && data && data.open > 0 && !error ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
+          actions={lane === 'decision' && data && data.open > 0 && !error ? <StatusBadge tone="warn" testId="text-inbox-open-count">{data.open} open</StatusBadge> : null}
         />
         {error ? <LoadError label="the inbox" error={error} retry={() => void refetch()} /> : isLoading ? (
           <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
         ) : !data?.items.length ? (
           <p className="rounded-xl border border-line bg-surface px-4 py-6 text-center text-small text-ink-muted" data-testid="text-inbox-empty">
-            {settled ? 'Nothing answered yet.' : 'Nothing is waiting for you. New questions and approvals show up here.'}
+            {empty}
           </p>
         ) : (
           <div className="space-y-5">
@@ -77,7 +84,11 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
               <section key={g.group} aria-label={g.group}>
                 <h2 className="px-1 pb-1.5 text-small font-semibold text-ink-muted" data-testid={`text-inbox-group-${g.group}`}>{g.group}</h2>
                 <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {g.items.map((item) => <InboxCard key={item.id} item={item} canAnswer={canAnswer && !settled} purchaseOwner={purchaseOwner} focused={item.id === focus} />)}
+                  {g.items.map((item) => (
+                    <InboxCard key={item.id} item={item} purchaseOwner={purchaseOwner} focused={item.id === focus}
+                      canAnswer={canAnswer && lane === 'decision' && (!item.meeting || !!user?.isAdmin)}
+                      canSeeQuote={(user?.access.proposals ?? 'none') !== 'none'} />
+                  ))}
                 </div>
               </section>
             ))}
@@ -88,8 +99,8 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
   );
 }
 
-function InboxCard({ item, canAnswer, purchaseOwner, focused }: {
-  item: InboxItemView; canAnswer: boolean; purchaseOwner?: Meta['purchaseOwner']; focused: boolean;
+function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
+  item: InboxItemView; canAnswer: boolean; canSeeQuote: boolean; purchaseOwner?: Meta['purchaseOwner']; focused: boolean;
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -98,10 +109,11 @@ function InboxCard({ item, canAnswer, purchaseOwner, focused }: {
   const answer = useMutation({
     mutationFn: (body: { answer?: string; outcome?: string }) => post<{ already: boolean; item: InboxItemView }>(`/api/inbox/${item.id}/answer`, body),
     onSuccess: async (res) => {
-      toast({ title: res.already ? 'Already answered' : res.item.status === 'answered' ? 'Answered' : res.item.statusLabel, description: res.item.title });
+      toast({ title: res.already ? 'Already answered' : item.meeting ? 'Marked reviewed' : res.item.status === 'answered' ? 'Answered' : res.item.statusLabel, description: res.item.title });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['/api/inbox'] }),
-        qc.invalidateQueries({ queryKey: ['/api/inbox?status=settled'] }),
+        qc.invalidateQueries({ queryKey: [lanes.activity.url] }),
+        qc.invalidateQueries({ queryKey: [lanes.waiting.url] }),
         qc.invalidateQueries({ queryKey: ['/api/inbox/count'] }),
         qc.invalidateQueries({ queryKey: ['/api/today'] }),
       ]);
@@ -111,6 +123,47 @@ function InboxCard({ item, canAnswer, purchaseOwner, focused }: {
   const approval = item.needsPerson;
   const long = (item.body?.length ?? 0) > 280;
   const open = item.status === 'open';
+
+  if (item.meeting) {
+    const { lane, path } = item.meeting;
+    const actions = item.meeting.actions.filter(action => action !== item.title);
+    const review = lane === 'decision' && open && canAnswer;
+    const quote = canSeeQuote && path && /^\/proposals\/quotes\/[A-Za-z0-9_-]+(?:\/preview)?$/.test(path) ? path : null;
+    const evidence = item.evidenceUrl && /^https:\/\//i.test(item.evidenceUrl) ? item.evidenceUrl : null;
+    return (
+      <article className={cn('space-y-1.5 px-4 py-3 [overflow-wrap:anywhere]', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-muted">
+          <StatusBadge tone={lane === 'waiting' ? 'warn' : 'neutral'} dot={false}>
+            {lane === 'waiting' ? 'Waiting' : lane === 'activity' ? 'Meeting update' : 'Meeting review'}
+          </StatusBadge>
+          <span>{ago(lane === 'activity' && item.answeredAt ? item.answeredAt : item.createdAt)}</span>
+          {evidence && <a href={evidence} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 font-medium text-brand hover:underline" data-testid={`link-inbox-why-${item.id}`}>View meeting <ExternalLink className="size-3.5" /></a>}
+        </div>
+        <h3 className="text-body-strong text-ink" data-testid={`text-inbox-title-${item.id}`}>{item.title}</h3>
+        {item.body && <p className="whitespace-pre-line text-small text-ink-muted">{item.body}</p>}
+        {actions.length > 0 && (
+          <ul className="list-disc space-y-0.5 pl-4 text-small text-ink marker:text-ink-muted">
+            {(more ? actions : actions.slice(0, 3)).map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
+        )}
+        {actions.length > 3 && (
+          <Button variant="link" size="sm" className="px-0" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? 'Show less' : `Show ${actions.length - 3} more`}
+          </Button>
+        )}
+        {lane === 'activity' && item.answer && <p className="text-small text-ink-muted">{item.answer}{item.answeredBy && ` · ${item.answeredBy}`}</p>}
+        {(quote || review) && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {quote && <Button asChild size="sm" variant="secondary"><Link href={quote}>{lane === 'decision' ? 'Review proposal' : 'View proposal'}</Link></Button>}
+            {review && <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => answer.mutate({ answer: 'Reviewed' })}>
+              <Check /> Mark reviewed
+            </Button>}
+          </div>
+        )}
+        {review && <p className="text-small text-ink-muted">Marking reviewed only closes this item.</p>}
+      </article>
+    );
+  }
 
   return (
     <div className={cn('space-y-2.5 px-4 py-3', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>

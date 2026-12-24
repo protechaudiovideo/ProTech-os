@@ -20,3 +20,13 @@ registerJob({
     return JSON.stringify(await scanModuleAlerts(db));
   },
 });
+
+registerJob({
+  name: 'meeting-follow-through',
+  schedule: '*/5 * * * *',
+  leaseSeconds: 300,
+  async run({db}) {
+    const { runMeetingQueue } = await import('./meeting-flow');
+    return JSON.stringify(await runMeetingQueue(db));
+  }
+});

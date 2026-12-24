@@ -107,6 +107,10 @@
       "schedule": "13 12 16 * *"
     },
     {
+      "path": "/api/jobs/meeting-follow-through",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/jobs/inbox-reminders",
       "schedule": "31 12 * * *"
     },

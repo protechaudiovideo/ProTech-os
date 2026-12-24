@@ -300,11 +300,10 @@ describe('Fireflies webhook', () => {
     const [note] = await db.select().from(meetingNotes);
     expect(note!.customerId).toBe(c.id);
     expect(note!.actionItems).toEqual(['Ben: Send the revised proposal', 'Ben: Order sample panels', 'Pat Client: Confirm the wall color']);
-    // Handed to the approvals inbox (TOD-024): one action item each, once, on the customer, with the meeting as evidence.
     expect(note!.actionItemsHandedAt).not.toBeNull();
     const items = await db.select().from(inboxItems);
-    expect(items.map((i) => i.title).sort()).toEqual(['Ben: Order sample panels', 'Ben: Send the revised proposal', 'Pat Client: Confirm the wall color']);
-    expect(items.every((i) => i.type === 'action_item' && i.status === 'open' && i.customerId === c.id && i.source === 'fireflies')).toBe(true);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({customerId:c.id,source:'meeting-flow',status:'answered',data:{phase:'queued',meetingId:'M1'}});
     expect(items[0]!.evidenceUrl).toBe('https://app.fireflies.ai/view/M1');
     const tl = await timeline(c.id);
     expect(tl).toHaveLength(1);

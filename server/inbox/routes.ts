@@ -11,7 +11,8 @@ import { notFound, parseBody, uuidParam } from '../lib/http';
 import { actorFrom, answerInboxItem, getInboxItem, listInbox, openCount, postInboxItem } from './store';
 
 const listQuery = z.object({
-  status: z.enum(['open', 'settled', 'all']).default('open'),
+  lane: z.enum(['decision', 'waiting', 'activity']).optional(),
+    status: z.enum(['open', 'settled', 'all']).default('open'),
   type: z.string().max(50).optional(),
   customerId: z.string().uuid().optional(),
   jobId: z.string().uuid().optional(),
@@ -23,7 +24,7 @@ export function inboxRoutes(db: Db) {
 
   r.get('/', requireModule('missioncontrol', 'view'), async (req, res) => {
     const q = listQuery.parse(req.query);
-    res.json(await listInbox(db, { status: q.status, type: q.type, customerId: q.customerId, coreProjectId: q.jobId, limit: q.limit }));
+    res.json(await listInbox(db, { lane: q.lane, status: q.status, type: q.type, customerId: q.customerId, coreProjectId: q.jobId, limit: q.limit }));
   });
 
   r.get('/count', requireModule('missioncontrol', 'view'), async (_req, res) => {

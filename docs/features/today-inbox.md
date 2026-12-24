@@ -77,7 +77,7 @@ Still to come from other modules (they add their own providers): invoices due or
 | TOD-021 | A question Grok stops pushing expires in the inbox ("Grok no longer asks this"); a question whose inbox item is settled is hidden from later pushes like an answered one (counted in `hidden_answered`). | Never re-asked | `settledQuestionIds`, `replaceQuestions(…, settled)` | S "…a dropped question expires and is never re-asked" |
 | TOD-022 | The TV shows the same inbox: Grok's questions plus the other open decisions and action items (question id `inbox:<id>`); answering on the TV answers the inbox item. Approvals stay off the TV. | "Mission Control's TV view shows the same inbox" | `inboxQuestionsForTv`, `/api/missioncontrol/answer` | S "the TV shows the other open inbox items…", "sending for approval…" |
 | TOD-023 | Answering a Grok question in the inbox sends it to Grok exactly as the TV does (held while `OUTBOUND_ENABLED` is off); answering on the TV, or Grok marking it answered in chat, settles the inbox item. | One answer, everywhere | handler `missioncontrol.answer`, `settleQuestion` | S "mirrors pushed questions…", "answering on the TV settles…" |
-| TOD-024 | Fireflies action items become inbox action items (one per item, key = meeting + item text, on the meeting's customer, transcript as the "Why?" link); `meeting_notes.action_items_handed_at` is set. A failed hand-off never loses the meeting note. | §5.12 "action items go to the inbox" (INTG-023) | `server/integrations/fireflies.ts` `onMeetingActionItems` | S (integrations) "files the meeting note…" |
+| TOD-024 | One work record per Fireflies meeting. Verify linked private revisions, protected originals, waiting commitments, no sends and replay. | S, B |
 | TOD-025 | Change orders: "Send for approval" posts a `change_order_send` item for Ben; Approve/Decline there approves it or sends it back (same as the job page); deciding on the job page settles the inbox item. Nothing reaches the client. | §5.5 "Send goes to the inbox for Ben's approval" | `server/inbox/lifecycle.ts`, `server/lifecycle/routes.ts` | S "sending for approval posts an inbox item…" |
 | TOD-026 | Purchase approvals: an order that needs Ben's yes posts a `purchase_approval` item (key per request; a newer request for the same order replaces the older item); Approve/Decline there runs `decidePurchaseApproval` (signed-in admins only, like the Purchasing screen); deciding on the Purchasing screen settles the item. Nothing is ordered by the app: GrokBot places approved orders. | §5.4 "otherwise goes to the inbox"; D-37 | `server/inbox/purchasing.ts`, `server/purchasing/orders.ts`, `routes.ts` | S "an order that needs Ben posts an approval…" |
 | TOD-027 | The vendor payment run proposal (the 16th) posts a `payment_run` item; a newer proposal makes the older one "no longer needed"; Approve/Decline records the decision (`decidePaymentRun`); nothing is paid. | §5.4 payment run → inbox approval | same, `server/purchasing/payments.ts` | S "the vendor payment run proposal…" |
@@ -101,10 +101,18 @@ Migration `migrations/0028_inbox_today.sql` adds `core.inbox_items` and `core.no
 - The inbox uses the **Mission Control permission** instead of a new module: whoever answers Mission Control answers the inbox (Admins by default). Give a role Mission Control "edit" to let it answer.
 - **Approvals need a signed-in person**: bots and the TV screen can't approve purchases, change orders, client messages or payment runs; those stay off the TV.
 - A question Grok stops pushing is treated as **no longer needed**; if Grok pushes the same question id again it stays hidden (never re-asked). Grok should use a new id for a genuinely new question.
-- Fireflies action items all go to Ben's inbox (not split per person yet).
+- Unmatched meetings stay grouped for review. Uncertain commitments stay visible.
 - Low stock, vendor balances and rack lock notices don't push to phones by default; decisions, package problems and everything else do. Each person can change this on the Notifications page.
 
 ## Open questions for Ben
 
 1. Should Mike (Project Manager) see the inbox, e.g. for action items assigned to him?
 2. Reminder schedule: after 1 day, 3 days, then weekly — is that right, and should approvals remind sooner?
+
+## Meeting follow-through
+
+The Inbox opens on Decisions. Waiting lists commitments from other people. Activity records the outcome and preserves links to the original meeting. Reviewed closes an internal review only. No send, charge, approval or order is implied.
+
+The signed Fireflies intake queues a single job per meeting. Every five minutes the production worker checks new work and subsequent evidence. Linked proposal reviews can use a metered Engineering review with the tested Sales key. The app prepares a separate private proposal version only when customer, scope, evidence and protection checks pass. Unmatched scope, safety decisions and conflicting changes stay in review. A week of waiting creates a grouped check for linked client meetings. A reply alone cannot prove completion.
+
+Authorized admins can process a legacy meeting via inbox_process_meeting with one original reminder ID and confirmPrivateOnly. It accepts no proposed edits. Repeating it returns the recorded outcome. Inspect inbox_meeting_status for scheduler health and inbox_list by lane for results. Use tests/server/meeting-flow.test.ts to verify actual persisted quantities, preserved original, separate commitments, no sends and replay.
