@@ -1,3 +1,4 @@
+import { useSectionAnchor } from '@/shell/use-section-anchor';
 // Section links stay in the module router. Portals put them in the global header
 // on wide screens, or the title dropdown on compact screens.
 import { PageSlots } from '@/shell/PageTools';
@@ -159,6 +160,7 @@ export function ModuleTabs({
   const extra = more.filter((t) => !t.hidden);
   const activeExtra = extra.find((t) => isTabActive(t, location));
   const nav = useTabStrip(location);
+  const anchor = useSectionAnchor();
   const slots = useContext(PageSlots);
   if (slots) {
     const items = [...shown, ...extra];
@@ -182,11 +184,11 @@ export function ModuleTabs({
         </nav>, slots.sections)}
       {slots.title && !slots.hasTitle && current && createPortal(<span>{current.label}</span>, slots.title)}
       {slots.picker && current && createPortal(<>
-        {items.length > 1 && <DropdownMenu>
-          <DropdownMenuTrigger aria-label={label} className="pilot-trigger section-picker" data-testid="section-picker">
+        {items.length > 1 && <DropdownMenu onOpenChange={anchor.onOpenChange}>
+          <DropdownMenuTrigger ref={anchor.trigger} aria-label={label} className="pilot-trigger section-picker" data-testid="section-picker">
             <ChevronDown size={17} aria-hidden />
           </DropdownMenuTrigger>
-          <MoreMenuContent groups={groupTabs(items)} location={location} TabLink={TabLink} className="pilot-menu" />
+          <MoreMenuContent placement={anchor.placement} groups={groupTabs(items)} location={location} TabLink={TabLink} className="pilot-menu" />
         </DropdownMenu>}
       </>, slots.picker)}
       {slots.tools && end && createPortal(<div className="page-actions" data-module-tabs="end">{end}</div>, slots.tools)}
@@ -251,9 +253,9 @@ function groupTabs(items: ModuleTab[]): TabGroup[] {
   return groups;
 }
 
-function MoreMenuContent({ groups, location, TabLink, side, className }: { groups: TabGroup[]; location: string; TabLink: TabLinkComponent; side?: 'top' | 'bottom'; className?: string }) {
+function MoreMenuContent({ groups, location, TabLink, side, className, placement }: { placement?: ReturnType<typeof useSectionAnchor>['placement']; groups: TabGroup[]; location: string; TabLink: TabLinkComponent; side?: 'top' | 'bottom'; className?: string }) {
   return (
-    <DropdownMenuContent align="end" side={side} sideOffset={side === 'top' ? 10 : undefined} className={cn('min-w-52', className)}>
+    <DropdownMenuContent align="end" side={side} sideOffset={side === 'top' ? 10 : undefined} className={cn('min-w-52', className)} {...placement}>
       {groups.map((g, i) => (
         <div key={`${g.group ?? ''}-${i}`}>
           {i > 0 && <DropdownMenuSeparator />}

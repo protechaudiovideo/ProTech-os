@@ -1,3 +1,4 @@
+import { useSectionAnchor } from './use-section-anchor';
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
@@ -62,12 +63,13 @@ function useSections(kind: Kind) {
 }
 
 function SectionMenu({ items, title }: { items: Section[]; title?: string }) {
+  const anchor = useSectionAnchor();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="pilot-trigger" data-testid={title ? 'section-picker' : 'section-more'}>
+    <DropdownMenu onOpenChange={title ? anchor.onOpenChange : undefined}>
+      <DropdownMenuTrigger ref={anchor.trigger} className="pilot-trigger" data-testid={title ? 'section-picker' : 'section-more'}>
         {title || 'More'}<ChevronDown size={title ? 18 : 14} aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} className="pilot-menu">
+      <DropdownMenuContent align="start" sideOffset={8} collisionPadding={12} className="pilot-menu" {...(title && anchor.placement)}>
         {items.map(([label, path, Icon, divider], index) => (
           <Fragment key={path}>
             {divider && index > 0 && <DropdownMenuSeparator />}

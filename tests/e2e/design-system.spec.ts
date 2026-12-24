@@ -300,18 +300,20 @@ test('app switcher and section menu keep a consistent position across applicatio
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
     const positions: number[] = [];
-    for (const path of ['/customers', '/sign', '/proposals/overview', '/purchasing', '/invoices', '/timeclock']) {
+    for (const path of ['/customers', '/sign', '/proposals/overview', '/purchasing', '/proposals/projects', '/proposals/opportunities', '/invoices', '/timeclock']) {
       await page.goto(path);
       await expect(picker(page)).toBeVisible();
       await expect(page.locator('[data-testid="bottom-tab-bar"],[data-app-bar],[data-bar-ghost]')).toHaveCount(0);
       const control = (await page.locator('.pilot-row h1').boundingBox())!;
       const toggle = (await page.getByTestId('button-sidebar-toggle').boundingBox())!;
       expect(control.y).toBeGreaterThan(toggle.y + toggle.height);
-      expect(control.x).toBeLessThan(28);
+      expect(control.x).toBeLessThan(52);
       positions.push(control.y + control.height / 2);
       await picker(page).click();
       const menu = page.getByRole('menu');
       await expect(menu).toBeInViewport({ratio: .98});
+      // Check the open popup, including pages with a Back control.
+      await expect.poll(async () => Math.round((await menu.boundingBox())!.x)).toBe(width === 320 ? 12 : 16);
       await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
       expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await page.keyboard.press('Escape');
