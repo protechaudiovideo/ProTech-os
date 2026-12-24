@@ -172,6 +172,7 @@ export interface CustodyLot {
   revision: string;
 }
 export interface RoomRequirement {
+  autoAssigned?: boolean;
   id: string;
   itemId: string;
   revision: string;

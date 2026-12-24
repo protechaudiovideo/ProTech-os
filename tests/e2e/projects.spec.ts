@@ -194,7 +194,7 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect(page.getByTestId('button-refresh-scope-dtools')).toHaveCount(0);
   await expect(page.getByTestId('panel-dtools-diff')).toHaveCount(0);
   await page.getByTestId('button-toggle-contact-details').click();
-  await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'tel:610-555-0101');
+  await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'justcall://+16105550101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
 
   await expect(page.getByTestId('project-photos-unavailable')).toContainText('No CRM job linked');

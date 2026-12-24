@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
@@ -364,7 +365,7 @@ export function InquiryOriginal({ id }: { id: string }) {
             <div className="flex flex-wrap gap-2">
               {f.phone && (
                 <Button asChild variant="secondary" className="min-h-11">
-                  <a href={'tel:' + f.phone.replace(/[^+\d]/g, '')}>
+                  <a href={justCallHref(f.phone)}>
                     <Phone /> Call
                   </a>
                 </Button>

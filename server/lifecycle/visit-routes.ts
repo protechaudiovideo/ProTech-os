@@ -81,7 +81,7 @@ registerTool({
   strictInput: true,
   permitted: planner,
   description:
-    'Project managers can create or revise a tentative room visit. Read job_field_visits first for roomKey, fingerprint, quantities, crew IDs and current version. Send the full plan. Reuse requestId only on retry. Edits can expire prior checks. Never authorizes work, sends messages, clocks time or creates orders.',
+    'Project managers can create or revise a tentative room visit. Read job_field_visits first for roomKey, fingerprint, quantities, crew IDs and current version. Send the full plan. A unique full-line room match can create a staging allocation. Manual splits and physical custody stay unchanged. Reuse requestId only on retry. Edits can expire prior checks. Never authorizes work, sends messages, clocks time or creates orders.',
   input: { ...ids, ...visitPlanInput },
   async handler({ jobId, ...data }, { db, req }) {
     return writeVisit(db, req, jobId, { kind: 'plan', data });

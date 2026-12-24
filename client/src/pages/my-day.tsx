@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
 // "My day" (plan 5.6, LIF-090..093): the phone view for technicians and project managers. Today's job(s) from the
@@ -128,7 +129,7 @@ function DayJobCard({ j, date, primary, reporting, setReporting }: {
             <Button variant="outline" onClick={() => setCapturing(true)} data-testid="button-day-change"><Camera /> Add-on / change</Button>
             <AskEngineering jobId={j.id} />
             {j.customerPhone
-              ? <Button variant="outline" asChild><a href={`tel:${j.customerPhone}`}><Phone /> Call client</a></Button>
+              ? <Button variant="outline" asChild><a href={justCallHref(j.customerPhone)}><Phone /> Call client</a></Button>
               : <Button variant="outline" asChild><Link href={`/projects/${j.id}`}><ExternalLink /> Open job</Link></Button>}
           </div>
           {j.customerPhone && <Link href={`/projects/${j.id}`} className="inline-flex min-h-8 items-center text-small font-medium text-brand hover:underline" data-testid="link-open-job">Open the job</Link>}

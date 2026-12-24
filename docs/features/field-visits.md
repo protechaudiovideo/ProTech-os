@@ -4,6 +4,10 @@
 
 Open **Readiness → Room visits → Plan visit** on the project. Choose one room and one type of work. Set the date, goal, crew, conditions for leaving, site contact, skills and any dependency on a builder or trade. Select the required quantities for this visit. For work that uses no equipment, explain why.
 
+With the inventory connection on, saving a visit assigns an equipment line to Staging when its full quantity belongs to that one room and visit on an active, accepted project. Partial quantities, missing locations and previous warehouse decisions stay with the warehouse team. Moving the date keeps the same allocation. A second visit claiming the same line, a quantity change or a cancellation puts the automatic assignment on hold for review. No stock is reserved or moved.
+
+In MCP, read `inventory_staging` after `job_plan_visit`. A room with `autoAssigned` set to true came from a visit. To take over or split it, use `inventory_allocate_room` with the current requirement ID and revision.
+
 The whole-job equipment list stays below the visits. A location alone cannot prove receipt. A planned courier shows a due date, receiver and fallback. Only physical counts establish receipt and usable quantities. Staging is checked for this room and phase. A later installation can stay on hold while a cable pull proceeds independently.
 
 An imported job without a reviewed room package supports tentative planning only. Its original project history remains available. A manager can record the site and crew confirmations before the deposit clears. Only the project manager named at kickoff can release the visit after the room review, cleared deposit, applicable engineering tests, staging, crew and site checks agree. Recheck the live status before travel. Moving the date or crew reopens those confirmations for that visit and updates its purchasing window.

@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { eq } from 'drizzle-orm';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { channels, inquiryInput, listInput, reviewInput } from '@shared/inquiries';
 import { inquiryFeeds as feeds } from '@shared/schema';
@@ -7,10 +8,10 @@ import type { Db } from '../../db';
 import { currentPrincipal, requireAdmin, requireModule } from '../../access/middleware';
 import type { Principal } from '../../access/permissions';
 import { audit } from '../../core/audit';
-import { integrationActive } from '../../integrations/settings';
+import { getIntegrationSetting, integrationActive, missingCredentials } from '../../integrations/settings';
 import { badRequest, conflict, forbidden, parseBody, uuidParam } from '../../lib/http';
 import { registerTool } from '../../platform/mcp';
-import { environment, mailChannel, status } from './feeds';
+import { environment, mailChannel, mailboxOwner, status } from './feeds';
 import { previewMail, verifyMailbox } from './mail';
 import { usPhone } from './match';
 import { clearUnusedVisitLinks } from './visit-links';
@@ -84,6 +85,91 @@ const listQuery = listInput.extend({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
+async function configureSource(db: Db, req: Request, { channel, enabled, label }: z.infer<typeof configure>) {
+  const configuredBy = currentPrincipal(req).userId;
+  let labelId: string | null = null;
+  let selected: string | null = null;
+  if (enabled) {
+    if (mailChannel(channel)) {
+      labelId = await verifyMailbox(db, configuredBy, channel, label);
+      if (channel === 'email') selected = label!;
+    } else {
+      if (!(await integrationActive(db, 'justcall'))) throw conflict('Set up JustCall in Integrations first.');
+      selected = usPhone(label);
+      if (!selected || !/^[0-9+ ().-]+$/.test(label!)) throw badRequest('Enter the full business line to collect.');
+    }
+  }
+  await db.transaction(async (tx) => {
+    const values = {
+      enabled,
+      configuredBy,
+      configuredAt: new Date(),
+      labelId,
+      label: selected,
+      checkedThrough: null,
+      ...(enabled ? { lastSuccessAt: null, lastReceivedAt: null, lastFailureAt: null, failure: null } : {}),
+    };
+    const saved = await tx
+      .insert(feeds)
+      .values({ channel, environment: environment(), ...values })
+      .onConflictDoUpdate({
+        target: [feeds.environment, feeds.channel],
+        set: values,
+        // A retry must never move the cutoff or replace someone else's subscription.
+        ...(currentPrincipal(req).via === 'token' ? { setWhere: eq(feeds.enabled, false) } : {}),
+      })
+      .returning({ channel: feeds.channel });
+    if (!saved.length) throw conflict('Already enabled. Read crm_inquiry_configuration before continuing.');
+    if (!enabled) await clearUnusedVisitLinks(tx);
+    await audit(tx, req, {
+      module: 'crm',
+      action: 'inquiry.source_configured',
+      entity: 'inquiry_feed',
+      entityId: channel,
+      after: { enabled },
+    });
+  });
+}
+
+const adminTool = {
+  ...read,
+  tokenOnly: true,
+  permitted: (p: Principal) => p.isAdmin && canSee(p),
+};
+registerTool({
+  ...adminTool,
+  name: 'crm_inquiry_configuration',
+  description:
+    'Admin crm:read. Check local intake settings, business line, Gmail label, mailbox eligibility and JustCall webhook readiness. Never scans or returns secrets. Local readiness cannot confirm provider subscriptions or delivery.',
+  input: {},
+  handler: async (_, { db, principal }) => ({
+    ...(await status(db, true)),
+    environment: environment(),
+    mailboxLinkedToCaller: !!(await mailboxOwner(db, principal.userId)),
+    justcall: {
+      enabled: (await getIntegrationSetting(db, 'justcall')).enabled,
+      webhookSecretConfigured: !(await missingCredentials(db, 'justcall')).length,
+    },
+  }),
+});
+registerTool({
+  ...adminTool,
+  name: 'crm_enable_inquiry_source',
+  access: 'write',
+  description:
+    'Admin crm:write. Only with explicit authorization, enable one inactive source for future inbound inquiries. For Wix website omit label. For email use the exact dedicated Gmail label on your connected company account. For text or missed_call supply the full JustCall business line as label. Never sends, backfills, pauses or replaces an active source.',
+  input: {
+    channel: configure.shape.channel,
+    label,
+    confirmFutureOnly: z.literal(true),
+  },
+  handler: async ({ channel, label }, { db, req }) => {
+    if (channel === 'website' && label) throw badRequest('Omit the label for Wix forms.');
+    await configureSource(db, req, { channel, label, enabled: true });
+    return status(db, true);
+  },
+});
+
 export function inquiryRoutes(db: Db) {
   const r = Router();
   r.use(requireModule('crm', 'view'), (req, res, next) => {
@@ -127,45 +213,11 @@ export function inquiryRoutes(db: Db) {
     const x = parseBody(preview, req);
     res.json(await previewMail(db, currentPrincipal(req).userId, x.channel, x.label));
   });
-  // @mcp skip Only a signed-in administrator can consent to or pause collection from a linked provider.
+  // @mcp crm_enable_inquiry_source crm_inquiry_configuration
+  // Changing or pausing an active source remains session-only.
   r.post('/configure', requireAdmin, async (req, res) => {
     const { channel, enabled, label } = parseBody(configure, req);
-    const configuredBy = currentPrincipal(req).userId;
-    let labelId: string | null = null;
-    let selected: string | null = null;
-    if (enabled) {
-      if (mailChannel(channel)) {
-        labelId = await verifyMailbox(db, configuredBy, channel, label);
-        if (channel === 'email') selected = label!;
-      } else {
-        if (!(await integrationActive(db, 'justcall'))) throw conflict('Set up JustCall in Integrations first.');
-        selected = usPhone(label);
-        if (!selected || !/^[0-9+ ().-]+$/.test(label!)) throw badRequest('Enter the full business line to collect.');
-      }
-    }
-    await db.transaction(async (tx) => {
-      const values = {
-        enabled,
-        configuredBy,
-        configuredAt: new Date(),
-        labelId,
-        label: selected,
-        checkedThrough: null,
-        ...(enabled ? { lastSuccessAt: null, lastReceivedAt: null, lastFailureAt: null, failure: null } : {}),
-      };
-      await tx
-        .insert(feeds)
-        .values({ channel, environment: environment(), ...values })
-        .onConflictDoUpdate({ target: [feeds.environment, feeds.channel], set: values });
-      if (!enabled) await clearUnusedVisitLinks(tx);
-      await audit(tx, req, {
-        module: 'crm',
-        action: 'inquiry.source_configured',
-        entity: 'inquiry_feed',
-        entityId: channel,
-        after: { enabled },
-      });
-    });
+    await configureSource(db, req, { channel, enabled, label });
     res.json(await status(db, true));
   });
   return r;

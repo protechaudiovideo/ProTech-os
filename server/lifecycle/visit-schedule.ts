@@ -15,6 +15,7 @@ export async function visitSchedule(db: Db, jobId: string) {
     room: row.room,
     phase: row.phase,
     visitDate: row.visitDate,
+    materials: row.plan.materials,
     itemIds: row.plan.materials.map((line) => line.itemId),
     cancelled: !!row.cancelledAt,
   }));

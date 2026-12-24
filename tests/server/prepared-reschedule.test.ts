@@ -15,6 +15,7 @@ import {
   purchaseOrders,
   purchaseRequests,
 } from '@shared/schema';
+import { custody, custodyEvents, requirements } from '@shared/schema/fulfillment';
 import { featureSettings, items, projects as lists } from '@shared/schema/projects';
 import type { FieldBoard } from '@shared/field-visits';
 import { dispatchComms, reconcileComms } from '../../server/lifecycle/comms';
@@ -83,7 +84,7 @@ async function scheduledJob() {
   settings.kinds.scheduling.enabled = true;
   await office.put('/api/lifecycle/settings/comms').send(settings).expect(200);
   const board = async (): Promise<FieldBoard> => (await manager.get(base + '/visits').expect(200)).body;
-  async function plan(visitDate: string, roomName = 'Kitchen', selected = itemId) {
+  async function plan(visitDate: string, roomName = 'Kitchen', selected = itemId, quantity = 1) {
     const { rooms, visits } = await board();
     const room = rooms.find((r) => r.room === roomName)!;
     const current = visits.find((v) => v.room === roomName);
@@ -100,18 +101,20 @@ async function scheduledJob() {
         crewUserIds: [technician.id],
         goal: 'Install the speaker',
         leaveWhen: 'Confirm playback with the client',
-        materials: [{ itemId: selected, quantity: 1 }],
+        materials: [{ itemId: selected, quantity }],
       })
       .expect(200);
   }
   await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true });
   async function allocate(visitId?: string, room = 'Kitchen', selected = itemId) {
+    const [roomPlan] = await db.select().from(requirements).where(eq(requirements.itemId, selected));
     await office
       .post('/api/inventory/staging')
       .send({
         eventId: randomUUID(),
         change: {
           action: 'plan',
+          existing: roomPlan && { requirementId: roomPlan.id, revision: roomPlan.revision },
           itemId: selected,
           room,
           phase: 'install',
@@ -325,7 +328,7 @@ it.each(['room visit', 'job schedule'])(
   },
 );
 
-it.each(['linked', 'room-matched'])(
+it.each(['linked', 'room-matched', 'automatic'])(
   'holds a cancelled %s visit without inheriting the job date or disturbing another visit on the same list',
   async (selection) => {
     const f = await scheduledJob();
@@ -344,7 +347,7 @@ it.each(['linked', 'room-matched'])(
     const kitchen = (await f.plan(f.start)).body.visitId;
     const studyDay = addDays(f.start, 2);
     const study = (await f.plan(studyDay, 'Study', extra!.id)).body.visitId;
-    await f.allocate(selection === 'linked' ? kitchen : undefined);
+    if (selection !== 'automatic') await f.allocate(selection === 'linked' ? kitchen : undefined);
     await f.allocate(study, 'Study', extra!.id);
     const rows = await f.sync();
     const prepare = (item: string) =>
@@ -606,4 +609,65 @@ it('projects the latest order-by date for a generated shortage without rewriting
   ]);
   expect(await db.select().from(purchaseRequests)).toMatchObject([{ id: source.id, neededBy: addDays(f.start, -22) }]);
   expect(await db.select().from(purchaseOrders)).toEqual([]);
+});
+
+it('plans one matching room from a visit and keeps the same allocation across a move without handling stock', async () => {
+  const f = await scheduledJob();
+  const { visitId } = (await f.plan(f.start)).body;
+  const staging = async () =>
+    (await f.office.post('/api/agent/tools/inventory_staging').send({ projectId: f.projectId }).expect(200)).body.result
+      .items[0];
+  const first = await staging();
+  expect(first).toMatchObject({
+    unassigned: 0,
+    rooms: [
+      {
+        autoAssigned: true,
+        visitId,
+        room: 'Kitchen',
+        phase: 'install',
+        quantity: 1,
+        installDate: f.start,
+        lots: [],
+      },
+    ],
+  });
+  await f.plan(f.moved);
+  expect((await staging()).rooms).toMatchObject([{ id: first.rooms[0].id, installDate: f.moved, lots: [] }]);
+  expect(await db.select().from(custody)).toEqual([]);
+  expect(await db.select().from(custodyEvents)).toMatchObject([{ action: 'visit_plan' }]);
+  const board = await f.board();
+  const { key, fingerprint } = board.rooms[0]!;
+  await f.manager
+    .post(f.base + '/visits/plan')
+    .send({
+      requestId: randomUUID(),
+      roomKey: key,
+      fingerprint,
+      phase: 'install',
+      visitDate: f.start,
+      crewUserIds: board.visits[0]!.crew.map((c) => c.id),
+      goal: 'Check the speaker',
+      leaveWhen: 'Confirm playback',
+      materials: [{ itemId: f.itemId, quantity: 1 }],
+    })
+    .expect(200);
+  expect((await staging()).rooms).toMatchObject([
+    { id: first.rooms[0].id, hold: expect.stringMatching(/visit/i), installDate: null },
+  ]);
+  await f.allocate(visitId);
+  expect((await staging()).rooms).toMatchObject([
+    { id: first.rooms[0].id, autoAssigned: false, hold: null, installDate: f.moved },
+  ]);
+});
+
+it('leaves partial quantities and prior manual splits to the warehouse', async () => {
+  const f = await scheduledJob();
+  await db.update(items).set({ qtyRequired: 2 }).where(eq(items.id, f.itemId));
+  await f.plan(f.start);
+  expect(await db.select().from(requirements)).toEqual([]);
+  await f.allocate();
+  const manual = await db.select().from(requirements);
+  await f.plan(f.moved, 'Kitchen', f.itemId, 2);
+  expect(await db.select().from(requirements)).toEqual(manual);
 });

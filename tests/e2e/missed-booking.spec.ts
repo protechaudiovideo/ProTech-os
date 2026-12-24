@@ -60,7 +60,7 @@ test('a booking after No answer needs review, while a promised call stays callab
     };
     const promise = await find(promised.id);
     await expect(promise).toContainText('Due today');
-    await expect(promise.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:2675550165');
+    await expect(promise.locator('a[href^="justcall:"]')).toHaveAttribute('href', 'justcall://+12675550165');
     const row = await find(missed.id);
     await expect(row).toContainText('Due today');
     await card.evaluate(el => el.scrollIntoView({ block: 'start' }));
@@ -70,12 +70,12 @@ test('a booking after No answer needs review, while a promised call stays callab
     await expect(dialog).toContainText('Media room');
     await shot('request');
     await expect(row).toContainText('Review booking');
-    await expect(row.locator('a[href^="tel:"]')).toHaveCount(0);
-    await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
+    await expect(row.locator('a[href^="justcall:"]')).toHaveCount(0);
+    await expect(dialog.locator('a[href^="justcall:"]')).toHaveCount(0);
     const outcome = dialog.getByRole('button', { name: 'Record outcome' });
     await expect(outcome).toBeDisabled();
     await dialog.getByRole('checkbox', { name: 'I checked the booking details.' }).click();
-    await expect(dialog.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:2675550164');
+    await expect(dialog.locator('a[href^="justcall:"]')).toHaveAttribute('href', 'justcall://+12675550164');
     await expect(outcome).toBeEnabled();
   } finally {
     await db.query('delete from core.calendar_bookings where customer_id=any($1::uuid[])', [clients]);

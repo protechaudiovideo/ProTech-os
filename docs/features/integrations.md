@@ -16,6 +16,7 @@ Test access checks every selected calendar without retrieving event details. Int
 
 | Setting | Used for |
 | --- | --- |
+| `JUSTCALL_API_KEY` and `JUSTCALL_API_SECRET` | Optional server credentials for on-demand [call metadata](https://developer.justcall.io/reference/call_get_v21) and [transcription](https://developer.justcall.io/reference/call_ai_get_v21) on existing webhook calls when JustCall is enabled. |
 | `JUSTCALL_WEBHOOK_SECRET` (16+ characters) | The secret part of the JustCall webhook address. |
 | `FIREFLIES_WEBHOOK_SECRET` (16+ characters) | The secret in the Fireflies webhook address, or the key Fireflies signs the body with (`x-hub-signature`). |
 | `FIREFLIES_API_KEY` | Reads a finished meeting's summary and action items (Fireflies GraphQL, read-only). |
@@ -51,6 +52,7 @@ Use Fireflies V2 with Meeting Summarized only, signed with the matching secret. 
 | INTG-012 | Each call id is filed once (`integration_events` unique per provider id, and the timeline's own source key). | Webhooks can repeat. | `claimExternal` | server "adds a call… once" |
 | INTG-013 | Unknown or shared numbers go to the CRM review list, one item per number ("Calls with (610) 555-0199"); once Ben picks the customer, those and later calls go to that customer; "Not a customer, skip it" stops them. | Plan §3 matching: one clear match links, otherwise Ben decides. | `importTimeline` (source `justcall`) | server "sends unknown numbers…" |
 | INTG-014 | Business texts are **not** sent from here: they go out only through Auto SMS (ClickSend, `OUTBOUND_ENABLED`). | No second sending path. | — | — |
+| INTG-015 | Open a JustCall entry to read provider speaker turns or voicemail and play its recording. The summary stays separate. Subscribe to [call.completed, call.missed, call.voicemail, call.updated and jc.call_ai_generated](https://developer.justcall.io/docs/call-events). Updates only enrich known calls. | Store full call transcripts and new recording links privately in the provider event. Check the customer and CRM access for each request. | `crm_timeline` → `crm_call_detail` returns text and recording availability. Audio streams through the authenticated app. | integrations and CRM privacy tests |
 | INTG-020 | Fireflies signs `POST /api/webhooks/fireflies` with `x-hub-signature` for `meeting.summarized`. | Legacy URL authentication requires a deployment secret. | `handleFireflies` | server Fireflies V2 tests |
 | INTG-021 | Reads the meeting from the Fireflies GraphQL API (title, date, duration, attendees, overview, action items, transcript link) with `FIREFLIES_API_KEY`. | The webhook carries only the meeting id. | `fetchTranscript` | server (fake fetch checks the request) |
 | INTG-022 | Files a meeting note on the customer whose email (customer, secondary or contact email) matches an outside attendee; ProTech people (users, `@protechaudiovideo.com`) are never the match. Timeline entry "Meeting notes: <title>" with overview, action items, attendees and transcript link; stored in `core.meeting_notes`. Several or no matching customers → review list. | Plan 5.12. | `handleFireflies`, `meeting_notes` | server "files the meeting note…" |

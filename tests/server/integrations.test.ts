@@ -1,6 +1,6 @@
 // Communications integrations (docs/features/integrations.md, INTG-001..INTG-044). No real network calls: JustCall and
 // Fireflies post to the app with supertest, Fireflies / Google Calendar / Slack are reached only through fakes.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -42,6 +42,8 @@ beforeEach(async () => {
   setSlackFetch(fail);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   setFirefliesFetch(null);
   setGoogleCalendarFetch(null);
   setSlackFetch(null);
@@ -120,7 +122,7 @@ describe('JustCall webhook', () => {
     expect(tl).toHaveLength(1);
     expect(tl[0]!.kind).toBe('call');
     expect(tl[0]!.title).toBe('Incoming call from (267) 555-0100 (4 min 5 s)');
-    expect(tl[0]!.body).toContain('Recording: https://recordings.justcall.io/abc.mp3');
+    expect(tl[0]!.body).not.toContain('https://recordings.justcall.io/abc.mp3');
     expect(tl[0]!.occurredAt.toISOString()).toBe('2026-12-10T15:04:00.000Z');
 
     const report = { ...call({ justcall_ai: { call_summary: 'Confirm site visit.', transcript: 'Private transcript' } }), type: 'jc.call_ai_generated' };
@@ -131,6 +133,63 @@ describe('JustCall webhook', () => {
     expect(updated[0]!.body).toContain('JustCall AI summary:\nConfirm site visit.');
     expect(updated[0]!.body).not.toContain('Private transcript');
     expect(JSON.stringify(await db.select().from(integrationEvents))).not.toContain('Confirm site visit.');
+  });
+
+  it('serves only matched calls, merges speaker turns once, and protects ranged audio playback', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const c = await customer('Jane Doe');
+    await db.insert(contacts).values({ customerId: c.id, name: 'Jane Doe', mobile: '267.555.0100' });
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    expect((await post(call())).body.status).toBe('filed');
+    const changed = { ...call({ call_info: { recording: 'https://recordings.justcall.io/late.mp3' } }), type: 'call.updated' };
+    expect((await post(changed)).body.status).toBe('filed');
+    expect((await post(changed)).body.status).toBe('duplicate');
+    const data = { call_info: {}, justcall_ai: { call_transcription: [{ speaker_name: 'Jane', sentence: 'Hi.' }, { speaker_id: 0, sentence: 'Hello!' }] } };
+    const report = { ...call(data), type: 'jc.call_ai_generated' };
+    expect((await post(report)).body.status).toBe('filed');
+    expect((await post(report)).body.status).toBe('duplicate');
+    expect((await post({ ...call({ ...data, contact_number: '6105550199' }), type: 'jc.call_ai_generated' })).body.status).toBe('duplicate');
+    const base = '/api/crm/customers/' + c.id;
+    const list = (await admin.get(base + '/timeline?kind=call').expect(200)).body.items;
+    expect(list).toHaveLength(1);
+    expect(list[0].call).toMatchObject({ hasTranscript: true, hasRecording: true });
+    expect(JSON.stringify(list)).not.toMatch(/Hello!|abc.mp3/);
+    const path = base + '/calls/' + list[0].id;
+    await request(app).get(path).expect(401);
+    await admin.get(path.replace(c.id, (await customer('Other')).id)).expect(404);
+    const detail = (await admin.get(path).expect(200)).body;
+    expect(detail).toEqual({ transcript: 'Jane: Hi.\nSpeaker 0: Hello!', recordingUrl: path + '/audio' });
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('abc', { status: 206, headers: {
+      'content-type': 'audio/mpeg', 'content-range': 'bytes 0-2/99',
+    } })).mockResolvedValueOnce(Response.redirect('https://127.0.0.1/private'));
+    vi.stubGlobal('fetch', fetch);
+    await admin.get(path + '/audio').set('Range','bytes=0-2').expect(206).expect('Content-Range', 'bytes 0-2/99');
+    expect(fetch.mock.calls[0]![0]).toBe('https://recordings.justcall.io/late.mp3');
+    expect(fetch.mock.calls[0]![1].headers).toEqual({ Range: 'bytes=0-2', 'Accept-Encoding': 'identity' });
+    await admin.get(path + '/audio').expect(502);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses verified call IDs to retrieve real transcription and keeps outgoing misses outbound', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const c = await customer('Jane Doe');
+    await db.insert(contacts).values({ customerId: c.id, name: 'Jane Doe', mobile: '267.555.0100' });
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await post(call({ id: 355, call_info: { direction: 'Outgoing', type: 'unanswered' } }));
+    const [event] = await timeline(c.id);
+    expect(event!.title).toBe('Outgoing call to (267) 555-0100 (no answer)');
+    const path = '/api/crm/customers/' + c.id + '/calls/' + event!.id;
+    await db.update(timelineEvents).set({ body: 'From JustCall\nRecording: https://recordings.justcall.io/old.mp3' });
+    vi.stubEnv('JUSTCALL_API_KEY', 'key').stubEnv('JUSTCALL_API_SECRET', 'secret');
+    const fetch = vi.fn().mockResolvedValueOnce(json({ data: { id: 355, call_sid: 'CA1', call_transcription: [{ sentence: 'Actual text' }] } }));
+    vi.stubGlobal('fetch', fetch);
+    expect((await admin.get(path).expect(200)).body).toEqual({ transcript: 'Actual text', recordingUrl: path + '/audio' });
+    expect(fetch.mock.calls[0]![0]).toContain('/v2.1/calls_ai/355?fetch_transcription=true');
+    expect(fetch.mock.calls[0]![1].headers.Authorization).toBe('key:secret');
   });
 
   it('ignores SMS, other unrelated events and unfinished calls before claiming an ID', async () => {
@@ -159,7 +218,7 @@ describe('JustCall webhook', () => {
     expect((await post(call())).body.status).toBe('duplicate');
     const [row] = await db.select().from(matchReviews);
     expect(row!.payload).toMatchObject({ events: [{ title:'Voicemail from (267) 555-0100', body:expect.stringContaining('Callback requested') }] });
-    expect(JSON.stringify(row!.payload)).toContain('https://recordings.justcall.io/abc.mp3');
+    expect(JSON.stringify(row!.payload)).not.toContain('https://recordings.justcall.io/abc.mp3');
     expect(JSON.stringify(row!.payload)).toContain('Voicemail transcript: Please call back');
     expect(JSON.stringify(row!.payload)).toContain('Call notes: Ask for Jane');
   });

@@ -68,6 +68,7 @@ async function courier(page: Page, jobId: string, action: 'plan' | 'receive') {
             : {
                 action,
                 itemId: part.id,
+                existing: part.requirement ? { requirementId: part.requirement, revision: part.revision } : undefined,
                 room: 'Theater',
                 quantity: 1,
                 phase: 'commissioning',

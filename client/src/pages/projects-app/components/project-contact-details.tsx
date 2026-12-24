@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -94,7 +95,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
         </button>
         {!open && project.clientPhone?.trim() && (
           <a
-            href={`tel:${project.clientPhone}`}
+            href={justCallHref(project.clientPhone)}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted/60"
             aria-label={`Call ${project.clientPhone}`}
           >
@@ -214,7 +215,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
                     {!hasValue ? (
                       <span className="text-muted-foreground">Not provided</span>
                     ) : key === "clientPhone" || key === "clientEmail" ? (
-                      <a className="text-primary underline-offset-4 hover:underline" href={`${key === "clientPhone" ? "tel" : "mailto"}:${value}`}>
+                      <a className="text-primary underline-offset-4 hover:underline" href={key === "clientPhone" ? justCallHref(value) : "mailto:" + value}>
                         {value}
                       </a>
                     ) : value}

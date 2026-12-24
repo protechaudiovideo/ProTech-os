@@ -163,7 +163,7 @@ test('review the installed guide, publish only that version to a fixture portal,
   await card.scrollIntoViewIfNeeded();
   await snapshot('today-due');
   await card.getByRole('link').click();
-  await expect(page.getByRole('link', { name: /Call \(215\)/ })).toHaveAttribute('href', 'tel:+12155550143');
+  await expect(page.getByRole('link', { name: /Call \(215\)/ })).toHaveAttribute('href', 'justcall://+12155550143');
   await noOverflow(page);
   await snapshot('call');
   const ticket = await send('service/tickets', { siteId: site.id, jobId, title: 'Music player replacement' });
