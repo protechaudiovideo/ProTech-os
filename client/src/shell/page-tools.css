@@ -39,6 +39,15 @@
 .universal-row:has(h1:empty) h1 { display: none; }
 @media (max-width: 767px) {
   .universal-slot:not(:has(.pilot-dock)) + [data-shell-main] { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Let long detail titles wrap between the back arrow and a single link
+     or section command. Multi-action toolbars still need a full second line. */
+  .universal-row:has(> [data-app-back]):has(
+    > .universal-tools > .page-actions[data-module-tabs="end"]:only-child > button:only-child,
+    > .universal-tools > .page-actions:only-child > a:only-child
+  ) .universal-heading {
+    flex: 1 1 35%;
+    max-width: max-content;
+  }
   .universal-row .pilot-search { flex: 1; }
   .universal-row .page-actions { margin-left: auto; }
   .universal-row .pilot-action > button { white-space: nowrap; }
