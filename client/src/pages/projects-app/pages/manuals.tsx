@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 import { GuideLinks } from '../components/guide-links';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
@@ -393,9 +395,9 @@ export default function Manuals() {
   const editAction = "gap-1 md:rounded-full max-md:flex-1 max-md:min-w-0 max-md:min-h-11! max-md:flex-col max-md:gap-0.5 max-md:px-0 max-md:text-xs";
 
   return (
-    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode ? "md:pb-44" : "md:pb-28")} data-testid="page-manuals">
+    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode && "md:pb-44")} data-testid="page-manuals">
       <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
+        <PageHeader title="Product Manuals" />
         <p className="text-muted-foreground mt-1">
           Upload PDFs for project equipment. For exact catalog matches, name a file like “Brand - Model1, Model2 - Installation.pdf”.
         </p>
@@ -518,25 +520,26 @@ export default function Manuals() {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 max-sm:basis-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            aria-label="Search manuals"
-            placeholder="Search…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-manuals"
-          />
-        </div>
         <Badge variant="secondary" data-testid="text-manual-count">
           {error ? "Unavailable" : isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
         </Badge>
-        {!isEditMode && manuals.length > 0 && (
-          <Button size="sm" variant="ghost" className="text-primary" onClick={() => setIsEditMode(true)}>
-            <EditIcon /> Edit
+        {!isEditMode && <PageTools search={
+          <div className="relative min-w-0 flex-1 max-sm:basis-full">
+            <Search className="pointer-events-none absolute z-10 left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              aria-label="Search manuals"
+              placeholder="Search…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9"
+              data-testid="input-search-manuals"
+            />
+          </div>
+        } action={manuals.length > 0 && (
+          <Button size="sm" onClick={() => setIsEditMode(true)} aria-label="Edit manuals" data-testid="button-toggle-edit-mode">
+            <EditIcon /> <span>Edit</span>
           </Button>
-        )}
+        )} />}
         {manuals.length > 0 && (
           <Button
             variant="outline"
@@ -715,11 +718,8 @@ export default function Manuals() {
       )}
 
       {/* On phones Done shares the accessory row so it can't overlap the selection actions. */}
-      {createPortal(
-        <div data-floating-bar="" className={isEditMode
-          ? "fixed inset-x-3 bottom-[var(--shell-accessory-bottom)] z-[9999] mx-auto flex max-w-md items-center gap-1 rounded-2xl border bg-card/95 p-1 shadow-lg backdrop-blur-md md:contents"
-          : "contents"}>
-          {isEditMode && (
+      {isEditMode && createPortal(
+        <div data-floating-bar="" className="fixed inset-x-3 bottom-[var(--shell-accessory-bottom)] z-[9999] mx-auto flex max-w-md items-center gap-1 rounded-2xl border bg-card p-1 shadow-lg backdrop-blur-md md:contents">
             <div className="contents md:fixed md:inset-x-0 md:bottom-[calc(6rem+var(--shell-bottom-inset))] md:z-[9999] md:mx-auto md:flex md:w-fit md:items-center md:gap-1.5 md:rounded-full md:border md:bg-card md:px-3 md:py-2 md:shadow-lg">
               <Button
                 variant="ghost"
@@ -783,21 +783,9 @@ export default function Manuals() {
                 </>
               )}
             </div>
-          )}
-          <button
-            className={cn(
-              "fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] h-14 w-14 rounded-full shadow-lg flex items-center justify-center transition-transform active:scale-90",
-              isEditMode
-                ? "md:bg-green-600 md:text-white md:hover:bg-green-700 max-md:static max-md:h-11 max-md:w-auto max-md:flex-1 max-md:flex-col max-md:gap-0.5 max-md:text-xs max-md:font-semibold max-md:text-primary max-md:shadow-none"
-                : "bg-primary text-primary-foreground hover:bg-primary/90"
-            )}
-            aria-label={isEditMode ? "Done" : "Edit manuals"}
-            onClick={() => isEditMode ? exitEditMode() : setIsEditMode(true)}
-            data-floating-action=""
-            data-testid="button-toggle-edit-mode"
-          >
-            {isEditMode ? <><Check className="size-4 md:size-5" /><span className="md:hidden">Done</span></> : <EditIcon />}
-          </button>
+          <Button size="sm" className="md:fixed md:bottom-6 md:right-6 md:z-[9999]" onClick={exitEditMode} data-testid="button-toggle-edit-mode">
+            <Check /> Done
+          </Button>
         </div>,
         document.body
       )}

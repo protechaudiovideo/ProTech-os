@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 import { test, expect } from '@playwright/test';
 import { login } from './login';
 import pg from 'pg';
@@ -43,8 +44,10 @@ test('service contract navigation, responsive layout and keyboard search', async
       await page.goto('/service');
       await expect(page.getByTestId('stat-open')).toBeVisible();
       await capture('');
-      await page.getByTestId('tab-service-contracts').filter({ visible: true }).first().click();
+      await openSection(page, 'tab-service-contracts');
       const search = page.getByRole('searchbox', { name: 'Search agreements' });
+      await expect(search).toHaveCount(1);
+      await expect(page.getByRole('button', { name: 'Go back' })).toHaveCount(1);
       await search.focus();
       await page.keyboard.type('Example Avenue');
       await expect(
@@ -60,6 +63,8 @@ test('service contract navigation, responsive layout and keyboard search', async
         .first()
         .click();
       await expect(page.getByText('Billing and activation')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Go back' })).toHaveCount(1);
+      await expect(page.getByRole('link', { name: /← Contracts/ })).toHaveCount(0);
       await capture('detail-');
       await page.goto('/service/overview');
       await expect(page.getByText('Needs attention')).toBeVisible();

@@ -1,19 +1,13 @@
-// The shared page chrome every ProTech OS module uses (plan §5.11): one page title with its description and
-// actions (PageHeader), and one row of underline section tabs (ModuleTabs), modelled on the Customers pages.
-// The shell owns identity, theme, user and search; a module owns only its tabs and its content.
-//
-//  - ModuleTabs sits at the top of a module, right under the shell header, on desktop. On phones (D-50) it becomes
-//    the floating bar at the bottom of the screen in place of the OS tabs. Rarely used pages (settings, audit logs,
-//    admin) go in a menu at the end of the row (the bar's More) instead of being top-level tabs.
-//  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
-//    heroes or eyebrows above it.
-import { type ComponentType, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+// Section links stay in the module router. Portals put them in the global header
+// on wide screens, or the title dropdown on compact screens.
+import { PageSlots } from '@/shell/PageTools';
+import { type ComponentType, type ReactNode, useEffect, useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
-import { ChevronDown, MoreHorizontal } from 'lucide-react';
-import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarStrip, barItemClass } from '@/shell/PhoneNav';
+import { Check, ChevronDown, MoreHorizontal } from 'lucide-react';
+
+
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -138,11 +132,6 @@ export type TabLinkComponent = ComponentType<{
  * shows as active while one of its pages is open. `bleed` stretches the row edge to edge under the shell header (the
  * shell's main area has p-4 / sm:p-6). `end` sits at the right end (status chips, a page's actions).
  *
- * On phones (D-50) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
- * tabs replace the OS tabs there (shell/app-bar.tsx, shell/PhoneNav.tsx), same labels, links and test ids. The bar
- * defaults to four places: when there are more, the first three tabs stay and the rest join the `more` pages behind
- * the bar's More item. Only `end` stays at the top of the page. A second ModuleTabs on a page, and the tabs of an OS
- * page (Inbox), stay in the page as a row.
  */
 export function ModuleTabs({
   tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', fixedPhoneTabs = 0, label, end, bleed = false, className, location: locationOverride, linkComponent,
@@ -170,27 +159,38 @@ export function ModuleTabs({
   const extra = more.filter((t) => !t.hidden);
   const activeExtra = extra.find((t) => isTabActive(t, location));
   const nav = useTabStrip(location);
-  const bar = useAppBarContext();
-  const id = useId();
-  const inBar = useAppBarClaim(id, label, !!bar && bar.phone && !!bar.slot && !bar.osPage);
-
-  if (inBar && bar?.slot) {
-    return (
-      <>
-        {end && (
-          <div className={cn('flex min-h-11 min-w-0 items-center justify-end gap-2', bleed ? '-mx-4 -mt-4 mb-2 px-4' : className ? 'px-4 pt-1' : 'mb-2')} data-module-tabs="end">
-            {end}
-          </div>
-        )}
-        {createPortal(
-          <AppBar
-            tabs={shown} more={extra} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
-            location={location} TabLink={TabLink} fixed={fixedPhoneTabs}
-          />,
-          bar.slot,
-        )}
-      </>
-    );
+  const slots = useContext(PageSlots);
+  if (slots) {
+    const items = [...shown, ...extra];
+    const current = items.find(t => isTabActive(t, location)) ?? shown[0];
+    const count = Math.min(4, fixedPhoneTabs || 4);
+    const direct = shown.slice(0, count).filter(t => !t.onSelect);
+    const overflow = items.filter(t => !direct.includes(t));
+    return <>
+      {slots.sections && createPortal(
+        <nav className="pilot-sections" aria-label={label}>
+          {direct.map(t => (
+            <TabLink key={t.href} href={t.href} aria-current={isTabActive(t, location) ? 'page' : undefined}
+              data-testid={t.testId ?? 'tab-' + slug(t.label)}>{t.label}</TabLink>
+          ))}
+          {overflow.length > 0 && <DropdownMenu>
+            <DropdownMenuTrigger className="pilot-trigger" aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'} data-testid={moreTestId}>
+              {moreLabel || 'More'} <ChevronDown size={14} aria-hidden />
+            </DropdownMenuTrigger>
+            <MoreMenuContent groups={groupTabs(overflow)} location={location} TabLink={TabLink} className="pilot-menu" />
+          </DropdownMenu>}
+        </nav>, slots.sections)}
+      {slots.title && !slots.hasTitle && current && createPortal(<span>{current.label}</span>, slots.title)}
+      {slots.picker && current && createPortal(<>
+        {items.length > 1 && <DropdownMenu>
+          <DropdownMenuTrigger aria-label={label} className="pilot-trigger section-picker" data-testid="section-picker">
+            <ChevronDown size={17} aria-hidden />
+          </DropdownMenuTrigger>
+          <MoreMenuContent groups={groupTabs(items)} location={location} TabLink={TabLink} className="pilot-menu" />
+        </DropdownMenu>}
+      </>, slots.picker)}
+      {slots.tools && end && createPortal(<div className="page-actions" data-module-tabs="end">{end}</div>, slots.tools)}
+    </>;
   }
 
   const groups = groupTabs(extra);
@@ -209,7 +209,7 @@ export function ModuleTabs({
           return (
             <TabLink key={t.href} href={t.href} className={cn('module-tab', tabClass(active))} aria-current={active ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
               {t.icon && <t.icon className="size-3.5" />}
-              {bar?.phone && t.phoneLabel ? t.phoneLabel : t.label}
+              {t.label}
             </TabLink>
           );
         })}
@@ -268,79 +268,12 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
               <TabLink href={t.href} aria-current={isTabActive(t, location) ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
                 {t.icon && <t.icon className="size-4" />}
                 {t.label}
+                {isTabActive(t, location) && <Check aria-hidden className="ml-auto size-4" />}
               </TabLink>
             </DropdownMenuItem>
           ))}
         </div>
       ))}
     </DropdownMenuContent>
-  );
-}
-
-/**
- * An app's sections in the phone bar (D-50): the app's tabs in the glass pill, the bar's full width (D-51: no grid
- * button in front; the side panel is the way to other apps), the current one under the lens, and More (the overflow
- * and the app's rarely used pages) at the end.
- * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
- * "Settings" holds Settings and the audit log; a "Settings" item there read like a second Settings).
- */
-function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink, fixed }: {
-  fixed: number;
-  tabs: ModuleTab[]; more: ModuleTab[]; moreAriaLabel?: string; moreTestId: string; label: string;
-  location: string; TabLink: TabLinkComponent;
-}) {
-  const moreText = 'More';
-  const withIcon = tabs.some((t) => t.icon);
-  // Never change destinations in response to font loading, keyboard resize or route changes.
-  const barLabel = (t: ModuleTab) => t.phoneLabel ?? t.label;
-  const capacity = more.length || tabs.length > 4 ? 3 : 4;
-  const places = Math.min(fixed || capacity, tabs.length);
-  // Routing changes the selection only. Keep the same items under More even while one is active.
-  const inPill = tabs.slice(0, places);
-  const overflow = tabs.slice(places);
-  const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
-  const count = places + Number(menu.length > 0);
-  const current = inPill.find((t) => isTabActive(t, location));
-  const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
-  const value = current ? current.href : menuActive ? '(more)' : null;
-  return (
-    <div className="flex h-12 w-full min-w-0 items-center" data-app-bar={label}>
-        <BarStrip value={value} label={label}
-          index={menuActive ? places : inPill.findIndex((t) => t === current)}
-          count={count}>
-          {inPill.map((t) => {
-            const on = t === current;
-            return (
-              <TabLink
-                key={t.href}
-                href={t.href}
-                role="tab"
-                aria-selected={on}
-                aria-current={on ? 'page' : undefined}
-                aria-label={t.label}
-                className={barItemClass(on)}
-                data-testid={t.testId ?? `tab-${slug(t.label)}`}
-              >
-                <BarItemBody on={on} icon={t.icon} label={barLabel(t)} />
-              </TabLink>
-            );
-          })}
-          {menu.length > 0 && (
-            // The lens travels between options with role="tab"; the menu button inside stays a button.
-            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  className={cn(barItemClass(menuActive), 'w-full')}
-                  aria-label={moreAriaLabel ?? moreText}
-                  data-testid={moreTestId}
-                >
-                  <BarItemBody on={menuActive} icon={withIcon ? MoreHorizontal : undefined} label={moreText} />
-                </DropdownMenuTrigger>
-                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="phone-more min-w-56 max-w-[calc(100vw-2rem)] rounded-[20px] p-1.5 shadow-sheet [&_[role=menuitem]]:min-h-10!" />
-              </DropdownMenu>
-            </div>
-          )}
-        </BarStrip>
-    </div>
   );
 }

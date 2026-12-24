@@ -1,5 +1,5 @@
 // Shared bits of the Parking tickets pages (docs/features/parking-tickets.md).
-import { Camera, List, Settings } from 'lucide-react';
+import { List, Settings } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/lib/api';
@@ -22,7 +22,6 @@ export function ParkingTabs() {
       bleed
       tabs={[
         { href: '/parking-tickets', label: a.manage ? 'Tickets' : 'My tickets', icon: List, active: 'exact', testId: 'tab-parking-list' },
-        { href: '/parking-tickets/new', label: 'New ticket', icon: Camera, testId: 'tab-parking-new', hidden: !a.capture },
         { href: '/parking-tickets/settings', label: 'Settings', icon: Settings, testId: 'tab-parking-settings', hidden: !a.manage },
       ]}
     />

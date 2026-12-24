@@ -1,7 +1,6 @@
 // A job's design plans (/layout/jobs/:coreProjectId), linked from the job page; "New plan" starts one on this job.
-import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, DraftingCompass, Plus } from 'lucide-react';
+import { DraftingCompass, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ListGroup } from '@/components/ds';
 import { PageHeader } from '@/components/page-chrome';
@@ -22,10 +21,8 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
   const { job, plans } = data;
   return (
     <div className="mx-auto max-w-4xl">
-      <Link href="/" className="mb-1 inline-flex min-h-8 items-center gap-1 text-small text-ink-muted hover:text-ink"><ChevronLeft className="size-4" /> All plans</Link>
       <PageHeader title={job.name} description={[job.number, job.customerName, job.address].filter(Boolean).join(' · ')}
-        actions={start ? <Button size="sm" onClick={start} disabled={create.isPending} className="md:hidden" data-testid="button-fab-new-plan"><Plus /> New plan</Button> : undefined}
-        primaryAction={start ? { label: 'New plan', icon: Plus, onClick: start, disabled: create.isPending, testId: 'button-job-new-plan' } : undefined} />
+        actions={start && <Button size="sm" onClick={start} disabled={create.isPending} data-testid="button-job-new-plan"><Plus /> New plan</Button>} />
       <LayoutNav />
       {plans.length ? (
         <ListGroup testId="list-job-plans">{plans.map((p) => <PlanRow key={p.id} plan={p} />)}</ListGroup>

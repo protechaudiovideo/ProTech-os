@@ -144,7 +144,11 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page, browser, baseURL 
       const strip = page.locator('.qe-mobilebar');
       await expect(strip).toBeVisible();
       const footer = (await strip.boundingBox())!;
-      expect(footer.y + footer.height).toBeLessThanOrEqual((await page.locator('[data-shell-bar]').boundingBox())!.y);
+      await expect(page.locator('[data-shell-bar], .pilot-dock')).toHaveCount(0);
+      await expect(page.getByTestId('page-toolbar')).toHaveCount(1);
+      const gap = (await page.evaluate(() => window.innerHeight)) - footer.y - footer.height;
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThan(footer.height);
       await expect(page.locator('[data-shell-main]')).toHaveCSS('overflow-y', 'visible');
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const totals = (await page.locator('.qe-aside').boundingBox())!;
@@ -517,6 +521,17 @@ test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent in
   await expect(dlg.getByText('Save first')).toBeVisible();
   await expect(dlg.getByLabel('What should change?')).toBeDisabled();
   await expect(dlg.getByRole('button', { name: 'Copy instruction' })).toBeDisabled();
+
+  // A direct link still goes through the editor's unsaved-changes guard.
+  await dlg.getByRole('button', { name: 'Close', exact: true }).first().click();
+  const back = page.getByRole('button', { name: 'Go back', exact: true });
+  await expect(back).toHaveCount(1);
+  await back.click();
+  await dlg.getByRole('button', { name: 'Stay' }).click();
+  await expect(rate).toHaveValue(/^130(?:[.]0+)?$/);
+  await back.click();
+  await dlg.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL(/\/proposals\/quotes$/);
 });
 
 test('FLD-056 removed (cut list A6): Proposal Studio has no example proposal', async ({ page }) => {

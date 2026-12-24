@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ds/page-header';
 import { splitQuoteAssumptions } from '@shared/proposals/proposal-text';
 import { isProjectFee } from '@shared/proposals/project-fees';
 import { PresentButton, presentationSearch, type PresentationFormat } from '../../components/proposal/PresentButton';
@@ -5,7 +6,6 @@ import DToolsHistory from '../DToolsHistory';
 import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   Bot,
   CopyPlus,
   Eye,
@@ -178,17 +178,14 @@ function Editor({ quoteId }: { quoteId: string }) {
 
   return (
     <div className={tab === 'quoting' ? 'qe qe-items' : 'qe'}>
+      <PageHeader title={draft.title} className="mb-0" />
       <header className="qe-head">
         <div className="grow" style={{ minWidth: 0 }}>
-          <nav aria-label="Breadcrumb" className="qe-crumbs small">
-            <Link to={opportunity ? `/opportunities?focus=${opportunity.id}` : '/quotes'}>
-              <ArrowLeft size={14} aria-hidden /> {opportunity ? 'Opportunity' : 'Proposals'}
-            </Link>
+          <div className="qe-crumbs small">
             <span className="mono small muted">{quote.number} · v{quote.version}</span>
             <QuoteStatusBadge status={quote.status} expired={expired} />
             {!phone && opportunity && <span className="qe-stage"><StageBadge stage={opportunity.stage} /></span>}
-          </nav>
-          <h1 className="qe-title">{draft.title}</h1>
+          </div>
           <div className="small muted qe-client-line">
             {client?.name ?? 'Unknown client'}
             {client?.contact && client.contact!==client.name ? ` · ${client.contact}` : ''}<span className="qe-validity"> · valid through {formatDateOnly(draft.expiresOn) || '—'}</span>
@@ -244,7 +241,7 @@ function Editor({ quoteId }: { quoteId: string }) {
                 { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => void openPreview('print'), disabled: previewDisabled },
               ]),
               ...(phone && !locked ? [{ label: 'Create proposal', icon: <Sparkles aria-hidden />, onSelect: () => void createProposal(), disabled: saving, separatorBefore: true }] : []),
-              ...(phone && opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
+              ...(opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
               ...(phone && (project || oppProject) ? [{ label: 'Open project', onSelect: () => navigate(`/projects/${(project ?? oppProject)!.id}`) }] : []),
               { label: 'All proposals', onSelect: () => navigate('/quotes') },
               { label: 'New version…', separatorBefore: true, icon: <CopyPlus aria-hidden />, onSelect: () => setDialog('version'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' },

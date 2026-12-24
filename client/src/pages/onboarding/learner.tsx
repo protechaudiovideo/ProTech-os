@@ -1,9 +1,10 @@
+import { PageTools } from '@/shell/PageTools';
 // The trainee's other screens (ONB-030..ONB-065): the Training Library, outside tools, help requests, equipment receipts
 // and the team (Dale shown as an AI assistant, not a person).
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, LifeBuoy, Package, Search, Smartphone, UserRound, Wrench } from 'lucide-react';
+import { BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, LifeBuoy, Package, Search, Smartphone, UserRound, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { EmptyState, Segmented, StatusBadge, type StatusTone } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -32,10 +33,14 @@ export function LibraryPage() {
   return (
     <OnbPage>
       <PageHeader title="Library" description="Use the handbook for current procedures. Find training lessons and quizzes below." actions={<HandbookButton />} />
-      <div className="relative mb-2">
-        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" className="h-10 pl-9 text-base md:text-sm" data-testid="input-library-search" />
-      </div>
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" className="min-w-0 pl-9" data-testid="input-library-search" />
+          </div>
+        }
+      />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
       {data && !data.length && <EmptyState icon={BookOpen} title="Nothing matches" description="Try another word." onClearFilter={q ? () => setQ('') : undefined} />}
@@ -56,7 +61,6 @@ export function LibraryItemPage({ id }: { id: string }) {
   if (error || !data) return <OnbPage><Problem error={error} /></OnbPage>;
   return (
     <OnbPage>
-      <Link href="/onboarding/library" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Library</Link>
       <PageHeader title={data.title} description={[data.topic, `${data.estimatedMinutes} min`, trainingLabel(data)].filter(Boolean).join(' · ')} />
       <p className="mb-3 text-sm text-ink-muted">Library reference · Use <Link href="/onboarding" className="text-brand underline">My training</Link> to complete assigned steps.</p>
       {data.summary && <p className="mb-2 text-body">{data.summary}</p>}
@@ -231,7 +235,6 @@ export function HelpDetailPage({ id }: { id: string }) {
   if (error || !data) return <OnbPage><Problem error={error} /></OnbPage>;
   return (
     <OnbPage>
-      <Link href="/onboarding/help" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Help</Link>
       <PageHeader title={data.category} description={[data.requester, when(data.createdAt), data.isPrivate ? 'Private' : null, data.owner ? `With ${data.owner}` : null].filter(Boolean).join(' · ')} actions={<StatusBadge tone={HELP_TONE[data.status]} testId="badge-help-status">{HELP_LABEL[data.status]}</StatusBadge>} />
       <div className="rounded-xl bg-surface p-4 shadow-card">
         <p className="whitespace-pre-wrap break-words text-body">{data.description}</p>

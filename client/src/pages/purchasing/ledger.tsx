@@ -1,6 +1,8 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, FileUp, Mail, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileUp, Mail } from 'lucide-react';
 import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
@@ -8,8 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { get, post } from '@/lib/api';
-import { Pad, Section, rows } from '../clean-kit';
-import { Chip, day, errorText, nativeSelect, PurchasingTabs, useMeta } from './common';
+import { Pad, Section, rows, pillSelect } from '../clean-kit';
+import { Chip, day, errorText, PurchasingTabs, useMeta } from './common';
 import { NewDraft } from './native-returns';
 
 const base = '/api/purchasing/ledger';
@@ -184,21 +186,18 @@ export function LedgerPage() {
     <Button size="icon" variant="outline" aria-label="Previous ledger page" disabled={!offset} onClick={() => setOffset(offset - size)}><ChevronLeft /></Button>
     <Button size="icon" variant="outline" aria-label="Next ledger page" disabled={offset + size >= data.total} onClick={() => setOffset(offset + size)}><ChevronRight /></Button>
   </div> : null;
-  return <div className="mx-auto max-w-5xl" data-testid="order-ledger">
+  return <div className="w-full min-w-0" data-testid="order-ledger">
     <PurchasingTabs />
-    <PageHeader title="Order ledger" description="Purchase history, shipments and credits." className="mb-4"
-      actions={data?.canImport && <Button variant="secondary" size="sm" onClick={() => setImporting(true)} data-testid="ledger-import"><FileUp />Import CSV</Button>} />
-    {data?.canImport && <MailSettings data={data} />}
-    <div className="mb-3 flex items-center gap-2">
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input type="search" aria-label="Search ledger" placeholder="Item, SKU or order" className="h-10 pl-9" value={query} onChange={e => setQuery(e.target.value)} />
-      </div>
-      <select aria-label="Record type" className={nativeSelect + ' h-10 max-w-[40%]'} value={kind} onChange={e => { setKind(e.target.value); setOffset(0); }}>
+    <PageHeader title="Ledger" description="Purchase history, shipments and credits." className="mb-4" />
+    <PageTools
+      search={<PageSearch aria-label="Search ledger" placeholder="Search ledger" value={query} onChange={e => setQuery(e.target.value)} />}
+      action={data?.canImport && <Button variant="secondary" size="sm" onClick={() => setImporting(true)} data-testid="ledger-import"><FileUp /><span>Import CSV</span></Button>}
+      filters={<select aria-label="Record type" className={pillSelect + ' max-w-32'} value={kind} onChange={e => { setKind(e.target.value); setOffset(0); }}>
         <option value="">All types</option>
         {Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-    </div>
+      </select>}
+    />
+    {data?.canImport && <MailSettings data={data} />}
     {error ? <LoadError label="order history" error={error} retry={() => void refetch()} /> : !data ? <p role="status">Loading ledger…</p> :
       <Section title={data.total > size ? (offset + 1) + '–' + (offset + data.items.length) + ' of ' + data.total : data.total + (data.total === 1 ? ' record' : ' records')} action={pages}>
         {!data.items.length ? <Pad>{kind || q ? 'No records match these filters.' : 'No history yet. Placed orders and imported records will appear here.'}</Pad> :

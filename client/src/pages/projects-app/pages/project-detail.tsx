@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 import { ProjectLabor, LaborLine } from "../components/project-labor";
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
@@ -33,7 +34,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { 
-  ArrowLeft, 
   Search, 
   MoreHorizontal, 
   FileDown, 
@@ -819,11 +819,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}
         <header className="min-w-0 space-y-1" data-testid="project-header">
           <div className="flex items-start gap-1.5">
-            <Link href="/">
-              <Button variant="ghost" size="icon" className="-ml-2 h-8 w-8 min-h-0 shrink-0" data-testid="button-back">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            </Link>
             {editingName ? (
               <div className="flex items-center gap-2">
                 <Input
@@ -869,9 +864,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </div>
             ) : (
               <>
-                <h1 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
+                <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
                   {project.name}
-                </h1>
+                </h2>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1013,19 +1008,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         </div>
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="relative hidden md:block">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                placeholder="Search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-                data-testid="input-search-items-desktop"
-              />
-            </div>
             <div className="flex items-center justify-end gap-1 max-md:[&>button]:h-11 max-md:[&>button]:min-w-0! max-md:[&>button]:flex-1 max-md:[&>button]:flex-col max-md:[&>button]:gap-0.5 max-md:[&>button]:px-0 max-md:[&>button]:text-[11px] md:flex-wrap">
               <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1645,22 +1627,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         document.body
       )}
 
-      {/* The job page's accessory on phones (D-50, D-51): search, and the pencil for edit mode in the Room / System
-          view, one floating row above the safe area (--shell-accessory-bottom); marked
-          data-floating-bar so the page's end scrolls clear of it and overlays cover it. Hidden while editing, viewing
-          or creating an item. On desktop only the pencil floats. */}
-      {!projectMenuOpen && !isEditMode && !selectedItemId && !isCreatingItem && createPortal(
-        <div
-          className={`project-material-search fixed bottom-[var(--shell-accessory-bottom)] right-4 z-[9998] flex items-center gap-2 md:bottom-6 md:right-6 ${itemView === "system" ? "" : "md:hidden"} left-4 md:left-auto`}
-          style={{ paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
-          data-floating-bar=""
-          data-testid="project-accessory"
-        >
-          <div className="relative min-w-0 flex-1 md:hidden">
-            <Search
-              className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-300"
-              aria-hidden="true"
-            />
+      {!projectMenuOpen && !isEditMode && !selectedItemId && !isCreatingItem && (
+        <PageTools search={
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search"
               aria-label="Search project items"
@@ -1668,22 +1638,15 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-11 rounded-full! border !border-white/10 bg-[#1b1b1f]/85 pl-11 pr-4 text-base text-zinc-100 placeholder:text-zinc-400 shadow-[0_10px_30px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors focus:!outline-0 focus:!outline-none focus-visible:!border-white/10 focus-visible:!bg-[#1b1b1f]/85 focus-visible:!outline-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:!ring-offset-0"
-              data-testid="input-search-items-mobile"
+              className="pl-9"
+              data-testid={isMobile ? "input-search-items-mobile" : "input-search-items-desktop"}
             />
           </div>
-          {itemView === "system" && (
-            <button
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground hover:bg-surface-sunk"
-              onClick={() => setIsEditMode(true)}
-              aria-label="Edit items"
-              data-testid="button-toggle-edit-mode"
-            >
-              <EditIcon />
-            </button>
-          )}
-        </div>,
-        document.body
+        } action={itemView === "system" && (
+          <Button size="sm" onClick={() => setIsEditMode(true)} aria-label="Edit items" data-testid="button-toggle-edit-mode">
+            <EditIcon /> <span>Edit</span>
+          </Button>
+        )} />
       )}
 
       {/* Delete confirmation dialog */}

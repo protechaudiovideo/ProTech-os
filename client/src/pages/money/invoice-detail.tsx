@@ -5,7 +5,7 @@ import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { ArrowLeft, Copy, ExternalLink, FileText, Send, Wallet } from 'lucide-react';
+import { Copy, ExternalLink, FileText, Send, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { post } from '@/lib/api';
@@ -45,7 +45,6 @@ function InvoiceDetail({ id }: { id: string }) {
   const open = i.status !== 'void' && i.status !== 'paid';
   return (
     <div className="mx-auto max-w-4xl space-y-3">
-      <Link href="/invoices" className="inline-flex min-h-8 items-center gap-1 text-[13px] text-muted-foreground hover:underline"><ArrowLeft className="size-3.5" /> Invoices</Link>
       <PageHeader title={`Invoice ${i.number}`} description={`${i.kindLabel} · ${i.label}`} testId="text-invoice-title"
         actions={<InvoiceChip inv={i} />} className="mb-2" />
       <StatLine className="mb-0" items={[['Amount', usd(i.amountCents)], ['Paid', usd(i.paidCents)], ['Balance', usd(i.balanceCents)], ['Due', i.dueDate ? shortDay(i.dueDate) : '—']].map(([k, v]) => ({ label: k, value: v, testId: `text-invoice-${k.toLowerCase()}` }))} />

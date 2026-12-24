@@ -1,8 +1,9 @@
+import { DirectoryTools } from '../components/DirectoryTools';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ChevronRight, History } from 'lucide-react';
-import { Button, ErrorState, Input, Loading, PageHeader } from '../components/ui';
+import { Button, ErrorState, Loading, PageHeader } from '../components/ui';
 
 type Entry = {kind:string; id:string; title:string; number:string; localId:string|null; href:string};
 type Result = {
@@ -44,7 +45,7 @@ export function ProposalHistory() {
           variant={kind===key?'primary':undefined}>{name} {count}</Button>:null;
       })}
     </div>
-    <Input aria-label="Search history" placeholder="Search by name or number" value={q} onChange={e=>search(e.target.value)}/>
+    <DirectoryTools label="Search history" value={q} setValue={search} />
     {records.isLoading?<Loading/>:records.error?<ErrorState title="History unavailable" error={records.error} onRetry={()=>void records.refetch()}/>:
       <section className="card">
         {rows.length===0?<div className="card-body">No matching records</div>:rows.map(r=>

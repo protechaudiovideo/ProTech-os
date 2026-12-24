@@ -1,13 +1,12 @@
+import { PageHeader } from '@/components/page-chrome';
 import { projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Shield, ArrowLeft, History, UserPlus, UserMinus, UserCheck, UserX, Trash2 } from "lucide-react";
-import { Link } from "wouter";
+import { Shield, History, UserPlus, UserMinus, UserCheck, UserX, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 
 interface AuditLog {
@@ -83,13 +82,8 @@ export default function AdminAudit() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/settings">
-              <Button variant="ghost" size="icon" data-testid="button-back-settings">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            </Link>
             <div>
-              <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Audit Log</h1>
+              <PageHeader title="Audit Log" />
               <p className="text-muted-foreground text-sm mt-1">Review administrative actions and changes</p>
             </div>
           </div>

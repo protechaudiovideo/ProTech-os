@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Lock, Search } from 'lucide-react';
+import { ChevronRight, Lock, Search, Server, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ds';
 import { Input } from '@/components/ui/input';
@@ -10,25 +10,17 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { get, patch, post } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { ModuleTabs } from '@/components/page-chrome';
 import { MAX_HEIGHT_U, RACK_REFERENCE, type RackDoc } from '@shared/rackbuilder-rules';
 import { API, deviceName, rackSize, shortDate, type Device, type Job, type LockInfo, type RackSummary, type RackView } from './api';
 
 export function RackNav() {
   const [location] = useLocation();
-  const tabs = [
-    { href: '/', label: 'Racks', id: 'racks', active: location === '/' || location.startsWith('/jobs') || location.startsWith('/racks') },
-    { href: '/devices', label: 'Devices', id: 'devices', active: location.startsWith('/devices') },
-  ];
   return (
-    <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Rack Builder sections">
-      {tabs.map((t) => (
-        <Link key={t.href} href={t.href} data-testid={`tab-rb-${t.id}`}
-          className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', t.active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-          {t.label}
-        </Link>
-      ))}
-    </nav>
+    <ModuleTabs label="Rack Builder sections" location={location} tabs={[
+      { href: '/', label: 'Racks', icon: Server, testId: 'tab-rb-racks', active: location === '/' || location.startsWith('/jobs') || location.startsWith('/racks') },
+      { href: '/devices', label: 'Devices', icon: Cpu, testId: 'tab-rb-devices' },
+    ]} />
   );
 }
 

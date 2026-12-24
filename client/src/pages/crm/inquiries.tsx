@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { channels, channelLabel, type InquiryList, type InquiryListRow } from '@shared/inquiries';
 import { formatPhoneInput } from '@shared/phone';
 import { PageHeader, EmptyState, Segmented } from '@/components/ds';
@@ -295,11 +295,6 @@ export function InquiriesPage({ view, id }: { view: string | null; id: string | 
     <>
       <CrmNav top />
       <div className="mx-auto min-w-0 max-w-3xl [overflow-wrap:anywhere]">
-        <Button variant="link" asChild className="mb-2 min-h-11 px-0">
-          <Link href="/pipeline">
-            <ChevronLeft /> Pipeline
-          </Link>
-        </Button>
         {!allowed ? (
           <LoadError label="inquiries" error={{ status: 403 }} />
         ) : id ? (

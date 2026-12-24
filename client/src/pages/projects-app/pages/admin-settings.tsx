@@ -1,9 +1,10 @@
+import { PageHeader } from '@/components/page-chrome';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useSearch } from "wouter";
+import { Link, useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
-  Activity, ArrowDown, ArrowUp, BookOpen, Building2, ChevronLeft, ChevronRight, FolderTree, History,
+  Activity, ArrowDown, ArrowUp, BookOpen, Building2, ChevronRight, FolderTree, History,
   ListChecks, Loader2, Lock, MapPin, Monitor, Package, Plus, Settings2, Trash2, UserCheck, type LucideIcon,
 } from "lucide-react";
 import { useIsPhone } from "@/components/ds/use-phone";
@@ -73,7 +74,6 @@ const descriptions: Record<VisibleFeature, [string, string]> = {
 export default function AdminSettings() {
   const phone = useIsPhone();
   const search = useSearch();
-  const [, navigate] = useLocation();
   const section = new URLSearchParams(search).get("section");
   const active = sections.find((s) => s.id === section) ?? (phone ? undefined : sections[0]);
   const { user } = useAuth();
@@ -86,14 +86,7 @@ export default function AdminSettings() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-3 p-4 sm:p-6">
-      {phone && active && (
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate("/settings", { replace: true })}>
-          <ChevronLeft className="size-4" /> Projects settings
-        </Button>
-      )}
-      <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
-        {phone && active ? active.label : "Projects settings"}
-      </h1>
+      <PageHeader title={phone && active ? active.label : "Projects settings"} />
       <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
         {(!phone || !active) && (
           <div className="space-y-3">

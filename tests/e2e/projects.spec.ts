@@ -40,17 +40,17 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   await expect(page.getByRole('row', { name: /E2E Sonos Amp/ }).or(page.getByText('E2E Sonos Amp').filter({ visible: true })).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath('projects-detail.png'), fullPage: true });
 
-  // Plan 5.11: Settings and the audit log sit in the "Settings" menu at the end of the tabs.
-  await page.getByTestId('tab-more').click();
+  await page.getByTestId(info.project.use.isMobile ? 'section-picker' : 'tab-more').click();
   await page.getByTestId('nav-settings').click();
   if (info.project.use.isMobile) {
     await expect(page.getByRole('navigation', { name: 'Projects settings' })).toBeVisible();
     await page.getByTestId('tab-jobs').click();
     await expect(page.getByTestId('text-page-title')).toHaveText('Job defaults');
-    await page.getByRole('button', { name: 'Projects settings' }).click();
+    await page.getByRole('button', { name: 'Go back', exact: true }).click();
     await expect(page.getByTestId('tab-dropdowns')).toBeVisible();
   }
-  await page.getByTestId('nav-projects').click();
+  if (info.project.use.isMobile) await page.getByTestId('section-picker').click();
+  await page.getByTestId('nav-projects').filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/jobs\/?$/);
   expect(errors.filter((e) => !/favicon|ResizeObserver/.test(e))).toEqual([]);
 });
@@ -368,18 +368,18 @@ test('D-51: on a phone the job page’s search and pencil float above the safe a
   const project = await makeProject(page, { name: `E2E Accessory ${tag}` });
   for (let i = 0; i < 6; i++) await makeItem(page, project.id, { itemName: `E2E Accessory ${i}`, qtyRequired: 1, location: 'Den', system: 'Network' });
   await openProject(page, project);
-  const accessory = page.getByTestId('project-accessory');
+  const accessory = page.getByTestId('page-toolbar').locator('.pilot-dock');
   await expect(accessory.getByTestId('input-search-items-mobile')).toBeVisible();
   await expect(accessory.getByTestId('button-toggle-edit-mode')).toBeVisible();
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
-  const tabs = page.getByRole('navigation', { name: 'Projects sections' });
-  await expect(tabs.getByTestId('nav-projects')).toBeVisible();
+  const tabs = page.getByTestId('section-picker');
+  await expect(tabs).toBeVisible();
   expect((await tabs.boundingBox())!.y).toBeLessThan((await page.getByTestId('project-header').boundingBox())!.y);
   const acc = (await accessory.boundingBox())!;
-  expect(Math.round(page.viewportSize()!.height - (acc.y + acc.height))).toBe(8);
+  expect(Math.round(acc.y + acc.height)).toBe(page.viewportSize()!.height);
   const search = (await accessory.getByTestId('input-search-items-mobile').boundingBox())!;
   const pencil = (await accessory.getByTestId('button-toggle-edit-mode').boundingBox())!;
-  expect(Math.round(search.y + search.height)).toBe(Math.round(pencil.y + pencil.height));
+  expect(Math.round(search.y + search.height / 2)).toBe(Math.round(pencil.y + pencil.height / 2));
   // The end of the page scrolls fully above the accessory.
   for (let i = 0; i < 2; i++) {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -416,7 +416,7 @@ test('PRJ-048/049: the item editor creates items and shows Inventory status and 
   await expect(drawer.getByTestId('inventory-status').getByText('Inventory status', { exact: true })).toBeVisible();
   await expect(drawer.getByTestId('inventory-status').getByText('No update', { exact: true })).toBeVisible();
   if (isMobile) {
-    await expect(page.getByTestId('project-accessory')).toBeHidden();
+    await expect(page.getByTestId('page-toolbar').locator('.pilot-dock')).toBeHidden();
     await expect(drawer.getByRole('tab')).toHaveCount(3);
     await drawer.getByTestId('select-status-1').scrollIntoViewIfNeeded();
     await expect(drawer.getByTestId('button-save-item')).toBeInViewport();
@@ -477,16 +477,17 @@ test('PRJ-109: Reports show the total cost of a project without Returned rows', 
   await expect(page.getByTestId('text-total-project-cost')).toHaveText('$20.00');
 });
 
-test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); no D-Tools sync (D-51)', async ({ page }) => {
+test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); no D-Tools sync (D-51)', async ({ page, isMobile }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
+  if (isMobile) await page.getByTestId('section-picker').click();
   for (const tab of ['nav-projects', 'nav-reports', 'nav-product-manuals']) {
-    await expect(page.getByTestId(tab), tab).toBeVisible();
+    await expect(page.getByTestId(tab).filter({ visible: true }), tab).toBeVisible();
   }
   // Plan 5.11: the admin pages are grouped in the "Settings" menu instead of being top-level tabs.
-  await page.getByTestId('tab-more').click();
+  if (!isMobile) await page.getByTestId('tab-more').click();
   for (const tab of ['nav-settings', 'nav-audit-log']) {
-    await expect(page.getByTestId(tab), tab).toBeVisible();
+    await expect(page.getByTestId(tab).filter({ visible: true }), tab).toBeVisible();
   }
   await expect(page.locator('a[href*="replit.app"]')).toHaveCount(0);
   await expect(page.getByText('Connected apps')).toHaveCount(0);
@@ -571,5 +572,6 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   });
   const last = await rows.last().boundingBox();
   const fab = await page.getByTestId('button-toggle-edit-mode').boundingBox();
-  expect(last!.y + last!.height).toBeLessThanOrEqual(fab!.y + 1);
+  if (info.project.use.isMobile) expect(last!.y + last!.height).toBeLessThanOrEqual(fab!.y + 1);
+  else expect(fab!.y + fab!.height).toBeLessThanOrEqual(last!.y);
 });

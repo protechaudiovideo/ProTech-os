@@ -85,7 +85,7 @@ function PipelineBoard() {
   return (
     <>
     <CrmNav top />
-    <div className="mx-auto max-w-[96rem]">
+    <div className="min-w-0">
       <PageHeader
         title="Pipeline"
         description="Every lead at its stage, from first call to closeout."

@@ -1,3 +1,6 @@
+import { PageTools } from '@/shell/PageTools';
+import { Search } from "lucide-react";
+import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -118,9 +121,7 @@ export default function Reports() {
       <div className="p-3 md:p-6 max-w-7xl mx-auto space-y-4 md:space-y-6 min-w-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
-              Reports
-            </h1>
+            <PageHeader title="Reports" />
             <p className="text-muted-foreground">
               View cost and status analytics for your projects
             </p>
@@ -151,8 +152,13 @@ export default function Reports() {
           <Card>
             <CardContent className="space-y-3 py-4">
               <h3 className="text-sm font-medium">{projectsLoading ? "Loading projects…" : projects?.length ? "Open a report" : "No projects available"}</h3>
-              {!!projects?.length && <input type="search" aria-label="Search project reports" placeholder="Search projects"
-                className="h-10 w-full rounded-xl border bg-background px-3 text-base md:text-sm" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />}
+              {!!projects?.length && <PageTools search={
+                <div className="relative">
+                  <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input type="search" aria-label="Search project reports" placeholder="Search projects"
+                className="h-10 w-full rounded-xl border bg-background pl-9 pr-3 text-base md:text-sm" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
+                </div>
+              } />}
               <div className="flex flex-wrap gap-2">
                 {projects?.filter(project => project.name.toLowerCase().includes(projectSearch.trim().toLowerCase())).slice(0, projectSearch.trim() ? undefined : 5).map(project => (
                   <button key={project.id} type="button" className="min-h-11 rounded-lg bg-muted px-3 text-left text-sm hover:bg-accent [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>

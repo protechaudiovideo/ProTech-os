@@ -1,3 +1,4 @@
+import { PageTools } from "@/shell/PageTools";
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -17,8 +18,7 @@ import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
   Check,
   CheckSquare,
-  Camera, 
-  ArrowLeft, 
+  Camera,
   Trash2,
   Link as LinkIcon,
   Image,
@@ -33,7 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Link, useSearch } from "wouter";
+import { useSearch } from "wouter";
 import type { Package as PackageType, UnassignedPhoto } from "@shared/schema/protrack";
 import { formatDistanceToNow } from "date-fns";
 import { PackagePhoto } from "@/pages/protrack-app/components/package-photo";
@@ -336,18 +336,7 @@ export default function UnassignedPhotos() {
   if (packagesError && !photo) return <LoadError label="packages" error={packagesError} retry={() => void retryPackages()} />;
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-[var(--shell-header-height)] z-10 border-b bg-background">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Button asChild variant="ghost" size="icon">
-              <Link href="/" aria-label="Back to packages" data-testid="button-back">
-                <ArrowLeft className="size-4" aria-hidden />
-              </Link>
-            </Button>
-            <h1 className={`text-lg font-semibold ${selectionMode ? "hidden sm:block" : ""}`}>
-              Received Packages
-            </h1>
-          </div>
+      <PageTools action={<>
           {selectionMode ? (
             <div className="flex items-center gap-2">
               <Button
@@ -391,8 +380,32 @@ export default function UnassignedPhotos() {
               Select
             </Button>
           )}
-        </div>
-      </header>
+        {!selectionMode && !photo && <>
+        {/* Gallery upload button */}
+        <Button
+          onClick={handleGalleryClick}
+          disabled={isUploading}
+          variant="outline"
+          size="icon" aria-label="Library"
+          data-testid="button-gallery-upload"
+        >
+          <ImagePlus className="size-4" />
+        </Button>
+        {/* Camera button */}
+        <Button
+          onClick={handleCaptureClick}
+          disabled={isUploading}
+          size="icon"
+          aria-label="Camera" data-testid="button-capture-photo"
+        >
+          {isUploading ? (
+            <Loader2 className="h-6 w-6 animate-spin text-primary-foreground" />
+          ) : (
+            <Camera className="size-4" />
+          )}
+        </Button>
+        </>}
+      </>} />
 
       {/* Camera input - opens camera on mobile */}
       <input
@@ -439,33 +452,6 @@ export default function UnassignedPhotos() {
           </Tabs>
         )}
       </main>
-
-      {/* Floating action buttons */}
-      {!selectionMode && !photo && <div data-floating-action="" data-floating-bar="" className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] flex gap-3">
-        {/* Gallery upload button */}
-        <Button
-          onClick={handleGalleryClick}
-          disabled={isUploading}
-          variant="outline"
-          className="h-11 gap-2 rounded-full bg-surface px-4 shadow-lg"
-          data-testid="button-gallery-upload"
-        >
-          <ImagePlus className="size-4" /> Library
-        </Button>
-        {/* Camera button */}
-        <Button
-          onClick={handleCaptureClick}
-          disabled={isUploading}
-          className="h-11 gap-2 rounded-full px-4 shadow-lg"
-          aria-label="Camera" data-testid="button-capture-photo"
-        >
-          {isUploading ? (
-            <Loader2 className="h-6 w-6 animate-spin text-primary-foreground" />
-          ) : (
-            <><Camera className="size-4" /> Camera</>
-          )}
-        </Button>
-      </div>}
 
       <PhotoMatchDialog photo={photo} onClose={() => setPhoto(null)} />
 

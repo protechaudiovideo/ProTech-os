@@ -3,7 +3,7 @@ import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { get } from '@/lib/api';
 import { PageHeader } from '@/pages/main';
@@ -25,7 +25,6 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
   const { job, racks, equipment } = data;
   return (
     <div className="mx-auto max-w-5xl">
-      <Link href="/" className="mb-2 inline-flex items-center gap-0.5 text-small font-medium text-brand"><ChevronLeft className="size-4" /> All racks</Link>
       <PageHeader title={job.name} description={[job.number, job.customerName, job.address].filter(Boolean).join(' · ')}
         actions={canEdit ? <Button size="sm" onClick={() => setCreating(true)} data-testid="button-job-new-rack"><Plus /> New rack</Button> : null} />
       <RackNav />

@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Settings (protech-auto-sms `client/src/pages/settings.tsx`): the same tabs, cards and single Save button.
 // Changed for ProTech OS:
 //  - General: the Slack card is now "Notifications": confirmations and reschedule requests are ProTech OS
@@ -158,22 +159,20 @@ export default function SettingsPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-settings-title">Settings</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">Delivery and reminders</p>
-        </div>
-        <Button
-          className={["optouts","rules","clicksend"].includes(section) ? "hidden" : undefined}
-          onClick={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending || !canManage || JSON.stringify(form) === JSON.stringify(settings)}
-          size="sm"
-          data-testid="button-save-settings"
-        >
-          <Save className="w-4 h-4 mr-2" />
-          {saveMutation.isPending ? "Saving..." : "Save"}
-        </Button>
-      </div>
+      <PageHeader title="Settings" testId="text-settings-title"
+        actions={
+          <Button
+            className={["optouts","rules","clicksend"].includes(section) ? "hidden" : undefined}
+            onClick={() => saveMutation.mutate()}
+            disabled={saveMutation.isPending || !canManage || JSON.stringify(form) === JSON.stringify(settings)}
+            size="sm"
+            data-testid="button-save-settings"
+          >
+            <Save className="w-4 h-4 mr-2" />
+            {saveMutation.isPending ? "Saving..." : "Save"}
+          </Button>
+        }
+      />
 
       <Tabs value={section} onValueChange={setSection}>
         <TabsList aria-label="SMS settings" className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-6 [&_[role=tab]]:min-h-10">

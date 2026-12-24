@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 import { revealCrmControl } from './crm-sections';
 // The one "Speaker & amp calculator" (plan 5.11, docs/features/origin-calculator.md and kgear-calculator.md, DES-xxx):
 // one sidebar entry and home card, the Origin | KGEAR switch, old addresses redirecting, each engine's own permission,
@@ -24,20 +25,19 @@ test('one calculator entry, the Origin | KGEAR switch, and the old addresses red
   }
 
   await page.goto('/calculator/origin');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & Amp Calculator');
-  await expect(page.getByTestId('switch-engine-origin')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('link-origin-dashboard')).toBeVisible();
-  await page.getByTestId('switch-engine-kgear').click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('Origin');
+  await expect(page.getByTestId('link-origin-dashboard')).toHaveCount(1);
+  await openSection(page, 'switch-engine-kgear');
   await expect(page).toHaveURL(/\/calculator\/kgear$/);
   await expect(page.getByTestId('switch-engine-kgear')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & Amp Calculator');
+  await expect(page.getByTestId('text-page-title')).toHaveText('KGEAR');
   await expect(page.getByTestId('card-zone-0')).toBeVisible();
-  await expect(page.getByTestId('link-origin-dashboard')).toHaveCount(0);
+  await expect(page.getByTestId('link-origin-dashboard')).toHaveCount(1);
 
   // /calculator opens the engine used last.
   await page.goto('/calculator');
   await expect(page).toHaveURL(/\/calculator\/kgear$/);
-  await page.getByTestId('switch-engine-origin').click();
+  await openSection(page, 'link-origin-dashboard');
   await expect(page).toHaveURL(/\/calculator\/origin$/);
   await page.goto('/calculator');
   await expect(page).toHaveURL(/\/calculator\/origin$/);
@@ -83,8 +83,8 @@ test('each engine keeps its permission: the switch offers only engines you can o
     await expect(vaPage.getByTestId('card-module-calculator')).toBeVisible();
     await vaPage.getByTestId('card-module-calculator').click();
     await expect(vaPage).toHaveURL(/\/calculator\/kgear$/);
-    await expect(vaPage.getByTestId('switch-engine-kgear')).toBeVisible();
-    await expect(vaPage.getByTestId('switch-engine-origin')).toHaveCount(0);
+    await expect(vaPage.getByTestId('text-page-title')).toHaveText('KGEAR');
+    await expect(vaPage.getByTestId('link-origin-dashboard')).toHaveCount(0);
     await vaPage.goto('/calculator/origin');
     await expect(vaPage.getByTestId('text-not-found')).toBeVisible();
     expect((await vaPage.request.get('/api/origin/speakers')).status()).toBe(403);

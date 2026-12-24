@@ -1,3 +1,4 @@
+import { DirectoryTools } from '../../components/DirectoryTools';
 import './catalog.css';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, ChevronLeft, ChevronRight, Download, ExternalLink, FileDown, FileUp, History, PackageSearch, Plus, Search } from 'lucide-react';
@@ -12,7 +13,7 @@ import { useWs } from '../../lib/workspace';
 import { isPricePerQuote, isClientSupplied } from '@shared/proposals/catalogPricing';
 import { PricingBadge } from '../../components/StatusBadges';
 import { ProductForm } from '../../components/catalog/ProductForm';
-import { Badge, Banner, Button, EmptyState, ErrorState, Input, Loading, Money, PageHeader, ProductThumb, Select, Tabs, useToast } from '../../components/ui';
+import { Badge, Banner, Button, EmptyState, ErrorState, Loading, Money, PageHeader, ProductThumb, Select, Tabs, useToast } from '../../components/ui';
 import { CatalogMaintenance } from './CatalogMaintenance';
 import { ImportWizard } from './ImportWizard';
 
@@ -141,20 +142,17 @@ export default function Catalog() {
 
   return (
     <>
+      {tab === 'products' && <DirectoryTools label="Search catalog" value={q} setValue={setQ} create={{ label: 'Add product', open: openNew }} />}
       <PageHeader
         title="Catalog"
         sub={`${ws.catalogCount.toLocaleString()} ${ws.catalogCount === 1 ? 'product' : 'products'} in your catalog. Prices in USD. Edits apply to future proposal lines only.`}
         actions={
           <>
-            {/* Small buttons, so the three fit one row on a phone (catalog.css drops their icons there, not the names). */}
             <Button size="s" className="cat-head-btn" icon={<FileUp aria-hidden />} onClick={() => setImportOpen(true)}>
               Import price sheet
             </Button>
             <Button size="s" className="cat-head-btn" icon={<Download aria-hidden />} pending={exporting} onClick={exportCsv}>
               Export CSV
-            </Button>
-            <Button size="s" className="cat-head-btn" variant="primary" icon={<Plus aria-hidden />} onClick={openNew}>
-              Add product
             </Button>
           </>
         }
@@ -176,10 +174,6 @@ export default function Catalog() {
           <div className="stack-l">
             {(ws.catalogCount > 0 || !!q || !!category || !!pricing) && (
             <div className="cat-filters">
-              <div className="cat-search">
-                <Search size={16} aria-hidden />
-                <Input aria-label="Search catalog" placeholder="Search name, manufacturer, model, SKU, category, supplier…" value={q} onChange={(e) => setQ(e.target.value)} />
-              </div>
               <Select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">All categories</option>
                 {categories.map((c) => (

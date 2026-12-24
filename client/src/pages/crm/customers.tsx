@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
 // Overview, Jobs, Proposals, Documents, Messages, Calls, Service and Timeline tabs, with quick actions (customer-hub.tsx).
 import { justCallHref } from '@/lib/justcall';
@@ -69,14 +70,17 @@ export function CustomersPage() {
   return (
     <>
     <CrmNav top />
-    <div className="mx-auto max-w-6xl">
+    <div className="min-w-0">
       <PageHeader
         title="Clients"
         description="Inquiries stay in Pipeline until a proposal is accepted. Returning clients stay here."
-        actions={canEdit(level) ? <div className="flex items-center gap-2"><ClientArchive /><Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button></div> : null}
+        actions={canEdit(level) && <ClientArchive />}
+      />
+      <PageTools
+        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Name, email, phone, address or number" label="Search clients" testId="input-customer-search" />}
+        action={canEdit(level) && <Button aria-label="New client" size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> <span>New<span className="hidden md:inline"> client</span></span></Button>}
       />
       <div className="mb-4 space-y-2">
-        <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Name, email, phone, address or number" label="Search clients" testId="input-customer-search" />
         <div className={directoryFilters}>
           <FilterSwitch label="Directory" value={directory} onChange={(v) => { setDirectory(v); setPage(1); }} options={[{ value: 'clients', label: 'Clients' }, { value: 'all', label: 'All contacts' }]} />
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />

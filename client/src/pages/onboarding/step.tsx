@@ -5,7 +5,7 @@ import { scrollPageTop } from '@/lib/scroll-page';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ExternalLink, Info, LifeBuoy, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ExternalLink, Info, LifeBuoy, ShieldAlert, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -106,7 +106,6 @@ export function StepPage({ id }: { id: string }) {
   const c = data.content;
   return (
     <OnbPage>
-      <Link href="/onboarding" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand" data-testid="link-back"><ArrowLeft className="size-4" /> My training</Link>
       <PageHeader
         title={v.title}
         description={[KIND_LABEL[v.kind], (c?.estimatedMinutes ?? v.estimatedMinutes) ? `${c?.estimatedMinutes ?? v.estimatedMinutes} min` : null, v.helperLabel].filter(Boolean).join(' · ')}

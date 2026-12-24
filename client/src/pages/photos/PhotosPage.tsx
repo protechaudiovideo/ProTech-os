@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // The Photos app (docs/features/photos.md). Two sections (ModuleTabs, the phone's floating bar):
 //  - Projects (/photos): every project with photos, like CompanyCam (PHO-100), and one project at /photos/<key>
 //    (`job-<id>`, `customer-<id>` for a customer's photos on no job, `none` for unassigned).
@@ -35,7 +36,7 @@ export function PhotosPage() {
         <ProjectPhotosPage key={projectKey} projectKey={projectKey} />
       ) : (
         <>
-          {all && <PhotosHeader description="Browse photos by date taken." />}
+          {all && <PageHeader title="All photos" description="Browse photos by date taken." className="mb-3" />}
           {all ? <AllPhotos /> : <ProjectsHome header={(description) => <PhotosHeader description={description} />} />}
         </>
       )}
@@ -43,10 +44,8 @@ export function PhotosPage() {
   );
 }
 
-/** The page title with the one "Take photos" (it asks which job first). */
 function PhotosHeader({ description }: { description: string }) {
-  const access = usePhotoAccess();
-  return <PageHeader title="Photos" description={description} actions={access.take ? <TakePhotosDialogButton small /> : undefined} className="mb-3" />;
+  return <PageHeader title="Projects" description={description} className="mb-3" />;
 }
 
 type Filters = { order: string; q: string; jobId: string; customerId: string; tag: string; takenById: string; from: string; to: string; deleted: boolean };
@@ -71,18 +70,17 @@ function AllPhotos() {
   const active = [f.order, f.deleted, f.jobId, f.customerId, f.tag, f.takenById, f.from, f.to].filter(Boolean).length;
   return (
     <>
-      {/* Search with a small Filters button beside it on phones; the rest of the filters are compact fields (two per
-          row on phones once opened, one row on desktop), with the Deleted and Clear pills under them. */}
       <div className="mb-3 space-y-2" data-testid="photo-filters">
-        <div className="flex items-center gap-1.5">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions and tags" className="h-9 pl-8 text-base md:text-sm" aria-label="Search captions" data-testid="input-photo-search" />
+        <PageTools action={access.take && <TakePhotosDialogButton small />} search={
+          <div className="relative">
+            <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" className="h-9 pl-9 text-base md:text-sm" aria-label="Search captions" data-testid="input-photo-search" />
           </div>
+        } filters={
           <Button variant="outline" size="sm" className="h-9 shrink-0 sm:hidden" onClick={() => setMore((m) => !m)} aria-expanded={more} data-testid="button-photo-filters">
             <SlidersHorizontal /> Filters{active ? <span className="rounded-full bg-brand px-1.5 text-[11px] text-white">{active}</span> : null}
           </Button>
-        </div>
+        } />
         <div className={cn('grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', more ? 'grid' : 'hidden sm:grid')}>
           <select value={f.order} onChange={set('order')} className={field} aria-label="Date taken" data-testid="select-photo-order">
             <option value="">Newest first</option>

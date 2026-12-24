@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // Device list (D-42): the handful of devices ProTech racks, favorites first. Adding one takes 8 fields (brand, model,
 // category, rack units, depth, watts, weight; "More" for ports, PoE, outlets, half width and a picture). Managers also
 // set prices and default placement rules.
@@ -46,17 +47,18 @@ export default function DevicesPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Device library" description="Rack units determine placement and fit."
-        actions={<div className="flex gap-1.5">
-          {canManage && <Button variant="outline" size="sm" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /> Rack rules</Button>}
-          {canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
-        </div>} />
+      <PageHeader title="Devices" actions={canManage && <Button size="sm" variant="ghost" aria-label="Rack rules" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /></Button>} />
       <RackNav />
       {error && <LoadError label="rack devices" error={error} retry={() => void refetch()} />}
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Brand, model or category" className="h-9 pl-8 text-base md:text-sm" aria-label="Search devices" data-testid="input-device-search" />
-      </div>
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" className="min-w-0 pl-9" aria-label="Search devices" data-testid="input-device-search" />
+          </div>
+        }
+        action={canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
+      />
       <Card className="overflow-hidden rounded-xl border-line shadow-card">
         <CardContent className="p-0">
           <Table>

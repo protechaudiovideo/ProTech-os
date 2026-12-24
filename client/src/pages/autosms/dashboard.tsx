@@ -1,3 +1,5 @@
+import { PageHeader } from '@/components/page-chrome';
+import { PageTools } from '@/shell/PageTools';
 // Auto SMS Dashboard (protech-auto-sms `client/src/pages/dashboard.tsx`), unchanged except: ProTech OS access levels
 // hide what a person may not do (Add Event, Refresh and the menu's Send Now / Skip / Delete need "edit"), Refresh
 // says when Google Calendar is not connected, and Send Now says when a text was held because ProTech OS texting is off.
@@ -431,13 +433,9 @@ export default function Dashboard() {
     .sort((a, b) => new Date(a.eventStart).getTime() - new Date(b.eventStart).getTime());
 
   return (
-    <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-dashboard-title">Dashboard</h1>
-          <p className="text-xs md:text-sm text-muted-foreground mt-0.5">Events & SMS activity</p>
-        </div>
-        {canEdit && <div className="flex items-center gap-2">
+    <div className="p-4 md:p-6 space-y-4">
+      <PageHeader title="Dashboard" testId="text-dashboard-title"
+        actions={canEdit && (
           <Button
             variant="outline"
             size="sm"
@@ -448,11 +446,27 @@ export default function Dashboard() {
             <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>
           </Button>
+        )}
+      />
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search className="absolute left-3 z-10 pointer-events-none top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              aria-label="Search events by name or phone" placeholder="Search events"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="h-9 pl-9"
+              data-testid="input-search-events"
+            />
+          </div>
+        }
+        action={canEdit && (
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button size="sm" data-testid="button-add-event">
+              <Button size="sm" aria-label="Add event" data-testid="button-add-event">
                 <Plus className="w-4 h-4 sm:mr-1.5" />
-                Add Event
+                <span>Add<span className="hidden md:inline"> event</span></span>
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
@@ -462,8 +476,8 @@ export default function Dashboard() {
               <AddEventForm onClose={() => setIsAddOpen(false)} />
             </DialogContent>
           </Dialog>
-        </div>}
-      </div>
+        )}
+      />
 
       {statsError && <LoadError label="message totals" error={statsError} retry={() => void retryStats()} />}
       <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
@@ -526,16 +540,6 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          aria-label="Search events by name or phone" placeholder="Search name or phone..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="h-9 pl-9"
-          data-testid="input-search-events"
-        />
-      </div>
 
       <section className="min-w-0">
         <div className="flex items-end justify-between gap-3 px-1 pb-1.5">

@@ -87,7 +87,7 @@ test('technicians and project managers never see invoices; the server refuses th
 test('a technician opens a service ticket for a client and logs a free remote fix', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
   await page.goto('/service');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Service Tickets');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Tickets');
   await page.getByTestId('button-new-ticket').click();
   // Other tests add customers whose names start with Smith too; pick the seeded one by its full name.
   await page.getByTestId('input-customer-search').fill('Smith Residence');

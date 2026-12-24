@@ -44,6 +44,8 @@ export function backTarget(path: string): string | null {
     return url.slice(0, search) + (query.size ? '?' + query : '') + path.slice(url.length);
   }
   // These query parameters select actual subpages. Search terms, filters and sort order don't.
+  if (page === '/purchasing' && query.get('client')) return '/purchasing';
+  if ((page === '/jobs/settings' && query.get('section')) || page === '/jobs/admin/audit') return '/jobs/settings';
   if (page === '/pipeline') {
     if (query.get('inquiry')) return '/pipeline?inquiries=all';
     if (query.get('inquiries')) return page;

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import {
-  BandStack, BottomSheet, EmptyState, Fab, Figure, IconButton, JobHeader, ListGroup, ListRow, PageHeader, Segmented, SectionBand, StageStrip,
+  BandStack, BottomSheet, EmptyState, Figure, IconButton, JobHeader, ListGroup, ListRow, PageHeader, Segmented, SectionBand, StageStrip,
   STATUS_TONE_MEANING, StatusBadge, Timeline, useFab, type StatusTone, type TimelineStep,
 } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -30,11 +30,8 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/hooks/use-auth';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { cn } from '@/lib/utils';
-import { TabBarView } from '@/shell/PhoneNav';
-import { phoneTabs } from '@/shell/nav-model';
 
 const COLOURS: Array<{ name: string; v: string; note: string }> = [
   { name: 'canvas', v: '--canvas', note: 'Page' },
@@ -99,7 +96,6 @@ function Specimen({ label, children, className }: { label: string; children: Rea
 
 export function DesignPage() {
   const { toast } = useToast();
-  const { user } = useAuth();
   const [preview, setPreview] = useState<'light' | 'dark'>(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
   const [status, setStatus] = useState<'active' | 'delivered' | 'returns'>('active');
   const [filter, setFilter] = useState<string | null>(null);
@@ -107,12 +103,11 @@ export function DesignPage() {
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState('amp');
 
+  const [section, setSection] = useState("Packages");
   // This page's own + button (phones): what a list page does with useFab.
   useFab({ label: 'Add sample package', icon: Plus, onClick: () => toast({ title: 'The + button does the page’s main “new” action.' }), testId: 'button-fab-design' });
 
   const say = (what: string) => () => toast({ title: what });
-  const [longLabels, setLongLabels] = useState(false);
-  const tabs = user ? phoneTabs(user) : [];
 
   return (
     <div className="mx-auto max-w-5xl" data-testid="page-design">
@@ -486,17 +481,16 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" title="Phone navigation" note="Your role determines which tabs appear below. Swipe in from the left edge or tap the menu button to switch apps. The + button above the bar starts the main action for this page.">
-          <div className="grid grid-cols-1 gap-6">
-            <label className="mx-auto flex min-h-10 max-w-sm items-center gap-2 text-sm">
-              <input type="checkbox" checked={longLabels} onChange={e => setLongLabels(e.target.checked)} /> Preview long labels
-            </label>
-            <div className="relative isolate mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas [transform:translateZ(0)]">
-              <div className="h-8 border-b border-dashed border-line text-center text-xs leading-8 text-ink-muted">Safe area</div>
-              <div className="flex justify-end p-4"><Fab label="Add package" onClick={say('Add package')} testId="design-fab" /></div>
-              <TabBarView tabs={longLabels ? tabs.map(t => ({ ...t, label: t.label + ' overview' })) : tabs} current="today" counts={{ inbox: 3 }} fixed={false} />
-              <div aria-hidden className="mt-2 h-6 border-t border-dashed border-line" />
-            </div>
+        <Section id="navigation" title="App navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Keep search and the primary action together.">
+          <div className="flex items-center justify-between gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger className="text-title">{section} ⌄</DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {['Packages', 'Returns', 'History'].map(name => <DropdownMenuItem key={name} onSelect={() => setSection(name)} aria-current={section === name ? 'page' : undefined}>{name}</DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <div className="pilot-search"><input type="search" className="px-3" aria-label="Sample search" placeholder="Search" /></div>
+            <Button onClick={say('Add package')} aria-label="Add package" data-testid="design-fab"><Plus /></Button>
           </div>
         </Section>
 
@@ -507,7 +501,7 @@ export function DesignPage() {
             <ListRow icon={TriangleAlert} tone="warn" title="“That P.O. number doesn’t look right.”" meta="“P.O. numbers are PO- and four digits.”" chevron={false} />
           </ListGroup>
         </Section>
-        <p className="mt-10 text-center text-small text-ink-muted" data-testid="design-end">Spec: docs/design-system (README, tokens.json, components.css and one guide per component).</p>
+        <p className="mt-10 max-md:mb-20 text-center text-small text-ink-muted" data-testid="design-end">Spec: docs/design-system (README, tokens.json, components.css and one guide per component).</p>
       </div>
     </div>
   );

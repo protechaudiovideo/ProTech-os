@@ -32,40 +32,23 @@ for (const reduced of [false, true]) {
   test.describe(reduced ? 'Reduce Motion' : 'Standard motion', () => {
     test.use({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
 
-    test('app switch slides the previous bar out before raising the next, including from the sidebar', async ({ page }) => {
+    test('switching apps from the directory and drawer leaves only the active section menu', async ({ page }) => {
       await page.goto('/more');
-      await expect(page.locator('[data-shell-bar]')).toBeVisible();
-      // Record the compositor keyframes in-page so the runner cannot miss a short exit.
-      await page.evaluate(() => {
-        const animate = Element.prototype.animate;
-        const moves: string[] = [];
-        Object.assign(window, { moves });
-        Element.prototype.animate = function (frames, options) {
-          const result = animate.call(this, frames, options);
-          if (Array.isArray(frames) && String(frames[0]?.transform).startsWith('translateY(')) {
-            if (this.matches('[data-bar-ghost]') && this.hasAttribute('inert') && parseFloat(String(frames[1].transform).slice(11)) > 0)
-              moves.push('down');
-            if (this.matches('[data-shell-bar], [data-floating-bar]') && parseFloat(String(frames[0].transform).slice(11)) > 0)
-              moves.push(document.querySelector('[data-bar-ghost]') ? 'overlap' : 'up');
-          }
-          return result;
-        };
-        history.pushState(null, '', '/inventory');
-        dispatchEvent(new PopStateEvent('popstate'));
-      });
-      const moves = () => page.evaluate(() => (window as Window & { moves?: string[] }).moves);
-      await expect(page.locator('.inventory-dock [data-floating-bar]')).toBeVisible();
-      await expect(page.locator('[data-bar-switch]')).toHaveCount(0);
-      expect(await moves()).toEqual(reduced ? [] : ['down', 'up']);
+      const picker = page.getByTestId('section-picker');
+      const oldBars = page.locator('[data-shell-bar], [data-app-bar], [data-bar-ghost], [data-bar-switch]');
+      await page.getByTestId('more-module-inventory').click();
+      await expect(picker).toHaveAccessibleName('Inventory sections');
+      await expect(oldBars).toHaveCount(0);
       await page.getByTestId('button-sidebar-toggle').click();
       const panel = page.getByTestId('apps-panel');
       await expect(panel).toBeInViewport({ ratio: .99 });
       await panel.locator('a[href="/protrack"]').click();
       await expect(panel).toHaveCount(0);
-      await expect(page.getByTestId('package-dock')).toBeVisible();
-      await expect(page.locator('[data-bar-switch], [data-bar-ghost]')).toHaveCount(0);
-      // The drawer already faded Inventory away. It should never flash back.
-      expect(await moves()).toEqual(reduced ? [] : ['down', 'up', 'up']);
+      await expect(picker).toBeVisible();
+      await picker.click();
+      await expect(page.getByRole('menu').getByTestId('tab-packages')).toBeVisible();
+      await expect(page.getByTestId('nav-search')).toHaveCount(0);
+      await expect(oldBars).toHaveCount(0);
     });
 
     test('partial sidebar pull settles and the drawer stays operable', async ({ page }) => {
@@ -113,29 +96,16 @@ for (const reduced of [false, true]) {
       await expect(toggle).toBeFocused();
     });
 
-    for (const [route, selector] of [
-      ['/more', '[data-shell-bar]'],
-      ['/inventory', '.inventory-dock [data-floating-bar]'],
-      ['/protrack', '[data-testid="package-dock"]'],
-    ] as const) {
-      test(route + ' restores its floating bar after a reversed and cancelled sidebar swipe', async ({ page }) => {
+    for (const route of ['/more', '/inventory', '/protrack']) {
+      test(route + ' restores the header after a reversed and cancelled sidebar swipe', async ({ page }) => {
         await page.goto(route);
-        const bar = page.locator(selector);
+        const toggle = page.getByTestId('button-sidebar-toggle');
         const drawer = page.getByTestId('apps-panel');
-        await expect(bar).toBeVisible();
+        await expect(toggle).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-edge-panel', '');
-        const sample = () => bar.evaluate(el => {
-          // Check an actual control, including any fading wrapper and its hit testing.
-          // Probe the exposed side of the bar, outside the drawer's current bounds.
-          const control = el.querySelector('input[type="search"]') ?? Array.from(el.querySelectorAll('[role="tab"]')).at(-1)!;
-          const b = control.getBoundingClientRect();
-          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-          let opacity = 1;
-          for (let node: Element | null = control; node; node = node.parentElement) {
-            const style = getComputedStyle(node);
-            opacity *= style.visibility === 'visible' ? Number(style.opacity) : 0;
-          }
-          return { opacity, interactive: el.contains(hit) };
+        const interactive = () => toggle.evaluate(el => {
+          const b = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
         });
         const touch = (type: string, x: number) => page.evaluate(({ type, x }) => {
           document.body.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
@@ -145,11 +115,10 @@ for (const reduced of [false, true]) {
         const pull = async (distance: number) => {
           await touch('touchmove', 5 + distance);
           await expect.poll(() => drawer.evaluate(el => Math.round(el.getBoundingClientRect().right))).toBe(distance);
-          const state = await sample();
-          expect(state.interactive).toBe(false);
-          return state.opacity;
+          await expect(page.locator('[data-apps-panel-root]')).toHaveAttribute('inert', '');
+          return page.locator('[data-apps-panel-scrim]').evaluate(el => Number(getComputedStyle(el).opacity));
         };
-        await expect.poll(sample).toEqual({ opacity: 1, interactive: true });
+        await expect.poll(interactive).toBe(true);
         await touch('touchstart', 5);
         const first = await pull(80);
         const farther = await pull(165);
@@ -157,13 +126,13 @@ for (const reduced of [false, true]) {
         if (!reduced) {
           expect(first).toBeLessThan(1);
           expect(farther).toBeGreaterThan(0);
-          expect(farther).toBeLessThan(first);
+          expect(farther).toBeGreaterThan(first);
           expect(reversed).toBeCloseTo(first, 2);
         }
         await touch('touchcancel', 0);
         await expect(drawer).toHaveCount(0);
-        if (reduced) expect(await sample()).toEqual({ opacity: 1, interactive: true });
-        await expect.poll(sample).toEqual({ opacity: 1, interactive: true });
+        if (reduced) expect(await interactive()).toBe(true);
+        await expect.poll(interactive).toBe(true);
       });
     }
 

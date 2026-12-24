@@ -1,3 +1,4 @@
+import { PageTools } from "@/shell/PageTools";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -161,7 +162,6 @@ export default function LowStockPage() {
   if (isLoading || !stats) {
     return (
       <div className="space-y-3 p-4 lg:p-6">
-        <h1 className="font-heading text-xl font-semibold tracking-tight">Low stock</h1>
         {isError ? (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-sm">
             Couldn’t load low stock.
@@ -181,19 +181,7 @@ export default function LowStockPage() {
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 lg:space-y-6">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <h1 className="font-heading text-xl font-semibold tracking-tight flex items-center gap-2">
-                <TrendingDown className="w-4 h-4 text-warn" />
-                Low stock
-              </h1>
-              {!isMobile && (
-                <p className="text-sm text-muted-foreground mt-1">
-                  Track items that need restocking across all locations
-                </p>
-              )}
-            </div>
-
+          <PageTools action={
             <Button
               variant={isMobile ? "ghost" : "outline"}
               size="sm"
@@ -206,7 +194,7 @@ export default function LowStockPage() {
               <RefreshCw className={cn("w-4 h-4", !isMobile && "mr-2", isRefetching && "animate-spin")} />
               {!isMobile && "Refresh"}
             </Button>
-          </div>
+          } />
 
           {isError && <p role="alert" className="text-sm text-warn">Couldn’t refresh low stock. Showing the last known counts.</p>}
 

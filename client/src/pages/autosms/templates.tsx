@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Templates (protech-auto-sms `client/src/pages/templates.tsx`), unchanged except that New / Edit / Delete need
 // Auto SMS "edit" access.
 import { LoadError } from '@/components/load-error';
@@ -285,17 +286,13 @@ export default function Templates() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-templates-title">Templates</h1>
-          <p className="text-sm text-muted-foreground mt-1">Create and manage SMS message templates</p>
-        </div>
-        {canEdit && <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <div className="p-6 space-y-6">
+      <PageHeader title="Templates" testId="text-templates-title"
+        actions={canEdit && <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
-            <Button onClick={openNew} data-testid="button-new-template">
+            <Button size="sm" aria-label="New template" onClick={openNew} data-testid="button-new-template">
               <Plus className="w-4 h-4 mr-2" />
-              New Template
+              <span>New<span className="hidden md:inline"> template</span></span>
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
@@ -305,7 +302,7 @@ export default function Templates() {
             <TemplateForm template={editingTemplate} onClose={handleClose} />
           </DialogContent>
         </Dialog>}
-      </div>
+      />
 
       {error ? <LoadError label="message templates" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-4">

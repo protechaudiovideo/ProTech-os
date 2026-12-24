@@ -302,7 +302,7 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
   // A technician sees Labels only, and the activity log is closed.
   // TRK-004 changed (D-41): ProTrack's menu keeps its own links but no Sign Out; the ProTech OS shell signs out.
   await page.goto('/protrack');
-  await page.getByRole('button', { name: 'Package Track menu' }).click();
+  await page.getByRole('button', { name: /Package Track (menu|sections)/ }).click();
   await expect(page.getByTestId('link-settings')).toBeVisible();
   await expect(page.getByTestId('link-audit-logs')).toBeVisible();
   await expect(page.getByTestId('button-logout')).toHaveCount(0);
@@ -334,7 +334,7 @@ test('phone: take a photo, find a different package and link it without leaving 
   const made = await api(page, 'POST', '/packages', { trackingNumber: number, carrier: 'ups', name: 'Backpack', poNumber: 'Audio office' });
   expect(made.status).toBe(201);
   const id = made.body.id;
-  const dock = page.getByTestId('package-dock');
+  const dock = page.locator('.pilot-dock');
   await dock.getByTestId('input-search').fill('Unrelated name');
   const chooser = page.waitForEvent('filechooser');
   await dock.getByTestId('button-package-camera').click();
@@ -362,17 +362,18 @@ test('phone: take a photo, find a different package and link it without leaving 
   await expect.poll(async () => (await api(page, 'GET', `/packages/${id}`)).body.photos.length).toBe(1);
 });
 
-test('phone: the floating bottom bar keeps its frosted glass look, though it is drawn outside the module (side-by-side check)', async ({ page }, info) => {
+test('phone: only package search uses the shared glass treatment', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'the bar is phone-only');
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack');
   await expect(app(page)).toBeVisible();
-  const bar = page.locator('.protrack-portal .glass-panel').first();
+  const bar = page.locator('.pilot-search input');
+  await expect(page.getByTestId('button-package-camera')).toHaveCSS('backdrop-filter', 'none');
   await expect(bar).toBeVisible();
   const style = await bar.evaluate((el) => {
     const s = getComputedStyle(el);
     return { blur: s.backdropFilter || (s as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter, shadow: s.boxShadow };
   });
-  expect(style.blur).toContain('blur(16px)');
+  expect(style.blur).toContain('blur(');
   expect(style.shadow).not.toBe('none');
 });

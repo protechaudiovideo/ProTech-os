@@ -1,3 +1,4 @@
+import { PageTools } from "@/shell/PageTools";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { packageLocationText } from "../lib/package-location";
 import { useState, useMemo, type ComponentType } from "react";
@@ -19,7 +20,7 @@ import {
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { PageHeader } from "@/components/page-chrome";
 import {
-  ArrowLeft,
+  Search,
   Plus,
   Trash2,
   Archive,
@@ -313,6 +314,12 @@ export default function AuditLogsPage() {
           }
         />
 
+        <PageTools search={<div className="relative flex w-full min-w-0 items-center">
+          <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
+          <Input type="search" aria-label="Search activity log" placeholder="Search activity" className="pl-9"
+            value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-logs" />
+        </div>} />
+
         {/* Filters */}
         <Card className="mb-4">
           <CardContent className="space-y-3 p-3 sm:p-5">
@@ -396,15 +403,6 @@ export default function AuditLogsPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="activity-search" className="text-xs text-muted-foreground">Search</Label>
-              <Input
-                id="activity-search" placeholder="Package, tracking number or details"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                data-testid="input-search-logs"
-              />
-            </div>
           </CardContent>
         </Card>
 

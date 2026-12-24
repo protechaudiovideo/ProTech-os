@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { SitePicker } from './Contracts';
 // Service plans (SVC-040..046): Essentials+, Priority, Proactive and Signature; annual billing 10% off (the default).
 // These plans track manual renewals. Automatic Stripe billing belongs to Contracts.
@@ -35,11 +37,18 @@ export function PlansPage() {
   const [adding, setAdding] = useState(false);
   const { data, isLoading, error, refetch } = useQuery<PlansView>({ queryKey: [`/api/service/plans?status=${status}`] });
   const perm = data?.permissions;
+  const [query, setQuery] = useState('');
+  const matches = data?.plans.filter(p => [p.customerName, p.siteName, planTier(p.tier)?.name ?? p.tier]
+    .join(' ').toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <ServiceTabs />
-      <PageHeader title="Service plans" description="Review coverage, renewal dates and pending approvals."
-        actions={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
+      <PageHeader title="Service plans" description="Review coverage, renewal dates and pending approvals." className="mb-4" />
+      <PageTools
+        search={<PageSearch aria-label="Search plans" placeholder="Search plans" value={query} onChange={e => setQuery(e.target.value)} />}
+        action={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> <span>Enroll<span className="max-[375px]:sr-only"> a client</span></span></Button>}
+        filters={<select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>}
+      />
       {data && (
         <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
           {data.tiers.map((t) => (
@@ -52,14 +61,13 @@ export function PlansPage() {
         </Section>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
         {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">{data.stripe.label}</span>}
       </div>
-      {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">No plans here.</p></Section>
+      {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : matches.length === 0 ? (
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">{query.trim() ? 'No matching plans.' : 'No plans here.'}</p></Section>
       ) : (
         <Section bodyClassName={rows}>
-          {data.plans.map((p) => (
+          {matches.map((p) => (
             <div key={p.id} className="grid gap-3 px-4 py-3 text-sm xl:grid-cols-[minmax(0,1fr)_14rem_21rem] xl:items-center [overflow-wrap:anywhere]" data-testid={`card-plan-${p.id}`}>
                 <div className="min-w-0">
                   <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{p.customerName}</Link>

@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-chrome';
 // Intake module, staff side: every intake is on the server (D-04), shared by the team.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'wouter';
@@ -9,7 +11,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { del, get, patch, post } from '@/lib/api';
 import { intakeAsText } from '@shared/intake/logic';
 import { atLeast, type AccessLevel } from '@shared/modules';
-import { Header, Modal, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
+import { Modal, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
 
 interface ListEntry { id: string; name: string; customerId: string | null; customerName: string | null; pct: number }
 interface Intake { site?: IntakeSite; id: string; name: string; customerId: string | null; customerName: string | null; version: number; answers: Answers; secretsHidden: boolean; secretsEnabled: boolean; clientUpdatedAt: string | null }
@@ -217,9 +219,16 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
         </Sidebar>
 
         <main className="main" inert={sidebarOpen}>
-          <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
-            aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
-          <Header name={intake?.name ?? null} />
+          <PageHeader title={intake?.name ?? 'Intake'} testId="text-intake-name"
+            actions={compact && (
+              <Button type="button" variant="secondary" size="sm" ref={sectionsButton}
+                disabled={busy} className={sidebarOpen ? 'invisible' : undefined}
+                aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
+                Sections
+              </Button>
+            )}
+          />
+          <div className="header hidden print:block"><h1>{intake?.name ?? 'Intake'}</h1></div>
           {intake?.site && <IntakeSitePanel key={intake.version} site={intake.site} customerId={intake.customerId} canEdit={canEdit}
             formAddress={answers.site_address?.value} confirm={id => reviewSite('confirm', id)}
             start={() => reviewSite('start')} refresh={() => reviewSite('refresh')} />}
@@ -227,7 +236,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
             <div className="empty-state">
               <h2>Start an intake</h2>
               <p>Create your first intake. Name it after the client or the address.</p>
-              {canEdit && <button onClick={() => open('new')} data-testid="button-intake-first">New intake</button>}
+              {canEdit && compact && <button onClick={() => open('new')} data-testid="button-intake-first">New intake</button>}
             </div>
           ) : intake ? (
             <SectionsView

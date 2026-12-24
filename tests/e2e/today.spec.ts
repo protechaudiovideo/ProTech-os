@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 // Today, the approvals inbox, search and notification choices in the browser (docs/features/today-inbox.md, TOD-xxx).
 // Runs on desktop and phone against the same database, so every step works on the second run too (dedupe keys and
 // titles carry the project name).
@@ -73,7 +74,7 @@ test('Ben answers a question and approves a purchase from the inbox in one tap; 
   await expect(page.getByTestId(`inbox-item-${aid}`)).toHaveCount(0);
   await noSideScroll(page);
 
-  await page.getByTestId('tab-inbox-answered').click();
+  await openSection(page, 'tab-inbox-answered');
   await expect(page).toHaveURL(/\/inbox\/answered$/);
   await expect(page.getByTestId(`text-inbox-answer-${qid}`)).toContainText('Monday instead');
   await expect(page.getByTestId(`status-inbox-${aid}`)).toHaveText('Approved');

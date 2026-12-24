@@ -77,8 +77,7 @@ async function checkPhoneTools(page: Page) {
 async function newPlanFor(page: Page, j: { id: string; name: string }) {
   await page.goto(`/layout/jobs/${j.id}`);
   await expect(page.getByTestId('text-page-title')).toHaveText(j.name);
-  if (phone()) await page.getByTestId('button-fab-new-plan').click();
-  else await page.getByTestId('button-job-new-plan').click();
+  await page.getByTestId('button-job-new-plan').click();
   await expect(page.getByTestId('layout-editor')).toBeVisible();
   await expect(page).toHaveURL(/\/layout\/plans\/[0-9a-f-]{36}$/);
   return page.url().split('/').pop()!;
@@ -240,7 +239,7 @@ test('tapping a floor on a phone selects it, and only Rename floor edits the nam
   await expect(page.getByRole('button', { name: 'Show Guest Suite' })).toBeVisible();
 });
 
-test('iPad keeps the canvas full width, with optional panels and an edge drawer', async ({ page, hasTouch, browserName }) => {
+test('iPad keeps the canvas full width, with optional panels and swipe back', async ({ page, hasTouch, browserName }) => {
   test.skip(!hasTouch, 'The mouse layout keeps the desktop sidebar.');
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -291,29 +290,32 @@ test('iPad keeps the canvas full width, with optional panels and an edge drawer'
   await expect(byId('tablet-toolbar')).toBeHidden();
   if (browserName === 'chromium') {
     const session = await page.context().newCDPSession(page);
-    const drawing = canvas.locator('g').first();
+    const planId = page.url().split('/').pop()!;
     // ResizeObserver fits the PDF to the new viewport after the toolbar disappears.
     await expect.poll(async () => {
       const paper = (await canvas.locator('image').first().boundingBox())!;
       return Math.round(paper.y + paper.height / 2);
     }).toBe(417);
-    const transform = await drawing.getAttribute('transform');
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 390 }] });
     for (const x of [40, 90, 155, 230]) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 390 }] });
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect(byId('apps-panel')).toHaveAttribute('data-state', 'open');
-    await expect(drawing).toHaveAttribute('transform', transform!);
-    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(new RegExp(`/layout/jobs/${j.id}$`));
     await expect(byId('apps-panel')).toBeHidden();
     await session.detach();
+    await byId('link-plan-' + planId).tap();
+    await expect(canvas).toBeVisible();
+    await floors.tap();
+    await page.getByRole('button', { name: 'Show Second Floor' }).tap();
+    await expect(byId('plan-device')).toHaveCount(1);
   }
-  await byId('button-show-tools').tap();
+  if (await byId('button-show-tools').isVisible()) await byId('button-show-tools').tap();
   await byId('button-tablet-more').tap();
   await byId('link-editor-back').tap();
   await expect(page).toHaveURL(new RegExp(`/layout/jobs/${j.id}$`));
-  await expect(page.locator('[data-shell-header]')).toHaveCount(0);
+  await expect(page.locator('[data-shell-header]')).toBeVisible();
+  await expect(byId('button-sidebar-toggle')).toHaveCount(1);
   await byId('button-sidebar-toggle').tap();
   await expect(byId('apps-panel')).toHaveAttribute('data-state', 'open');
   await byId('apps-panel').getByRole('link', { name: 'ProTech home' }).tap();

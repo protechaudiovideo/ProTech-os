@@ -1,6 +1,6 @@
 import { LoadError } from '@/components/load-error';
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Link, useParams, useLocation } from "wouter";
+import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
   Package,
-  ArrowLeft,
   TrendingDown,
   FolderOpen,
   MoreHorizontal,
@@ -42,7 +41,6 @@ const statusSeverity: Record<string, { priority: number; progress: number }> = {
 
 export default function LowStockLocationPage() {
   const params = useParams<{ locationSlug: string }>();
-  const [, navigate] = useLocation();
   const locationSlug = params.locationSlug;
   const { toast } = useToast();
 
@@ -162,17 +160,6 @@ export default function LowStockLocationPage() {
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="px-4 pt-3 pb-4 space-y-4">
           <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 max-md:size-11 min-h-0 p-0 touch-manipulation"
-              aria-label="Back to low stock"
-              data-no-edge-swipe=""
-              onClick={() => navigate("/low-stock")}
-              data-testid="button-back-low-stock"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <LocationIcon 
                 className={cn(
@@ -182,9 +169,9 @@ export default function LowStockLocationPage() {
                 style={currentLocation?.iconColor ? { color: currentLocation.iconColor } : undefined}
               />
               <div className="min-w-0">
-                <h1 className="font-semibold truncate">
+                <h2 className="font-semibold truncate">
                   {currentLocation?.name || "Location"}
-                </h1>
+                </h2>
                 <p className="text-xs text-muted-foreground">
                   {sortedItems.length} item{sortedItems.length !== 1 ? "s" : ""} need attention
                 </p>

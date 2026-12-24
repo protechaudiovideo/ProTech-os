@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // The CRM's Projects (jobs) list and the product catalog.
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
@@ -43,10 +44,12 @@ export function ProjectsPage() {
   return (
     <>
     <CrmNav top />
-    <div className="mx-auto max-w-6xl">
+    <div className="min-w-0">
       <PageHeader title="Projects" description="Each project is a job, sorted by its stage (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
+      <PageTools
+        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Project name, number or customer" label="Search projects" testId="input-project-search" />}
+      />
       <div className="mb-4 space-y-2">
-        <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Project name, number or customer" label="Search projects" testId="input-project-search" />
         <div className={directoryFilters}>
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
@@ -133,13 +136,15 @@ export function ProductsPage() {
   return (
     <>
     <CrmNav top />
-    <div className="mx-auto max-w-6xl">
+    <div className="min-w-0">
       <PageHeader
         title="Products"
         description="The one product catalog, shared by Proposals, Rack Builder and Inventory. Add and change products here."
-        actions={showCost ? <Button size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> New product</Button> : undefined}
       />
-      <DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" className="mb-4" />
+      <PageTools
+        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" />}
+        action={showCost && <Button aria-label="New product" size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> <span>New<span className="hidden md:inline"> product</span></span></Button>}
+      />
       <Card>
         <CardContent className="p-0">
           <Table>

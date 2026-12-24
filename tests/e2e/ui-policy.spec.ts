@@ -7,9 +7,9 @@ test('glass is reserved for navigation and search even on capable devices', asyn
   await page.goto('/design');
   const primary = page.getByTestId('design-button-primary');
   await expect(primary).toBeVisible();
-  const allowed = page.locator(isMobile ? '[data-tab-bar-pill][data-glass-host]' : '[data-glass-host] > #global-search-input');
-  await expect(allowed.first()).toBeAttached();
-  const unexpected = page.locator('[data-glass-host]:not([data-tab-bar-pill], [role="tablist"], :has(> input[type="search"]))');
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+  if (!isMobile) await expect(page.locator('[data-glass-host] > #global-search-input')).toBeAttached();
+  const unexpected = page.locator('[data-glass-host]:not([role="tablist"], :has(> input[type="search"]))');
   await expect(unexpected).toHaveCount(0);
   await expect(primary.locator('canvas')).toHaveCount(0);
   for (const [key, role] of [['menu', 'menu'], ['select', 'listbox'], ['dialog', 'dialog']] as const) {
@@ -28,9 +28,21 @@ test('directory filters and payment summaries stay reachable without sideways sc
   await page.setViewportSize({ width: isMobile ? 320 : 1440, height: 852 });
   for (const [route, name] of [['customers', 'clients'], ['projects', 'projects'], ['products', 'products']]) {
     await page.goto('/' + route);
-    const search = page.getByLabel('Search ' + name, { exact: true }).first();
+    const search = page.getByLabel('Search ' + name, { exact: true });
     await expect(search).toBeVisible();
-    expect((await search.boundingBox())!.height).toBeLessThanOrEqual(36);
+    const row = page.getByTestId('page-toolbar');
+    await expect(row.locator('.pilot-dock input')).toHaveCount(1);
+    await expect(page.locator('.pilot-sections:visible, [data-testid="section-picker"]:visible')).toHaveCount(1);
+    const field = (await search.boundingBox())!;
+    expect(field.height).toBeLessThanOrEqual(isMobile ? 44 : 36);
+    if (isMobile) {
+      expect(field.y).toBeGreaterThan(740);
+    } else {
+      const title = (await row.getByRole('heading').boundingBox())!;
+      expect(field.x).toBeGreaterThan(title.x + title.width);
+      expect(field.x).toBeGreaterThan(840);
+      expect(Math.abs(field.y + field.height / 2 - title.y - title.height / 2)).toBeLessThan(2);
+    }
     await search.fill('Example');
     await search.clear();
     if (route === 'projects') {
@@ -67,7 +79,7 @@ test('status controls fit on narrow phones and document titles have space beside
     revision = saved.revision;
     return saved.selectedId;
   }
-  const name = `Media room ${info.project.name} ${info.retry}`;
+  const name = `Media room ${info.project.name} ${Date.now().toString(36)}`;
   const clientId = await save({ type: 'client.save', client: { name: `Layout fixture ${name}` } });
   await save({ type: 'opportunity.create', clientId, name });
   await page.goto('/proposals/opportunities');

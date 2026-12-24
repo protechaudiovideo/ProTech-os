@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 // Photos organised by project, like CompanyCam (PHO-100..106): Worked with opens first. All lists every folder
 // (a job; a customer's photos that are on no job; unassigned) with its cover, name, address, photo count and when the
 // last photo was taken, searchable and alphabetical by default. A project opens on its own page: its
@@ -5,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
-import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
@@ -14,7 +16,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { PendingUploads, PhotoTimeline, TakePhotosButtons } from './components';
+import { PendingUploads, PhotoTimeline, TakePhotosDialogButton, TakePhotosButtons } from './components';
 import { errText, projectParams, shortWhen, useFacets, usePhotoAccess, usePhotoProject, usePhotoProjects, type OriginalProject, type PhotoProject } from './data';
 
 const SORTS = [
@@ -41,6 +43,7 @@ function readSort(): ProjectSort {
 }
 
 export function ProjectsHome({ header }: { header?: (description: string) => React.ReactNode }) {
+  const access = usePhotoAccess();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<ProjectSort>(readSort);
@@ -82,16 +85,17 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
   return (
     <div data-testid="photo-projects">
       {header?.(description)}
-      <div className="mb-2 flex items-center gap-1.5">
+      <PageTools action={access.take && <TakePhotosDialogButton small />} search={
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+          <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <input
-            value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="search" enterKeyHint="search"
-            className="h-9 w-full rounded-xl bg-surface-sunk pl-8 pr-8 text-base text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand/40 md:text-[14px]"
+            value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="text" inputMode="search" enterKeyHint="search"
+            className="h-9 w-full rounded-xl bg-surface-sunk pl-9 pr-8 text-base text-ink placeholder:text-ink-muted md:text-[14px]"
             aria-label="Search projects" data-testid="input-project-search"
           />
           {text && <button className="absolute right-0.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink" onClick={() => setText('')} aria-label="Clear search" data-testid="button-clear-project-search"><X className="size-3.5" /></button>}
         </div>
+      } filters={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-surface-sunk px-2.5 text-[13px] font-medium text-ink" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
@@ -105,7 +109,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      } />
       <div className="mb-3 flex flex-wrap items-center gap-1 sm:gap-1.5" role="group" aria-label="Which projects">
         {SCOPES.map((s) => (
           <button
@@ -271,10 +275,9 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const meta = [p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'Client photos' : null, p.number].filter(Boolean).join(' · ');
   return (
     <div data-testid="photo-project-page" data-project={p.key}>
-      <Link href="/photos" className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-[14px] font-medium text-brand" data-testid="link-back-projects"><ChevronLeft className="size-[18px]" /> Projects</Link>
       <div className="mb-3 flex flex-wrap items-start gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1">
-          <h1 className="text-[22px] font-semibold leading-7 text-ink" data-testid="text-project-name">{p.name}</h1>
+          <PageHeader title={p.name} testId="text-project-name" />
           {meta && <p className="text-[13px] leading-[18px] text-ink-muted">{meta}</p>}
           {p.address && (
             <a href={`https://maps.apple.com/?q=${encodeURIComponent(p.address)}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[13px] leading-[18px] text-ink-muted hover:text-brand" data-testid="link-project-address">

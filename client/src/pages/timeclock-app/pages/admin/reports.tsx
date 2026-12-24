@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 import { useState, useEffect, useRef } from "react";
 import { isSubcontractor, workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -820,7 +821,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h1 className="font-heading text-2xl font-semibold tracking-tight">Reports</h1>
+            <PageHeader title="Reports" />
             <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
               View and export time reports
             </p>

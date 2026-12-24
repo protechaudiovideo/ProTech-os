@@ -1,3 +1,4 @@
+import { PageTools } from "@/shell/PageTools";
 import { LoadError } from '@/components/load-error';
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useState } from "react";
@@ -179,19 +180,12 @@ export default function LogsPage() {
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="p-4 lg:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div>
-              <h1 className="font-heading text-2xl font-semibold tracking-tight">Audit Logs</h1>
-              <p className="hidden md:block text-sm text-muted-foreground mt-1">
-                Track all inventory changes and user actions
-              </p>
-            </div>
-
+          <PageTools action={
             <Button variant="outline" onClick={handleExport} data-testid="button-export-csv">
               <Download className="w-4 h-4 mr-2" />
               Export CSV
             </Button>
-          </div>
+          } />
 
           <details className="rounded-xl border bg-card px-3">
             <summary className="cursor-pointer py-3 text-sm font-medium">

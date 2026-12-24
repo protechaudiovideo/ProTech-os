@@ -26,7 +26,9 @@ test('Business expenses stays available across pages of ten clients and respects
   const expenses = page.getByRole('button', { name: 'Business expenses', exact: true });
   const rows = page.getByRole('button', { name: / Residence$/ });
   const search = page.getByRole('textbox', { name: 'Search clients' });
-  const back = page.getByRole('button', { name: 'All clients' });
+  const back = page.getByRole('button', { name: 'Go back' });
+  await expect(back).toHaveCount(0);
+  await expect(search).toHaveCount(1);
   await expect(rows).toHaveCount(10);
   await expect(rows.last()).toHaveText('Cedar Residence');
   await expect(expenses).toBeInViewport();
@@ -34,6 +36,9 @@ test('Business expenses stays available across pages of ten clients and respects
   await expenses.click();
   await expect(page.getByTestId('card-business-expenses')).toContainText('3 × Velcro roll');
   await expect(page.getByTestId('button-prepare-business')).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await expect(back).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'All clients' })).toHaveCount(0);
   await back.click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(rows).toHaveCount(1);

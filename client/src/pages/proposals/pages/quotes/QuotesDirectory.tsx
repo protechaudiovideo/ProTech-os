@@ -1,6 +1,7 @@
+import { DirectoryTools } from '../../components/DirectoryTools';
 import { matchesOpportunity, opportunityRows } from '@shared/proposals/opportunities';
 import { HistoryLink } from '../ProposalHistory';
-import { FileText, Plus, Search, UserRound } from 'lucide-react';
+import { FileText, UserRound } from 'lucide-react';
 import { CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
 import '../../components/protech/protech-os.css';
 import { useMemo, useState } from 'react';
@@ -61,17 +62,11 @@ export default function QuotesDirectory() {
 
   return (
     <div className="stack-l">
+      <DirectoryTools label="Search proposals" value={q} setValue={setQ} create={{ label: 'New proposal', open: () => setCreating(true) }} />
       <PageHeader
         title="Proposals"
         sub={`${list.length} shown · ${formatCents(shownValue, { whole: true })} total`}
-        actions={
-          <div className="row">
-            <HistoryLink />
-            <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
-              New proposal
-            </Button>
-          </div>
-        }
+        actions={<HistoryLink />}
       />
       <div className="row-between dir-controls quote-controls">
         <Segmented<Filter>
@@ -92,10 +87,6 @@ export default function QuotesDirectory() {
               Older versions
             </label>
           )}
-          <div className="input-affix dir-search" style={{ minWidth: 240 }}>
-            <Search size={15} className="affix" aria-hidden />
-            <Input aria-label="Search proposals" placeholder="Title, number or client" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
           <Select sizeVariant="s" className="dir-sort" aria-label="Sort proposals" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
             <option value="newest">Sort: Newest</option>
             <option value="value">Sort: Highest value</option>

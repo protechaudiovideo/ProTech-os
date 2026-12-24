@@ -3,7 +3,7 @@ import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // change), open questions, the saved draft (by room) and the proposal it became, Retry / Draft again,
 // and each run's time and estimated cost.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileText, HelpCircle, RefreshCw, Search, Sparkles, UserRound } from 'lucide-react';
+import { FileText, HelpCircle, RefreshCw, Search, Sparkles, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { formatCents } from '@shared/proposals/money';
@@ -60,7 +60,6 @@ export default function ConsultationDetail() {
         }
         actions={
           <>
-            <Link className="btn btn-ghost" to="/consultations"><ArrowLeft aria-hidden /> All consultations</Link>
             {c.quote && <NetworkPlanner proposalId={c.quote.id} disabled={working} />}
             {c.quote && <Link className="btn btn-primary" to={`/quotes/${c.quote.id}`} data-testid="link-open-draft"><FileText aria-hidden /> Open the draft proposal</Link>}
           </>

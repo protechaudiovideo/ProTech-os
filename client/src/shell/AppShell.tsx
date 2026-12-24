@@ -1,12 +1,8 @@
-import { AppBackProvider, AppBackButton } from "./AppBack";
-// The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
-// search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
-// main way around and a page's + button floats above the bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an
-// app the bar shows the app's sections and the header names the app (D-50: app-bar.tsx). In place of the sidebar,
-// phones and touch tablets have the side panel: every app, the same list as the Apps page, swiped in from the left edge or opened with
-// the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
-// (nav-model.ts).
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// Every signed-in module shares one global header and a page toolbar.
+import { AppBackProvider } from './AppBack';
+import { PageRow, PageSlots, usePageSlots } from './PageTools';
+import { ModuleTabs } from '@/components/page-chrome';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,12 +22,9 @@ import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
-import { buildNav, currentModule, isNavActive, isOsPage, phoneTabs, SETTINGS_ITEM, type NavItem } from './nav-model';
-import { BottomTabBar } from './PhoneNav';
+import { buildNav, currentModule, isNavActive, isOsPage, SETTINGS_ITEM, type NavItem } from './nav-model';
 import { iosMotion } from '@/components/ds/motion';
-import { BarSwitch } from './BarMotion';
 import { AppsPanel } from './AppsPanel';
-import { AppBarProvider, AppBarStore } from './app-bar';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
 import { BrandLogo } from '@/components/brand-logo';
@@ -45,19 +38,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pilot = pilotPage(location, useSearch());
   const [pilotSlot, setPilotSlot] = useState<HTMLDivElement | null>(null);
   const groups = user ? buildNav(user, allModules) : [];
-  const tabs = user ? phoneTabs(user) : [];
-  const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
-  // The phone bar's state (D-50): which app's tabs hold it, and the slot they are drawn into.
-  const [store] = useState(() => new AppBarStore());
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const slots = usePageSlots();
   const phone = useIsPhone();
   const tablet = useTouchTablet();
   const drawer = phone || tablet;
-  // These modules keep their section links in the page and the bottom edge for local actions.
-  const inlineSections = phone && /^\/(inventory|protrack|jobs|calculator|rack-builder)(?:\/|$)/.test(location);
-  const layoutEditor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
-  const immersive = tablet && /^\/layout(?:\/|$)/.test(location);
-  const showBar = !pilot && tabs.length > 0 && !inlineSections && !layoutEditor;
+  const editor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
+  const immersive = tablet && editor;
+  const finance = /^\/(?:balances|accounting|payments|invoices)(?:\/|$)/.test(location);
+  const shared = !pilot && !editor && location !== '/design';
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;
@@ -92,18 +80,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     reveal();
     return () => { observer.disconnect(); animation?.cancel(); };
   }, [section]);
-  const bar = useMemo(() => ({ store, slot: showBar ? slot : null, phone, osPage, app: appKey }), [store, slot, showBar, phone, osPage, appKey]);
-  // An OS page ends a hold on the bar at once (app-bar.tsx); another app's page lets that app take it over.
-  useLayoutEffect(() => { store.locate(osPage || !showBar ? null : appKey); }, [store, osPage, showBar, appKey]);
-
   return (
-    <AppBarProvider value={bar}>
     <PilotUser.Provider value={user}>
     <AppBackProvider>
     <FabProvider>
       <SidebarProvider isMobile={drawer}>
         <SearchShortcut />
-        {phone && <BarSwitch location={location} app={osPage ? "os" : section} store={store} />}
         <AppDrawer />
         {!drawer && <Sidebar collapsible="icon" data-testid="sidebar">
           <SidebarHeader data-sidebar-search-area>
@@ -142,35 +124,41 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Sidebar>}
         <WideModules location={location} />
         <CloseMenuOnNavigate location={location} />
+        <PageSlots.Provider value={shared ? slots : null}>
         <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
           {!immersive && (
             <header data-pilot={pilot ?? undefined} data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
-              <div className="shell-menu-stack"><SidebarTrigger data-testid="button-sidebar-toggle" />{!pilot && <AppBackButton compact />}</div>
-              {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
-              {pilot ? <PilotSections kind={pilot} /> : app && (
-                <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
-                  <span className="truncate">{app.label}</span>
+              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              {pilot ? <PilotSections kind={pilot} /> : <>
+                <span className="pilot-app truncate" data-testid="text-app-title">
+                  {finance ? 'Finance' : app?.label ?? 'ProTech OS'}
                 </span>
-              )}
+                <div ref={slots.setSections} className="section-host" />
+              </>}
               <div className="ml-auto flex items-center gap-1">
                 <ThemeMenu />
                 <NotificationBell />
               </div>
             </header>
           )}
+          {shared && <PageRow />}
+          {shared && finance && user && (user.isAdmin || (user.access.balances ?? 'none') !== 'none') &&
+            <ModuleTabs label="Finance sections" tabs={[
+              { label: 'Invoices', href: '/invoices' }, { label: 'Payments', href: '/payments' },
+              { label: 'Accounting', href: '/accounting' },
+              { label: 'Account balances', href: '/balances', hidden: (user.access.balances ?? 'none') === 'none' },
+            ]} />}
           {pilot && <div className="pilot-slot" ref={setPilotSlot} />}
           <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
             <PilotSlot.Provider value={pilot ? pilotSlot : null}>{children}</PilotSlot.Provider>
           </main>
         </SidebarInset>
-        {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
-        {showBar && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} store={store} slotRef={setSlot} />}
+        </PageSlots.Provider>
         <FabOutlet />
       </SidebarProvider>
     </FabProvider>
     </AppBackProvider>
     </PilotUser.Provider>
-    </AppBarProvider>
   );
 }
 

@@ -19,7 +19,6 @@ import { PageHeader } from '@/components/page-chrome';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post } from '@/lib/api';
 import { AdminNav } from './nav';
-import { DataMoveTabs } from './datamove-tabs';
 import { ArchiveFolders } from './archive-folders';
 
 type Counts = Partial<Record<'projectsListed' | 'projectsMatched' | 'projectsReview' | 'projectsDone' | 'photosListed' | 'copied' | 'alreadyHere' | 'skipped' | 'failed' | 'retried' | 'bytes' | 'apiCalls' | 'downloads' | 'rateLimited' | 'md5Mismatch' | 'activeMs' | 'verifiedProjects' | 'verifyMissing', number>>;
@@ -120,7 +119,6 @@ export function CompanyCamMovePage() {
       <>
         <AdminNav />
         <div className="mx-auto max-w-6xl">
-          <DataMoveTabs />
           <PageHeader title="Photo archive" description="The transfer is complete. The original service is disconnected." />
           <section className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70" data-testid="photo-archive-receipt">
             <h2 className="font-semibold">{n(verified)} originals matched across {n(projects)} projects</h2>
@@ -143,7 +141,6 @@ export function CompanyCamMovePage() {
     <>
       <AdminNav />
       <div className="mx-auto max-w-6xl">
-        <DataMoveTabs />
         <PageHeader
           title={data ? "CompanyCam photo move" : "Photo archive"}
           description={data ? "Copy missing photos into Photos. CompanyCam stays read-only. Check the originals before disconnecting." : undefined}

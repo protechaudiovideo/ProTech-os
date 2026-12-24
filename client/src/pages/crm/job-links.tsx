@@ -65,7 +65,7 @@ export function JobLinksPage() {
 
       {error ? <LoadError label="job links" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-2">
-          {current && <Link className="block py-2 text-sm text-brand" href={`/projects/${encodeURIComponent(current.id)}?tab=equipment`}>Back to {jobLabel(current)} · Equipment</Link>}
+          {current && <Link className="block py-2 text-sm text-brand" href={`/projects/${encodeURIComponent(current.id)}?tab=equipment`}>{jobLabel(current)} · Equipment</Link>}
           <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
 

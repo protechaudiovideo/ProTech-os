@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // The one-screen rack builder (D-42, plan 5.10): left the short device list and "From this job" (Add all); centre the
 // front elevation (tap a device then a U, or drag on desktop); right the totals and the three checks. Every change is
@@ -6,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Cable, Tags, AlertTriangle, ArrowLeftRight, CheckCircle2, ChevronLeft, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Search, Settings2,
+  Cable, Tags, AlertTriangle, ArrowLeftRight, CheckCircle2, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Search, Settings2,
   Sparkles, Star, Trash2, Undo2, Unlock, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ import {
 import {
   API, categoryLabel, categoryTone, dateTime, deviceName, newId, rackSize, useRackAccess, type Device, type RackView, type VersionRow,
 } from './api';
-import { DeviceHeightDialog, type HeightDevice, LockBadge, RackSizeFields } from './common';
+import { DeviceHeightDialog, type HeightDevice, LockBadge, RackNav, RackSizeFields } from './common';
 import { RulesDialog } from './DevicesPage';
 import { Wiring } from './Wiring';
 import { canAddDisplay } from '@shared/rack-placement';
@@ -315,7 +316,6 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     setSelected(selected === id ? null : id);
     if (panel) showWiring(panel.deviceId);
   };
-  const back = server.job ? `/jobs/${server.job.id}` : '/';
 
   const devicePanel = (
     <DevicePanel devices={devices} lines={lines} unmatched={server.equipment?.unmatched ?? 0} placedCount={placedCount} readOnly={readOnly}
@@ -333,20 +333,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
   return (
     <div className="mx-auto max-w-[1400px] pb-28 lg:pb-6">
-      {/* Header */}
-      <div className="mb-3 flex flex-wrap items-start gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <Link href={back} className="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" data-testid="link-back">
-            <ChevronLeft className="size-4" /> {server.job ? server.job.name : 'All racks'}
-          </Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl" data-testid="text-rack-name">{doc.rack.name}</h1>
-            <LockBadge locked={server.locked} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {rackSize(doc.rack)}{server.job?.customerName ? ` · ${server.job.customerName}` : ''} · <SaveStatus state={saveState} readOnly={readOnly} locked={!!server.locked} onRetry={() => void flush()} />
-          </p>
-        </div>
+      <RackNav />
+      <PageHeader title={doc.rack.name} testId="text-rack-name" actions={<LockBadge locked={server.locked} />} />
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          {server.job && <Link href={`/jobs/${server.job.id}`} className="text-brand">{server.job.name} · </Link>}
+          {rackSize(doc.rack)}{server.job?.customerName ? ` · ${server.job.customerName}` : ''} · <SaveStatus state={saveState} readOnly={readOnly} locked={!!server.locked} onRetry={() => void flush()} />
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {!readOnly && (
             <>

@@ -1,10 +1,12 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 import { InventoryReview, SourceReview } from './source-review';
 import { ParcelComparison } from './parcel-comparison';
 import { ReleaseHandoff } from "./release-handoff";
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
+import { ChevronDown, CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ApiError, get, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -262,16 +264,12 @@ export function IntegrationHealthPage() {
   return <>
     <AdminNav/>
     <div className="mx-auto max-w-3xl space-y-3 pb-6" data-testid="integration-health">
-      <Link href="/settings/integrations" className="inline-flex min-h-9 items-center text-sm text-brand-ink"><ChevronLeft className="size-4"/>Integrations</Link>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-[23px] font-semibold leading-7 tracking-tight">Integration Health</h1>
-          <p className="mt-1 text-xs text-ink-muted" role="status">{data ? data.environment+' · '+(query.isError?'Last known status ':'Checked ')+stamp(data.checkedAt) : query.isLoading?'Checking services…':'Status unavailable'}</p>
-        </div>
-        <button aria-label="Refresh health" className="grid size-11 place-items-center rounded-full bg-muted" disabled={query.isFetching} onClick={()=>query.refetch()}>
+      <PageHeader title="Integration Health"
+        description={<span role="status">{data ? data.environment+' · '+(query.isError?'Last known status ':'Checked ')+stamp(data.checkedAt) : query.isLoading?'Checking services…':'Status unavailable'}</span>}
+        actions={<button aria-label="Refresh health" className="grid size-8 place-items-center rounded-lg hover:bg-muted" disabled={query.isFetching} onClick={()=>query.refetch()}>
           <RefreshCw className={cn('size-4',query.isFetching&&'motion-safe:animate-spin')}/>
-        </button>
-      </div>
+        </button>}
+      />
       {query.isError && <p role="alert" className="text-sm text-destructive">Refresh failed. Check your access and try again.</p>}
       {amazon && !query.isLoading && <p role={amazon==='connected' && authorized?'status':'alert'}
         className={cn('text-sm',amazon==='connected' && authorized?'text-brand-ink':'text-destructive')}>
@@ -288,15 +286,17 @@ export function IntegrationHealthPage() {
             onClick={()=>{setTab(t);setSearch('');setAttention(false);save.reset();}} disabled={save.isPending}>{tabs[t]}</button>)}
         </div>
         <p className="text-[13px] leading-5 text-ink-muted">{info[tab]}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-surface px-3 focus-within:ring-2 focus-within:ring-primary/40">
-            <Search className="size-4 shrink-0 text-ink-muted"/>
-            <input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} className="min-w-0 flex-1 bg-transparent text-base outline-none! sm:text-sm" value={search} onChange={e=>setSearch(e.target.value)}/>
-          </label>
-          {tab!=='delivery' && <button className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-muted px-3 text-xs font-medium aria-pressed:bg-brand-soft aria-pressed:text-brand-ink" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
-            <CircleAlert className="size-4"/>Needs review
-          </button>}
-        </div>
+        <PageTools
+          search={
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+              <input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} className="min-w-0 pl-9" value={search} onChange={e=>setSearch(e.target.value)} />
+            </div>
+          }
+        />
+        {tab!=='delivery' && <button className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-muted px-3 text-xs font-medium aria-pressed:bg-brand-soft aria-pressed:text-brand-ink" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
+          <CircleAlert className="size-4"/>Needs review
+        </button>}
         {save.isError && <p role="alert" className="text-sm text-destructive">Could not change this control. Refresh to check its current status.</p>}
         {save.isSuccess && !query.isError && <p className="text-sm text-brand-ink" role="status">{save.variables.title} {save.variables.enabled?'enabled':'paused'}.</p>}
         <div className="divide-y divide-line rounded-2xl border border-line bg-surface">

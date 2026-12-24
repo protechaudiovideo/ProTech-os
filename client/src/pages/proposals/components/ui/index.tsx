@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { formatCents } from '@shared/proposals/money';
 import { ApiError, errorMessage } from '../../lib/api';
+import { PageHeader as SharedPageHeader } from '@/components/ds/page-header';
 import { useTabStrip } from '@/components/page-chrome';
 import { Button as KitButton } from '@/components/ui/button';
 import { Dialog as KitDialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -342,15 +343,15 @@ export function Loading({ label = 'Loading…', rows = 3 }: { label?: string; ro
 
 export function PageHeader({ title, sub, actions, eyebrow }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <header className="page-head">
-      <div className="grow">
-        {/* One title per page (plan 5.11): what used to be an eyebrow above the title now follows the description. */}
-        <h1>{title}</h1>
-        {sub && <div className="page-sub">{sub}</div>}
-        {eyebrow && <div className="page-sub">{eyebrow}</div>}
-      </div>
-      {actions && <div className="row">{actions}</div>}
-    </header>
+    <>
+      <SharedPageHeader title={title} className="mb-0" />
+      {(sub || eyebrow || actions) && (
+        <div className="row-between">
+          {(sub || eyebrow) && <div className="grow small muted">{sub}{sub && eyebrow && ' · '}{eyebrow}</div>}
+          {actions && <div className="row">{actions}</div>}
+        </div>
+      )}
+    </>
   );
 }
 

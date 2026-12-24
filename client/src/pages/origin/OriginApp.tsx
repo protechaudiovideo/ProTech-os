@@ -11,7 +11,7 @@ import ProjectBuilder from "./project-builder";
 import DatabasePage from "./database";
 import SharedProject from "./shared-project";
 
-/** `header` is the calculator page's title with the Origin | KGEAR switch, shown under Origin's section tabs. */
+/** `header` is the shared calculator title and section menu. */
 export default function OriginApp({ header }: { header?: ReactNode }) {
   const { canManage } = useOriginAccess();
   return (

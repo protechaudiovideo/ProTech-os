@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { justCallHref } from '@/lib/justcall';
 // Client sites and their equipment register (SVC-020..026): installed lines copied from the job at closeout
 // (serials, MACs, IPs), manual additions, warranty dates, OvrC link, UniFi device health (read only), the jobs'
@@ -19,7 +21,7 @@ import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/servi
 import { NotFoundPage } from '../main';
 import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
 import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
-import { FilterBar, Pad, pillInput, rowLink, rows, Section } from '../clean-kit';
+import { Pad, rowLink, rows, Section } from '../clean-kit';
 
 interface SiteRow { id: string; name: string; address: string | null; customerId: string; customerName: string; equipment: number; openTickets: number; planTier: string | null; ovrcUrl: string | null }
 
@@ -28,11 +30,13 @@ export function SitesPage() {
   const [adding, setAdding] = useState(false);
   const { data, isLoading, error, refetch } = useQuery<{ sites: SiteRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/sites${q ? `?q=${encodeURIComponent(q)}` : ''}`] });
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <ServiceTabs />
-      <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
-        actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
-      <FilterBar><input className={`${pillInput} w-full sm:w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
+      <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout." className="mb-4" />
+      <PageTools
+        search={<PageSearch aria-label="Search client or address" placeholder="Search sites" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" />}
+        action={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> <span>New site</span></Button>}
+      />
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
       ) : (

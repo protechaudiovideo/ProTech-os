@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 // To order (PUR-020..PUR-027): what each job still needs, grouped by job and sorted by when it must be ordered
 // (order timing from the business rules). Mike or Ben checks the lines, picks vendors where routing could not,
@@ -6,9 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { CostReview, EarlyReview, StagingLink } from './procurement';
 import { LoadError } from '@/components/load-error';
 import { useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, ChevronRight, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ChevronRight, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -32,7 +34,10 @@ export function ToOrderPage() {
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
   // Undefined shows all clients. Null opens requests with no project.
-  const [selected, setSelected] = useState<string | null>();
+  const [, navigateClient] = useLocation();
+  const selection = new URLSearchParams(useSearch()).get('client');
+  const selected = selection === null ? undefined : selection === 'expenses' ? null : selection;
+  const setSelected = (id: string | null) => navigateClient('/purchasing?client=' + encodeURIComponent(id ?? 'expenses'));
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const clients = useMemo(() => {
@@ -62,19 +67,18 @@ export function ToOrderPage() {
   const held = requests.filter(r => r.status === 'open' && r.purchaseHold).reduce((sum, r) => sum + r.quantity, 0);
   const flags = requests.filter(r => r.status === 'flagged').length;
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <PurchasingTabs />
-      {detail && <Button className="mb-2" size="sm" variant="ghost" onClick={() => setSelected(undefined)}><ArrowLeft /> All clients</Button>}
       <PageHeader
         title={viewingExpenses ? expenseLabel : client?.name ?? 'To order'}
         description={detail
           ? `${units} ${units === 1 ? 'unit' : 'units'} to order${held ? ` · ${held} on hold` : ''}${flags ? ` · ${flags} flagged for review` : ''}`
           : !clients.length && hasExpenses ? 'Review purchases without a project.' : 'Select a client to review outstanding items and quantities.'}
-        actions={(meta?.canEdit || showExpenses) && <>
-          {meta?.canEdit && <Button size="sm" className="max-md:h-11" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
-          {showExpenses && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setSelected(null)}>{expenseLabel}</Button>}
-        </>}
         className="mb-4"
+      />
+      <PageTools
+        search={!detail && clients.length > 0 && <PageSearch type="text" aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
+        action={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> <span>Add item</span></Button>}
       />
       {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length && !hasExpenses ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order for active, accepted projects.</p></Section>
@@ -86,7 +90,7 @@ export function ToOrderPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {(clients.length > pageSize || search) && <Input aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
+          {showExpenses && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setSelected(null)}>{expenseLabel}</Button>}
           {(matches.length > 0 || !showExpenses) && <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             {matches.slice(current * pageSize, (current + 1) * pageSize).map(c => (
               <button key={c.id} type="button" onClick={() => setSelected(c.id)}

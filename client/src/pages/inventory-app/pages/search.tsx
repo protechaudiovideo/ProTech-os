@@ -1,9 +1,11 @@
+import { createPortal } from "react-dom";
+import { FolderSearchSlot } from "../components/layout/main-layout";
 import { getFolderIcon } from "../components/inventory/add-folder-modal";
 import { InventoryPath } from "../components/inventory/inventory-path";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { LoadError } from '@/components/load-error';
-import { useState, useEffect, useMemo, useCallback, memo } from "react";
+import { useContext, useState, useEffect, useMemo, useCallback, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { ItemRow } from "@/pages/inventory-app/components/inventory/item-row";
@@ -170,6 +172,7 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
 
 export default function SearchPage() {
   const phone = useIsPhone();
+  const searchSlot = useContext(FolderSearchSlot);
   const { selectMode, selectedIds, toggleSelection, clearSelection, isSelected } = useSelection();
   const { registerAddAction, unregisterAddAction } = useAddAction();
   const [, navigate] = useLocation();
@@ -211,16 +214,6 @@ export default function SearchPage() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // The mobile floating search field is the mobile version of this page's
-  // search input. Keep its query connected to the same results.
-  useEffect(() => {
-    const handleMobileSearch = (event: Event) => {
-      setQuery((event as CustomEvent<string>).detail);
-    };
-
-    window.addEventListener("inventory-search-query", handleMobileSearch);
-    return () => window.removeEventListener("inventory-search-query", handleMobileSearch);
-  }, []);
 
   // Register add action handler for the floating + button
   useEffect(() => {
@@ -345,39 +338,14 @@ export default function SearchPage() {
         <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4">
           {/* Search Header */}
           <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <h1 className="font-heading text-xl font-semibold tracking-tight shrink-0">{phone ? "Inventory" : "Search Inventory"}</h1>
-              {phone && (
-                <Link href="/inventory" data-testid="nav-inventory" className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-[13px] font-medium text-primary">
-                  <Folder aria-hidden className="size-4" /> Locations
-                </Link>
-              )}
-
-              <div className="relative hidden flex-1 items-center lg:flex">
-                <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none" />
-                <Input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search items, tags, locations..."
-                  className="pl-10 pr-10 h-9 w-full"
-                  data-testid="input-search"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    onClick={() => setQuery("")}
-                    data-testid="button-clear-search"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
+            {searchSlot && createPortal(<div className="relative flex items-center">
+              <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none z-10" />
+              <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search inventory" placeholder="Search inventory" className="pl-9 pr-10"
+                data-testid={phone ? "input-mobile-search" : "input-search"} />
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="ml-auto max-md:ml-0 h-8 w-8 max-md:size-10 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
+                  <Button variant="ghost" size="icon" className="absolute! right-1 size-8! min-h-0 text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
                       <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />
@@ -471,7 +439,7 @@ export default function SearchPage() {
                   </div>
                 </SheetContent>
               </Sheet>
-            </div>
+            </div>, searchSlot)}
 
             {/* Active Filters */}
             {hasFilters && (

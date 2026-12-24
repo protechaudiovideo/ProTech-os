@@ -46,7 +46,7 @@ export default function Studio() {
             </span>
           </div>
           {studio.data!.sessions.length === 0 ? (
-            <EmptyState icon={<Mic size={22} />} title="No transcripts yet" action={<Button variant="primary" onClick={() => setImporting(true)}>Import transcript</Button>}>
+            <EmptyState icon={<Mic size={22} />} title="No transcripts yet">
               Import a call to see its numbered passages, analyze it, and create a draft proposal linked to the source.
             </EmptyState>
           ) : (

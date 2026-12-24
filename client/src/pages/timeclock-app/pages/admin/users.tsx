@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 import { useAuth } from "@/hooks/use-auth";
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
@@ -459,19 +461,32 @@ export default function AdminUsers() {
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div className="flex items-end justify-between gap-x-4 gap-y-2 flex-wrap">
         <div className="w-full sm:w-auto">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Users</h1>
+          <PageHeader title="Users" />
           <p className="text-muted-foreground text-sm mt-1">
             Manage employees and tracking-only subcontractors
           </p>
         </div>
         <Button variant="outline" size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => setSubcontractorDialog({ worker: null })} data-testid="button-add-subcontractor"><Plus />Add Subcontractor</Button>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-user">
-              <Plus />
-              Add User
-            </Button>
-          </DialogTrigger>
+          <PageTools search={
+            <div className="relative min-w-[10rem] flex-1 sm:max-w-sm">
+              <Search className="pointer-events-none absolute z-10 left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                aria-label="Search users" placeholder="Search users…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+                data-testid="input-search-users"
+              />
+            </div>
+          } action={
+            <DialogTrigger asChild>
+              <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-user">
+                <Plus />
+                <span>Add User</span>
+              </Button>
+            </DialogTrigger>
+          } />
           <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingUser ? "Edit User" : "Add New User"}</DialogTitle>
@@ -583,16 +598,6 @@ export default function AdminUsers() {
 
       <div className="flex items-center gap-2 flex-wrap">
         <Select value={workerType} onValueChange={setWorkerType}><SelectTrigger aria-label="Worker type" className="w-full sm:w-48" data-testid="select-worker-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent></Select>
-        <div className="relative min-w-[10rem] flex-1 sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            aria-label="Search users" placeholder="Search users…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-users"
-          />
-        </div>
         <div className="flex w-full gap-1.5 text-sm text-muted-foreground flex-wrap">
           <span className="text-[13px] sm:hidden">{activeUsers.length} active · {activeUsers.filter(isSubcontractor).length} subcontractors</span>
           <div className="hidden flex-wrap gap-1.5 sm:flex">

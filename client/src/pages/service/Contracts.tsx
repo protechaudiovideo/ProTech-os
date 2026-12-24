@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -140,19 +142,12 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
   if (calendar) matches.sort((a, b) => (a.next_bill || a.ends || 'z').localeCompare(b.next_bill || b.ends || 'z'));
   return (
     <>
-      <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <input
-          aria-label="Search agreements"
-          type="search"
-          className={input}
-          placeholder="Search agreements"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <Button className="min-h-11!" variant={calendar ? 'default' : 'outline'} onClick={() => sort(!calendar)} aria-pressed={calendar}>
-          <CalendarDays aria-hidden /> Renewal calendar
-        </Button>
-      </div>
+      <PageTools
+        search={<PageSearch aria-label="Search agreements" placeholder="Find contract" value={q} onChange={(e) => setQ(e.target.value)} />}
+        action={<Button size="sm" aria-label="Renewal calendar" variant={calendar ? 'default' : 'outline'} onClick={() => sort(!calendar)} aria-pressed={calendar}>
+          <CalendarDays aria-hidden /> <span>Calendar</span>
+        </Button>}
+      />
       <details>
         <summary className="cursor-pointer py-2.5 font-medium text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</summary>
         <div className={formGrid}>
@@ -312,12 +307,12 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
     [view, set] = useState('list');
   const { data: d, error } = useQuery<Desk>({ queryKey: [url + '?' + query] });
   return (
-    <div className="mx-auto max-w-6xl space-y-4 text-sm">
+    <div className="w-full min-w-0 space-y-4 text-sm">
       <ServiceTabs />
       <PageHeader
         actions={!overview && d?.money && (
-          <a className={link + ' gap-2 text-sm font-medium'} href={url + '/ledger.csv'}>
-            <Download aria-hidden className="size-4" /> Export CPA ledger
+          <a className={link + ' gap-2 text-sm font-medium'} aria-label="Export CPA ledger" href={url + '/ledger.csv'}>
+            <Download aria-hidden className="size-4" /> <span className="hidden lg:inline">Export CPA ledger</span>
           </a>
         )}
         title={overview ? 'Service overview' : 'Contracts'}
@@ -965,9 +960,6 @@ export function ContractDetail({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-5xl space-y-3 text-sm [overflow-wrap:anywhere]">
       <ServiceTabs />
-      <Link className={link} href={path}>
-        ← Contracts
-      </Link>
       <PageHeader title={c.customer} description={c.site + ' · ' + (c.address || 'Confirm address')} />
       <div className="flex flex-wrap gap-4">
         <Link className={link} href={'/customers/' + c.customer_id}>

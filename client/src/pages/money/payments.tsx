@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { DToolsArchive } from './dtools-archive';
 // Finance → Payments (docs/features/payments.md PAY-030..PAY-038, PAY-050..PAY-056): every payment (Stripe card and
 // bank, checks, cash, wires) with filters, totals (received, Stripe's fees, refunds, net), CSV export, one payment's
@@ -44,9 +46,12 @@ function Payments() {
   const open = new URLSearchParams(search).get('payment');
   const setOpen = (id: string | null) => navigate(id ? `/payments?payment=${id}` : '/payments');
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4"
-        actions={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> Export CSV</a></Button>} />
+    <div className="w-full min-w-0">
+      <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4" />
+      <PageTools
+        search={<PageSearch id="pf-q" aria-label="Customer, job or invoice" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search payments" data-testid="input-payment-search" />}
+        action={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> <span><span className="max-[375px]:sr-only">Export </span>CSV</span></a></Button>}
+      />
       <DToolsArchive initial="transaction" />
       {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine wrap items={[
         { label: 'Received', value: usd(data.totals.grossCents), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data.totals.feeCents), testId: 'stat-fees' },
@@ -54,8 +59,6 @@ function Payments() {
         { label: 'Bank payments clearing', value: usd(data.totals.pendingCents), testId: 'stat-pending' },
       ]} />}
       <div data-testid="payment-filters">
-        <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
-          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
         <FilterBar wrap className="max-[390px]:[&>div]:grid-cols-[1.25fr_1fr]">
           <label htmlFor="pf-from" className={datePill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
           <label htmlFor="pf-to" className={datePill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>

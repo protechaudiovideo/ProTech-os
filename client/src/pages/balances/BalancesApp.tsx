@@ -12,7 +12,7 @@ export const BALANCES_BASE = '/balances';
 
 export default function BalancesApp() {
   return (
-    <div className="-m-4 sm:-m-6" data-testid="balances-app">
+    <div data-testid="balances-app">
       <WouterRouter base={BALANCES_BASE}>
         <Switch>
           <Route path="/" component={Home} />

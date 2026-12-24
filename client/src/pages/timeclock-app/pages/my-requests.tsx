@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Clock, ArrowLeft, LogIn, LogOut, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
-import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
+import { Clock, LogIn, LogOut, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { PageHeader } from "@/components/page-chrome";
 import { SectionLabel } from "@/pages/timeclock-app/components/location-choices";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,15 +97,7 @@ export default function MyRequests() {
 
   return (
     <div className="container max-w-2xl mx-auto px-4 pt-3 md:p-6 space-y-4">
-      {/* D-48 clean-up: a back button beside the shared page title, then grouped lists instead of a card per request. */}
-      <div className="flex items-start gap-1">
-        <Link href="/">
-          <Button variant="ghost" size="icon" className="-ml-2 mt-0.5 h-9 w-9 text-brand" aria-label="Back to Clock in" data-testid="button-back-home">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <PageHeader className="mb-0 min-w-0" title="My Requests" description="Time changes and recent decisions" />
-      </div>
+      <PageHeader title="My Requests" description="Time changes and recent decisions" />
 
       {totalRequests === 0 ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface py-3">

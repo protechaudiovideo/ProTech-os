@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AudioLines, Camera, ChevronLeft, ChevronRight, Hash, Mail, Mic, Phone, Sparkles, CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
+import { AudioLines, Camera, List, ChevronRight, Hash, Mail, Mic, Phone, Sparkles, CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -122,14 +122,10 @@ export function IntegrationsPage() {
     <>
       <AdminNav />
       <div className="mx-auto max-w-4xl">
-        <PageHeader title="Integrations" actions={
-          <Link href="/admin/health" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-brand-ink hover:underline">
-            <Activity aria-hidden className="size-4" />Integration health
-          </Link>
-        } />
+        <PageHeader title="Integrations" />
         {selected ? (
           <Link id="all-integrations" href="/admin/integrations" className="mb-2 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-brand-ink hover:underline">
-            <ChevronLeft aria-hidden className="size-4" />All integrations
+            <List aria-hidden className="size-4" />All integrations
           </Link>
         ) : (
           <div className="space-y-5" data-testid="integration-directory">

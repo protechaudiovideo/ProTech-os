@@ -7,14 +7,13 @@ import { lazy, Suspense } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
 import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clock, FileBarChart, FileText, FolderKanban, Receipt, Settings as Settings2, Users } from "lucide-react";
-import { ModuleTabs, type TabLinkComponent } from "@/components/page-chrome";
+import { ModuleTabs } from "@/components/page-chrome";
 import { getQueryFn, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { LoadError } from "@/components/load-error";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OverlayLayersProvider } from "@/components/ui/overlay-layers";
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import type { User } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
@@ -36,14 +35,6 @@ const AdminPaychecks = lazySection(() => import("@/pages/timeclock-app/pages/adm
 const SECTIONS = [Timesheet, Calendar, Settings, MyRequests, AdminProjects, AdminReports, AdminUsers, AdminRequests, AdminPaychecks];
 const NotFound = lazy(() => import("@/pages/timeclock-app/pages/not-found"));
 
-// Claim the existing bar even before the worker profile arrives. No links or
-// role-specific destinations are available during the access check.
-const LoadingSlot: TabLinkComponent = ({ className }) => (
-  <span aria-hidden="true" className={className}>
-    <Skeleton className="h-4 w-12 rounded-full" />
-  </span>
-);
-
 function AppContent() {
   usePreloadSections(SECTIONS);
   const { data: currentUser, isPending, fetchStatus, error, refetch } = useQuery<User | null>({
@@ -53,19 +44,9 @@ function AppContent() {
   });
 
   if (isPending) {
-    return (
-      <>
-      <ModuleTabs
-        label="Timeclock sections"
-        className="mb-0 bg-background px-2 sm:px-4"
-        linkComponent={LoadingSlot}
-        tabs={[0, 1, 2, 3].map(i => ({ href: `#loading-${i}`, label: 'Loading', active: false }))}
-      />
-      {fetchStatus === 'paused'
-        ? <p role="status" className="p-4 text-sm text-muted-foreground">You’re offline. Timeclock will open when you reconnect.</p>
-        : <AppOpening />}
-      </>
-    );
+    return fetchStatus === 'paused'
+      ? <p role="status" className="p-4 text-sm text-muted-foreground">You’re offline. Timeclock will open when you reconnect.</p>
+      : <AppOpening />;
   }
 
   if (error) {

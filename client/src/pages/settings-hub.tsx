@@ -1,7 +1,9 @@
+import { PageTools } from '@/shell/PageTools';
+import { ModuleTabs, PageHeader } from '@/components/page-chrome';
 import { useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import {
-  Bell, Boxes, Building2, Check, ChevronLeft, ChevronRight, CircleDollarSign, HardDrive,
+  Bell, Boxes, Building2, Check, ChevronRight, CircleDollarSign, HardDrive,
   MessagesSquare, MonitorSmartphone, PencilRuler, Search, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -135,23 +137,22 @@ export function SettingsHub() {
     .filter(g => g.rows.length)
     .sort((a, b) => rank(a.rows[0]!) - rank(b.rows[0]!)) : [current ?? groups[0]!];
   return <div className="mx-auto max-w-4xl space-y-4" data-testid="settings-hub">
-    {current && <Link href="/settings" className="-ml-1 inline-flex min-h-9 items-center text-sm text-brand-ink md:hidden" onClick={() => setSearch('')}>
-      <ChevronLeft className="size-4" /> Settings
-    </Link>}
-    <h1 className="font-heading text-[24px] font-semibold leading-7 tracking-tight">
-      <span className="md:hidden">{current?.name ?? 'Settings'}</span><span className="hidden md:inline">Settings</span>
-    </h1>
-    <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 focus-within:ring-2 focus-within:ring-primary/40">
-      <Search aria-hidden className="size-4 shrink-0 text-ink-muted" />
-      <input type="search" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings or apps"
-        value={search} onChange={e => setSearch(e.target.value)} className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none! [&::-webkit-search-cancel-button]:hidden"/>
-      {search && <button type="button" aria-label="Clear search" className="-mr-2 grid size-9 place-items-center" onClick={() => setSearch('')}><X className="size-4" /></button>}
-    </div>
-    <div className={cn('grid items-start gap-5', !filtering && 'md:grid-cols-[17.5rem_minmax(0,1fr)]')}>
-      {!filtering && <nav aria-label="Settings categories" className={cn(panel, current && 'hidden md:block')}>
+    <PageHeader title={current?.name ?? 'Settings'} />
+    {current && !filtering && <ModuleTabs label="Settings categories"
+      tabs={groups.map(({ key, name, icon }) => ({ href: '/settings/' + key, label: name, icon, testId: 'settings-' + key }))} />}
+    <PageTools search={
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+        <input type="search" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings"
+          value={search} onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"/>
+        {search && <button type="button" aria-label="Clear search" className="absolute right-0 grid size-9 place-items-center" onClick={() => setSearch('')}><X className="size-4" /></button>}
+      </div>
+    } />
+    <div className={cn('grid items-start gap-5', !current && !filtering && 'md:grid-cols-[17.5rem_minmax(0,1fr)]')}>
+      {!current && !filtering && <nav aria-label="Settings categories" className={panel}>
         {groups.map(({ key, icon: Icon, name }) => <Link key={key} href={'/settings/' + key} data-testid={'settings-' + key}
-          aria-current={(current ?? groups[0])?.key === key ? 'page' : undefined}
-          className={cn(rowStyle, !current && 'max-md:aria-[current=page]:bg-transparent')}>
+          aria-current={groups[0]?.key === key ? 'page' : undefined}
+          className={cn(rowStyle, 'max-md:aria-[current=page]:bg-transparent')}>
           <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand-ink"><Icon className="size-[18px]" /></span>
           <span className="min-w-0 flex-1 text-sm font-medium">{name}</span>
           <ChevronRight className="size-4 shrink-0 text-ink-muted"/>
@@ -159,7 +160,7 @@ export function SettingsHub() {
       </nav>}
       <div className={cn('min-w-0 space-y-4', !current && !filtering && 'hidden md:block')}>
         {results.map(g => <section key={g.key}>
-          <h2 className={cn('mb-2 px-1 text-sm font-semibold text-ink-muted', !filtering && 'hidden md:block')}>{g.name}</h2>
+          <h2 className={cn('mb-2 px-1 text-sm font-semibold text-ink-muted', !filtering && (current ? 'sr-only' : 'hidden md:block'))}>{g.name}</h2>
           {sections(g, filtering).map(([heading, rows]) => <div key={heading}>
             {heading && <h3 className="mb-1.5 mt-3 px-1 text-xs font-medium text-ink-muted">{heading}</h3>}
             <div className={panel}>

@@ -88,7 +88,7 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
       <InboxTabs lane={lane} />
       <div className="mx-auto max-w-3xl">
         <PageHeader
-          title="Inbox"
+          title={lane === 'decision' ? 'Inbox' : lane === 'waiting' ? 'Waiting' : 'Activity'}
           description={description}
           className="mb-4"
           actions={lane === 'decision' && data && data.open > 0 && !error ? <StatusBadge tone="warn" testId="text-inbox-open-count">{data.open} open</StatusBadge> : null}

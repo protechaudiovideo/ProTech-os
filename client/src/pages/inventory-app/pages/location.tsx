@@ -35,7 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
+
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -53,7 +53,6 @@ import {
   ChevronRight,
   ChevronDown,
   Package,
-  ArrowLeft,
   FolderOpen,
   FolderInput,
   FolderPlus,
@@ -908,7 +907,7 @@ export default function LocationPage() {
       ? `/location/${locationId}/${currentFolder.parentFolderId}`
       : isProjectsLocation ? "/reservations" : `/location/${locationId}`;
   }
-  useSwipeBack({ enabled: !!folderId, onBack: () => navigate(backPath) });
+
 
   // Start the five-second highlight only once the row can actually render.
   const target = highlightItemId ? items?.find(item => item.id === highlightItemId) : undefined;
@@ -1032,14 +1031,14 @@ export default function LocationPage() {
   }
 
   const folderField = (
-    <div className={folderSlot ? "relative h-full" : "relative min-w-0 flex-1 max-lg:basis-full lg:max-w-sm"}>
+    <div className="relative flex items-center">
       <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
       <Input
         aria-label="Search this folder"
         placeholder="Search this folder"
         value={folderSearch}
         onChange={(e) => setFolderSearch(e.target.value)}
-        className={cn("h-10 pl-9 pr-10", folderSlot && "h-full rounded-full! border-0 bg-transparent shadow-none focus-visible:ring-0")}
+        className="pl-9 pr-10"
         data-testid="input-folder-search"
       />
       {folderSearch && (
@@ -1071,15 +1070,6 @@ export default function LocationPage() {
   }
   parts.push({ name: (folderId ? currentFolder : location)?.name ?? "Loading…" });
 
-  const backLink = (
-    <Button asChild variant="ghost" size="sm"
-      className={cn("-ml-3 touch-manipulation text-muted-foreground", phone ? "h-10 w-11 shrink-0 p-0" : "min-h-10 max-w-full")}>
-      <Link href={backPath} aria-label={phone ? "Back" : undefined} data-testid="button-back" data-no-edge-swipe="">
-        <ArrowLeft className={phone ? "size-4" : "size-4 mr-1"} />
-        {!phone && <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>}
-      </Link>
-    </Button>
-  );
   const addFolder = canEdit && location && !folderId && (
     <Button size="sm" variant={phone ? "ghost" : "default"} aria-label="Add Folder"
       className="max-md:h-10 max-md:w-11 max-md:shrink-0 max-md:p-0 max-md:text-primary"
@@ -1094,12 +1084,12 @@ export default function LocationPage() {
   return (
     <>
       <div className="flex-1 max-md:px-4 md:overflow-y-auto md:overflow-x-hidden md:pb-20 lg:pb-6">
-        {phone && <InventoryPath parts={parts} leading={backLink} trailing={addFolder}
+        <Link hidden href={backPath} data-inventory-parent="" />
+        {phone && <InventoryPath parts={parts} trailing={addFolder}
           currentTestId={folderId ? "text-folder-name" : "text-location-name"} />}
         <div className="md:px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {(!phone || organizing) && <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 flex-1 min-w-0">
-              {!phone && backLink}
               <div className="flex items-center gap-2">
                 {/* Icon - clickable when unlocked */}
                 {folderId ? (
@@ -1657,7 +1647,6 @@ export default function LocationPage() {
           {folderId && folderSlot && createPortal(folderField, folderSlot)}
           {folderId && !isLoading && !!items?.length && (
             <div className="flex flex-wrap items-center gap-2">
-              {!folderSlot && folderField}
               <Button
                 variant="secondary" size="sm" className="min-h-10! gap-1.5"
                 onClick={() => setSortAlphabetically(!sortAlphabetically)}

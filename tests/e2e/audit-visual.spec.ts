@@ -109,12 +109,15 @@ test('Proposals keeps its own tabs during slow workspace reads', async ({page}) 
   await page.goto('/proposals/overview');
   try {
     await expect(page.getByTestId('proposals-opening')).toBeVisible();
-    if (page.viewportSize()!.width < 768) {
-      const bar = page.getByTestId('bottom-tab-bar');
-      await expect(bar.getByText('Opps', { exact: true })).toBeVisible();
-      await expect(bar).toContainText(/Overview\s*Opps\s*Projects\s*More/);
-      await expect(bar.getByText('Today')).toHaveCount(0);
+    await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+    const phone = page.viewportSize()!.width < 768;
+    if (phone) await page.getByTestId('section-picker').click();
+    const sections = phone ? page.getByRole('menu') : page.locator('.pilot-sections');
+    for (const name of ['Overview', 'Opportunities', 'Projects']) {
+      await expect(sections.getByText(name, { exact: true })).toBeVisible();
     }
+    await expect(sections.getByText('Today')).toHaveCount(0);
+    if (phone) await page.keyboard.press('Escape');
   } finally { resolve(); }
   await expect(page.getByTestId('proposals-opening')).toContainText('does not have access');
 });
@@ -129,11 +132,9 @@ test('Timeclock loading never offers other apps or unauthorized destinations', a
   await page.goto('/timeclock');
   try {
     await expect(page.getByRole('status', {name: 'Loading Timeclock'})).toBeVisible();
-    if (page.viewportSize()!.width < 768) {
-      const bar = page.getByTestId('bottom-tab-bar');
-      await expect(bar).toBeVisible();
-      await expect(bar.locator('a:visible')).toHaveCount(0);
-    }
+    await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+    await expect(page.getByTestId('section-picker')).toBeHidden();
+    await expect(page.locator('.pilot-sections a:visible')).toHaveCount(0);
     await expect(page.getByTestId('text-timeclock-no-access')).toHaveCount(0);
   } finally { resolve(); }
 });

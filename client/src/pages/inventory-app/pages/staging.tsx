@@ -3,7 +3,8 @@ import { StagingBoard } from './staging-board';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Plus, Truck } from 'lucide-react';
+import { PageTools } from '@/shell/PageTools';
+import { Boxes, Plus, Search, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
@@ -137,15 +138,11 @@ export default function StagingPage() {
     gcTime: 0,
   });
   const close = () => setEditing(undefined);
-  const back = '/staging';
   if (!projectId)
     return <StagingBoard data={data} error={error} refresh={() => void refetch()} />;
   if (error && (!checking || !data))
     return (
       <div className="p-4">
-        <Link className="text-sm text-primary" href={back}>
-          Back to inventory
-        </Link>
         <LoadError label="room allocations" error={error} retry={() => void refetch()} />
       </div>
     );
@@ -167,9 +164,6 @@ export default function StagingPage() {
   const count = (state: string) => lots.filter((l) => l.state === state).reduce((n, l) => n + l.quantity, 0);
   return (
     <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 px-4 pb-28 pt-2 text-sm [overflow-wrap:anywhere] lg:px-6">
-      <Link href={back} className="inline-flex min-h-9 items-center gap-1 text-primary">
-        Warehouse tasks
-      </Link>
       <PageHeader
         title={data.project ?? 'Materials list'}
         description="Track each room from delivery to checkout."
@@ -223,15 +217,14 @@ export default function StagingPage() {
                 </Link>
               ) : (
                 data.items.length > 4 && (
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="staging-filter">Find a room or item</Label>
-                    <Input
-                      type="search"
-                      value={filter}
-                      id="staging-filter"
-                      onChange={(e) => setFilter(e.target.value)}
-                    />
-                  </div>
+                  <PageTools search={
+                    <div className="relative flex w-full min-w-0 items-center">
+                      <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
+                      <Input type="search" value={filter} id="staging-filter" className="pl-9"
+                        aria-label="Find a room or item" placeholder="Find a room or item"
+                        onChange={(e) => setFilter(e.target.value)} />
+                    </div>
+                  } />
                 )
               )}
               {rows.length === 0 && (

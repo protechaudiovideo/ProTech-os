@@ -323,7 +323,6 @@ export function FieldEditor({ doc }: { doc: Document }) {
                 <ul className="list-disc space-y-0.5 pl-4">{problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul>
               </div>
             )}
-            <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => setLocation("/sign/documents")}>Back to documents</Button>
           </div>
         </aside>
       </div>

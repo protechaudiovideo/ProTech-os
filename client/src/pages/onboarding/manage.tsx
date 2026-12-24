@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, FileText, ScrollText, Shield } from 'lucide-react';
+import { BookOpen, CheckCircle2, ClipboardCheck, FileText, ScrollText, Shield } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { BottomSheet, Segmented, StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -88,7 +88,6 @@ export function ContentItemPage({ id }: { id: string }) {
   const v = data.version;
   return (
     <OnbPage>
-      <Link href="/onboarding/content" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Content</Link>
       <PageHeader title={v.title} description={`${data.item.kind} · version ${v.version} · ${v.estimatedMinutes} min`}
         actions={<>
           {v.status === 'published' && !v.reviewedAt && <Button className="min-h-11" onClick={() => decision.mutate({ action: 'review', versionId: v.id })} disabled={decision.isPending} data-testid="button-mark-reviewed"><CheckCircle2 /> Mark reviewed</Button>}

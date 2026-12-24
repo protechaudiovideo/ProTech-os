@@ -311,7 +311,7 @@
    their box is closed on screen (audit A-INT-04). */
 .intake .q-notes-print { display: none; }
 @media print {
-  body:has(.intake) [data-slot="sidebar"], body:has(.intake) [data-shell-header] { display: none !important; }
+  body:has(.intake) [data-slot="sidebar"], body:has(.intake-staff) .universal-slot, body:has(.intake) [data-shell-header] { display: none !important; }
   body:has(.intake) main { padding: 0 !important; }
   .intake { margin: 0; background: white; }
   .intake .q-notes-toggle, .intake .q-notes-input, .intake .error-indicator { display: none !important; }

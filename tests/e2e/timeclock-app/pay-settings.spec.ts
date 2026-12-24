@@ -208,7 +208,7 @@ test("monthly, weekly and QuickBooks anchors are validated before submitting", a
 test("technicians cannot open payroll settings from a deep link", async ({ page }) => {
   const { reads, writes } = await setup(page, "technician");
   await page.goto("/timeclock/settings?section=payroll&worker=sam");
-  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings", { useInnerText: true });
   await expect(page.getByTestId("toggle-pay-settings")).toHaveCount(0);
   expect(reads()).toBe(0);
   expect(writes).toHaveLength(0);

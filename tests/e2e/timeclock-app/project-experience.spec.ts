@@ -169,10 +169,10 @@ test("compact clock-in fits a phone viewport with optional notes", async ({ page
   const assertClockInVisible = async () => {
     const bounds = await page.getByTestId("button-clock-in").boundingBox();
     expect(bounds!.y).toBeGreaterThan(0);
-    const nav = (await page.getByTestId("bottom-tab-bar").boundingBox())!;
+    const viewportHeight = page.viewportSize()!.height;
     const card = (await page.getByTestId("card-clock-in").boundingBox())!;
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(nav.y);
-    expect(card.y + card.height).toBeLessThanOrEqual(nav.y);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewportHeight);
+    expect(card.y + card.height).toBeLessThanOrEqual(viewportHeight);
     expect(await page.locator("[data-shell-main]").evaluate(el => el.scrollTop)).toBe(0);
     expect(await page.getByTestId("page-timeclock").locator("main").evaluate(el => el.scrollTop)).toBe(0);
   };
@@ -182,13 +182,13 @@ test("compact clock-in fits a phone viewport with optional notes", async ({ page
   await page.getByTestId("button-project-test-job-a").click();
   await expect(page.getByTestId("button-clock-in")).toBeEnabled();
   await assertClockInVisible();
-  // On a short phone the footer may scroll, but Clock In must still clear the floating bar.
+  // On a short phone the footer may scroll, but Clock In must still fit above the bottom edge.
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.getByTestId("button-project-change")).toHaveAccessibleName("Change project");
   await expect.poll(async () => {
     const clockIn = (await page.getByTestId("button-clock-in").boundingBox())!;
-    const nav = (await page.getByTestId("bottom-tab-bar").boundingBox())!;
-    return nav.y - (clockIn.y + clockIn.height);
+    const viewportHeight = page.viewportSize()!.height;
+    return viewportHeight - (clockIn.y + clockIn.height);
   }).toBeGreaterThanOrEqual(0);
   await page.setViewportSize({ width: 393, height: 700 });
   await page.getByTestId("checkbox-add-notes").click();
