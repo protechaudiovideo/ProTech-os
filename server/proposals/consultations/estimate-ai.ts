@@ -1,3 +1,4 @@
+import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
@@ -8,6 +9,7 @@ import { partKey } from '@shared/proposals/catalogIdentity';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import type { DraftPlan, DraftLine } from '@shared/schema/consultations';
+import type { PendingProduct } from '@shared/estimating';
 import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
@@ -187,17 +189,23 @@ const output = z.strictObject({
   items: z.array(line).max(100),
 });
 
-const searchList = z.array(z.string().trim().min(1).max(100)).max(20);
+const productQuery = z.string().trim().min(1).max(100);
+const searchRequest = z.strictObject({
+  query: productQuery,
+  room: productQuery.nullable(),
+  quantity: z.int().min(1).max(999).nullable(),
+  evidence: short.nullable(),
+});
 const optionsList = z.array(short).max(12);
 const providerOutput = output.extend({
   requirements,
-  searches: searchList,
+  searches: z.array(searchRequest).max(20),
   prewire: prewireRoutes,
   options: optionsList,
 });
 const readOutput = output.extend({
   requirements: requirements.optional(),
-  searches: searchList.optional(),
+  searches: z.array(z.union([searchRequest, productQuery])).max(20).optional(),
   prewire: prewireRoutes.optional(),
   options: optionsList.optional(),
 });
@@ -220,7 +228,7 @@ Use network for a complete new network, NEVER an AP add-on. Give each indoor ap 
 Use items for KGEAR and specifically requested specialty speakers, preserving model, room and count. For products sold as a pair, enter the quantity in pairs, explain the conversion and flag odd counts. Local calculators size amplifiers for Origin Acoustics and KGEAR. Only include a separate amp item when a specific model is explicitly required. Local rules select and price all standard equipment, including rack hardware, alarm panel and communicator, camera mounts and storage, cabling, network equipment, typical ceiling speakers and tilt mounts. Never put those in items or searches. Only use items for additional nonstandard equipment outside these roles or a specifically requested different product. Respect specified models and brands, including specialty cameras, displays, AV, automation and lighting. Use only supplied productId values, combining identical products by room. Avoid duplicating a requirement, its dependencies, allowances or accessories. Use [] if there are no specialty items. Never use a catalog product just because it is available.
 Return the full prewire list on every pass, including corrections and labor-only jobs. Include a route even when work is requested but count or responsibility is unresolved. For a stated total of separate drops use that many locations with one cable per drop. For several cables pulled together to one destination count the destination once. Never infer a confirmed drop from an endpoint or a box of cable. The application prices provisional wiring separately. Keep unresolved pulls conditional in the scope. Reconcile coverage with the actual rooms and keep repeated options and questions together. Use [] if wiring was not discussed. Group by room, endpoint and actual cable route. Separate new pulls by us, reuse, and work by others. Use unknown for undecided work. Give one contiguous verbatim transcript excerpt per route supporting the counts and conditions. Count endpoint locations separately from cables per location. Use null for unstated counts. Cable boxes and footage are not counts. Use the same short path identifier ONLY when cables explicitly share a pull, otherwise an empty string. Use attic or basement only for usable access, open for open framing, blocked for inaccessible routes. Mark transition only for a floor change or wall to ceiling, cuts only for stated access openings. Only for new pulls by us, describe pulling, terminations, labeling, testing and necessary access cuts. Patching and painting are excluded and left to the client. Offer only a separate estimate for requested repairs. Never include repair charges, promises or subcontracting.
 Omit bracket numbers when copying evidence or citations. For each item use 1-4 exact short contiguous verbatim citations copied from the supplied transcript sentences. Cite the equipment or parent requirement, room and count across separate sentences as necessary. For inferred quantities, room assignments, product choices or dependencies, set basis to recommendation or dependency and give a brief concrete reason. Do not claim physical fit, product compatibility or performance has been verified.
-In searches list ONLY unresolved specialty devices outside standard functions. Use one phrase per product with brand, family, model, size or port count where known. Normalize spoken numbers and misspelled brands. Also search for dependencies that may be sold as modules under a related manufacturer. Never include customer, address or project details. Use [] if complete. Do not assume that an item absent from these candidates is absent from the full catalog. Do not ask a person to search the catalog.
+In searches list ONLY unresolved specialty devices outside standard functions. Use one request per product and location. Put only public product identifiers such as brand, family, model, finish and size in query. Provide room and quantity only when supported by the transcript, otherwise null. In evidence copy one exact transcript excerpt backing the item, otherwise null. Never include alternates, owner-supplied, declined or future items as purchases. Normalize spoken numbers and misspelled brands. Also search for dependencies that may be sold as modules under a related manufacturer. Never include customer, address or project details. Use [] if complete. Do not assume that an item absent from these candidates is absent from the full catalog. Do not ask a person to search the catalog.
 Write a short descriptive title, client-facing summary, and concise scope in plain paragraphs. Local rules generate detailed room scope for standard systems. Avoid repeating that work. Keep questions and assumptions brief. Describe the purpose, installation, configuration, testing and handover in natural language. Cover only included work. Mention important exclusions discussed and site assumptions explicitly. Never expose evidence, internal notes or opinions about the client. Include only client-safe assumptions. Put unresolved issues, separately supplied equipment labor, needed measurements and missing catalog items in questions for the estimator.`;
 
 const usage = z.object({
@@ -415,9 +423,42 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   return { quote: verified[0], counted: count, partial: !matches || verified.length !== item.citations.length };
 }
 
+export function sourcingEvidence(s: string) {
+  return !restricted.test(s) && !rejected.test(s) && !suppliedWork.test(s) && !optionalWork.test(s) &&
+    !/\b(?:existing|already|no|not|reuse|reusing|optional|later|future|instead|examples?|declined|previous|discussed|considering|might|could|would you|what if)\b/i.test(s);
+}
+
+// A lookup is unpriced. Only exact, safe speech can supply room and count evidence.
+function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searches']>, transcript: string[]) {
+  const unique = new Map<string, PendingProduct>();
+  for (const search of searches) {
+    const { query, room, quantity, evidence } = typeof search === 'string'
+      ? { query: search, room: null, quantity: null, evidence: null } : search;
+    if (restricted.test(query) || !excerpts(query).length) continue;
+    const sentences = evidence && evidence.length >= 4 && !restricted.test(evidence)
+      ? transcript.filter(s => s.includes(evidence)) : [];
+    if (sentences.some(s => !sourcingEvidence(s))) continue;
+    const item: PendingProduct = { name: query, query, status: 'needs_match' };
+    if (evidence && sentences.length) {
+      item.evidence = evidence;
+      if (room && !restricted.test(room) && transcript.some(s => compact(s).includes(compact(room)))) item.room = room;
+      if (quantity) {
+        const words = evidence.toLowerCase().split(/[^a-z0-9]+/);
+        if (quantity === 1 || words.includes(String(quantity)) || words.includes(smallNumbers[quantity]))
+          item.quantity = quantity;
+      }
+    }
+    const key = compact(query) + ':' + compact(item.room ?? '');
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  return [...unique.values()];
+}
+
+type Correction = { previous: EstimatePass; products: Candidate[]; feedback: string[]; specialtyOnly?: boolean };
+
 export async function estimateAI(
   opts: EstimateOptions,
-  correction?: { previous: EstimatePass; products: Candidate[]; feedback: string[]; specialtyOnly?: boolean },
+  correction?: Correction,
 ): Promise<EstimatePass> {
   if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
   if (!opts.transcript.trim()) throw new OpenAIDraftError('The consultation is empty.');
@@ -431,7 +472,7 @@ export async function estimateAI(
   const laborOnly =
     transcript.some((s) => /\b(?:pre[ -]?wir\w*|wiring|cabling|labor)[ -]only\b/i.test(s)) &&
     transcript.some((s) => /\b(?:drops?|cabling|cables?|wiring|pre[ -]?wir\w*)\b/i.test(s));
-  if (!products.length && !laborOnly)
+  if (!products.length && !laborOnly && (opts.blind || correction || !await isResearchEnabled(opts.db).catch(() => false)))
     throw new OpenAIDraftError('No matching active, priced products. Review the catalog for this consultation.');
   const prior = correction?.previous;
   const feedback =
@@ -450,7 +491,27 @@ export async function estimateAI(
         }
       : undefined;
   const draft = await generate(opts, transcript, products, feedback);
-  const searches = (draft.searches ?? []).filter((q) => !restricted.test(q));
+  return verifyEstimate(opts, products, transcript, draft, correction);
+}
+
+// Reuse every catalog, evidence, pricing and duplicate check for local recovery,
+// without a second model pass or re-generating standard assemblies.
+export async function verifySpecialtyMatches(
+  opts: EstimateOptions, previous: EstimatePass, products: Candidate[], items: z.infer<typeof line>[],
+) {
+  const { title, summary, scope, assumptions } = previous.plan;
+  return verifyEstimate(opts, products, cleanTranscript(opts.transcript),
+    { title, summary, scope, assumptions, items, questions: previous.plan.openQuestions },
+    { previous, products, feedback: [], specialtyOnly: true });
+}
+
+async function verifyEstimate(
+  opts: EstimateOptions, products: Candidate[], transcript: string[],
+  draft: z.infer<typeof readOutput>, correction?: Correction,
+): Promise<EstimatePass> {
+  const prior = correction?.previous;
+  const pendingProducts = pendingRequests(draft.searches ?? [], transcript);
+  const searches = pendingProducts.map(item => item.query);
   const proposed = new Map(products.map(({ preferredFor: _, ...p }) => [p.id, p]));
   const ids = [...new Set(draft.items.map((i) => i.productId).filter((id) => proposed.has(id)))];
   const current = await catalog(opts.db, ids, true, true);
@@ -476,6 +537,7 @@ export async function estimateAI(
   );
   const plan: DraftPlan = {
     prewire: routes,
+    ...(pendingProducts.length ? { pendingProducts } : {}),
     title: draft.title,
     summary: draft.summary,
     scope: draft.scope,
@@ -649,6 +711,8 @@ export async function estimateAI(
     compileDesign(plan, draft.requirements ?? [], inventory, opts.transcript, evidence, alternatives,
       origin);
   }
-  const specialtyRecovery = designed && !wiringOnly(transcript) && !suppliedEquipmentOnly(opts.transcript);
+  const excluded = wiringOnly(transcript) || suppliedEquipmentOnly(opts.transcript);
+  if (excluded) delete plan.pendingProducts;
+  const specialtyRecovery = designed && !excluded;
   return { plan, evidence, searches, options: alternatives, designed, specialtyRecovery };
 }

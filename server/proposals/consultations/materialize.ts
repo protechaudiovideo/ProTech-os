@@ -105,6 +105,8 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
 
   const estimated = plan.estimateTaxBps !== undefined;
   const patch: QuoteContentPatch = {
+    // Consultation evidence has narrower permissions than a proposal workspace.
+    pendingProducts: (plan.pendingProducts ?? []).map(({ evidence: _evidence, ...product }) => product),
     ...(estimated ? {taxBps:plan.estimateTaxBps,laborTaxBps:0,terms:'The deposit is due on acceptance. Equipment is ordered once the deposit clears. The remaining payments follow the schedule below.'} : {}),
     title: clip(plan.title || 'Consultation', 180),
     summary: clip(plan.summary, 3000),

@@ -45,6 +45,7 @@ export interface PrewireRoute {
 
 /** Kept on the consultation so a draft can be made into a proposal once a customer is picked. */
 export interface DraftPlan {
+  pendingProducts?: import('../estimating').PendingProduct[];
   constructionType?: 'existing' | 'new_construction';
   prewire?: PrewireRoute[];
   estimateTaxBps?:number;

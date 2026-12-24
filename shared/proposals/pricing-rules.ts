@@ -260,8 +260,10 @@ function planLines(existing: SupportPlan[], rules: PricingRules, totalCents: num
   })), ...monitoring];
 }
 
+export const PENDING_EQUIPMENT_MESSAGE = 'Match or remove pending equipment in the proposal editor before presenting or sending.';
+
 export interface RuleIssue {
-  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'unifi_cost' | 'payment_terms';
+  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'unifi_cost' | 'payment_terms' | 'pending_equipment';
   message: string;
   /** Blocking issues stop sharing the proposal with the client. */
   blocking: boolean;
@@ -271,6 +273,7 @@ export interface RuleIssue {
 export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { today: string; expiresOn: string; totals?: QuoteTotals | null }): RuleIssue[] {
   const pp = rules.proposalPricing;
   const out: RuleIssue[] = [];
+  if (c.pendingProducts?.length) out.push({ key: 'pending_equipment', message: PENDING_EQUIPMENT_MESSAGE, blocking: true });
   const crew = c.crew ?? '';
   if (!crew) out.push({ key: 'crew', message: 'Choose the crew (Mike and Jules, or with Alman) to set the labor rate.', blocking: false });
   else if (c.laborRateCents !== crewRate(rules, crew).cents) out.push({ key: 'labor_rate', message: `The labor rate is not the ${CREW_LABELS[crew]} rate ($${(crewRate(rules, crew).cents / 100).toFixed(2)}/hr).`, blocking: false });

@@ -80,6 +80,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
     toast.show({ kind: 'success', message: r.linkUrl ? 'Shared. Copy the link and send it to the client yourself.' : 'Shared on the customer’s page.' });
   });
 
+  const pendingProducts = !!draft.pendingProducts?.length;
   const latest = sharing.data?.shared[0] ?? null;
   const h = currentHandoff(handoff);
 
@@ -109,7 +110,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
                 {[...blocking, ...issues.filter(i => !i.blocking)].map((i) => (
                   <li key={i.key} className={i.blocking ? 'is-blocking' : 'is-warning'}>{i.blocking ? <AlertCircle aria-hidden /> : <AlertTriangle aria-hidden />} <span>{i.message}
                     {i.blocking && <button type="button" className="ml-2 min-h-9 font-medium underline" onClick={() => onFix(i.key)}>
-                      {i.key === 'validity' ? 'Edit validity' : i.key === 'discount' ? 'Edit discount' : i.key === 'service_plan' ? 'Review plans' : 'Review lines'}
+                      {i.key === 'pending_equipment' ? 'Review products' : i.key === 'validity' ? 'Edit validity' : i.key === 'discount' ? 'Edit discount' : i.key === 'service_plan' ? 'Review plans' : 'Review lines'}
                     </button>}
                   </span></li>
                 ))}
@@ -181,10 +182,10 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
             {dirty && <Banner kind="warn">Save your changes before sharing.</Banner>}
             {blocking.length > 0 && <Banner kind="warn">Resolve {blocking.length} pricing {blocking.length === 1 ? 'issue' : 'issues'} before sharing. <button type="button" className="underline" onClick={() => document.getElementById('os-rules-h')?.scrollIntoView({ block: 'center' })}>Review issues</button></Banner>}
             <div className="row">
-              <Button variant="primary" icon={<Share2 aria-hidden />} pending={busy === 'share'} disabled={dirty || blocking.length > 0 || (quote.status !== 'open' && quote.status !== 'presented')} onClick={() => void share(false)} data-testid="button-share-client">
+              <Button variant="primary" icon={<Share2 aria-hidden />} pending={busy === 'share'} disabled={pendingProducts || dirty || blocking.length > 0 || (quote.status !== 'open' && quote.status !== 'presented')} onClick={() => void share(false)} data-testid="button-share-client">
                 {latest ? 'Share the current version' : 'Share with the client'}
               </Button>
-              {latest && <Button icon={<Link2 aria-hidden />} pending={busy === 'link'} onClick={() => void share(true)} data-testid="button-new-link">Make a new link</Button>}
+              {latest && <Button icon={<Link2 aria-hidden />} pending={busy === 'link'} disabled={pendingProducts} onClick={() => void share(true)} data-testid="button-new-link">Make a new link</Button>}
             </div>
           </>
         )}
@@ -203,7 +204,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
         )}
       </section>
 
-      <SendToClientCard quote={quote} disabled={dirty || blocking.length > 0} />
+      <SendToClientCard quote={quote} disabled={pendingProducts || dirty || blocking.length > 0} />
 
       {project && <HandoffPanel key={project.id} projectId={project.id} query={handoff} onQuote />}
     </div>

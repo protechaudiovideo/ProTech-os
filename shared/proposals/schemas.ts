@@ -310,7 +310,29 @@ export const supportPlanSchema = z.object({
 });
 export type SupportPlan = z.infer<typeof supportPlanSchema>;
 
+// Staff-only sourcing notes. Never turn a public reference price into a quote line or charge.
+const pendingProductsSchema = z.array(z.strictObject({
+  query: name(100),
+  name: name(200),
+  sku: text(100).optional(),
+  manufacturer: text(100).optional(),
+  sourceUrl: z.url({ protocol: /^https$/ }).max(2048).refine(value => {
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }).optional(),
+  productId: name(100).optional(),
+  referencePriceCents: z.int().nonnegative().optional(),
+  quantity: z.int().positive().max(999).optional(),
+  room: text(100).optional(),
+  status: z.enum(['needs_price', 'needs_match', 'needs_review']),
+}) satisfies z.ZodType<import('../estimating').PendingProduct>).max(20).optional();
+
 export const quoteContentSchema = z.object({
+  pendingProducts: pendingProductsSchema,
   title: name(),
   lines: z.array(quoteLineSchema).max(LIMITS.quoteLines, `A proposal can have at most ${LIMITS.quoteLines} lines`).default([]),
   discountBps: bpsDiscount.default(0),
@@ -353,6 +375,7 @@ const linePatch = patchFields(quoteLineSchema.shape).extend({ id: idSchema });
 
 /** Quote content fields that may be patched by quote.save (all optional; omitted fields are preserved). */
 export const quoteContentPatchSchema = z.object({
+  pendingProducts: pendingProductsSchema,
   title: name().optional(),
   lines: z.array(linePatch).max(LIMITS.quoteLines).optional(),
   discountBps: bpsDiscount.optional(),

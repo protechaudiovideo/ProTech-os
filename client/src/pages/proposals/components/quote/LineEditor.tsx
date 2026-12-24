@@ -18,7 +18,7 @@ import {
   ChevronsUp,
   MoveRight,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
 import { formatCents, formatHundredthsHours } from '@shared/proposals/money';
@@ -64,6 +64,7 @@ export interface LineEditorProps {
   showCosts?: boolean;
   /** Persist view preferences under this key (sessionStorage). */
   viewKey?: string;
+  pendingReview?: ReactNode;
 }
 
 interface ViewState {
@@ -121,7 +122,7 @@ const KIND_LABEL: Record<QuoteLine['kind'], string> = { equipment: 'Equipment', 
  * batch move/remove, drag-and-drop reordering with keyboard + explicit move
  * buttons, inline edits and a details panel for every line field.
  */
-export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts = true, viewKey }: LineEditorProps) {
+export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts = true, viewKey, pendingReview }: LineEditorProps) {
   const [view, setView] = useState<ViewState>(() => loadView(viewKey));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -398,6 +399,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   </option>
                 ))}
             </Select>
+            {pendingReview}
           </div>
           <div className="le-toolbar">
             <h3>Items &amp; Labor</h3>

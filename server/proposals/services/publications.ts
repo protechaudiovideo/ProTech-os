@@ -4,6 +4,7 @@ import { holdCategory, quoteGate } from '../../engineering/design-holds';
 import { z } from 'zod';
 import { LIMITS } from '@shared/proposals/constants';
 import { calculateQuote } from '@shared/proposals/calc';
+import { PENDING_EQUIPMENT_MESSAGE } from '@shared/proposals/pricing-rules';
 import { buildCustomerDocument, canonicalJson, summaryAllowances, type CustomerDocument } from '@shared/proposals/document';
 import { todayIn } from '@shared/proposals/dates';
 import type { AcceptanceSnapshot, ClientIdentity, Quote } from '@shared/proposals/schemas';
@@ -70,6 +71,9 @@ export async function clientIdentityFor(ctx: AppContext, tenantId: string, quote
 
 /** Builds the live customer document from saved state (never from unsaved browser state). */
 export async function liveDocument(ctx: AppContext, tenantId: string, quote: Quote): Promise<{ document: CustomerDocument; fingerprint: string }> {
+  if (quote.pendingProducts?.length) {
+    throw conflict(PENDING_EQUIPMENT_MESSAGE, 'pending_equipment');
+  }
   const company = tenantCompany(await getTenant(ctx.db, tenantId));
   const { identity, projectName } = await clientIdentityFor(ctx, tenantId, quote);
   const { content } = validateContentOrThrow(contentOf(quote));
