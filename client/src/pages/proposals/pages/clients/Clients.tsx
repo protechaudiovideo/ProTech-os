@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { Mail, MapPin, Phone, Plus, Search, Users } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
@@ -137,7 +138,7 @@ export default function Clients() {
                           </a>
                         ) : null}
                         {c.phone ? (
-                          <a href={`tel:${c.phone.replace(/[^0-9+]/g, '')}`} className="row" style={{ gap: 4 }}>
+                          <a href={justCallHref(c.phone)} className="row" style={{ gap: 4 }}>
                             <Phone size={13} aria-hidden /> {formatPhone(c.phone)}
                           </a>
                         ) : null}

@@ -1,8 +1,9 @@
+import { callAudio, callDetail, claimMatch, mediaFields, preview } from './call-media';
 // CRM core (plan §3): customers → properties → projects, contacts, and the customer timeline.
 import { Router } from 'express';
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { contacts, customers, followUps, leads, products, projects, properties, timelineEvents, users } from '@shared/schema';
+import { integrationEvents, contacts, customers, followUps, leads, products, projects, properties, timelineEvents, users } from '@shared/schema';
 import type { Db } from '../db';
 import { notFound, parseBody, uuidParam } from '../lib/http';
 import { isOperationsOwner } from '../access/owner';
@@ -180,14 +181,27 @@ export function crmRoutes(db: Db) {
     if (before) conds.push(lt(timelineEvents.occurredAt, new Date(before)));
     if (kind) conds.push(eq(timelineEvents.kind, kind));
     const items = await db
-      .select({ ...getTableColumns(timelineEvents), ...timelineContent(p), actorName: users.name, projectName: projects.name })
+      .select({ ...getTableColumns(timelineEvents), ...mediaFields, ...timelineContent(p), actorName: users.name, projectName: projects.name })
       .from(timelineEvents)
+      .leftJoin(integrationEvents, claimMatch)
       .leftJoin(users, eq(timelineEvents.actorUserId, users.id))
       .leftJoin(projects, eq(timelineEvents.projectId, projects.id))
       .where(and(...conds))
       .orderBy(desc(timelineEvents.occurredAt), desc(timelineEvents.createdAt))
       .limit(51);
-    res.set('Cache-Control', 'private, no-store').json({ items: items.slice(0, 50), hasMore: items.length > 50 });
+    res.set('Cache-Control', 'private, no-store').json({ items: items.slice(0, 50).map(preview), hasMore: items.length > 50 });
+  });
+
+  // @mcp crm_call_detail
+  r.get('/customers/:id/calls/:eventId', view, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await callDetail(db, currentPrincipal(req),
+      uuidParam.parse(req.params.id), uuidParam.parse(req.params.eventId)));
+  });
+
+  // @mcp skip Binary playback requires an authenticated browser. crm_call_detail reports availability.
+  r.get('/customers/:id/calls/:eventId/audio', view, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    await callAudio(db, currentPrincipal(req), uuidParam.parse(req.params.id), uuidParam.parse(req.params.eventId), req.headers.range, res);
   });
 
   // @mcp crm_add_note

@@ -40,7 +40,7 @@ test('Today shows missed inquiries, persists a missed call and books one opportu
   const row = await openCall(page, lead.id);
   await expect(row).toContainText('Check last contact');
   await expect(row).toContainText('Unassigned');
-  await expect(row.getByRole('link', { name: /^Call / })).toHaveAttribute('href', isMobile ? 'tel:2155550182' : 'tel:2155550181');
+  await expect(row.getByRole('link', { name: /^Call / })).toHaveAttribute('href', isMobile ? 'justcall://+12155550182' : 'justcall://+12155550181');
   for (const control of await row.locator('button, a').all()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await noSideScroll(page);
   await row.getByRole('button', { name: /Open request/ }).click();
@@ -194,13 +194,13 @@ test('reviewing possible existing work comes before a call and allows linking on
   const opportunityId = await command({ type: 'opportunity.create', clientId, name: 'Cabin sound' });
   const row = await openCall(page, lead.id);
   await expect(row).toContainText('Check booking');
-  await expect(row.locator('a[href^="tel:"]')).toHaveCount(0);
+  await expect(row.locator('a[href^="justcall:"]')).toHaveCount(0);
   await row.getByRole('button', { name: /Open request/ }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
+  await expect(dialog.locator('a[href^="justcall:"]')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Record outcome' })).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'I checked the booking details.' }).click();
-  await expect(dialog.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:' + phone);
+  await expect(dialog.locator('a[href^="justcall:"]')).toHaveAttribute('href', 'justcall://+1' + phone);
   await dialog.getByRole('button', { name: 'Record outcome' }).click();
   await dialog.getByRole('button', { name: 'Booked' }).click();
   await expect(dialog.getByRole('button', { name: 'Save outcome' })).toBeDisabled();

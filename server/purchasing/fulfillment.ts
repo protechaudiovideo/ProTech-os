@@ -561,7 +561,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
           .orderBy(desc(custodyEvents.createdAt))
       : [],
   ]);
-  board.visits = visits.filter((v) => !v.cancelled);
+  board.visits = visits.filter((v) => !v.cancelled).map(({ materials, ...visit }) => visit);
   const lookup = stockLookup(stock);
   const held = new Set([...latest.values()].filter((c) => !c.resolvedAt).map((c) => c.itemId));
   const preview = stockPreview(job, materials, rooms, candidates, lookup, review, visits, held);

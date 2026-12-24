@@ -651,6 +651,7 @@ async function completeJourney({
   for (const visit of [network, theater]) {
     await move({
       action: "plan",
+      existing: await target(visit.itemId),
       itemId: visit.itemId,
       visitId: visit.id,
       room: visit.name,

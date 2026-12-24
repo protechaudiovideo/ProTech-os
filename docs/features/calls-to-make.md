@@ -4,7 +4,7 @@ Today shows one row per open CRM inquiry. Due and overdue reminders come first i
 
 Within a date, the queue uses details in the request such as site, referral, project type, systems, plans and timing. For the owner, a known estimate at the target breaks a tie only between unscheduled requests. Other ties show the oldest inquiry first. Unknown scope and budget stay visible. The request opens the lead’s original notes, any linked sources, assignment and reminder details. A contact’s timeline can cover several projects. **Check last contact** means this request still has no recorded outcome.
 
-Only CRM editors in an office, project manager or administrator role see calls. Administrators see all assignments and unassigned work. Other eligible staff see their own. **Call** opens the device dialer. Opening a request or tapping a number leaves its status unchanged.
+Only CRM editors in an office, project manager or administrator role see calls. Administrators see all assignments and unassigned work. Other eligible staff see their own. **Call** hands the number to the installed JustCall app via justcall://. The caller presses Call in JustCall. Agent tools cannot initiate calls. Opening a request or tapping a number leaves its status unchanged.
 
 ## Owner fit suggestions
 

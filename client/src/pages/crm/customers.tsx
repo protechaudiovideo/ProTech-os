@@ -1,5 +1,7 @@
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
-// Overview, Jobs, Proposals, Documents, Messages, Service and Timeline tabs, with quick actions (customer-hub.tsx).
+// Overview, Jobs, Proposals, Documents, Messages, Calls, Service and Timeline tabs, with quick actions (customer-hub.tsx).
+import { justCallHref } from '@/lib/justcall';
+import { CallMedia, type CallAvailability } from './call-media';
 import { ExtraActions } from './common';
 import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
@@ -281,7 +283,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
       />
       {tab !== 'overview' && (c.phone || c.mobile || c.email) && <div className="mb-2 flex flex-wrap items-center gap-x-4 text-sm text-brand md:hidden">
-        {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={`tel:${c.phone || c.mobile}`}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
+        {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={justCallHref(c.phone || c.mobile)}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
         {c.email && <a className="flex min-h-10 items-center gap-2 break-all" href={`mailto:${c.email}`}><Mail className="size-4 shrink-0" />{c.email}</a>}
       </div>}
       <div className={`${actionRow} max-md:grid max-md:grid-cols-2 max-md:[&>*]:min-h-11! max-md:[&>*]:px-1 max-md:[&>*]:whitespace-normal`} data-glass-off="" data-testid="customer-quick-actions">
@@ -342,7 +344,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
               >
                 {c.companyName && c.companyName !== c.displayName && <p className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px]"><Building2 className="size-4 shrink-0 text-ink-muted" />{c.companyName}</p>}
                 {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <a key={e} className="flex min-h-11 items-center gap-3 break-all px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`mailto:${e}`}><Mail className="size-4 shrink-0 text-ink-muted" />{e}</a>)}
-                {[c.phone, c.mobile].filter(Boolean).map((p) => <a key={p} className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`tel:${p}`}><Phone className="size-4 shrink-0 text-ink-muted" />{formatPhone(p)}</a>)}
+                {[c.phone, c.mobile].filter(Boolean).map((p) => <a key={p} className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={justCallHref(p)}><Phone className="size-4 shrink-0 text-ink-muted" />{formatPhone(p)}</a>)}
                 {data.properties.length === 0 && <GroupNote>No addresses.</GroupNote>}
                 {data.properties.map((p) => (
                   <div key={p.id} className="flex items-start gap-3 px-4 py-2.5">
@@ -371,7 +373,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-medium leading-[22px]">{p.name} {p.isPrimary && <StatusBadge dot={false}>Primary</StatusBadge>}</div>
                       {p.role && <div className="text-ink-muted">{p.role}</div>}
                       {p.email && <a className="flex min-h-8 items-center break-all text-brand hover:underline" href={`mailto:${p.email}`}>{p.email}</a>}
-                      {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="flex min-h-8 items-center text-brand hover:underline" href={`tel:${n}`}>{formatPhone(n)}</a>)}
+                      {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="flex min-h-8 items-center text-brand hover:underline" href={justCallHref(n)}>{formatPhone(n)}</a>)}
                     </div>
                     {canEdit(level) && (
                       <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
@@ -390,6 +392,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
       {tab === 'files' && <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}><FilesTab at={`customer:${id}`} /></Suspense>}
       {tab === 'messages' && <MessagesTab customerId={id} />}
       {tab === 'service' && <ServiceTab customerId={id} customerName={c.displayName} />}
+      {tab === 'calls' && <Timeline customerId={id} callsOnly />}
       {tab === 'timeline' && <Timeline customerId={id} />}
 
       <CustomerDialog open={editing} onOpenChange={setEditing} existing={c} onSaved={refresh} />
@@ -488,16 +491,16 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
 }
 
 /** Readable names for timeline import sources. */
-const IMPORT_SOURCES: Record<string, string> = { 'notion-kb': 'the Notion Clients Knowledge Base', notion: 'Notion' };
+const IMPORT_SOURCES: Record<string, string> = { 'notion-kb': 'the Notion Clients Knowledge Base', notion: 'Notion', justcall: 'JustCall' };
 
 const KIND_LABELS: Record<string, string> = {
   note: 'Note', text: 'Text', email: 'Email', call: 'Call', document: 'Document', proposal: 'Proposal', project: 'Project', lead: 'Pipeline', signature: 'Signature', link: 'Client link',
 };
 
-function Timeline({ customerId }: { customerId: string }) {
+function Timeline({ customerId, callsOnly = false }: { customerId: string; callsOnly?: boolean }) {
   const level = useCrmLevel();
   const qc = useQueryClient();
-  const [kind, setKind] = useState('all');
+  const [kind, setKind] = useState(callsOnly ? 'call' : 'all');
   const base = `/api/crm/customers/${customerId}/timeline`;
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, error, refetch } = useInfiniteQuery({
     queryKey: [base, kind],
@@ -506,7 +509,7 @@ function Timeline({ customerId }: { customerId: string }) {
       const p = new URLSearchParams();
       if (kind !== 'all') p.set('kind', kind);
       if (pageParam) p.set('before', pageParam);
-      return get<{ items: TimelineItem[]; hasMore: boolean }>(`${base}?${p}`);
+      return get<{ items: (TimelineItem & { call?: CallAvailability })[]; hasMore: boolean }>(`${base}?${p}`);
     },
     getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.occurredAt : undefined),
   });
@@ -521,7 +524,7 @@ function Timeline({ customerId }: { customerId: string }) {
   return (
     <div className="mx-auto max-w-4xl">
       <div>
-        <div className="mb-3 flex items-center justify-between gap-2">
+        {!callsOnly && <div className="mb-3 flex items-center justify-between gap-2">
           <Select value={kind} onValueChange={setKind}>
             <SelectTrigger className="w-44" aria-label="Show"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -530,7 +533,7 @@ function Timeline({ customerId }: { customerId: string }) {
             </SelectContent>
           </Select>
           {canEdit(level) && <Button size="sm" variant="outline" aria-expanded={addingNote} data-testid="button-compose-note" onClick={() => setAddingNote(v => !v)}>{addingNote ? 'Close' : 'Add note'}</Button>}
-        </div>
+        </div>}
       {canEdit(level) && addingNote && (
         <Card className="mb-3 h-fit">
           <CardHeader className="pb-3"><CardTitle className="text-base">Add to the timeline</CardTitle></CardHeader>
@@ -557,8 +560,9 @@ function Timeline({ customerId }: { customerId: string }) {
         <Card>
           <CardContent className="p-0">
             <ol className="divide-y" data-testid="list-timeline">
+              {isLoading && <li className="px-4 py-3 text-small text-ink-muted">Loading…</li>}
               {items.map((e) => (
-                <li key={e.id} className="px-4 py-3">
+                <li key={e.id} className="px-4 py-3 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <span className="font-medium">{e.title}</span>
                     <time className="text-xs text-muted-foreground" dateTime={e.occurredAt}>{dateTime(e.occurredAt)}</time>
@@ -567,10 +571,11 @@ function Timeline({ customerId }: { customerId: string }) {
                     {[KIND_LABELS[e.kind] ?? e.kind, e.projectName, e.actorName, e.module?.startsWith('import:') ? `from ${IMPORT_SOURCES[e.module.slice(7)] ?? e.module.slice(7)}` : null].filter(Boolean).join(' · ')}
                   </div>
                   {e.body && <p className="mt-1.5 whitespace-pre-wrap text-sm">{e.body}</p>}
+                  {e.call && <CallMedia customerId={customerId} eventId={e.id} call={e.call} />}
                 </li>
               ))}
-              {error && <li><LoadError label="the client timeline" error={error} retry={() => void refetch()} /></li>}
-              {!error && !isLoading && items.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing here yet.</li>}
+              {error && <li><LoadError label={callsOnly ? "calls" : "the client timeline"} error={error} retry={() => void refetch()} /></li>}
+              {!error && !isLoading && items.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{callsOnly ? 'No calls yet.' : 'Nothing here yet.'}</li>}
             </ol>
             {hasNextPage && (
               <div className="border-t p-3 text-center">

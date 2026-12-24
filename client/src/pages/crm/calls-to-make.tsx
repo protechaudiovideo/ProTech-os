@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -66,7 +67,7 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
         {c.bookingReview ? null : c.phone ? <Button asChild variant="secondary" size="sm" className="h-11">
-          <a href={`tel:${c.phone}`} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
+          <a href={justCallHref(c.phone)} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
         </Button> : <span className="text-small text-ink-muted">No phone</span>}
         {!c.bookingReview && c.allowedOutcomes.length > 0 && <Button variant="outline" size="sm" className="h-11"
           onClick={() => open({ item, mode: 'outcome' })} aria-label={`Record outcome for ${item.title}`}>Outcome</Button>}
@@ -111,7 +112,7 @@ function RequestDetails({ item, checked, setChecked }: { item: Entry; checked: b
         </div>}
         <p>{c.owner ? `Assigned to ${c.owner}` : 'Unassigned'}</p>
         {c.email && <p>{c.email}</p>}
-        {c.bookingReview && !checked ? null : c.phone ? <a className="inline-flex h-11 items-center gap-2 text-brand" href={`tel:${c.phone}`}><Phone className="size-4" />{formatPhone(c.phone)}</a> : <p>No phone on file</p>}
+        {c.bookingReview && !checked ? null : c.phone ? <a className="inline-flex h-11 items-center gap-2 text-brand" href={justCallHref(c.phone)}><Phone className="size-4" />{formatPhone(c.phone)}</a> : <p>No phone on file</p>}
         {c.lastOutcome ? <p>{CALL_LABELS[c.lastOutcome.outcome]} · {dateTime(c.lastOutcome.at)}{c.lastOutcome.note && ` · ${c.lastOutcome.note}`}</p> : <p>Check last contact</p>}
         {c.lastContact && <p className="text-small text-ink-muted">Latest {c.lastContact.kind} on this contact’s timeline · {dateTime(c.lastContact.at)}</p>}
         {c.reminders.map(r => <p key={r.id}>Follow up {shortDate(r.dueOn)}{r.note && ` · ${r.note}`}</p>)}

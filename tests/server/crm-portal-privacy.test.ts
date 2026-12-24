@@ -210,3 +210,18 @@ it('excludes old alerts from unread counts, read receipts, device enrollment and
     }
   }
 });
+
+it('exposes only the selected call transcript to CRM readers across both tool transports', async () => {
+  const { customerId } = await fixture();
+  const [call] = await db.insert(timelineEvents).values({ customerId, kind: 'call', module: 'import:justcall',
+    title: 'Voicemail', sourceRef: 'justcall:call:CA123', occurredAt: new Date(),
+    body: 'From JustCall\nRecording: https://recordings.justcall.io/legacy.mp3\nVoicemail transcript: Hi.\nPlease call back.\nJustCall AI summary:\nSummary' }).returning();
+  const user = await createUser({ role: 'admin', email: 'calls@example.test' });
+  const reader = await token(user.id, ['crm:read']);
+  const denied = await token(user.id, ['core:read']);
+  const input = { customerId, eventId: call!.id };
+  for (const invoke of [reader.agent, reader.mcp])
+    expect(await invoke('crm_call_detail', input)).toEqual({ transcript: 'Hi.\nPlease call back.', hasRecording: true });
+  await denied.get('/api/crm/customers/' + customerId + '/calls/' + call!.id).expect(403);
+  await denied.post('/api/agent/tools/crm_call_detail').send(input).expect(403);
+});

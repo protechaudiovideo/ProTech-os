@@ -17,6 +17,7 @@ import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { canSeePhotos } from '../photos/service';
+import { allocateVisitMaterials } from '../purchasing/visit-allocation';
 import { recheckScheduledOrders } from '../purchasing/schedule';
 import { jobOr404, localDate } from './store';
 import {
@@ -349,6 +350,7 @@ export async function writeVisit(db: Db, req: Request, jobId: string, change: Up
       [current] = old
         ? await tx.update(fieldVisits).set(data).where(eq(fieldVisits.id, old.id)).returning()
         : await tx.insert(fieldVisits).values(data).returning();
+      await allocateVisitMaterials(tx, req, current, state.rows, state.sources);
       event = {
         checkId: 'plan',
         label: old ? (revised ? 'Plan revised' : 'Schedule updated') : 'Visit planned',

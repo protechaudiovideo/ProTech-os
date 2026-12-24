@@ -1,3 +1,4 @@
+import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -106,7 +107,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
           </p>
         ) : /^1?[2-9]\d{9}$/.test(phone) ? (
           <Button asChild>
-            <a href={'tel:+1' + phone.slice(-10)}>
+            <a href={justCallHref(phone)}>
               <Phone /> Call {call.phone}
             </a>
           </Button>

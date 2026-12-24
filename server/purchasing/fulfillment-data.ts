@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm';
 import { isActiveLot, type StockOption } from '@shared/fulfillment';
 import { custody, requirements, type Requirement } from '@shared/schema/fulfillment';
 import type { BusinessRules } from '@shared/business-rules';
@@ -62,7 +62,13 @@ export async function loadMaterials(db: Db, by: { itemIds: string[] } | { projec
 export async function roomRecords(db: Db, itemIds: string[]) {
   const rooms = itemIds.length
     ? await db
-        .select()
+        .select({
+          ...getTableColumns(requirements),
+          // An explicit manual plan takes ownership, even after a visit created the room.
+          autoAssigned: sql<boolean>`coalesce((select bool_and(e.action='visit_plan')
+            from purchasing.custody_events e where e.item_id=room_requirements.item_id
+            and e.requirement_id=room_requirements.id and e.action in ('visit_plan','plan')),false)`,
+        })
         .from(requirements)
         .where(and(inArray(requirements.itemId, itemIds), isNull(requirements.archivedAt)))
         .orderBy(requirements.createdAt, requirements.id)
@@ -117,8 +123,13 @@ export function materialBasis(m: Material, review: Review) {
         : null;
   return { fingerprint, hold };
 }
-type RoomReference = Pick<Requirement, 'itemId' | 'visitId' | 'room' | 'phase'>;
+type RoomReference = Pick<Requirement, 'itemId' | 'visitId' | 'room' | 'phase'> & { autoAssigned?: boolean; quantity?: number };
 export function roomSchedule(r: RoomReference, visits: Visits) {
+  if (r.autoAssigned) {
+    const active = visits.filter(v => !v.cancelled && v.itemIds.includes(r.itemId));
+    if (active.length !== 1 || active[0]!.materials.find(l => l.itemId === r.itemId)?.quantity !== r.quantity)
+      return { visit: undefined, missing: true };
+  }
   const scope = visits.filter(
     (v) => v.itemIds.includes(r.itemId) && norm(v.room) === norm(r.room) && v.phase === r.phase,
   );

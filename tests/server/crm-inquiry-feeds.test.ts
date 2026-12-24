@@ -1,3 +1,4 @@
+import { listTools, botTokens } from './projects/bot-tools';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -514,4 +515,67 @@ it('keeps a second Wix job in review and groups a verified text fault with an ea
   const queue = (await admin.get('/api/crm/calls').expect(200)).body;
   expect(queue.count).toBe(1);
   expect(queue.items[0].call.sources).toHaveLength(1);
+});
+
+it('limits future-only activation to authorized admin tokens and protects the cutoff on retries', async () => {
+  const { owner, admin, requests } = await fixture();
+  const mint = async (scope: string) =>
+    (
+      await admin
+        .post('/api/admin/tokens')
+        .send({ name: 'Intake test', userId: owner.id, scopes: [scope] })
+        .expect(201)
+    ).body.token;
+  const write = await mint('crm:write'),
+    read = await mint('crm:read');
+  const pm = await (await botTokens()).mint(['crm:write']);
+  const enable = 'crm_enable_inquiry_source',
+    inspect = 'crm_inquiry_configuration';
+  const names = async (token: string) => (await listTools(token)).map((t) => t.name);
+  expect(await names(write)).toEqual(expect.arrayContaining([enable, inspect]));
+  expect(await names(read)).not.toContain(enable);
+  expect(await names(pm)).not.toContain(inspect);
+  const call = (token: string, name: string, args: object = {}) =>
+    request(app)
+      .post('/api/agent/tools/' + name)
+      .set('Authorization', 'Bearer ' + token)
+      .send(args);
+  const initial = await call(read, inspect).expect(200);
+  expect(initial.text).not.toContain(secret);
+  expect(initial.text).not.toContain('synthetic');
+  expect(initial.body.result).toMatchObject({
+    mailboxLinkedToCaller: true,
+    justcall: { enabled: false, webhookSecretConfigured: true },
+  });
+  const wix = { channel: 'website', confirmFutureOnly: true };
+  for (const token of [read, pm]) await call(token, enable, wix).expect(403);
+  for (const route of ['/configure', '/preview'])
+    await request(app)
+      .post(api + route)
+      .set('Authorization', 'Bearer ' + write)
+      .send({ channel: 'website', enabled: true })
+      .expect(403);
+  await call(write, enable, { channel: 'website' }).expect(400);
+  await call(write, enable, { ...wix, enabled: false }).expect(400);
+  await call(write, enable, { ...wix, configuredAt: '2020-01-01' }).expect(400);
+  await call(write, enable, { ...wix, channel: 'text', label: line }).expect(409);
+  expect(requests).toHaveLength(0);
+  await call(write, enable, { ...wix, channel: 'email', label: 'INBOX' }).expect(409);
+  expect(await db.select().from(feeds)).toHaveLength(0);
+  await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+  const start = Date.now();
+  await call(write, enable, wix).expect(200);
+  await call(write, enable, { ...wix, channel: 'email', label: 'Sales requests' }).expect(200);
+  for (const channel of ['text', 'missed_call'])
+    await call(write, enable, { ...wix, channel, label: line }).expect(200);
+  const saved = await db.select().from(feeds);
+  expect(saved).toHaveLength(4);
+  expect(saved.every((f) => f.enabled && +f.configuredAt >= start && f.configuredBy === owner.id)).toBe(true);
+  await call(write, enable, { ...wix, channel: 'text', label: mobile }).expect(409);
+  expect(await db.select().from(feeds)).toEqual(saved);
+  expect(requests.every((u) => /\/(profile|labels)$/.test(u.pathname))).toBe(true);
+  const log = await db.select().from(auditLog).where(eq(auditLog.action, 'inquiry.source_configured'));
+  expect(log).toHaveLength(4);
+  expect(log.every((e) => e.actorKind === 'bot' && e.actorUserId === owner.id)).toBe(true);
+  expect(JSON.stringify(log)).not.toContain(line);
 });

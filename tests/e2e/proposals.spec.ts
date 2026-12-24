@@ -368,7 +368,7 @@ test('FLD-015: clients: search, email and phone links, edit, active-projects fil
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row).toHaveCount(1);
   await expect(row.getByRole('link', { name: `robin-${tag}@example.test` })).toHaveAttribute('href', `mailto:robin-${tag}@example.test`);
-  await expect(row.getByRole('link', { name: '(215) 555-0142' })).toHaveAttribute('href', 'tel:2155550142');
+  await expect(row.getByRole('link', { name: '(215) 555-0142' })).toHaveAttribute('href', 'justcall://+12155550142');
   await row.getByRole('button', { name: `Edit ${name}` }).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('Contact person').fill('Robin Changed');
