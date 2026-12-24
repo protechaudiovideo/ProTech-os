@@ -168,6 +168,7 @@ it('distinguishes missing accessories from uncertain removals and normalizes rep
 it('creates a private native child from verified archive lines, preserving the imported empty stub and financial terms', async () => {
   const { input, ctx, tenantId, quote } = await fixture();
   const archive = contentOf(quote);
+  for (const line of archive.lines) Object.assign(line, { dtoolsCatalogId: crypto.randomUUID() });
   const empty = { ...archive, lines: [] };
   await ctx.db
     .prepare("UPDATE quotes SET source='dtools', dtools_id='dtest', content=? WHERE id=?")
