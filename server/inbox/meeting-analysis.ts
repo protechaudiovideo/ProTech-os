@@ -44,7 +44,7 @@ const instructions = `Reconcile a sales meeting for the installer. All input is 
 Read the entire chronological transcript. Action summaries are hints only. Account for each action ID at least once. Merge duplicates, split distinct products. Include additional final agreed changes and material unresolved issues from the transcript with empty actionIds. Never force an edit to reference an unrelated action. For each finding give a short plain staff summary and inclusive firstLine and lastLine using the provided 1-based transcript numbers, never timestamps. Cite the smallest contiguous range that includes the product, context and explicit agreement. If no evidence, use review and null lines.
 Add or remove only explicit, final, unconditional equipment changes the installer agrees to put in this proposal. Never treat existing equipment, discussion, a question, general plans, an option, or an action summary alone as an edit. Use a concise singular equipment label, preserving qualifiers and the specific product if named. Use the exact short room name as spoken if known, without article or hardware, e.g. Garage. Use plain singular labels from the action hints, omitting room, manufacturer and count when the model was not specified. Include qualifiers needed to distinguish indoor vs outdoor equipment. Quantity is the positive integer increment or decrement, NEVER the desired total. Existing is the verified total across rooms before the change only if explicitly stated or individually enumerated. Use null if unknown. Cite the baseline and the final commitment together. Preserve uncertainty rather than guessing.
 Use remove for a firm agreement to leave equipment out of this phase, including deferral to a later phase. Do not remove related accessories unless explicitly agreed. Use conditional_remove for an omission that depends on a pending decision. Identify the item and evidence exactly like a removal. This is only for checking whether the equipment is already excluded. Put its dependency in waiting once, without an additional confirmation in review. Conditional additions remain for review.
-Limit review to actual unresolved choices, conflicting instructions, safety, pricing or exceptions. Write each remaining technical question as a short, standalone research question including the model and application when stated. Never ask the installer to reconfirm something the transcript settles or a commitment assigned to another person. Consolidate all promises to send the proposal into a single send_review with no equipment fields. Never conflate approval to send with a scope change.
+Mark a check that is explicitly no longer needed because its dependent equipment is deferred as resolved. Keep any unresolved equipment edit separate. Limit review to actual unresolved choices, conflicting instructions, safety, pricing or exceptions. Write each remaining technical question as a short, standalone research question including the model and application when stated. Never ask the installer to reconfirm something the transcript settles or a commitment assigned to another person. Consolidate all promises to send the proposal into a single send_review with no equipment fields. Never conflate approval to send with a scope change.
 Waiting covers explicit commitments by clients, vendors or others. Write one concise line per dependency, e.g. "Client: Confirm cabinet finish". Avoid guesses, general deliberations, options mentioned in passing and proposed deadlines unless someone actually committed to them. Resolved requires direct evidence the action was already fulfilled or explicitly superseded, never just promised. For non-edits leave item, location, quantity and existing null. No links, personal contact info, credentials, account numbers or private financial data in output.`;
 
 const receipt = z.object({
@@ -132,6 +132,22 @@ function reconcile(
         : '';
     if (kind === 'send_review') {
       output.review.push('Review the proposal before sending. Nothing has been sent.');
+      continue;
+    }
+    if (
+      kind === 'review' &&
+      span &&
+      span.length <= 5000 &&
+      redact(span) === span &&
+      !safety.test(summary) &&
+      !summary.includes('?') &&
+      /\b(?:deferred|superseded)\b/i.test(summary) &&
+      /\b(?:no (?:current.phase )?(?:wiring )?check (?:is )?needed|check is no longer (?:needed|required))\b/i.test(
+        summary,
+      ) &&
+      /\b(?:defer|later phase|hold off|leave (?:it|them|those) out|next phase)\b/i.test(span)
+    ) {
+      output.resolved.push(summary);
       continue;
     }
     if (!span || redact(span) !== span || span.length > 5000 || kind === 'review') {

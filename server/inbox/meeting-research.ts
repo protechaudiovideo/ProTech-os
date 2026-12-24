@@ -82,6 +82,7 @@ const topics: [RegExp, string, string[]][] = [
   [/\b(?:lighting|shades?|dimmers?|keypads?)\b/i, 'lighting and shade controls', ['lutron.com', 'control4.com']],
 ];
 const vocabulary = [
+  'touchscreen',
   'bridge mode',
   'double NAT',
   'router',
@@ -198,7 +199,16 @@ const safety = /\b(?:smoke|fire|carbon monoxide|egress|electric(?:al)?|code|safe
 const technical =
   /\b(?:research|compatib\w*|integrat\w*|verify|check|support\w*|spec\w*|confirm|clarify|determine|require\w*|code|guidance|investigate|protocol|capabilit\w*|power|bridge|glare|clearance|fit|recommend\w*)\b/i;
 function project(q: string, parts: Part[]) {
-  if (!technical.test(q) || /\b(?:send|sign|bill|approve|decline|purchase|order|quote total|payment)\b/i.test(q))
+  // Scope reconciliation and postponed checks cannot be answered by product search.
+  if (
+    /^(?:Verify scope before editing|Not applied|Unmatched meeting action|Add |Remove )/i.test(q) ||
+    /\b(?:deferred|superseded|no longer needed|no (?:current.phase )?check (?:is )?needed)\b/i.test(q)
+  )
+    return;
+  if (
+    (!technical.test(q) && !q.includes('?')) ||
+    /\b(?:send|sign|bill|approve|decline|purchase|order|quote total|payment)\b/i.test(q)
+  )
     return;
   const topic = topics.find(([match]) => match.test(q));
   const precise = parts.filter((p) => mentions(q, p.model)).slice(0, 3);
@@ -214,7 +224,7 @@ function project(q: string, parts: Part[]) {
   const query = { subject, models, domains };
   return {
     query,
-    hash: sha256(JSON.stringify(['meeting-research-v1', MODEL, query])),
+    hash: sha256(JSON.stringify(['meeting-research-v2', MODEL, query])),
     precise,
     terms,
     publicSafety,
@@ -232,6 +242,32 @@ function checked(topic: Topic, findings: Awaited<ReturnType<typeof searchEnginee
         : topic.terms.some((t) => mentions(f.excerpt, t)),
   );
   if (!match) return;
+  const devices = [
+    'touchscreen',
+    'projector',
+    'subwoofer',
+    'access point',
+    'doorbell',
+    'amplifier',
+    'camera',
+    'router',
+    'network switch',
+    'subwoofer kit',
+    'bridge mode',
+  ];
+  if (
+    !topic.publicSafety &&
+    devices.some(
+      (d) => topic.terms.includes(d) && ![match.excerpt, match.detail].every((text) => mentions(text, d)),
+    )
+  )
+    return;
+  if (
+    !topic.publicSafety &&
+    !topic.precise.length &&
+    !topic.terms.some((t) => mentions(match.detail, t) && mentions(match.excerpt, t))
+  )
+    return;
   const value = match.detail.match(/\b\d+(?:\.\d+)?\s*(?:W|watts?|V|volts?|ohms?|Ω|ports?|x\s*\d+|p|K)\b/gi);
   const corroborated = value?.length === 1 && match.excerpt.toLowerCase().includes(value[0]!.toLowerCase());
   return {
