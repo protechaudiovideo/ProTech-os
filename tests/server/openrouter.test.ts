@@ -31,16 +31,27 @@ const reply = (url = source) =>
       },
     ],
   });
+async function searchReply(url = source) {
+  const data = await reply().json();
+  return Response.json({
+    usage: data.usage, model: data.model,
+    output: [
+      { type: 'openrouter:web_search', status: 'completed', action: { sources: [{ type: 'url', url }] } },
+      { type: 'message', content: [{ type: 'output_text', text: data.choices[0].message.content, annotations: [] }] },
+    ],
+  });
+}
 const provider = vi.fn(async (url: string, _init?: RequestInit) => {
   if (url.endsWith('/key')) return Response.json({ data: { usage: 0, limit_remaining: 23 } });
   if (url.endsWith('/credits')) return Response.json({ data: { total_credits: 15, total_usage: 2 } });
   if (url.endsWith('/auth/keys')) return Response.json({ key });
+  if (url.endsWith('/responses')) return searchReply();
   if (url.endsWith('/chat/completions')) return reply();
   throw Error('Unknown request');
 });
 const posts = () =>
   provider.mock.calls
-    .filter(([url]) => url.endsWith('/chat/completions'))
+    .filter(([url]) => url.endsWith('/chat/completions') || url.endsWith('/responses'))
     .map(([, init]) => JSON.parse(String(init?.body)));
 
 async function fixture() {
@@ -165,8 +176,10 @@ it('keeps public product requests short and isolated, reuses results, and reject
     provider: { zdr: true, data_collection: 'deny' },
     tools: [{ type: 'openrouter:web_search', parameters: { max_results: 3, max_uses: 1, engine: 'exa' } }],
   });
-  expect(posts()[0].messages[1].content).toBe(sample);
-  provider.mockResolvedValueOnce(reply('javascript:alert(1)'));
+  expect(posts()[0].input).toBe(sample);
+  expect(posts()[0].include).toContain('web_search_call.action.sources');
+  expect(posts()[0].store).toBe(false);
+  provider.mockResolvedValueOnce(await searchReply('javascript:alert(1)'));
   expect((await lookup('G6 Bullet')).body.run).toMatchObject({ status: 'failed', result: null, costMicros: 900 });
   expect((await session.get(path)).body).toMatchObject({ spentMicros: 1800, taskSpentMicros: { products: 1800 } });
 });
@@ -261,4 +274,22 @@ it('uses saved fallback or an explicit model comparison without search; MCP read
       .map((p) => p.model),
   ).toEqual(routerModels);
   expect(posts().every((p) => !p.tools)).toBe(true);
+});
+
+it('does not trust model links, preserves real search URLs and charges only the recorded cost', async () => {
+  const { session, connect } = await fixture();
+  await connect();
+  const lookup = async (query: string, sku: string) => {
+    const text = JSON.stringify({ manufacturer: 'UniFi', name: 'Camera', description: 'Camera kit',
+      priceCents: 12500, sku, sources: ['https://untrusted.example.com'] });
+    provider.mockResolvedValueOnce(Response.json({ id: 'gen-fixture', model: routerModels[0], output: [
+      { type: 'message', content: [{ type: 'output_text', text }] },
+    ] })).mockResolvedValueOnce(Response.json({ data: { total_cost: 0.007 } }));
+    const response = await session.post(path + '/research').send({ query, requestId: randomUUID() }).expect(200);
+    return response.body.run;
+  };
+  expect(await lookup('UniFi AI Theta camera', 'UVC-AI-Theta-Pro')).toMatchObject({ status: 'failed', costMicros: 7000 });
+  expect(await lookup('UniFi AI Theta camera', 'UVC-AI-Theta')).toMatchObject({
+    status: 'completed', costMicros: 7000, result: { priceCents: null, sources: [expect.stringContaining('https://store.ui.com/')] },
+  });
 });

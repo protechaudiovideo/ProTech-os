@@ -34,15 +34,17 @@ it('keeps uncertain variants and manufacturer research separate from priced Sale
     vi.stubGlobal('fetch', async (url: string, req?: RequestInit) => {
       if (url === 'https://openrouter.ai/api/v1/key') return Response.json({ data: { usage: 0 } });
       if (url === 'https://openrouter.ai/api/v1/credits') return Response.json({ data: { total_credits: 10, total_usage: 0 } });
-      if (url !== 'https://openrouter.ai/api/v1/chat/completions') throw new Error('Unexpected provider');
+      if (url !== 'https://openrouter.ai/api/v1/responses') throw new Error('Unexpected provider');
       const body = String(req?.body);
       outbound.push(body);
       if (!body.includes('Theta')) return new Response(null, { status: 429 });
       const content = JSON.stringify({ manufacturer: 'Ubiquiti', name: 'AI Theta', sku: 'UVC-AI-Theta',
         description: 'Camera kit', priceCents: 29900 });
-      return Response.json({ usage: { cost: 0.008 }, choices: [{ message: { content, annotations: [
-        { type: 'url_citation', url_citation: { url: 'https://store.ui.com/us/en/products/uvc-ai-theta' } },
-      ] } }] });
+      return Response.json({ usage: { cost: 0.008 }, output: [
+        { type: 'message', content: [{ type: 'output_text', text: content, annotations: [
+          { type: 'url_citation', url: 'https://store.ui.com/us/en/products/uvc-ai-theta' },
+        ] }] },
+      ] });
     });
     await saveSettings(db, { ...routerDefaults, enabled: true }, 'sk-or-v1-0123456789abcdef0123456789abcdef');
     await pasteKey(db, 'openai', 'sk-test-only-key-1234567890', null);
