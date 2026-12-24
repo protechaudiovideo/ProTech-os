@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // Rack Builder home (D-42): racks grouped by job and customer, with search. Old rack projects that could not be
 // matched to a job are listed under "Not linked to a job" with a picker.
 import { useEffect, useState } from 'react';
@@ -45,13 +46,17 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Rack Builder" description="Rack elevations for each job: build, lock for install and print."
-        actions={canEdit ? <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button> : null} />
+      <PageHeader title="Racks" />
       <RackNav />
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, customer, number or rack" className="h-9 pl-8 text-base md:text-sm" aria-label="Search racks" data-testid="input-rack-search" />
-      </div>
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" className="min-w-0 pl-9" aria-label="Search racks" data-testid="input-rack-search" />
+          </div>
+        }
+        action={canEdit && <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button>}
+      />
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <LoadError label="racks" error={error} retry={() => void refetch()} />}
       {empty && (

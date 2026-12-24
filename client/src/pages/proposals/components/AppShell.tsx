@@ -1,6 +1,6 @@
 import { AppOpening } from '@/shell/AppOpening';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
+import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FolderKanban, LayoutDashboard, Library, Mic, Plug, Command, Settings, Target, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
@@ -8,7 +8,7 @@ import { ApiError, apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 import { CommandPalette } from './CommandPalette';
 import { useCanConsult } from '../pages/consultations/api';
-import { Button, Menu, TestBadge } from './ui';
+import { Button, TestBadge } from './ui';
 
 export interface AuthState {
   authenticated: boolean;
@@ -119,6 +119,17 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const canConsult = useCanConsult();
   const pilot = location.pathname.replace(/\/$/, '') === '/opportunities';
+  // Use React Router even on a cold link, so the quote editor can block unsaved exits.
+  useEffect(() => {
+    function goParent(event: Event) {
+      const path = (event as CustomEvent<string>).detail;
+      if (!path?.startsWith('/proposals/')) return;
+      event.preventDefault();
+      navigate(path.slice('/proposals'.length), { replace: true });
+    }
+    window.addEventListener('protech:parent', goParent);
+    return () => window.removeEventListener('protech:parent', goParent);
+  }, [navigate]);
   const more = MORE.filter(t => canConsult || !['/consultations', '/engineering'].includes(t.href));
   const section = /^\/quotes(?:\/|$)/.test(location.pathname) ? '/opportunities' : location.pathname;
 
@@ -153,27 +164,14 @@ export function AppShell() {
         location={section}
         linkComponent={RouterTabLink}
         end={
-          <div className="fl-tab-actions">
-            {ws.data?.sampleData && <TestBadge>Fictional sample data</TestBadge>}
-            <Button disabled={!ready} variant="ghost" size="s" iconOnly aria-label="Search (Command K)" title="Search proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Search aria-hidden />} />
-            <Menu
-              trigger={
-                <Button disabled={!ready} variant="ghost" size="s" icon={<Plus aria-hidden />}>
-                  New
-                </Button>
-              }
-              items={[
-                { label: 'Opportunity', icon: <Target aria-hidden />, onSelect: () => navigate('/opportunities?new=1') },
-                { label: 'Proposal', icon: <FilePlus2 aria-hidden />, onSelect: () => navigate('/quotes?new=1') },
-                { label: 'Client', icon: <UserPlus aria-hidden />, onSelect: () => navigate('/clients?new=1') },
-              ]}
-            />
-          </div>
+          <Button disabled={!ready} variant="ghost" size="s" iconOnly aria-label="Search (Command K)"
+            title="Search and create in Proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Command aria-hidden />} />
         }
       />}
       <div className="shell">
         <div className="main-col">
           <main id="main" className="main" tabIndex={-1}>
+            {ws.data?.sampleData && !pilot && location.pathname !== '/overview' && <TestBadge>Fictional sample data</TestBadge>}
             {ready && ws.isRefetchError && (
               <div className="row" role="status">
                 <span>Couldn’t refresh Proposals. Showing the last loaded version.</span>

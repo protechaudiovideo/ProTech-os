@@ -1,3 +1,4 @@
+import { PageTools } from "@/shell/PageTools";
 // Origin Project Builder (ORG-055..067), inside the "Speaker & amp calculator" page (plan 5.11). The engine and the
 // app's behaviour are unchanged; the fields, cards, buttons and dialogs use the shared ProTech OS look (DES-005), and
 // a design is saved to a job (DES-003): picked before the first save, or preset with ?job=<id>; ?design=<id> opens one.
@@ -657,100 +658,81 @@ export default function ProjectBuilder() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-heading text-lg font-semibold" data-testid="text-origin-section">Project builder</h2>
-          <p className="text-sm text-muted-foreground">
-            Calculate how many speakers fit on each ProA amplifier at RMS power.
-          </p>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {false ? (
-            <a
-              href="/login"
-              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-              style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)" }}
-            >
-              <Save className="w-3.5 h-3.5 shrink-0" />
-              Sign in to save projects
-            </a>
-          ) : (
-            <>
+      <PageTools action={
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setLoadModalOpen(true)}
+            title="Load a saved design"
+            data-testid="button-load-project"
+            className="relative"
+          >
+            <FolderOpen />
+            <span className="hidden sm:inline">Open</span>
+            {configs.length > 0 && (
+              <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
+                {configs.length}
+              </span>
+            )}
+          </Button>
+          {canEdit && <Button
+            type="button"
+            onClick={() => setSaveModalOpen(true)}
+            title="Save design"
+            data-testid="button-save-project"
+          >
+            <Save />
+            <span className="hidden sm:inline">Save</span>
+          </Button>}
+          {canEdit && currentConfig && result && (
+            currentConfig.shareToken ? (
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={async () => {
+                    const shareUrl = `${window.location.origin}/origin/shared/${currentConfig.shareToken}`;
+                    await navigator.clipboard.writeText(shareUrl);
+                    showToast("Share link copied to clipboard");
+                  }}
+                  title="Copy share link"
+                  aria-label="Copy share link"
+                  data-testid="button-copy-share"
+                >
+                  <Link2 className="text-primary" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={handleUnshare}
+                  disabled={shareLoading}
+                  title="Revoke share link"
+                  aria-label="Revoke share link"
+                  data-testid="button-revoke-share"
+                >
+                  <Unlink />
+                </Button>
+              </div>
+            ) : (
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setLoadModalOpen(true)}
-                title="Load a saved design"
-                data-testid="button-load-project"
-                className="relative"
+                size="icon"
+                onClick={handleShare}
+                disabled={shareLoading}
+                title="Share design"
+                aria-label="Share design"
+                data-testid="button-share-project"
               >
-                <FolderOpen />
-                <span className="hidden sm:inline">Open</span>
-                {configs.length > 0 && (
-                  <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
-                    {configs.length}
-                  </span>
-                )}
+                {shareLoading ? <Loader2 className="animate-spin" /> : <Share2 />}
               </Button>
-              {canEdit && <Button
-                type="button"
-                onClick={() => setSaveModalOpen(true)}
-                title="Save design"
-                data-testid="button-save-project"
-              >
-                <Save />
-                <span className="hidden sm:inline">Save</span>
-              </Button>}
-              {canEdit && currentConfig && result && (
-                currentConfig.shareToken ? (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={async () => {
-                        const shareUrl = `${window.location.origin}/origin/shared/${currentConfig.shareToken}`;
-                        await navigator.clipboard.writeText(shareUrl);
-                        showToast("Share link copied to clipboard");
-                      }}
-                      title="Copy share link"
-                      aria-label="Copy share link"
-                      data-testid="button-copy-share"
-                    >
-                      <Link2 className="text-primary" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={handleUnshare}
-                      disabled={shareLoading}
-                      title="Revoke share link"
-                      aria-label="Revoke share link"
-                      data-testid="button-revoke-share"
-                    >
-                      <Unlink />
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={handleShare}
-                    disabled={shareLoading}
-                    title="Share design"
-                    aria-label="Share design"
-                    data-testid="button-share-project"
-                  >
-                    {shareLoading ? <Loader2 className="animate-spin" /> : <Share2 />}
-                  </Button>
-                )
-              )}
-            </>
+            )
           )}
         </div>
-      </div>
+      } />
 
       <SaveConfigModal
         open={saveModalOpen}

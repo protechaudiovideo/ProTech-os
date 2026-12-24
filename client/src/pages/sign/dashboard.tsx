@@ -20,10 +20,8 @@ export default function Dashboard() {
     <div>
       <PageHeader title="Overview" description="What's out for signature, what came back, and what still needs preparing."
         actions={<>
-          <Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>
-          <details><summary className="cursor-pointer px-2 py-2 text-sm">More</summary>
-          <Button variant="outline" size="sm" asChild><a href="/api/sign/export" download data-testid="link-export"><Download />Download records</a></Button>
-          </details>
+          <Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document" aria-label="New document"><FilePlus2 /><span>New<span className="hidden md:inline"> document</span></span></Link></Button>
+          <Button variant="outline" size="icon" asChild><a href="/api/sign/export" download data-testid="link-export" aria-label="Download records" title="Download records"><Download /></a></Button>
         </>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
         <>
@@ -46,8 +44,7 @@ export default function Dashboard() {
               </div>
               {q.isLoading ? <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div> :
                 !d?.recentDocuments.length ? (
-                  <EmptyState icon={<FileText className="h-5 w-5" />} title="Nothing on the desk yet" description="Upload a PDF or Word file to prepare your first agreement."
-                    action={<Button asChild><Link href="/sign/documents/new">Upload a document</Link></Button>} />
+                  <EmptyState icon={<FileText className="h-5 w-5" />} title="Nothing on the desk yet" description="Upload a PDF or Word file to prepare your first agreement." />
                 ) : (
                   <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
                     {d.recentDocuments.map((doc) => (

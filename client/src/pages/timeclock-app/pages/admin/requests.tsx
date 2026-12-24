@@ -1,6 +1,6 @@
+import { PageHeader } from '@/components/page-chrome';
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, X, Clock, MapPin, User, Building2, Laptop, HardHat, Wrench, Users, Car, Loader2, LogOut, LogIn, ArrowLeft } from "lucide-react";
-import { Link } from "wouter";
+import { Check, X, Clock, MapPin, User, Building2, Laptop, HardHat, Wrench, Users, Car, Loader2, LogOut, LogIn } from "lucide-react";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -212,13 +212,8 @@ export default function AdminRequests() {
   return (
     <div className="container max-w-4xl mx-auto px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div className="flex items-start gap-1">
-        <Link href="/">
-          <Button variant="ghost" size="icon" className="-ml-2 mt-0.5 h-9 w-9 text-brand" aria-label="Back to Clock in" data-testid="button-back-home">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Time Requests</h1>
+          <PageHeader title="Time Requests" />
           <p className="text-muted-foreground mt-1">
             Review and approve clock-in and clock-out requests from technicians
           </p>

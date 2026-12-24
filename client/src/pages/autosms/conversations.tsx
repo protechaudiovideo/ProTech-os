@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
 import { LoadError } from '@/components/load-error';
 import { smsOutcome } from "@shared/autosms/delivery";
@@ -55,11 +56,8 @@ export default function Conversations() {
   const selectedThread = threads.find((t) => t.phone === selectedPhone);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3 p-4 md:space-y-6 md:p-6">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-conversations-title">Conversations</h1>
-        <p className="text-sm text-muted-foreground mt-1">SMS conversation threads per phone number</p>
-      </div>
+    <div className="space-y-3 p-4 md:space-y-6 md:p-6">
+      <PageHeader title="Conversations" testId="text-conversations-title" />
 
       {error ? <LoadError label="conversations" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-3">

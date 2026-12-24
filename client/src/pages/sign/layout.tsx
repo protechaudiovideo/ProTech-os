@@ -18,7 +18,7 @@ export function SignLayout({ children }: { children: ReactNode }) {
           { href: '/sign/settings', label: 'Settings', icon: Settings, testId: 'link-nav-settings' },
         ]}
       />
-      <div className="mx-auto max-w-6xl">{children}</div>
+      {children}
     </>
   );
 }

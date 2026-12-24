@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 // The service desk (plan 5.8; docs/features/money-service.md, SVC-xxx): Tickets, Sites (client sites and their
 // equipment register) and Plans. The server decides what each person may see and do (permissions come with each
 // answer); technicians never get billing amounts.
@@ -21,7 +23,7 @@ import {
 import { NotFoundPage } from '../main';
 import { Chip, hours, longDay, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
-import { Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
+import { Pad, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
 import {Contracts,ContractDetail,TicketActions,SitePicker} from './Contracts';
 import type {ServiceClockEntry,ServiceReturn,TimeMatch} from '@shared/service-guide';
@@ -71,13 +73,19 @@ function TicketsPage() {
   const { data: summary, error: summaryError, refetch: retrySummary } = useQuery<Summary>({ queryKey: ['/api/service/summary'] });
   const { data, isLoading, error, refetch } = useQuery<{ tickets: TicketRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/tickets?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`] });
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <ServiceTabs />
       <PageHeader
-        title="Service Tickets"
+        title="Tickets"
         description="Track calls, messages and visits. Check coverage at the property before billing."
-        actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"
+      />
+      <PageTools
+        search={<PageSearch aria-label="Search tickets" placeholder="Search tickets" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />}
+        action={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> <span>New ticket</span></Button>}
+        filters={<select className={pillSelect + ' max-w-44 md:max-lg:max-w-28'} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
+          <option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option>
+        </select>}
       />
       {summaryError && error ? null : summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
         <div>
@@ -93,12 +101,6 @@ function TicketsPage() {
         </details>
         </div>
       )}
-      <div className="mb-3 flex flex-col gap-1.5 sm:flex-row">
-        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
-          <option value="open">Open</option><option value="closed">Resolved and closed</option><option value="all">All</option>
-        </select>
-        <input className={`${pillInput} max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
-      </div>
       {error ? <LoadError label={summaryError ? "service tickets and totals" : "service tickets"} error={error} retry={() => { void refetch(); if (summaryError) void retrySummary(); }} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <button type="button" className="text-brand underline" onClick={() => setStatus('closed')}>View resolved tickets</button></> : 'No tickets here.'}</p></Section>
       ) : (

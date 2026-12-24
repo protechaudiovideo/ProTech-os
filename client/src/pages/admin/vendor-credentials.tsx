@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Link } from 'wouter';
 import { SITE_NAMES, type VendorCredentialStatus, type VendorCredentialsView } from '@shared/balances/types';
 import { LoadError } from '@/components/load-error';
@@ -175,9 +175,6 @@ export function VendorCredentialsPage() {
     <>
       <AdminNav />
       <div className="mx-auto max-w-3xl">
-        <Link href="/settings/finance" className="mb-2 inline-flex min-h-9 items-center text-sm text-brand-ink">
-          <ChevronLeft className="size-4" /> Finance settings
-        </Link>
         <PageHeader title="Vendor Credentials" description="Only admins can change these shared logins. ProTech OS encrypts them and hides saved values."
           actions={<Button size="sm" variant="outline" asChild><Link href="/balances">Account Balances</Link></Button>} />
         {error ? <LoadError label="vendor credentials" error={error} retry={() => void refetch()} /> : !data ? <p role="status">Loading…</p> : (

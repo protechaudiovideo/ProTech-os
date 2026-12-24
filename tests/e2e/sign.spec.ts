@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { PDFDocument } from 'pdf-lib';
 import { login } from './login';
+import { openSection } from './nav';
 
 async function samplePdf(path: string) {
   const d = await PDFDocument.create();
@@ -391,6 +392,19 @@ test('signer notices: a bad link, declining, and asking for an emailed code', as
   await ctx.close();
 });
 
+test('Sign has one document search and a single way back from upload', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/sign');
+  await openSection(page, 'link-nav-documents');
+  await expect(page.getByLabel('Search documents', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'New document', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign\/documents\/new$/);
+  await expect(page.getByLabel('Search documents', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Go back', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign\/documents$/);
+  await expect(page.getByLabel('Search documents', { exact: true })).toBeVisible();
+});
+
 test('dashboard counts, the document list, remind and void, readiness, contacts and templates', async ({ page, baseURL }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop only.');
   await login(page, 'pm@e2e.test');
@@ -408,7 +422,7 @@ test('dashboard counts, the document list, remind and void, readiness, contacts 
   await expect(page.getByTestId(`row-recent-${sent.id}`)).toContainText(`Counted ${tag}`);
 
   // Search by signer email, open, remind, then void (SGN-035, SGN-037).
-  await page.getByTestId('link-nav-documents').click();
+  await openSection(page, 'link-nav-documents');
   await page.getByPlaceholder('Search documents').fill(`cara.${tag}`); // the shell has its own search box too
   await expect(page.locator('[data-testid^="row-document-"]')).toHaveCount(1);
   await page.getByTestId(`row-document-${sent.id}`).click();
@@ -424,14 +438,14 @@ test('dashboard counts, the document list, remind and void, readiness, contacts 
   await expect(page.getByTestId('button-remind')).toHaveCount(0);
 
   // SGN-047: readiness and the read-only notification address.
-  await page.getByTestId('link-nav-settings').click();
+  await openSection(page, 'link-nav-settings');
   await expect(page.getByTestId('ready-Sender address')).toContainText('Ready');
   await expect(page.getByTestId('ready-Email delivery')).toBeVisible();
   await expect(page.getByTestId('ready-File storage')).toContainText('Ready');
   await expect(page.getByTestId('text-admin-email')).toBeDisabled();
 
   // SGN-045: add, search, remove a contact.
-  await page.getByTestId('link-nav-contacts').click();
+  await openSection(page, 'link-nav-contacts');
   await page.getByTestId('button-add-contact').click();
   await page.getByTestId('input-contact-name').fill(`Ann ${tag}`);
   await page.getByTestId('input-contact-email').fill(`ann.${tag}@example.com`);
@@ -447,7 +461,7 @@ test('dashboard counts, the document list, remind and void, readiness, contacts 
   await expect(contactRows).toHaveCount(0);
 
   // SGN-043, SGN-044: template from a document, use it, delete it.
-  await page.getByTestId('link-nav-templates').click();
+  await openSection(page, 'link-nav-templates');
   await page.getByTestId('button-new-template').click();
   await page.getByTestId('select-template-document').click();
   await page.getByRole('option', { name: `Counted ${tag}` }).click();
@@ -459,7 +473,7 @@ test('dashboard counts, the document list, remind and void, readiness, contacts 
   await card.locator('[data-testid^="button-use-template-"]').click();
   await expect(page.getByTestId('input-draft-title')).toHaveValue(`Tpl ${tag}`);
   await expect(page.getByTestId('list-send-problems')).toContainText('Recipient 1 needs a name and valid email.');
-  await page.getByTestId('link-nav-templates').click();
+  await openSection(page, 'link-nav-templates');
   await card.locator('[data-testid^="button-delete-template-"]').click();
   await page.getByTestId('button-confirm-delete-template').click();
   await expect(card).toHaveCount(0);

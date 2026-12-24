@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-chrome';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -376,7 +377,7 @@ export default function Settings({ user }: SettingsProps) {
   return (
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
+        <PageHeader title="Settings" />
         <p className="text-muted-foreground text-sm mt-1">
           {user.role === "admin" ? "Company rules, alerts and calendar access" : "Calendar access and reminders"}
         </p>

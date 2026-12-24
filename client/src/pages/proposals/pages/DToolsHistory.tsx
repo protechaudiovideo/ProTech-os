@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, FileText, Paperclip, Search } from 'lucide-react';
+import { ArrowUpRight, FileText, Paperclip, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { formatDToolsScope } from '@shared/projects/dtools-scope-format';
 import { formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
@@ -221,9 +221,7 @@ export default function DToolsHistory({ quoteSourceId }: { quoteSourceId?: strin
       return res.json();
     },
   });
-  const back = kind === 'client' ? 'Clients' : kind === 'opportunity' ? 'Opportunities' : kind === 'quote' ? 'Quotes' : 'Projects';
   return <div className="stack">
-    {!quoteSourceId && <Link className="small row" to={`/${back.toLowerCase()}`}><ArrowLeft size={14} aria-hidden />{back === 'Quotes' ? 'Proposals' : back}</Link>}
     {state.isPending ? <Loading label="Loading D-Tools history" />
       : state.isError ? <ErrorState title="D-Tools record unavailable" error={state.error} onRetry={() => void state.refetch()} />
       : <RecordDetail key={kind + id} record={state.data} embedded={!!quoteSourceId} />}

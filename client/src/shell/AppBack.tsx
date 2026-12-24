@@ -46,7 +46,8 @@ export function AppBackProvider({ children }: { children: ReactNode }) {
     }
     // Inventory knows the folder's actual parent after fetching its metadata.
     const folder = path.startsWith('/inventory/location/') &&
-      document.querySelector<HTMLAnchorElement>('a[data-testid="button-back"]');
+      document.querySelector<HTMLAnchorElement>('a[data-inventory-parent]');
+    if (!window.dispatchEvent(new CustomEvent('protech:parent', { cancelable: true, detail: fallback }))) return;
     navigate(folder ? folder.pathname + folder.search : fallback, { replace: true });
   }, [route, path, fallback, navigate]);
   return <Back.Provider value={fallback ? go : null}>{children}</Back.Provider>;
@@ -54,8 +55,11 @@ export function AppBackProvider({ children }: { children: ReactNode }) {
 
 export function AppBackButton({ compact = false }: { compact?: boolean }) {
   const go = useAppBack();
+  const [path] = useLocation();
+  const search = useSearch();
+  const clients = path === '/purchasing' && new URLSearchParams(search).has('client');
   return go ? (
-    <button type="button" data-tap="inline" aria-label="Go back" data-app-back={compact ? 'toolbar' : 'title'} onClick={go}>
+    <button type="button" data-no-edge-swipe="" data-tap="inline" aria-label={clients ? 'Go back to all clients' : 'Go back'} data-app-back={compact ? 'toolbar' : 'title'} onClick={go}>
       <ChevronLeft size={20} strokeWidth={2.5} aria-hidden />
     </button>
   ) : null;

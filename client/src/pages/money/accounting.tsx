@@ -37,7 +37,7 @@ interface Mapping {
 interface Backfill { rows: Array<{ id: string; what: 'invoice' | 'payment'; label: string; customerName: string | null; amountCents: number; date: string; state: 'new' | 'queued' | 'sent' }>; counts: { new: number; queued: number; sent: number } }
 
 const STATUS_TONE: Record<RecordStatus, 'muted' | 'warn' | 'bad' | 'good' | 'info'> = { waiting: 'info', pending: 'info', review: 'warn', sent: 'good', failed: 'bad', skipped: 'muted' };
-const FILTERS = [['all', 'All'], ['waiting', 'Waiting'], ['review', 'Needs your pick'], ['failed', 'Failed'], ['sent', 'Sent']] as const;
+const FILTERS = [['all', 'All'], ['waiting', 'Waiting'], ['review', 'Review'], ['failed', 'Failed'], ['sent', 'Sent']] as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
 
 export function AccountingPage() {
@@ -87,8 +87,8 @@ function Accounting() {
         </div>
       )}
       {!data.connected && <div className="mb-4"><Connection data={data} /></div>}
-      <StatLine items={[
-        { label: 'Waiting to send', value: data.counts.waiting, testId: 'stat-waiting' }, { label: 'Needs your pick', value: data.counts.review, testId: 'stat-review' },
+      <StatLine className="max-sm:[&_dl>div]:px-2" items={[
+        { label: 'Waiting', value: data.counts.waiting, testId: 'stat-waiting' }, { label: 'Review', value: data.counts.review, testId: 'stat-review' },
         { label: 'Sent', value: data.counts.sent, testId: 'stat-sent' }, { label: 'Failed', value: data.counts.failed, testId: 'stat-failed', tone: data.counts.failed > 0 ? 'bad' : undefined },
       ]} />
       <div className="grid gap-5 lg:grid-cols-3">
@@ -259,7 +259,7 @@ function SyncLog({ change }: { change: boolean }) {
         <FilterBar className="mb-0">
           <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="tablist" aria-label="Show">
             {FILTERS.map(([k, label]) => (
-              <button key={k} type="button" className={`h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium ${filter === k ? 'bg-surface text-ink shadow-card' : 'text-ink-muted'}`} role="tab" aria-selected={filter === k} onClick={() => { setFilter(k); setLimit(50); }} data-testid={`filter-${k}`}>{label}</button>
+              <button key={k} type="button" className={`h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium max-sm:px-1.5 max-[375px]:px-1 max-[375px]:text-xs ${filter === k ? 'bg-surface text-ink shadow-card' : 'text-ink-muted'}`} role="tab" aria-selected={filter === k} onClick={() => { setFilter(k); setLimit(50); }} data-testid={`filter-${k}`}>{label}</button>
             ))}
           </div>
         </FilterBar>
@@ -280,7 +280,7 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
   return (
     <li className="px-4 py-2.5" data-testid={`log-${r.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <div className="break-words font-medium">{r.summary}</div>
           <div className="text-xs text-muted-foreground">
             {r.direction === 'in' ? 'From QuickBooks · ' : ''}{RECORD_KIND_LABELS[r.kind]} · {when(r.sentAt ?? r.updatedAt)}

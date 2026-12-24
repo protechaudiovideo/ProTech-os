@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): the list (your own, or everyone's for people who
 // manage tickets, with totals and CSV), the capture page, a ticket, and the settings (auto-pay limit, vehicles).
 // ProTech OS reads, tracks and decides; Penny (GrokBot) pays on the PPA site. No card data anywhere.
@@ -5,7 +6,7 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, Route, Switch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Download, Plus, X } from 'lucide-react';
+import { Camera, Search, Download, Plus, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,16 +56,19 @@ function ListPage() {
     <div className="mx-auto max-w-5xl">
       <ParkingTabs />
       <PageHeader
-        title="Parking Tickets"
+        title={a.manage ? "Tickets" : "My tickets"}
         description={a.manage ? 'Review parking tickets, approvals and payments.' : 'Your tickets and where each one stands.'}
-        actions={
-          <>
-            {a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" data-testid="button-new-ticket"><Camera /> Parking ticket</Link></Button>}
-          </>
-        }
         className="mb-4"
       />
-      {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="mb-2 h-10 sm:max-w-64" aria-label="Search tickets" data-testid="input-parking-search" />}
+      <PageTools
+        search={a.manage && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tickets" className="pl-9" aria-label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
+          </div>
+        )}
+        action={a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" aria-label="New parking ticket" data-testid="button-new-ticket"><Camera /> <span>New</span></Link></Button>}
+      />
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <select aria-label="Ticket status" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-sm md:hidden" value={status} onChange={e => setStatus(e.target.value)}>
           {FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}{status === f.key && data ? ' (' + data.tickets.length + ')' : ''}</option>)}
@@ -92,7 +96,7 @@ function ListPage() {
       {error && <p className="py-8 text-center text-sm text-destructive">{errorText(error)}</p>}
       {data && !data.tickets.length && (
         <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">
-          {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “Parking ticket”.' : ''}
+          {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “New”.' : ''}
         </p>
       )}
       <div className={cn('divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70', !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">

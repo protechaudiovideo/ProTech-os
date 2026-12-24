@@ -1,5 +1,6 @@
+import { DirectoryTools } from '../../components/DirectoryTools';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
-import { FolderKanban, Search } from 'lucide-react';
+import { FolderKanban } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -10,7 +11,7 @@ import type { DToolsProject } from '@shared/proposals/dtools-projects';
 import { osFetch } from '../../lib/osApi';
 import { ProjectHistory, HistoryStatus, historyPath, projectLabel } from './ProjectHistory';
 import { ProjectStatusBadge } from '../../components/StatusBadges';
-import { Badge, EmptyState, Input, Money, PageHeader, Segmented } from '../../components/ui';
+import { Badge, EmptyState, Money, PageHeader, Segmented } from '../../components/ui';
 import { nextTask, projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useWs } from '../../lib/workspace';
 import './projects.css';
@@ -56,6 +57,7 @@ export default function Projects() {
 
   return (
     <div className="stack-l">
+      <DirectoryTools label="Search projects" value={q} setValue={setQ} />
       <PageHeader
         title="Projects"
         sub={imported.length
@@ -76,10 +78,6 @@ export default function Projects() {
             { id: 'complete', label: 'Complete', count: count('complete') },
           ]}
         />
-        <div className="input-affix dir-search" style={{ minWidth: 240 }}>
-          <Search size={15} className="affix" aria-hidden />
-          <Input aria-label="Search projects" placeholder="Client, project or number" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
       </div>
       {history.isLoading && <p className="muted" role="status">Loading project history…</p>}
       {history.isError && (

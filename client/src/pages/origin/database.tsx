@@ -1,3 +1,5 @@
+import { PageTools } from "@/shell/PageTools";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo } from "react";
@@ -7,6 +9,24 @@ import { Volume2, Plus, Search, Trash2, X, Check, ChevronDown, ChevronUp } from 
 import { EditIcon } from "@/components/ds/edit-icon";
 
 const API = "/api/origin";
+
+function CatalogTools({ kind, search, onChange, add }: {
+  kind: "speaker" | "amplifier"; search: string; onChange: (value: string) => void; add?: () => void;
+}) {
+  const label = "Search " + kind + "s";
+  return <PageTools
+    search={
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+        <input type="search" value={search} onChange={e => onChange(e.target.value)}
+          aria-label={label} placeholder={label} data-testid={`input-search-${kind}s`} className="min-w-0 pl-9" />
+      </div>
+    }
+    action={add && <Button size="sm" aria-label={"Add " + kind} data-testid="button-add" onClick={add}>
+      <Plus /> Add<span className="hidden sm:inline">{kind}</span>
+    </Button>}
+  />;
+}
 
 async function checkWriteResponse(response: Response): Promise<void> {
   if (response.ok) return;
@@ -253,30 +273,8 @@ function SpeakersTab() {
 
   return (
     <div>
-      <div className="flex items-center gap-2 sm:gap-3 mb-4">
-        <div className="flex-1 min-w-0 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search speakers..."
-            data-testid="input-search-speakers"
-            className="w-full pl-10 pr-4 py-2.5 rounded text-[13px]"
-            style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)", color: "hsl(var(--foreground))", outline: "none" }}
-          />
-        </div>
-        {isAdmin && (
-          <button
-            onClick={() => { setShowAddForm(true); setEditId(null); }}
-            data-testid="button-add"
-            className="flex items-center justify-center gap-1 px-3 h-10 text-sm font-medium rounded-xl transition-colors shrink-0"
-            style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
-          >
-            <Plus className="w-4 h-4" /> Add speaker
-          </button>
-        )}
-      </div>
+      <CatalogTools kind="speaker" search={search} onChange={setSearch}
+        add={isAdmin ? () => { setShowAddForm(true); setEditId(null); } : undefined} />
 
       <div className="text-[12px] mb-3" style={{ color: "hsl(var(--muted-foreground))" }} data-testid="text-count">
         {filtered.length} speaker{filtered.length !== 1 ? "s" : ""} / {filtered.filter(s => s.isSubwoofer).length} subwoofer{filtered.filter(s => s.isSubwoofer).length !== 1 ? "s" : ""}
@@ -775,30 +773,8 @@ function AmplifiersTab() {
 
   return (
     <div>
-      <div className="flex items-center gap-2 sm:gap-3 mb-4">
-        <div className="flex-1 min-w-0 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search amplifiers..."
-            data-testid="input-search-amplifiers"
-            className="w-full pl-10 pr-4 py-2.5 rounded text-[13px]"
-            style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)", color: "hsl(var(--foreground))", outline: "none" }}
-          />
-        </div>
-        {isAdmin && (
-          <button
-            onClick={() => { setShowAddForm(true); setEditId(null); }}
-            data-testid="button-add"
-            className="flex items-center justify-center gap-1 px-3 h-10 text-sm font-medium rounded-xl transition-colors shrink-0"
-            style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
-          >
-            <Plus className="w-4 h-4" /> Add amplifier
-          </button>
-        )}
-      </div>
+      <CatalogTools kind="amplifier" search={search} onChange={setSearch}
+        add={isAdmin ? () => { setShowAddForm(true); setEditId(null); } : undefined} />
 
       <div className="text-[12px] mb-3" style={{ color: "hsl(var(--muted-foreground))" }} data-testid="text-count">
         {filtered.length} amplifier{filtered.length !== 1 ? "s" : ""} / {filtered.filter(a => a.dante).length} Dante-enabled
@@ -1138,13 +1114,6 @@ export default function DatabasePage() {
 
   return (
     <div className="max-w-[1400px] mx-auto">
-      <div className="mb-4 sm:mb-6">
-        <h2 className="font-heading text-lg font-semibold mb-1" data-testid="text-origin-section">Speaker and amplifier database</h2>
-        <p className="text-[12px] sm:text-[13px]" style={{ color: "hsl(var(--muted-foreground))" }}>
-          Browse and manage the complete product database.
-        </p>
-      </div>
-
       <div className="flex items-center gap-1 mb-4 sm:mb-6 p-1 rounded-lg w-full sm:w-auto" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }}>
         <button
           onClick={() => setTab("speakers")}

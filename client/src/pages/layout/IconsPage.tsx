@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { Search } from 'lucide-react';
 // The icon key (/layout/icons): every ProTech device icon with its full name, by category, as it prints on plans.
 // Technicians use it on site to read a plan.
 import { useState } from 'react';
@@ -14,10 +16,16 @@ export default function IconsPage() {
   const matches = DEVICES.filter((d) => [d.name, d.code, d.category].some((v) => v.toLowerCase().includes(term)));
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Floor Plan Design" description="What each icon on a design plan means." />
+      <PageHeader title="Icon key" />
       <LayoutNav />
-      <Input type="search" aria-label="Find an icon" placeholder="Search name, code or category" value={query}
-        onChange={(e) => setQuery(e.target.value)} className="mb-3 max-w-md text-base md:text-sm" />
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" aria-label="Find an icon" placeholder="Search icons" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 pl-9" />
+          </div>
+        }
+      />
       {!matches.length && <p role="status" className="py-4 text-sm text-ink-muted">No matching icons.</p>}
       <div className="grid gap-x-6 md:grid-cols-2">
         {CATEGORIES.map((cat) => {

@@ -14,11 +14,11 @@ test('shared chevron returns to the actual preceding screen and handles bookmark
   await page.goto('/sign/documents/new');
   await back(page).click();
   await expect(page).toHaveURL(/\/sign\/documents$/);
-  await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Documents', { useInnerText: true });
   await back(page).click();
   await expect(page).toHaveURL(/\/sign$/);
   await page.goto('/proposals/opportunities');
-  await expect(page.getByRole('heading', { name: 'Opportunities', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Opportunities', { useInnerText: true });
   await back(page).click();
   await expect(page).toHaveURL(/\/proposals\/overview$/);
 });
@@ -39,6 +39,8 @@ test('only a left-edge right swipe goes back, then opens the app drawer at home'
   }
   await pull(100, 180);
   await pull(4, 10, -130);
+  // Let Chromium finish the vertical fling before testing a new edge gesture.
+  await page.waitForTimeout(450);
   await pull(4, 22);
   await expect(page).toHaveURL(/\/sign\/documents$/);
   await expect(drawer).toHaveCount(0);

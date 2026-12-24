@@ -5,8 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLES, MODULES, type AccessLevel } from '@shared/modules';
 import type { Me, ModuleWithLevel } from '@/lib/types';
-import { buildNav, currentModule, isNavActive, phoneTabs } from '@/shell/nav-model';
-import { currentTab } from '@/shell/PhoneNav';
+import { buildNav, currentModule, isNavActive } from '@/shell/nav-model';
 import { directionsUrl, stageTone } from '@/components/ds/job-header';
 
 const tokens = JSON.parse(readFileSync('docs/design-system/tokens.json', 'utf8')) as { color: { tokens: Array<{ name: string; value: { light: string; dark: string } }> } };
@@ -92,45 +91,6 @@ function me(roleKey: string): Me {
   return { id: roleKey, name: roleKey, email: `${roleKey}@x.test`, role: role.name, isAdmin: role.isAdmin, access };
 }
 const modulesFor = (u: Me): ModuleWithLevel[] => MODULES.filter((m) => u.access[m.key] !== 'none').map((m) => ({ ...m, level: u.access[m.key]! }));
-
-describe('phone tabs by role (component-BottomTabBar.md)', () => {
-  const keys = (role: string) => phoneTabs(me(role)).map((t) => t.key);
-  it('Track is the third tab for everyone with Package Track access', () => {
-    expect(keys('admin')).toEqual(['today', 'jobs', 'packages', 'clock']);
-    expect(phoneTabs(me('admin'))[2]).toMatchObject({ label: 'Track', href: '/protrack' });
-    expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock']);
-    expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock']);
-    expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock']);
-  });
-
-  it('keeps Inbox for people with Inbox access but no Package Track access', () => {
-    const user = me('admin');
-    user.access.protrack = 'none';
-    expect(phoneTabs(user)[2]).toMatchObject({ key: 'inbox', href: '/inbox', count: 'inbox' });
-  });
-
-  it('a module the person cannot open has no tab', () => {
-    const u = me('technician');
-    u.access.timeclock = 'none';
-    u.access.protrack = 'none';
-    u.access.projects = 'none';
-    expect(phoneTabs(u).map((t) => [t.key, t.href])).toEqual([['today', '/'], ['jobs', '/projects']]);
-    u.access.crm = 'none';
-    expect(phoneTabs(u).map((t) => t.key)).toEqual(['today']);
-  });
-
-  it('only marks a tab current for matching pages', () => {
-    const tabs = phoneTabs(me('technician'));
-    expect(currentTab(tabs, '/')).toBe('today');
-    expect(currentTab(tabs, '/jobs/abc')).toBe('jobs');
-    expect(currentTab(tabs, '/projects/abc')).toBe('jobs');
-    expect(currentTab(tabs, '/protrack/returns')).toBe('packages');
-    expect(currentTab(tabs, '/timeclock/timesheets')).toBe('clock');
-    expect(currentTab(tabs, '/customers')).toBeNull();
-    expect(currentTab(tabs, '/more')).toBeNull();
-    expect(currentTab(tabs, '/settings')).toBeNull();
-  });
-});
 
 describe('the Apps list (and the sidebar) follow the same model', () => {
   it('uses title case and keeps existing links, with one Inbox and no display app', () => {

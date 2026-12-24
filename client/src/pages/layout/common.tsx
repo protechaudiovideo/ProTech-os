@@ -1,11 +1,8 @@
-// Shared pieces of the Layout list screens: the section tabs (ModuleTabs, which also feed the phone's floating
-// navigation), a plan row, the job picker and "New plan".
+// Shared pieces of the Layout list screens: the section navigation, a plan row, the job picker and "New plan".
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DraftingCompass, Search, Shapes } from 'lucide-react';
-import { useTouchTablet } from '@/hooks/use-touch-tablet';
-import { SidebarTrigger } from '@/components/ui/sidebar';
 import { ModuleTabs } from '@/components/page-chrome';
 import { ListRow } from '@/components/ds';
 import { Input } from '@/components/ui/input';
@@ -16,11 +13,9 @@ import { API, plural, shortDate, type LayoutJob, type PlanSummary, type PlanView
 
 export function LayoutNav() {
   const [location] = useLocation();
-  const tablet = useTouchTablet();
   return (
     <ModuleTabs
       label="Floor Plan Design sections"
-      end={tablet && <SidebarTrigger className="size-11" data-testid="button-sidebar-toggle" />}
       location={location}
       tabs={[
         { href: '/', label: 'Plans', icon: DraftingCompass, testId: 'tab-layout-plans', active: location === '/' || location.startsWith('/jobs') },

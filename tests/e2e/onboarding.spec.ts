@@ -22,7 +22,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   // Pat (Project Manager, manage) assigns Terry a path, with Pat as mentor.
   await login(page, 'pm@e2e.test');
   await page.goto('/onboarding/people');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('People');
+  await expect(page.getByTestId('text-page-title')).toHaveText('People');
   // Other fixtures can add technicians who still need a path after Terry has started.
   const terry = page.getByText('Terry Tech', { exact: true });
   const waiting = page.getByTestId('group-needs-path').getByRole('listitem').filter({ has: terry });
@@ -37,7 +37,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
     await sheet.getByTestId('select-assign-manager').selectOption({ label: 'Pat Manager' });
     await sheet.getByTestId('button-assign-save').click();
     await expect(page).toHaveURL(/\/onboarding\/people\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terry Tech');
+    await expect(page.getByTestId('text-page-title')).toHaveText('Terry Tech');
   }
   await page.goto('/onboarding/people');
   await expect(training).toContainText('Junior Technician');
@@ -47,14 +47,14 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   // Terry: My training shows one next step; the lesson's checklist must be ticked before it can be done.
   await login(page, 'tech@e2e.test');
   await page.goto('/onboarding');
-  await expect(page.getByTestId('tab-onb-home')).toBeVisible();
+  await expect(page.getByTestId('tab-onb-home')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('tab-onb-people')).toHaveCount(0);
   const next = page.getByTestId('card-next-step');
   await expect(next).toBeVisible();
   const title = (await next.locator('p').nth(1).textContent())!.trim();
   if (phone) await noSideScroll(page);
   await page.getByTestId('button-start-next').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  await expect(page.getByTestId('text-page-title')).toHaveText(title);
   await expect(page.getByTestId('text-proposed')).toBeVisible();
   const done = page.getByTestId('button-complete-lesson');
   const boxes = page.getByTestId('list-checklist').getByRole('checkbox');
@@ -92,7 +92,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   // Pat signs the practical off from Reviews.
   await login(page, 'pm@e2e.test');
   await page.goto('/onboarding/reviews');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reviews');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Reviews');
   if (!phone) {
     await page.getByTestId('group-review-practicals').getByRole('link', { name: /First-week ride-along reflection.*Terry Tech/ }).click();
     await expect(page.getByTestId(/^rubric-.*-met$/).first()).toBeVisible();
@@ -113,8 +113,8 @@ test('Onboarding sections follow the access level', async ({ page }) => {
   await logout(page);
   await login(page, 'admin@e2e.test');
   await page.goto('/onboarding/policies');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Policies');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Policies');
   await expect(page.getByTestId('row-policy-handbook')).toContainText('Text needed');
   await page.goto('/onboarding/content');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Content');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Content');
 });

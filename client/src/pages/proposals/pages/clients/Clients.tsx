@@ -1,5 +1,6 @@
+import { DirectoryTools } from '../../components/DirectoryTools';
 import { justCallHref } from '@/lib/justcall';
-import { Mail, MapPin, Phone, Plus, Search, Users } from 'lucide-react';
+import { Mail, MapPin, Phone, Users } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -72,20 +73,12 @@ export default function Clients() {
 
   return (
     <div className="stack-l">
+      <DirectoryTools label="Search clients" value={q} setValue={setQ} create={{ label: 'Add client', open: () => setEditing('new') }} />
       <PageHeader
         title="Clients"
         sub={`${ws.clients.length} client${ws.clients.length === 1 ? '' : 's'}`}
-        actions={
-          <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setEditing('new')}>
-            Add client
-          </Button>
-        }
       />
       <div className="row-between">
-        <div className="input-affix" style={{ flex: '1 1 260px', maxWidth: 420 }}>
-          <Search size={15} className="affix" aria-hidden />
-          <Input aria-label="Search clients" placeholder="Search name, contact, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
         <div className="row [&_label]:min-h-11">
           <Checkbox label="With active projects" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
           <Select sizeVariant="s" aria-label="Sort clients" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
@@ -97,7 +90,7 @@ export default function Clients() {
       </div>
       {ws.clients.length === 0 ? (
         <div className="card">
-          <EmptyState icon={<Users size={22} />} title="No clients yet" action={<Button variant="primary" onClick={() => setEditing('new')}>Add client</Button>}>
+          <EmptyState icon={<Users size={22} />} title="No clients yet">
             Clients hold contact details used on proposals. Changing a client later never rewrites proposals that were already captured or accepted.
           </EmptyState>
         </div>

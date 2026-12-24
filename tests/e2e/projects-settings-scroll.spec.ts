@@ -13,8 +13,8 @@ test('Projects settings scroll on the page to the last active switch after closi
   })));
   await page.route('**/api/projects/dropdown-options*', route => route.fulfill({ json: options }));
   await page.goto('/jobs');
-  await press(page.getByTestId('tab-more'));
-  await press(page.getByTestId('nav-settings'));
+  await press(page.getByTestId(isMobile ? 'section-picker' : 'tab-more'));
+  await press(page.getByTestId('nav-settings').filter({ visible: true }));
   await press(page.getByTestId('tab-dropdowns'));
   await press(page.getByTestId('tab-system'));
   const last = page.getByTestId('row-option-system9');
@@ -58,6 +58,6 @@ test('Projects settings scroll on the page to the last active switch after closi
   await page.evaluate(() => window.scrollTo(0, 0));
   await press(page.getByTestId('tab-status'));
   await expect(page.getByRole('switch', { name: 'Active · status 9', exact: true })).toBeChecked();
-  if (isMobile) await page.getByRole('button', { name: 'Projects settings' }).tap();
+  if (isMobile) await page.getByRole('button', { name: 'Go back', exact: true }).tap();
   await expect(page.getByTestId('tab-dropdowns')).toBeVisible();
 });

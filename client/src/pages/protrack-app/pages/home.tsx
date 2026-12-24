@@ -1,3 +1,5 @@
+import { useIsPhone } from "@/components/ds/use-phone";
+import { PageTools } from "@/shell/PageTools";
 import { PackageActionsDialog } from "../components/package-actions-dialog";
 import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cn } from "@/lib/utils";
@@ -120,12 +122,7 @@ export default function Home() {
   // View mode (grid = cards, list = rows). As in the standalone ProTrack, phones open on the cards; desktop opens on
   // the compact list (D-41). Only a choice made on the toggle is remembered (a new key: the old one also held
   // defaults saved without anyone choosing).
-  const [isMobile, setIsMobile] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.innerWidth < 640;
-    }
-    return false;
-  });
+  const phone = useIsPhone();
   const [viewMode, setViewModeState] = useState<'grid' | 'list'>(() => {
     if (typeof window === 'undefined') return 'list';
     try {
@@ -138,15 +135,6 @@ export default function Home() {
     setViewModeState(mode);
     try { localStorage.setItem('protrack-view-choice', mode); } catch { /* private mode */ }
   };
-
-  // Listen for window resize to update mobile detection
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 640);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const effectiveViewMode = viewMode;
 
@@ -584,6 +572,13 @@ export default function Home() {
     return activePackages.length > 0 && activePackages.every((p) => p.status === "delivered");
   }, [packages]);
 
+  const addPackage = (
+    <Button size="sm" onClick={() => setShowAddPackage(true)} className="gap-1.5" data-testid="button-add-package">
+      <Plus className="h-3.5 w-3.5" />
+      Add package
+    </Button>
+  );
+
   return (
     <div className="min-h-dvh bg-background">
 
@@ -592,12 +587,7 @@ export default function Home() {
             className="mb-3"
             title="Packages"
             description="Incoming packages from vendor and carrier emails"
-            actions={
-              <Button size="sm" onClick={() => setShowAddPackage(true)} className="gap-1.5" data-testid="button-add-package">
-                <Plus className="h-3.5 w-3.5" />
-                Add package
-              </Button>
-            }
+            actions={phone && addPackage}
           />
 
         {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
@@ -618,9 +608,9 @@ export default function Home() {
 
         <div className="space-y-3">
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                {isMobile ? !selectionMode && (
-                  <div className="flex min-w-0 items-center rounded-lg bg-surface-sunk p-0.5" role="group" aria-label="Package view">
+              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                {!selectionMode && (
+                  <div className="flex min-w-0 items-center rounded-lg bg-surface-sunk p-0.5 sm:hidden" role="group" aria-label="Package view">
                     {(["all", "processed"] as const).map(status => {
                       const active = status === "all" ? statusFilter !== "processed" && statusFilter !== "canceled" : statusFilter === status;
                       return (
@@ -632,12 +622,6 @@ export default function Home() {
                         </button>
                       );
                     })}
-                  </div>
-                ) : (
-                  <div className="relative min-w-0 flex-1 max-w-xs">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                    <Input type="search" aria-label="Search packages" placeholder="Search packages" value={search}
-                      onChange={e => setSearch(e.target.value)} className="h-8 pl-8 text-sm" data-testid="input-search" />
                   </div>
                 )}
 
@@ -1013,9 +997,9 @@ export default function Home() {
               >
                 {filteredPackages.length === 0 ? (
                   totalPackageCount === 0 ? (
-                    <EmptyState type="no-packages" onAddPackage={() => setShowAddPackage(true)} />
+                    <EmptyState type="no-packages" />
                   ) : allDelivered && !search && !activeDestination && !labelFilter && carrierFilter === "all" && statusFilter !== "processed" ? (
-                    <EmptyState type="all-delivered" onAddPackage={() => setShowAddPackage(true)} />
+                    <EmptyState type="all-delivered" />
                   ) : (
                     <EmptyState type="no-results" />
                   )
@@ -1171,10 +1155,44 @@ export default function Home() {
       </AlertDialog>
 
       <PhotoMatchDialog photo={photo} onClose={() => setPhoto(null)} />
-      {isMobile && !photo && !detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length && createPortal(
+      {(!phone || (!selectionMode && !photo && !detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length)) && (
+        <PageTools
+          search={
+            <div className="relative flex w-full min-w-0 items-center">
+              <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
+                <Input type="search" enterKeyHint="search" autoComplete="off" aria-label="Search packages"
+                  placeholder="Search packages" data-testid="input-search" value={search}
+                  className="pl-9"
+                  onChange={event => {
+                    setSearch(event.target.value);
+                    // A search from deep in the list should show the first matches.
+                    const headerBottom = document.querySelector('[data-shell-header]')?.getBoundingClientRect().bottom ?? 0;
+                    if (results.current && results.current.getBoundingClientRect().top < headerBottom) {
+                      results.current.scrollIntoView({ block: "start" });
+                    }
+                  }}
+                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                />
+            </div>
+          }
+          action={phone ? <>
+              <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment"
+                data-testid="input-package-camera" onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void uploadPhoto(file);
+                }} />
+              <Button size="icon"
+                onClick={() => cameraInput.current?.click()} disabled={isUploading}
+                aria-label={isUploading ? "Saving photo" : "Take package photo"} data-testid="button-package-camera">
+                {isUploading ? <Loader2 className="animate-spin" /> : <Camera />}
+              </Button>
+          </> : addPackage}
+        />
+      )}
+      {phone && selectionMode && !photo && !detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length && createPortal(
         <div data-floating-bar data-testid="package-dock"
           className="protrack-portal fixed inset-x-4 bottom-[var(--tab-bar-gap)] z-[200] mx-auto flex max-w-md items-center justify-between gap-2 focus-within:bottom-[max(var(--tab-bar-gap),calc(100dvh-var(--vv-height,100dvh)-var(--vv-top,0px)+8px))]">
-          {selectionMode ? (
             <div className="bg-surface border border-line flex items-center gap-1.5 rounded-full p-1">
               <Button
                 variant="ghost"
@@ -1183,7 +1201,7 @@ export default function Home() {
                   setSelectionMode(false);
                   setSelectedPackages(new Set());
                 }}
-                data-testid="button-bottom-cancel"
+                aria-label="Cancel selection" data-testid="button-bottom-cancel"
                 className="rounded-full h-9 w-9"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -1212,38 +1230,6 @@ export default function Home() {
                 </Button>
               )}
             </div>
-          ) : (
-            <>
-              <label className="glass-panel !bg-surface/95 flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full px-4 focus-within:ring-2 focus-within:ring-primary">
-                <Search aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
-                <input type="search" enterKeyHint="search" autoComplete="off" aria-label="Search packages"
-                  placeholder="Search packages" data-testid="input-search" value={search}
-                  className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
-                  onChange={event => {
-                    setSearch(event.target.value);
-                    // A search from deep in the list should show the first matches.
-                    const headerBottom = document.querySelector('[data-shell-header]')?.getBoundingClientRect().bottom ?? 0;
-                    if (results.current && results.current.getBoundingClientRect().top < headerBottom) {
-                      results.current.scrollIntoView({ block: "start" });
-                    }
-                  }}
-                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                />
-              </label>
-              <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment"
-                data-testid="input-package-camera" onChange={event => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (file) void uploadPhoto(file);
-                }} />
-              <Button size="icon" className="size-12 shrink-0 rounded-full shadow-lg [&_svg]:size-5"
-                onClick={() => cameraInput.current?.click()} disabled={isUploading}
-                aria-label={isUploading ? "Saving photo" : "Take package photo"} data-testid="button-package-camera">
-                {isUploading ? <Loader2 className="animate-spin" /> : <Camera />}
-              </Button>
-            </>
-          )}
-          {selectionMode && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -1255,7 +1241,6 @@ export default function Home() {
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
-          )}
         </div>,
         document.body
       )}

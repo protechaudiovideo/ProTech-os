@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -65,13 +66,17 @@ export default function Contacts() {
 
   return (
     <div>
-      <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
-        actions={q.data?.length ? <Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
+      <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients." />
       {(q.data?.length ?? 0) > 0 && (
-        <div className="relative mb-4 max-w-md">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts" className="h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search-contacts" />
-        </div>
+        <PageTools
+          search={
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 z-10 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search contacts" placeholder="Search contacts" className="pl-9" data-testid="input-search-contacts" />
+            </div>
+          }
+          action={<Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} aria-label="Add contact" data-testid="button-add-contact"><Plus /><span>Add<span className="hidden md:inline"> contact</span></span></Button>}
+        />
       )}
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>

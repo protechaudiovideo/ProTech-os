@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageSearch } from '../money/common';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 // Orders (PUR-040..PUR-066): the status board (prepared → approved → claimed by GrokBot → placed → shipped /
 // partial → received, with differences and moved install dates flagged), and one order's detail: lines, proof,
@@ -38,7 +40,9 @@ export function OrdersPage() {
   const status = params.get('status') ?? '';
   const qs = new URLSearchParams({ ...(flag ? { flag } : {}), ...(status ? { status } : {}) }).toString();
   const { data, isLoading, error, refetch } = useQuery<{ items: Order[] }>({ queryKey: [`/api/purchasing/orders${qs ? `?${qs}` : ''}`] });
-  const items = data?.items ?? [];
+  const [query, setQuery] = useState('');
+  const items = (data?.items ?? []).filter(o => [o.title, o.number, o.customerName, o.jobName, o.poName, o.vendor, o.vendorOrderNumber]
+    .join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const filters = [
     { label: 'All', href: '/purchasing/orders', active: !flag && !status },
     { label: 'Differences', href: '/purchasing/orders?flag=mismatch', active: flag === 'mismatch' },
@@ -48,9 +52,10 @@ export function OrdersPage() {
   ];
   const others = items.filter((o) => OTHER.includes(o.status));
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="w-full min-w-0">
       <PurchasingTabs />
-      <PageHeader title="Orders" description="Follow orders from approval through delivery." actions={<Button variant="secondary" size="sm" asChild><Link href="/purchasing/ledger">Order ledger</Link></Button>} className="mb-4" />
+      <PageHeader title="Orders" description="Follow orders from approval through delivery." className="mb-4" />
+      <PageTools search={<PageSearch aria-label="Search orders" placeholder="Search orders" value={query} onChange={e => setQuery(e.target.value)} />} />
       <label className="mb-4 flex min-h-11 items-center justify-between gap-3 text-sm font-medium sm:hidden">
         Filter orders
         <select className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
@@ -67,7 +72,7 @@ export function OrdersPage() {
           ))}
         </div>
       {error ? <LoadError label="orders" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-orders">No orders here yet. Prepare them from To order.</p></Section>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-orders">{query.trim() ? 'No matching orders.' : 'No orders here yet. Prepare them from To order.'}</p></Section>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-x-3 gap-y-4 md:grid-cols-3 xl:grid-cols-6" data-testid="board-orders">

@@ -86,7 +86,9 @@ test('Data move → CompanyCam: dry run, matching, the review list and progress'
   await card.getByTestId('link-companycam-move').click();
   await expect(page).toHaveURL(/\/admin\/data-move\/companycam$/);
   await expect(page.getByTestId('text-page-title')).toHaveText('CompanyCam photo move');
+  await page.locator('[data-testid="section-picker"]:visible, [data-testid="tab-more"]:visible').click();
   await expect(page.getByTestId('tab-datamove-companycam')).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('text-companycam-move-connection')).toContainText('Connected as ProTech Audio & Video (fake CompanyCam)');
   await expect(page.getByTestId('text-no-import')).toBeVisible();
 

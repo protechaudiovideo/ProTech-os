@@ -1,15 +1,17 @@
 import { AppOpening, loadApp } from '@/shell/AppOpening';
 // One "Speaker & amp calculator" (plan 5.11, DES-001..006): a single page with an Origin | KGEAR switch that runs
-// either existing engine unchanged. Origin lives at /calculator/origin/... (its Dashboard, Project builder, Database
-// and Analytics), KGEAR at /calculator/kgear. Each engine keeps its own permission (module keys origin and kgear):
+// either existing engine unchanged. Origin lives at /calculator/origin/... (its Dashboard, Project builder, Database),
+// KGEAR at /calculator/kgear. Each engine keeps its own permission (module keys origin and kgear):
 // the switch offers only the engines this person can open, and an engine they cannot open is "not found".
 // /calculator opens the engine used last (remembered per browser), else the first one they can open.
 import { Suspense, type ReactNode } from 'react';
-import { Link, Redirect, useLocation } from 'wouter';
+import { Redirect, useLocation, useSearch } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
-import { PageHeader } from '@/components/page-chrome';
-import { cn } from '@/lib/utils';
-import { CALCULATOR_ENGINES, ENGINE_LABELS, type CalculatorEngine } from '@/lib/module-nav';
+import { ModuleTabs, PageHeader } from '@/components/page-chrome';
+import { Database, Home, LayoutDashboard, Speaker } from 'lucide-react';
+import { useOriginAccess } from '../origin/lib/access';
+import { originPath } from '../origin/lib/paths';
+import { CALCULATOR_ENGINES, type CalculatorEngine } from '@/lib/module-nav';
 import { NotFoundPage } from '../main';
 import KgearCalculator from '../kgear/calculator';
 
@@ -49,34 +51,28 @@ export function engineFromPath(location: string): CalculatorEngine | null {
   return (m?.[1] as CalculatorEngine | undefined) ?? null;
 }
 
-/** The Origin | KGEAR switch (a two-button segmented control; one button when only one engine is open to you). */
-export function EngineSwitch({ engine, engines }: { engine: CalculatorEngine; engines: CalculatorEngine[] }) {
-  // A job chosen in the address (?job=<id>) carries over to the other engine's builder.
-  const job = new URLSearchParams(window.location.search).get('job');
-  const href = (e: CalculatorEngine) => (job ? `/calculator/${e}${e === 'origin' ? '/project-builder' : ''}?job=${encodeURIComponent(job)}` : `/calculator/${e}`);
-  return (
-    <div role="group" aria-label="Calculator" className="inline-flex gap-0.5 rounded-lg bg-surface-sunk p-0.5" data-testid="switch-engine">
-      {engines.map((e) => (
-        <Link
-          key={e}
-          href={href(e)}
-          onClick={() => remember(e)}
-          aria-current={e === engine ? 'page' : undefined}
-          className={cn(
-            'rounded-md px-3 py-1 text-[13px] font-medium transition-colors',
-            e === engine ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
-          )}
-          data-testid={`switch-engine-${e}`}
-        >
-          {ENGINE_LABELS[e]}
-        </Link>
-      ))}
-    </div>
-  );
-}
-
+/** Keep the current job when crossing between builders. The same section menu
+ * covers both engines and the Origin pages permitted for this user. */
 export function CalculatorHeader({ engine, engines }: { engine: CalculatorEngine; engines: CalculatorEngine[] }) {
-  return <PageHeader title="Speaker & Amp Calculator" description={DESCRIPTIONS[engine]} actions={<EngineSwitch engine={engine} engines={engines} />} />;
+  const [location] = useLocation();
+  const { canManage } = useOriginAccess();
+  const job = new URLSearchParams(useSearch()).get('job');
+  const suffix = job ? '?job=' + encodeURIComponent(job) : '';
+  const builder = originPath('project-builder');
+  const origin = engines.includes('origin');
+  const title = engine === 'kgear' ? 'KGEAR' : location === builder ? 'Project builder' :
+    location === originPath('database') ? 'Origin database' : 'Origin';
+  const description = location === builder ? 'Calculate how many speakers fit on each ProA amplifier at RMS power.' :
+    location === originPath('database') ? 'Manage Origin speakers and amplifiers.' : DESCRIPTIONS[engine];
+  return <>
+    <ModuleTabs label="Calculator sections" tabs={[
+      { href: originPath(), label: 'Origin', icon: Home, testId: 'link-origin-dashboard', hidden: !origin, active: 'exact' },
+      { href: builder + suffix, label: 'Project builder', icon: LayoutDashboard, testId: 'link-origin-project-builder', hidden: !origin, active: location === builder },
+      { href: originPath('database'), label: 'Origin database', icon: Database, testId: 'link-origin-database', hidden: !canManage },
+      { href: '/calculator/kgear' + suffix, label: 'KGEAR', icon: Speaker, testId: 'switch-engine-kgear', hidden: !engines.includes('kgear'), active: engine === 'kgear' },
+    ]} />
+    <PageHeader title={title} description={description} />
+  </>;
 }
 
 export default function CalculatorApp() {

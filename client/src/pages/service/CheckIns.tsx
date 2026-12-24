@@ -44,9 +44,6 @@ export function CheckIns({ id }: { id?: string }) {
             </Pad>
           </Section>
         )}
-        <Link className="inline-flex min-h-8 items-center text-sm text-brand" href="/">
-          Back to Today
-        </Link>
       </div>
     </div>
   );

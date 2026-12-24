@@ -1,3 +1,4 @@
+import { DirectoryTools } from '../../components/DirectoryTools';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from './BenchTests';
 import { InquiryQueue } from './Inquiries';
@@ -248,7 +249,7 @@ export default function Engineering() {
       {reviews.length > 0 && <div className="row eng-between">
         <Segmented<'open' | 'all'> label="Review status" value={filter} onChange={setFilter}
           options={[{ id: 'open', label: 'Open', count: reviews.filter(({ review }) => open(review)).length }, { id: 'all', label: 'All', count: reviews.length }]} />
-        <Input aria-label="Search engineering reviews" className="eng-search" placeholder="Search client or proposal" value={search} onChange={e => setSearch(e.target.value)} />
+        <DirectoryTools label="Search engineering reviews" value={search} setValue={setSearch} />
       </div>}
       {matches.length ? <ul className="card eng-list">
         {matches.map(({ review, label }) => (

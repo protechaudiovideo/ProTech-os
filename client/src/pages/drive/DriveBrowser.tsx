@@ -95,8 +95,10 @@ export type Previewable = { name: string; contentType: string; url: string; size
 
 // ---------- The browser ----------
 
-export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilter }: {
-  clientFilter?: string;
+export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilter, uploadRef }: {
+  /** The standalone Files page puts Upload next to search. Embedded folders keep their local button. */
+  uploadRef?: (input: HTMLInputElement | null) => void;
+  folderFilter?: string;
   at: string;
   onNavigate: (at: string) => void;
   /** Embedded in a customer's or job's page: the path starts at this place. */
@@ -108,8 +110,8 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
   const { toast } = useToast();
   const [view, setView] = useState<View>(() => stored('drive:view', 'list', ['list', 'grid'] as const));
   const [sort, setSort] = useState<SortKey>(() => stored('drive:sort', 'name', ['name', 'modified', 'size'] as const));
-  const [folderFilter, setFilter] = useState('');
-  const filter = at === 'customers' && clientFilter != null ? clientFilter : folderFilter;
+  const [embeddedFilter, setFilter] = useState('');
+  const filter = folderFilter ?? embeddedFilter;
   const linked = useRef<HTMLElement>(null);
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -154,13 +156,14 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
   }, [at, invalidate]);
 
   const sortedFolders = useMemo(() => {
-    const list = [...(data?.folders ?? [])];
+    // Clients already has a section in the standalone Files navigation.
+    const list = (data?.folders ?? []).filter(folder => rootAt || folder.kind !== 'customers');
     const f = filter.trim().toLowerCase();
     const shown = f ? list.filter((x) => x.name.toLowerCase().includes(f)) : list;
-    // "Customers" stays first; job folders keep the server's order (active first) when sorting by name.
+    // Job folders keep the server's order (active first) when sorting by name.
     if (sort === 'modified') shown.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
     return shown;
-  }, [data?.folders, sort, filter]);
+  }, [data?.folders, sort, filter, rootAt]);
 
   const sortedFiles = useMemo(() => {
     const list = [...(data?.files ?? [])];
@@ -235,21 +238,18 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
               <Button variant="outline" size="sm" onClick={() => setNewFolder(true)} aria-label="New folder" data-testid="button-drive-new-folder"><FolderPlus /> <span className="hidden sm:inline">New folder</span></Button>
               {/* Phones: straight to the camera (the Upload picker also offers it on iPhone). */}
               <Button variant="outline" size="sm" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" data-testid="button-drive-camera"><Camera /></Button>
-              <Button size="sm" onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>
-              <input ref={fileInput} type="file" multiple className="hidden" data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
+              {!uploadRef && <Button size="sm" onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>}
+              <input ref={uploadRef ?? fileInput} type="file" multiple className="hidden" data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
               <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" className="hidden" data-testid="drive-camera-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
             </>
           )}
         </div>
-      </div>
-
-      <div className="mb-2 flex items-center gap-1.5">
-        {(data.kind === 'customers' ? clientFilter == null : data.folders.length + data.files.length > 12 || !!filter) && (
+        {folderFilter == null && (data.kind === 'customers' || data.folders.length + data.files.length > 12 || !!filter) && (
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} className="h-8 min-w-0 flex-1 text-base sm:max-w-xs md:text-sm" data-testid="input-drive-filter" />
         )}
         <div className={cn('ml-auto shrink-0 items-center gap-1.5', data.folders.length + data.files.length === 0 ? 'hidden' : 'flex')}>
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
-            <SelectTrigger className="h-8 w-[132px] border-0 bg-surface-sunk text-[13px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[108px] sm:w-[132px] border-0 bg-surface-sunk text-[13px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="modified">Last changed</SelectItem>

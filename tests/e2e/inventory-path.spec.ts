@@ -78,12 +78,13 @@ async function checkPinned(page: Page, path: Locator, rowId: string) {
 
 test('Locations and All inventory link to each other, with reservations below stock locations', async ({ page }) => {
   await page.goto('/inventory');
-  const locations = page.getByTestId('nav-inventory');
-  await expect(locations).toHaveAccessibleName('Locations');
+  const picker = page.getByTestId('section-picker');
+  await press(picker);
+  const locations = page.getByRole('menu').getByTestId('nav-inventory');
+  await expect(locations).toHaveAccessibleName('Inventory');
   await press(locations);
   await expect(page).toHaveURL(/\/inventory\/inventory$/);
-  const all = page.getByTestId('nav-all-inventory');
-  await expect(all).toHaveAccessibleName('All inventory');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   const reservations = page.getByTestId('reservation-shortcut');
   await expect(reservations).toBeVisible();
   for (const location of [warehouse, van]) {
@@ -92,9 +93,10 @@ test('Locations and All inventory link to each other, with reservations below st
     const rect = (await card.boundingBox())!;
     expect(rect.y + rect.height).toBeLessThanOrEqual((await reservations.boundingBox())!.y);
   }
-  await press(all);
+  await press(picker);
+  await press(page.getByRole('menu').getByTestId('nav-search'));
   await expect(page).toHaveURL(/\/inventory\/?$/);
-  await expect(locations).toBeVisible();
+  await expect(picker).toBeVisible();
   await expect(page.getByTestId('row-item-racks0')).toBeVisible();
 });
 
@@ -189,7 +191,8 @@ test('drilling into a nested folder keeps its breadcrumb and Back usable after s
   await page.keyboard.press('Escape');
   await press(page.getByTestId('button-group-mount-supplies'));
   await checkPinned(page, path, 'parts18');
-  const back = path.getByTestId('button-back');
+  const back = page.getByRole('button', { name: 'Go back', exact: true });
+  await back.scrollIntoViewIfNeeded();
   await expect(back).toBeInViewport();
   await press(back);
   await expect(page).toHaveURL(/\/location\/warehouse\/racks$/);

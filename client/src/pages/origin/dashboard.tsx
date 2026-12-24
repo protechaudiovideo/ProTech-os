@@ -1,8 +1,9 @@
+import { PageTools } from "@/shell/PageTools";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, Link } from "wouter";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
-import { Plus, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { Plus, Search, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
 import { jobLabel } from "@/components/job-link";
@@ -41,6 +42,7 @@ const API_BASE = "/api/origin";
 export default function Dashboard() {
   const { canEdit } = useOriginAccess();
   const [, setLocation] = useLocation();
+  const [search, setSearch] = useState("");
   const [configs, setConfigs] = useState<SavedConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -104,21 +106,27 @@ export default function Dashboard() {
     setLocation(originPath("project-builder"));
   };
 
+  const term = search.trim().toLowerCase();
+  const matches = configs.filter(config => !term ||
+    [config.name, config.job && jobLabel(config.job)].join(" ").toLowerCase().includes(term));
+
   return (
     <div className="max-w-5xl space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink" data-testid="text-origin-section">Saved designs</h2>
-          <p className="text-xs text-ink-muted">
-            Your saved Origin designs and the job each is for. Open, duplicate, or start a new one.
-          </p>
-        </div>
-        <Button asChild size="sm" className="shrink-0">
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <input type="search" aria-label="Search designs" placeholder="Search designs" value={search}
+              onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9" />
+          </div>
+        }
+        action={<Button asChild size="sm">
           <Link href={originPath("project-builder")} title="New design" data-testid="link-new-project">
             <Plus /> New design
           </Link>
-        </Button>
-      </div>
+        </Button>}
+      />
+      <h2 className="text-[15px] font-semibold text-ink" data-testid="text-origin-section">Saved designs</h2>
 
       {loading ? (
         <div className="flex items-center justify-center py-12 text-ink-muted">
@@ -136,11 +144,13 @@ export default function Dashboard() {
             Saved designs keep your zones, speakers and amplifier choices together.
           </p>
         </div>
+      ) : matches.length === 0 ? (
+        <p role="status" className="text-sm text-ink-muted">No matching designs.</p>
       ) : (
         /* One grouped list: the design (name, job, zones · speakers · date) opens on tap; Open, Duplicate and Delete sit
            small at the right (wrapping under it on narrow phones). */
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-          {configs.map((config) => {
+          {matches.map((config) => {
             const { zoneCount, speakerCount } = config;
             const updatedDate = new Date(config.updatedAt);
             const isDeleting = confirmDeleteId === config.id;

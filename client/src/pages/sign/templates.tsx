@@ -117,7 +117,7 @@ export default function Templates() {
   return (
     <div>
       <PageHeader title="Templates" description="Start a new document with fields already in place."
-        actions={q.data?.length ? <Button size="sm" onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus />Create from document</Button> : null} />
+        actions={q.data?.length ? <Button size="sm" onClick={() => setCreateOpen(true)} data-testid="button-new-template" aria-label="Create from document"><Plus /><span>Create<span className="hidden md:inline"> from document</span></span></Button> : null} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : !q.data?.length ? (

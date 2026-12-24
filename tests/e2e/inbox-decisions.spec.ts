@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 import { expect, test } from '@playwright/test';
 import { login } from './login';
 
@@ -40,10 +41,10 @@ test('one meeting review links its proposal and evidence, keeps client work sepa
   await expect(card.getByRole('textbox')).toHaveCount(0);
   await expect(card.getByText('Added a patio speaker')).toBeVisible();
   await expect(page.getByText('Confirm patio finish')).toHaveCount(0);
-  await page.getByTestId('tab-inbox-waiting').click();
+  await openSection(page, 'tab-inbox-waiting');
   await expect(page.getByText('Confirm patio finish')).toBeVisible();
   await expect(page.getByTestId('inbox-item-waiting').getByRole('button')).toHaveCount(0);
-  await page.getByTestId('tab-inbox-answered').click();
+  await openSection(page, 'tab-inbox-answered');
   const progress = page.getByTestId('inbox-item-activity');
   await progress.getByRole('button', { name: 'Show 1 more' }).click();
   await expect(progress.getByText('Checked available power')).toBeVisible();
@@ -52,7 +53,7 @@ test('one meeting review links its proposal and evidence, keeps client work sepa
   await expect(page.getByTestId('tab-inbox-waiting')).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: isMobile ? 320 : 820, height: 780 });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.getByTestId('tab-inbox-open').click();
+  await openSection(page, 'tab-inbox-open');
   await expect(card).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(answers).toEqual([]);

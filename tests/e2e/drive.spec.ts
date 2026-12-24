@@ -32,12 +32,19 @@ async function menu(page: Page, name: string, item: string) {
 }
 
 test('an admin makes a folder, uploads, previews, renames, moves a file into a job and restores it from the trash', async ({ page }, info) => {
-  const tag = info.project.name;
+  const tag = `${info.project.name}-${Date.now()}`;
   await login(page, 'admin@e2e.test');
   const { customerId, jobId } = await ids(page);
   await page.goto('/files');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Files');
-  await expect(row(page, 'Clients')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Company');
+  await expect(page.getByTestId('drive-browser')).toBeVisible();
+  await expect(row(page, 'Clients')).toHaveCount(0);
+
+  if (info.project.use.isMobile) await page.getByTestId('section-picker').click();
+  await page.getByTestId('tab-clients').filter({ visible: true }).click();
+  await expect(page.getByTestId('input-drive-filter')).toBeVisible();
+  await page.getByRole('button', { name: 'Go back', exact: true }).click();
+  await expect(page.getByTestId('input-drive-search')).toBeVisible();
 
   // New company folder.
   const folder = `Manuals ${tag}`;
@@ -49,7 +56,11 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   await expect(page.getByTestId('drive-empty')).toBeVisible();
 
   // Two files at once, with the progress list.
-  await page.getByTestId('drive-upload-input').setInputFiles([
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('page-toolbar').getByTestId('button-drive-upload').click(),
+  ]);
+  await chooser.setFiles([
     { name: `Sonos Arc ${tag}.pdf`, mimeType: 'application/pdf', buffer: await pdf('Sonos Arc install guide') },
     { name: `Rack ${tag}.png`, mimeType: 'image/png', buffer: PNG },
   ]);
@@ -141,7 +152,8 @@ test('a technician adds files to a job from the job page but cannot change compa
   await login(page, 'tech@e2e.test');
   const { jobId } = await ids(page);
   await page.goto('/files');
-  await expect(row(page, 'Clients')).toBeVisible();
+  await expect(page.getByTestId('drive-browser')).toBeVisible();
+  await expect(row(page, 'Clients')).toHaveCount(0);
   await expect(page.getByTestId('button-drive-upload')).toHaveCount(0);
   await expect(page.getByTestId('button-drive-new-folder')).toHaveCount(0);
 

@@ -663,46 +663,6 @@ html { background: hsl(var(--background)); }
 :root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }
 @media (max-width: 767px) { :root[data-tab-bar] { --shell-accessory-bottom: calc(8px + var(--shell-bottom-inset)); } }
 
-/* The phone bar (shell/PhoneNav.tsx): one geometry on every page (Ben, Dec 14: "make it stay in the exact same
-   vertical space"). A fixed strip on the bottom edge, drawn into <body>, exactly --shell-bottom-bar tall: the 56px
-   pill and the gap under it (8px, or above the iPhone home bar). Its own layer, so a page scrolling or resizing under
-   it never moves it. */
-.shell-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 30; box-sizing: border-box;
-  height: var(--tab-bar-space); padding: 0 max(16px, env(safe-area-inset-right)) var(--tab-bar-gap) max(16px, env(safe-area-inset-left));
-  pointer-events: none; transform: translateZ(0); contain: layout style;
-}
-/* BarFrame owns the outer gutters and width cap. Every tab count fills the same inner row. */
-.shell-bar > div, .shell-pill { height: var(--tab-bar-height); }
-.shell-pill { display: flex; overflow: clip; width: 100%; }
-.shell-pill-row { display: flex; height: 48px; min-width: 0; width: 100%; }
-/* Only the selection travels within an app. The menu and bar share a soft, light-catching rim. */
-[data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 48px; }
-.shell-pill :is([data-app-bar], [data-bar-strip], [role=tab], [role=tab] > button) { height: 48px; }
-/* Reuse the shell pill for selection, with only one set of controls in the tab order. */
-[data-bar-row]:has([data-photo-actions]) :is([data-app-bar], [data-bar-strip]) { display: none; }
-/* Long section names can wrap within their fixed slot without changing the tab count. */
-.shell-pill [data-app-bar] [data-bar-label] {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  height: auto; line-height: 12px; text-align: center; white-space: normal; overflow-wrap: anywhere;
-}
-[data-bar-strip]:not([data-glass-host]) [data-glass-highlight] { display: none; }
-.shell-pill, .phone-more {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .42), 0 4px 18px rgb(10 30 55 / .12), 0 1px 3px rgb(10 30 55 / .06);
-}
-.dark :is(.shell-pill, .phone-more) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 4px 18px rgb(0 0 0 / .32); }
-.phone-more:not([data-glass-host]) { background: hsl(var(--popover) / .86); backdrop-filter: blur(20px) saturate(1.5); }
-[data-bar-strip] :is([data-glass-highlight], .sliding-highlight) {
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / .5), inset 0 0 0 1px hsl(var(--brand) / .10);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .shell-pill, .phone-more:not([data-glass-host]) { background: hsl(var(--popover)); backdrop-filter: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sliding-highlight { transition: transform var(--pt-centered-enter) var(--pt-ease-out); }
-}
-[data-bar-frozen] { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
-
 /* The phone search pill already has a glass rim. Show focus inside it
    without stacking the global outline and field ring over the glass. */
 [data-apps-panel-root] #global-search-input:focus {
@@ -745,13 +705,4 @@ html { background: hsl(var(--background)); }
 }
 @container (height < 6px) {
   [data-alphabet-index] > span:not(:nth-child(4n+1)):not(:nth-child(26)) > .alpha-label { visibility: hidden; }
-}
-
-/* Keep the bar slot mounted for module navigation while the route loads.
-   OS shortcuts must not briefly appear as another app's controls. */
-@media (max-width: 767px) {
-  body:has([data-shell-main] [data-app-opening]) .shell-pill:not(:has([data-app-bar])) {
-    visibility: hidden;
-    pointer-events: none;
-  }
 }

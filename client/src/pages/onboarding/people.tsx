@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Clock, ExternalLink, FileCheck, Package, ShieldAlert, ShieldCheck, UserPlus, Users, Wrench } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Clock, ExternalLink, FileCheck, Package, ShieldAlert, ShieldCheck, UserPlus, Users, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { BottomSheet, EmptyState, Segmented, StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -157,7 +157,6 @@ export function PersonPage({ id }: { id: string }) {
   const forManager = data.canManage;
   return (
     <OnbPage>
-      <Link href="/onboarding/people" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> People</Link>
       <PageHeader
         title={data.user.name}
         description={[data.paths.map((p) => p.name).join(', ') || 'No path', data.profile?.employmentType === 'contractor' ? 'Contractor' : null, data.profile?.startDate ? `Started ${shortDate(data.profile.startDate)}` : null, data.profile?.mentorName ? `Mentor ${data.profile.mentorName}` : null, data.profile?.managerName ? `Manager ${data.profile.managerName}` : null].filter(Boolean).join(' · ')}
@@ -369,7 +368,6 @@ export function PracticalPage({ id }: { id: string }) {
   const done = data.task.status === 'completed';
   return (
     <OnbPage>
-      <Link href={`/onboarding/people/${data.task.userId}`} className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> {data.task.trainee}</Link>
       <PageHeader title={data.task.title} description={`Practical · ${data.task.trainee}`} actions={done ? <StatusBadge tone="ok">Signed off</StatusBadge> : undefined} />
       {data.submissions.length > 0 && (
         <Group title="What they sent">

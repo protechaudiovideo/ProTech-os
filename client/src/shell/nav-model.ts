@@ -1,6 +1,4 @@
-// What a person can open, as one model for the desktop sidebar, the phone tab bar, and the phone's Apps page and side
-// panel (D-45, D-51, docs/features/design-system.md UI-042, UI-044). Built from the same permissions as the routes in App.tsx:
-// a module the person cannot open has no entry and no tab.
+// Shared permission-aware model for the sidebar and mobile Apps panel.
 import type { ComponentType } from 'react';
 import {
   Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, FolderKanban, Package, Palette, Receipt, Settings, Sunrise,
@@ -84,36 +82,6 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   }
 
   return groups;
-}
-
-export type PhoneTabKey = 'today' | 'jobs' | 'packages' | 'inbox' | 'clock';
-
-export interface PhoneTab {
-  key: PhoneTabKey;
-  label: string;
-  href: string;
-  icon: NavIcon;
-  paths: string[];
-  exact?: boolean;
-  /** A red count dot from the open inbox items (things that need action). */
-  count?: 'inbox';
-}
-
-/**
- * The OS bar holds Today, Projects, Track or Inbox, and Clock according to access.
- * The full directory is in the side panel, with /more retained for bookmarked links.
- */
-export function phoneTabs(user: Me): PhoneTab[] {
-  const tabs: PhoneTab[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, paths: ['/'], exact: true }];
-  // Jobs: the Projects module (/jobs); without it, the D-Tools job list under Customers (/projects).
-  if (can(user, 'projects')) tabs.push({ key: 'jobs', label: 'Projects', href: '/jobs', icon: FolderKanban, paths: ['/jobs', '/projects', '/my-day'] });
-  else if (can(user, 'crm')) tabs.push({ key: 'jobs', label: 'Projects', href: '/projects', icon: FolderKanban, paths: ['/projects'] });
-  const inbox: PhoneTab = { key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, paths: ['/inbox'], count: 'inbox' };
-  const packages: PhoneTab = { key: 'packages', label: 'Track', href: '/protrack', icon: Package, paths: ['/protrack'] };
-  if (can(user, 'protrack')) tabs.push(packages);
-  else if (can(user, 'missioncontrol')) tabs.push(inbox);
-  if (can(user, 'timeclock')) tabs.push({ key: 'clock', label: 'Clock', href: '/timeclock', icon: Clock, paths: ['/timeclock'] });
-  return tabs;
 }
 
 /** The design-system showcase, in "You" on the Apps page and in the side panel (everyone signed in). */

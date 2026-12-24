@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 // KGEAR Calculator in the browser: the Project Builder workflows (KGR-019..023) and role access.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
@@ -17,7 +18,7 @@ test('build zones, calculate the minimum amplifiers, read the results and export
   await login(page, 'pm@e2e.test');
   // Plan 5.11: KGEAR is the KGEAR side of the one "Speaker & amp calculator" (the old /kgear address redirects).
   await page.getByTestId('card-module-calculator').click();
-  await page.getByTestId('switch-engine-kgear').click();
+  await openSection(page, 'switch-engine-kgear');
   await expect(page).toHaveURL(/\/calculator\/kgear$/);
   await expect(page.getByRole('heading', { name: 'Project Builder' })).toBeVisible();
   await expect(page.getByText('Based on KGEAR Amplifier to Speaker Matching Table Rev. 20240524')).toBeVisible();

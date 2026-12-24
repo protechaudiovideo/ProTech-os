@@ -88,7 +88,8 @@ test('warehouse can find an unassigned stock-only line and distinguish a similar
     await page.goto(detail(ready.id));
     await expect(page.getByRole('heading', { name: /Vented 2U panel/ })).toBeVisible();
     await capture('reserve');
-    await page.getByRole('link', { name: 'Warehouse tasks' }).click();
+    if (phone) await page.getByTestId('section-picker').click();
+    await page.getByTestId('nav-staging').filter({ visible: true }).click();
     const check = page.locator('a[href="' + detail(missing.id) + '"]');
     await expect(check).toContainText(/check/i);
     await expect(page.locator('a[href="' + detail(ready.id) + '"]')).toContainText(/reserve/i);

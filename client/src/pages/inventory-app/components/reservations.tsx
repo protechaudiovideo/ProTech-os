@@ -1,8 +1,9 @@
+import { PageTools } from "@/shell/PageTools";
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
-import { ArrowUpRight, Boxes, ChevronDown, ArrowLeft, ChevronRight, FolderKanban, Search } from "lucide-react";
+import { ArrowUpRight, Boxes, ChevronDown, ChevronRight, FolderKanban, Search } from "lucide-react";
 import type { ReservationOverview } from "@shared/inventory/reservation-overview";
 import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 import type { Location } from "@shared/schema/inventory";
@@ -146,12 +147,9 @@ export function ReservationsPage() {
   if (requested && !projectId) return <Link data-no-edge-swipe="" className="p-4 text-primary" href="/inventory">Back to Inventory</Link>;
   return (
     <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-3 lg:px-6" data-testid="reservation-directory">
-      <div>
-        <Link data-no-edge-swipe="" href={projectName ? jobPath(projectId!) : "/inventory"} className="-ml-1 inline-flex min-h-9 max-md:min-h-11 items-center text-sm text-primary">
-          <ArrowLeft className="size-4" /> {projectName ? "Back to project" : "Inventory"}
-        </Link>
-        <h1 className="break-words font-heading text-xl font-semibold tracking-tight">{projectName || "Project reservations"}</h1>
-      </div>
+      {projectName && <Link href={jobPath(projectId!)} className="inline-flex items-center gap-1 text-sm text-primary">
+        {projectName} <ArrowUpRight className="size-4" />
+      </Link>}
       {isError ? <button className="min-h-11 text-sm text-primary" onClick={() => void refetch()}>Couldn’t load reservations. Retry</button>
         : !data ? <p role="status" className="text-sm text-muted-foreground">Checking reservations…</p>
         : <>
@@ -180,10 +178,10 @@ export function ReservationsPage() {
               {key === "pull" ? "To pull" : "Reserved"} <span className="ml-1 tabular-nums">{count(key === "pull" ? pullUnits : reservedUnits, "unit")}</span>
             </button>)}
           </div>}
-          {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-            <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" className="h-10 rounded-xl pl-9"/>
-          </div>}
+          {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <PageTools search={<div className="relative flex w-full min-w-0 items-center">
+            <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+            <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" className="pl-9"/>
+          </div>} />}
           <p className="text-[13px] leading-5 text-muted-foreground">
             {showPull ? "Requested in Projects. Check stock before pulling." :
               projectId ? "Only this project’s units are counted. Shared folders may include other items." :

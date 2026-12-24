@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 // Origin Calculator in the browser: build a project, generate the rack, swap amps, download the PDF,
 // save, share and open the shared link without an account; the Database and Analytics pages; roles.
 import { expect, test, type Page } from '@playwright/test';
@@ -28,10 +29,10 @@ test('build, generate, swap, PDF, save, share and open the shared link (ORG-055.
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
   await login(page, 'pm@e2e.test');
   await page.goto('/origin');
-  await expect(page.getByTestId('link-origin-dashboard')).toBeVisible();
+  await expect(page.getByTestId('link-origin-dashboard')).toHaveCount(1);
   await expect(page.getByTestId('link-origin-database')).toHaveCount(0); // edit, not manage
 
-  await page.getByTestId('link-origin-project-builder').click();
+  await openSection(page, 'link-origin-project-builder');
   await expect(page.getByTestId('panel-rack-empty')).toBeVisible();
   await expect(page.getByTestId('input-zone-name-0')).toHaveValue('Main Area');
   await page.getByTestId('input-zone-name-0').fill('Patio');
@@ -102,7 +103,7 @@ test('build, generate, swap, PDF, save, share and open the shared link (ORG-055.
   await guest.close();
 
   // Dashboard: open, duplicate, delete (ORG-063)
-  await page.getByTestId('link-origin-dashboard').click();
+  await openSection(page, 'link-origin-dashboard');
   const card = page.locator('[data-testid^="card-project-"]').filter({ hasText: projectName }).first();
   await expect(card).toContainText('2 zones');
   // The speaker count adds the form's text values ("00404 speakers"), as the app does (bug listed for Ben).
@@ -175,7 +176,7 @@ test('speaker specs popover and Lo-Z controls (ORG-045, ORG-006, ORG-009)', asyn
 test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG-051)', async ({ page }, info) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/origin');
-  await page.getByTestId('link-origin-database').click();
+  await openSection(page, 'link-origin-database');
   const items = page.locator('[data-testid="row-item"]:visible, [data-testid="card-item"]:visible');
   await expect(items).toHaveCount(134);
   await expect(page.getByTestId('text-count').first()).toContainText('134 speakers / 22 subwoofers');
@@ -215,7 +216,7 @@ test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG
 test('Analytics is gone, even for manage (ORG-077 removed, cut list A7); roles without Origin do not see Origin (ORG-075)', async ({ page, browser }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/calculator/origin');
-  await expect(page.getByTestId('link-origin-database')).toBeVisible();
+  await expect(page.getByTestId('link-origin-database')).toHaveCount(1);
   await expect(page.getByTestId('link-origin-analytics')).toHaveCount(0);
   await page.goto('/origin/analytics');
   await expect(page.getByTestId('text-origin-not-found')).toBeVisible();

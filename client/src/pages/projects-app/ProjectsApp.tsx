@@ -50,7 +50,7 @@ function Sections({ children }: { children: ReactNode }) {
         className="mb-0 bg-background px-2 sm:px-4"
         label="Projects sections"
         tabs={[
-          { href: "/", label: "Projects", icon: FolderKanban, testId: "nav-projects", active: onProjects },
+          { href: "/", label: "Overview", icon: FolderKanban, testId: "nav-projects", active: onProjects },
           { href: "/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
           { href: "/manuals", label: "Product manuals", phoneLabel: "Manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
         ]}

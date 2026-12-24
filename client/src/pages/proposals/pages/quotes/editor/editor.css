@@ -11,29 +11,12 @@
   flex-wrap: wrap;
   color: var(--fl-ink-3);
 }
-.fl-root .qe-crumbs a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--fl-ink-3);
-  text-decoration: none;
-}
-.fl-root .qe-crumbs a:hover {
-  color: var(--fl-primary);
-}
 .fl-root .qe-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-}
-.fl-root .qe-title {
-  font-family: var(--fl-font-display);
-  font-weight: 600;
-  font-size: var(--fl-text-2xl);
-  margin: 6px 0 4px;
-  overflow-wrap: anywhere;
 }
 .fl-root .qe-head-actions {
   display: flex;
@@ -387,9 +370,6 @@
   }
 }
 @media (max-width: 600px) {
-  .fl-root .qe-title {
-    font-size: var(--fl-text-xl);
-  }
   .fl-root .qe-span-2,
   .fl-root .qe-span-3 {
     grid-column: auto;
@@ -417,7 +397,7 @@
     position: fixed;
     left: 12px;
     right: 12px;
-    bottom: var(--shell-accessory-bottom);
+    bottom: var(--qe-save-bottom);
     min-height: 52px;
     z-index: 45; /* under the shared kit's dialogs and menus (z-50) */
     padding: 7px 12px;
@@ -454,9 +434,10 @@
   .fl-root .qe-ms-actions button:last-child { margin-left: auto; }
 }
 @media (max-width: 600px) {
-  /* The document scrolls behind both bars. Leave focused fields above the save controls. */
+  /* The save row is now the only floating bar. Keep focused fields above it. */
   :root:has(.qe-mobilebar) {
-    scroll-padding-bottom: calc(var(--shell-accessory-bottom) + 64px);
+    --qe-save-bottom: calc(12px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(var(--qe-save-bottom) + 64px);
   }
 }
 
@@ -464,7 +445,6 @@
   .fl-root.fl-in-shell .qe { gap: 10px; }
   .fl-root.fl-in-shell .qe-head { align-items: flex-start; gap: 8px; flex-wrap: nowrap; }
   .fl-root.fl-in-shell .qe-head-actions { flex-shrink: 0; max-width: 45%; justify-content: flex-end; }
-  .fl-root.fl-in-shell .qe-title { font-size: 17px; line-height: 1.25; margin-block: 4px; }
   .fl-root.fl-in-shell .qe-crumbs { margin-bottom: -4px; }
   .fl-root .qe .le-toolbar, .fl-root .qe .le-selbar { gap: 6px; padding: 8px; }
   .fl-root .qe .le-groupby { flex: 1 1 155px; min-width: 0; }
@@ -513,9 +493,7 @@
 .fl-root.fl-in-shell .qe { gap: 9px; container: quote / inline-size; }
 .fl-root.fl-in-shell .qe .qe-head {align-items:center; gap:6px 12px}
 .fl-root.fl-in-shell .qe .qe-head > .grow {flex:1 1 285px}
-.fl-root.fl-in-shell .qe .qe-head .qe-title {font-size:19px;margin:3px 0 1px; line-height:1.2}
 .fl-root.fl-in-shell .qe .qe-head .qe-crumbs {margin:0; gap:6px; font-size:12px}
-.fl-root.fl-in-shell .qe .qe-head .qe-crumbs a {min-height:22px}
 .fl-root .qe-client-line {overflow-wrap:anywhere}
 @container quote (max-width:1090px) {
   .fl-root .qe .qe-head .qe-savestate {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
@@ -525,12 +503,10 @@
   .fl-root .qe .qe-head .qe-header-save {width:34px}
   .fl-root .qe .qe-head .qe-preview-btn > span {display:none}
   .fl-root .qe .qe-head .qe-preview-btn {width:34px;padding-inline:6px}
-  .fl-root .qe .qe-head .qe-title {font-size:17px}
   .fl-root .qe > .tabs .tab {padding-inline:6px; font-size:13px}
 }
 @container quote (max-width:800px) {
   .fl-root.fl-in-shell .qe .qe-head > .grow {flex-basis:230px}
-  .fl-root.fl-in-shell .qe .qe-head .qe-title {font-size:17px}
   .fl-root .qe .qe-head .qe-stage {display:none}
   .fl-root .qe .qe-head-actions .qe-create svg {display:none}
   .fl-root .qe .qe-head-actions .qe-create {font-size:13px;padding-inline:7px}

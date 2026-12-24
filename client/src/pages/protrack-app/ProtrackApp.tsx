@@ -54,9 +54,7 @@ function Router() {
 
   return (
     <Suspense fallback={<PageLoader />}>
-      {/* Keep ProTrack sections inline so phones have one floating row of package actions. */}
       <ModuleTabs
-        className="protrack-sections mb-0 bg-background px-2 sm:px-4"
         label="Package Track sections"
         tabs={[
           { href: "/", label: "Packages", icon: Package, testId: "tab-packages" },
@@ -67,7 +65,7 @@ function Router() {
           { href: "/settings", label: "Settings", icon: SettingsIcon, testId: "link-settings" },
           { href: "/audit-logs", label: "Activity log", icon: ClipboardList, testId: "link-audit-logs", hidden: user?.role !== "admin" },
         ]}
-        moreLabel={phone ? "More" : "Settings"}
+        moreLabel="More"
         moreAriaLabel="Package Track menu"
       />
       <Switch>

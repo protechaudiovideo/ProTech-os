@@ -1,12 +1,13 @@
+import { PageTools } from '@/shell/PageTools';
 // The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
 // with search by name across every folder the person may see.
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Users, RotateCcw, Search, Upload, Trash2 } from 'lucide-react';
 import { previewKind, type DriveSearchHit, type DriveTrashEntry } from '@shared/drive';
-import { PageHeader } from '@/components/page-chrome';
+import { ModuleTabs } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,37 +30,42 @@ export function atFromPath(path: string): string | null {
 export default function DriveApp() {
   const [location, navigate] = useLocation();
   const [q, setQ] = useState('');
+  const [uploadInput, setUploadInput] = useState<HTMLInputElement | null>(null);
   const [clientSearch, setClientSearch] = useState('');
   const trash = location === '/files/trash';
   const at = atFromPath(location);
   const [scope, setScope] = useState<'list' | 'all'>(at === 'customers' ? 'list' : 'all');
-  const local = at === 'customers' && scope === 'list';
+  const clients = at === 'customers' || at?.startsWith('customer:') || at?.startsWith('job:');
+  const local = !!at && scope === 'list';
+  const prompt = !local ? 'Search files and folders' : at === 'customers' ? 'Find a client' : 'Filter this folder';
   useEffect(() => {
     setQ(at === 'customers' ? clientSearch : '');
     setScope(at === 'customers' ? 'list' : 'all');
   }, [at, location]);
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader
-        title="Files"
-        actions={
-          <>
-            {at === 'customers' && (
-              <select aria-label="Search scope" className="h-10 rounded-xl border bg-background px-2 text-sm"
-                value={scope} onChange={e => {
-                  const list = e.target.value === 'list';
-                  if (list) setClientSearch(q);
-                  setScope(list ? 'list' : 'all');
-                }}>
-                <option value="list">Clients</option><option value="all">All files</option>
-              </select>
-            )}
-            <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-              <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local) setClientSearch(e.target.value); }} placeholder={local ? "Find a client" : "Search files and folders"} className="h-9 pl-8 text-base md:text-sm" aria-label={local ? "Find a client" : "Search files and folders"} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
-            </div>
-            {!trash && <Button variant="outline" size="sm" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> <span className="max-[380px]:sr-only">Trash</span></Link></Button>}
-          </>
+      <ModuleTabs label="Files" tabs={[
+        { href: '/files', label: 'Company', icon: Folder, active: !trash && !clients },
+        { href: '/files/customers', label: 'Clients', icon: Users, active: !!clients },
+        { href: '/files/trash', label: 'Trash', icon: Trash2, active: trash, testId: 'link-drive-trash' },
+      ]} />
+      <PageTools
+        action={uploadInput && <Button size="sm" onClick={() => uploadInput.click()} data-testid="button-drive-upload"><Upload /> <span>Upload</span></Button>}
+        filters={!!at && (
+          <select aria-label="Search scope" className="h-8 rounded-xl border bg-background px-2 text-sm"
+            value={scope} onChange={e => {
+              const list = e.target.value === 'list';
+              if (list && at === 'customers') setClientSearch(q);
+              setScope(list ? 'list' : 'all');
+            }}>
+            <option value="list">{at === 'customers' ? 'Clients' : 'This folder'}</option><option value="all">All files</option>
+          </select>
+        )}
+        search={
+          <div className="relative">
+            <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} className="h-9 pl-9 text-base md:text-sm" aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
+          </div>
         }
       />
       {!local && q.trim().length >= 2 ? (
@@ -67,7 +73,7 @@ export default function DriveApp() {
       ) : trash ? (
         <TrashView />
       ) : at ? (
-        <DriveBrowser at={at} clientFilter={local ? q : ''} onNavigate={(a) => navigate(pathFor(a))} />
+        <DriveBrowser at={at} uploadRef={setUploadInput} folderFilter={local ? q : ''} onNavigate={(a) => navigate(pathFor(a))} />
       ) : (
         <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">That folder does not exist. <Link href="/files" className="text-primary hover:underline">Back to Files</Link></CardContent></Card>
       )}
@@ -126,7 +132,6 @@ function TrashView() {
   return (
     <div data-testid="drive-trash">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Button variant="ghost" size="sm" className="-ml-2 text-brand" asChild><Link href="/files"><ArrowLeft /> Files</Link></Button>
         <p className="min-w-0 flex-1 text-small text-ink-muted">Things in the trash are deleted for good after 30 days.</p>
         {user?.isAdmin && !error && entries.length > 0 && (
           <Button variant="destructive" size="sm" onClick={() => { if (window.confirm('Delete everything in the trash for good? This cannot be undone.')) void act(() => post('/api/drive/trash/empty'), 'Trash emptied'); }} data-testid="button-empty-trash">Empty trash</Button>

@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/page-chrome";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { ProjectConnection } from "@/pages/inventory-app/components/project-connection";
@@ -20,9 +21,7 @@ export default function Settings() {
 
       <main className="container mx-auto px-4 py-4 max-w-2xl">
         <div className="mb-4">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight mb-1" data-testid="text-settings-title">
-            Package Track settings
-          </h1>
+          <PageHeader title="Package Track settings" testId="text-settings-title" />
           <p className="text-sm text-muted-foreground">
             {user?.role === 'admin' 
               ? "Manage your mailbox, team alerts, processing rules and labels."

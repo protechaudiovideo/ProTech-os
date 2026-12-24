@@ -99,9 +99,9 @@ export function DirectorySearch({ label, hint, value, onChange, testId, classNam
   label: string; hint: string; value: string; onChange: ChangeEventHandler<HTMLInputElement>; testId: string; className?: string;
 }) {
   return (
-    <div className={cn('relative', className)}>
-      <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" value={value} onChange={onChange} className="pl-8"
+    <div className={cn('relative flex min-w-0 flex-1 items-center', className)}>
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" value={value} onChange={onChange} className="pl-9"
         placeholder={label} aria-label={label} title={hint} data-testid={testId} />
     </div>
   );

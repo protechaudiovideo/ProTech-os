@@ -265,7 +265,7 @@ test('INV-038: search finds items, filters by category, and keeps the query afte
   const token = `Zebra${RUN}`;
   const { items: [cam, wire] } = await folderWith(page, 'Search test', [{ name: `${token} Cam`, quantity: 1 }, { name: `${token} Wire`, category: 'wire', wireLengthFt: '100' }]);
   await page.goto('/inventory');
-  await page.getByTestId('page-inventory').getByTestId('input-search').fill(token);
+  await page.getByTestId('page-toolbar').getByTestId('input-search').fill(token);
   await expect(page.getByTestId(`text-name-${cam!.id}`)).toBeVisible();
   await expect(page.getByTestId(`text-name-${wire!.id}`)).toBeVisible();
   await page.getByTestId('button-filters').click();
@@ -275,7 +275,7 @@ test('INV-038: search finds items, filters by category, and keeps the query afte
   await expect(page.getByTestId(`text-name-${cam!.id}`)).toHaveCount(0);
   await expect(page.getByTestId(`text-name-${wire!.id}`)).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId('page-inventory').getByTestId('input-search')).toHaveValue(token);
+  await expect(page.getByTestId('page-toolbar').getByTestId('input-search')).toHaveValue(token);
 });
 
 // INV-006/INV-088 (changed): ProTech OS replaces the app's user admin and MCP tokens, so Settings links there.

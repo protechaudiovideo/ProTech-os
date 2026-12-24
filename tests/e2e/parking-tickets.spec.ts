@@ -39,7 +39,7 @@ test('a technician photographs a ticket, corrects what Claude was unsure of, and
   await expect(card).toBeVisible();
   await card.getByTestId('button-today-action-parking-tickets').click();
   await expect(page).toHaveURL(/\/parking-tickets\/new$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Parking ticket');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Parking ticket');
 
   const camera = page.getByTestId('input-ticket-camera');
   await expect(camera).toHaveAttribute('capture', 'environment');

@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { JobLink } from "@/components/job-link";
 import { useState } from "react";
@@ -180,18 +182,31 @@ export default function AdminProjects() {
     <div className="min-w-0 px-4 pt-3 md:p-6 space-y-3 md:space-y-4" data-testid="projects-page">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>
+          <PageHeader title="Projects" />
           <p className="text-muted-foreground text-sm mt-1">
             Accepted jobs appear automatically. Open Hours to check a job link.
           </p>
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-project">
-              <Plus />
-              Add Project
-            </Button>
-          </DialogTrigger>
+          <PageTools search={
+            <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-sm">
+              <Search className="pointer-events-none absolute z-10 left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                aria-label="Search projects" placeholder="Search projects"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+                data-testid="input-search-projects"
+              />
+            </div>
+          } action={
+            <DialogTrigger asChild>
+              <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-project">
+                <Plus />
+                <span>Add <span>Project</span></span>
+              </Button>
+            </DialogTrigger>
+          } />
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{editingProject ? "Edit Project" : "Add New Project"}</DialogTitle>
@@ -279,16 +294,6 @@ export default function AdminProjects() {
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search projects..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-projects"
-          />
-        </div>
         <Segmented label="Project status" className="w-full sm:w-auto">
           {(["all", "active", "archived"] as const).map((status) => (
             <Segment

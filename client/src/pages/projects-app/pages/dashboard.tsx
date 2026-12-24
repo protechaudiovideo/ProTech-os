@@ -1,3 +1,5 @@
+import { PageTools } from '@/shell/PageTools';
+import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Link } from "wouter";
 import { AlphabetIndex, compareNames } from "@/components/alphabet-index";
@@ -161,83 +163,78 @@ export default function Dashboard() {
   return (
     <div className="min-h-full w-full">
       <div className="w-full min-w-0 px-4 pt-3 pb-4 sm:p-6 max-w-7xl mx-auto space-y-3 sm:space-y-6 box-border overflow-x-hidden">
-        <div className="grid grid-cols-[1fr_auto] items-center gap-x-2">
-          <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
-            Projects
-          </h1>
-          <div className="flex items-center gap-2 sm:row-span-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  className="size-10 sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
-                  aria-label={`Sort projects by ${sort.label}`}
-                  title={`Sort projects by ${sort.label}`}
-                  data-testid="button-project-sort"
-                >
-                  <sort.Icon aria-hidden />
-                  <span className="hidden sm:inline">{sort.label}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Sort projects</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={sort.id} onValueChange={changeSort}>
-                  {sorts.map(({ id, label, Icon }) => (
-                    <DropdownMenuRadioItem key={id} value={id} className="min-h-11 gap-2">
-                      <Icon aria-hidden />
-                      {label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <div role="group" aria-label="Project view" className="flex rounded-xl bg-muted p-0.5">
-              {views.map(({ id, label, Icon }) => (
-                <Button
-                  key={id}
-                  size="icon"
-                  variant="ghost"
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={view === id}
-                  data-testid={`button-projects-${id}-view`}
-                  className={cn("size-10 sm:size-8", view === id ? "bg-surface text-ink shadow-sm" : "text-ink-muted")}
-                  onClick={() => changeView(id)}
-                >
-                  <Icon aria-hidden />
-                </Button>
-              ))}
-            </div>
-            <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">New Project</span>
-            </Button>
+        <PageHeader title="Overview" />
+        <PageTools search={
+          <div className="relative flex-1 min-w-0 sm:max-w-sm">
+            <Search className="pointer-events-none absolute z-10 left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search projects"
+              placeholder={isMobile ? "Search" : "Search projects..."}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9"
+              data-testid="input-search-projects"
+            />
           </div>
-          <p className="col-span-2 text-sm text-muted-foreground sm:col-span-1">
-            Overview of your projects and materials
-          </p>
-        </div>
-
+        } action={
+          <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">New Project</span>
+          </Button>
+        } />
         <div className="space-y-3">
-          <div className="flex items-center gap-2 sm:justify-between">
-            <div className="relative flex-1 min-w-0 sm:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label="Search projects"
-                placeholder={isMobile ? "Search" : "Search projects..."}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9"
-                data-testid="input-search-projects"
-              />
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as "Active" | "Complete")}>
               <TabsList>
                 <TabsTrigger value="Active" data-testid="tab-active">Active</TabsTrigger>
                 <TabsTrigger value="Complete" data-testid="tab-complete">Completed</TabsTrigger>
               </TabsList>
             </Tabs>
+            <div className="flex items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="size-10 sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
+                    aria-label={`Sort projects by ${sort.label}`}
+                    title={`Sort projects by ${sort.label}`}
+                    data-testid="button-project-sort"
+                  >
+                    <sort.Icon aria-hidden />
+                    <span className="hidden sm:inline">{sort.label}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Sort projects</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup value={sort.id} onValueChange={changeSort}>
+                    {sorts.map(({ id, label, Icon }) => (
+                      <DropdownMenuRadioItem key={id} value={id} className="min-h-11 gap-2">
+                        <Icon aria-hidden />
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <div role="group" aria-label="Project view" className="flex rounded-xl bg-muted p-0.5">
+                {views.map(({ id, label, Icon }) => (
+                  <Button
+                    key={id}
+                    size="icon"
+                    variant="ghost"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={view === id}
+                    data-testid={`button-projects-${id}-view`}
+                    className={cn("size-10 sm:size-8", view === id ? "bg-surface text-ink shadow-sm" : "text-ink-muted")}
+                    onClick={() => changeView(id)}
+                  >
+                    <Icon aria-hidden />
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {error ? <LoadError label="projects" error={error} retry={() => void refetch()} /> : isLoading ? (
@@ -264,12 +261,6 @@ export default function Dashboard() {
                       ? "Get started by creating your first project"
                       : "Mark projects as complete to see them here"}
                 </p>
-                {!searchQuery && statusFilter === "Active" && (
-                  <Button onClick={() => setCreateDialogOpen(true)} className="gap-2" data-testid="button-create-first-project">
-                    <Plus className="h-4 w-4" />
-                    Create Project
-                  </Button>
-                )}
               </CardContent>
             </Card>
           ) : (

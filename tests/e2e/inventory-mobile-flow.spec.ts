@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const gap = (page: Page) => page.getByRole('navigation', { name: 'Inventory actions' })
+const gap = (page: Page) => page.locator('.pilot-search')
   .evaluate(bar => window.innerHeight - bar.getBoundingClientRect().bottom);
 
 test('Show in folder reveals the grouped result above search and Back works on the first tap', async ({ page }) => {
@@ -43,7 +43,7 @@ test('Show in folder reveals the grouped result above search and Back works on t
   const phone = page.viewportSize()!.width < 768;
   await expect(name).toBeVisible();
   if (phone) {
-    await expect.poll(() => gap(page)).toBe(8);
+    await expect.poll(() => gap(page)).toBe(14);
     await expect(name).toHaveCSS('font-size', '13px');
     const heading = id('button-group-mount-supplies').getByText('Mount supplies');
     expect(Math.abs((await name.boundingBox())!.x - (await heading.boundingBox())!.x)).toBeLessThanOrEqual(1);
@@ -69,14 +69,15 @@ test('Show in folder reveals the grouped result above search and Back works on t
   await expect(row).toBeInViewport({ ratio: 1 });
   if (phone) {
     await expect(id('input-folder-search')).toBeInViewport();
-    await expect.poll(() => gap(page)).toBe(8);
+    await expect.poll(() => gap(page)).toBe(14);
     await expect.poll(async () => {
       const box = (await row.boundingBox())!;
-      return box.y + box.height <= (await page.locator('[data-floating-bar]').boundingBox())!.y;
+      return box.y + box.height <= (await page.locator('.pilot-search').boundingBox())!.y;
     }).toBe(true);
   }
-  for (const target of [/\/location\/warehouse$/, /\/inventory\/inventory$/]) {
-    const back = id('button-back');
+  // The universal back button returns to Search when the user came from a result.
+  {
+    const back = page.getByRole('button', { name: 'Go back', exact: true });
     await back.scrollIntoViewIfNeeded();
     if (phone) {
       // A small rightward finger wobble at the arrow must not start an app-panel swipe.
@@ -93,45 +94,24 @@ test('Show in folder reveals the grouped result above search and Back works on t
       })).toBe(true);
       await back.tap({ position: { x: 16, y: 20 } });
     } else await back.click();
-    await expect(page).toHaveURL(target);
-    if (phone) await expect.poll(() => gap(page)).toBe(8);
+    await expect(page).toHaveURL(/\/inventory\/?$/);
   }
-  await id('nav-search').click();
   await expect(name).toBeVisible();
-  if (phone) await expect.poll(() => gap(page)).toBe(8);
+  if (phone) await expect.poll(() => gap(page)).toBe(14);
 });
 
-test('the search dock follows the keyboard only while typing', async ({ page }) => {
+test('the shared dock tracks the visual viewport and clears the keyboard on dismissal', async ({ page }) => {
   test.skip(page.viewportSize()!.width >= 768, 'Mobile dock');
-  await page.goto('/inventory/inventory');
+  await page.goto('/inventory');
   const field = page.getByTestId('input-mobile-search');
-  await expect(field).toBeVisible();
-  // Simulate the visual viewport lagging behind keyboard dismissal on mobile.
-  await page.evaluate(() => {
-    document.documentElement.style.setProperty('--tab-bar-gap', '22px');
-    const viewport = window.visualViewport!;
-    Object.defineProperty(viewport, 'height', { configurable: true, value: innerHeight - 300 });
-    viewport.dispatchEvent(new Event('resize'));
-  });
-  await expect.poll(() => gap(page)).toBe(22);
   await field.tap();
-  await expect(field).toHaveCSS('outline-style', 'none');
-  await expect(field).toHaveCSS('box-shadow', 'none');
-  await expect(page).toHaveURL(/\/inventory\/?$/);
-  await expect.poll(() => gap(page)).toBe(312);
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--vv-height', 'calc(100dvh - 300px)');
+  });
+  await expect.poll(() => gap(page)).toBe(314);
   await field.blur();
-  await expect.poll(() => gap(page)).toBe(22);
-  await page.getByTestId('button-item-menu-i24').tap();
-  await page.getByRole('menuitem', { name: 'Show in folder' }).tap();
-  const folderField = page.getByTestId('input-folder-search');
-  await expect(folderField).toBeVisible();
-  await expect.poll(() => gap(page)).toBe(22);
-  await folderField.focus();
-  await expect(folderField).toHaveCSS('outline-style', 'none');
-  await expect(folderField).toHaveCSS('box-shadow', 'none');
-  await expect.poll(() => gap(page)).toBe(312);
-  await folderField.blur();
-  await expect.poll(() => gap(page)).toBe(22);
+  await page.evaluate(() => document.documentElement.style.removeProperty('--vv-height'));
+  await expect.poll(() => gap(page)).toBe(14);
 });
 
 test('Inventory search stays at the screen edge through short and scrolling pages', async ({ page }) => {
@@ -143,23 +123,24 @@ test('Inventory search stays at the screen edge through short and scrolling page
   await expect(search).toBeVisible();
   // Measure the visible search surface, including on pages without an edit button.
   const fieldGap = (field: typeof search) => field.evaluate(el =>
-    innerHeight - el.closest('.glass')!.getBoundingClientRect().bottom);
-  await expect.poll(() => fieldGap(search)).toBe(8);
+    innerHeight - el.closest('.pilot-search')!.getBoundingClientRect().bottom);
+  await expect.poll(() => fieldGap(search)).toBe(14);
   const resting = (await search.boundingBox())!.y;
-  const sections = page.getByRole('navigation', { name: 'Inventory sections' });
-  await expect(sections.getByRole('link')).toHaveText(['Inventory', 'Low stock']);
-  await expect(id('nav-inventory')).toHaveText('Locations');
+  const picker = id('section-picker');
+  const menu = page.getByRole('menu');
+  let current = 'nav-search';
   for (const tab of ['nav-inventory', 'nav-low stock', 'nav-search']) {
-    await id(tab).tap();
+    await picker.tap();
+    await expect(menu.getByTestId(current)).toHaveAttribute('aria-current', 'page');
+    await menu.getByTestId(tab).tap();
+    await expect(menu).toHaveCount(0);
     if (tab === 'nav-inventory') await expect(id('card-location-wh')).toBeVisible();
-    await expect(id(tab === 'nav-inventory' ? 'nav-search' : tab)).toHaveAttribute('aria-current', 'page');
-    await expect.poll(() => fieldGap(search)).toBe(8);
-    const bounds = (await search.boundingBox())!;
-    expect(bounds.y).toBe(resting);
-    expect(bounds.x + bounds.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0);
+    if (tab === 'nav-low stock') await expect(id('button-refresh-stock')).toBeVisible();
+    await expect(search).toHaveCount(tab === 'nav-search' ? 1 : 0);
+    current = tab;
   }
+  expect((await search.boundingBox())!.y).toBe(resting);
   await page.evaluate(() => {
-    document.documentElement.style.setProperty('--tab-bar-gap', '22px');
     // Stress a page that has its own compositing layer and a local accessory offset.
     const main = document.querySelector<HTMLElement>('[data-shell-main]')!;
     main.style.transform = 'translateZ(0)';
@@ -168,19 +149,16 @@ test('Inventory search stays at the screen edge through short and scrolling page
   await id('button-item-menu-i24').tap();
   await page.getByRole('menuitem', { name: 'Show in folder' }).tap();
   await expect(id('row-item-i24')).toBeInViewport({ ratio: 1 });
-  await expect.poll(() => fieldGap(folder)).toBe(22);
+  await expect.poll(() => fieldGap(folder)).toBe(14);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await expect.poll(() => fieldGap(folder)).toBe(22);
+  await expect.poll(() => fieldGap(folder)).toBe(14);
   for (const height of [710, 820]) {
     await page.setViewportSize({ width: page.viewportSize()!.width, height });
-    await expect.poll(() => fieldGap(folder)).toBe(22);
+    await expect.poll(() => fieldGap(folder)).toBe(14);
   }
-  await id('button-back').tap();
-  await expect.poll(() => fieldGap(search)).toBe(22);
-  await id('button-back').tap();
-  await expect(id('card-location-wh')).toBeVisible();
-  await expect.poll(() => fieldGap(search)).toBe(22);
-  await id('nav-search').tap();
+  await page.getByRole('button', { name: 'Go back', exact: true }).tap();
+  await expect(folder).toHaveCount(0);
+  await expect(page).toHaveURL(/\/inventory\/?$/);
   await expect(id('button-item-menu-i24')).toBeVisible();
-  await expect.poll(() => fieldGap(search)).toBe(22);
+  await expect.poll(() => fieldGap(search)).toBe(14);
 });

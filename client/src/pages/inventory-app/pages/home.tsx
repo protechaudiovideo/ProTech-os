@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ChevronDown, Package, Search } from "lucide-react";
+import { ChevronDown, Package } from "lucide-react";
 import { EmptyState, ListGroup, ListRow, StatusBadge, type StatusTone } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -106,13 +106,6 @@ export default function HomePage() {
   return (
     <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
       <div className="mx-auto w-full max-w-3xl space-y-3 px-4 pb-4 pt-3 lg:p-6">
-        <div className="flex items-center gap-3">
-          <h1 className="font-heading text-xl font-semibold tracking-tight">Locations</h1>
-          <Link href="/" data-testid="nav-all-inventory"
-            className="ml-auto inline-flex h-10 items-center gap-1.5 text-[13px] font-medium text-primary md:hidden">
-            <Search aria-hidden className="size-4" /> All inventory
-          </Link>
-        </div>
         {isLoading && (
           <div role="status" className="space-y-2">
             <span className="sr-only">Loading inventory</span>

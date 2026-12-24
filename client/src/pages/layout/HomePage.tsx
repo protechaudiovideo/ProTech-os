@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 // Layout home (D-49): design plans grouped by job, with search; "New plan" picks the job first.
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
@@ -34,14 +35,17 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Floor Plan Design" description="Place devices, draw rooms and cables, and export plans for each job."
-        actions={canEdit ? <Button size="sm" onClick={() => setPicking(true)} className="md:hidden" data-testid="button-fab-new-plan"><Plus /> New plan</Button> : undefined}
-        primaryAction={canEdit ? { label: 'New plan', icon: Plus, onClick: () => setPicking(true), testId: 'button-new-plan' } : undefined} />
+      <PageHeader title="Plans" />
       <LayoutNav />
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Plan, job, customer or address" className="pl-9" aria-label="Search plans" data-testid="input-plan-search" />
-      </div>
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans" className="min-w-0 pl-9" aria-label="Search plans" data-testid="input-plan-search" />
+          </div>
+        }
+        action={canEdit && <Button size="sm" onClick={() => setPicking(true)} data-testid="button-new-plan"><Plus /> New plan</Button>}
+      />
       {isLoading && <p className="py-8 text-center text-small text-ink-muted">Loading…</p>}
       {error && <LoadError label="plans" error={error} retry={() => void refetch()} />}
       {empty && (

@@ -369,7 +369,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
 
   // Photos opens on Worked with. Both folders belong to the same client with a D-Tools project.
   await page.goto('/photos');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Projects');
   const scopes = page.getByRole('group', { name: 'Which projects' }).getByRole('button');
   await expect(scopes.first()).toHaveText('Worked with');
   await expect(scopes.first()).toHaveAttribute('aria-pressed', 'true');
@@ -408,12 +408,12 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await page.getByTestId('album-all').click();
   await expect(page.getByTestId('text-photo-count')).toHaveText(`${all} photos`);
   await noSideScroll(page);
-  await page.getByTestId('link-back-projects').click();
+  await page.getByRole('button', { name: 'Go back', exact: true }).click();
   await expect(page.getByTestId('photo-projects')).toBeVisible();
 
   // All photos: filter by tag and by person, search captions, select and save originals.
   await page.goto('/photos/all');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
+  await expect(page.getByTestId('text-page-title')).toHaveText('All photos');
   // Phones fold the filters behind a "Filters" button.
   if (await page.getByTestId('button-photo-filters').isVisible()) await page.getByTestId('button-photo-filters').click();
   const order = page.getByTestId('select-photo-order');
@@ -440,10 +440,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(page.getByTestId('text-selected-count')).toHaveText('2 selected');
   const save = page.getByTestId('button-save-photos');
   await expect(save).toBeEnabled();
-  if (await page.getByTestId('bottom-tab-bar').isVisible()) {
-    await expect(page.getByTestId('bottom-tab-bar').getByTestId('button-save-photos')).toBeVisible();
-    await expect(page.getByTestId('tab-photos-all')).toBeHidden();
-  }
+  await expect(page.getByTestId('bar-photo-selection').getByTestId('button-save-photos')).toBeVisible();
   await save.click();
   await expect(page.getByTestId('dialog-save-photos')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -451,7 +448,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
 
   // The global "Take photos": recent jobs on top, then search; it uploads to the chosen job.
   await page.getByTestId('button-select-photos').click();
-  await page.locator('[data-page-header]').getByTestId('button-take-photos').click();
+  await page.getByTestId('button-take-photos').click();
   const pick = page.getByTestId('dialog-take-photos');
   await pick.getByTestId('input-job-search').fill('Theater');
   await pick.getByTestId(`pick-job-${job.id}`).click();

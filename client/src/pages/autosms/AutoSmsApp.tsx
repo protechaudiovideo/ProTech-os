@@ -1,6 +1,6 @@
 // Auto SMS module (the Replit "Auto SMS" app) inside ProTech OS: the app's own pages under /auto-sms. The app's
 // sidebar (Operations: Dashboard, Templates · Messaging: Messages, Conversations · System: Settings) becomes the
-// section tabs below, and its footer send-state indicator (SMS-058) sits at the end of the tabs. ProTech OS's
+// section tabs below, and its footer send-state indicator (SMS-058) sits below the tabs. ProTech OS's
 // login, header and light/dark switch replace the app's (D-07).
 import { delivery } from "./lib/delivery";
 import type { ReactNode } from "react";
@@ -66,13 +66,10 @@ function Layout({ children }: { children: ReactNode }) {
         className="mb-0 bg-background px-2 sm:px-4"
         label="Auto SMS sections"
         tabs={NAV.map((item) => ({ href: item.url, label: item.title, icon: item.icon, testId: `link-${item.title.toLowerCase()}`, active: item.url === "/" ? location === "/" : location.startsWith(item.url) }))}
-        end={settings && !isError && delivery(settings).reason ? undefined : <SendState settings={settings} error={isError} />}
       />
-      {settings && !isError && delivery(settings).reason && (
-        <div className="border-b bg-amber-500/10 px-4 py-1">
-          <SendState settings={settings} error={false} />
-        </div>
-      )}
+      <div className={`border-b px-4 py-1 ${settings && !isError && delivery(settings).reason ? 'bg-amber-500/10' : ''}`}>
+        <SendState settings={settings} error={isError} />
+      </div>
       <div key={settings?.defaultTimezone ?? "tz"}>{children}</div>
     </div>
   );

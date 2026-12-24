@@ -1,7 +1,7 @@
 // Admin's section tabs (plan 5.11): the same module tabs as every other module, above each admin page's title.
 import { useAuth } from '@/hooks/use-auth';
 import { useSearch } from 'wouter';
-import { DatabaseZap, KeyRound, ListChecks, Plug, Scale, Settings, Shield, Users, Workflow } from 'lucide-react';
+import { Activity, Camera, DatabaseZap, KeyRound, ListChecks, Plug, Scale, Settings, Shield, Users, Workflow } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 
 // Settings links place the requested section first, including after an async load.
@@ -29,7 +29,10 @@ export function AdminNav() {
         { href: '/admin/integrations', label: 'Integrations', group: 'Integrations and devices', icon: Plug, testId: 'tab-admin-integrations' },
       ]}
       more={[
-        { href: '/admin/data-move', label: 'Data move', group: 'Maintenance', icon: DatabaseZap, testId: 'tab-admin-data-move' },
+        { href: '/admin/health', label: 'Integration Health', group: 'Integrations and devices', icon: Activity, testId: 'tab-admin-health' },
+        { href: '/admin/vendor-credentials', label: 'Vendor credentials', group: 'Integrations and devices', icon: KeyRound, testId: 'tab-admin-vendors' },
+        { href: '/admin/data-move', label: 'Data move', group: 'Maintenance', icon: DatabaseZap, testId: 'tab-admin-data-move', active: 'exact' },
+        { href: '/admin/data-move/companycam', label: 'Photo archive', group: 'Maintenance', icon: Camera, testId: 'tab-datamove-companycam' },
       ]}
       moreLabel="More"
     />

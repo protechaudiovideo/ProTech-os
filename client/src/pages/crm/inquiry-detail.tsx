@@ -14,7 +14,7 @@ import { fieldClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { dateTime, money, useDebounced, type CustomerRow, type Paged } from './common';
-import { inquiryApi, inquiryPage, original, useInquiryRefresh } from './intake-status';
+import { inquiryApi, original, useInquiryRefresh } from './intake-status';
 import { sourceIcons } from './inquiry-sources';
 
 export function InquiryRows({ rows, selected }: { rows: InquiryListRow[]; selected?: string }) {
@@ -328,11 +328,6 @@ export function InquiryOriginal({ id }: { id: string }) {
       <PageHeader
         title={item.name ?? channelLabel[item.channel]}
         description={channelLabel[item.channel] + ' · ' + dateTime(item.receivedAt)}
-        actions={
-          <Button asChild variant="secondary" className="min-h-11">
-            <Link href={inquiryPage + (item.state === 'review' ? 'review' : 'all')}>Inquiries</Link>
-          </Button>
-        }
       />
       <BandStack single>
         <SectionBand

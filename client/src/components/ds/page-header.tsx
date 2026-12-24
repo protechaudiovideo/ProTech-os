@@ -1,3 +1,6 @@
+import { useContext, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { PageSlots } from '@/shell/PageTools';
 import { AppBackButton } from "@/shell/AppBack";
 // PageHeader (docs/design-system/component-PageHeader.md): the top of every page and the app's only page title
 // (components/page-chrome.tsx re-exports this one). One large title in the display style, one line of context (where
@@ -48,27 +51,38 @@ export interface PageHeaderProps {
 export function PageHeader({ title, description, actions, primaryAction, stats, className, testId = 'text-page-title' }: PageHeaderProps) {
   if (import.meta.env.DEV && stats && stats.length > 3) console.warn('PageHeader: three headline numbers at most.');
   const P = primaryAction;
+  const slots = useContext(PageSlots);
+  const setHasTitle = slots?.setHasTitle;
+  useLayoutEffect(() => {
+    setHasTitle?.(true);
+    return () => setHasTitle?.(false);
+  }, [setHasTitle]);
+  const buttons = (actions || P) && (
+    <div className="page-actions flex flex-wrap items-center gap-2">
+      {actions}
+      {P && (
+        <Button asChild={!!P.href} onClick={P.href ? undefined : P.onClick} disabled={P.disabled} className={slots ? undefined : 'max-md:hidden'} data-testid={P.testId}>
+          {P.href ? <Link href={P.href}>{P.icon && <P.icon />}{P.label}</Link> : <>{P.icon && <P.icon />}{P.label}</>}
+        </Button>
+      )}
+    </div>
+  );
   return (
-    <div className={cn('mb-6', className)} data-page-header>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-start">
-            <AppBackButton />
-            <h1 className="text-display text-ink max-[379px]:text-[24px] max-[379px]:leading-[30px]" data-testid={testId}>{title}</h1>
+    <>
+      {slots?.title && createPortal(<span className="page-name" data-testid={testId}>{title}</span>, slots.title)}
+      {slots?.tools && buttons && createPortal(buttons, slots.tools)}
+      {(!slots || description || !!stats?.length) && <div className={cn('mb-6', className)} data-page-header>
+        {!slots && <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-start">
+              <AppBackButton />
+              <h1 className="text-display text-ink max-[379px]:text-[24px] max-[379px]:leading-[30px]" data-testid={testId}>{title}</h1>
+            </div>
+            {description && <p className="mt-1 text-small text-ink-muted">{description}</p>}
           </div>
-          {description && <p className="mt-1 text-small text-ink-muted">{description}</p>}
-        </div>
-        {(actions || P) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {actions}
-            {P && (
-              <Button asChild={!!P.href} onClick={P.href ? undefined : P.onClick} disabled={P.disabled} className="max-md:hidden" data-testid={P.testId}>
-                {P.href ? <Link href={P.href}>{P.icon && <P.icon />}{P.label}</Link> : <>{P.icon && <P.icon />}{P.label}</>}
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
+          {buttons}
+        </div>}
+        {slots && description && <p className="text-small text-ink-muted">{description}</p>}
       {stats && stats.length > 0 && (
         <div className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto" role="group" aria-label="Summary">
           {stats.slice(0, 3).map((s) => {
@@ -96,6 +110,7 @@ export function PageHeader({ title, description, actions, primaryAction, stats, 
           })}
         </div>
       )}
-    </div>
+    </div>}
+    </>
   );
 }

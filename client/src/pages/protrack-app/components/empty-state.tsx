@@ -1,12 +1,10 @@
 import { Package, PartyPopper, Inbox } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 interface EmptyStateProps {
   type: "no-packages" | "all-delivered" | "no-results";
-  onAddPackage?: () => void;
 }
 
-export function EmptyState({ type, onAddPackage }: EmptyStateProps) {
+export function EmptyState({ type }: EmptyStateProps) {
   if (type === "all-delivered") {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
@@ -17,12 +15,6 @@ export function EmptyState({ type, onAddPackage }: EmptyStateProps) {
         <p className="text-muted-foreground max-w-sm">
           All your tracked packages have been delivered. Add a new package to start tracking.
         </p>
-        {onAddPackage && (
-          <Button onClick={onAddPackage} className="mt-6" data-testid="button-add-package-empty">
-            <Package className="h-4 w-4 mr-2" />
-            Add Package
-          </Button>
-        )}
       </div>
     );
   }
@@ -50,12 +42,6 @@ export function EmptyState({ type, onAddPackage }: EmptyStateProps) {
       <p className="text-muted-foreground max-w-sm mb-6">
         Start tracking your first package by entering a tracking number or connecting your email.
       </p>
-      {onAddPackage && (
-        <Button onClick={onAddPackage} size="lg" data-testid="button-add-first-package">
-          <Package className="h-4 w-4 mr-2" />
-          Add Your First Package
-        </Button>
-      )}
     </div>
   );
 }

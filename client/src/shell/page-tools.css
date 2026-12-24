@@ -1,0 +1,59 @@
+.section-host, .universal-tools { display: contents; }
+.universal-row:has(h1:empty):not(:has(.universal-tools > *, [data-app-back])) { display: none; }
+.universal-heading {
+  display: flex; align-items: center; margin-right: auto;
+  position: relative;
+  min-width: 0;
+  gap: 5px;
+  line-height: 1.2;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+.universal-heading .page-name { min-width: 0; }
+.universal-heading h1 { min-width: 0; }
+.universal-heading .section-picker { position: static; order: 1; flex: none; }
+.universal-heading .section-picker::after { content: ''; position: absolute; inset: 0; }
+.universal-row .page-actions {
+  margin: 0;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  align-items: center;
+  order: 2;
+}
+.universal-row .pilot-action { gap: 6px; }
+.universal-row .pilot-search input { min-width: 0; }
+.universal-row .pilot-dock:empty { display: none; }
+.universal-slot .universal-row { padding-block: 6px; flex-wrap: wrap; row-gap: 4px; }
+.universal-row [data-app-back] { flex: none; }
+.universal-row .pilot-search { flex-basis: clamp(160px,20vw,252px); }
+.universal-row .pilot-filter { flex-wrap: wrap; gap: 4px; }
+.universal-row .page-actions:only-child { margin-left: auto; }
+.universal-row .pilot-search:only-child { max-width: 100%; }
+.pilot-sections { min-width: 0; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pilot-sections > * { flex: none; }
+.pilot-sections a { white-space: nowrap; }
+.universal-row:has(h1:empty) h1 { display: none; }
+@media (max-width: 767px) {
+  .universal-slot:not(:has(.pilot-dock)) + [data-shell-main] { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .universal-row .pilot-search { flex: 1; }
+  .universal-row .page-actions { margin-left: auto; }
+  .universal-row .pilot-action > button { white-space: nowrap; }
+}
+@container pilot (min-width: 790px) {
+  .pilot-row.universal-row .section-picker { display: none; }
+}
+.universal-row .pilot-search > div { width: 100%; min-width: 0; }
+.universal-row .pilot-action > :is(button,a):is(.w-9,.w-8,[data-size=icon]) { padding: 0; aspect-ratio: 1; }
+
+/* The vendor invoice view is shared with the payment review flow. In the
+   shell, both of its dashboard links are replaced by the single back control. */
+[data-testid="balances-app"] :is(header,div) > a[href="/balances/"],
+[data-testid="balances-app"] :is(header,div) > a[href="/balances"] { display: none; }
+[data-testid="balances-app"] .max-w-7xl { max-width: none; padding-inline: 0; }
+@media (max-width: 375px) {
+  .universal-row [data-testid="button-refresh-all"] { font-size: 0; gap: 0; padding-inline: 8px; }
+}

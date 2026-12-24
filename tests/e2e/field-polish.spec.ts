@@ -1,3 +1,4 @@
+import { openSection } from './nav';
 import { expect, test } from '@playwright/test';
 
 test('Layout exposes New plan and filters the icon key by symbol or name', async ({ page }) => {
@@ -10,7 +11,7 @@ test('Layout exposes New plan and filters the icon key by symbol or name', async
   });
   await page.goto('/layout');
   await expect(page.getByRole('button', { name: 'New plan', exact: true })).toBeVisible();
-  await page.getByTestId('tab-layout-icons').click();
+  await openSection(page, 'tab-layout-icons');
   const find = page.getByRole('searchbox', { name: 'Find an icon' });
   await find.fill('SW');
   await expect(page.getByTestId('icon-wall_sub')).toBeVisible();

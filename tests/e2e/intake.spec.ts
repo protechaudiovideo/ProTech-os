@@ -2,8 +2,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
 
-async function openMenuIfPhone(page: Page, isMobile: boolean) {
-  if (isMobile) await page.locator('.intake .menu-toggle').click();
+async function toggleSectionsIfPhone(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole('button', { name: /^(Sections|Close sections)$/ }).click();
 }
 
 test('create an intake, answer questions, and they survive a reload on another device', async ({ page, browser, isMobile }, info) => {
@@ -11,12 +11,12 @@ test('create an intake, answer questions, and they survive a reload on another d
   await login(page, 'pm@e2e.test');
   await page.getByTestId('card-module-intake').click();
   await expect(page).toHaveURL(/\/intake$/);
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await page.getByTestId('button-intake-new').click();
   await page.getByTestId('input-intake-name').fill(name);
   await page.getByTestId('input-intake-name').press('Enter');
   await expect(page.getByTestId('text-intake-name')).toHaveText(name);
-  await openMenuIfPhone(page, isMobile); // the drawer stays open after creating, as in the Replit app
+  await toggleSectionsIfPhone(page, isMobile); // the drawer stays open after creating, as in the Replit app
 
   await page.getByTestId('input-client_names').fill('Jo Lee');
   await page.getByTestId('input-project_type').selectOption('Other');
@@ -25,7 +25,7 @@ test('create an intake, answer questions, and they survive a reload on another d
   await page.getByTestId('notes-toggle-client_names').click();
   await page.getByTestId('notes-client_names').fill('two kids');
   await expect(page.getByTestId('text-intake-saved')).toHaveClass(/show/);
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await expect(page.getByTestId('nav-intake-setup')).toContainText('3/13');
 
   // Another browser, same account: everything is there (it used to live in one browser only).
@@ -35,9 +35,9 @@ test('create an intake, answer questions, and they survive a reload on another d
   await other.goto('/intake');
   // The second device may also use the compact drawer. Its closed picker is inert.
   const compact = await other.evaluate(() => window.matchMedia('(max-width: 880px)').matches);
-  await openMenuIfPhone(other, compact);
+  await toggleSectionsIfPhone(other, compact);
   await other.getByTestId('select-intake').selectOption(intakeId);
-  await openMenuIfPhone(other, compact);
+  await toggleSectionsIfPhone(other, compact);
   await expect(other.getByTestId('text-intake-name')).toHaveText(name);
   await expect(other.getByTestId('input-client_names')).toHaveValue('Jo Lee');
   await expect(other.getByTestId('other-project_type')).toHaveValue('Boat dock');
@@ -67,16 +67,16 @@ test('a client fills in their part through the link, without login and without s
   const name = `Park site ${info.project.name}`;
   await login(page, 'va@e2e.test');
   await page.goto('/intake');
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await page.getByTestId('button-intake-new').click();
   await page.getByTestId('input-intake-name').fill(name);
   await page.getByTestId('button-intake-confirm').click();
   await expect(page.getByTestId('text-intake-name')).toHaveText(name);
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await page.getByTestId('notes-toggle-client_names').click();
   await page.getByTestId('notes-client_names').fill('staff only: seems in a hurry');
   await expect(page.getByTestId('text-intake-saved')).toHaveClass(/show/);
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await page.getByTestId('button-intake-client-link').click();
   await page.getByTestId('button-intake-link-create').click();
   const url = await page.getByTestId('input-intake-link').inputValue();
@@ -92,9 +92,9 @@ test('a client fills in their part through the link, without login and without s
 
   await page.reload();
   // The closed phone drawer stays out of the tab order, including the intake picker.
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await page.getByTestId('select-intake').selectOption({ label: name });
-  await openMenuIfPhone(page, isMobile);
+  await toggleSectionsIfPhone(page, isMobile);
   await expect(page.getByTestId('input-client_names')).toHaveValue('Sam Park');
   await client.close();
 });

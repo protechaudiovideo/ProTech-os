@@ -1,3 +1,4 @@
+import { PageTools } from '@/shell/PageTools';
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useListDocuments, getListDocumentsQueryKey, DocumentStatus } from "@/pages/sign/lib/api";
@@ -32,14 +33,17 @@ export default function Documents() {
 
   return (
     <div className="@container">
-      <PageHeader title="Documents" description="Find a document or signer."
-        actions={<Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>} />
-      {/* Size controls and columns against the space remaining beside the sidebar. */}
+      <PageHeader title="Documents" description="Find a document or signer." />
+      <PageTools
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search className="pointer-events-none absolute left-3 z-10 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" className="pl-9" data-testid="input-search" />
+          </div>
+        }
+        action={<Button size="sm" asChild><Link href="/sign/documents/new" aria-label="New document" data-testid="link-new-document"><FilePlus2 /><span>New<span className="hidden md:inline"> document</span></span></Link></Button>}
+      />
       <div className="mb-4 grid grid-cols-2 gap-2 @[38rem]:flex">
-        <div className="relative col-span-2 @[38rem]:flex-1">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" className="h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search" />
-        </div>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger aria-label="Filter by status" className="h-9 min-w-0 bg-surface text-[13px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -62,8 +66,7 @@ export default function Documents() {
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : !q.data?.length ? (
-        <EmptyState icon={<FileText className="h-5 w-5" />} title="No documents yet" description="Upload a PDF or Word file and place fields for your signers."
-          action={<Button asChild><Link href="/sign/documents/new">Upload a document</Link></Button>} />
+        <EmptyState icon={<FileText className="h-5 w-5" />} title="No documents yet" description="Upload a PDF or Word file and place fields for your signers." />
       ) : !rows.length ? (
         <EmptyState icon={<Search className="h-5 w-5" />} title="No matches" description="Try a different search or clear the status filter."
           action={<Button variant="outline" onClick={() => { setSearch(""); setStatus("all"); }}>Clear filters</Button>} />

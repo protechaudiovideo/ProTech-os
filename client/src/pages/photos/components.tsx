@@ -2,8 +2,6 @@
 // the timeline (grouped by day, newest first), selection with saving and move, the "Take photos" button with
 // its job picker, and the upload queue dock. The full-screen viewer is in viewer.tsx, the data hooks in data.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useAppBarContext } from '@/shell/app-bar';
 import { InAppCamera } from './Camera';
 import type { CaptureDetails } from './prepare';
 import { SavePhotos } from './SavePhotos';
@@ -83,7 +81,6 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
   const permissions = q.data?.pages[0]?.permissions;
   const canSelect = params.deleted !== '1' && params.deleted !== 'true';
   const [gathering, setGathering] = useState(false);
-  const bar = useAppBarContext();
   const [action, setAction] = useState<'save' | 'move' | 'delete' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const generation = useRef(0);
@@ -176,10 +173,8 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
     }
   };
 
-  const docked = bar?.phone && !!bar.slot;
   const actions = (
-    <div data-photo-actions="" role="group" aria-label="Selected photos" className={cn('flex w-full items-center gap-1', docked ? 'h-12 [&_button]:h-12 [&_button]:flex-col [&_button]:rounded-full [&_button]:text-[11px]' : 'border-t border-line pt-1')}>
-      {docked && ids.length > 0 && <span className="ml-2 min-w-6 rounded-full bg-brand-soft px-1.5 py-1 text-center text-xs font-semibold tabular-nums text-brand-ink" aria-label={ids.length + ' selected'}>{ids.length}</span>}
+    <div data-photo-actions="" role="group" aria-label="Selected photos" className="flex w-full items-center gap-1 border-t border-line pt-1">
       {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
       <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering} onClick={() => setAction('save')} data-testid="button-save-photos"><Download /> Save</Button>
       {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
@@ -214,7 +209,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
         </div>
         {selecting && (
           <>
-            {docked && bar?.slot ? createPortal(actions, bar.slot) : actions}
+            {actions}
             {permissions?.take && blockedMove && <p className="px-2 pb-1 text-xs text-ink-muted">To move photos, select only ones you can edit.</p>}
           </>
         )}
@@ -407,7 +402,7 @@ export function TakePhotosDialogButton({ customer, label = 'Take photos', varian
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={variant} size={small ? 'sm' : 'default'} onClick={() => setOpen(true)} data-testid="button-take-photos"><Camera /> {label}</Button>
+      <Button variant={variant} size={small ? 'sm' : 'default'} onClick={() => setOpen(true)} data-testid="button-take-photos"><Camera /> <span>{label}</span></Button>
       {open && <TakePhotosDialog customer={customer} onClose={() => setOpen(false)} />}
     </>
   );

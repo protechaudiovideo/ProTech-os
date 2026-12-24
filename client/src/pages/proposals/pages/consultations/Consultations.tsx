@@ -57,7 +57,7 @@ export default function Consultations() {
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : !list.data?.items.length ? (
         <div className="card">
-          <EmptyState icon={<Mic size={22} />} title="No consultations yet" action={<Button variant="primary" onClick={() => setAdding(true)}>Add a consultation</Button>}>
+          <EmptyState icon={<Mic size={22} />} title="No consultations yet">
             Upload a recording or paste a transcript to start a draft manually.
           </EmptyState>
         </div>
