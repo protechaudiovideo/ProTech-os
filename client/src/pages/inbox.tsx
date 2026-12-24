@@ -26,6 +26,27 @@ const ago = (iso: string) => {
   return days === 1 ? 'yesterday' : `${days} days ago`;
 };
 
+// Only the trailing source on an engineering finding is actionable. Meeting
+// notes, questions, and other URLs remain plain text.
+function MeetingAction({ line }: { line: string }) {
+  const source = line.startsWith('Engineering · ') && / (https:\/\/[^\s\\]+)$/.exec(line)?.[1];
+  if (!source) return line;
+  let url: URL;
+  try {
+    url = new URL(source);
+  } catch {
+    return line;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return line;
+  return <>
+    {line.slice(0, -source.length)}
+    <a href={url.href} target="_blank" rel="noopener noreferrer" aria-label={`Source · ${url.hostname}`}
+      className="font-medium text-brand hover:underline">
+      {url.hostname}<ExternalLink aria-hidden className="ml-1 inline size-3.5 align-text-bottom" />
+    </a>
+  </>;
+}
+
 const lanes = {
   decision: { url: '/api/inbox', description: 'Decisions and approvals that need your attention.', empty: 'You’re caught up. New decisions and approvals will appear here.' },
   waiting: { url: '/api/inbox?lane=waiting', description: 'Replies and decisions expected from others.', empty: 'No outstanding replies from meetings.' },
@@ -126,7 +147,8 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
 
   if (item.meeting) {
     const { lane, path } = item.meeting;
-    const actions = item.meeting.actions.filter(action => action !== item.title);
+    const pending = new Set(lane === 'decision' && open ? item.meeting.review : []);
+    const actions = Array.from(new Set([...pending, ...item.meeting.actions])).filter(action => action !== item.title);
     const review = lane === 'decision' && open && canAnswer;
     const quote = canSeeQuote && path && /^\/proposals\/quotes\/[A-Za-z0-9_-]+(?:\/preview)?$/.test(path) ? path : null;
     const evidence = item.evidenceUrl && /^https:\/\//i.test(item.evidenceUrl) ? item.evidenceUrl : null;
@@ -143,7 +165,11 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         {item.body && <p className="whitespace-pre-line text-small text-ink-muted">{item.body}</p>}
         {actions.length > 0 && (
           <ul className="list-disc space-y-0.5 pl-4 text-small text-ink marker:text-ink-muted">
-            {(more ? actions : actions.slice(0, 3)).map((line, i) => <li key={i}>{line}</li>)}
+            {(more ? actions : actions.slice(0, 3)).map(line => (
+              <li key={line}>
+                {pending.has(line) ? <><span className="font-medium text-warn">Needs review</span> · {line}</> : <MeetingAction line={line} />}
+              </li>
+            ))}
           </ul>
         )}
         {actions.length > 3 && (

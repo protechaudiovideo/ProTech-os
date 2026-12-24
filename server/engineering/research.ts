@@ -84,7 +84,7 @@ Research exact product capabilities and contraindications using live web search.
 const makers = ['Samsung', 'Sony', 'LG', 'Epson', 'Denon', 'Marantz', 'Control4', 'Episode', 'WattBox', 'Strong', 'Origin Acoustics',
   'KGEAR', 'Sonance', 'Sonos', 'Sanus', 'Chief', 'Kanto', 'Yale', 'Schlage', 'Kwikset', 'August', 'Lutron', 'UniFi', 'Ubiquiti',
   'Araknis Networks', 'Araknis', 'First Alert', 'Resideo', 'Snap One', 'Triad', 'Binary', 'Axis', 'Ring', 'Honeywell', 'Bose', 'Yamaha', 'JBL', 'URC', 'Ambisonic Systems'];
-export function catalogPart(line: EngineeringLine) {
+export function catalogPart(line: Pick<EngineeringLine, "productId" | "manufacturer" | "model" | "sku">) {
   if (!line.productId) return;
   const brand = makers.find(m => m.toLowerCase() === line.manufacturer.trim().toLowerCase());
   if (!brand) return;
@@ -117,11 +117,11 @@ function topic(line: EngineeringLine, checks: Set<string>) {
   return 'Interface compatibility, dependencies, limitations, capacity and physical fit';
 }
 
-function encodeRequest<T>(web: boolean, input: object, format: z.ZodType<T>) {
+function encodeRequest<T>(web: boolean, input: object, format: z.ZodType<T>, instructions?: string) {
   const { $schema: _, ...schema } = z.toJSONSchema(format);
   const body = {
     model: MODEL, store: false, reasoning: { effort: 'high' }, max_output_tokens: web ? 6000 : 4000,
-    instructions: web ? publicInstructions : privateInstructions,
+    instructions: instructions ?? (web ? publicInstructions : privateInstructions),
     input: JSON.stringify(input),
     ...(web ? { tools: [{ type: 'web_search', search_context_size: 'low' }], tool_choice: 'required',
       include: ['web_search_call.action.sources'], max_tool_calls: MAX_SEARCHES } : {}),
@@ -130,9 +130,9 @@ function encodeRequest<T>(web: boolean, input: object, format: z.ZodType<T>) {
   return JSON.stringify(body);
 }
 
-async function request<T>(opts: Options, usage: Usage, web: boolean, input: object, format: z.ZodType<T>) {
+async function request<T>(opts: Options, usage: Usage, web: boolean, input: object, format: z.ZodType<T>, instructions?: string) {
   opts.signal.throwIfAborted();
-  const payload = encodeRequest(web, input, format);
+  const payload = encodeRequest(web, input, format, instructions);
   // UTF-8 bytes conservatively bound direct input. Hosted search context is metered separately.
   if (Buffer.byteLength(payload) > (web ? 8000 : MAX_INPUT_TOKENS - 8000)) throw new Error('Engineering input exceeds the review limit.');
   const res = await opts.fetch('https://api.openai.com/v1/responses', {
@@ -451,4 +451,26 @@ export async function research(ctx: EngineeringContext, opts: Options): Promise<
     if (error instanceof Error && /^Engineering research failed \(HTTP \d{3}\)\.$/.test(error.message)) throw error;
     throw new Error('Engineering could not validate the research. Review the local checks and retry.');
   }
+}
+
+// The caller projects the meeting to a bounded list of public, technical keywords.
+// Reuse the same search ceiling, receipt accounting and source provenance checks as product research.
+export async function searchEngineeringTopics(
+  options: Options,
+  topics: { subject: string; models: string[]; domains: string[] }[],
+) {
+  const instructions = privacy + `
+Use live web search for technical guidance. Up to four searches total. Each topic has a zero-based part index.
+For every supported topic, give one short, precise answer under detail grounded in a contiguous excerpt of up to 20 words.
+Use only the listed official domains for that topic. Include an exact HTTPS source URL from search results and a relevant excerpt mentioning the equipment model or the technical subject.
+Distinguish documented capabilities from site assumptions. Never claim code compliance, determine quantities or prescribe safety-critical work. For life safety, report general agency guidance only and mark needs_measurement.
+Use supporting_document only for direct, unambiguous specifications. Flag potential_conflict, needs_measurement or needs_test otherwise. Omit uncertain or unsupported findings. No search narration.`;
+  const { value, urls } = await request(options, {inputTokens:0,outputTokens:0,searches:0}, true, {topics}, webSchema, instructions);
+  return value.findings.filter(item => {
+    const url = citation(item.url);
+    return url && urls.has(item.url) && topics[item.part]?.domains.some(domain =>
+      url.hostname === domain || url.hostname.endsWith('.' + domain)) &&
+      (!url.search || /^\?utm_source=openai(?:\.com)?$/i.test(url.search)) && !sensitive.test(item.detail + ' ' + item.excerpt) &&
+      !/[<>\r\n]|www\.|(?:send|pay|purchase|call|contact)\s+(?:now|the client|the customer)/i.test(item.detail);
+  });
 }

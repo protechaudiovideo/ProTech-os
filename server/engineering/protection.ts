@@ -7,6 +7,8 @@ export interface Protection {
   status: 'internal' | 'protected' | 'uncertain' | 'accepted';
   reasons: string[];
   orderClaim: boolean;
+  imported?: boolean;
+  incomplete?: boolean;
   ordered: boolean;
 }
 
@@ -133,5 +135,5 @@ export async function protection(db: Db, quoteId: string): Promise<Protection> {
       : reasons.length
         ? 'protected'
         : 'internal';
-  return { status, reasons, orderClaim: s.claimed, ordered: s.ordered };
+  return { status, reasons, orderClaim: s.claimed, ordered: s.ordered, imported:s.imported, incomplete:s.incomplete };
 }
