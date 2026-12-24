@@ -6,7 +6,11 @@ import type { Db } from '../db';
 import { audit } from '../core/audit';
 import { conflict, notFound } from '../lib/http';
 import { fetchMeetingTranscript } from '../integrations/meeting-transcript';
-import { prepareMeetingRevision, type MeetingRevision } from '../proposals/meeting-revision';
+import {
+  MeetingRevisionFailure,
+  prepareMeetingRevision,
+  type MeetingRevision,
+} from '../proposals/meeting-revision';
 import { analyzeMeeting, MeetingAnalysisError } from './meeting-analysis';
 import { researchMeeting } from './meeting-research';
 import { followMeetings } from './meeting-follow';
@@ -164,15 +168,38 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
         allowUnlistedEdits: eligible.length === n.actionItems.length,
       });
       step = 'proposal';
-      revision = await prepareMeetingRevision(db, {
-        customerId: n.customerId!,
-        meetingId: n.meetingId,
-        title: n.title,
-        occurredAt: new Date(n.occurredAt.getTime() + Math.min(480, Math.max(0, n.durationMinutes ?? 0)) * 60000),
-        transcript,
-        changes: a.changes,
-        conditionalRemovals: a.conditionalRemovals,
-      });
+      try {
+        revision = await prepareMeetingRevision(db, {
+          customerId: n.customerId!,
+          meetingId: n.meetingId,
+          title: n.title,
+          occurredAt: new Date(
+            n.occurredAt.getTime() + Math.min(480, Math.max(0, n.durationMinutes ?? 0)) * 60000,
+          ),
+          transcript,
+          changes: a.changes,
+          conditionalRemovals: a.conditionalRemovals,
+        });
+      } catch (error) {
+        issue = error instanceof MeetingRevisionFailure ? error.message : 'Could not verify a private revision.';
+        revision = {
+          applied: [],
+          unchanged: [],
+          review: [
+            issue,
+            ...a.changes.map(
+              (c) =>
+                'Not applied — ' +
+                c.action +
+                ' ' +
+                (c.quantity ?? 1) +
+                ' × ' +
+                c.item +
+                (c.location ? ' · ' + c.location : ''),
+            ),
+          ],
+        };
+      }
       const questions = distinct([...revision.review, ...a.review]);
       const research = await researchMeeting(db, {
         customerId: n.customerId!,
@@ -320,7 +347,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
           ...metadata,
           lane: 'activity',
           phase: 'finished',
-          processor: 3,
+          processor: 4,
           actions: distinct([...activity, ...review, ...waiting]),
           result,
         },
@@ -381,7 +408,10 @@ export async function selectMeeting(db: Db, id: string, req: Request, recheck = 
         !result ||
         result.revision?.draftId ||
         (recheck
-          ? ![1, 2].includes(Number(previous.data.processor ?? 1))
+          ? !(
+              [1, 2].includes(Number(previous.data.processor ?? 1)) ||
+              (previous.data.processor === 3 && result.phase === 'needs_review')
+            )
           : !!previous.data.processor || !!result.revision || result.phase !== 'finished')
       )
         return;
@@ -396,7 +426,7 @@ export async function selectMeeting(db: Db, id: string, req: Request, recheck = 
         entity: 'meeting_note',
         entityId: note.id,
         before: { processor: previous.data.processor ?? 1, reviewId: outstanding.id },
-        after: { processor: 3 },
+        after: { processor: 4 },
       });
       await tx
         .update(items)

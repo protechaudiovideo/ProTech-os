@@ -17,7 +17,7 @@ import { searchCatalog } from './services/catalog';
 import { catalogIdentity } from '@shared/proposals/catalogIdentity';
 import { isPricePerQuote } from '@shared/proposals/catalogPricing';
 import { isExcluded } from './services/catalogExclusions';
-import { revisedContentFromImport } from './os/dtools-revise';
+import type { ImportedLine } from '../datamove/dtools/quote-content';
 import { checkMeetingArchive, type ArchiveCheck } from './meeting-archive';
 import type { DB } from './db';
 
@@ -432,181 +432,210 @@ export async function prepareMeetingRevision(db: Db, input: Input): Promise<Meet
   );
   const edits = [...changes.values()];
   if (!changes.size && !conditional.length) return report;
-  const { ctx, tenantId } = await os();
-  const requestId = 'meeting:' + sha256Hex(input.meetingId);
-  const rules = await getBusinessRules(db);
-  const current = () =>
-    ctx.db
-      .prepare(
-        `SELECT DISTINCT ON (o.id) q.id,q.dtools_id FROM clients c JOIN opportunities o ON o.client_id=c.id AND o.tenant_id=c.tenant_id
+  let stage = 'loading proposal settings';
+  try {
+    const { ctx, tenantId } = await os();
+    const requestId = 'meeting:' + sha256Hex(input.meetingId);
+    const rules = await getBusinessRules(db);
+    const current = () =>
+      ctx.db
+        .prepare(
+          `SELECT DISTINCT ON (o.id) q.id,q.dtools_id FROM clients c JOIN opportunities o ON o.client_id=c.id AND o.tenant_id=c.tenant_id
       JOIN quotes q ON q.opportunity_id=o.id AND q.tenant_id=c.tenant_id
       JOIN core.customers person ON person.id=c.customer_id AND person.merged_into_id IS NULL AND person.removed_at IS NULL
       WHERE c.tenant_id=? AND c.customer_id=? AND o.stage NOT IN ('lost','won') ORDER BY o.id,q.version DESC`,
-      )
-      .all<{ id: string; dtools_id: string | null }>(tenantId, input.customerId);
-  // Retrieve external detail before taking the workspace write lock. Never
-  // use a stub's empty line list as evidence that no equipment was sold.
-  const archives = new Map<string, { source: Quote; archive: Extract<ArchiveCheck, { ok: true }>['source'] }>();
-  const originals = await current();
-  const refs = (input.title + ' ' + input.transcript).match(/\bQ-\d+\b/gi)?.map((r) => r.toUpperCase());
-  const candidates = await Promise.all(originals.map((l) => getQuote(ctx.db, tenantId, l.id)));
-  const imports = candidates.filter(
-    (q): q is Quote => !!q && q.importedFrom === 'dtools' && (!refs || refs.includes(q.number)),
-  );
-  if (imports.length > 5) return hold('Several imported proposals match. Identify the current proposal.');
-  for (const source of imports) {
-    const check = await checkMeetingArchive(db, source.id);
-    if (!check.ok) return hold(source.number + ' — ' + check.reason);
-    if (!check.source.content.lines.length) return hold('No verified equipment on ' + source.number + '.');
-    archives.set(source.id, { source, archive: check.source });
-  }
-  return ctx.db.transaction(async (client) => {
-    const prior = await ctx.db
-      .prepare('SELECT selected_id FROM idempotency WHERE tenant_id=? AND request_id=?')
-      .get<{ selected_id: string }>(tenantId, requestId);
-    const linked = await current();
-    if (prior) {
-      if (!linked.some((l) => l.id === prior.selected_id))
-        return hold('The previous meeting draft has been superseded or moved. Check the latest proposal.');
-      const draft = await getQuote(ctx.db, tenantId, prior.selected_id);
-      if (!draft || !draft.parentQuoteId) return hold('Review the existing meeting draft.');
-      report.quoteId = draft.parentQuoteId;
-      report.draftId = draft.id;
-      report.path = '/quotes/' + draft.id;
-      report.unchanged.push('Already prepared ' + draft.number + '.');
-      totals(draft, report);
-      return report;
-    }
-    if (
-      linked.length !== originals.length ||
-      linked.some((l, i) => l.id !== originals[i]?.id || l.dtools_id !== originals[i]?.dtools_id)
-    )
-      return hold('The proposal changed while checking current equipment. Review the latest version.');
-    const quotes = await Promise.all(linked.map((l) => getQuote(ctx.db, tenantId, l.id)));
-    const eligible: Quote[] = [];
-    for (const q of quotes) {
-      if (!q || (refs && !refs.includes(q.number))) continue;
-      if (!q.importedFrom) {
-        eligible.push(q);
-        continue;
-      }
-      const record = archives.get(q.id);
-      if (
-        !record ||
-        record.archive.externalId !== linked.find((l) => l.id === q.id)?.dtools_id ||
-        record.source.rev !== q.rev ||
-        record.source.updatedAt !== q.updatedAt ||
-        record.source.status !== q.status
-      )
-        return hold('The imported source changed during review. Check the current version.');
-      eligible.push({ ...q, ...record.archive.content });
-    }
-    const source = choose(eligible, [...edits, ...conditional], input);
-    if (!source) return hold('No single current proposal matches this customer and meeting. Check the job.');
-    report.quoteId = source.id;
-    report.path = '/quotes/' + source.id;
-    const protection = await lockProtection(drizzle(client, { schema }), source.id);
-    const imported = archives.get(source.id)?.archive;
-    const historyOnly =
-      !!imported &&
-      protection.imported === true &&
-      protection.incomplete === false &&
-      !protection.orderClaim &&
-      !protection.ordered;
-    if (
-      protection.status === 'accepted' ||
-      (protection.status === 'uncertain' && !historyOnly) ||
-      protection.orderClaim ||
-      protection.ordered ||
-      !['open', 'presented'].includes(source.status)
-    )
-      return hold(protection.reasons.join(' ') || 'Check proposal history before making changes.');
-    if (historyOnly)
-      report.review.push('Private copy only. Check external order and presentation history before sharing.');
-    const content = structuredClone(contentOf(source));
-    const stamp = Date.parse(imported?.modifiedAt ?? source.updatedAt);
-    const later = !!input.occurredAt && (!Number.isFinite(stamp) || stamp > input.occurredAt.getTime());
-    for (const c of conditional) {
-      if (content.lines.some((l) => matches(l, c)) || !alreadyAbsent(content.lines, c))
-        report.review.push(c.item + ' — conditional removal. Leave the scope intact until confirmed.');
-      else report.unchanged.push(c.item + ' — already absent.');
-    }
-    for (const c of edits)
-      await reconcile(content.lines, c, later, report, () => singleCatalogLine(ctx.db, tenantId, c, rules));
-    report.previousTotalCents = calculateQuote(source).totalCents;
-    if (
-      imported &&
-      imported.sourceTotalCents !== null &&
-      report.previousTotalCents !== imported.sourceTotalCents
-    ) {
-      const money = (value: number) =>
-        (value / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-      report.review.push(
-        'Check reconstructed pricing before sharing. D-Tools recorded ' +
-          money(imported.sourceTotalCents) +
-          ', reconstructed ' +
-          money(report.previousTotalCents) +
-          '.',
-      );
-    }
-    if (!report.applied.length) {
-      totals(source, report);
-      return report;
-    }
-    content.revisionNote = '';
-    if (imported) {
-      // Use the same catalog linking as manual Revise only after finding
-      // actual changes. Keep verified native additions on their product IDs.
-      const originalIDs = new Set(source.lines.map((l) => l.id));
-      const fromImport = content.lines.filter((l) => originalIDs.has(l.id) || 'dtoolsCatalogId' in l);
-      const native = content.lines.filter((l) => !fromImport.includes(l));
-      if (!input.dryRun) {
-        const revised = await revisedContentFromImport(db, ctx, tenantId, { ...source, lines: fromImport });
-        content.lines = [...revised.content.lines, ...native];
-        content.revisionNote = revised.content.revisionNote;
-        if (revised.custom)
-          report.review.push(
-            'Check ' + revised.custom + ' custom imported equipment line(s) without a catalog link.',
-          );
-      }
-      content.summary = '';
-    }
-    const checked = validateContentOrThrow(repriceRuleLines(content, rules));
-    checked.content.supportPlans = syncPlanRecommendation(checked.content.supportPlans, checked.totals.totalCents);
-    totals({ ...source, ...checked.content }, report);
-    if (input.dryRun) return report;
-    const result = await runMutation(
-      ctx,
-      systemPrincipal(tenantId, 'Meeting revisions'),
-      {
-        revision: null,
-        requestId,
-        operation: 'meeting.revision',
-        args: { source: source.id, customerId: input.customerId },
-      },
-      async (env) => {
-        const opp = await requireOpenOpportunity(env, source.opportunityId, 'preparing meeting changes');
-        const q = await createQuoteRecord(env, opp, checked.content, {
-          parentQuoteId: source.id,
-        });
-        await env.activity(
-          'meeting.revision',
-          'Prepared ' +
-            q.number +
-            ' from ' +
-            source.number +
-            ' for internal review (' +
-            report.applied.length +
-            ' changes).',
-          'quote',
-          q.id,
-        );
-        return q.id;
-      },
+        )
+        .all<{ id: string; dtools_id: string | null }>(tenantId, input.customerId);
+    // Retrieve external detail before taking the workspace write lock. Never
+    // use a stub's empty line list as evidence that no equipment was sold.
+    const archives = new Map<string, { source: Quote; archive: Extract<ArchiveCheck, { ok: true }>['source'] }>();
+    const originals = await current();
+    const refs = (input.title + ' ' + input.transcript).match(/\bQ-\d+\b/gi)?.map((r) => r.toUpperCase());
+    const candidates = await Promise.all(originals.map((l) => getQuote(ctx.db, tenantId, l.id)));
+    const imports = candidates.filter(
+      (q): q is Quote => !!q && q.importedFrom === 'dtools' && (!refs || refs.includes(q.number)),
     );
-    if (!result.selectedId) throw new Error('Meeting revision was not saved.');
-    report.draftId = result.selectedId;
-    report.path = '/quotes/' + result.selectedId;
-    return report;
-  });
+    if (imports.length > 5) return hold('Several imported proposals match. Identify the current proposal.');
+    for (const source of imports) {
+      const check = await checkMeetingArchive(db, source.id);
+      if (!check.ok) return hold(source.number + ' — ' + check.reason);
+      if (!check.source.content.lines.length) return hold('No verified equipment on ' + source.number + '.');
+      archives.set(source.id, { source, archive: check.source });
+    }
+    stage = 'checking proposal history';
+    return await ctx.db.transaction(async (client) => {
+      const prior = await ctx.db
+        .prepare('SELECT selected_id FROM idempotency WHERE tenant_id=? AND request_id=?')
+        .get<{ selected_id: string }>(tenantId, requestId);
+      const linked = await current();
+      if (prior) {
+        if (!linked.some((l) => l.id === prior.selected_id))
+          return hold('The previous meeting draft has been superseded or moved. Check the latest proposal.');
+        const draft = await getQuote(ctx.db, tenantId, prior.selected_id);
+        if (!draft || !draft.parentQuoteId) return hold('Review the existing meeting draft.');
+        report.quoteId = draft.parentQuoteId;
+        report.draftId = draft.id;
+        report.path = '/quotes/' + draft.id;
+        report.unchanged.push('Already prepared ' + draft.number + '.');
+        totals(draft, report);
+        return report;
+      }
+      if (
+        linked.length !== originals.length ||
+        linked.some((l, i) => l.id !== originals[i]?.id || l.dtools_id !== originals[i]?.dtools_id)
+      )
+        return hold('The proposal changed while checking current equipment. Review the latest version.');
+      const quotes = await Promise.all(linked.map((l) => getQuote(ctx.db, tenantId, l.id)));
+      const eligible: Quote[] = [];
+      for (const q of quotes) {
+        if (!q || (refs && !refs.includes(q.number))) continue;
+        if (!q.importedFrom) {
+          eligible.push(q);
+          continue;
+        }
+        const record = archives.get(q.id);
+        if (
+          !record ||
+          record.archive.externalId !== linked.find((l) => l.id === q.id)?.dtools_id ||
+          record.source.rev !== q.rev ||
+          record.source.updatedAt !== q.updatedAt ||
+          record.source.status !== q.status
+        )
+          return hold('The imported source changed during review. Check the current version.');
+        eligible.push({ ...q, ...record.archive.content });
+      }
+      const source = choose(eligible, [...edits, ...conditional], input);
+      if (!source) return hold('No single current proposal matches this customer and meeting. Check the job.');
+      report.quoteId = source.id;
+      report.path = '/quotes/' + source.id;
+      const protection = await lockProtection(drizzle(client, { schema }), source.id);
+      const imported = archives.get(source.id)?.archive;
+      const historyOnly =
+        !!imported &&
+        protection.imported === true &&
+        protection.incomplete === false &&
+        !protection.orderClaim &&
+        !protection.ordered;
+      if (
+        protection.status === 'accepted' ||
+        (protection.status === 'uncertain' && !historyOnly) ||
+        protection.orderClaim ||
+        protection.ordered ||
+        !['open', 'presented'].includes(source.status)
+      )
+        return hold(protection.reasons.join(' ') || 'Check proposal history before making changes.');
+      if (historyOnly)
+        report.review.push('Private copy only. Check external order and presentation history before sharing.');
+      stage = 'matching equipment';
+      const content = structuredClone(contentOf(source));
+      const stamp = Date.parse(imported?.modifiedAt ?? source.updatedAt);
+      const later = !!input.occurredAt && (!Number.isFinite(stamp) || stamp > input.occurredAt.getTime());
+      for (const c of conditional) {
+        if (content.lines.some((l) => matches(l, c)) || !alreadyAbsent(content.lines, c))
+          report.review.push(c.item + ' — conditional removal. Leave the scope intact until confirmed.');
+        else report.unchanged.push(c.item + ' — already absent.');
+      }
+      for (const c of edits)
+        await reconcile(content.lines, c, later, report, () => singleCatalogLine(ctx.db, tenantId, c, rules));
+      report.previousTotalCents = calculateQuote(source).totalCents;
+      if (
+        imported &&
+        imported.sourceTotalCents !== null &&
+        report.previousTotalCents !== imported.sourceTotalCents
+      ) {
+        const money = (value: number) =>
+          (value / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+        report.review.push(
+          'Check reconstructed pricing before sharing. D-Tools recorded ' +
+            money(imported.sourceTotalCents) +
+            ', reconstructed ' +
+            money(report.previousTotalCents) +
+            '.',
+        );
+      }
+      if (!report.applied.length) {
+        totals(source, report);
+        return report;
+      }
+      content.revisionNote = '';
+      if (imported) {
+        stage = 'linking equipment';
+        // Keep the verified labels, descriptions and prices. Do not create or update
+        // catalog records, or borrow another connection while holding the write lock.
+        const originalIDs = new Set(source.lines.map((l) => l.id));
+        const lines: ImportedLine[] = content.lines;
+        const ids = [...new Set(lines.flatMap((l) => (l.dtoolsCatalogId ? [l.dtoolsCatalogId] : [])))];
+        const links = new Map<string, string>();
+        if (ids.length) {
+          const { rows } = await client.query<{ external: string; product: string }>(
+            `
+          select c.dtools_id as external, min(p.id) as product from core.products c
+          join proposals.products p on p.core_product_id=c.id and p.tenant_id=$1
+          where c.dtools_id=any($2::text[]) group by c.dtools_id having count(*)=1`,
+            [tenantId, ids],
+          );
+          for (const r of rows) links.set(r.external, r.product);
+        }
+        let custom = 0;
+        content.lines = lines.map((raw) => {
+          if (!originalIDs.has(raw.id) && !('dtoolsCatalogId' in raw)) return raw;
+          const { dtoolsCatalogId, ...line } = raw;
+          const productId = dtoolsCatalogId ? (links.get(dtoolsCatalogId) ?? null) : null;
+          if (line.kind === 'equipment' && !productId) custom++;
+          return { ...line, productId };
+        });
+        content.revisionNote = 'Private revision from ' + source.number + '. Imported prices retained.';
+        if (custom)
+          report.review.push('Check ' + custom + ' custom imported equipment line(s) without a catalog link.');
+        content.summary = '';
+      }
+      stage = 'validating the proposed scope';
+      const checked = validateContentOrThrow(repriceRuleLines(content, rules));
+      checked.content.supportPlans = syncPlanRecommendation(
+        checked.content.supportPlans,
+        checked.totals.totalCents,
+      );
+      totals({ ...source, ...checked.content }, report);
+      if (input.dryRun) return report;
+      stage = 'saving the private revision';
+      const result = await runMutation(
+        ctx,
+        systemPrincipal(tenantId, 'Meeting revisions'),
+        {
+          revision: null,
+          requestId,
+          operation: 'meeting.revision',
+          args: { source: source.id, customerId: input.customerId },
+        },
+        async (env) => {
+          const opp = await requireOpenOpportunity(env, source.opportunityId, 'preparing meeting changes');
+          const q = await createQuoteRecord(env, opp, checked.content, {
+            parentQuoteId: source.id,
+          });
+          await env.activity(
+            'meeting.revision',
+            'Prepared ' +
+              q.number +
+              ' from ' +
+              source.number +
+              ' for internal review (' +
+              report.applied.length +
+              ' changes).',
+            'quote',
+            q.id,
+          );
+          return q.id;
+        },
+      );
+      if (!result.selectedId) throw new Error('Meeting revision was not saved.');
+      report.draftId = result.selectedId;
+      report.path = '/quotes/' + result.selectedId;
+      return report;
+    });
+  } catch (error) {
+    const code = String((error as { code?: unknown })?.code ?? '');
+    const tag = /^[A-Z0-9]{5}$/.test(code) ? ' (' + code + ')' : '';
+    throw new MeetingRevisionFailure('Private revision stopped while ' + stage + tag + '. No edits confirmed.');
+  }
 }
+export class MeetingRevisionFailure extends Error {}

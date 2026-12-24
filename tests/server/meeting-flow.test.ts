@@ -1,3 +1,4 @@
+import * as revisions from '../../server/proposals/meeting-revision';
 import { inArray } from 'drizzle-orm';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import request from 'supertest';
@@ -30,10 +31,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
   resetEnvCache();
 });
-it.each(['new', 'partial', 'resumed', 'upgraded', 'unversioned'])(
+it.each(['new', 'partial', 'resumed', 'upgraded', 'unversioned', 'failed', 'preserve'])(
   'reconciles %s meetings without replaying answered actions',
   async (mode) => {
-    const held = mode === 'upgraded' || mode === 'unversioned';
+    const held = mode === 'upgraded' || mode === 'unversioned' || mode === 'failed';
     const [customer] = await db.insert(customers).values({ displayName: 'Example business' }).returning();
     const customerId = customer!.id;
     const actor = await createUser({ email: 'staff@protech.test', role: 'admin' });
@@ -192,8 +193,11 @@ it.each(['new', 'partial', 'resumed', 'upgraded', 'unversioned'])(
               phase: 'finished',
               ...(held
                 ? {
-                    ...(mode === 'upgraded' ? { processor: 2 } : {}),
-                    result: { phase: 'finished', revision: { review: ['Old hold'] } },
+                    ...(mode === 'upgraded' ? { processor: 2 } : mode === 'failed' ? { processor: 3 } : {}),
+                    result: {
+                      phase: mode === 'failed' ? 'needs_review' : 'finished',
+                      revision: { review: ['Old hold'] },
+                    },
                   }
                 : { result: { phase: 'finished' } }),
             },
@@ -206,6 +210,22 @@ it.each(['new', 'partial', 'resumed', 'upgraded', 'unversioned'])(
     if (held) {
       expect((await run(token)).body.result.revision.review).toEqual(['Old hold']);
       expect(fetch).not.toHaveBeenCalled();
+    }
+    if (mode === 'preserve') {
+      const stub = vi
+        .spyOn(revisions, 'prepareMeetingRevision')
+        .mockRejectedValueOnce(new Error('internal database detail'));
+      try {
+        const response = (await run(token)).body.result;
+        expect(response.phase).toBe('needs_review');
+        expect(response.review.join(' ')).toContain('Not applied');
+        expect(response.waiting).toHaveLength(1);
+        expect(JSON.stringify(response)).not.toContain('internal database detail');
+        expect(await listQuotes(ctx.db, tenantId)).toHaveLength(1);
+      } finally {
+        stub.mockRestore();
+      }
+      return;
     }
     const result = await run(token, held);
     expect(result.status, result.text).toBe(200);
