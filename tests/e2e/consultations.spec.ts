@@ -172,7 +172,7 @@ test('technicians see no consultations; the Plaud card makes its webhook address
   await expect(card.getByTestId('text-status-plaud')).toHaveText('Off — switch it on to start');
   await page.getByTestId('switch-plaud').click();
   await expect(card.getByTestId('badge-status')).toHaveText('Connected');
-  await expect(card).toContainText('[Client] recordings stay as notes');
+  await expect(card).toContainText('[Client] keeps it as notes');
   await expect(card.getByTestId('text-plaud-key-claude')).toHaveCount(0);
   await expect(card.getByTestId('input-plaud-key-deepgram')).toBeVisible();
   await expect(card.getByTestId('input-plaud-key-openai')).toHaveAttribute('type', 'password');

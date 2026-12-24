@@ -19,7 +19,7 @@ registerTool({
   prefix: 'consultations',
   module: 'proposals',
   access: 'write',
-  description: 'Plaud receiver, calendar, transcription and OpenAI readiness, last delivery and recorded consultations, newest first: id, title, when recorded, status (received, transcribing, drafting, draft_ready, needs_person, failed) with the reason in plain words, the customer, the draft proposal and how many open questions it has. Needs Proposals edit. Read-only.',
+  description: 'Plaud receiver, calendar, transcription and OpenAI readiness, last delivery and recorded consultations, newest first. New PLAUD client visit titles with a transcript can qualify as sales without a manual tag. The tool returns id, title, when recorded, status (received, transcribing, drafting, draft_ready, needs_person, failed) with the reason in plain words, the customer, the draft proposal and how many open questions it has. Needs Proposals edit. Read-only.',
   input: {
     status: z.enum(CONSULTATION_STATUSES).optional().describe('Only this status'),
     limit: z.number().int().min(1).max(100).optional().describe('How many (default 25)'),

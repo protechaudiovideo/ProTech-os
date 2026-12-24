@@ -13,6 +13,9 @@ import { consultations, type Consultation, type ConsultationSource, type Transcr
 import type { Db } from '../../db';
 
 const MAX_TITLE = 200;
+const AUTO_SALES_AGE_MS = 7 * 86400000;
+const clientVisitTitle = /\b(?:consultations?|site[ -]visits?|(?:client|home|residential|av|site) walkthroughs?)\b/i;
+const notesOnlyTitle = /\b(?:personal|private|internal|training|medical|dental|legal|service (?:call|visit|appointment)|troubleshooting|warranty|maintenance|repair)\b/i;
 
 export interface NormalizedRecording {
   externalId: string | null;
@@ -300,21 +303,24 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   const externalId = rec.externalId ?? (webhook && (rec.transcript || rec.audioUrl)
     ? 'plaud-replay:' + createHash('sha256').update(JSON.stringify([rec.title, rec.recordedAt, rec.transcript || rec.audioUrl])).digest('hex')
     : null);
-  // A calendar-identified consultation needs a single overlapping visit plus
-  // corroborating speech. Never auto-submit other personal recordings or backfill.
+  // Recognize new client visit titles first. Ambiguous titles still need calendar and transcript corroboration.
   const tested = webhook && Boolean(await salesKey(db));
   async function identify(title: string, at: Date | null, text: string | null) {
-    if (!tested || !at || !text || /^\[/.test(title.trim()) || Math.abs(Date.now()-at.getTime()) >= 7*86400000) return null;
-    const visit = await consultationVisit(db, at).catch(()=>null);
-    return visit && corroborates(visit,text) ? ('[Sales] '+title).slice(0,MAX_TITLE) : null;
+    if (!tested || !text?.trim() || /^\[/.test(title.trim()) || notesOnlyTitle.test(title)) return null;
+    if (at && Math.abs(Date.now() - at.getTime()) >= AUTO_SALES_AGE_MS) return null;
+    const salesTitle = ('[Sales] ' + title).slice(0, MAX_TITLE);
+    if (clientVisitTitle.test(title)) return salesTitle;
+    if (!at) return null;
+    const visit = await consultationVisit(db, at).catch(() => null);
+    return visit && corroborates(visit, text) ? salesTitle : null;
   }
-  const identified = await identify(rec.title,rec.recordedAt,rec.transcript);
-  if (identified) rec={...rec,title:identified};
-  const notesOnly = webhook && (!eligibleRecording({ source, title: rec.title }) || !tested);
+  const identified = await identify(rec.title, rec.recordedAt, rec.transcript);
+  const title = identified ?? rec.title;
+  const notesOnly = webhook && (!eligibleRecording({ source, title }) || !tested);
   const values = {
     source,
     externalId,
-    title: rec.title,
+    title,
     recordedAt: rec.recordedAt,
     durationSeconds: rec.durationSeconds,
     audioUrl: rec.audioUrl,
@@ -350,12 +356,15 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   // Only reconsider a newly completed recording, never an old replay or a private tag.
   const fresh = !repairTranscript && tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
     !!(patch.transcript || patch.recordedAt) && !!(existing.transcript || patch.transcript) &&
-    Date.now()-existing.createdAt.getTime()<7*86400000;
-  const protectedTag = (title:string) => /^\[/.test(title.trim()) && !eligibleRecording({title,source});
-  if (fresh && !protectedTag(existing.title) && !protectedTag(rec.title)) {
-    const label = eligibleRecording({source,title:existing.title}) ? existing.title :
-      !identified && eligibleRecording({source,title:rec.title}) ? rec.title :
-      await identify(existing.title,existing.recordedAt ?? rec.recordedAt,existing.transcript ?? rec.transcript);
+    Date.now() - existing.createdAt.getTime() < AUTO_SALES_AGE_MS;
+  const protectedTitle = (value: string) =>
+    !eligibleRecording({ title: value, source }) && (/^\[/.test(value.trim()) || notesOnlyTitle.test(value));
+  if (fresh && !protectedTitle(existing.title) && !protectedTitle(rec.title)) {
+    const label = eligibleRecording({ source, title: existing.title }) ? existing.title :
+      eligibleRecording({ source, title: rec.title }) ? rec.title :
+      await identify(existing.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript) ??
+      (rec.title === existing.title ? null :
+        await identify(rec.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript));
     if (label) patch.title=label;
   }
   const waiting = existing.status === 'needs_person' && !existing.draft &&

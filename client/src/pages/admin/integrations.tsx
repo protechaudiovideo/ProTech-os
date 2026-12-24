@@ -188,7 +188,7 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
           <span className="font-medium">OpenAI · Sales drafts</span>
           <Tag tone={details.salesDrafts ? 'good' : 'muted'}>{details.salesDrafts ? 'Enabled' : details.openai?.source ? 'Test required' : 'Off'}</Tag>
         </div>
-        <p className="text-muted-foreground">GPT-6.3 Astra prepares room-by-room proposal drafts for review. New [Sales] recordings and drafts requested by editors use this key.</p>
+        <p className="text-muted-foreground">GPT-6.3 Astra prepares room-by-room proposal drafts for review. Automatic sales drafts and drafts requested by editors use this key.</p>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -523,7 +523,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
       <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
       <div className="space-y-2 rounded-lg bg-surface-sunk/60 p-3">
         <h3 className="font-medium">Sales drafts · GPT-6.3 Astra</h3>
-        <p className="text-xs text-muted-foreground">After a successful sample test, OpenAI drafts proposals for new Plaud or Zapier transcripts whose titles start with <strong>[Sales]</strong>. <strong>[Client]</strong> recordings stay as notes.</p>
+        <p className="text-xs text-muted-foreground">After a successful sample test, new PLAUD consultations and site visits with transcripts can become internal drafts. <strong>[Sales]</strong> marks a recording for drafting. <strong>[Client]</strong> keeps it as notes.</p>
         <KeyRow which="openai" label="OpenAI API key" state={details.openai ?? { source: null, hint: null }} pastingEnabled={details.pastingEnabled} />
         <p className="text-xs font-medium">{details.salesDrafts ? 'Sales drafts enabled' : 'Automatic drafting off'}</p>
         <ProposalPreferences details={details} />

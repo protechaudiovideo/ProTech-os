@@ -14,7 +14,7 @@ import { setProposalsContext } from '../../server/proposals';
 import { os } from '../../server/proposals/os/context';
 import { getQuote } from '../../server/proposals/services/repo';
 import { resetEnvCache } from '../../server/env';
-import { normalizePlaudPayload, segmentsFromText } from '../../server/proposals/consultations/intake';
+import { fileRecording, normalizePlaudPayload, segmentsFromText } from '../../server/proposals/consultations/intake';
 import { processConsultation, runConsultationWorker, setConsultationDeps } from '../../server/proposals/consultations/process';
 import { echoContent, type DrafterClaude, type DrafterMessage, type DrafterParams } from '../../server/proposals/consultations/drafter';
 import { segmentsFromDeepgram } from '../../server/proposals/consultations/transcribe';
@@ -339,18 +339,40 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     await record('old', '[Sales] Before').expect(200);
     await record('notes', '[Client] Follow-up').expect(201);
     expect(fetch).not.toHaveBeenCalled();
-    await record('sale', '[Sales] Den').expect(201);
+    await record('sale', 'Residential AV Consultation: Den').expect(201);
     // The fixture omits the speakers it promises, triggering a catalog correction.
     expect(fetch).toHaveBeenCalledTimes(2);
-    await record('sale', '[Sales] Den').expect(200);
+    await record('sale', 'Residential AV Consultation: Den').expect(200);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect((await db.execute(sql`select id from proposals.estimate_runs`)).rows).toHaveLength(1);
-    const [sale] = await db.select().from(consultations).where(eq(consultations.title, '[Sales] Den'));
+    const [sale] = await db.select().from(consultations).where(eq(consultations.title, '[Sales] Residential AV Consultation: Den'));
     expect(sale).toMatchObject({ status: 'needs_person', quoteId: null, draft: { lines: [] } });
     await a.put(keys).send({ key: key + '2' }).expect(200);
     expect(await salesKey(db)).toBeNull();
     await a.delete(keys).expect(200);
     expect(await resolveKey(db, 'openai')).toBeNull();
+  });
+
+  it('routes new client visits once the transcript arrives and preserves notes-only recordings', async () => {
+    const a = await admin();
+    await a.put('/api/admin/integrations/plaud/keys/openai').send({ key: 'sk-fake-local-only-123456' }).expect(200);
+    await checkSalesKey(db, async () => ({ passed: true }));
+    const title = '12-23 Residential AV Consultation: TVs, Outdoor Audio and Security';
+    const transcript = 'Please quote the TV and outdoor speakers we discussed today.';
+    const file = (payload: object) => fileRecording(db, normalizePlaudPayload(payload), 'zapier');
+    const first = await file({ id: 'visit', title });
+    expect(first.consultation.statusReason).toBe(NOTES_ONLY);
+    const completed = await file({ id: 'visit', transcript });
+    expect(completed.consultation).toMatchObject({ id: first.consultation.id, title: '[Sales] ' + title, status: 'received' });
+    expect((await file({ id: 'visit', title, transcript })).updated).toBe(false);
+    expect((await file({ id: 'site', title: 'Site visit: New build', transcript })).consultation.status).toBe('received');
+    for (const [i, notesTitle] of ['[Client] Site visit', 'Service Visit: AV troubleshooting', 'Personal consultation', 'Voice memo'].entries()) {
+      expect((await file({ id: 'notes-' + i, title: notesTitle, transcript })).consultation.statusReason).toBe(NOTES_ONLY);
+    }
+    const recordedAt = new Date(Date.now() - 10 * 86400000).toISOString();
+    const prior = await file({ id: 'historic', title, recordedAt });
+    const replay = await file({ id: 'historic', title, transcript });
+    expect(replay.consultation).toMatchObject({ id: prior.consultation.id, statusReason: NOTES_ONLY });
   });
 
   it('pasting keys needs DATA_ENCRYPTION_KEY; pasted keys are never returned; the environment wins', async () => {

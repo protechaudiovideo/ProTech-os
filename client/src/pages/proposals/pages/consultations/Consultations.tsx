@@ -31,7 +31,7 @@ export default function Consultations() {
     <div className="stack-l" data-testid="page-consultations">
       <PageHeader
         title="Consultations"
-        sub="New [Sales] recordings and verified calendar consultations can become internal drafts. [Client] recordings stay as notes."
+        sub="New PLAUD consultations and site visits can become internal drafts. [Client] recordings stay as notes."
         actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
       />
       {flow && <section className="card card-pad stack" data-testid="consultation-automation" aria-label="Recording automation">
