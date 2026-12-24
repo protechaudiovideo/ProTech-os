@@ -102,3 +102,80 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.fl-root .project-directory .project-identity,
+.fl-root .project-directory td.project-wide,
+.fl-root .project-agreement,
+.fl-root .project-versions {
+  overflow-wrap: anywhere;
+}
+.fl-root .project-list {
+  container-type: inline-size;
+}
+.fl-root .project-directory .money {
+  white-space: nowrap;
+}
+.fl-root .project-directory .project-meta {
+  display: none;
+}
+@container (max-width: 660px) {
+  .fl-root .project-directory .project-wide {
+    display: none;
+  }
+  .fl-root .project-directory .project-meta {
+    display: block;
+  }
+}
+.fl-root .table.project-directory .project-identity a.rowlink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  line-height: 18px;
+}
+.fl-root .project-identity .muted {
+  font-weight: 400;
+}
+.fl-root .project-versions > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--fl-line);
+}
+.fl-root .project-versions > a strong:first-child {
+  color: var(--fl-ink);
+}
+.fl-root .project-agreement h2 {
+  font-size: 16px;
+}
+.fl-root .project-agreement summary {
+  cursor: pointer;
+  color: var(--fl-primary);
+  margin-top: 6px;
+}
+.fl-root.fl-in-shell .dir-controls .project-filters {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (max-width: 767px) {
+  .fl-root .project-directory .project-meta {
+    display: block;
+  }
+  .fl-root .project-directory .project-identity {
+    grid-row: 1 / span 2;
+  }
+  .fl-root.fl-in-shell .dir-controls .project-filters button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 470px) {
+  .fl-root.fl-in-shell .project-filters button {
+    flex-shrink: 1;
+    white-space: normal;
+  }
+  .fl-root .project-filters .seg-count {
+    display: block;
+    line-height: 14px;
+  }
+}

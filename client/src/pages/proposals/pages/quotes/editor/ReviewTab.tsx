@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckCircle2, Eye, FileCheck2, GitCompare, Presentation, ExternalLink, Printer } from 'lucide-react';
+import { Copy, CheckCircle2, Eye, FileCheck2, GitCompare, Presentation, ExternalLink, Printer } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -16,12 +16,12 @@ import {
   publicationsKey,
   publishProposal,
   requestManagerReview,
-  shortFingerprint,
   type PublicationSummary,
 } from '../../../components/proposal/api';
 import { Badge, Banner, Button, Checkbox, Dialog, ErrorState, Field, Input, Loading, Textarea, useToast, IssueList } from '../../../components/ui';
 import { ApiError, errorMessage } from '../../../lib/api';
 import { WORKSPACE_KEY } from '../../../lib/workspace';
+import { useCanConsult } from '../../consultations/api';
 import { contentOfDraft, type Draft, type DraftValidation } from './useQuoteDraft';
 
 export function ReviewTab({
@@ -52,7 +52,12 @@ export function ReviewTab({
   const qc = useQueryClient();
   const toast = useToast();
   const pubs = useQuery({ queryKey: publicationsKey(quote.id), queryFn: ({ signal }) => fetchPublications(quote.id, signal),
-    refetchOnMount: 'always' });
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: (query) => query.state.data?.estimateReview === 'pending',
+  });
+  const canEdit = useCanConsult();
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | 'capture' | 'present' | 'review'>(null);
   const [confirmPresent, setConfirmPresent] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -90,16 +95,34 @@ export function ReviewTab({
     await Promise.all([qc.invalidateQueries({ queryKey: publicationsKey(quote.id) }), qc.invalidateQueries({ queryKey: WORKSPACE_KEY })]);
   };
 
+  const checkReview = async () => {
+    setReviewMessage(null);
+    const result = await pubs.refetch();
+    if (result.isSuccess && result.data.estimateReview === 'pending') {
+      setReviewMessage('Still waiting for a proposal manager.');
+    }
+  };
+
   const requestReview = async () => {
     if (!current || !pubs.data || estimate !== 'required' || busy || dirty) return;
     setBusy('review');
+    setReviewError(null);
+    setReviewMessage(null);
     try {
-      const result = await requestManagerReview({ quoteId: quote.id, expectedFingerprint: current.fingerprint, revision: pubs.data.revision });
-      if (result.requested) toast.show({ kind: 'success', message: 'Estimate review requested in Inbox. Nothing was presented or sent.' });
+      // Re-read even when a manager or another tab got there first. Never
+      // claim a request is pending until we see the open Inbox decision.
+      await requestManagerReview({ quoteId: quote.id, expectedFingerprint: current.fingerprint, revision: pubs.data.revision });
+      const fresh = await pubs.refetch();
+      if (fresh.isSuccess && fresh.data.estimateReview === 'required') {
+        setReviewError('No open request found for this version. Check Engineering and try again.');
+      }
+      if (fresh.isSuccess && !fresh.data.estimateReview) {
+        setReviewMessage('This version no longer needs an estimate review.');
+      }
     } catch (e) {
-      toast.show({ kind: 'error', message: errorMessage(e) });
-    } finally {
+      setReviewError(errorMessage(e));
       await pubs.refetch();
+    } finally {
       setBusy(null);
     }
   };
@@ -115,8 +138,8 @@ export function ReviewTab({
           action === 'present'
             ? `${quote.number} v${quote.version} recorded as Presented. Nothing was sent to the client.`
             : res.created
-              ? 'Fixed snapshot preserved.'
-              : 'This exact version was already preserved — no duplicate was created.',
+              ? 'Private copy saved.'
+              : 'You already have a copy of this version.',
       });
       setConfirmPresent(false);
     } catch (e) {
@@ -129,91 +152,106 @@ export function ReviewTab({
 
   const status = quote.status;
   const blockers: string[] = [];
-  if (dirty) blockers.push('Save your changes first — snapshots are taken from the saved proposal.');
-  if (validation.issues.length) blockers.push('Fix the validation issues listed above.');
-  if (!current && !pubs.isLoading) blockers.push(pubs.data?.currentError ?? 'The saved proposal could not be prepared.');
+  if (!current && !pubs.isLoading && !pubs.isError) blockers.push(pubs.data?.currentError ?? 'The saved proposal could not be prepared.');
+  const unsaved = dirty || saving || validation.issues.length > 0 || !current || pubs.isError;
+  const copyBlocked = unsaved || !!busy;
   const presentBlockers = [...blockers];
   if (status === 'open') {
-    if ((current?.document.includedItemCount ?? 0) === 0) presentBlockers.push('Add at least one included line.');
+    if (current && current.document.includedItemCount === 0) presentBlockers.push('Add at least one included line.');
     if (expired) presentBlockers.push(`The proposal expired on ${formatDateOnly(quote.expiresOn)} — update “Valid through”.`);
     if (opportunity && (opportunity.stage === 'won' || opportunity.stage === 'lost')) presentBlockers.push('The opportunity is closed.');
   }
 
+  const showIssues = status === 'open' ? presentBlockers : blockers;
+  const held = preventPresentation || unsaved || presentBlockers.length > 0;
   return (
     <div className="qe-review">
-      <div className="stack-l qe-review-side">
-        <div className="card card-pad stack">
-          {previewActions(preventPresentation)}
-          {engineeringHold ? (
-            <Banner kind="danger" title="Presentation on hold">
-              <Link to={'/quotes/' + quote.id + '?tab=engineering'}>Review the saved design in Engineering</Link>
+      <div className="card qe-review-side min-w-0">
+        <div className="flex flex-col gap-2 p-3">
+          <div className="row">
+            {previewActions(preventPresentation)}
+            {status !== 'accepted' && canEdit && (
+              <div className="row">
+                <Button size="s" title="Keep a private copy for comparison" icon={<Copy aria-hidden />} disabled={copyBlocked} pending={busy === 'capture'} onClick={() => void doPublish('capture')}>
+                  Save a copy
+                </Button>
+                {ws.canRelease && status === 'open' && (
+                  <Button size="s" variant="primary" icon={<Presentation aria-hidden />} disabled={held || !!busy} onClick={() => setConfirmPresent(true)}>
+                    Mark as presented…
+                  </Button>
+                )}
+                {ws.canRelease && status === 'presented' && (
+                  <Button size="s" variant="primary" icon={<FileCheck2 aria-hidden />} disabled={preventPresentation || copyBlocked || !matching} onClick={() => setApprovalOpen(true)}>
+                    Record offline approval…
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          {pubs.isError ? (
+            <Banner kind="danger" title="Couldn’t verify the saved proposal">
+              <Button size="s" onClick={() => void pubs.refetch()}>Try again</Button>
             </Banner>
-          ) : estimate === 'required' || estimate === 'pending' ? (
-            <Banner kind="warn" title="Estimate needs review">
-              {estimate === 'pending' ? 'A proposal manager must resolve the review in Inbox.'
-                : 'Check network capacity, coverage, parts and labor. Request a proposal manager’s review in Inbox before presenting.'}
+          ) : dirty ? (
+            <Banner kind="warn" title="Unsaved changes">
+              <div className="row">
+                Save this version to check its review status.
+                <Button size="s" pending={saving} onClick={() => void onSave()}>Save changes</Button>
+              </div>
             </Banner>
-          ) : <p className="small muted">
-            Present opens a scrolling proposal. Use the arrow beside Present to choose animated slides. Both views are private and leave the proposal status unchanged.
-          </p>}
-          {!engineeringHold && estimate === 'required' && (
-            <Button disabled={dirty || !current || pubs.isFetching || !!busy} pending={busy === 'review'} onClick={() => void requestReview()}>
-              Request estimate review
-            </Button>
-          )}
-          {!engineeringHold && estimate === 'pending' && (
-            <Button disabled={!!busy} pending={pubs.isFetching} onClick={() => void pubs.refetch()}>
-              Check review status
-            </Button>
-          )}
-        </div>
-        {validation.issues.length > 0 && (
-          <Banner kind="danger" title={`${validation.issues.length} issue${validation.issues.length === 1 ? '' : 's'} to fix`}>
-            <ul className="qe-issues">
-              {validation.issues.slice(0, 12).map((i, n) => (
-                <li key={n}>{i.message}</li>
-              ))}
-            </ul>
-          </Banner>
-        )}
-
-        <div className="card card-pad stack">
-          <h2 className="qe-h2">Status & actions</h2>
-          <p className="small muted">
-            {status === 'open' && (ws.canRelease ? 'Open draft. Save a snapshot as you go. Mark it presented after showing it to the client.' : 'You can save a snapshot or preview this draft privately. Ben reviews and releases the final proposal.')}
-            {status === 'presented' && (ws.canRelease ? 'Presented. Record the client’s decision or reopen the proposal to edit it.' : 'Presented. Ben records the client’s decision or reopens the proposal for editing.')}
-            {status === 'declined' && 'Declined. Reopen it to make changes, or create a new version.'}
-            {status === 'accepted' && 'Accepted. The approved snapshot is preserved and the proposal can no longer change.'}
-          </p>
-          {dirty && (
-            <Banner kind="warn" title="Unsaved changes" action={<Button size="s" variant="primary" pending={saving} onClick={() => void onSave()}>Save</Button>}>
-              The preview here shows your draft. Opening either full-page view or printing saves your changes first.
+          ) : engineeringHold ? (
+            <Banner kind="warn" title="Presentation on hold">
+              {canEdit ? <Link to={'/quotes/' + quote.id + '?tab=engineering'}>Review the saved design in Engineering</Link>
+                : 'A proposal editor must check the saved design.'}
+            </Banner>
+          ) : estimate === 'required' ? (
+            <>
+              <div className="small">
+                A manager needs to review this estimate before you present it.
+                {canEdit && <> <Link to={'/quotes/' + quote.id + '?tab=engineering'}>View engineering checks</Link></>}
+              </div>
+              {canEdit && (
+                <Button size="s" variant="primary" disabled={!current || pubs.isFetching || !!busy} pending={busy === 'review'} onClick={() => void requestReview()}>
+                  {busy === 'review' ? 'Requesting review…' : 'Request estimate review'}
+                </Button>
+              )}
+              {reviewError && <Banner kind="danger">{reviewError}</Banner>}
+            </>
+          ) : estimate === 'pending' ? (
+            <div role="status" className="small">
+              <strong>Review requested in Inbox</strong>
+              <div>{reviewMessage ?? 'Waiting for a proposal manager.'}</div>
+              <div className="row mt-1">
+                {pubs.data?.reviewInboxItemId && (
+                  <a className="btn btn-s" href={'/inbox?item=' + pubs.data.reviewInboxItemId} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink aria-hidden /> Open review
+                  </a>
+                )}
+                <Button size="s" disabled={!!busy} pending={pubs.isFetching} onClick={() => void checkReview()}>
+                  Check review status
+                </Button>
+              </div>
+            </div>
+          ) : estimate === 'reviewed' ? (
+            <div role="status" className="row small"><CheckCircle2 size={16} aria-hidden />Estimate review complete</div>
+          ) : reviewMessage ? <p role="status" className="small">{reviewMessage}</p> : null}
+          {validation.issues.length > 0 && (
+            <Banner kind="danger" title={validation.issues[0].message}>
+              {validation.issues.length > 1 && <details>
+                <summary className="cursor-pointer">{validation.issues.length - 1} more to fix</summary>
+                <ul className="qe-issues">
+                  {validation.issues.slice(1).map((i, n) => <li key={n}>{i.message}</li>)}
+                </ul>
+              </details>}
             </Banner>
           )}
           {status !== 'accepted' && (
-            <div className="stack" style={{ gap: 8 }}>
-              <Button icon={<Camera aria-hidden />} disabled={blockers.length > 0 || !current} pending={busy === 'capture'} onClick={() => void doPublish('capture')}>
-                Preserve fixed snapshot
-              </Button>
-              {ws.canRelease && status === 'open' && (
-                <Button variant="primary" icon={<Presentation aria-hidden />} disabled={preventPresentation || presentBlockers.length > 0 || !current} onClick={() => setConfirmPresent(true)}>
-                  Mark as presented…
-                </Button>
-              )}
-              {ws.canRelease && status === 'presented' && (
-                <Button variant="primary" icon={<FileCheck2 aria-hidden />} disabled={preventPresentation || dirty || !matching} onClick={() => setApprovalOpen(true)}>
-                  Record offline approval…
-                </Button>
-              )}
-              {(status === 'open' ? presentBlockers : blockers).length > 0 && (
-                <ul className="qe-issues xs muted">
-                  {(status === 'open' ? presentBlockers : blockers).map((b) => (
-                    <li key={b}>{b}</li>
-                  ))}
-                </ul>
-              )}
-              {status === 'presented' && !matching && !dirty && <p className="xs muted">No preserved snapshot matches the current saved proposal. Preserve one first.</p>}
-            </div>
+            <>
+              {!!showIssues.length && <ul className="qe-issues small muted">
+                {showIssues.map((b) => <li key={b}>{b}</li>)}
+              </ul>}
+              {status === 'presented' && !matching && !dirty && <p className="small muted">Save a copy of this version before recording approval.</p>}
+            </>
           )}
           {status === 'accepted' && quote.acceptanceSnapshot && (
             <div className="qe-accepted">
@@ -225,36 +263,24 @@ export function ReviewTab({
                   <>
                     Approval reported by <strong>{quote.acceptanceSnapshot.approverName}</strong>, recorded by {quote.acceptanceSnapshot.recordedBy} on{' '}
                     {formatInstant(quote.acceptanceSnapshot.acceptedAt)}.
-                    <div className="xs muted">Offline approval record — not an electronic signature.</div>
+                    <div className="xs muted">Approval recorded outside ProTech Sign.</div>
                   </>
                 )}
                 {quote.acceptedPublicationId && (
                   <Link to={`/proposal/${quote.acceptedPublicationId}`} className="xs">
-                    Open approved snapshot
+                    Open approved copy
                   </Link>
                 )}
               </div>
             </div>
           )}
-          <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Saving a snapshot sends nothing.'}</p>
         </div>
-
-        <details className="card" open={publications.length > 0 || pubs.isError}>
-          <summary className="card-head cursor-pointer">
-            <span className="qe-h2">Fixed snapshots</span>
-            <span className="xs muted">
-              {publications.length} / {pubs.data?.limit ?? 50}
-            </span>
-          </summary>
-          {pubs.isLoading ? (
-            <div className="card-body">
-              <Loading rows={2} />
-            </div>
-          ) : pubs.isError ? (
-            <ErrorState error={pubs.error} onRetry={() => pubs.refetch()} />
-          ) : publications.length === 0 ? (
-            <div className="card-body small muted">No snapshots yet. Preserving one stores an unchangeable copy of exactly what you reviewed.</div>
-          ) : (
+        {publications.length > 0 && (
+          <details className="border-t border-line">
+            <summary className="cursor-pointer px-3 py-2 text-small font-semibold">
+              <span>Saved copies</span> <span className="muted">({publications.length})</span>
+            </summary>
+            <p className="small muted px-3 pb-2">Each copy keeps the prices and text you saved. Saving a copy sends nothing.</p>
             <ul className="qe-snaps">
               {publications.map((p, i) => {
                 const prev = publications[i + 1];
@@ -268,17 +294,17 @@ export function ReviewTab({
                         {acc && <Badge tone="success">{acc.kind === 'signed_acceptance' ? 'Signed by the client' : 'Approval recorded'}</Badge>}
                       </div>
                       <div className="xs muted">
-                        <span className="money">{formatCents(p.totalCents)}</span> · <span className="mono">{shortFingerprint(p.fingerprint)}</span>
+                        <span className="money">{formatCents(p.totalCents)}</span>
                         {acc && ` · ${acc.kind === 'signed_acceptance' ? 'signed' : 'reported'} by ${acc.approverName}`}
                       </div>
                     </div>
                     <div className="row" style={{ gap: 4 }}>
                       {prev && (
-                        <Button size="s" variant="ghost" icon={<GitCompare aria-hidden />} onClick={() => setCompare({ a: prev.id, b: p.id })} aria-label={`Compare snapshot from ${formatInstant(p.createdAt)} with the previous one`}>
+                        <Button size="s" variant="ghost" icon={<GitCompare aria-hidden />} onClick={() => setCompare({ a: prev.id, b: p.id })} aria-label={`Compare copy from ${formatInstant(p.createdAt)} with the previous one`}>
                           Compare
                         </Button>
                       )}
-                      <Link className="btn btn-ghost btn-s" to={`/proposal/${p.id}`} aria-label={`Open snapshot from ${formatInstant(p.createdAt)}`}>
+                      <Link className="btn btn-ghost btn-s" to={`/proposal/${p.id}`} aria-label={`Open copy from ${formatInstant(p.createdAt)}`}>
                         <ExternalLink aria-hidden /> Open
                       </Link>
                     </div>
@@ -286,18 +312,15 @@ export function ReviewTab({
                 );
               })}
             </ul>
-          )}
-        </details>
+          </details>
+        )}
       </div>
 
       <div className="qe-preview-wrap">
         <div className="row-between qe-preview-bar">
           <div className="row" style={{ gap: 6 }}>
             <Eye size={16} aria-hidden />
-            <strong className="small">{dirty ? 'Preview of unsaved draft' : 'Preview of saved proposal'}</strong>
-            <Badge tone="info" plain>
-              Private staff view
-            </Badge>
+            <strong className="small">{dirty ? 'Unsaved preview' : 'Private preview'}</strong>
           </div>
           <Button size="s" icon={<Printer aria-hidden />} disabled={!onPrint || !!busy} onClick={onPrint}>
             Print or save PDF
@@ -324,14 +347,14 @@ export function ReviewTab({
             <Button onClick={() => setConfirmPresent(false)} disabled={!!busy}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={preventPresentation || presentBlockers.length > 0 || !current} pending={busy === 'present'} onClick={() => void doPublish('present')}>
+            <Button variant="primary" disabled={held} pending={busy === 'present'} onClick={() => void doPublish('present')}>
               Mark presented
             </Button>
           </>
         }
       >
         <ul className="qe-issues small">
-          <li>A fixed snapshot of the saved proposal is preserved (or the identical existing one reused).</li>
+          <li>You keep a copy of this exact version.</li>
           <li>The proposal becomes Presented and its commercial content locks until you reopen it.</li>
           <li>The opportunity moves to the Proposal stage.</li>
           <li>ProTech OS does not email, share or publish anything.</li>
@@ -429,8 +452,8 @@ function ApprovalDialog({
     >
       <div className="stack">
         <fieldset className="qe-fieldset">
-          <legend className="field-label">Approved snapshot</legend>
-          {publications.length === 0 && <p className="small muted">No snapshots exist yet.</p>}
+          <legend className="field-label">Approved copy</legend>
+          {publications.length === 0 && <p className="small muted">No copies saved yet.</p>}
           {publications.map((p) => {
             const ok = p.fingerprint === currentFingerprint;
             return (
@@ -438,7 +461,6 @@ function ApprovalDialog({
                 <input type="radio" name="approved-snapshot" value={p.id} disabled={!ok} checked={selected?.id === p.id} onChange={() => setPubId(p.id)} />
                 <span>
                   <strong className="small">{formatInstant(p.createdAt)}</strong> · <span className="money small">{formatCents(p.totalCents)}</span>{' '}
-                  <span className="mono xs muted">{shortFingerprint(p.fingerprint)}</span>
                   <span className="xs muted" style={{ display: 'block' }}>
                     {ok ? 'Exactly matches the current saved proposal, company and client details.' : 'Does not match the current saved proposal — cannot be approved.'}
                   </span>
@@ -462,7 +484,7 @@ function ApprovalDialog({
           <Banner kind="danger">
             {errorMessage(error)}
             {error instanceof ApiError && (error.code === 'snapshot_stale' || error.code === 'fingerprint_mismatch') && (
-              <div className="xs">Preserve a snapshot of the current saved proposal, then try again.</div>
+              <div className="xs">Save a copy of this version, then try again.</div>
             )}
             <IssueList error={error} />
           </Banner>
@@ -478,7 +500,7 @@ export function CompareDialog({ a, b, onClose }: { a: string; b: string; onClose
   });
   const result = qa.data && qb.data ? compareDocuments(qa.data.document, qb.data.document) : null;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Compare snapshots" description="Sections that differ between the earlier and later fixed snapshot.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Compare copies" description="Changes between the two saved copies.">
       {qa.isError || qb.isError ? (
         <ErrorState error={qa.error ?? qb.error} />
       ) : !result || !qa.data || !qb.data ? (
@@ -501,7 +523,7 @@ export function CompareDialog({ a, b, onClose }: { a: string; b: string; onClose
             Total change: <strong className="money">{result.totalDeltaCents === 0 ? 'no change' : `${result.totalDeltaCents > 0 ? '+' : '−'}${formatCents(Math.abs(result.totalDeltaCents))}`}</strong>
           </div>
           {result.changed.length === 0 ? (
-            <p className="small muted">The two snapshots are identical.</p>
+            <p className="small muted">These copies are identical.</p>
           ) : (
             <div>
               <div className="field-label">Changed sections</div>

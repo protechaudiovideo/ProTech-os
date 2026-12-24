@@ -1,0 +1,144 @@
+.qi-panel > button:first-child {
+  left: 12px;
+  right: auto;
+}
+.qi-panel .qi-actions {
+  position: absolute;
+  right: 12px;
+  top: calc(var(--top-row-center) - 1rem);
+  border-radius: 50%;
+}
+.qi-scroll {
+  margin: calc(1rem + 8px) -4px 0;
+  padding: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.qi-photo .thumb {
+  width: 100%;
+  height: clamp(90px, 18dvh, 190px);
+  border: 0;
+  margin-bottom: 10px;
+}
+.qi-photo .thumb:not(:has(img)) {
+  height: 48px;
+}
+.qi-body fieldset {
+  min-width: 0;
+}
+.qi-tags,
+.qi-total,
+.qi-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+.qi-tags span {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  border-radius: 6px;
+  background: hsl(var(--muted));
+  overflow-wrap: anywhere;
+}
+.qi-total {
+  margin-bottom: 12px;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+}
+.qi-total strong {
+  color: hsl(var(--foreground));
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.qi-quick {
+  margin-bottom: 12px;
+}
+.qi-quick button {
+  flex: 1;
+  padding-inline: 8px;
+  gap: 5px;
+}
+.qi-body details {
+  border-top: 1px solid hsl(var(--line));
+}
+.qi-body summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.qi-body summary::-webkit-details-marker {
+  display: none;
+}
+.qi-body summary svg {
+  color: hsl(var(--muted-foreground));
+  flex: none;
+  order: 1;
+  margin-left: auto;
+}
+.qi-body details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.qi-fields {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 10px;
+}
+.qi-fields .field,
+.qi-row,
+.qi-fields .check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+.qi-fields .field-label,
+.qi-row > span:first-child,
+.qi-fields .check {
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.qi-fields .check {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.qi-fields .input {
+  min-width: 0;
+}
+.qi-fields .num,
+.qi-row > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.qi-fields .field.qi-wide {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.qi-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.qi-rate .input-affix {
+  min-width: 96px;
+  max-width: 140px;
+  flex: 1;
+  margin-left: auto;
+}

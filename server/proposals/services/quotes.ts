@@ -10,6 +10,7 @@ import { snapshotNetwork } from '../../engineering/network-map';
 import { lockProtection, protection } from '../../engineering/protection';
 import { startTracking, trackSave } from '../feedback/capture';
 import { PROTECH_TENANT } from './tenants';
+import { withProTechCopy } from './proposalDefaults';
 import { calculateQuote, validateQuoteContent, type QuoteTotals } from '@shared/proposals/calc';
 import { LIMITS, QUOTE_DEFAULTS } from '@shared/proposals/constants';
 import { addDays, compareDateOnly } from '@shared/proposals/dates';
@@ -131,6 +132,7 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
     laborRateCents: q.laborRateCents,
     laborCostCents: q.laborCostCents,
     laborRateName: q.laborRateName ?? '',
+    companyIntro: q.companyIntro,
     summary: q.summary,
     scope: q.scope,
     terms: q.terms,
@@ -200,7 +202,7 @@ export async function createQuoteRecord(
   if (await countRows(env.ctx.db, 'quotes', env.tenantId) >= LIMITS.aggregateRecords) {
     throw invalid(`You have reached the limit of ${LIMITS.aggregateRecords} proposals.`);
   }
-  const { content: valid, totals } = validateContentOrThrow(content);
+  const { content: valid, totals } = validateContentOrThrow(env.tenantId === PROTECH_TENANT ? withProTechCopy(content) : content);
   if (env.tenantId === PROTECH_TENANT && !extra.parentQuoteId) {
     valid.supportPlans = syncPlanRecommendation(valid.supportPlans, totals.totalCents);
   }
@@ -286,6 +288,10 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   const opp = await requireOpenOpportunity(env, quote.opportunityId, 'editing this proposal');
   void opp;
   const { expiresOn, ...contentPatch } = patch;
+  if (env.tenantId === PROTECH_TENANT && quote.companyIntro) {
+    if (contentPatch.companyIntro !== undefined && !contentPatch.companyIntro.trim()) throw invalid('Enter a company introduction.');
+    if (contentPatch.serviceTerms !== undefined && !contentPatch.serviceTerms.trim()) throw invalid('Enter the terms of service.');
+  }
   const merged = mergeContentPatch(quote, contentPatch);
   const checked = validateContentOrThrow(merged);
   const previous = calculateQuote(quote);

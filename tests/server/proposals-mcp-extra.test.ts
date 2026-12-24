@@ -30,10 +30,27 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
     .send({ command, revision: await revision() }).expect(200)).body.selectedId as string;
   const clientId = await run({ type: 'client.save', client: { name: 'Test Family', email: 'fixture@example.com' } });
   const opportunityId = await run({ type: 'opportunity.create', clientId, name: 'Theater' });
+  const unrelated = await run({ type: 'client.save', client: { name: 'Other client' } });
+  const otherJob = await run({ type: 'opportunity.create', clientId: unrelated, name: 'Network' });
+  await run({ type: 'quote.create', opportunityId: otherJob });
+  const first = await run({ type: 'quote.create', opportunityId });
   const quoteId = await run({ type: 'quote.create', opportunityId });
   await run({ type: 'quote.save', quoteId, patch: { lines: [
-    { id: 'l1', kind: 'allowance', name: 'Screen', quantity: 1, priceCents: 50_000, location: 'Theater' },
+    { id: 'l1', kind: 'allowance', name: 'Screen', quantity: 1, priceCents: 50_000, location: 'Theater', system: 'Video' },
   ] } });
+  const discovery = await request(app).get('/api/agent/tools').set('Authorization', 'Bearer ' + reader).expect(200);
+  expect(discovery.body).toContainEqual(expect.objectContaining({
+    name: 'proposals_workspace', input: expect.objectContaining({ properties: { opportunityId: expect.objectContaining({ type: 'string' }) } }),
+  }));
+  await call('workspace', { opportunityId }, denied).expect(403);
+  await call('workspace', { opportunityId }, other).expect(403);
+  await call('workspace', { opportunity: opportunityId }).expect(400);
+  const focused = await read('workspace', { opportunityId });
+  expect(focused.clients).toMatchObject([{ id: clientId, name: 'Test Family' }]);
+  expect(focused.opportunities).toMatchObject([{ id: opportunityId, clientId, clientName: 'Test Family', name: 'Theater', stage: 'estimating' }]);
+  expect(focused.proposals).toMatchObject([{ id: quoteId, version: 2 }, { id: first, version: 1 }]);
+  expect(focused.guidance).toContain('proposals_proposal');
+  expect((await read('proposal', { quoteId })).quote.lines).toMatchObject([{ location: 'Theater', system: 'Video' }]);
   const preview=await read('service_offers',{totalCents:3_200_000});
   expect(preview.support[0]).toMatchObject({tier:'priority',annualCents:182520,recommended:true});
   expect(preview.monitoring[1]).toMatchObject({tier:'intrusion_fire',monthlyCents:6000});
@@ -62,6 +79,10 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
   const copy = await read('snapshot', { publicationId });
   expect(copy).toMatchObject({ accepted: true, quoteId, allowanceCents: 50_000 });
   expect(await read('sharing_status', { quoteId })).toMatchObject({ shared: [] });
+  expect((await read('workspace', { opportunityId })).projects).toMatchObject([
+    { id: copy.projectId, quoteId, opportunityId, clientName: 'Test Family' },
+  ]);
+  expect((await read('workspace', { opportunityId: otherJob })).projects).toEqual([]);
   const { handoff } = await read('handoff', { projectId: copy.projectId });
   expect(handoff.coreProjectId).toEqual(expect.any(String));
   expect(await read('change_order_links', { jobId: handoff.coreProjectId })).toMatchObject({ links: [] });

@@ -38,6 +38,7 @@ import {
   listOpportunities,
   listProjects,
   listQuotes,
+  quotesForOpportunity,
   tenantCompany,
 } from './repo';
 import { createLinkedDraft, getTranscriptRow, importTranscript, linesFromCatalog, transcriptDetail } from './transcripts';
@@ -56,7 +57,7 @@ import { createLinkedDraft, getTranscriptRow, importTranscript, linesFromCatalog
 
 export const WORKFLOW_GUIDANCE = [
   'Fieldline agent workflow:',
-  '1. Call fieldline_workspace for IDs and the current workspace revision.',
+  '1. Call fieldline_workspace for IDs and the current workspace revision. Pass an opportunityId to inspect one client and job. Select the intended proposal version by id, then read its location and system assignments with fieldline_proposal.',
   '2. For a Plaud call, retrieve the COMPLETE finished transcript from the separately authorized Plaud connector (follow every next_cursor page), then import it with fieldline_import_transcript (sourceKind "plaud-mcp", sourceId = the Plaud recording/file ID).',
   '3. Search fieldline_catalog and use only returned product IDs whose pricingStatus is not "needs_price". "sample" prices are not production-approved.',
   '4. Create the draft with fieldline_draft_proposal: every item needs a productId, quantity, location, system, a segmentId and a short exact evidence quote from that segment. Prices always come from the catalog.',
@@ -160,22 +161,38 @@ const workspaceTool = defineTool({
   name: 'fieldline_workspace',
   title: 'Read Fieldline workspace',
   description:
-    'Returns the current workspace revision, company, clients, opportunities, proposal summaries (IDs, numbers, versions, status, totals) and project summaries, plus workflow guidance. With CRM read access, booked opportunities include siteAddress (empty needs review), visitOn and visitResult (use crm_visit to confirm any linked appointment), and linked imports use the published total, version and recorded status. Read-only. Call this first.',
-  input: z.object({}).strict(),
+    'Read clients, opportunities, proposal versions, project summaries and workspace revision. Show clientName first, then name (the job) and stage. Pass opportunityId for one job, its client, newest versions first and linked projects. With CRM read access, linked clients include customerId for crm_get_customer, booked jobs include siteAddress (empty needs review), visitOn and visitResult (confirm appointments with crm_visit), and linked imports use the published total, version and recorded status.',
+  input: z.object({
+    opportunityId: id.optional().describe('Exact opportunity ID. Omit for the full workspace. An unknown ID returns empty lists.'),
+  }).strict(),
   annotations: READ_ONLY,
-  async run(ctx, p) {
+  async run(ctx, p, { opportunityId }) {
     const t = await getTenant(ctx.db, p.tenantId);
-    const clients = await listClients(ctx.db, p.tenantId);
+    const header = { revision: t.revision, sampleData: t.sample_data === 1, company: tenantCompany(t), guidance: WORKFLOW_GUIDANCE };
+    const selected = opportunityId ? await getOpportunity(ctx.db, p.tenantId, opportunityId) : null;
+    if (opportunityId && !selected) return { ...header, clients: [], opportunities: [], proposals: [], projects: [] };
+    const opps = selected ? [selected] : await listOpportunities(ctx.db, p.tenantId);
+    const clients = await listClients(ctx.db, p.tenantId, p.canReadHistory, selected?.clientId);
     const clientName = new Map(clients.map((c) => [c.id, c.name]));
-    const opps = await listOpportunities(ctx.db, p.tenantId);
+    const quotes = await withOriginals(ctx.db, p.tenantId,
+      opportunityId ? await quotesForOpportunity(ctx.db, p.tenantId, opportunityId) : await listQuotes(ctx.db, p.tenantId),
+      p.canReadHistory,
+    );
+    // Published imports can have different version numbers from their local copies.
+    if (opportunityId) quotes.sort((a, b) => b.version - a.version || b.createdAt.localeCompare(a.createdAt));
+    const projects = await listProjects(ctx.db, p.tenantId, opportunityId);
     return {
-      revision: t.revision,
-      sampleData: t.sample_data === 1,
-      company: tenantCompany(t),
-      clients: clients.map((c) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone })),
-      opportunities: opps.map((o) => ({ id: o.id, name: o.name, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', stage: o.stage, budgetCents: o.budgetCents, targetDate: o.targetDate,
-        ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress, visitOn: o.visitOn ?? null, visitResult: o.visitResult } : {}) })),
-      proposals: (await withOriginals(ctx.db, p.tenantId, await listQuotes(ctx.db, p.tenantId), p.canReadHistory)).map((q) => ({
+      ...header,
+      clients: clients.map((c) => ({
+        id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone,
+        ...(c.customerId ? { customerId: c.customerId } : {}),
+      })),
+      opportunities: opps.map((o) => ({
+        id: o.id, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', name: o.name, stage: o.stage,
+        budgetCents: o.budgetCents, targetDate: o.targetDate,
+        ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress, visitOn: o.visitOn ?? null, visitResult: o.visitResult } : {}),
+      })),
+      proposals: quotes.map((q) => ({
         id: q.id,
         number: q.number,
         version: q.version,
@@ -185,22 +202,23 @@ const workspaceTool = defineTool({
         original: q.original,
         totalCents: q.original?.totalCents ?? calculateQuote(q).totalCents,
         paymentTermsKey: q.paymentTermsKey, paymentSchedule: q.paymentSchedule,
-    lineCount: q.lines.length,
+        lineCount: q.lines.length,
         expiresOn: q.expiresOn,
         sourceTranscriptId: q.sourceTranscriptId,
         editable: !q.importedFrom && q.status === 'open',
       })),
-      projects: (await listProjects(ctx.db, p.tenantId)).map((pj) => ({
+      projects: projects.map((pj) => ({
         id: pj.id,
         number: pj.number,
+        clientId: pj.clientId,
+        clientName: clientName.get(pj.clientId) ?? '',
         name: pj.name,
         status: pj.status,
-        clientId: pj.clientId,
+        opportunityId: pj.opportunityId,
         quoteId: pj.quoteId,
         contractCents: pj.contractCents,
         openTasks: pj.tasks.filter((x) => !x.done).length,
       })),
-      guidance: WORKFLOW_GUIDANCE,
     };
   },
 });
@@ -258,7 +276,7 @@ const proposalTool = defineTool({
   name: 'fieldline_proposal',
   title: 'Read proposal',
   description:
-    'Read proposal lines, totals, revision, editability and customer preview. Project fees are separate services included in allowance and equipment totals. Do not add them twice. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
+    'Read a specific proposal version with item IDs, quantities, location and system assignments, totals, revision, editability and customer preview. Project fees are separate services included in allowance and equipment totals. Do not add them twice. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
   input: z.object({ quoteId: id }).strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {
@@ -328,11 +346,11 @@ const createClientTool = defineTool({
 const createOpportunityTool = defineTool({
   name: 'fieldline_create_opportunity',
   title: 'Create opportunity',
-  description: 'Creates a New lead opportunity for an existing client (target date empty by default). Idempotent by requestId.',
+  description: 'Creates a new opportunity for a client. Use the job description as the name. Idempotent by requestId.',
   input: z
     .object({
-      clientId: id,
-      name: z.string().trim().min(1).max(LIMITS.name),
+      clientId: id.describe('Proposal client ID from the workspace.'),
+      name: z.string().trim().min(1).max(LIMITS.name).describe('Job name, such as Whole home AV or Network installation.'),
       notes: z.string().max(LIMITS.notes).optional(),
       budgetCents: z.int().min(0).max(LIMITS.contractCentsMax).optional(),
       revision,
@@ -407,7 +425,7 @@ const draftProposalTool = defineTool({
   name: 'fieldline_draft_proposal',
   title: 'Draft proposal from transcript',
   description:
-    'Creates the one linked Open draft proposal for an imported transcript. Supply constructionType when established to select the payment schedule. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and labor come from the saved catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
+    'Creates the one linked Open draft proposal for an imported transcript. ProTech supplies its company introduction and terms of service automatically. Use summary only for project details. Supply constructionType when established to select the payment schedule. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and labor come from the saved catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
   input: z
     .object({
       transcriptId: id,
@@ -469,7 +487,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections, choose a standard recommendedServiceTier (auto follows the total, only higher alternatives appear, terms and pricing locked, no consent or billing), constructionType for standard terms or an explicit payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Required cable measurements are assigned to the editor on save. Inspect them in proposals_design_review. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
+    'Edits an internal Open proposal only. Protected or uncertain job history requires owner review in Engineering. Can change text sections (companyIntro is separate from the project summary, serviceTerms from payment terms), choose a standard recommendedServiceTier (auto follows the total, only higher alternatives appear, terms and pricing locked, no consent or billing), constructionType for standard terms or an explicit payment schedule (percentages must total 100%), presentation settings, add catalog items (prices from the catalog), change existing lines (quantity, location, system, optional, selected, description) and remove draft lines. Required cable measurements are assigned to the editor on save. Inspect them in proposals_design_review. Preserves existing prices and unrelated content. Does not change prices, taxes or expiry, and never presents, approves or sends anything. Max 100 additions and 200 line changes; the result may have at most 200 lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,
@@ -477,6 +495,7 @@ const editProposalTool = defineTool({
       summary: shortText(LIMITS.summary).optional(),
       scope: shortText(LIMITS.longText).optional(),
       terms: shortText(LIMITS.longText).optional(),
+      companyIntro: shortText(LIMITS.summary).optional().describe('Only for an explicit edit to this proposal’s company introduction.'),
       serviceTerms: shortText(LIMITS.serviceTerms).optional(),
       assumptions: shortText(LIMITS.longText).optional(),
       exclusions: shortText(LIMITS.longText).optional(),
@@ -528,6 +547,7 @@ const editProposalTool = defineTool({
       const paymentTermsKey = a.constructionType && termsForConstruction(a.constructionType);
       const patch = {
         ...(a.title !== undefined ? { title: a.title } : {}),
+        ...(a.companyIntro !== undefined ? { companyIntro: a.companyIntro } : {}),
         ...(a.summary !== undefined ? { summary: a.summary } : {}),
         ...(a.scope !== undefined ? { scope: a.scope } : {}),
         ...(a.terms !== undefined ? { terms: a.terms } : {}),

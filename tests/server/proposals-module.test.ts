@@ -181,7 +181,7 @@ describe('Proposals images and bot tools', () => {
       'proposals_catalog_import_preview', 'proposals_catalog_imports', 'proposals_catalog_library',
       'proposals_catalog_product', 'proposals_change_order_links', 'proposals_handoff',
       'proposals_history', 'proposals_payment_schedule', 'proposals_pricing_check',
-      'proposals_proposal', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
+      'proposals_proposal', 'proposals_quote_stock', 'proposals_service_offers', 'proposals_sharing_status', 'proposals_snapshot',
       'proposals_transcript', 'proposals_workspace',
     ]);
     const ws = await request(app).post('/api/agent/tools/proposals_workspace').set('Authorization', `Bearer ${reader}`).send({});

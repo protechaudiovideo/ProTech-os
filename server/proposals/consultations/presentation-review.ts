@@ -66,13 +66,14 @@ export async function estimateReview(ctx: AppContext, tenant: string, quote: Quo
   const row = await ctx.db
     .prepare(
       `
-    select status from core.inbox_items where dedupe_key=? and handler=? and created_by_kind='system'
+    select id, status from core.inbox_items where dedupe_key=? and handler=? and created_by_kind='system'
     and source='proposals' and (status='open' or (answered_by_id is not null and answer ~* '^resolved[[:space:]]+'))`,
     )
-    .get<{ status: string }>(key, handler);
+    .get<{ id: string; status: string }>(key, handler);
   return {
     key,
     reductions,
+    inboxItemId: row?.status === 'open' ? row.id : undefined,
     status: row?.status === 'answered' ? 'reviewed' : row?.status === 'open' ? 'pending' : 'required',
   };
 }

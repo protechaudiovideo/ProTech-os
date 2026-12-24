@@ -58,6 +58,9 @@ export default function ProposalsApp({ standalone = false }: { standalone?: bool
   // Links in the ProTech OS shell (wouter) change the URL without telling Fieldline's router.
   useEffect(() => {
     if (!location.startsWith(PROPOSALS_BASE)) return;
+    // replaceState above may have resolved a legacy bookmark during this render.
+    // Ignore the stale root from the shell until it catches up with the actual path.
+    if (/^\/proposals\/?$/.test(location) && !/^\/proposals\/?$/.test(window.location.pathname)) return;
     const want = location.slice(PROPOSALS_BASE.length) || '/';
     if (router.state.location.pathname.replace(/(.)\/$/, '$1') !== want.replace(/(.)\/$/, '$1')) {
       void router.navigate(want + window.location.search, { replace: true });

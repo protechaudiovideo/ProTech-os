@@ -34,6 +34,7 @@ export interface DeliveryStatus {
 export interface PublicationList {
   engineeringHold?: import('@shared/engineering-design').DesignHold;
   estimateReview?: 'required' | 'pending' | 'reviewed' | null;
+  reviewInboxItemId?: string;
   quoteId: string;
   quoteStatus: 'open' | 'presented' | 'accepted' | 'declined';
   revision: number;

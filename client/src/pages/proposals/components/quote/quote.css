@@ -240,7 +240,7 @@
 }
 .fl-root .le .le-title .select {
   width: auto;
-  max-width: 150px;
+  max-width: 202px;
   font-size: 12px;
   background-color: transparent;
   color: var(--quiet);
@@ -433,10 +433,10 @@
 .fl-root .le-table {
   border: 1px solid var(--rule);
   border-radius: 9px;
-  --cols: minmax(0, 1fr) 70px 94px 65px 100px 114px 105px 34px;
+  --cols: minmax(190px, 1fr) 60px repeat(var(--optional), minmax(0, clamp(75px, 11cqw, 124px))) 18px;
 }
-.fl-root .le-table.no-costs {
-  --cols: minmax(0, 1fr) 70px 65px 114px 105px 34px;
+.fl-root .le-table[data-count='0'] {
+  --cols: minmax(0, 1fr) 65px 18px;
 }
 .fl-root .le-columns,
 .fl-root .le-row-main {
@@ -451,7 +451,7 @@
   background: var(--wash);
   color: var(--accent);
   border-radius: 8px 8px 0 0;
-  height: 31px;
+  min-height: 29px;
   font-size: 11.5px;
   font-weight: 620;
 }
@@ -468,15 +468,15 @@
   padding: 0;
 }
 .fl-root .le-system {
-  padding: 4px 12px;
-  border-top: 1px solid var(--rule);
+  padding: 1px 0 5px 6px;
   color: var(--chosen);
   font-size: 12px;
   font-weight: 580;
 }
 .fl-root .le-row-main {
   border-top: 1px solid var(--rule);
-  min-height: 62px;
+  cursor: pointer;
+  min-height: 57px;
   padding-block: 5px;
   position: relative;
 }
@@ -527,20 +527,17 @@
   background: white;
   border-radius: 7px;
 }
-.fl-root .le-reorder,
-.fl-root .le-detail-controls {
-  display: flex;
-  align-items: center;
-}
 .fl-root .le-row-info {
   min-width: 0;
   flex: 1;
 }
-.fl-root .le-row-info .le-name-input.input,
 .fl-root .le-name {
   padding: 0;
-  min-height: 24px;
-  height: 24px;
+  display: block;
+  text-align: left;
+  width: 100%;
+  min-height: 22px;
+  cursor: pointer;
   border: 1px solid transparent;
   border-radius: 3px;
   background: transparent;
@@ -550,8 +547,8 @@
   line-height: 1.3;
   font-weight: 620;
 }
-.fl-root .le .le-row-info .le-name-input.input:is(:hover, :focus) {
-  border-color: var(--fl-line-strong);
+.fl-root .le-name:hover {
+  color: var(--accent);
 }
 .fl-root .le-name,
 .fl-root .le-desc {
@@ -624,31 +621,6 @@
 .fl-root .le-row-main:has(.le-include) {
   padding-block: 24px 7px;
 }
-.fl-root .le-detail-controls {
-  float: right;
-}
-.fl-root .le-details {
-  padding: 12px 16px;
-  border-top: 1px solid var(--rule);
-  background: var(--fl-surface-sunk);
-}
-.fl-root .le-details-grid {
-  border: 0;
-  padding: 8px 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-.fl-root .le-span-2 {
-  grid-column: span 2;
-}
-.fl-root .le-flags {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .fl-root .le-empty {
   clear: both;
   border: 1px solid var(--rule);
@@ -701,40 +673,40 @@
     padding: 12px;
   }
 }
-@container items (max-width:895px) {
-  .fl-root .le-table {
-    --cols: minmax(0, 1fr) 64px 62px 90px 105px 95px 32px;
-  }
-  .fl-root .le-labor-cost {
-    display: none;
-  }
+/* When chosen fields do not fit beside the item, keep them below it, in the same order. */
+.fl-root .le-compact .le-row-main:not(:has(.le-include)) {
+  min-height: 42px;
+  padding-block: 2px;
 }
-@container items (max-width:810px) {
-  .fl-root .le-table,
-  .fl-root .le-table.no-costs {
-    --cols: minmax(0, 1fr) 63px 55px 97px 95px 32px;
-  }
-  .fl-root .le-unit-cost {
-    display: none;
-  }
-  .fl-root .le-details-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.fl-root .le-compact .le-row-lead .thumb {
+  height: 32px;
+  width: 32px;
+}
+.fl-root .le-compact .le-sub:not(:has(.badge)) {
+  display: none;
+}
+.fl-root .le-table + .le-system {
+  margin-top: 10px;
+}
+.fl-root .le-row-main {
+  font-size: 13px;
+}
+.fl-root .le-main .le-toolbar {
+  padding: 0;
+}
+.fl-root .le-main .le-toolbar .le-search {
+  flex-basis: auto;
+  min-width: 0;
+}
+.fl-root .le .le-row-fields .le-cell {
+  overflow-wrap: anywhere;
+}
+.fl-root .le .le-row-fields .le-cell .money {
+  white-space: normal;
 }
 @container items (max-width:675px) {
   .fl-root .le-main h3 {
     font-size: 16px;
-  }
-  .fl-root .le-table,
-  .fl-root .le-table.no-costs {
-    --cols: minmax(0, 1fr) auto;
-  }
-  .fl-root .le-columns {
-    display: none;
-  }
-  .fl-root .le-row-main {
-    gap: 3px;
-    padding: 6px;
   }
   .fl-root .le-row-main:first-child,
   .fl-root .le-system:first-child {
@@ -742,36 +714,6 @@
   }
   .fl-root .le-row + .le-row {
     border-top: 1px solid var(--rule);
-  }
-  .fl-root .le-row-fields {
-    display: grid;
-    grid-column: 1/-1;
-    grid-row: 2;
-    grid-template-columns: minmax(50px, 1fr) minmax(82px, 1.55fr) minmax(0, 1.5fr);
-    gap: 6px;
-  }
-  .fl-root .le-labor {
-    display: none;
-  }
-  .fl-root .le-cell-label {
-    display: block;
-    font-size: 11px;
-    margin: 2px 0;
-    color: var(--quiet);
-  }
-  .fl-root .le-cell-ext {
-    display: flex;
-    flex-direction: column;
-  }
-  .fl-root .le-ext {
-    margin-block: auto;
-  }
-  .fl-root .le .le-cell-price .input {
-    border-color: var(--rule);
-  }
-  .fl-root .le-row-actions {
-    grid-row: 1;
-    grid-column: 2;
   }
   .fl-root .le-row-lead .thumb {
     width: 34px;
@@ -846,12 +788,6 @@
     width: auto;
     height: auto;
   }
-  .fl-root .le-details-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .fl-root .le-span-2 {
-    grid-column: 1;
-  }
   .fl-root .le-batch {
     margin: 0;
   }
@@ -881,13 +817,6 @@
   }
   .fl-root .qe-items .qe-panel .le-main {
     padding: 8px;
-  }
-  .fl-root .le .le-row-info .le-name-input.input {
-    min-height: 32px;
-    font-size: 14px;
-  }
-  .fl-root .le-details {
-    padding: 10px;
   }
   .fl-root .picker-label {
     gap: 8px;
@@ -951,6 +880,116 @@
     padding-right: 24px;
   }
   .fl-root .le .le-catalog input {
+    font-size: 12px;
+  }
+}
+
+.fl-root .le-table.stacked .le-columns {
+  display: none;
+}
+.fl-root .le-table.stacked .le-row-main {
+  grid-template-columns: minmax(0, 1fr) 18px;
+  gap: 3px;
+  padding-inline: 6px;
+}
+.fl-root .le-table.stacked .le-row-actions {
+  grid-row: 1;
+  grid-column: 2;
+}
+.fl-root .le-table.stacked .le-row-fields {
+  display: grid;
+  grid-row: 2;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr));
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+.fl-root .le-table.stacked .le-cell-label {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.fl-root .le-table.stacked .le-cell:not(label) > span:last-child {
+  display: block;
+  line-height: 1.25;
+  padding: 7px 0;
+}
+.fl-root .le-table.stacked .le-cell-qty {
+  max-width: 100px;
+}
+.fl-root .le-table.stacked .le-cell-price .le-price-read {
+  display: none;
+}
+.fl-root .le-table.stacked .le-cell-price .input-affix {
+  opacity: 1;
+}
+.fl-root .le-table.stacked .le-cell-price .input {
+  border-color: var(--rule);
+}
+.fl-root .le-table.stacked .le-row-main:first-child {
+  border-top: 0;
+}
+.fl-root .le-table.stacked .le-row + .le-row {
+  border-top: 1px solid var(--rule);
+}
+.fl-root .le-table[data-count='4'].stacked:not(:has(.le-cell-price)) .le-row-fields {
+  grid-template-columns: minmax(45px, 0.82fr) 1fr 0.85fr 1fr 1fr;
+  font-size: 12px;
+}
+@container items (max-width:350px) {
+  .fl-root .le .le-table[data-count='4'].stacked:not(:has(.le-cell-price)) .le-row-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container items (max-width:725px) {
+  .fl-root .le-main .le-toolbar {
+    gap: 4px;
+    margin-block: 6px;
+  }
+  .fl-root .le .le-toolbar .le-search {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .fl-root .le .le-search input {
+    text-overflow: ellipsis;
+  }
+  .fl-root .le .le-title .select {
+    max-width: calc(50% - 4px);
+  }
+}
+
+@container items (min-width:600px) and (max-width:800px) {
+  .fl-root .le-table:not(.stacked) .le-row-main,
+  .fl-root .le-table:not(.stacked) .le-columns {
+    padding-inline: 4px;
+    column-gap: 4px;
+  }
+  .fl-root .le-table:not(.stacked) .le-row-main {
+    font-size: 12px;
+  }
+  .fl-root .le-table:not(.stacked) .le-row-lead .thumb {
+    width: 34px;
+    height: 34px;
+  }
+  .fl-root .le-table:not(.stacked) .le-product {
+    gap: 4px;
+  }
+}
+
+@container items (max-width:440px) {
+  .fl-root .le .le-unsort {
+    font-size: 0;
+    gap: 0;
+    width: 30px;
+    padding-inline: 4px;
+  }
+  .fl-root .le .le-search input,
+  .fl-root .le .le-catalog input {
+    font-size: 16px;
+  }
+  .fl-root .le .le-catalog input::placeholder,
+  .fl-root .le .le-search input::placeholder {
     font-size: 12px;
   }
 }

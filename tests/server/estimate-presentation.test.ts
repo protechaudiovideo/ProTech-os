@@ -105,11 +105,18 @@ it('permits previews and private snapshots but requires a manager decision for t
   await expect(answerInboxItem(db, item, input, actor, { viaTool: true })).rejects.toThrow(/manager/);
   await expect(answerInboxItem(db, item, { answer: 'OK' }, actor)).rejects.toThrow(/Resolved/);
   const manager = await loggedIn(admin.email);
+  const editor = await loggedIn(pm.email);
+  const path = '/api/proposals/proposals?quoteId=' + id;
+  const editorView = await editor.get(path).expect(200);
+  expect(editorView.body.estimateReview).toBe('pending');
+  expect(editorView.body).not.toHaveProperty('reviewInboxItemId');
+  expect((await manager.get(path).expect(200)).body.reviewInboxItemId).toEqual(item);
   await manager
     .post('/api/inbox/' + item + '/answer')
     .send(input)
     .expect(200);
   expect((await history()).estimateReview).toBe('reviewed');
+  expect((await manager.get(path).expect(200)).body).not.toHaveProperty('reviewInboxItemId');
   const copy = await save({ type: 'quote.duplicate', quoteId: id });
   expect((await history(copy)).estimateReview).toBe('required');
   await present();

@@ -1,3 +1,4 @@
+import { opportunityRows } from '@shared/proposals/opportunities';
 import { withOriginals } from '../os/originals';
 import type { Hono } from 'hono';
 import { LIMITS, QUOTE_STATUS_LABELS, STAGE_LABELS, PROJECT_STATUS_LABELS } from '@shared/proposals/constants';
@@ -43,7 +44,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const p = requireOwner(c);
     const quoteId = c.req.query('quoteId');
     if (!quoteId) throw badRequest('quoteId is required.');
-    return c.json(await listPublications(c.get('ctx'), p.tenantId, quoteId, p.canReadHistory));
+    return c.json(await listPublications(c.get('ctx'), p.tenantId, quoteId, p.canReadHistory, p.canReadInbox));
   });
 
   app.post('/api/proposals', async (c) => {
@@ -120,10 +121,10 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
       .filter((cl) => has(cl.name, cl.contact, cl.email))
       .slice(0, 8)
       .map((cl) => ({ id: cl.id, title: cl.name, subtitle: [cl.contact, cl.email].filter(Boolean).join(' · '), href: `/clients?focus=${cl.id}` }));
-    const oppHits = opps
-      .filter((o) => has(o.name, clientName.get(o.clientId) ?? ''))
+    const oppHits = opportunityRows(opps, clients, quotes)
+      .filter((o) => has(o.name, o.clientName, o.jobName))
       .slice(0, 8)
-      .map((o) => ({ id: o.id, title: o.name, subtitle: `${clientName.get(o.clientId) ?? ''} · ${STAGE_LABELS[o.stage]}`, href: `/opportunities?focus=${o.id}` }));
+      .map((o) => ({ id: o.id, title: o.clientName, subtitle: [o.jobName, STAGE_LABELS[o.stage]].filter(Boolean).join(' · '), href: `/opportunities?focus=${o.id}` }));
     const products = (await searchCatalog(ctx.db, p.tenantId, { q, limit: 8 })).products.map((pr: Product) => ({
       id: pr.id,
       title: pr.name,

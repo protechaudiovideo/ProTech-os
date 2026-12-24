@@ -119,6 +119,10 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
   w.text(`Prepared for ${[client.name, client.contact && client.contact !== client.name ? client.contact : '', client.address].filter(Boolean).join(', ')}`, { size: 10 });
   if (p.revisionNote) w.text(`Revision: ${p.revisionNote}`, { size: 9, color: MUTED });
 
+  if (doc.companyIntro) {
+    w.heading('About ' + doc.preparedBy.name);
+    w.text(doc.companyIntro);
+  }
   if (doc.summary) {
     w.heading('Summary');
     w.text(doc.summary);

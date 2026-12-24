@@ -1,3 +1,4 @@
+.fl-root .opp-directory { container-type: inline-size; }
 .fl-root .board {
   display: grid;
   gap: var(--fl-space-3);
@@ -42,6 +43,7 @@
   gap: 6px;
   padding: 10px;
   cursor: grab;
+  position: relative;
 }
 .fl-root .opp-card[draggable='false'] {
   cursor: default;
@@ -58,6 +60,10 @@
   cursor: pointer;
   border-radius: var(--fl-radius-s);
   min-width: 0;
+}
+.fl-root .opp-name, .fl-root .opp-job {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .fl-root .opp-name {
   font-weight: 700;
@@ -81,11 +87,48 @@
   color: var(--fl-primary);
   text-decoration: underline;
 }
-.fl-root .opp-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--fl-space-5);
+.fl-root .opp-table tr { position: relative; }
+.fl-root .opp-table .rowlink::after, .fl-root .opp-card-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
+.fl-root .opp-table a, .fl-root .opp-move { position: relative; }
+.fl-root .opp-detail, .fl-root .opp-detail > *, .fl-root .opp-versions a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fl-root .opp-proposals-head {
+  padding-top: 12px;
+  border-top: 1px solid var(--fl-line);
+}
+.fl-root .opp-proposals-head h3 { font-size: var(--fl-text-m); }
+.fl-root .opp-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fl-root .opp-versions li + li { border-top: 1px solid var(--fl-line); }
+.fl-root .opp-versions a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  text-decoration: none;
+  color: var(--fl-ink);
+  font-size: var(--fl-text-s);
+}
+.fl-root .opp-versions a:is(:hover, :focus-visible), .fl-root .opp-versions .num {
+  color: hsl(var(--brand-ink));
+}
+.fl-root .opp-quote-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.fl-root .opp-quote-info .muted { font-size: 13px; }
+.fl-root .opp-quote-info .money { white-space: normal; }
 .fl-root .opp-visit {
   padding-block: var(--fl-space-3);
   border-block: 1px solid var(--fl-line);
@@ -94,38 +137,7 @@
 }
 .fl-root .opp-visit .input { width: 100%; min-width: 0; }
 .fl-root .opp-visit .input, .fl-root .opp-visit button { min-height: 44px; }
-.fl-root .linked-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.fl-root .linked-list a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--fl-line);
-  border-radius: var(--fl-radius-s);
-  text-decoration: none;
-  color: var(--fl-ink);
-  font-size: var(--fl-text-s);
-}
-.fl-root .linked-list a:hover {
-  border-color: var(--fl-primary);
-}
-@media (max-width: 760px) {
-  .fl-root .opp-detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .fl-root .board {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
-}
 .fl-root .board-pick, .fl-root .opp-stage-label { display: none; }
-.fl-root .opp-date { margin-top: 6px; }
 
 @media (max-width: 767px) {
   .fl-root.fl-in-shell .opp-toolbar {
@@ -158,6 +170,10 @@
   .fl-root.fl-in-shell .opp-directory .opp-status button { padding: 0 2px; min-width: 0; }
   .fl-root .opp-status .seg-count { font-size: 12px; }
 
+}
+
+/* With the desktop sidebar open, portrait tablets can have less room than a phone in landscape. */
+@container (max-width: 839px) {
   /* Single track, with full stage names retained for assistive technology. */
   .fl-root.fl-in-shell .board-pick.tab-strip {
     display: block;
@@ -212,6 +228,8 @@
   .fl-root .opp-stage-track[data-glass-traveling] .board-pick-chip { color: var(--fl-ink-3); }
   .fl-root .board { grid-template-columns: minmax(0, 1fr) !important; }
   .fl-root .board-col { min-height: 0; }
+  .fl-root.fl-in-shell .board-pick + .board .board-col { background: none; border: 0; }
+  .fl-root.fl-in-shell .board-pick + .board .board-cards { padding: 0; }
   .fl-root .board-col-off, .fl-root .board-pick + .board .board-col-head { display: none; }
 
   /* Keep the stage picker independent of the larger button that opens the details. */
@@ -223,7 +241,7 @@
     border-radius: 14px;
   }
   .fl-root .opp-card-main { flex: 1; min-height: 44px; }
-  .fl-root .opp-name, .fl-root .opp-client {
+  .fl-root .opp-name, .fl-root .opp-job {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -234,7 +252,7 @@
   .fl-root .opp-name { font-size: 14px; line-height: 18px; font-weight: 650; }
   .fl-root .opp-card-main > span { max-width: 100%; }
   .fl-root .opp-card-main .xs { font-size: 12px; line-height: 16px; }
-  .fl-root .opp-date { margin: 0; }
+
   .fl-root .opp-linked { flex-wrap: wrap; }
   .fl-root .opp-move {
     position: relative;
@@ -264,22 +282,17 @@
     cursor: pointer;
   }
   .fl-root .opp-move:focus-within .opp-stage-label { outline: 2px solid var(--fl-focus); }
+}
+@media (max-width: 767px) {
   .fl-root.fl-in-shell .opp-table[data-phone-cards][data-phone-cards] > tbody > tr {
     align-items: center;
     padding: 9px 12px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 36%);
     line-height: 17px;
   }
-  .fl-root .opp-table .rowlink {
-    display: block;
-    position: relative;
-    width: 100%;
-    line-height: 18px;
-  }
-  .fl-root .opp-table .rowlink::after { content: ''; position: absolute; inset: -8px 0; min-height: 40px; }
-  .fl-root .opp-table .opp-client { color: var(--fl-ink-3); }
+  .fl-root .opp-table .rowlink { display: block; width: 100%; line-height: 18px; }
+  .fl-root .opp-table .opp-job { color: var(--fl-ink-3); }
   .fl-root .opp-table td[data-phone="end2"] { font-size: 12px; overflow-wrap: anywhere; }
-  .fl-root .opp-detail, .fl-root .opp-detail > * { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 374px) {
   .fl-root.fl-in-shell .opp-stage-track .board-pick-chip { letter-spacing: -.3px; }
@@ -291,7 +304,11 @@
 }
 @keyframes opp-reveal { from { opacity: .55; } }
 
-@media (min-width: 768px) and (max-width: 1200px) {
-  .fl-root .board { grid-auto-columns: minmax(165px,1fr); gap: 8px; }
+@container (min-width: 840px) and (max-width: 1010px) {
+  .fl-root .board { gap: 6px; }
+  .fl-root .board-cards { padding-inline: 4px; }
+  .fl-root.fl-in-shell .opp-card { padding-inline: 6px; }
+  .fl-root .opp-card-main .opp-linked { flex-wrap: wrap; }
+  .fl-root .opp-move .select { max-width: 100%; min-width: 0; }
   .fl-root .board-col { min-width: 0; }
 }

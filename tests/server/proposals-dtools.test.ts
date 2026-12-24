@@ -8,7 +8,10 @@ import { eq, sql } from 'drizzle-orm';
 import { customers, properties, signDocuments } from '@shared/schema';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { applyPricingRules, checkPricingRules, recommendedTier, scheduleFromTerms } from '@shared/proposals/pricing-rules';
-import { buildCustomerDocument } from '@shared/proposals/document';
+import { buildCustomerDocument, compareDocuments } from '@shared/proposals/document';
+import { QUOTE_DEFAULTS } from '@shared/proposals/constants';
+import { PROTECH_INTRO, PROTECH_TERMS } from '@shared/proposals/protech-copy';
+import { proposalSections, splitQuoteAssumptions, updateCustomerAssumptions } from '@shared/proposals/proposal-text';
 import { choicesView, priceChoices } from '@shared/proposals/client-choices';
 import { companySchema } from '@shared/proposals/schemas';
 import { projectFees } from '@shared/proposals/project-fees';
@@ -164,6 +167,47 @@ describe('FLD-100 business rules: proposal pricing is a new section (backward co
 });
 
 describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
+  it('supplies ProTech copy on editable drafts, keeps internal calculations separate and preserves custom terms', async () => {
+    const { customerId, ben } = await setup();
+    const { quoteId } = (await ben.post('/api/proposals/os/proposals').send({ customerId, name: 'Focused estimate' }).expect(201)).body;
+    const original = (await ws(ben)).quotes.find((q: { id: string }) => q.id === quoteId);
+    expect(original).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS, summary: '', terms: '' });
+
+    const network = '• Network · 8/16 ports (6 PoE, 1 LAN, 0 extra drops, 1 uplink). Known PoE 91.68 W, 110.02/130 W with 20% allowance.';
+    const rack = '• Rack · 7/10U occupied including 3U of vents. 3U empty (30%).';
+    const customer = '• Rack · IT contractor supplies rack.\n• Network · Four accessible locations.';
+    const assumptions = [network, rack, customer].join('\n');
+    expect(splitQuoteAssumptions(assumptions)).toEqual({ engineering: [network, rack], customer });
+    expect(updateCustomerAssumptions(assumptions, 'Revised')).toBe([network, rack, 'Revised'].join('\n'));
+    expect(updateCustomerAssumptions(assumptions, customer)).toBe(assumptions);
+
+    // Simulate a draft saved by a previous build. Reads do not rewrite it.
+    const legacy = { summary: 'Improve service at the pool.', terms: QUOTE_DEFAULTS.terms, serviceTerms: '', assumptions };
+    const legacyContent = sql`((content::jsonb - 'companyIntro') || ${JSON.stringify(legacy)}::jsonb)::text`;
+    await db.execute(sql`update proposals.quotes set content=${legacyContent} where id=${quoteId}`);
+    const read = async () => (await ben.post('/api/proposals/agent').send({ name: 'fieldline_proposal', arguments: { quoteId } }).expect(200)).body.result;
+    const { quote, customerDocument } = await read();
+    expect(quote).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS, summary: legacy.summary, assumptions });
+    expect(customerDocument).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS, summary: legacy.summary, assumptions: customer, paymentTerms: '' });
+    expect(proposalSections(customerDocument).intro.map(section => section.title)).toEqual(['Philosophy', 'Company Profile & Services', 'Project overview']);
+    expect(proposalSections(customerDocument).legal.body).toContain('Additional Disclaimer');
+    const stored = async () => (await db.execute(sql`select content::jsonb as content from proposals.quotes where id = ${quoteId}`)).rows[0]!.content;
+    expect(await stored()).toMatchObject(legacy);
+    const patch = { companyIntro: 'Independent installers', serviceTerms: 'Negotiated terms', terms: 'Custom schedule notes' };
+    await ben.post('/api/proposals/workspace').send({ command: { type: 'quote.save', quoteId, patch }, revision: (await ws(ben)).revision }).expect(200);
+    expect(await stored()).toMatchObject({ ...patch, assumptions });
+    expect((await read()).customerDocument).toMatchObject({ companyIntro: patch.companyIntro, serviceTerms: patch.serviceTerms, paymentTerms: patch.terms });
+    expect(compareDocuments(customerDocument, { ...customerDocument, companyIntro: patch.companyIntro }).changed).toEqual(['summary']);
+
+    // Earlier, already presented copies without these fields stay byte-for-byte addressable.
+    await db.execute(sql`update proposals.quotes set status = 'presented', content=${legacyContent} where id=${quoteId}`);
+    const before = (await read()).customerDocument;
+    expect(before).not.toHaveProperty('companyIntro');
+    expect(before).toMatchObject({ paymentTerms: legacy.terms, serviceTerms: '', assumptions });
+    await db.execute(sql`update proposals.quotes set status = 'open' where id=${quoteId}`);
+    expect((await read()).customerDocument).toEqual(before);
+  });
+
   it('defaults fresh CRM and workspace proposals to the configured crew without repricing earlier versions', async () => {
     const { customerId, ben } = await setup();
     const create = async (name: string, crew?: string) =>
@@ -240,6 +284,7 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const detail = await request(app).get(`/api/public/customer-link/${token}/proposals/${pub}`);
     expect(detail.status).toBe(200);
     expect(detail.body).toMatchObject({ state: 'open', canSign: true });
+    expect(detail.body.document).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS });
     expect(JSON.stringify(detail.body)).not.toMatch(/costCents|marginPercent|ln_unifi|tenant/);
     const total = detail.body.document.totals.totalCents as number;
     expect(detail.body.deposit).toMatchObject({ label: 'Deposit', amountCents: Math.round(total / 2), online: false });

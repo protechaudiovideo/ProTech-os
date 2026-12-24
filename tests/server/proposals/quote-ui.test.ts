@@ -234,3 +234,24 @@ describe('misc', () => {
     expect(t).toMatch(/re-read the CURRENT revision/);
   });
 });
+
+import { allowedColumns, cellValue, defaults, orderRows } from '../../../client/src/pages/proposals/components/quote/quoteDisplay';
+
+describe('quote display controls', () => {
+  const labor = L('labor', { kind:'labor', quantity:2, priceCents:12000, costCents:5000 });
+  const totals = calculateQuote({ lines:[...lines,labor], discountBps:0, taxBps:0, laborTaxBps:0, laborRateCents:12500, laborCostCents:6500, adjustments:[] });
+  const both = { ...defaults, priceWithLabor:true, costWithLabor:true };
+  it('does not double count standalone labor or recompute project totals', () => {
+    expect(cellValue('total', labor, totals.lines.labor, 6500, both)).toBe('$240.00');
+    expect(cellValue('totalCost', labor, totals.lines.labor,6500,both)).toBe('$100.00');
+    expect(cellValue('total', lines[3],totals.lines.d,6500,both)).toBe('$197.50');
+    expect(cellValue('labor', lines[3],totals.lines.d,6500,both)).toBe('1 h 30 m');
+    expect(cellValue('total', lines[3],totals.lines.d,6500,defaults)).toBe('$10.00');
+    expect(allowedColumns(false)).toEqual(['length','labor','price','total','taxable','available','unit']);
+  });
+  it('sorts by numeric value with stable ties and restores the saved order', () => {
+    expect(orderRows(lines,'laborDesc',totals).map(l=>l.id)).toEqual(['d','a','b','c']);
+    expect(orderRows(lines,'price',totals).map(l=>l.id)).toEqual(['d','b','a','c']);
+    expect(orderRows(lines,'manual',totals).map(l=>l.id)).toEqual(['a','b','c','d']);
+  });
+});
