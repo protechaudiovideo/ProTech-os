@@ -26,8 +26,13 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
       const end = (await row.locator('.pilot-more').boundingBox())!;
       expect(bar.x + bar.width - end.x - end.width).toBeLessThanOrEqual(25);
       expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      if (isMobile) expect(field.y).toBeGreaterThan(700);
-      else {
+      if (isMobile) {
+        expect(field.y).toBeGreaterThan(700);
+        const wrapper = row.locator('.pilot-dock');
+        await expect(wrapper).toHaveCSS('background-image', 'none');
+        await expect(wrapper).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(wrapper).toHaveCSS('backdrop-filter', 'none');
+      } else {
         expect(field.y).toBeLessThan(bar.y + bar.height);
         const heading = (await row.getByRole("heading").boundingBox())!;
         expect(field.x).toBeGreaterThan(heading.x + heading.width);
