@@ -42,8 +42,16 @@ test('client records show structured household details and searchable, client-sc
   await search.fill('absent');
   await expect(pdf).toHaveCount(0);
   await search.fill('paid');
-  const href = await pdf.getAttribute('href');
+  await pdf.click();
+  await expect(page).toHaveURL(/invoicePreview=copy/);
+  const preview = page.getByTestId('client-invoice-preview');
+  await expect(preview.locator('[data-page="1"] canvas')).toBeVisible();
+  const href = await preview.getByTestId('download-client-invoice').getAttribute('href');
   expect(href).toContain('/customers/' + id + '/invoice-copies/');
+  await preview.getByRole('button', { name: 'Go back' }).click();
+  await expect(search).toHaveValue('paid');
+  await expect(pdf).toBeVisible();
+  await expect(page).toHaveURL(new URL('/customers/' + id, page.url()).href);
   const document = await page.request.get(href!);
   expect(document.headers()['content-type']).toContain('application/pdf');
   expect((await document.body()).subarray(0, 5).toString()).toBe('%PDF-');

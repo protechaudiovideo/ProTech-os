@@ -1,7 +1,7 @@
 import { useState, useEffect, useId, type FormEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ScanLine, ArrowLeft, Boxes, ChevronRight, PackageCheck, Plus, Truck } from 'lucide-react';
+import { ScanLine, Boxes, ChevronRight, PackageCheck, Plus, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
@@ -164,7 +164,6 @@ export default function StagingPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-3xl space-y-3 px-4 pb-28 pt-2 text-sm [overflow-wrap:anywhere] lg:px-6">
       <Link href={back} className="inline-flex min-h-9 items-center gap-1 text-primary">
-        <ArrowLeft className="size-4" />
         {projectId ? 'Warehouse tasks' : 'Project reservations'}
       </Link>
       <PageHeader

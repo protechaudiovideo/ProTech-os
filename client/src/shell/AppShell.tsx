@@ -1,3 +1,4 @@
+import { AppBackProvider, AppBackButton } from "./AppBack";
 // The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
 // search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
 // main way around and a page's + button floats above the bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an
@@ -94,6 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <AppBarProvider value={bar}>
+    <AppBackProvider>
     <FabProvider>
       <SidebarProvider isMobile={drawer}>
         <SearchShortcut />
@@ -139,7 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
           {!immersive && (
             <header data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <div className="shell-menu-stack"><SidebarTrigger data-testid="button-sidebar-toggle" /><AppBackButton compact /></div>
               {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
               {app && (
                 <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
@@ -161,6 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <FabOutlet />
       </SidebarProvider>
     </FabProvider>
+    </AppBackProvider>
     </AppBarProvider>
   );
 }

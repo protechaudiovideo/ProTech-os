@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { Link } from 'wouter';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-chrome';
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, FileText, Search } from 'lucide-react';
+import { ArrowUpRight, Download, FileText, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Group, GroupNote } from '../grouped';
 
@@ -24,11 +27,22 @@ function describe(invoice: Invoice) {
   return { ...invoice, total, status, issued: date(invoice.date) };
 }
 
+// Resolve previews only against this client's authorized list. Include the account
+// or saved source key so switching companies cannot open an unrelated invoice.
+function previewKey(invoice: Invoice) {
+  const pdf = new URL(invoice.pdfUrl, window.location.origin);
+  return pdf.searchParams.has('account')
+    ? `live:${pdf.searchParams.get('account')}:${invoice.id}`
+    : `copy:${pdf.pathname.split('/').at(-2)}`;
+}
+
 function InvoiceRow({ invoice }: { invoice: ReturnType<typeof describe> }) {
-  const { number, originalUrl, pdfUrl, total, status, issued } = invoice;
+  const { number, originalUrl, total, status, issued } = invoice;
+  const preview = new URL(window.location.href);
+  preview.searchParams.set('invoicePreview', previewKey(invoice));
   return (
     <div className="flex items-center pr-1">
-      <a href={pdfUrl} target="_blank" rel="noopener noreferrer" data-testid={`invoice-pdf-${invoice.id}`}
+      <Link href={preview.pathname + preview.search + preview.hash} data-testid={`invoice-pdf-${invoice.id}`}
         className="flex min-h-11! min-w-0 flex-1 items-center gap-2 py-2.5 pl-3 pr-2 hover:bg-surface-sunk/60 active:bg-surface-sunk">
         <FileText aria-hidden className="size-4 shrink-0 text-brand" />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
@@ -39,7 +53,7 @@ function InvoiceRow({ invoice }: { invoice: ReturnType<typeof describe> }) {
           <span className="block text-sm font-medium tabular-nums">{total}</span>
           <span className={status === 'Paid' ? 'block text-small text-ok' : 'block text-small text-ink-muted'}>{status}</span>
         </span>
-      </a>
+      </Link>
       {originalUrl && /^https:\/\/qbo\.intuit\.com\//i.test(originalUrl) && (
         <a href={originalUrl} target="_blank" rel="noopener noreferrer" className="grid size-11 shrink-0 place-items-center rounded-lg text-brand hover:bg-surface-sunk"
           aria-label={`Open invoice ${number} in QuickBooks`} title="Open in QuickBooks">
@@ -88,7 +102,7 @@ function InvoiceList({ invoices, copies }: { invoices: ReturnType<typeof describ
   );
 }
 
-export function ClientInvoices({ customerId }: { customerId: string }) {
+function useInvoices(customerId: string) {
   const base = `/api/crm/customers/${customerId}`;
   const live = useQuery<Live>({ queryKey: [`${base}/quickbooks-invoices`] });
   const saved = useQuery<{ invoices: Invoice[] }>({ queryKey: [`${base}/invoice-copies`] });
@@ -99,6 +113,36 @@ export function ClientInvoices({ customerId }: { customerId: string }) {
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || b.number.localeCompare(a.number, 'en', { numeric: true }))
     .map(describe), [source]);
   const pending = live.isPending || (!connected && saved.isPending);
+  return { live, saved, connected, invoices, pending };
+}
+
+const PdfPages = lazy(() => import('../sign/components/pdf-pages').then(m => ({ default: m.PdfPages })));
+
+export function InvoicePreview({ customerId, selected }: { customerId: string; selected: string }) {
+  const { invoices, pending } = useInvoices(customerId);
+  const invoice = invoices.find(i => previewKey(i) === selected);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [selected]);
+  return (
+    <section data-testid="client-invoice-preview">
+      <PageHeader className="mb-3" title={invoice ? `Invoice #${invoice.number}` : 'Invoice'}
+        actions={invoice && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={invoice.pdfUrl} download={`Invoice-${invoice.number}.pdf`} data-testid="download-client-invoice"><Download /> Download</a>
+          </Button>
+        )} />
+      {invoice ? (
+        <Suspense fallback={<p role="status">Loading invoice…</p>}>
+          <PdfPages key={invoice.pdfUrl} url={invoice.pdfUrl} />
+        </Suspense>
+      ) : <p role="status">{pending ? 'Loading invoice…' : 'This invoice is unavailable. Return to the client and select an invoice.'}</p>}
+    </section>
+  );
+}
+
+export function ClientInvoices({ customerId }: { customerId: string }) {
+  const { live, saved, connected, invoices, pending } = useInvoices(customerId);
   const failed = live.isError || live.data?.state === 'unavailable' || (!connected && saved.isError);
   const empty = failed ? 'Couldn’t load QuickBooks invoices.'
     : live.data?.state === 'ambiguous' ? 'Confirm the QuickBooks client match before opening invoices.'
