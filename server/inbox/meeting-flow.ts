@@ -380,9 +380,9 @@ export async function selectMeeting(db: Db, id: string, req: Request, recheck = 
         previous.data.phase !== 'finished' ||
         !result ||
         result.revision?.draftId ||
-        (previous.data.processor
-          ? !recheck || previous.data.processor !== 2
-          : !!result.revision || result.phase !== 'finished')
+        (recheck
+          ? ![1, 2].includes(Number(previous.data.processor ?? 1))
+          : !!previous.data.processor || !!result.revision || result.phase !== 'finished')
       )
         return;
       const [outstanding] = await tx
