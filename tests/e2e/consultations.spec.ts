@@ -162,7 +162,7 @@ test('technicians see no consultations; the Plaud card makes its webhook address
   await sql("delete from core.integration_settings where key = 'plaud'");
   await sql("delete from proposals.consultation_secrets");
   await login(page, 'admin@e2e.test');
-  await page.goto('/admin/integrations');
+  await page.goto('/admin/integrations?section=plaud');
   const card = page.getByTestId('card-integration-plaud');
   await expect(card.getByTestId('text-status-plaud')).toHaveText('Off — make the webhook address below to turn on');
   await card.getByTestId('button-plaud-secret').click();

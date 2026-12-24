@@ -23,9 +23,18 @@ test('admin sees each connection, switches Slack on and holds a test message', a
   await login(page, 'admin@e2e.test');
   await page.goto('/admin/integrations');
   await expect(page.getByTestId('text-page-title')).toHaveText('Integrations');
+  const directory = page.getByTestId('integration-directory');
+  await expect(directory).toBeVisible();
+  await expect(page.getByTestId('switch-slack')).toBeHidden();
+  await expect(directory.getByTestId('service-justcall')).toContainText('Setup needed');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByTestId('service-justcall').click();
   await expect(page.getByTestId('text-status-justcall')).toHaveText('Off — add JUSTCALL_WEBHOOK_SECRET in settings to turn on');
+  await page.getByText('All integrations', { exact: true }).click();
+  await page.getByTestId('service-fireflies').click();
   await expect(page.getByTestId('text-status-fireflies')).toContainText('FIREFLIES_WEBHOOK_SECRET and FIREFLIES_API_KEY');
-  await expect(page.getByTestId('text-status-google_calendar')).toHaveText('Not connected — press Connect Google Calendar below');
+  await page.goBack();
+  await page.getByTestId('service-slack').click();
   const slack = page.getByTestId('card-integration-slack');
   await expect(slack.getByTestId('text-status-slack')).toHaveText('Off — switch it on to start');
   await expect(slack.getByTestId('text-last-event-slack')).toContainText('Nothing yet');
@@ -34,6 +43,9 @@ test('admin sees each connection, switches Slack on and holds a test message', a
   await expect(slack.getByTestId('badge-status')).toHaveText('Connected');
   await expect(slack.getByTestId('text-held-slack')).toBeVisible();
   await page.getByTestId('input-slack-order_shipped').fill('#orders');
+  await page.getByText('All integrations', { exact: true }).click();
+  await page.getByTestId('service-slack').click();
+  await expect(page.getByTestId('input-slack-order_shipped')).toHaveValue('#orders');
   await page.getByTestId('button-save-slack').click();
   await expect(page.getByText('Channels saved').first()).toBeVisible();
   await page.getByTestId('button-test-slack').click();
@@ -48,6 +60,8 @@ test('admin sees each connection, switches Slack on and holds a test message', a
 test('the calendar rule check works without Google', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/admin/integrations');
+  await page.getByTestId('service-google_calendar').click();
+  await expect(page.getByTestId('text-status-google_calendar')).toHaveText('Not connected — press Connect Google Calendar below');
   const card = page.getByTestId('card-integration-google_calendar');
   await card.getByText('Check an event against the rules').click();
   await card.getByLabel('Title').fill('Install - Ari Shahdadi');
@@ -73,9 +87,12 @@ test('non-admins cannot open Integrations', async ({ page }) => {
 test('admin can save signing credentials without revealing them on reload', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/admin/integrations');
+  await page.getByTestId('service-justcall').click();
   await page.getByRole('button', { name: 'Create JustCall address' }).click();
   await expect(page.getByTestId('justcall-address')).toContainText('/api/webhooks/justcall/');
   await page.getByRole('button', { name: 'Hide address' }).click();
+  await page.getByText('All integrations', { exact: true }).click();
+  await page.getByTestId('service-fireflies').click();
   const card = page.getByTestId('card-integration-fireflies');
   for (const label of ['Fireflies API key', 'Signing secret']) {
     await card.getByLabel(label, { exact: true }).fill('isolated-credential-for-tests-only');
