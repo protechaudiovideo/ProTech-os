@@ -2,7 +2,9 @@
 
 ## Recording intake
 
-Send the complete transcript with speaker labels and the full PLAUD summary in separate fields. The sales estimator uses the transcript and confirmed staff clarifications. The summary remains available for review. Intake no longer clips long summaries, transcripts or speaker turns by character count. Incomplete pages still require assembly before submission. Transport size limits still apply. If a complete draft exceeds the AI request budget, review the saved source before retrying. No automatic extra paid calls or historical imports.
+Send the complete transcript with speaker labels and the full PLAUD summary in separate fields. The sales estimator reads the transcript and PLAUD summary as separate inputs. The transcript supports scope and quantities, and confirmed staff clarifications resolve conflicts. The summary helps locate details and flags discrepancies for review. It cannot supply evidence on its own.
+
+An administrator with Proposals management access can run a paid private estimate preview by saved PLAUD consultation ID through `proposals_preview_consultation_estimate`. Read the result with `proposals_blind_result`. The preview uses the saved transcript and summary without CRM history, property lookup or proposal creation. Intake no longer clips long summaries, transcripts or speaker turns by character count. Incomplete pages still require assembly before submission. Transport size limits still apply. If a complete draft exceeds the AI request budget, review the saved source before retrying. No automatic extra paid calls or historical imports.
 
 Use a separate Plaud automation for ProTech OS. Keep the existing GrokBot route until the new delivery has been verified. Use the Transcript & Summary Ready trigger and map a stable recording ID, title, time, duration, transcript and summary to the private Zapier POST address generated in Settings → Integrations → Plaud recorder. Limit intake to company consultations. Never include credentials or original recordings in setup examples.
 

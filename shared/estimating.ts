@@ -55,6 +55,8 @@ export interface EstimateCompleteness {
   wiring: { runs: number; provisionalRuns?: number; unresolved: number; crewHours: number; bulkCable: boolean };
 }
 export interface EstimateReport {
+  /** Counts of the separate inputs supplied to the scope model after privacy filtering. */
+  sourceCounts?: { transcriptExcerpts: number; recorderSummaryExcerpts: number };
   calculators?: Record<string,string>;
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;

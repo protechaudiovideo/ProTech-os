@@ -1,8 +1,9 @@
 import { ESTIMATE_VERSION } from '../../server/proposals/consultations/estimate-store';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
-import { db, createUser, loggedIn, resetDb } from './helpers';
+import { eq, sql } from 'drizzle-orm';
+import request from 'supertest';
+import { app, db, createUser, loggedIn, resetDb } from './helpers';
 import { customers, calendarBookings } from '@shared/schema';
 import { consultations } from '@shared/schema/consultations';
 import { resetEnvCache } from '../../server/env';
@@ -319,6 +320,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
     id: 'prewire',
     title: 'Afternoon',
     transcript: transcript + ' ' + evidence + ' Can you patch and paint?',
+    summary: 'The walkthrough covered prewire for four cables. Check the final instructions on patching.',
   });
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
@@ -327,6 +329,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   const [run] = (await db.execute(sql`select report from proposals.estimate_runs`)).rows;
   expect(run.report).toMatchObject({
     version: ESTIMATE_VERSION,
+    sourceCounts: { transcriptExcerpts: expect.any(Number), recorderSummaryExcerpts: 2 },
     hours: 2.75,
     laborCents: 81125,
     laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
@@ -340,6 +343,50 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
   expect(String(q.content)).not.toContain('laborMix');
   expect(String(q.content)).not.toContain(evidence);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('privately previews a saved PLAUD consultation once with both sources and leaves the recording alone', async () => {
+  const adminUser = await createUser({ email: 'preview-admin@example.com', role: 'admin' });
+  const editorUser = await createUser({ email: 'preview-editor@example.com', role: 'project_manager' });
+  const admin = await loggedIn(adminUser.email);
+  const mint = async (userId: string, scope: string) =>
+    (await admin.post('/api/admin/tokens').send({ userId, name: 'Private preview test', scopes: [scope] }).expect(201)).body.token;
+  const adminToken = await mint(adminUser.id, 'proposals:write');
+  const editorToken = await mint(editorUser.id, 'proposals:write');
+  const readToken = await mint(adminUser.id, 'proposals:read');
+  const call = (name: string, args: object, token = adminToken) =>
+    request(app).post('/api/agent/tools/' + name).set('Authorization', 'Bearer ' + token).send(args);
+  const name = 'proposals_preview_consultation_estimate';
+  const summary = 'PRIVATE_SUMMARY. Client asked for speakers in the Den.';
+  const [recording] = await db.insert(consultations).values({
+    source: 'zapier', title: 'Private visit', status: 'needs_person',
+    transcript: spoken + ' Keep the existing television.',
+    summary,
+  }).returning();
+  const args = { consultationId: recording!.id, requestId: randomUUID() };
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  for (const token of [editorToken, readToken]) await call(name, args, token).expect(403);
+  await call(name, { ...args, summary: 'Editor supplied override' }).expect(400);
+  await call(name, { ...args, consultationId: randomUUID() }).expect(400);
+  expect(fetch).not.toHaveBeenCalled();
+
+  const preview = (await call(name, args).expect(200)).body.result;
+  expect(preview).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/), status: 'completed' });
+  expect((await call(name, args).expect(200)).body.result).toEqual(preview);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const payload = JSON.parse(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).input);
+  expect(payload.transcript).toEqual(expect.arrayContaining([
+    expect.stringContaining(spoken), expect.stringContaining('Keep the existing television.'),
+  ]));
+  expect(JSON.stringify(payload.recorderSummary)).toContain('PRIVATE_SUMMARY');
+  const { run } = (await call('proposals_blind_result', { digest: preview.digest }).expect(200)).body.result;
+  expect(run.report).toMatchObject({
+    customer: null, engineering: { searches: 0 }, items: [{ sku: 'SPK1', evidence: '' }],
+    sourceCounts: { transcriptExcerpts: payload.transcript.length, recorderSummaryExcerpts: payload.recorderSummary.length },
+  });
+  expect((await db.select().from(consultations).where(eq(consultations.id, recording!.id)))[0]).toEqual(recording);
+  expect((await db.execute(sql`select id from proposals.quotes`)).rows).toHaveLength(0);
 });
 
 it('runs an admin-only blind calibration once, without job, opportunity, transcript import, comparison or web research', async () => {
