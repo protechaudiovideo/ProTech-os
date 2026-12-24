@@ -31,7 +31,8 @@ import { ESTIMATE_VERSION, priorReplay, recordDraftUsage } from './estimate-stor
 import { currentSalesRules } from './settings';
 import type { EstimateMatch } from './estimate-match';
 import type { FetchLike } from './transcribe';
-import { OpenAIDraftError } from './openai-draft';
+import { cleanTranscript } from './design';
+import { excerpts, OpenAIDraftError } from './openai-draft';
 
 export const SALES_GUIDANCE = `Group confirmed equipment by room. Combine identical products only within the same room.
 Keep rack equipment in the rack location. Check included rack accessories, vented gaps and storage.
@@ -54,6 +55,7 @@ export async function estimate(
     id: string;
     apiKey: string;
     transcript: string;
+    recorderSummary?: string | null;
     recordedAt: Date | null;
     match: EstimateMatch;
     deadline: number;
@@ -81,6 +83,7 @@ export async function estimate(
     db,
     apiKey,
     transcript,
+    recorderSummary: params.recorderSummary,
     rulesText,
     fetch: params.fetch,
     signal: AbortSignal.timeout(Math.min(175000, deadline - Date.now())),
@@ -186,6 +189,12 @@ export async function estimate(
     hours: totals.hours,
   });
   const report: EstimateReport = {
+    ...(params.recorderSummary ? {
+      sourceCounts: {
+        transcriptExcerpts: cleanTranscript(transcript).length,
+        recorderSummaryExcerpts: excerpts(params.recorderSummary).length,
+      },
+    } : {}),
     completeness,
     laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,

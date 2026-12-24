@@ -52,7 +52,7 @@ registerTool({
   module: 'proposals',
   access: 'write',
   strictInput: true,
-  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
+  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Drafts from a saved consultation use its transcript and recorder summary together, with confirmed staff clarifications taking precedence. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
 
   input: {
     revise: z.boolean().optional().describe('Only when an editor explicitly wants another version of a saved internal draft.'),

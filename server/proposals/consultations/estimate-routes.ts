@@ -14,7 +14,8 @@ import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
 import { atLeast } from '@shared/modules';
 import type { EstimateReport } from '@shared/estimating';
-import { consultationForQuote } from './views';
+import { consultationForQuote, getConsultationRow } from './views';
+import { transcriptFromSegments } from './intake';
 import { registerTool, type ToolDef } from '../../platform/mcp';
 import { currentPrincipal, requireModule, hasScope } from '../../access/middleware';
 import { badRequest, forbidden, parseBody } from '../../lib/http';
@@ -50,15 +51,94 @@ const blindInput = z.strictObject({
   transcript: z.string().trim().min(30),
 });
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
+const calibrationAdmin: NonNullable<ToolDef['permitted']> = p =>
+  p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage');
+
+async function runBlindEstimate(
+  db: Db,
+  req: Request,
+  inputs: { transcript: string; recorderSummary: string | null; requestId: string },
+) {
+  const { transcript, recorderSummary, requestId } = inputs;
+  const privateInput = recorderSummary === null ? transcript : 'plaud-preview-v1:' + JSON.stringify([transcript, recorderSummary]);
+  const digest = createHash('sha256').update(privateInput).digest('hex');
+  const key = 'blind:' + digest;
+  await rateLimit(db, 'estimate:' + currentPrincipal(req).userId, 6, 60000);
+  const apiKey = await salesKey(db);
+  if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
+  await os();
+  const claim = await claimEstimate(db, 'studio', key, requestId);
+  if (claim) {
+    await schedule(async () => {
+      try {
+        await audit(db, req, {
+          module: 'proposals',
+          action: 'estimating.blind',
+          entity: 'estimate',
+          entityId: claim,
+          after: { digest },
+        });
+        const { report } = await estimate(db, {
+          id: claim,
+          apiKey,
+          transcript,
+          recorderSummary,
+          recordedAt: null,
+          match: { name: null, customerId: null, site: '', reason: 'Blind calibration' },
+          deadline: Date.now() + 255000,
+          excludeQuoteId: null,
+          blind: true,
+        });
+        // Keep the calculated snapshot without verbatim evidence on estimate lines.
+        for (const item of report.items) item.evidence = '';
+        await finishEstimate(db, claim, report);
+      } catch (e) {
+        await finishEstimate(
+          db,
+          claim,
+          null,
+          e instanceof OpenAIDraftError ? e.message : 'Blind estimate unavailable. Check catalog, rules and connection.',
+        );
+      }
+    });
+  }
+  return { digest, run: await latestEstimate(db, 'studio', key, true) };
+}
 
 registerTool({
   name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
-  permitted: p => p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
+  permitted: calibrationAdmin,
   description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including selected design standards, scope blockers and provisional wiring. Never starts a paid run.',
   input: { digest: fingerprint },
   handler: async ({ digest }, { db, principal }) => {
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
     return { run: await latestEstimate(db, 'studio', 'blind:' + digest, true) };
+  },
+});
+
+registerTool({
+  name: 'proposals_preview_consultation_estimate',
+  module: 'proposals',
+  access: 'write',
+  strictInput: true,
+  permitted: calibrationAdmin,
+  description: 'Start a paid private estimate preview only with explicit approval. Uses the saved full transcript and PLAUD summary from a consultation. Requires an administrator with Proposals management access. Does not create a proposal, alter the consultation or contact the client. Returns a digest to poll with proposals_blind_result.',
+  input: {
+    consultationId: z.string().uuid(),
+    requestId: z.string().uuid().describe('Reuse the same UUID when retrying this request.'),
+  },
+  handler: async ({ consultationId, requestId }, { db, req }) => {
+    const recording = await getConsultationRow(db, consultationId);
+    if (!recording || !['plaud', 'zapier'].includes(recording.source)) {
+      throw badRequest('Choose a saved PLAUD consultation.');
+    }
+    const transcript = recording.transcript?.trim() || transcriptFromSegments(recording.segments);
+    const recorderSummary = recording.summary?.trim();
+    if (transcript.length < 30 || !recorderSummary) {
+      throw badRequest('The preview requires both a complete transcript and a saved PLAUD summary.');
+    }
+    const { digest, run } = await runBlindEstimate(db, req, { transcript, recorderSummary, requestId });
+    return { digest, status: run?.status ?? null };
   },
 });
 
@@ -155,6 +235,10 @@ function reportSummary(report: EstimateReport) {
   const c = report.completeness;
   const w = c?.wiring;
   return {
+    sourceCounts: report.sourceCounts ? {
+      transcriptExcerpts: numeric(report.sourceCounts.transcriptExcerpts),
+      recorderSummaryExcerpts: numeric(report.sourceCounts.recorderSummaryExcerpts),
+    } : null,
     standards: report.standards ? {
       edition: report.standards.edition === designStandards.version ? designStandards.version : null,
       topics: designStandards.applications.filter(a => Array.isArray(report.standards?.applications) &&
@@ -218,50 +302,7 @@ export function estimateRoutes(r: Router, db: Db) {
       if (!user.isAdmin) throw forbidden('Calibration requires an administrator.');
       res.set('Cache-Control', 'no-store');
       const b = parseBody(blindInput, req);
-      const digest = createHash('sha256').update(b.transcript).digest('hex');
-      const key = 'blind:' + digest;
-      await rateLimit(db, 'estimate:' + user.userId, 6, 60000);
-      const apiKey = await salesKey(db);
-      if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
-      await os();
-      const claim = await claimEstimate(db, 'studio', key, b.requestId);
-      if (claim) {
-        const task = async () => {
-          try {
-            await audit(db, req, {
-              module: 'proposals',
-              action: 'estimating.blind',
-              entity: 'estimate',
-              entityId: claim,
-              after: { digest },
-            });
-            const { report } = await estimate(db, {
-              id: claim,
-              apiKey,
-              transcript: b.transcript,
-              recordedAt: null,
-              match: { name: null, customerId: null, site: '', reason: 'Blind calibration' },
-              deadline: Date.now() + 255000,
-              excludeQuoteId: null,
-              blind: true,
-            });
-            // Retain the calculated snapshot without verbatim conversation excerpts.
-            for (const item of report.items) item.evidence = '';
-            await finishEstimate(db, claim, report);
-          } catch (e) {
-            await finishEstimate(
-              db,
-              claim,
-              null,
-              e instanceof OpenAIDraftError
-                ? e.message
-                : 'Blind estimate unavailable. Check catalog, rules and connection.',
-            );
-          }
-        };
-        await schedule(task);
-      }
-      res.json({ digest, run: await latestEstimate(db, 'studio', key, true) });
+      res.json(await runBlindEstimate(db, req, { ...b, recorderSummary: null }));
     }),
   );
 

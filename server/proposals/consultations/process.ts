@@ -212,7 +212,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
           const trusted=visit && corroborates(visit,transcript)?visit:null;
           const match=await matchVisit(db,trusted,c.customerId,Boolean(sales && trusted && !c.customerId && !c.customerSuggestions.some(s=>!s.why.includes('work calendar'))));
           if(match.customerId!==c.customerId)c=await update(db,c.id,owner,{customerId:match.customerId,customerSource:match.customerId?'calendar':null});
-          const result=await estimate(db,{id:claim,apiKey:key,transcript:scope,recordedAt:c.recordedAt,match,deadline:deadline-15000,excludeQuoteId:c.quoteId,fetch:deps.fetch});
+          const result=await estimate(db,{id:claim,apiKey:key,transcript:scope,recorderSummary:c.summary,recordedAt:c.recordedAt,match,deadline:deadline-15000,excludeQuoteId:c.quoteId,fetch:deps.fetch});
           await finishEstimate(db,claim,result.report);
           claim=undefined;
           plan = { ...result.plan,
