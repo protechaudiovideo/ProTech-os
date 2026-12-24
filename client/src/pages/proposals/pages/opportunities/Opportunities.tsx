@@ -1,12 +1,20 @@
+import { scrollPageTop } from '@/lib/scroll-page';
+import { PilotHeader } from '@/shell/PilotHeader';
+import { Button as KitButton } from '@/components/ui/button';
+import { Input as KitInput } from '@/components/ui/input';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EditIcon } from '@/components/ds/edit-icon';
-import { ChevronDown, ChevronRight, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { matchesOpportunity, opportunityRows, type OpportunityRow } from '@shared/proposals/opportunities';
 import type { Opportunity, Project } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select, useToast } from '../../components/ui';
+import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, TestBadge, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { useCommand, useWs } from '../../lib/workspace';
@@ -21,12 +29,17 @@ import './opportunities.css';
 type View = 'board' | 'list';
 type StageFilter = 'active' | 'on_hold' | 'won' | 'lost' | 'all';
 
+const stageFilters: Record<StageFilter, string> = {
+  active: 'Active', on_hold: 'On hold', won: 'Won', lost: 'Lost', all: 'All',
+};
+
 export default function Opportunities() {
   const ws = useWs();
   const rows = useMemo(() => opportunityRows(ws.opportunities, ws.clients, ws.quotes), [ws]);
   const projects = useMemo(() => new Map(ws.projects.map(p => [p.opportunityId, p])), [ws.projects]);
   const [params, setParams] = useSearchParams();
-  const phone = useIsPhone();
+  const navigate = useNavigate();
+  const { openPalette } = useOutletContext<{ openPalette: () => void }>();
   const [view, setView] = useState<View>(() => (localStorage.getItem('fl.opp.view') as View) || 'board');
   const [filter, setFilter] = useState<StageFilter>(() => {
     const s = params.get('stage');
@@ -55,7 +68,7 @@ export default function Opportunities() {
   });
   const stagesShown: OpportunityStage[] = filter === 'active' ? [...ACTIVE_STAGES] : filter === 'all' ? [...OPPORTUNITY_STAGES] : [filter];
   const counts = (s: StageFilter) =>
-    (phone ? results : ws.opportunities).filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
+    results.filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
 
   const closeDetail = () => {
     setOpenId(null);
@@ -67,60 +80,68 @@ export default function Opportunities() {
 
   return (
     <div className="stack-l opp-directory">
-      {!phone && <PageHeader
-        title="Opportunities"
-        sub={`${filtered.length} shown`}
-        actions={
-          <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
-            New opportunity
-          </Button>
-        }
-      />}
-      <div className="row-between dir-controls">
-        <div className="row dir-filter">
-          <Segmented<StageFilter>
-            className={phone ? 'opp-status' : 'seg-bar'}
-            label="Stage filter"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { id: 'active', label: 'Active', count: counts('active') },
-              { id: 'on_hold', label: 'On Hold', count: counts('on_hold') },
-              { id: 'won', label: 'Won', count: counts('won') },
-              { id: 'lost', label: 'Lost', count: counts('lost') },
-              { id: 'all', label: 'All', count: counts('all') },
-            ]}
-          />
-        </div>
-        <div className="row dir-tools">
-          {phone && <span className="sr-only" role="status">{filtered.length} shown</span>}
-          <div className="input-affix dir-search" style={{ minWidth: 220 }}>
-            <Search size={15} className="affix" aria-hidden />
-            <Input aria-label="Search opportunities" placeholder="Search client or job" value={q} onChange={(e) => setQ(e.target.value)} />
+      <PilotHeader
+        kind="opportunities"
+        search={
+          <div className="relative flex min-w-0 flex-1 items-center @container">
+            <Search className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" aria-hidden />
+            <KitInput type="search" aria-label="Search opportunities" placeholder="Search opportunities" className="peer min-w-0 pl-9 @max-[205px]:placeholder:text-transparent"
+              value={q} onChange={e => { setQ(e.target.value); scrollPageTop(); }} />
+            <span aria-hidden className="pointer-events-none absolute left-9 hidden text-sm text-ink-muted @max-[205px]:peer-placeholder-shown:block">Search</span>
           </div>
-          <Segmented<View>
-            label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              { id: 'board', label: <span className="row" style={{ gap: 4 }}><LayoutGrid size={14} aria-hidden /> Board</span> },
-              { id: 'list', label: <span className="row" style={{ gap: 4 }}><List size={14} aria-hidden /> List</span> },
-            ]}
-          />
-        </div>
-      </div>
-
+        }
+        action={
+          <KitButton size="sm" aria-label="New opportunity" onClick={() => setCreating(true)}>
+            <Plus aria-hidden /> <span>New<span className="hidden md:inline"> opportunity</span></span>
+          </KitButton>
+        }
+        filters={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <KitButton variant="ghost" size="sm" className="gap-1 px-1 text-ink-muted" aria-label={`Stage filter: ${stageFilters[filter]}`}>
+                {stageFilters[filter]} <ChevronDown aria-hidden />
+              </KitButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Stage filter</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={filter} onValueChange={value => { setFilter(value as StageFilter); scrollPageTop(); }}>
+                {(Object.keys(stageFilters) as StageFilter[]).map(id => (
+                  <DropdownMenuRadioItem key={id} value={id}>
+                    {stageFilters[id]} <span className="ml-auto pl-4 tabular-nums text-ink-muted">{counts(id)}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+        more={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <KitButton variant="ghost" size="icon" className="size-8" aria-label="Opportunity options"><Ellipsis /></KitButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>View</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={view} onValueChange={value => { setView(value as View); scrollPageTop(); }}>
+                <DropdownMenuRadioItem value="board"><LayoutGrid aria-hidden /> Board</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="list"><List aria-hidden /> List</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={openPalette}><Search aria-hidden /> Search proposals</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => navigate('/quotes?new=1')}><FileText aria-hidden /> New proposal</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => navigate('/clients?new=1')}><UserRound aria-hidden /> New client</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+      <span className="sr-only" role="status">{filtered.length} shown</span>
+      {ws.sampleData && <TestBadge>Fictional sample data</TestBadge>}
       {ws.opportunities.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={<Target size={22} />}
             title="No opportunities yet"
             action={
-              ws.clients.length ? (
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                  New opportunity
-                </Button>
-              ) : (
+              !ws.clients.length && (
                 <Link className="btn btn-primary" to="/clients?new=1">
                   Add a client first
                 </Link>

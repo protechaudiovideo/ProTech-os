@@ -82,7 +82,9 @@ test('room custody, bench result, van and related purchase costs', async ({ page
     const stock = (await created.json()) as Entry;
     await page.goto('/inventory/reservations');
     await page.getByRole('link', { name: /Receiving and staging/ }).click();
-    await page.getByLabel('Materials list').selectOption(project.id);
+    await page.getByRole('button', { name: 'Staging actions' }).click();
+    await page.getByRole('menuitem', { name: 'Materials list' }).click();
+    await page.getByRole('combobox', { name: 'Materials list' }).selectOption(project.id);
     await expect(page.getByRole('heading', { name: /bookshelf speaker/ })).toBeVisible();
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const dialog = page.getByRole('dialog');

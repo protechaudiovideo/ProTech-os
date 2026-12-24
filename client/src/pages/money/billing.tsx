@@ -38,7 +38,7 @@ interface Billing {
 
 export function InvoiceChip({ inv }: { inv: Pick<InvoiceRow, 'status' | 'overdue' | 'daysOverdue' | 'pendingCents'> & { id?: string } }) {
   const tone = inv.status === 'paid' ? 'good' : inv.status === 'void' ? 'muted' : inv.overdue ? 'bad' : inv.status === 'partially_paid' ? 'warn' : 'info';
-  const label = inv.overdue && inv.status !== 'paid' && inv.status !== 'void' ? `Overdue ${inv.daysOverdue} days` : inv.pendingCents > 0 && inv.status !== 'paid' ? 'Bank payment clearing' : INVOICE_STATUS_LABELS[inv.status as InvoiceStatus] ?? inv.status;
+  const label = inv.overdue && inv.status !== 'paid' && inv.status !== 'void' ? `Overdue ${inv.daysOverdue} ${inv.daysOverdue === 1 ? 'day' : 'days'}` : inv.pendingCents > 0 && inv.status !== 'paid' ? 'Bank payment clearing' : INVOICE_STATUS_LABELS[inv.status as InvoiceStatus] ?? inv.status;
   return <Chip tone={tone} testId={inv.id ? `status-invoice-${inv.id}` : undefined}>{label}</Chip>;
 }
 

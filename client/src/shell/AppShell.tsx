@@ -7,7 +7,8 @@ import { AppBackProvider, AppBackButton } from "./AppBack";
 // the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
 // (nav-model.ts).
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
+import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckSquare, ChevronsUpDown, LogOut, Moon, Sun, UserCog } from 'lucide-react';
 import {
@@ -41,6 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [location] = useLocation();
   const { data: allModules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  const pilot = pilotPage(location, useSearch());
+  const [pilotSlot, setPilotSlot] = useState<HTMLDivElement | null>(null);
   const groups = user ? buildNav(user, allModules) : [];
   const tabs = user ? phoneTabs(user) : [];
   const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
@@ -54,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const inlineSections = phone && /^\/(inventory|protrack|jobs|calculator|rack-builder)(?:\/|$)/.test(location);
   const layoutEditor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
   const immersive = tablet && /^\/layout(?:\/|$)/.test(location);
-  const showBar = tabs.length > 0 && !inlineSections && !layoutEditor;
+  const showBar = !pilot && tabs.length > 0 && !inlineSections && !layoutEditor;
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;
@@ -95,6 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <AppBarProvider value={bar}>
+    <PilotUser.Provider value={user}>
     <AppBackProvider>
     <FabProvider>
       <SidebarProvider isMobile={drawer}>
@@ -140,10 +144,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <CloseMenuOnNavigate location={location} />
         <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
           {!immersive && (
-            <header data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
-              <div className="shell-menu-stack"><SidebarTrigger data-testid="button-sidebar-toggle" /><AppBackButton compact /></div>
+            <header data-pilot={pilot ?? undefined} data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
+              <div className="shell-menu-stack"><SidebarTrigger data-testid="button-sidebar-toggle" />{!pilot && <AppBackButton compact />}</div>
               {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
-              {app && (
+              {pilot ? <PilotSections kind={pilot} /> : app && (
                 <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
                   <span className="truncate">{app.label}</span>
                 </span>
@@ -154,8 +158,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </header>
           )}
+          {pilot && <div className="pilot-slot" ref={setPilotSlot} />}
           <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
-            {children}
+            <PilotSlot.Provider value={pilot ? pilotSlot : null}>{children}</PilotSlot.Provider>
           </main>
         </SidebarInset>
         {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
@@ -164,6 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </SidebarProvider>
     </FabProvider>
     </AppBackProvider>
+    </PilotUser.Provider>
     </AppBarProvider>
   );
 }

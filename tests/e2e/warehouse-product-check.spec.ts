@@ -69,7 +69,7 @@ test('a finish discrepancy on an ordered import stays open until the PM verifies
     const projectTasks = page.locator(`a[href^="/inventory/staging?projectId=${project.id}&itemId="]`);
     const task = page.locator(`a[href="${detail}"]`);
     const tasks = page.getByRole('link', { name: 'Warehouse tasks' });
-    const board = page.getByRole('heading', { name: 'Receiving and staging' });
+    const board = page.getByRole('heading', { name: 'Staging', exact: true });
     const flag = item.getByRole('button', { name: 'Flag discrepancy' });
     const verify = item.getByRole('button', { name: 'Verify match' });
     const review = item.getByRole('heading', { name: 'Finish check' });

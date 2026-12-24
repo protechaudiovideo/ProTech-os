@@ -397,8 +397,9 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   const name = `Board TEST ${tag} for a long multi-room installation with distributed audio and video upstairs and downstairs`;
   const opportunityId = await command(page, { type: 'opportunity.create', clientId, name });
   await page.goto('/proposals/opportunities');
-  const view = page.getByRole('group', { name: 'View' });
-  await view.getByRole('button', { name: 'Board' }).click();
+  const view = page.getByRole('button', { name: 'Opportunity options' });
+  await view.click();
+  await page.getByRole('menuitemradio', { name: 'Board' }).click();
   await page.getByLabel('Search opportunities').fill(tag);
   await expect(page.getByRole('region', { name: 'Opportunities stage' }).getByText(name, { exact: true })).toBeVisible();
   const stage = page.getByLabel(`Stage for ${name}`);
@@ -416,7 +417,8 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await stage.selectOption('discovery');
   await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
   await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
-  await view.getByRole('button', { name: 'List' }).click();
+  await view.click();
+  await page.getByRole('menuitemradio', { name: 'List' }).click();
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row).toContainText('Discovery');
   if (info.project.use.isMobile) {
@@ -428,7 +430,8 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await expect(detail).toContainText(name);
   await expect(detail.getByRole('textbox')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByRole('group', { name: 'Stage filter' }).getByRole('button', { name: /^Won/ }).click();
+  await page.getByRole('button', { name: /^Stage filter/ }).click();
+  await page.getByRole('menuitemradio', { name: /^Won/ }).click();
   await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });
 
