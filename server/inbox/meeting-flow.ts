@@ -135,20 +135,31 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
         )
     : [];
   const pending = legacy.filter((x) => x.status === 'open' && !x.handler && x.customerId === n.customerId);
+  // Reprocessing can include only our own archived reminders, never a human answer.
+  const resumed = row.data.resume === true;
+  const archived = resumed
+    ? legacy.filter(
+        (x) =>
+          x.status === 'expired' &&
+          x.answeredByLabel === 'Meeting consolidation' &&
+          !x.handler &&
+          x.customerId === n.customerId,
+      )
+    : [];
   const eligible = legacy.length
-    ? n.actionItems.filter((t) => pending.some((x) => x.dedupeKey === oldKey(n, t)))
+    ? n.actionItems.filter((t) => [...pending, ...archived].some((x) => x.dedupeKey === oldKey(n, t)))
     : n.actionItems;
   const fallback = await split(db, n, eligible);
   let { review, waiting } = fallback;
   let activity: string[] = [];
   let revision: MeetingRevision | undefined;
   let issue = '';
-  if (qualified(n) && legacy.length === pending.length) {
+  if (qualified(n) && (!legacy.length || eligible.length)) {
     let step = 'transcript';
     try {
       const transcript = await fetchMeetingTranscript(db, n.meetingId);
       step = 'analysis';
-      const a = await analyzeMeeting(db, n, transcript);
+      const a = await analyzeMeeting(db, { ...n, actionItems: eligible }, transcript);
       step = 'proposal';
       revision = await prepareMeetingRevision(db, {
         customerId: n.customerId!,
@@ -179,8 +190,6 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
               : 'Could not verify a private revision. Check the proposal before proceeding.';
       review = distinct([issue, ...fallback.review]);
     }
-  } else if (legacy.length !== pending.length && pending.length) {
-    review = ['Part of this meeting was already handled. Check the remaining tasks.', ...review];
   }
   const quoteId = revision?.draftId ?? revision?.quoteId;
   const path = quoteId ? '/proposals/quotes/' + encodeURIComponent(quoteId) : undefined;
@@ -213,6 +222,38 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
           .returning({ id: items.id })
       : [];
     if (removed.length !== pending.length) throw conflict('A reminder changed during processing.');
+    if (resumed) {
+      // Replace only the outstanding machine-generated summary. Keep every human response intact.
+      const replaced = await tx
+        .update(items)
+        .set({
+          status: 'expired',
+          answer: 'Superseded by transcript review.',
+          answeredAt: now,
+          answeredByLabel: 'Meeting consolidation',
+          remindAt: null,
+          dedupeKey: key(n) + ':prior:' + lease,
+        })
+        .where(and(scope, eq(items.status, 'open'), eq(items.dedupeKey, key(n) + ':decision')))
+        .returning({ id: items.id });
+      if (!replaced.length) throw conflict('This meeting was reviewed during analysis.');
+      await tx
+        .update(items)
+        .set({
+          data: sql`${items.data} || '{"lane":"activity"}'::jsonb`,
+          answeredByLabel: 'Meeting consolidation',
+          updatedAt: now,
+          dedupeKey: sql`${items.dedupeKey} || ${':prior:' + lease}`,
+        })
+        .where(
+          and(
+            scope,
+            eq(items.status, 'answered'),
+            sql`${items.data}->>'lane'='waiting' and ${items.data}->>'meetingId'=${n.meetingId}`,
+          ),
+        );
+    }
+    const consolidated = removed.length + archived.length;
     for (const task of waiting)
       await tx
         .insert(items)
@@ -227,25 +268,23 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
         })
         .onConflictDoNothing();
     if (needsReview)
-      await tx
-        .insert(items)
-        .values({
-          ...base(n),
-          type: 'decision',
-          status: 'open',
-          dedupeKey: key(n) + ':decision',
-          title: ((revision?.draftId ? 'Review private revision · ' : 'Review · ') + n.title).slice(0, 300),
-          options: ['Reviewed'],
-          body: revision?.draftId
-            ? 'Private draft prepared. The original is unchanged. Nothing was sent.'
-            : issue
-              ? 'Review the remaining work. No changes confirmed.'
-              : 'Review these outstanding items together. Nothing was sent.',
-          data: { ...metadata, lane: 'decision', actions: distinct([...activity, ...review]) },
-        });
+      await tx.insert(items).values({
+        ...base(n),
+        type: 'decision',
+        status: 'open',
+        dedupeKey: key(n) + ':decision',
+        title: ((revision?.draftId ? 'Review private revision · ' : 'Review · ') + n.title).slice(0, 300),
+        options: ['Reviewed'],
+        body: revision?.draftId
+          ? 'Private draft prepared. The original is unchanged. Nothing was sent.'
+          : issue
+            ? 'Review the remaining work. No changes confirmed.'
+            : 'Review these outstanding items together. Nothing was sent.',
+        data: { ...metadata, lane: 'decision', actions: distinct([...activity, ...review]) },
+      });
     const result: Result = {
       phase: issue ? 'needs_review' : 'finished',
-      consolidated: removed.length,
+      consolidated,
       waiting,
       review,
       activity,
@@ -258,7 +297,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
         updatedAt: now,
         answeredAt: now,
         body: [
-          removed.length ? removed.length + ' reminders consolidated.' : '',
+          consolidated ? consolidated + ' reminders consolidated.' : '',
           revision?.draftId ? 'Private revision prepared.' : '',
           needsReview ? 'Review created.' : '',
           waiting.length ? waiting.length + ' waiting.' : '',
@@ -270,6 +309,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
           ...metadata,
           lane: 'activity',
           phase: 'finished',
+          processor: 2,
           actions: distinct([...activity, ...review, ...waiting]),
           result,
         },
@@ -315,6 +355,36 @@ export async function selectMeeting(db: Db, id: string, req: Request) {
     throw conflict('Original meeting does not match.');
   if (item.status === 'open') await queueMeeting(db, note);
   else if (item.answeredByLabel !== 'Meeting consolidation') throw conflict('This item was already answered.');
+  // Earlier grouping skipped whole meetings when even one task was answered.
+  // Resume this case exactly once, only while that grouped review is outstanding.
+  if (qualified(note) && item.answeredByLabel === 'Meeting consolidation') {
+    await db.transaction(async (tx) => {
+      const [previous] = await tx
+        .select()
+        .from(items)
+        .where(and(scope, eq(items.dedupeKey, key(note))))
+        .for('update');
+      const result = previous?.data.result as Result | undefined;
+      if (
+        !previous ||
+        previous.data.phase !== 'finished' ||
+        previous.data.processor ||
+        !result ||
+        result.phase !== 'finished' ||
+        result.revision
+      )
+        return;
+      const [outstanding] = await tx
+        .select({ id: items.id })
+        .from(items)
+        .where(and(scope, eq(items.status, 'open'), eq(items.dedupeKey, key(note) + ':decision')));
+      if (!outstanding) return;
+      await tx
+        .update(items)
+        .set({ data: { ...previous.data, phase: 'queued', resume: true }, updatedAt: new Date() })
+        .where(eq(items.id, previous.id));
+    });
+  }
   return processMeeting(db, note, req);
 }
 
