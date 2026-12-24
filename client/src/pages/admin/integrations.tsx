@@ -1,8 +1,8 @@
 // Google Calendar shares one read-only connection across apps. Other providers use individual switches.
-import { useState } from 'react';
-import { Link } from 'wouter';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
+import { Activity, AudioLines, Camera, ChevronLeft, ChevronRight, Hash, Mail, Mic, Phone, Sparkles, CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,9 +11,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, patch, post, put } from '@/lib/api';
 import { PageHeader } from '../main';
-import { AdminNav, useSettingsOrder } from './nav';
-import { ClientPortalCard } from './client-portal-card';
-import { CompanyCamCard } from './companycam-card';
+import { AdminNav } from './nav';
+import { ClientPortalCard, usePortalSettings } from './client-portal-card';
+import { CompanyCamCard, CONNECTION_KEY, type CompanyCamConnection } from './companycam-card';
 import { GoogleCalendarConnectionSection, type CalendarConnection } from './google-calendar-section';
 import { Tag } from '../clean-kit';
 
@@ -55,31 +55,126 @@ const STATUS_WORDS: Record<string, string> = {
   filed: 'Filed', review: 'To review', ignored: 'Ignored', held: 'Held', sent: 'Sent', error: 'Problem', processing: 'Working',
 };
 
+const services = {
+  google_calendar: { icon: CalendarCheck, detail: 'Work calendars and scheduling conflicts' },
+  slack: { icon: Hash, detail: 'Team notifications and channel routing' },
+  justcall: { icon: Phone, detail: 'Incoming calls and call records' },
+  fireflies: { icon: Mic, detail: 'Meeting summaries and action items' },
+  plaud: { icon: AudioLines, detail: 'Recordings, proposal drafts and API keys' },
+};
+type Entry = {
+  key: string; name: string; icon: typeof Phone; detail: string;
+  status: ReactNode; editor: ReactNode;
+};
+
 export function IntegrationsPage() {
-  const { data, isLoading, isError } = useQuery<ListResponse>({ queryKey: [KEY] });
-  const order = useSettingsOrder();
-  const providers = data?.items.find((item) => item.key === 'plaud')?.plaud;
-  const cards = [
-    ...(data?.items.map((item) => <IntegrationCard key={item.key} item={item} slackKinds={data.slackKinds} />) ?? []),
-    ...(providers ? [<SharedAiCard key="ai" details={providers} />] : []),
-    <ClientPortalCard key="client-portal" />,
-    <CompanyCamCard key="companycam" />,
+  const { data, isLoading, isError, refetch } = useQuery<ListResponse>({ queryKey: [KEY] });
+  const portal = usePortalSettings();
+  const company = useQuery<CompanyCamConnection>({ queryKey: [CONNECTION_KEY] });
+  const search = new URLSearchParams(useSearch());
+  const section = search.has('calendar') || search.has('calendar_error') ? 'google_calendar' : search.get('section');
+  const providers = data?.items.find(item => item.key === 'plaud')?.plaud;
+  const entries = new Map<string, Entry>();
+  if (data) for (const item of data.items) {
+    entries.set(item.key, {
+      ...services[item.key], key: item.key, name: item.name,
+      status: item.status.sendingHeld && item.status.state === 'connected' && item.sends
+        ? <Tag tone="warn">Sending held</Tag> : <StatusBadge status={item.status} />,
+      editor: <IntegrationCard item={item} slackKinds={data.slackKinds} />,
+    });
+  }
+  if (providers) entries.set('ai', {
+    key: 'ai', name: 'Shared AI services', icon: Sparkles, detail: 'OpenAI drafts and Deepgram transcription',
+    status: providers.openai?.source && providers.deepgram.source
+      ? <Tag tone="good">Keys saved</Tag> : <Tag tone="warn">Setup needed</Tag>,
+    editor: <SharedAiCard details={providers} />,
+  });
+  const delivery = portal.data?.status;
+  const email = delivery?.email.held === null;
+  const sms = delivery?.sms.held === null;
+  if (delivery) entries.set('client-portal', {
+    key: 'client-portal', name: 'Client portal', icon: Mail, detail: 'Proposal delivery, reminders and message templates',
+    status: <Tag tone={email || sms ? 'good' : 'muted'}>
+      {email ? sms ? 'Email & SMS' : 'Email on' : sms ? 'SMS on' : 'Sending held'}
+    </Tag>,
+    editor: <ClientPortalCard />,
+  });
+  if (company.data && !company.data.retired) entries.set('companycam', {
+    key: 'companycam', name: 'CompanyCam', icon: Camera, detail: 'Read-only access to historical job photos',
+    status: company.data.connected ? <Tag tone="good">Connected</Tag> : <Tag>Off</Tag>,
+    editor: <CompanyCamCard />,
+  });
+  const groups = [
+    { title: 'Scheduling and communication', keys: ['google_calendar', 'slack', 'justcall', 'client-portal'] },
+    { title: 'Meetings and AI', keys: ['fireflies', 'plaud', 'ai'] },
+    { title: 'Maintenance', keys: ['companycam'] },
   ];
+  const selected = section ? entries.get(section) : undefined;
+  const previous = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (selected) document.getElementById('all-integrations')?.focus();
+    else if (previous.current) document.getElementById('service-' + previous.current)?.focus();
+    previous.current = selected?.key;
+  }, [selected?.key]);
+
   return (
     <>
-    <AdminNav />
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        title="Integrations"
-        description="Shared connections for the team. Each service has its own access and delivery rules."
-      />
-      <Link href="/admin/health" className="mb-3 inline-flex min-h-10 items-center text-sm font-medium text-brand-ink">View Integration Health →</Link>
-      {isLoading && <p className="mb-3 text-sm text-muted-foreground">Checking connections…</p>}
-      {isError && <p role="alert" className="mb-3 text-sm text-destructive">Some connection details could not be loaded.</p>}
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        {cards.sort((a, b) => order(String(a.key), String(b.key)))}
+      <AdminNav />
+      <div className="mx-auto max-w-4xl">
+        <PageHeader title="Integrations" actions={
+          <Link href="/admin/health" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-brand-ink hover:underline">
+            <Activity aria-hidden className="size-4" />Integration health
+          </Link>
+        } />
+        {selected ? (
+          <Link id="all-integrations" href="/admin/integrations" className="mb-2 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-brand-ink hover:underline">
+            <ChevronLeft aria-hidden className="size-4" />All integrations
+          </Link>
+        ) : (
+          <div className="space-y-5" data-testid="integration-directory">
+            {(isLoading || portal.isLoading || company.isLoading) &&
+              <p role="status" className="text-sm text-ink-muted">Checking connections…</p>}
+            {[
+              { failed: isError, name: 'Shared connections', retry: refetch },
+              { failed: portal.isError, name: 'Client portal', retry: portal.refetch },
+              { failed: company.isError, name: 'CompanyCam', retry: company.refetch },
+            ].map(({ failed, name, retry }) => failed && (
+              <p key={name} role="alert" className="text-sm text-destructive">{name} unavailable.{' '}
+                <button type="button" className="underline" onClick={() => void retry()}>Retry</button>
+              </p>
+            ))}
+            {groups.map(({ title, keys }) => {
+              const rows = keys.map(key => entries.get(key)).filter((row): row is Entry => !!row);
+              if (!rows.length) return null;
+              return <section key={title}>
+                <h2 className="mb-2 px-1 text-sm font-semibold text-ink-muted">{title}</h2>
+                <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+                  {rows.map(({ key, icon: Icon, name, detail, status }) => (
+                    <Link key={key} href={'/admin/integrations?section=' + key} id={'service-' + key} data-testid={'service-' + key}
+                      className="flex min-h-14 items-center gap-3 px-3.5 py-3 transition-colors hover:bg-accent focus-visible:bg-accent">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand-ink">
+                        <Icon aria-hidden className="size-[18px]" />
+                      </span>
+                      <span className="grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[1fr_auto]">
+                        <span className="text-sm font-medium">{name}
+                          <span className="mt-0.5 block text-xs font-normal leading-4 text-ink-muted">{detail}</span>
+                        </span>
+                        <span className="flex">{status}</span>
+                      </span>
+                      <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
+                    </Link>
+                  ))}
+                </div>
+              </section>;
+            })}
+          </div>
+        )}
+        {/* Keep drafts and one-time webhook results intact when switching services. */}
+        {Array.from(entries.values(), ({ key, editor }) => (
+          <div key={key} hidden={selected?.key !== key} className="min-w-0 [overflow-wrap:anywhere]">{editor}</div>
+        ))}
       </div>
-    </div>
     </>
   );
 }

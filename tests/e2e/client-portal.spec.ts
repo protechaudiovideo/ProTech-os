@@ -265,7 +265,7 @@ test('an unknown or replaced portal link says so; the settings card shows email 
   await noSidewaysScroll(client);
   await client.context().close();
   await login(page, 'admin@e2e.test');
-  await page.goto('/admin/integrations');
+  await page.goto('/admin/integrations?section=client-portal');
   await expect(page.getByTestId('card-client-portal')).toBeVisible();
   await expect(page.getByTestId('badge-client-email-held')).toBeVisible();
   await expect(page.getByTestId('switch-client-email')).toHaveAttribute('aria-checked', 'false');

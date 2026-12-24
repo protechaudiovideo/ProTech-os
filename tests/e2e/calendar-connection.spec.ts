@@ -41,7 +41,7 @@ test.afterAll(async () => {
 
 test('not connected: the card offers Connect Google Calendar and explains what it needs', async ({ page }) => {
   await login(page, 'admin@e2e.test');
-  await page.goto('/admin/integrations');
+  await page.goto('/admin/integrations?section=google_calendar');
   const card = page.getByTestId('card-integration-google_calendar');
   await expect(card.getByTestId('text-status-google_calendar')).toHaveText('Not connected — press Connect Google Calendar below');
   await expect(card.getByTestId('text-calendar-connection')).toContainText('Not connected');
@@ -62,7 +62,7 @@ test('connected (seeded fake): shows the account, last read and error, the calen
   await login(page, 'admin@e2e.test');
   await page.goto('/admin/integrations?section=google_calendar&calendar=connected');
   await expect(page).toHaveURL(/integrations\?section=google_calendar$/);
-  await expect(page.locator('[data-testid^="card-integration-"]').first()).toHaveAttribute('data-testid', 'card-integration-google_calendar');
+  await expect(page.getByTestId('card-integration-google_calendar')).toBeVisible();
   await expect(page.getByText('Google Calendar connected').first()).toBeVisible();
   const card = page.getByTestId('card-integration-google_calendar');
   await expect(card).toContainText('Read only');

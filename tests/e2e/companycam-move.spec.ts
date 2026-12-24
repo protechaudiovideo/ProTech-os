@@ -33,7 +33,7 @@ test.beforeEach(async () => {
 });
 
 async function connect(page: Page) {
-  await page.goto('/admin/integrations');
+  await page.goto('/admin/integrations?section=companycam');
   const card = page.getByTestId('card-integration-companycam');
   await expect(card.getByTestId('badge-companycam-status')).toHaveText('Off');
   await card.getByTestId('input-companycam-token').fill(FAKE_TOKEN);
@@ -46,7 +46,7 @@ test('Integrations → CompanyCam: paste a token, see the company, disconnect', 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await login(page, 'admin@e2e.test');
-  await page.goto('/admin/integrations');
+  await page.goto('/admin/integrations?section=companycam');
   const card = page.getByTestId('card-integration-companycam');
   await expect(card.getByTestId('text-companycam-connection')).toContainText('Not connected');
   await card.getByTestId('details-companycam-howto').locator('summary').click();
@@ -167,7 +167,8 @@ test('verified archive shows a receipt instead of prompting admins to reconnect'
   await login(page, 'admin@e2e.test');
   await page.route('**/api/admin/datamove/companycam/connection', r => r.fulfill({ json: { connected: false, retired: true } }));
   await page.goto('/admin/integrations');
-  await expect(page.getByTestId('card-integration-plaud')).toBeVisible();
+  await expect(page.getByTestId('service-plaud')).toBeVisible();
+  await expect(page.getByTestId('service-companycam')).toHaveCount(0);
   await expect(page.getByTestId('card-integration-companycam')).toHaveCount(0);
   await page.route('**/api/admin/datamove/companycam', r => r.fulfill({ json: {
     connection: { connected: false }, run: null, photos: { withWarnings: 1 },
