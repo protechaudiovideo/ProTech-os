@@ -86,3 +86,45 @@ test('read-only Inbox access keeps the evidence but cannot review or open a rest
   await expect(card.getByRole('button')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+test('technical evidence is linked separately from open questions, with no extra confirmations', async ({ page, isMobile }, info) => {
+  await page.setViewportSize({ width: isMobile ? 393 : 1440, height: 852 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await login(page, 'admin@e2e.test');
+  const group = 'Morgan Residence';
+  const source = 'https://docs.example.com/projectors/series/reference/installation/throw-distance-guide.pdf';
+  const question = 'Measure the distance from the lens to the screen.';
+  const finding = 'Engineering · Projector placement — Check the throw chart for the selected screen size. ' + source;
+  const items = [{
+    id: 'evidence', group, status: 'open', title: 'Review theater installation',
+    body: 'A private revision is ready. Nothing has been sent.',
+    createdAt: new Date(Date.now() - 3600000).toISOString(), evidenceUrl: 'https://app.fireflies.ai/view/EXAMPLE',
+    meeting: { lane: 'decision', path: '/proposals/quotes/qt_sample', meetingId: 'EXAMPLE',
+      actions: ['Added a ceiling mount', finding, question], review: [question] },
+  }];
+  await page.route('**/api/inbox/count', route => route.fulfill({ json: { open: 1 } }));
+  await page.route('**/api/inbox', route => route.fulfill({ json: { items, groups: [{ group, items }], open: 1 } }));
+  await page.goto('/inbox');
+  const card = page.getByTestId('inbox-item-evidence');
+  await expect(card.getByText(question, { exact: false })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  if (process.env.INBOX_PROOF) {
+    console.log(info.project.name, await card.boundingBox());
+    await page.screenshot({ path: process.env.INBOX_PROOF + '/' + info.project.name + '-' + process.env.PROOF_STAGE + '.png', animations: 'disabled' });
+  }
+  const link = card.getByRole('link', { name: 'Source · docs.example.com' });
+  await expect(link).toHaveAttribute('href', source);
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(card.getByText(question, { exact: false })).toHaveCount(1);
+  await expect(card.getByText('Needs review')).toBeVisible();
+  await expect(card.getByText(source, { exact: false })).toHaveCount(0);
+  await page.setViewportSize({ width: isMobile ? 320 : 820, height: 780 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  items[0]!.meeting.actions = [question, question, 'Engineering · Bogus https://docs.example.com@untrusted.test/', 'Engineering · Unsafe javascript:alert(1)'];
+  await page.reload();
+  await expect(card.getByText('Engineering · Bogus', { exact: false })).toBeVisible();
+  await expect(card.getByText(question, { exact: false })).toHaveCount(1);
+  await expect(card.getByRole('link', { name: /^Source/ })).toHaveCount(0);
+});

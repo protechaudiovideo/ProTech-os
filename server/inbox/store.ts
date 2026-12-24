@@ -265,6 +265,7 @@ export function toView(r: Row): InboxItemView {
         lane: status === 'open' ? 'decision' as const : r.data.lane === 'waiting' ? 'waiting' as const : 'activity' as const,
         meetingId: r.data.meetingId,
         actions: Array.isArray(r.data.actions) ? r.data.actions.filter((x): x is string => typeof x === 'string') : [],
+        review: Array.isArray(r.data.review) ? r.data.review.filter((x): x is string => typeof x === 'string') : undefined,
         path: typeof r.data.path === 'string' ? r.data.path : undefined,
       },
     } : {}),

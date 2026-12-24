@@ -8,6 +8,7 @@ import { conflict, notFound } from '../lib/http';
 import { fetchMeetingTranscript } from '../integrations/meeting-transcript';
 import { prepareMeetingRevision, type MeetingRevision } from '../proposals/meeting-revision';
 import { analyzeMeeting, MeetingAnalysisError } from './meeting-analysis';
+import { researchMeeting } from './meeting-research';
 import { followMeetings } from './meeting-follow';
 
 const hash = (s: string) => createHash('sha256').update(s.trim().toLowerCase()).digest('hex').slice(0, 16);
@@ -159,7 +160,9 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
     try {
       const transcript = await fetchMeetingTranscript(db, n.meetingId);
       step = 'analysis';
-      const a = await analyzeMeeting(db, { ...n, actionItems: eligible }, transcript);
+      const a = await analyzeMeeting(db, { ...n, actionItems: eligible }, transcript, {
+        allowUnlistedEdits: eligible.length === n.actionItems.length,
+      });
       step = 'proposal';
       revision = await prepareMeetingRevision(db, {
         customerId: n.customerId!,
@@ -168,14 +171,22 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
         occurredAt: new Date(n.occurredAt.getTime() + Math.min(480, Math.max(0, n.durationMinutes ?? 0)) * 60000),
         transcript,
         changes: a.changes,
+        conditionalRemovals: a.conditionalRemovals,
       });
-      review = distinct([...revision.review, ...a.review]);
+      const questions = distinct([...revision.review, ...a.review]);
+      const research = await researchMeeting(db, {
+        customerId: n.customerId!,
+        quoteId: revision.draftId ?? revision.quoteId,
+        questions,
+      });
+      review = distinct(research.review);
       delete revision.marginPercent;
       waiting = distinct(a.waiting);
       activity = distinct([
         ...revision.applied,
         ...revision.unchanged,
         ...a.resolved,
+        ...research.activity,
         ...(revision.network ?? []),
       ]);
       if (!review.length && !waiting.length && !activity.length) review = fallback.review;
@@ -280,7 +291,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
           : issue
             ? 'Review the remaining work. No changes confirmed.'
             : 'Review these outstanding items together. Nothing was sent.',
-        data: { ...metadata, lane: 'decision', actions: distinct([...activity, ...review]) },
+        data: { ...metadata, lane: 'decision', actions: distinct([...activity, ...review]), review },
       });
     const result: Result = {
       phase: issue ? 'needs_review' : 'finished',
@@ -309,7 +320,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
           ...metadata,
           lane: 'activity',
           phase: 'finished',
-          processor: 2,
+          processor: 3,
           actions: distinct([...activity, ...review, ...waiting]),
           result,
         },
@@ -332,7 +343,7 @@ export async function processMeeting(db: Db, n: MeetingNote, req: Request | null
   });
 }
 
-export async function selectMeeting(db: Db, id: string, req: Request) {
+export async function selectMeeting(db: Db, id: string, req: Request, recheck = false) {
   const [item] = await db
     .select()
     .from(items)
@@ -355,8 +366,7 @@ export async function selectMeeting(db: Db, id: string, req: Request) {
     throw conflict('Original meeting does not match.');
   if (item.status === 'open') await queueMeeting(db, note);
   else if (item.answeredByLabel !== 'Meeting consolidation') throw conflict('This item was already answered.');
-  // Earlier grouping skipped whole meetings when even one task was answered.
-  // Resume this case exactly once, only while that grouped review is outstanding.
+  // Only an explicit private recheck can upgrade an old hold. Never reapply a saved draft.
   if (qualified(note) && item.answeredByLabel === 'Meeting consolidation') {
     await db.transaction(async (tx) => {
       const [previous] = await tx
@@ -368,10 +378,11 @@ export async function selectMeeting(db: Db, id: string, req: Request) {
       if (
         !previous ||
         previous.data.phase !== 'finished' ||
-        previous.data.processor ||
         !result ||
-        result.phase !== 'finished' ||
-        result.revision
+        result.revision?.draftId ||
+        (previous.data.processor
+          ? !recheck || previous.data.processor !== 2
+          : !!result.revision || result.phase !== 'finished')
       )
         return;
       const [outstanding] = await tx
@@ -379,6 +390,14 @@ export async function selectMeeting(db: Db, id: string, req: Request) {
         .from(items)
         .where(and(scope, eq(items.status, 'open'), eq(items.dedupeKey, key(note) + ':decision')));
       if (!outstanding) return;
+      await audit(tx, req, {
+        module: 'missioncontrol',
+        action: 'inbox.meeting_recheck',
+        entity: 'meeting_note',
+        entityId: note.id,
+        before: { processor: previous.data.processor ?? 1, reviewId: outstanding.id },
+        after: { processor: 3 },
+      });
       await tx
         .update(items)
         .set({ data: { ...previous.data, phase: 'queued', resume: true }, updatedAt: new Date() })

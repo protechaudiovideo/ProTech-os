@@ -116,3 +116,9 @@ The Inbox opens on Decisions. Waiting lists commitments from other people. Activ
 The signed Fireflies intake queues a single job per meeting. Every five minutes the production worker checks new work and subsequent evidence. Linked proposal reviews can use a metered Engineering review with the tested Sales key. The app prepares a separate private proposal version only when customer, scope, evidence and protection checks pass. Unmatched scope, safety decisions and conflicting changes stay in review. A week of waiting creates a grouped check for linked client meetings. A reply alone cannot prove completion.
 
 Authorized admins can process a legacy meeting via inbox_process_meeting with one original reminder ID and confirmPrivateOnly. It accepts no proposed edits. Repeating it returns the recorded outcome. Inspect inbox_meeting_status for scheduler health and inbox_list by lane for results. Use tests/server/meeting-flow.test.ts to verify actual persisted quantities, preserved original, separate commitments, no sends and replay.
+
+### Private meeting rechecks
+
+An admin can inspect the linked open D-Tools proposal with `inbox_meeting_source`. This reads the linked opportunity and current quote without importing history. A verified match can supply a new private child draft. Accepted, ordered, mismatched or incomplete proposals stay protected. Conditional removals only check for presence.
+
+For an outstanding older review with no saved draft, use `inbox_process_meeting` with the original consolidated item ID, `confirmPrivateOnly: true` and `recheck: true`. The audited upgrade runs once. Previously answered actions remain excluded. Review Engineering citations separately from outstanding questions. Research uses the existing allowance and public technical terms. Life safety and site conditions remain open for human verification. No client delivery occurs.

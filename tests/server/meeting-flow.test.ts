@@ -30,7 +30,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   resetEnvCache();
 });
-it.each(['new', 'partial', 'resumed'])(
+it.each(['new', 'partial', 'resumed', 'upgraded'])(
   'reconciles %s meetings without replaying answered actions',
   async (mode) => {
     const [customer] = await db.insert(customers).values({ displayName: 'Example business' }).returning();
@@ -146,30 +146,28 @@ it.each(['new', 'partial', 'resumed'])(
       throw Error('forbidden external call');
     });
     vi.stubGlobal('fetch', fetch);
-    const run = (t: string) =>
+    const run = (t: string, recheck = false) =>
       request(app)
         .post('/api/agent/tools/inbox_process_meeting')
         .set('Authorization', 'Bearer ' + t)
-        .send({ id: reminders[0]!.id, confirmPrivateOnly: true });
+        .send({ id: reminders[0]!.id, confirmPrivateOnly: true, recheck });
     if (mode !== 'new') {
-      await db
-        .insert(inboxItems)
-        .values({
-          customerId,
-          title: 'Arrange samples',
-          createdByKind: 'system',
-          source: 'fireflies',
-          type: 'action_item',
-          status: 'answered',
-          answer: 'Done',
-          answeredByLabel: 'Human',
-          dedupeKey:
-            'fireflies:' +
-            meetingId +
-            ':' +
-            createHash('sha256').update('arrange samples').digest('hex').slice(0, 16),
-        });
-      if (mode === 'resumed') {
+      await db.insert(inboxItems).values({
+        customerId,
+        title: 'Arrange samples',
+        createdByKind: 'system',
+        source: 'fireflies',
+        type: 'action_item',
+        status: 'answered',
+        answer: 'Done',
+        answeredByLabel: 'Human',
+        dedupeKey:
+          'fireflies:' +
+          meetingId +
+          ':' +
+          createHash('sha256').update('arrange samples').digest('hex').slice(0, 16),
+      });
+      if (mode === 'resumed' || mode === 'upgraded') {
         await db
           .update(inboxItems)
           .set({ status: 'expired', answeredByLabel: 'Meeting consolidation' })
@@ -188,19 +186,29 @@ it.each(['new', 'partial', 'resumed'])(
             type: 'action_item',
             status: 'answered',
             dedupeKey: k,
-            data: { meetingId, phase: 'finished', result: { phase: 'finished' } },
+            data: {
+              meetingId,
+              phase: 'finished',
+              ...(mode === 'upgraded'
+                ? { processor: 2, result: { phase: 'finished', revision: { review: ['Old hold'] } } }
+                : { result: { phase: 'finished' } }),
+            },
           },
         ]);
       }
     }
     const denied = await run(await auth(['missioncontrol:write']));
     expect([403, 404]).toContain(denied.status);
-    const result = await run(token);
+    if (mode === 'upgraded') {
+      expect((await run(token)).body.result.revision.review).toEqual(['Old hold']);
+      expect(fetch).not.toHaveBeenCalled();
+    }
+    const result = await run(token, mode === 'upgraded');
     expect(result.status, result.text).toBe(200);
     const r = result.body.result;
     expect(r.revision?.draftId, result.text).toBeTruthy();
     expect(r.consolidated).toBe(3);
-    expect((await run(token)).body.result).toEqual(r);
+    expect((await run(token, true)).body.result).toEqual(r);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await getQuote(ctx.db, tenantId, quoteId)).toEqual(original);
     const draft = await getQuote(ctx.db, tenantId, r.revision.draftId);

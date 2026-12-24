@@ -74,6 +74,7 @@ beforeEach(async () => {
       occurredAt: new Date(),
       status: 'filed',
       meetingId: 'fictional',
+      attendees: [{ name: 'Installer', email: 'example@protechaudiovideo.com' }],
       actionItems: ['Installer: Add speaker', 'Client: Send measurements', 'Installer: Settle cabinet design'],
     })
     .returning();
@@ -124,7 +125,7 @@ it('keeps unsafe, ungrounded, mismatched and incorrectly quantified edits for re
       { firstLine: 15, lastLine: 18 },
       { item: 'display' },
       { actionIds: [2] },
-    ].map((part) => ({ ...first, ...part })),
+    ].map((part, index) => ({ ...first, ...part, summary: 'Edit ' + index })),
     waiting,
     resolved,
   ]);
@@ -132,10 +133,14 @@ it('keeps unsafe, ungrounded, mismatched and incorrectly quantified edits for re
   expect(result.changes).toHaveLength(0);
   expect(result.review).toHaveLength(6);
 });
-it('never drops unaddressed actions or loses the metering for a rejected output', async () => {
+it('keeps verified edits and makes any omitted actions visible and metered as incomplete', async () => {
   mock([first]);
-  await expect(analyzeMeeting(db, meeting, transcript)).rejects.toMatchObject({ code: 'evidence' });
-  expect(await db.select().from(engineeringRuns)).toMatchObject([{ outcome: 'failed', costMicros: 3800 }]);
+  const result = await analyzeMeeting(db, meeting, transcript);
+  expect(result.changes).toHaveLength(1);
+  expect(result.review).toEqual(meeting.actionItems.slice(1).map((t) => 'Unmatched meeting action: ' + t));
+  expect(await db.select().from(engineeringRuns)).toMatchObject([
+    { outcome: 'completed', incomplete: true, costMicros: 3800 },
+  ]);
 });
 it('does not call the provider for missing, oversize, unmatched or disabled meetings', async () => {
   const request = mock([first]);
@@ -160,4 +165,69 @@ it('never interprets a partial response as an actionable instruction', async () 
   mock([first, waiting, resolved], 'incomplete');
   await expect(analyzeMeeting(db, meeting, transcript)).rejects.toMatchObject({ code: 'provider' });
   expect(await db.select().from(engineeringRuns)).toMatchObject([{ outcome: 'failed', costMicros: 3800 }]);
+});
+it('checks conditional exclusions separately, deduplicates dependencies and preserves a single send review', async () => {
+  const item = { ...first, kind: 'conditional_remove', existing: null, firstLine: 1, lastLine: 1 };
+  const send = { ...resolved, kind: 'send_review', summary: 'Submit proposal' };
+  mock([
+    item,
+    { ...item, kind: 'remove' },
+    waiting,
+    { ...waiting, summary: waiting.summary + '.' },
+    send,
+    { ...send, summary: 'Email the proposal' },
+  ]);
+  const answer = await analyzeMeeting(
+    db,
+    meeting,
+    transcript.replace(
+      'The proposal has two speakers so far.',
+      'If the ceiling is too shallow I will remove the speaker in the den.',
+    ),
+  );
+  expect(answer.changes).toEqual([]);
+  expect(answer.conditionalRemovals).toHaveLength(1);
+  expect(answer.conditionalRemovals?.[0]).toMatchObject({ item: 'speaker', action: 'remove', location: 'Den' });
+  expect(answer.review).toEqual(['Review the proposal before sending. Nothing has been sent.']);
+  expect(answer.waiting).toHaveLength(1);
+});
+it('reads exact commitments missing summary IDs late in long transcripts without treating questions as edits', async () => {
+  const prefix = Array.from(
+    { length: 700 },
+    () => '[00:00] Customer: We talked about the room finish before.',
+  ).join('\n');
+  const text =
+    prefix +
+    '\n[55:00] Installer: I will add one speaker in the den.\n[55:02] Client: Should we add one projector in the den?\n[55:03] Client: I will install one camera in the den.';
+  const edit = { ...first, actionIds: [], existing: null, firstLine: 701, lastLine: 701 };
+  mock([
+    edit,
+    { ...edit, firstLine: 702, lastLine: 702, item: 'projector', summary: 'Potential projector' },
+    { ...edit, firstLine: 703, lastLine: 703, item: 'camera', summary: 'Client-provided camera' },
+  ]);
+  const answer = await analyzeMeeting(db, { ...meeting, actionItems: [] }, text);
+  expect(answer.changes).toHaveLength(1);
+  expect(answer.changes[0].item).toBe('speaker');
+  expect(answer.review).toHaveLength(2);
+});
+it('does not revive unlisted actions in a partially answered meeting', async () => {
+  mock([{ ...first, actionIds: [], existing: null, firstLine: 3, lastLine: 3 }]);
+  const answer = await analyzeMeeting(db, { ...meeting, actionItems: [] }, transcript, {
+    allowUnlistedEdits: false,
+  });
+  expect(answer.changes).toEqual([]);
+});
+it('retains literal deferrals as removals only if not negated or contingent', async () => {
+  const edit = { ...first, kind: 'remove', existing: null, firstLine: 1, lastLine: 1 };
+  mock([edit, { ...edit, firstLine: 2, lastLine: 2 }, waiting, resolved]);
+  const answer = await analyzeMeeting(
+    db,
+    meeting,
+    transcript
+      .replace('The proposal has two speakers so far.', 'We will leave the speaker in the den out of phase one.')
+      .replace('Can you add one speaker in the den?', "Don't defer the speaker in the den."),
+  );
+  expect(answer.changes).toHaveLength(1);
+  expect(answer.changes[0].action).toBe('remove');
+  expect(answer.review).toHaveLength(1);
 });
