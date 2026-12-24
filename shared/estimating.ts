@@ -54,7 +54,23 @@ export interface EstimateCompleteness {
   missingSystems: string[];
   wiring: { runs: number; provisionalRuns?: number; unresolved: number; crewHours: number; bulkCable: boolean };
 }
+/** Internal sourcing work, separate from priced equipment and totals. */
+export interface PendingProduct {
+  query: string;
+  name: string;
+  sku?: string;
+  manufacturer?: string;
+  sourceUrl?: string;
+  productId?: string;
+  referencePriceCents?: number;
+  quantity?: number;
+  room?: string;
+  evidence?: string;
+  status: 'needs_price' | 'needs_match' | 'needs_review';
+}
+
 export interface EstimateReport {
+  pendingProducts?: PendingProduct[];
   /** Counts of the separate inputs supplied to the scope model after privacy filtering. */
   sourceCounts?: { transcriptExcerpts: number; recorderSummaryExcerpts: number };
   calculators?: Record<string,string>;

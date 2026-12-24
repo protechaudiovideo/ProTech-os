@@ -1,10 +1,12 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Search, Loader2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
+import type { PendingProduct } from '@shared/estimating';
 import type { Product } from '@shared/proposals/schemas';
 import { formatCents, parseUsdToCents } from '@shared/proposals/money';
 import { LIMITS } from '@shared/proposals/constants';
 import { isClientSupplied, isPricePerQuote } from '@shared/proposals/catalogPricing';
+import { useIsPhone } from '@/components/ds/use-phone';
 import { apiFetch } from '../../lib/api';
 import { canAddProduct, productLinePrice } from '../../lib/quoteView';
 import { PricingBadge } from '../StatusBadges';
@@ -34,7 +36,8 @@ export interface ProductPickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Custom prices belong to the proposal copy only. */
-  onPick: (products: Product[], location: string) => void;
+  onPick: (products: Product[], location: string, quantity?: number) => void;
+  pending?: PendingProduct;
   defaultLocation?: string;
   /** Existing rooms offered as suggestions. */
   locations?: string[];
@@ -52,8 +55,12 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 /** Server-side catalog search picker (works with 10,000+ products; never loads the whole catalog). */
-export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = '', locations = [], replacing, title = 'Add products from catalog' }: ProductPickerProps) {
-  const [q, setQ] = useState('');
+export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = '', locations = [], replacing, pending, title = 'Add products from catalog' }: ProductPickerProps) {
+  const phone = useIsPhone();
+  const single = !!(replacing || pending);
+  const [q, setQ] = useState(pending?.sku || pending?.query || '');
+  const [quantity, setQuantity] = useState(String(pending?.quantity ?? 1));
+  const validQuantity = Number.isInteger(Number(quantity)) && Number(quantity) >= 1 && Number(quantity) <= LIMITS.quantityMax;
   const [category, setCategory] = useState('');
   const [offset, setOffset] = useState(0);
   const [location, setLocation] = useState(defaultLocation);
@@ -77,13 +84,13 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       apiFetch<CatalogPage>(`/api/catalog?q=${encodeURIComponent(dq)}&category=${encodeURIComponent(category)}&offset=${offset}&limit=${PAGE}`, { signal }),
     enabled: open,
     placeholderData: keepPreviousData,
-    staleTime: 10_000,
+    staleTime: pending ? 0 : 10_000,
   });
 
   const data = query.data;
   const toggle = (p: Product) => {
     setChosen((m) => {
-      if(replacing)return new Map([[p.id,p]]);
+      if (single) return new Map([[p.id,p]]);
       const next = new Map(m);
       if (next.has(p.id)) next.delete(p.id);
       else next.set(p.id, p);
@@ -93,6 +100,8 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
   const chosenList = useMemo(() => [...chosen.values()].map(p =>
     isPricePerQuote(p) ? { ...p, priceCents: quotePrice(quotePrices.get(p.id) ?? '') ?? 0 } : p
   ), [chosen, quotePrices]);
+  // Recheck the selected row when the catalog refreshes after staff edit a price in another tab.
+  const staleMatch = !!pending && (query.isFetching || query.isError || q.trim() !== dq || !data?.products.includes(chosenList[0]));
   const missingPrice = chosenList.find(p => isPricePerQuote(p) && !p.priceCents);
   const from = data && data.total ? data.offset + 1 : 0;
   const to = data ? Math.min(data.offset + data.products.length, data.total) : 0;
@@ -102,32 +111,35 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       open={open}
       onOpenChange={onOpenChange}
       wide
+      focusTitle={!!pending}
+      pinnedHeader={!!pending}
       title={replacing ? 'Replace '+replacing : title}
-      description="Prices shown include the UniFi markup where applicable. Later catalog edits will not change these proposal lines."
+      description={pending ? 'Choose a product with an approved price. Check the quantity and room before adding it.' :
+        'Prices shown include the UniFi markup where applicable. Later catalog edits will not change these proposal lines.'}
       footer={
         <>
           <div className="grow small muted" aria-live="polite">
-            {missingPrice ? `Enter a unit price for ${missingPrice.name}` :
+            {pending ? chosenList[0]?.name || 'Select a product' : missingPrice ? `Enter a unit price for ${missingPrice.name}` :
               chosen.size ? `${chosen.size} selected${location.trim() ? ` → ${location.trim()}` : ' (no room yet)'}` : replacing?'Select a replacement':'Select one or more products'}
           </div>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             variant="primary"
-            disabled={!chosen.size || !!missingPrice}
+            disabled={!chosen.size || !!missingPrice || staleMatch || (!!pending && !validQuantity)}
             onClick={() => {
               if (missingPrice) return;
-              onPick(chosenList, location.trim());
+              onPick(chosenList, location.trim(), pending ? Number(quantity) : undefined);
               onOpenChange(false);
             }}
           >
-            {replacing ? 'Replace item' : <>Add {chosen.size || ''} {chosen.size === 1 ? 'item' : 'items'}</>}
+            {pending ? 'Add to proposal' : replacing ? 'Replace item' : <>Add {chosen.size || ''} {chosen.size === 1 ? 'item' : 'items'}</>}
           </Button>
         </>
       }
     >
       <div className="stack">
         {!(data?.total === 0 && !q && !dq && !category && !chosen.size) && (
-        <div className="picker-controls">
+        <div className={pending ? 'picker-controls picker-match' : 'picker-controls'}>
           <div className="field grow">
             <label htmlFor={`${listId}-q`} className="sr-only">
               Search catalog
@@ -136,10 +148,17 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
               <span className="affix" aria-hidden>
                 {query.isFetching ? <Loader2 size={14} className="spin" /> : <Search size={14} />}
               </span>
-              <Input id={`${listId}-q`} placeholder="Search your catalog…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+              <Input id={`${listId}-q`} placeholder="Search your catalog…" value={q} onChange={(e) => {
+                setQ(e.target.value);
+                if (pending) setChosen(new Map());
+              }} autoFocus={!pending || !phone} />
             </div>
           </div>
-          <Field label="Category" className="picker-cat">
+          {pending ? (
+            <Field label="Quantity" error={validQuantity ? undefined : 'Enter a whole number from 1 to ' + LIMITS.quantityMax + '.'}>
+              {p => <Input {...p} type="number" inputMode="numeric" min={1} max={LIMITS.quantityMax} value={quantity} onChange={e => setQuantity(e.target.value)} />}
+            </Field>
+          ) : <Field label="Category" className="picker-cat">
             {(p) => (
               <Select {...p} value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">All categories</option>
@@ -150,7 +169,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
                 ))}
               </Select>
             )}
-          </Field>
+          </Field>}
           <Field label="Destination room" className="picker-room">
             {(p) => (
               <>
@@ -180,19 +199,21 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
               const custom = isPricePerQuote(p);
               const draft = quotePrices.get(p.id) ?? '';
               const price = custom ? quotePrice(draft) : productLinePrice(p);
-              const checked = chosen.has(p.id);
-              const allowed = custom ? checked || price !== null : canAddProduct(p);
+              const checked = pending ? chosen.get(p.id) === p : chosen.has(p.id);
+              const allowed = pending
+                ? p.pricingStatus === 'verified' && !custom && !isClientSupplied(p) && price !== null && price > 0 && price <= LIMITS.unitCentsMax
+                : custom ? checked || price !== null : canAddProduct(p);
               return (
                 <li key={p.id} className={`picker-item ${checked ? 'is-checked' : ''} ${allowed ? '' : 'is-blocked'}`}>
                   <label className="picker-label">
-                    <input type={replacing?"radio":"checkbox"} checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
+                    <input type={single ? "radio" : "checkbox"} name={single ? listId : undefined} checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
                     <ProductThumb src={p.imageUrl} alt={p.name} />
                     <span className="grow" style={{ minWidth: 0 }}>
                       <span className="picker-name truncate">{p.name}</span>
                       {p.category && <span className="picker-sub truncate">{p.category}</span>}
                       {!allowed && (
                         <span className="picker-why" id={`${p.id}-why`}>
-                          {custom ? 'Enter a price below to select this item.'
+                          {pending ? 'An approved catalog price is required.' : custom ? 'Enter a price below to select this item.'
                             : price === null ? 'Add a UniFi unit cost in Catalog before adding this item.'
                             : p.pricingStatus === 'needs_price' ? 'Approve the selling price in Catalog before adding this item.'
                             : 'The marked-up price exceeds the unit price limit.'}
@@ -204,7 +225,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
                       {custom ? <Badge plain>Per quote</Badge> : isClientSupplied(p) ? <Badge plain>Client supplied</Badge> : <PricingBadge status={p.pricingStatus} />}
                     </span>
                   </label>
-                  {custom && (
+                  {custom && !pending && (
                     <div style={{ padding: '0 12px 10px' }}>
                       <Field label="Unit price for this proposal (USD)" error={(draft || checked) && price === null ? 'Enter a positive amount with up to two decimal places.' : undefined}>
                         {props => (

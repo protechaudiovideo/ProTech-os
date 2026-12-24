@@ -1,3 +1,5 @@
+import { isResearchEnabled } from '../../openrouter/research';
+import { collectRequests, sourceProducts } from './estimate-sourcing';
 import { randomUUID } from 'node:crypto';
 import type { EstimateReport } from '@shared/estimating';
 import { estimateAI, isStandardEstimatePart, type EstimateOptions, type EstimatePass } from './estimate-ai';
@@ -134,7 +136,10 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
         // A correction can clarify the route without adding another product.
         if (corrected.plan.prewire?.length) draft.plan.prewire = corrected.plan.prewire;
         draft.options = corrected.options;
-        draft.searches = corrected.searches;
+        if (corrected.searches.length) {
+          draft.searches = corrected.searches;
+          draft.plan.pendingProducts = corrected.plan.pendingProducts;
+        }
         return false;
       }
       // Do not overwrite surviving evidence or bill an extra allowance a second time.
@@ -156,16 +161,27 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       );
     }
   }
-  // Standard assemblies are built once. Resolve only outstanding specialty
-  // searches for a designed estimate, using one add-only correction.
-  if (!first.designed || (first.specialtyRecovery && first.searches.length))
+  // Research receives public identifiers only. Keep the legacy correction
+  // when unconfigured, in blind runs and for non-product design issues.
+  const enabled = opts.db && !opts.blind && (!first.designed || first.specialtyRecovery) &&
+    await isResearchEnabled(opts.db).catch(() => false);
+  if (enabled) collectRequests(opts, draft);
+  const sourcing = enabled && draft.plan.pendingProducts?.length;
+  if (sourcing) {
+    try {
+      revisions.push(await sourceProducts(opts, id, deadline, draft));
+    } catch {
+      draft.plan.openQuestions.push('Correction unavailable. Check outstanding equipment before presentation.');
+    }
+  } else if (!first.designed || (first.specialtyRecovery && first.searches.length)) {
     await repair(1, first.designed ? [] : designFeedback(draft.plan));
+  }
   // Engineering inspects the corrected configuration. Its review can request one
   // more catalog pass. Reserve against the monthly allowance for every paid check.
   let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline, opts.blind);
   const unresolved = engineering.findings.filter((f) => f.startsWith('Critical'));
   const critical = unresolved.flatMap((f) => excerpts(f)).slice(0, 15);
-  if (!first.designed && !stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
+  if (!sourcing && !first.designed && !stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
     const updated = await reviewEstimate(opts.db, randomUUID(), draft.plan, deadline, opts.blind);
     engineering = {
       ...updated,
@@ -180,6 +196,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   }
   const gaps = review();
   draft.plan.openQuestions = groupRequirements(draft.searches, draft.plan.openQuestions);
+  if (draft.plan.pendingProducts?.length) draft.plan.finished = false;
   holdUnsupportedPromises(draft.plan, gaps);
   if (revisions.length === 2 && gaps.length)
     revisions[1].notes.push('Remaining gaps require review after two correction passes.');

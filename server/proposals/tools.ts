@@ -108,7 +108,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_pricing_check',
-  description: 'Check an Open proposal against current pricing rules, including crew labor, PM, mobilization, validity, discounts and payment terms. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
+  description: 'Check an Open proposal against current pricing rules, including unresolved pending equipment, crew labor, PM, mobilization, validity, discounts and payment terms. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
   input: { quoteId: recordId.describe('Proposal id from proposals_workspace') },
   handler: ({ quoteId }, { db }) => readProposal(async () => {
     const r = await rulesFor(db, quoteId, source());
@@ -122,13 +122,13 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_history',
-  description: 'Read engineeringHold (a null hold is not proof of review), the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
+  description: 'Read currentError (including blocked previews for unresolved products), engineeringHold (a null hold is not proof of review), the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
   input: { quoteId: recordId },
   handler: ({ quoteId }, { principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
     const result = await listPublications(ctx, tenantId, quoteId, canRead(principal, 'crm'));
     return {
-      quoteId, quoteStatus: result.quoteStatus, estimateReview: result.estimateReview, engineeringHold: result.engineeringHold, original: result.original, revision: result.revision,
+      quoteId, quoteStatus: result.quoteStatus, currentError: result.currentError, estimateReview: result.estimateReview, engineeringHold: result.engineeringHold, original: result.original, revision: result.revision,
       publications: result.publications.map(p => snapshot(p, result.current?.fingerprint)),
     };
   }),

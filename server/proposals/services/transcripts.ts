@@ -254,6 +254,7 @@ export async function linkTranscriptQuote(ctx: AppContext, principal: Principal,
 
 export interface DraftItemInput {
   productId: string;
+  pendingIndex?: number;
   quantity: number;
   location: string;
   system: string;
@@ -282,6 +283,10 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
     const priceCents = productLinePrice(p, rules);
     if (priceCents === null) {
       issues.push({ path: `${pathPrefix}.${i}.productId`, message: `Enter a unit cost for ${p.name} in the catalog before adding it.` });
+      return;
+    }
+    if (it.pendingIndex !== undefined && (p.pricingStatus !== 'verified' || priceCents <= 0)) {
+      issues.push({ path: `${pathPrefix}.${i}.productId`, message: 'Match pending equipment with a verified, priced catalog product.' });
       return;
     }
     lines.push({

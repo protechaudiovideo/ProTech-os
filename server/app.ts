@@ -13,6 +13,7 @@ import { orderLedgerRoutes } from './purchasing/ledger';
 import { nativeReturnRoutes, slackReturnRoutes } from './purchasing/native-returns';
 import { grokProbeRoutes } from './platform/grok-probe';
 import { releaseRoutes } from './platform/releases';
+import { openRouterRoutes } from './openrouter/routes';
 import { adminRoutes } from './admin/routes';
 import { coreRoutes } from './core/routes';
 import { fileRoutes } from './platform/files';
@@ -164,6 +165,7 @@ export function createApp(db: Db) {
   // The one admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
   api.use('/admin/integrations/google-calendar', calendarConnectionRoutes(db));
   api.use('/admin/integrations', integrationAdminRoutes(db));
+  api.use('/admin/openrouter', openRouterRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));

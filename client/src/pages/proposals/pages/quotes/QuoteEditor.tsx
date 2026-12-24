@@ -27,6 +27,7 @@ import { lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
+import { PendingProducts } from '../../components/quote/PendingProducts';
 import { LineEditor } from '../../components/quote/LineEditor';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
 import { Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Tabs, Textarea, useToast } from '../../components/ui';
@@ -97,11 +98,15 @@ function Editor({ quoteId }: { quoteId: string }) {
   const tabs = quote.original ? allowedTabs.filter(t => ['overview', 'quoting', 'protech', 'engineering'].includes(t.id))
     .map(t => ({ ...t, label: t.id === 'overview' ? 'Original' : t.id === 'quoting' ? 'Imported lines' : t.label })) : allowedTabs;
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? (quote.original ? 'overview' : 'quoting');
-  const setTab = (t: TabId) => setParams((p) => {
-    const n = new URLSearchParams(p);
-    n.set('tab', t);
-    return n;
-  }, { replace: true });
+  const [reviewPending, setReviewPending] = useState(false);
+  const setTab = (t: TabId) => {
+    setReviewPending(false);
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      n.set('tab', t);
+      return n;
+    }, { replace: true });
+  };
 
   const [dialog, setDialog] = useState<null | 'version' | 'template' | 'agent' | 'decline' | 'reopen' | 'win'>(null);
   const imported = quote.importedFrom === 'dtools';
@@ -131,7 +136,12 @@ function Editor({ quoteId }: { quoteId: string }) {
   };
 
   const [previewPath, setPreviewPath] = useState<string | null>(null);
-  const previewDisabled = saving || conflict || commandPending;
+  const hasPending = !!draft.pendingProducts?.length;
+  const reviewPricing = () => {
+    setTab('quoting');
+    setReviewPending(true);
+  };
+  const previewDisabled = hasPending || saving || conflict || commandPending;
   const openPreview = async (view: PresentationFormat | 'client' | 'print') => {
     if (previewDisabled || (dirty && !(await save()))) return;
     const suffix = view === 'client' ? '' : view === 'print' ? '?print=1' : presentationSearch(view);
@@ -170,6 +180,20 @@ function Editor({ quoteId }: { quoteId: string }) {
     }
     setTab('review');
   };
+
+  const pendingReview = (
+    <PendingProducts items={draft.pendingProducts} review={reviewPending} editor={locked || saving || commandPending ? undefined : {
+      lines: draft.lines,
+      resolve: (item, line) => setDraft(d => {
+        if (!d.pendingProducts?.includes(item)) return d;
+        return {
+          ...d,
+          pendingProducts: d.pendingProducts.filter(p => p !== item),
+          lines: line ? [...d.lines.filter(l => !isProjectFee(l)), line, ...d.lines.filter(isProjectFee)] : d.lines,
+        };
+      }),
+    }} />
+  );
 
   const jump = tab === 'quoting' && !phone && <button className="qe-jump" type="button" title="View proposal totals" onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({block:'center'})}>
             {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
@@ -310,9 +334,12 @@ function Editor({ quoteId }: { quoteId: string }) {
         <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
       )}
 
-      {!quote.original && tab !== 'review' && phone && previewActions()}
+      {!quote.original && tab !== 'review' && phone && !hasPending && previewActions()}
       <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
 
+      {tab !== 'quoting' && hasPending && (
+        <Banner kind="warn">Resolve pending products before presenting. <button type="button" className="underline" onClick={reviewPricing}>Review pricing</button></Banner>
+      )}
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
         {tab === 'engineering' && (
           <div className="stack">
@@ -326,6 +353,7 @@ function Editor({ quoteId }: { quoteId: string }) {
           <div className="qe-quoting">
             <div style={{ minWidth: 0 }}>
               <LineEditor
+                pendingReview={pendingReview}
                 lines={quote.original ? draft.lines : draft.lines.filter(l => !isProjectFee(l))}
                 onChange={(lines) => setDraft((d) => ({ ...d, lines: [...lines, ...d.lines.filter(isProjectFee)] }))}
                 totals={totals}
@@ -359,6 +387,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         {tab === 'terms' && <TermsSection draft={draft} setDraft={setDraft} disabled={locked} totals={totals} />}
         {tab === 'plans' && <PlansSection totalCents={totals?.totalCents??0} plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
         {tab === 'protech' && <ProTechTab onFix={key => {
+            if (key === 'pending_equipment') return reviewPricing();
             const target = key === 'validity' || key === 'discount' ? 'overview' : key === 'service_plan' ? 'plans' : 'quoting';
             setTab(target);
             requestAnimationFrame(() => {

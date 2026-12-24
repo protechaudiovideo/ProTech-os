@@ -65,6 +65,7 @@ export interface ConsultationDetail extends ConsultationListItem {
   openQuestionList: string[];
   operatorNotes: string | null;
   draft: null | {
+    pendingProducts?: import('./estimating').PendingProduct[];
     title: string;
     summary: string;
     scope: string;

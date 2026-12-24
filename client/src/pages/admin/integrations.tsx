@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, Camera, List, ChevronRight, Hash, Mail, Mic, Phone, Sparkles, CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
+import { AudioLines, Camera, List, ChevronRight, Hash, Mail, Mic, Phone, Sparkles, Route, CalendarCheck, CheckCircle2, CircleAlert, CirclePause, Copy, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,6 +16,7 @@ import { ClientPortalCard, usePortalSettings } from './client-portal-card';
 import { CompanyCamCard, CONNECTION_KEY, type CompanyCamConnection } from './companycam-card';
 import { GoogleCalendarConnectionSection, type CalendarConnection } from './google-calendar-section';
 import { Tag } from '../clean-kit';
+import { OpenRouterCard, OpenRouterState, useOpenRouter } from './openrouter-card';
 
 interface EventRow { id: string; kind: string; status: string; summary: string; createdAt: string }
 interface KeyState { source: 'settings' | 'pasted' | null; hint: string | null }
@@ -70,6 +71,7 @@ type Entry = {
 export function IntegrationsPage() {
   const { data, isLoading, isError, refetch } = useQuery<ListResponse>({ queryKey: [KEY] });
   const portal = usePortalSettings();
+  const router = useOpenRouter();
   const company = useQuery<CompanyCamConnection>({ queryKey: [CONNECTION_KEY] });
   const search = new URLSearchParams(useSearch());
   const section = search.has('calendar') || search.has('calendar_error') ? 'google_calendar' : search.get('section');
@@ -89,6 +91,11 @@ export function IntegrationsPage() {
       ? <Tag tone="good">Keys saved</Tag> : <Tag tone="warn">Setup needed</Tag>,
     editor: <SharedAiCard details={providers} />,
   });
+  entries.set('openrouter', {
+    key: 'openrouter', name: 'OpenRouter', icon: Route, detail: 'Product research, testing and limits',
+    status: <OpenRouterState router={router} />,
+    editor: <OpenRouterCard router={router} connection={search.get('connection')} />,
+  });
   const delivery = portal.data?.status;
   const email = delivery?.email.held === null;
   const sms = delivery?.sms.held === null;
@@ -106,7 +113,7 @@ export function IntegrationsPage() {
   });
   const groups = [
     { title: 'Scheduling and communication', keys: ['google_calendar', 'slack', 'justcall', 'client-portal'] },
-    { title: 'Meetings and AI', keys: ['fireflies', 'plaud', 'ai'] },
+    { title: 'Meetings and AI', keys: ['fireflies', 'plaud', 'ai', 'openrouter'] },
     { title: 'Maintenance', keys: ['companycam'] },
   ];
   const selected = section ? entries.get(section) : undefined;

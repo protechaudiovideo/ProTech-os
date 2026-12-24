@@ -37,7 +37,7 @@ registerTool({
   prefix: 'consultations',
   module: 'proposals',
   access: 'write',
-  description: 'One consultation: status and reason, transcript by speaker including long pasted turns, the complete stored recorder summary, the customer (or suggested customers), the draft (lines with room, quantity and sell price; labor hours), open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
+  description: 'One consultation: status and reason, transcript by speaker including long pasted turns, the complete stored recorder summary, the customer (or suggested customers), the original draft (priced lines, labor hours and pendingProducts excluded from totals). Read the linked proposal for current pricing and resolution status. Also returns open questions, the proposal it became and the drafting runs (time, tokens, estimated cost). Needs Proposals edit. Read-only.',
   input: { id: z.string().uuid().describe('Consultation id from consultations_list') },
   async handler({ id }, { db }) {
     const row = await getConsultationRow(db, id);
@@ -52,7 +52,7 @@ registerTool({
   module: 'proposals',
   access: 'write',
   strictInput: true,
-  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Drafts from a saved consultation use its transcript and recorder summary together, with confirmed staff clarifications taking precedence. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
+  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. When configured, unresolved public product identifiers may go to OpenRouter for research. Confirmed manufacturer SKUs can enter the catalog as needs_price with no approved selling price. Uncertain equipment stays pending for review. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Drafts from a saved consultation use its transcript and recorder summary together, with confirmed staff clarifications taking precedence. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
 
   input: {
     revise: z.boolean().optional().describe('Only when an editor explicitly wants another version of a saved internal draft.'),

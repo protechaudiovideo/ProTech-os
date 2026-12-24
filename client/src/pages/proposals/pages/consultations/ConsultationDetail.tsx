@@ -1,3 +1,4 @@
+import { PendingProducts } from '../../components/quote/PendingProducts';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // One consultation (CNS-060..CNS-064): the transcript by speaker, the recorder's summary, the customer (pick or
 // change), open questions, the saved draft (by room) and the proposal it became, Retry / Draft again,
@@ -232,6 +233,10 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
             <span><strong>{d.laborHours}</strong> labor hours</span>
             <span className="muted">PM, mobilization, service plans and payment terms are added by the pricing rules.</span>
           </div>
+          <PendingProducts items={d.pendingProducts} />
+          {!!d.pendingProducts?.length && c.quote && (
+            <p className="xs muted">This is the original draft. <Link to={'/quotes/' + c.quote.id}>Review current pricing in the proposal</Link></p>
+          )}
           {byRoom.map(([room, lines]) => (
             <div key={room} className="cns-room">
               <div className="xs muted cns-room-name">{room}</div>

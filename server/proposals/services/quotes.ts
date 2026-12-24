@@ -126,6 +126,7 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
   const content = JSON.stringify({
     title: q.title,
     lines: q.lines,
+    pendingProducts: q.pendingProducts,
     discountBps: q.discountBps,
     taxBps: q.taxBps,
     laborTaxBps: q.laborTaxBps,
@@ -288,6 +289,10 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   const opp = await requireOpenOpportunity(env, quote.opportunityId, 'editing this proposal');
   void opp;
   const { expiresOn, ...contentPatch } = patch;
+  if (!agentEdit && env.principal.via === 'token' && patch.pendingProducts !== undefined &&
+      canonicalJson(patch.pendingProducts) !== canonicalJson(quote.pendingProducts ?? [])) {
+    throw conflict('Use the draft proposal edit tool to match pending products to verified catalog items.', 'pending_equipment');
+  }
   if (env.tenantId === PROTECH_TENANT && quote.companyIntro) {
     if (contentPatch.companyIntro !== undefined && !contentPatch.companyIntro.trim()) throw invalid('Enter a company introduction.');
     if (contentPatch.serviceTerms !== undefined && !contentPatch.serviceTerms.trim()) throw invalid('Enter the terms of service.');

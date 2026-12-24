@@ -86,7 +86,7 @@ export function ReviewTab({
   const current = pubs.data?.current ?? null;
   const engineeringHold = pubs.data?.engineeringHold;
   const estimate = pubs.data?.estimateReview;
-  const preventPresentation = !!engineeringHold || pubs.isError || pubs.isFetching || estimate === 'pending' || estimate === 'required';
+  const preventPresentation = !!draft.pendingProducts?.length || !!engineeringHold || pubs.isError || pubs.isFetching || estimate === 'pending' || estimate === 'required';
   const previewDoc = dirty || !current ? localDoc : { ...current.document, allowances: current.allowances };
   const publications = pubs.data?.publications ?? [];
   const matching = publications.find((p) => current && p.fingerprint === current.fingerprint);

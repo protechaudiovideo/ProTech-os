@@ -189,6 +189,10 @@ export async function estimate(
     hours: totals.hours,
   });
   const report: EstimateReport = {
+    ...(plan.pendingProducts?.length ? {
+      pendingProducts: plan.pendingProducts.map(({ evidence, ...product }) =>
+        params.blind ? product : { ...product, evidence }),
+    } : {}),
     ...(params.recorderSummary ? {
       sourceCounts: {
         transcriptExcerpts: cleanTranscript(transcript).length,

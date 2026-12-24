@@ -102,6 +102,7 @@ export async function consultationDetail(db: Db, c: Consultation): Promise<Consu
     openQuestionList: c.openQuestions,
     operatorNotes: c.operatorNotes,
     draft: d ? {
+      pendingProducts: d.pendingProducts,
       title: d.title, summary: d.summary, scope: d.scope, assumptions: d.assumptions, rooms: d.rooms,
       lines: d.lines.map((l) => ({ key: l.key, name: l.name, manufacturer: l.manufacturer, model: l.model, quantity: l.quantity, room: l.room, system: l.system, note: l.note, unitPriceCents: l.priceCents, laborHoursPerUnit: l.laborHoursPerUnit })),
       labor: d.labor,

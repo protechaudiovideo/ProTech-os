@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { EquipmentCheck, EstimateHistory, EstimateReport, EstimateRun } from '@shared/estimating';
 import { formatCents } from '@shared/proposals/money';
+import { PendingProducts } from '../../components/quote/PendingProducts';
 import { Badge, Banner, Button } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
@@ -123,6 +124,7 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
           </Button>
         </div>
       )}
+      {!running && replay && <PendingProducts items={run?.report?.pendingProducts} />}
       {!running && run?.report && <Report report={run.report} />}
       {!running && run && <Usage run={run} />}
     </section>
@@ -268,7 +270,7 @@ function Report({ report: r }: { report: EstimateReport }) {
     ...eng.findings.filter(note => note.startsWith('Critical')),
   ])];
   const issues = [...new Set([...critical, ...(r.completeness?.priorities ?? []), ...gaps.map(gap => gap.question), ...r.questions, ...r.checks])];
-  const ready = !!r.items.length && eng.status === 'completed' && !!eng.sources?.length && !critical.length;
+  const ready = !r.pendingProducts?.length && !!r.items.length && eng.status === 'completed' && !!eng.sources?.length && !critical.length;
   return (
     <div className="est-report">
       {(!!critical.length || !r.items.length) && (
@@ -277,7 +279,7 @@ function Report({ report: r }: { report: EstimateReport }) {
         </Banner>
       )}
       <dl className="est-metrics">
-        <div><dt>{critical.length || !r.items.length ? 'Priced so far' : 'Estimate'}</dt><dd>{formatCents(r.totalCents)}</dd></div>
+        <div><dt>{critical.length || r.pendingProducts?.length || !r.items.length ? 'Priced so far' : 'Estimate'}</dt><dd>{formatCents(r.totalCents)}</dd></div>
         <div><dt>Labor</dt><dd>{hours(r.hours)}</dd></div>
         <div><dt>Similar proposals</dt><dd>{history.matches.length}</dd></div>
         <div><dt>Review items</dt><dd>{issues.length}</dd></div>

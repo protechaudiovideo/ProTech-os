@@ -215,6 +215,7 @@ export function contentOf(q: Quote | QuoteContent): QuoteContent {
   return {
     title: q.title,
     lines: q.lines,
+    pendingProducts: q.pendingProducts,
     discountBps: q.discountBps,
     taxBps: q.taxBps,
     laborTaxBps: q.laborTaxBps,
