@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { useSectionAnchor } from './use-section-anchor';
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -112,7 +113,7 @@ export function PilotHeader({ kind, search, action, filters, more }: {
       <AppBackButton />
       <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} items={items} /></h1>
       <div className="pilot-dock">
-        <div className="pilot-search">{search}</div>
+        <SearchSurface>{search}</SearchSurface>
         {action && <div className="pilot-action">{action}</div>}
       </div>
       {filters && <div className="pilot-filter">{filters}</div>}

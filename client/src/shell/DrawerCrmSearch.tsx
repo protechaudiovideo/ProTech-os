@@ -72,7 +72,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
               <h2 className="text-base font-semibold">Search CRM</h2>
               <button type="button" className="min-h-11! text-sm font-medium text-brand" onClick={() => dialog.current?.close()}>Cancel</button>
             </div>
-            <div className="mb-2 flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-surface-sunk px-3 focus-within:border-ink-muted">
+            <div data-design-search="crm" className="mb-2 flex h-11 shrink-0 items-center gap-2 px-3">
               <Search aria-hidden className="size-4 shrink-0 text-ink-muted" />
               <input
                 ref={input}

@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
@@ -6,8 +7,6 @@ import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
-import { GlassLayer, GlassSurfaceLayer, SURFACE_STYLE, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
-import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
 import { SETTINGS_ITEM, isNavActive } from './nav-model';
 
 export function SidebarSettings() {
@@ -76,15 +75,10 @@ export function SidebarSearch() {
   );
 }
 
-/** The search pill samples the surrounding search row. */
-const SEARCH_OPTICS: GlassOptics = { borderColor: '#000000', borderAlpha: 0.1, borderWidth: 0.5, dark: { tint: 0.6, borderColor: '#ffffff', borderAlpha: 0.18 } };
-
 interface SearchGroup { type: string; label: string; items: Array<{ id: string; title: string; subtitle: string | null; url: string }> }
 
 // Federated search (TOD-040..TOD-043) only returns results for modules the person can open.
 function SearchField() {
-  const pill = useGlassHost<HTMLDivElement>(true);
-  const results = useGlassHost<HTMLDivElement>(true);
   const { isMobile, setOpenMobile } = useSidebar();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -140,49 +134,40 @@ function SearchField() {
   let index = -1;
   return (
     <div ref={box} className="min-w-0 flex-1 md:relative">
-      <div
-        ref={pill.ref}
-        data-glass-host={pill.on ? '' : undefined}
-        className={cn('relative', pill.on && 'rounded-full border border-input bg-background/70')}
-        style={pill.on ? SURFACE_STYLE : undefined}
-      >
-      {pill.on && <GlassLayer material="clear" tint={0.55} swell={false} pull={false} backdrop="[data-sidebar-search-area]" optics={SEARCH_OPTICS} />}
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        id="global-search-input"
-        type="search"
-        value={q}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={onKeyDown}
-        placeholder={isMobile ? 'Search' : 'Search ProTech OS'}
-        className={cn('peer h-11 rounded-full! pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14', pill.on && 'border-transparent bg-transparent shadow-none')}
-        aria-label="Search ProTech OS"
-        aria-keyshortcuts="/"
-        role="combobox"
-        aria-expanded={showResults}
-        aria-controls={showResults ? 'global-search-results' : undefined}
-        aria-activedescendant={activeId}
-        data-testid="input-search"
-      />
-      {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex h-11 w-14 -translate-y-1/2 items-center justify-center rounded-full text-sm md:size-10 md:text-lg"
-        onClick={() => { setQ(''); setActive(0); focusSearch(); }}>{isMobile ? 'Clear' : '×'}</button>}
-      {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
-      </div>
+      <SearchSurface sidebar>
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="global-search-input"
+          type="search"
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+          placeholder={isMobile ? 'Search' : 'Search ProTech OS'}
+          className={cn('peer h-11 rounded-full! pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14')}
+          aria-label="Search ProTech OS"
+          aria-keyshortcuts="/"
+          role="combobox"
+          aria-expanded={showResults}
+          aria-controls={showResults ? 'global-search-results' : undefined}
+          aria-activedescendant={activeId}
+          data-testid="input-search"
+        />
+        {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex h-11 w-14 -translate-y-1/2 items-center justify-center rounded-full text-sm md:size-10 md:text-lg"
+          onClick={() => { setQ(''); setActive(0); focusSearch(); }}>{isMobile ? 'Clear' : '×'}</button>}
+        {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
+      </SearchSurface>
       <span role="status" className="sr-only">{showResults && !searching ? flat.length + ' search results' : ''}</span>
       {showResults && (
         <div
-          ref={results.ref}
           id="global-search-results"
           role="listbox"
           className={cn('absolute z-30 overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md',
-            isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]',
-            results.on && 'flex flex-col overflow-visible')}
+            isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]')}
           data-testid="search-results"
-          {...surfaceHostProps(results.on, isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined)}
+          style={isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined}
         >
-          {results.on && <GlassSurfaceLayer />}
-          <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>
+          <div className="contents">
           {groups.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted-foreground">{searching ? 'Searching…' : 'No matches. Try a client, project or file name.'}</p>
           ) : (
