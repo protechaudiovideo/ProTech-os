@@ -2,6 +2,8 @@
 
 ## Recording intake
 
+Send the complete transcript with speaker labels and the full PLAUD summary in separate fields. The sales estimator uses the transcript and confirmed staff clarifications. The summary remains available for review. Intake no longer clips long summaries, transcripts or speaker turns by character count. Incomplete pages still require assembly before submission. Transport size limits still apply. If a complete draft exceeds the AI request budget, review the saved source before retrying. No automatic extra paid calls or historical imports.
+
 Use a separate Plaud automation for ProTech OS. Keep the existing GrokBot route until the new delivery has been verified. Use the Transcript & Summary Ready trigger and map a stable recording ID, title, time, duration, transcript and summary to the private Zapier POST address generated in Settings → Integrations → Plaud recorder. Limit intake to company consultations. Never include credentials or original recordings in setup examples.
 
 New Plaud and Zapier recordings starting with [Sales] go to the OpenAI pilot once a dedicated key passes the sample test. [Client] stays notes-only. Pasted transcripts and manual uploads require a Proposals editor to request a draft. Deepgram handles missing transcripts from audio. No historical backfill, client delivery or purchase is triggered. Claude is disabled.

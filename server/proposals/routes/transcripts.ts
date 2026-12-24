@@ -8,14 +8,14 @@ import { analyzeTranscript } from '../services/ai/analyze';
 import { aiReadiness } from '../services/ai/providers';
 import { importTranscript, linkTranscriptQuote, listTranscripts, transcriptDetail } from '../services/transcripts';
 
-const IMPORT_BODY_BYTES = 600_000; // 100,000 characters of transcript (UTF-8, JSON-escaped) plus metadata
+const IMPORT_BODY_BYTES = 600_000; // Bound the encoded request, including metadata, without clipping transcript text.
 
 export function registerTranscriptRoutes(app: Hono<AppEnv>): void {
   /** Config readiness + recent owned session summaries (latest 100). */
   app.get('/api/proposal-assistant', async (c) => {
     const p = requireOwner(c);
     const ctx = c.get('ctx');
-    return c.json({ ai: aiReadiness(ctx.config), ...await listTranscripts(ctx, p.tenantId), limits: { minChars: LIMITS.transcriptMinChars, maxChars: LIMITS.transcriptMaxChars, fileBytes: LIMITS.transcriptFileBytes } });
+    return c.json({ ai: aiReadiness(ctx.config), ...await listTranscripts(ctx, p.tenantId), limits: { minChars: LIMITS.transcriptMinChars, fileBytes: LIMITS.transcriptFileBytes } });
   });
 
   /** Import transcript metadata/text. 201 for a new session, 200 when the identical source was already imported. */

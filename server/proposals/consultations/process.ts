@@ -337,7 +337,7 @@ export async function requeue(db: Db, id: string, opts: { redraft?: boolean; req
   const patch: Partial<typeof consultations.$inferInsert> = { status: 'received', statusReason: null, attempts: 0, updatedAt: new Date() };
   if (opts.requested) patch.statusReason = REQUESTED;
   if (opts.redraft) patch.draft = null;
-  if (opts.notes !== undefined) patch.operatorNotes = opts.notes?.trim() ? opts.notes.trim().slice(0, 4000) : null;
+  if (opts.notes !== undefined) patch.operatorNotes = opts.notes?.trim() ? opts.notes.trim() : null;
   const [row] = await db.update(consultations).set(patch).where(and(eq(consultations.id, id), or(isNull(consultations.leaseUntil), lt(consultations.leaseUntil, new Date()))!)).returning();
   return row ?? null;
 }

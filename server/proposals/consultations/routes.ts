@@ -23,7 +23,7 @@ import { AppError } from '../http/errors';
 import { rateLimit } from '../../lib/rate-limit';
 import { getStorage } from '../../platform/files';
 import { getIntegrationSetting, recordEvent } from '../../integrations/settings';
-import { fileRecording, httpsUrl, MAX_TRANSCRIPT_CHARS, normalizePlaudPayload, segmentsFromText } from './intake';
+import { fileRecording, httpsUrl, normalizePlaudPayload, segmentsFromText } from './intake';
 import { processConsultation, requeue, setCustomer } from './process';
 import { sampleDraft, OpenAIDraftError } from './openai-draft';
 import { saveRulesSource, checkSalesKey, eligibleRecording, salesKey, generateWebhookSecret, pasteKey, removePastedKey, webhookSecretForSignature, webhookSecretMatches } from './settings';
@@ -68,7 +68,7 @@ export function consultationRoutes(db: Db) {
   r.post('/', wrap(async (req, res) => {
     const b = parseBody(z.object({
       title: z.string().trim().min(1).max(200),
-      transcript: z.string().max(MAX_TRANSCRIPT_CHARS).optional(),
+      transcript: z.string().optional(),
       audioUrl: z.string().max(2000).optional(),
       recordedAt: z.string().max(40).optional(),
       customerId: z.string().uuid().optional(),
@@ -140,7 +140,7 @@ export function consultationRoutes(db: Db) {
     const pilot = !anthropicEnabled();
     if (pilot && !(await salesKey(db))) throw badRequest('Automatic drafting is disabled.', 'provider_disabled');
     const id = uuidParam.parse(req.params.id);
-    const { notes } = parseBody(z.object({ notes: z.string().max(4000).nullable().optional() }), req);
+    const { notes } = parseBody(z.object({ notes: z.string().nullable().optional() }), req);
     const row = await detailOrThrow(db, id);
     if (pilot && !eligibleRecording(row)) throw badRequest('Use a sales consultation or a manually entered transcript.');
     if (!row.transcript?.trim() && !row.segments.length) throw badRequest('There is no transcript to draft from yet.');

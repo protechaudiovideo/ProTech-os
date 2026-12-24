@@ -260,6 +260,17 @@ describe('agent REST adapter', () => {
     expect(scoped.body.result).toMatchObject({ clients: [], opportunities: [], proposals: [], projects: [] });
   });
 
+  it('imports the full PLAUD transcript beyond the former Studio character ceiling', async () => {
+    const s = await setup();
+    const transcript = 'We discussed the den. '.repeat(5_000) + 'Final decision: prewire only.';
+    const imported = await call(s.env, s.owner, 'fieldline_import_transcript', {
+      opportunityId: s.opportunityId, title: 'Walkthrough', sourceKind: 'plaud-mcp', sourceId: 'walkthrough-long', transcript,
+    });
+    expect(imported.status).toBe(200);
+    expect(imported.body.result.session.transcript).toBe(transcript);
+    expect(imported.body.result.session.segments.at(-1).text).toContain('prewire only.');
+  });
+
   it('deduplicates transcript imports by source identity and refuses changed content', async () => {
     const s = await setup();
     const again = await call(s.env, s.owner, 'fieldline_import_transcript', { opportunityId: s.opportunityId, title: 'TEST agent call', sourceKind: 'plaud-mcp', sourceId: 'plaud-file-123', transcript: TRANSCRIPT });

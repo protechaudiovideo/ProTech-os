@@ -51,6 +51,15 @@ describe('Sales transcript drafting with OpenAI', () => {
     expect(JSON.parse(body.input).products).toEqual([{ id: 'p1', name: 'U7 Pro', manufacturer: 'UniFi', model: 'U7-Pro', sku: 'U7-Pro', category: 'Networking' }]);
   });
 
+  it('preserves late evidence after a long walkthrough', async () => {
+    const opts = fixture();
+    const transcript = 'Walkthrough. '.repeat(6500) + quote;
+    await draftWithOpenAI({ ...opts, consultation: { ...consultation, transcript } });
+    const body = JSON.parse(String(opts.fetch.mock.calls[0][1]?.body));
+    expect(JSON.parse(body.input).transcript.at(-1)).toBe(quote);
+    expect(opts.fetch).toHaveBeenCalledOnce();
+  });
+
   it('withholds invented, ambiguous, uncited and repeated lines', async () => {
     for (const items of [
       [item, item], [{ ...item, room: 'Basement' }], [{ ...item, productId: 'p2' }],
@@ -88,10 +97,11 @@ describe('Sales transcript drafting with OpenAI', () => {
     expect(plan.openQuestions).toEqual(['Which cable?', 'Confirm assumption: Existing conduit']);
   });
 
-  it('refuses untagged webhook recordings, oversized transcripts and invalid responses without retries', async () => {
+  it('refuses untagged webhook recordings, oversized request payloads and invalid responses without retries', async () => {
     const opts = fixture();
     await expect(draftWithOpenAI({ ...opts, consultation: { ...consultation, title: 'Personal' } })).rejects.toMatchObject({ retryable: false });
-    await expect(draftWithOpenAI({ ...opts, consultation: { ...consultation, transcript: 'x'.repeat(81000) } })).rejects.toMatchObject({ retryable: false });
+    await expect(draftWithOpenAI({ ...opts, consultation: { ...consultation, transcript: 'Walkthrough. '.repeat(10000) } }))
+      .rejects.toMatchObject({ retryable: false, message: expect.stringContaining('exceeds the single-pass budget') });
     expect(opts.fetch).not.toHaveBeenCalled();
     await expect(draftWithOpenAI(fixture({ ...answer, price: 35 }))).rejects.toMatchObject({ retryable: false });
     await expect(draftWithOpenAI({ ...opts, fetch: async () => new Response('private provider error', { status: 429 }) }))

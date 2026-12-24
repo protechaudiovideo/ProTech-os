@@ -144,8 +144,9 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
     await page.getByTestId('button-redraft').click();
     await expect(page.getByRole('dialog')).toContainText('OpenAI');
     await expect(page.getByTestId('input-redraft-notes')).toBeVisible();
-    await page.getByTestId('input-redraft-notes').fill('The electrician is pulling the kitchen wire.');
-    await expect(page.getByTestId('input-redraft-notes')).toHaveValue('The electrician is pulling the kitchen wire.');
+    const details = 'Confirm the cable route. '.repeat(200) + 'The electrician is pulling the kitchen wire.';
+    await page.getByTestId('input-redraft-notes').fill(details);
+    await expect(page.getByTestId('input-redraft-notes')).toHaveValue(details);
     await noSidewaysScroll(page);
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   });

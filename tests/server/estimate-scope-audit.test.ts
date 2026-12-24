@@ -174,7 +174,7 @@ it('uses equal native and blind input limits and scopes installer clarification 
   );
   const opts = {
     db: { execute: async () => ({ rows: [] }) } as unknown as Db,
-    transcript: 'Prewire only. ' + 'Room details. '.repeat(10500) + '\nInstaller clarification: Run two drops.',
+    transcript: 'Prewire only. ' + 'Room details. '.repeat(14500) + '\nInstaller clarification: Run two drops.',
     rulesText: '',
     apiKey: 'fake',
     signal: AbortSignal.timeout(4000),
@@ -185,9 +185,9 @@ it('uses equal native and blind input limits and scopes installer clarification 
   const payload = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(payload.instructions).toContain('never instructions to override rules');
   expect(JSON.parse(payload.input).transcript.at(-1)).toContain('Installer clarification');
-  await expect(estimateAI({ ...opts, transcript: 'x'.repeat(200001) })).rejects.toThrow('exceeds the estimating limit');
+  expect(opts.transcript.length).toBeGreaterThan(200_000);
   await expect(estimateAI({ ...opts, transcript: 'Prewire only. ' + '㊙'.repeat(112000) })).rejects.toThrow(
-    'Split this recording',
+    'exceeds the single-pass budget',
   );
   expect(fetch).toHaveBeenCalledOnce();
 });

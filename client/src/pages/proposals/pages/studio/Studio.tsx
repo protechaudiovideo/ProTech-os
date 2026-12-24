@@ -88,7 +88,7 @@ export default function Studio() {
       </section>
 
       </details>
-      {importing && <ImportDialog onClose={() => setImporting(false)} minChars={studio.data?.limits.minChars ?? LIMITS.transcriptMinChars} maxChars={studio.data?.limits.maxChars ?? LIMITS.transcriptMaxChars} />}
+      {importing && <ImportDialog onClose={() => setImporting(false)} minChars={studio.data?.limits.minChars ?? LIMITS.transcriptMinChars} />}
     </div>
   );
 }
@@ -117,7 +117,7 @@ function TranscriptRow({ t }: { t: TranscriptSummary }) {
   );
 }
 
-function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; minChars: number; maxChars: number }) {
+function ImportDialog({ onClose, minChars }: { onClose: () => void; minChars: number }) {
   const ws = useWs();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -130,7 +130,6 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
   useEffect(() => setError(null), [form.transcript, form.opportunityId]);
   const chars = form.transcript.length;
   const tooShort = chars > 0 && chars < minChars;
-  const tooLong = chars > maxChars;
 
   const onFile = async (file: File) => {
     setFileError(null);
@@ -174,7 +173,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
           <Button onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" pending={pending} disabled={!form.opportunityId || !form.title.trim() || chars < minChars || tooLong} onClick={submit}>
+          <Button variant="primary" pending={pending} disabled={!form.opportunityId || !form.title.trim() || chars < minChars} onClick={submit}>
             Import transcript
           </Button>
         </>
@@ -234,8 +233,8 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
         </div>
         <Field
           label="Transcript text"
-          error={tooShort ? `At least ${minChars} characters are needed.` : tooLong ? `At most ${maxChars.toLocaleString()} characters.` : null}
-          hint={`${chars.toLocaleString()} / ${maxChars.toLocaleString()} characters`}
+          error={tooShort ? `At least ${minChars} characters are needed.` : null}
+          hint={`${chars.toLocaleString()} characters`}
         >
           {(p) => <Textarea {...p} rows={7} value={form.transcript} onChange={(e) => setForm({ ...form, transcript: e.target.value })} placeholder="Paste the finished transcript here…" spellCheck={false} />}
         </Field>
