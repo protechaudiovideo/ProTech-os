@@ -21,10 +21,14 @@ interface Settings {
 interface Resp { settings: Settings; status: { email: { on: boolean; held: string | null }; sms: { on: boolean; held: string | null }; outboundEnabled: boolean } }
 const KEY = '/api/client-portal/settings';
 
+export function usePortalSettings() {
+  return useQuery<Resp>({ queryKey: [KEY] });
+}
+
 export function ClientPortalCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data } = useQuery<Resp>({ queryKey: [KEY] });
+  const { data } = usePortalSettings();
   const [form, setForm] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (data && !form) setForm(data.settings); }, [data, form]);

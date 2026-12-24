@@ -56,6 +56,7 @@ export function GoogleCalendarConnectionSection({ connection }: { connection: Ca
     if (!ok && !err) return;
     if (ok === 'connected') toast({ title: 'Google Calendar connected' });
     if (err) toast({ title: 'Google Calendar not connected', description: CONNECT_ERRORS[err] ?? 'Something went wrong.', variant: 'destructive' });
+    q.set('section', 'google_calendar');
     q.delete('calendar');
     q.delete('calendar_error');
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${q.size ? `?${q}` : ''}${window.location.hash}`);
