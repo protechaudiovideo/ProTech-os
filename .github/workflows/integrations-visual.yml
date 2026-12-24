@@ -1,0 +1,64 @@
+name: Integrations visual check
+on:
+  push:
+    branches: [codex/integrations-visual-check-dec24]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: protech_os_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Compare the admin directory on local fixture data
+        run: |
+          git show f4c95234afda08a91047db7dc79145ade623bd0a:client/src/pages/admin/integrations.tsx > client/src/pages/admin/before.tsx
+          sed -i "/import { IntegrationsPage }/a import { IntegrationsPage as BeforePage } from '@/pages/admin/before';" client/src/App.tsx
+          sed -i '/component={IntegrationsPage}/a\        {user.isAdmin \&\& <Route path="/admin/before" component={BeforePage} />}' client/src/App.tsx
+          cat >tests/e2e/compare-integrations.spec.ts <<'EOF'
+          import { test, expect } from '@playwright/test';
+          import { login } from './login';
+          test('layout', async ({page})=>{
+            test.setTimeout(90000);
+            await login(page,'admin@e2e.test');
+            for(const width of [393,1440,320,820]){
+              await page.setViewportSize({width,height:width>900?990:852});
+              for (const view of ['before','integrations']){
+                await page.goto('/admin/'+view);
+                await page.getByTestId(view==='before'?'card-client-portal':'service-client-portal').waitFor();
+                await page.getByTestId(view==='before'?'card-integration-google_calendar':'service-google_calendar').waitFor();
+                await page.evaluate(()=>document.fonts.ready.then(()=>true));
+                await page.screenshot({path:'captures/'+view+width+'.png'});
+                if(view==='integrations')expect.soft(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+              }
+            }
+          });
+          EOF
+          npx playwright test compare-integrations.spec.ts --project desktop --retries 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrations-layout
+          path: captures/*.png
+          retention-days: 3
+      - run: npx playwright test '(^|/)integrations.spec.ts' 'calendar-connection.spec.ts' --retries 0
