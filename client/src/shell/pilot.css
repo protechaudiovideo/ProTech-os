@@ -33,7 +33,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: linear-gradient(transparent,hsl(var(--canvas) / .84) 70%);
+  /* Only the search pill and action paint above the scrolling list. */
+  background: transparent;
   pointer-events: none;
 }
 .pilot-search, .pilot-action { display: flex; align-items: center; pointer-events: auto; }
