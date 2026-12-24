@@ -176,3 +176,37 @@ test('device opt-out keeps both CSS and rendered glass off', async ({ page }) =>
   await search.locator('input').fill('test');
   await expect(search.locator('input')).toBeFocused();
 });
+
+test('a long detail title keeps its back arrow and single action beside it on phones', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone toolbar');
+  await login(page, 'admin@e2e.test');
+  const id = '00000000-0000-4000-8000-000000000000';
+  const createdAt = '2026-12-21T15:30:00Z';
+  await page.route('**/api/proposals/os/consultations/' + id, route => route.fulfill({ json: {
+    id, createdAt, recordedAt: createdAt, title: 'Dining room audio consultation', status: 'needs_person',
+    statusLabel: 'Needs review', suggestions: [], ready: {}, segments: [], runs: [], openQuestionList: [],
+  } }));
+  await page.route('**/api/proposals/os/consultations/estimates/native/' + id, route => route.fulfill({ json: { run: null } }));
+  await page.route('**/api/purchasing/returns/' + id, route => route.fulfill({ json: {
+    id, createdAt, requestedAt: createdAt, quantity: 2, itemName: 'Surface mount bracket', status: 'closed',
+    vendor: 'North Supply', statusLabel: 'Closed', createdByName: 'Sam', reason: 'Mounting depth changed',
+  } }));
+  for (const [prefix, title] of [
+    ['/proposals/consultations/', 'Dining room audio consultation'],
+    ['/protrack/returns/', 'Surface mount bracket'],
+  ]) {
+    await page.goto(prefix + id);
+    const bar = page.getByTestId('page-toolbar');
+    await expect(bar.locator('h1')).toContainText(title);
+    for (const width of [320, 393]) {
+      await page.setViewportSize({ width, height: 852 });
+      const heading = (await bar.locator('h1').boundingBox())!;
+      for (const selector of ['[data-app-back]', '.page-actions']) {
+        const control = (await bar.locator(selector).boundingBox())!;
+        expect(control.y + control.height / 2).toBeGreaterThanOrEqual(heading.y);
+        expect(control.y + control.height / 2).toBeLessThanOrEqual(heading.y + heading.height);
+      }
+      expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+});
