@@ -101,7 +101,7 @@ export default function Clients() {
       ) : (
         <AlphabetIndex names={sort === 'name' ? list.map(c => c.name) : []}>
         <div className="card table-wrap">
-          <table className="table" data-phone-cards>
+          <table className="table client-directory" data-phone-cards>
             <thead>
               <tr>
                 <th>Client</th>
@@ -120,7 +120,7 @@ export default function Clients() {
                 return (
                   <tr key={c.id} data-alpha-index={sort === 'name' ? i : undefined} id={`client-${c.id}`} tabIndex={-1} style={focus === c.id ? { outline: '2px solid var(--fl-primary)', outlineOffset: -2 } : undefined}>
                     <td>
-                      <div style={{ fontWeight: 650 }}>{c.name}</div>
+                      <div className="directory-name">{c.name}</div>
                       {c.contact && <div className="xs muted">{c.contact}</div>}
                     </td>
                     <td className="small">
@@ -148,10 +148,10 @@ export default function Clients() {
                         <span className="muted dash">—</span>
                       )}
                     </td>
-                    <td className="r num" data-phone="hide">
+                    <td className="r num" data-count="Opportunities" data-phone="hide">
                       <Link to={`/opportunities?stage=all`}>{s.opps}</Link>
                     </td>
-                    <td className="r num" data-phone="hide">
+                    <td className="r num" data-count="Projects" data-phone="hide">
                       {s.projects}
                       {s.active > 0 && <span className="xs muted"> ({s.active} active)</span>}
                     </td>

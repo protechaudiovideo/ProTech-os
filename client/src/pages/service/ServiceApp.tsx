@@ -1,4 +1,5 @@
 import { PageTools } from '@/shell/PageTools';
+import { FilterSwitch } from '../grouped';
 import { PageSearch } from '../money/common';
 // The service desk (plan 5.8; docs/features/money-service.md, SVC-xxx): Tickets, Sites (client sites and their
 // equipment register) and Plans. The server decides what each person may see and do (permissions come with each
@@ -50,7 +51,11 @@ export default function ServiceApp() {
   );
 }
 
-const PRIORITY_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'info'> = { low: 'muted', normal: 'info', high: 'warn', urgent: 'bad' };
+function TicketPriorityText({ priority }: { priority: TicketPriority }) {
+  const color = priority === 'urgent' ? 'font-medium text-danger' : priority === 'high' ? 'font-medium text-warn' : '';
+  return <span className={color}>{PRIORITY_LABELS[priority]}</span>;
+}
+
 const STATUS_TONE: Record<string, 'muted' | 'warn' | 'good' | 'info'> = { new: 'info', scheduled: 'info', in_progress: 'warn', waiting: 'muted', resolved: 'good', closed: 'muted' };
 const COVERAGE_TONE: Record<string, 'good' | 'warn' | 'info'> = { covered: 'good', billable: 'warn', warranty: 'info', review:'warn' };
 
@@ -112,10 +117,10 @@ function TicketsPage() {
                   {data.tickets.map((t) => (
                     <TableRow key={t.id} data-testid={`row-ticket-${t.number}`}>
                       <TableCell><Link href={`/service/tickets/${t.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.title}</Link>
-                        <div className="mt-0.5 flex gap-1"><Chip tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABELS[t.priority]}</Chip><Chip>{CHANNEL_LABELS[t.channel] ?? t.channel}</Chip></div></TableCell>
+                        <div className="mt-0.5 text-xs text-ink-muted"><TicketPriorityText priority={t.priority} /> · {CHANNEL_LABELS[t.channel] ?? t.channel}</div></TableCell>
                       <TableCell className="text-sm">{t.customerName ?? <span className="text-muted-foreground">Unknown caller</span>}<div className="text-xs text-muted-foreground">{t.siteName}</div></TableCell>
                       <TableCell><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip>{t.scheduledFor && <div className="mt-0.5 text-xs text-muted-foreground">{shortDay(t.scheduledFor)}</div>}</TableCell>
-                      <TableCell><Chip tone={COVERAGE_TONE[t.coverage]}>{t.planTier ? planTier(t.planTier)?.name ?? t.planTier : COVERAGE_LABELS[t.coverage]}</Chip></TableCell>
+                      <TableCell className="text-sm">{t.planTier ? planTier(t.planTier)?.name ?? t.planTier : COVERAGE_LABELS[t.coverage]}</TableCell>
                       <TableCell className="text-sm">{t.assignedName ?? '—'}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{longDay(t.createdAt)}</TableCell>
                     </TableRow>
@@ -126,10 +131,13 @@ function TicketsPage() {
           <div className={`${rows} md:hidden`}>
             {data.tickets.map((t) => (
               <Link key={t.id} href={`/service/tickets/${t.id}`} className={`${rowLink} py-2.5`} data-testid={`card-ticket-${t.number}`}>
-                <span className="min-w-0 space-y-0.5">
+                <span className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
                   <span className="block font-medium">{t.title}</span>
                   <span className="block text-xs text-muted-foreground">{t.customerName ?? 'Unknown caller'} · {longDay(t.createdAt)}</span>
-                  <span className="flex flex-wrap gap-1 pt-0.5"><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABELS[t.priority]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]}>{COVERAGE_LABELS[t.coverage]}</Chip></span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                    <Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip>
+                    <span><TicketPriorityText priority={t.priority} /> · {COVERAGE_LABELS[t.coverage]}</span>
+                  </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-ink-muted opacity-70" />
               </Link>
@@ -270,15 +278,15 @@ function TicketPage({ id }: { id: string }) {
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></div>
                   <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
-                    <div role="group" aria-label="Work billing" className="flex rounded-xl bg-surface p-1">
-                      {[true, false].map(free => (
-                        <button type="button" key={String(free)} data-testid={free ? 'check-log-free' : 'check-log-billable'}
-                          aria-pressed={log.free === free} onClick={() => setLog({ ...log, free })}
-                          className="min-h-10 rounded-lg px-3 text-sm aria-pressed:bg-brand-soft aria-pressed:text-brand-ink">
-                          {free ? 'Free' : 'Billable'}
-                        </button>
-                      ))}
-                    </div>
+                    <FilterSwitch
+                      label="Work billing"
+                      value={log.free ? 'free' : 'billable'}
+                      onChange={(value) => setLog({ ...log, free: value === 'free' })}
+                      options={[
+                        { value: 'free', label: 'Free', testId: 'check-log-free' },
+                        { value: 'billable', label: 'Billable', testId: 'check-log-billable' },
+                      ]}
+                    />
                     <Button size="sm" disabled={!Number(log.minutes)} data-testid="button-log-work" onClick={async () => {
                       if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged ' + log.minutes + (log.free ? ' min · Free' : ' min · Billable'))) setLog({ ...log, note: '' });
                     }}>Log {log.minutes || 0} min · {log.free ? 'Free' : 'Billable'}</Button>

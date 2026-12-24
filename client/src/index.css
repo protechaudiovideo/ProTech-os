@@ -365,7 +365,7 @@
 html { -webkit-tap-highlight-color: transparent; }
 body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 ::selection { background: hsl(var(--primary) / .2); }
-:focus-visible { outline: 3px solid hsl(var(--ring) / .5); outline-offset: 1px; border-radius: 7px; }
+:focus-visible { outline: 3px solid hsl(var(--ring) / .5); outline-offset: 1px; }
 /* Explicit controls (dragging, closing, etc.) override this shared feedback. */
 @layer base {
   :where(button, a[href], [role="tab"], [role="menuitem"]) {

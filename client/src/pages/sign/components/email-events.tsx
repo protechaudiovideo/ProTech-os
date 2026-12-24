@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/pages/sign/components/states";
@@ -30,7 +31,7 @@ export function EmailEvents({ documentId, limit = 25 }: { documentId?: string; l
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="Email log unavailable." />;
   if (!rows.length) return <p className="rounded-xl border border-dashed border-line p-4 text-small text-ink-muted">No email attempts recorded yet.</p>;
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+    <ul className={groupedRows}>
       {rows.map((e) => {
         const failed = /fail|error|bounce|reject/i.test(e.status);
         return (

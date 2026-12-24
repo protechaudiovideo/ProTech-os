@@ -1,3 +1,4 @@
+import { listSurface, rowDividers, choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
 // Grouped sections (iOS Settings style) for Today, My day, Inbox, Notifications and the Customers screens: a small
 // muted header above one plain surface with hairlines between rows, instead of a boxed card that carries its own
 // big heading. Same look as the design system's ListGroup, for content that is not a list of ListRows.
@@ -28,7 +29,7 @@ export function Group({
           {aside && <div className="flex shrink-0 items-center gap-2 text-small text-ink-muted">{aside}</div>}
         </div>
       )}
-      <div data-glass-off="" className={cn('overflow-hidden rounded-xl border border-line bg-surface', divided && 'divide-y divide-line', bodyClassName)}>
+      <div data-glass-off="" className={cn(listSurface, divided && rowDividers, bodyClassName)}>
         {children}
       </div>
     </Tag>
@@ -38,7 +39,7 @@ export function Group({
 /** A label on the left and its value on the right (wraps under it when long), as in iOS Settings. */
 export function FactRow({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
   return (
-    <div className="flex min-h-11 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2.5 text-[15px] leading-[22px]" data-testid={testId}>
+    <div className="flex min-h-11 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 text-sm" data-testid={testId}>
       <dt className="shrink-0 text-ink-muted">{label}</dt>
       <dd className="min-w-0 break-words text-right text-ink">{children}</dd>
     </div>
@@ -67,7 +68,7 @@ export function FilterSwitch<T extends string>({ value, onChange, options, label
   value: T; onChange: (v: T) => void; options: ReadonlyArray<{ value: T; label: string; testId?: string }>; label: string; testId?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex shrink-0 gap-[2px] rounded-[10px] bg-surface-sunk p-[2px]" data-testid={testId}>
+    <div role="group" aria-label={label} className={cn('flex shrink-0', choiceTrack)} data-testid={testId}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -77,8 +78,8 @@ export function FilterSwitch<T extends string>({ value, onChange, options, label
             aria-pressed={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              'min-h-8 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium leading-[18px] focus-visible:outline-2 focus-visible:outline-brand',
-              on ? 'bg-surface text-ink shadow-card dark:bg-line' : 'text-ink-muted hover:text-ink',
+              choiceLabel, 'min-h-8 px-3 focus-visible:outline-2 focus-visible:outline-brand',
+              on ? [choiceMarker, 'text-brand-ink'] : 'text-ink-muted hover:text-ink',
             )}
             data-testid={o.testId}
           >

@@ -57,11 +57,12 @@ const COLOURS: Array<{ name: string; v: string; note: string }> = [
 const TYPE: Array<{ cls: string; name: string; sample: string; use: string }> = [
   { cls: 'text-display', name: 'display 28/34', sample: 'Today', use: 'The page title, once per screen' },
   { cls: 'text-title', name: 'title 20/26', sample: 'Equipment', use: 'Section and sheet titles' },
-  { cls: 'text-heading', name: 'heading 16/22', sample: 'Araknis AN-220 switch', use: 'Row and card titles' },
+  { cls: 'text-heading', name: 'heading 16/22', sample: 'Araknis AN-220 switch', use: 'Card titles' },
   { cls: 'text-body', name: 'body 15/22', sample: 'Delivered to the shop at 2:14 PM.', use: 'Running text' },
-  { cls: 'text-body-strong', name: 'body-strong 15/22', sample: 'Deposit received', use: 'Emphasis, button labels' },
-  { cls: 'text-small text-ink-muted', name: 'small 13/18', sample: 'FedEx · 5507 5123 4567', use: 'Meta lines, help text' },
-  { cls: 'text-label', name: 'label 12/16', sample: 'Delivered', use: 'Badges, tab labels' },
+  { cls: 'text-body-strong', name: 'body-strong 15/22', sample: 'Deposit received', use: 'Emphasis' },
+  { cls: 'text-[14px] font-semibold leading-[18px]', name: 'row 14/18', sample: 'Sonos Amp', use: 'List titles' },
+  { cls: 'text-small text-ink-muted', name: 'small 13/18', sample: 'FedEx · 5507 5123 4567', use: 'Help text, compact actions' },
+  { cls: 'text-label', name: 'label 12/16', sample: 'Delivered', use: 'Secondary details and badges' },
 ];
 
 const TRACKING: TimelineStep[] = [
@@ -130,7 +131,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="type" title="Type" note="The device's own font (San Francisco on iPhone and Mac). Seven sizes; never all caps, nothing under 12px.">
+        <Section id="type" title="Type" note="The device's own font (San Francisco on iPhone and Mac). Eight sizes; never all caps, nothing under 12px.">
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {TYPE.map((t) => (
               <div key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
@@ -145,7 +146,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="buttons" title="Buttons" note="Use flat buttons throughout the app. Give the main action a solid blue fill, other actions a soft tint and destructive actions a confirmation. Reserve Liquid Glass for navigation and search bars.">
+        <Section id="buttons" title="Buttons" note="Use one solid blue primary action, tinted secondary actions and red for destructive actions. Use compact buttons in rows and toolbars.">
           <div className="flex flex-wrap items-center gap-2">
             <Button data-testid="design-button-primary">Mark delivered</Button>
             <Button variant="secondary">Add note</Button>
@@ -327,7 +328,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="segmented" title="Segmented control" note="Two to four views of the same list, under the page title, full width on phones.">
+        <Section id="segmented" title="Segmented control" note="Use two to four options. A blue tint marks the selected view.">
           <Segmented aria-label="Package status" value={status} onChange={setStatus} testId="design-segmented" options={[
             { value: 'active', label: 'Active', count: 16, testId: 'design-seg-active' },
             { value: 'delivered', label: 'Delivered', count: 41, testId: 'design-seg-delivered' },
@@ -335,7 +336,7 @@ export function DesignPage() {
           ]} />
         </Section>
 
-        <Section id="list" title="List rows" note="The one row for every phone list: lead icon tinted by status, the thing's name, one meta line, one badge or amount, a chevron. The whole row opens the detail.">
+        <Section id="list" title="List rows" note="Group related records with thin dividers. Use a 14px semibold name, a 12px secondary line and one trailing status or amount.">
           <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
             <div>
               <ListGroup title="Arriving today" testId="design-list">

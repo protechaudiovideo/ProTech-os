@@ -4,8 +4,7 @@ import * as React from 'react';
 import { motionStyle } from '@/components/ds/motion';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/lib/utils';
-import { Check, ChevronRight, Circle } from 'lucide-react';
-import { GlassSurfaceLayer, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
+import { Check, ChevronRight, Circle, Minus } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
 
@@ -48,21 +47,18 @@ const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
 >(({ className, children, style, ...props }, ref) => {
-  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
   return (
     <DropdownMenuPrimitive.SubContent
-      ref={setRef}
+      ref={ref}
       className={cn(
-        'z-50 min-w-[10rem] overflow-hidden p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
+        'z-50 min-w-[10rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overflow-x-hidden overscroll-contain p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
         menuSurfaceClass,
-        on && 'overflow-visible',
         useOverlayLayers().menu,
         className,
       )}
-      {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
+      style={{ ...motionStyle('menu'), ...style }}
       {...props}
     >
-      {on && <GlassSurfaceLayer />}
       {children}
     </DropdownMenuPrimitive.SubContent>
   );
@@ -74,27 +70,21 @@ const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
 >(({ className, sideOffset = 4, children, style, ...props }, ref) => {
-  // Liquid Glass (D-46): the menu is the frosted glass surface. Its canvas must not scroll with a long menu, so on
-  // glass the list scrolls in an inner box instead of the menu itself (the inner box is `display: contents` without
-  // glass, so the DOM and the items stay the same either way).
-  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
-        ref={setRef}
+        ref={ref}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
+          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden overscroll-contain p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
           menuSurfaceClass,
-          on && 'flex flex-col overflow-visible',
           useOverlayLayers().menu,
           className,
         )}
-        {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
+        style={{ ...motionStyle('menu'), ...style }}
         {...props}
       >
-        {on && <GlassSurfaceLayer />}
-        <div className={on ? '-mx-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-1' : 'contents'}>{children}</div>
+        {children}
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   );
@@ -135,7 +125,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex size-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Check className="size-4" />
+        {checked === 'indeterminate' ? <Minus className="size-4 text-brand" aria-hidden /> : <Check className="size-4 text-brand" aria-hidden />}
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
@@ -159,7 +149,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex size-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Circle className="size-2 fill-current" />
+        <Circle className="size-2 fill-current text-brand" aria-hidden />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}

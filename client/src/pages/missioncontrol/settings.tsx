@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 // Mission Control > Settings (manage only): the TV / wall-screen device links of decision D-30b, which replace the
 // app's secret `/k/<token>` link. New in ProTech OS; built in the style of Admin > Bot tokens.
 import { LoadError } from '@/components/load-error';
@@ -46,7 +47,7 @@ export default function MissionControlSettings() {
       {error ? <LoadError label="screens" error={error} retry={() => void refetch()} /> : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : devices.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface p-5 text-small text-ink-muted shadow-card" data-testid="text-no-devices">No screens yet.</p>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <ul className={groupedRows}>
           {devices.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3.5 pr-2" data-testid={`row-device-${d.id}`}>
               <div className="min-w-0 flex-1">

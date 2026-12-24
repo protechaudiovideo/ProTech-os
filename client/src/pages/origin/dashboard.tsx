@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from "@/shell/PageTools";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, Link } from "wouter";
@@ -149,7 +150,7 @@ export default function Dashboard() {
       ) : (
         /* One grouped list: the design (name, job, zones · speakers · date) opens on tap; Open, Duplicate and Delete sit
            small at the right (wrapping under it on narrow phones). */
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <ul className={groupedRows}>
           {matches.map((config) => {
             const { zoneCount, speakerCount } = config;
             const updatedDate = new Date(config.updatedAt);

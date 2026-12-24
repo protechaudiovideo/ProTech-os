@@ -57,12 +57,46 @@
 :root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), [style*="background"], .fl-root *, [data-kit-off] *) {
   -webkit-appearance: none;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 16px 16px;
   padding-right: 32px;
   text-overflow: ellipsis;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+:root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *):disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+/* Match the kit's keyboard focus cue without adding the browser outline over it.
+   Native multi-select lists and custom editors retain their own treatment. */
+:root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *):focus-visible {
+  outline: 2px solid transparent;
+  border-color: hsl(var(--ring));
+  box-shadow: 0 0 0 3px hsl(var(--ring) / .2);
+}
+:root:has([data-shell-main]) button[data-kit-choice]:focus-visible {
+  outline: 2px solid transparent;
+}
+:root:has([data-shell-main]) button[data-kit-choice][role="checkbox"]:focus-visible {
+  border-radius: 5px;
+}
+:root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible {
+  border-radius: 999px;
+}
+:root:has([data-shell-main]) button[data-kit-select]:focus-visible {
+  outline: 2px solid transparent;
+  border-radius: var(--radius);
+}
+@media (forced-colors: active) {
+  :root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *) {
+    appearance: auto;
+    background-image: none;
+    padding-right: 4px;
+  }
 }
 /* Native fields that copied the kit's old look (rounded-md, the grey page ground): the kit's corners, and the same
    see-through ground as Input, so a native select next to an Input looks the same on a card and on the page. */

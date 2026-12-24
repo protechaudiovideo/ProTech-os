@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 // The Files browser (docs/features/files.md, FIL-040..052): one component for the Files module and the Files tab on
 // a customer's and a job's page. List or grid, sort, breadcrumbs, upload (several files, drag and drop on desktop,
 // the phone's file and camera pickers) with progress, preview of images, PDFs and videos in the page, download,
@@ -278,7 +279,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
           </CardContent>
         </Card>
       ) : view === 'list' ? (
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="drive-list">
+        <div className={groupedRows} data-testid="drive-list">
           <div className="hidden grid-cols-[minmax(0,1fr)_8rem_6rem_2.5rem] gap-3 px-3 py-2 text-xs font-medium text-ink-muted md:grid">
             <span>Name</span><span>Last changed</span><span className="text-right">Size</span><span />
           </div>
@@ -311,7 +312,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
       {data.linked.length > 0 && !filter && (
         <section ref={linked} tabIndex={-1} className="mt-5 scroll-mt-10" aria-label="From other modules" data-testid="drive-linked">
           <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">From other modules <span className="font-normal">· read-only</span></h2>
-          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          <div className={groupedRows}>
             {data.linked.map((d) => (
               <Row key={d.id} name={d.name} kind="linked" onOpen={() => openFile(d)} icon={<FileIcon type={d.contentType} className="size-[18px]" />}
                 badge={<span className="shrink-0 rounded-[6px] bg-surface-sunk px-1.5 py-px text-[11px] font-medium text-ink-muted" data-testid="badge-linked-source">From {d.source}</span>}

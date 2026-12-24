@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[14px] font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[14px] leading-5 font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
     ' hover-elevate active-elevate-2',
   {
     variants: {
@@ -18,13 +18,13 @@ const buttonVariants = cva(
         outline: 'bg-secondary text-secondary-foreground',
         // Secondary next to a primary: soft blue fill, blue text.
         secondary: 'bg-accent text-accent-foreground',
-        ghost: 'border border-transparent',
+        ghost: 'bg-transparent hover:bg-surface-sunk',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'min-h-9 px-4 py-2',
+        default: 'min-h-9 px-3 py-1.5',
         sm: 'min-h-8 rounded-lg px-3 text-[13px]',
-        lg: 'min-h-10 rounded-lg px-6 text-[15px]',
+        lg: 'min-h-10 rounded-lg px-4 text-[14px]',
         action: 'min-h-12 whitespace-normal px-4 py-2 text-base [overflow-wrap:anywhere]',
         icon: 'h-9 w-9',
       },

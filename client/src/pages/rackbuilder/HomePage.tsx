@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 // Rack Builder home (D-42): racks grouped by job and customer, with search. Old rack projects that could not be
 // matched to a job are listed under "Not linked to a job" with a picker.
@@ -75,7 +76,7 @@ export default function HomePage() {
               </div>
               <Button variant="ghost" size="sm" className="-mr-2 -mt-1 shrink-0 px-2 text-brand" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>
             </div>
-            <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
+            <div className={groupedRows}>{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
           </section>
         ))}
         {!!data?.unlinked.length && (
@@ -96,7 +97,7 @@ export default function HomePage() {
                       </Button>
                     )}
                   </div>
-                  <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
+                  <div className={groupedRows}>{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
                 </section>
               ))}
             </div>

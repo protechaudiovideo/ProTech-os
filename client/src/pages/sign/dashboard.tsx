@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { Link } from "wouter";
 import { useGetDashboard, getGetDashboardQueryKey } from "@/pages/sign/lib/api";
 import { ChevronRight, Download, FilePlus2, FileText } from "lucide-react";
@@ -46,7 +47,7 @@ export default function Dashboard() {
                 !d?.recentDocuments.length ? (
                   <EmptyState icon={<FileText className="h-5 w-5" />} title="Nothing on the desk yet" description="Upload a PDF or Word file to prepare your first agreement." />
                 ) : (
-                  <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+                  <ul className={groupedRows}>
                     {d.recentDocuments.map((doc) => (
                       <li key={doc.id}>
                         <Link href={`/sign/documents/${doc.id}`} className="group flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface-sunk/60" data-testid={`row-recent-${doc.id}`}>

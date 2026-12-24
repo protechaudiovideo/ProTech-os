@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -128,7 +129,7 @@ export default function Templates() {
           {Object.entries(groups).map(([cat, list]) => (
             <section key={cat}>
               <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">{cat}</h2>
-              <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+              <div className={groupedRows}>
                 {list!.map((t) => (
                   <div key={t.id} className="flex items-center gap-2 py-2 pl-3.5 pr-1.5" data-testid={`card-template-${t.id}`}>
                     <div className="min-w-0 flex-1">
