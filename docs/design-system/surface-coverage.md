@@ -4,6 +4,8 @@ Run `node scripts/ui-surface-coverage.mjs` to check this inventory. After review
 
 The route scan reads Wouter declarations, the nested Proposals router, explicit link guards and the Files, Photos and Calculator path parsers. Each path represents a family including its parameter values, query strings and permission variants. A wildcard also covers a module fallback. The same URL can lead to different destinations depending on role or sign-in state.
 
+See the [component inventory](component-inventory.md) for local controls and the separate review step for changing that baseline.
+
 ## Design policy
 
 The [client entry](../../client/src/main.tsx) wraps the application with [DesignSurfaceProvider](../../client/src/components/ui/design-surface.tsx). Its [stylesheet](../../client/src/components/ui/design-surface.css) and document tokens reach lazy-loaded screens and portalled elements. Shared page and sidebar search use `SearchSurface`. The classes describe the intended treatment. Verify layout, contrast, scrolling, focus and fallback behavior in the browser separately.
@@ -21,7 +23,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 435 of 444 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 436 of 445 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`

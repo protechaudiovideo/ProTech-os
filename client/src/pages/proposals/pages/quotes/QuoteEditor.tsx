@@ -1,4 +1,6 @@
+import { Button as ActionButton } from '@/components/ui/button';
 import { PageHeader } from '@/components/ds/page-header';
+import { SectionPicker } from '@/components/ui/section-picker';
 import { splitQuoteAssumptions } from '@shared/proposals/proposal-text';
 import { isProjectFee } from '@shared/proposals/project-fees';
 import { PresentButton, presentationSearch, type PresentationFormat } from '../../components/proposal/PresentButton';
@@ -6,7 +8,9 @@ import DToolsHistory from '../DToolsHistory';
 import { HistoryLink } from '../ProposalHistory';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  LayoutGrid, ReceiptText, FileText, ShieldCheck, ClipboardCheck, Users, Workflow,
   Bot,
+  ChevronDown,
   CopyPlus,
   Eye,
   FileStack,
@@ -30,7 +34,7 @@ import { formatCents } from '@shared/proposals/money';
 import { PendingProducts } from '../../components/quote/PendingProducts';
 import { LineEditor } from '../../components/quote/LineEditor';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Tabs, Textarea, useToast } from '../../components/ui';
+import { Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Textarea, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { buildAgentHandoff } from '../../lib/quoteView';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -46,6 +50,7 @@ import { useCanConsult } from '../consultations/api';
 const EngineeringTab = lazy(() => import('../engineering/EngineeringTab'));
 
 type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech' | 'engineering';
+const sectionIcons = {overview: LayoutGrid, quoting: ReceiptText, terms: FileText, plans: ShieldCheck, review: ClipboardCheck, protech: Users, engineering: Workflow};
 const TABS: { id: TabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'quoting', label: 'Quoting' },
@@ -66,9 +71,9 @@ export default function QuoteEditor() {
       <EmptyState
         title="Proposal not found"
         action={
-          <Link className="btn btn-primary" to="/quotes">
+          <ActionButton asChild size="sm"><Link to="/quotes">
             Back to proposals
-          </Link>
+          </Link></ActionButton>
         }
       >
         This proposal does not exist in your workspace, or the link is mistyped.
@@ -97,7 +102,9 @@ function Editor({ quoteId }: { quoteId: string }) {
   const allowedTabs = canEngineer ? TABS : TABS.filter(t => t.id !== 'engineering');
   const tabs = quote.original ? allowedTabs.filter(t => ['overview', 'quoting', 'protech', 'engineering'].includes(t.id))
     .map(t => ({ ...t, label: t.id === 'overview' ? 'Original' : t.id === 'quoting' ? 'Imported lines' : t.label })) : allowedTabs;
-  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? (quote.original ? 'overview' : 'quoting');
+  const section = tabs.find(t => t.id === params.get('tab'))
+    ?? tabs.find(t => t.id === (quote.original ? 'overview' : 'quoting'))!;
+  const tab = section.id;
   const [reviewPending, setReviewPending] = useState(false);
   const setTab = (t: TabId) => {
     setReviewPending(false);
@@ -227,7 +234,6 @@ function Editor({ quoteId }: { quoteId: string }) {
               <span>Save</span>
             </Button>
           )}
-          {!quote.original && tab !== 'review' && !phone && previewActions()}
           {!phone && !locked && (
             <Button className="qe-create" variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
@@ -251,9 +257,9 @@ function Editor({ quoteId }: { quoteId: string }) {
             </Button>
           )}
           {!phone && (project || oppProject) && (
-            <Link className="btn btn-primary" to={`/projects/${(project ?? oppProject)!.id}`}>
+            <ActionButton asChild size="sm"><Link to={`/projects/${(project ?? oppProject)!.id}`}>
               <FolderKanban aria-hidden /> Open project
-            </Link>
+            </Link></ActionButton>
           )}
           <Menu
             trigger={<Button iconOnly aria-label="More proposal actions" icon={<MoreHorizontal aria-hidden />} />}
@@ -299,17 +305,23 @@ function Editor({ quoteId }: { quoteId: string }) {
         </Banner>
       )}
       {locked && !imported && (
-        <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> This proposal is locked</span>}>
-          {quote.status === 'accepted'
-            ? 'Accepted proposals cannot change. Create a new version for a revised offer, or use a project change order once a project exists.'
-            : quote.status === 'presented'
-              ? 'It was recorded as Presented. Reopen it to edit (saved copies are kept), mark it declined, or record approval from the Review tab.'
-              : quote.status === 'declined'
-                ? 'It was marked Declined. Reopen it to edit, or create a new version.'
-                : opportunity?.stage === 'won'
-                  ? 'The opportunity is Won. Use project change orders for scope changes.'
-                  : 'The opportunity is Lost. Reopen the opportunity before editing.'}
-        </Banner>
+        <details className="qe-lock">
+          <summary>
+            <Lock size={14} aria-hidden /> This proposal is locked
+            <ChevronDown size={14} aria-hidden className="motion-safe:transition-transform" />
+          </summary>
+          <p>
+            {quote.status === 'accepted'
+              ? 'Accepted proposals cannot change. Create a new version for a revised offer, or use a project change order once a project exists.'
+              : quote.status === 'presented'
+                ? 'It was recorded as Presented. Reopen it to edit (saved copies are kept), mark it declined, or record approval in Review.'
+                : quote.status === 'declined'
+                  ? 'It was marked Declined. Reopen it to edit, or create a new version.'
+                  : opportunity?.stage === 'won'
+                    ? 'The opportunity is Won. Use project change orders for scope changes.'
+                    : 'The opportunity is Lost. Reopen the opportunity before editing.'}
+          </p>
+        </details>
       )}
       {conflict && (
         <Banner
@@ -331,16 +343,32 @@ function Editor({ quoteId }: { quoteId: string }) {
         </Banner>
       )}
       {!imported && expired && quote.status !== 'accepted' && (
-        <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
+        <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” in Overview before presenting it.</Banner>
       )}
 
-      {!quote.original && tab !== 'review' && phone && !hasPending && previewActions()}
-      <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
+      <div className="qe-section-row">
+        <SectionPicker
+          testId="proposal-section-picker"
+          label="Proposal sections"
+          className="qe-section-picker"
+          value={tab}
+          onValueChange={setTab}
+          options={tabs.map(t => ({
+            value: t.id,
+            label: t.label,
+            icon: sectionIcons[t.id],
+            suffix: t.id === 'review' && validation.issues.length > 0 && (
+              <span className="ml-auto tabular-nums">{validation.issues.length}<span className="sr-only">{validation.issues.length === 1 ? ' issue' : ' issues'}</span></span>
+            ),
+          }))}
+        />
+        {!quote.original && tab !== 'review' && (!phone || !hasPending) && previewActions()}
+      </div>
 
       {tab !== 'quoting' && hasPending && (
         <Banner kind="warn">Resolve pending products before presenting. <button type="button" className="underline" onClick={reviewPricing}>Review pricing</button></Banner>
       )}
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
+      <div role="region" id={`panel-${tab}`} aria-label={section.label} className="qe-panel" tabIndex={-1}>
         {tab === 'engineering' && (
           <div className="stack">
             <ConsultationBanner quoteId={quote.id} calculations={splitQuoteAssumptions(draft.assumptions).engineering} />

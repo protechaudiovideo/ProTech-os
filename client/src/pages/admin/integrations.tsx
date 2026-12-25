@@ -1,4 +1,6 @@
 // Google Calendar shares one read-only connection across apps. Other providers use individual switches.
+import { FieldStack } from '@/components/ui/field-stack';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -384,15 +386,15 @@ function CalendarSection({ item }: { item: Integration }) {
       <details className="scroll-mt-6 rounded-lg bg-surface-sunk/60 px-3 py-2 [&_input]:scroll-mb-32 [&_textarea]:scroll-mb-32" onToggle={e => {
         if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' });
       }}>
-        <summary className="flex cursor-pointer items-center gap-2 font-medium"><CalendarCheck className="size-4" /> Check an event against the rules</summary>
+        <DisclosureSummary className="py-0" contentClassName="flex items-center gap-2"><CalendarCheck className="size-4" /> Check an event against the rules</DisclosureSummary>
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); check.mutate(); }}>
-          <div className="space-y-1"><Label htmlFor="cal-title" className="text-xs">Title</Label><Input id="cal-title" placeholder="Security Install (UniFi) - Ari Shahdadi" value={form.title} onChange={set('title')} /></div>
-          <div className="space-y-1"><Label htmlFor="cal-desc" className="text-xs">Description (type, name, phone)</Label><Textarea id="cal-desc" rows={3} placeholder={'Project\nAri Shahdadi\n(610) 555-0142'} value={form.description} onChange={set('description')} /></div>
-          <div className="space-y-1"><Label htmlFor="cal-loc" className="text-xs">Address</Label><Input id="cal-loc" placeholder="43 Blue Stone Dr, Chadds Ford, PA 19317" value={form.location} onChange={set('location')} /></div>
+          <FieldStack><Label htmlFor="cal-title" className="text-xs">Title</Label><Input id="cal-title" placeholder="Security Install (UniFi) - Ari Shahdadi" value={form.title} onChange={set('title')} /></FieldStack>
+          <FieldStack><Label htmlFor="cal-desc" className="text-xs">Description (type, name, phone)</Label><Textarea id="cal-desc" rows={3} placeholder={'Project\nAri Shahdadi\n(610) 555-0142'} value={form.description} onChange={set('description')} /></FieldStack>
+          <FieldStack><Label htmlFor="cal-loc" className="text-xs">Address</Label><Input id="cal-loc" placeholder="43 Blue Stone Dr, Chadds Ford, PA 19317" value={form.location} onChange={set('location')} /></FieldStack>
           <h3 className="pt-2 text-sm font-medium">Event time</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div className="space-y-1"><Label htmlFor="cal-start" className="text-xs">Starts</Label><Input id="cal-start" type="datetime-local" required value={form.start} onChange={set('start')} data-testid="input-cal-start" /></div>
-            <div className="space-y-1"><Label htmlFor="cal-end" className="text-xs">Ends</Label><Input id="cal-end" type="datetime-local" required value={form.end} onChange={set('end')} data-testid="input-cal-end" /></div>
+            <FieldStack><Label htmlFor="cal-start" className="text-xs">Starts</Label><Input id="cal-start" type="datetime-local" required value={form.start} onChange={set('start')} data-testid="input-cal-start" /></FieldStack>
+            <FieldStack><Label htmlFor="cal-end" className="text-xs">Ends</Label><Input id="cal-end" type="datetime-local" required value={form.end} onChange={set('end')} data-testid="input-cal-end" /></FieldStack>
           </div>
           <Button size="sm" type="submit" disabled={check.isPending} data-testid="button-cal-check">Check</Button>
         </form>
@@ -459,7 +461,7 @@ function MeetingKey({ which, missing }: { which: 'api' | 'webhook'; missing: boo
     } catch { toast({ title: 'Copy unavailable. Paste a shared secret into both services.', variant: 'destructive' }); }
   };
   return <details open={missing} className="space-y-2">
-    <summary className="cursor-pointer text-sm font-medium">{label}{missing ? '' : ' · Configured'}</summary>
+    <DisclosureSummary className="py-0">{label}{missing ? '' : ' · Configured'}</DisclosureSummary>
     <div className="flex items-center gap-2">
       <Input aria-label={label} type="password" autoComplete="off" className="min-w-0 flex-1" placeholder={missing ? 'Paste here' : 'Enter a replacement'} value={value} onChange={e => setValue(e.target.value)} />
       <Button size="sm" variant="outline" aria-label={'Save ' + label} disabled={save.isPending || !value.trim()} onClick={() => save.mutate()}>Save</Button>
@@ -518,7 +520,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
           </Button>
         )}
         <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer">Plaud’s own webhooks (later)</summary>
+          <DisclosureSummary className="py-0">Plaud’s own webhooks (later)</DisclosureSummary>
           <p className="mt-1">Address <code className="break-all">{origin}{details.signedPath}</code>, signed with the same secret (X-Signature).{' '}
             {s.signatureReady ? 'Ready.' : 'Needs DATA_ENCRYPTION_KEY set up before the address is made.'}</p>
         </details>
@@ -557,7 +559,7 @@ function ProposalPreferences({ details }: { details: PlaudDetails }) {
   });
   return (
     <details className="space-y-2 border-t border-line pt-2 text-xs">
-      <summary className="cursor-pointer font-medium">Product preferences · {prefs?.source === 'unavailable' ? 'Check connection' : prefs?.source ? 'Notion' : 'Built-in'}</summary>
+      <DisclosureSummary className="py-0">Product preferences · {prefs?.source === 'unavailable' ? 'Check connection' : prefs?.source ? 'Notion' : 'Built-in'}</DisclosureSummary>
       {prefs?.pageId && <a className="inline-block text-primary underline" href={'https://app.notion.com/p/' + prefs.pageId.replaceAll('-', '')} target="_blank" rel="noreferrer">Open product preferences in Notion</a>}
       <p className="text-muted-foreground">Each draft checks the approved product rules against the catalog. Share only the rules page with a read-only Notion connection.</p>
       {prefs?.source !== 'settings' && details.pastingEnabled && (

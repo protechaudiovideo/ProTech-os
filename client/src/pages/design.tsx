@@ -1,11 +1,9 @@
 import { SearchSurface } from '@/components/ui/design-surface';
-// /design (D-45, UI-047): the design-system showcase for Ben and for whoever rebuilds a module screen. Every
-// component in client/src/components/ds in its states, with realistic ProTech data, plus the colours, type and
-// buttons it builds on. The preview can be switched between light and dark without changing the app's theme.
-// Everyone signed in can open it (Apps → Design system; Admin → Design system in the sidebar).
+import { FieldStack } from '@/components/ui/field-stack';
+import { CardPreview, CatalogMenu, Section, StylePreview } from './design/catalog';
 import { useState, type ReactNode } from 'react';
 import {
-  Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
+  Camera, CheckCircle2, ChevronDown, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
 } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import {
@@ -20,7 +18,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -34,7 +32,9 @@ import { useToast } from '@/hooks/use-toast';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { cn } from '@/lib/utils';
 
-const COLOURS: Array<{ name: string; v: string; note: string }> = [
+const COLOURS: Array<{ name: string; v: string; note: string; direct?: boolean }> = [
+  { name: 'action-blue', v: '--action-blue', note: 'Primary buttons', direct: true },
+  { name: 'control-face', v: '--control-face', note: 'Neutral controls', direct: true },
   { name: 'canvas', v: '--canvas', note: 'Page' },
   { name: 'surface', v: '--surface', note: 'Cards, lists, bars' },
   { name: 'surface-sunk', v: '--surface-sunk', note: 'Bands, pressed rows' },
@@ -42,7 +42,7 @@ const COLOURS: Array<{ name: string; v: string; note: string }> = [
   { name: 'control-border', v: '--control-border', note: 'Input edges' },
   { name: 'ink', v: '--ink', note: 'Text' },
   { name: 'ink-muted', v: '--ink-muted', note: 'Meta lines' },
-  { name: 'brand', v: '--brand', note: 'The action colour' },
+  { name: 'brand', v: '--brand', note: 'Icons and links' },
   { name: 'brand-soft', v: '--brand-soft', note: 'Selection, secondary' },
   { name: 'brand-ink', v: '--brand-ink', note: 'Text on brand-soft' },
   { name: 'brand-sky', v: '--brand-sky', note: 'Logo, charts only' },
@@ -61,6 +61,7 @@ const TYPE: Array<{ cls: string; name: string; sample: string; use: string }> = 
   { cls: 'text-heading', name: 'heading 16/22', sample: 'Araknis AN-220 switch', use: 'Card titles' },
   { cls: 'text-body', name: 'body 15/22', sample: 'Delivered to the shop at 2:14 PM.', use: 'Running text' },
   { cls: 'text-body-strong', name: 'body-strong 15/22', sample: 'Deposit received', use: 'Emphasis' },
+  { cls: 'text-sm font-medium leading-5', name: 'control 14/20', sample: 'Review proposal', use: 'Buttons, selectors and search' },
   { cls: 'text-[14px] font-semibold leading-[18px]', name: 'row 14/18', sample: 'Sonos Amp', use: 'List titles' },
   { cls: 'text-small text-ink-muted', name: 'small 13/18', sample: 'FedEx · 5507 5123 4567', use: 'Help text, compact actions' },
   { cls: 'text-label', name: 'label 12/16', sample: 'Delivered', use: 'Secondary details and badges' },
@@ -75,16 +76,6 @@ const TRACKING: TimelineStep[] = [
   { id: 'delivered', label: 'Delivered to the shop', state: 'todo' },
   { id: 'checked', label: 'Checked in to stock', state: 'todo' },
 ];
-
-function Section({ id, title, note, children }: { id: string; title: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="mt-10 first:mt-0" aria-labelledby={`ds-${id}`} data-testid={`design-section-${id}`}>
-      <h2 id={`ds-${id}`} className="text-title text-ink">{title}</h2>
-      {note && <p className="mt-1 max-w-2xl text-small text-ink-muted">{note}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 /** A labelled specimen (a state of a component). */
 function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -112,19 +103,22 @@ export function DesignPage() {
   const say = (what: string) => () => toast({ title: what });
 
   return (
-    <div className="mx-auto max-w-5xl" data-testid="page-design">
+    <div id="ds-catalog" tabIndex={-1} className="mx-auto max-w-5xl scroll-mt-4" data-testid="page-design">
       <PageHeader
         title="Design System"
-        description="The ProTech OS components Ben approved on Dec 14 (D-45). Every screen is rebuilt from these."
-        actions={<Segmented aria-label="Preview theme" fill={false} value={preview} onChange={setPreview} options={[{ value: 'light', label: 'Light', testId: 'design-preview-light' }, { value: 'dark', label: 'Dark', testId: 'design-preview-dark' }]} testId="design-preview" />}
+        description="Explore the shared components used across ProTech OS."
+        actions={<><CatalogMenu /><Segmented aria-label="Preview theme" fill={false} value={preview} onChange={setPreview} options={[{ value: 'light', label: 'Light', testId: 'design-preview-light' }, { value: 'dark', label: 'Dark', testId: 'design-preview-dark' }]} testId="design-preview" /></>}
       />
 
-      <div className={cn(preview, 'max-md:-mx-4 bg-background px-4 py-6 text-foreground md:rounded-2xl md:border md:border-line md:p-8')} data-testid="design-preview-pane" data-theme={preview}>
-        <Section id="colour" title="Colour" note="Blue means you can press it. Green is done, amber is waiting, red is a problem. Colour is never decoration.">
+      <div className={cn(preview, 'max-md:-mx-4 bg-background px-4 text-foreground md:rounded-2xl md:border md:border-line md:p-5')} data-testid="design-preview-pane" data-theme={preview}>
+        <StylePreview />
+        <CardPreview />
+
+        <Section id="colour" note="Blue marks actions. Green means complete, amber means waiting and red signals a problem.">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {COLOURS.map((c) => (
               <div key={c.name} className="min-w-0">
-                <div className="h-12 rounded-xl border border-line" style={{ background: `hsl(var(${c.v}))` }} />
+                <div className="h-12 rounded-xl border border-line" style={{ background: c.direct ? `var(${c.v})` : `hsl(var(${c.v}))` }} />
                 <p className="mt-1 truncate text-label text-ink">{c.name}</p>
                 <p className="truncate text-small text-ink-muted">{c.note}</p>
               </div>
@@ -132,7 +126,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="type" title="Type" note="The device's own font (San Francisco on iPhone and Mac). Eight sizes; never all caps, nothing under 12px.">
+        <Section id="type" note="Use the device’s system font. Control labels and search placeholders use 14px. Headings and helper text have their own sizes.">
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {TYPE.map((t) => (
               <div key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
@@ -147,25 +141,25 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="buttons" title="Buttons" note="Use one solid blue primary action, tinted secondary actions and red for destructive actions. Use compact buttons in rows and toolbars.">
+        <Section id="buttons" note="Use a light blue primary action with white text and quiet secondary buttons. Keep destructive labels red. Use compact buttons in rows and toolbars.">
           <div className="flex flex-wrap items-center gap-2">
-            <Button data-testid="design-button-primary">Mark delivered</Button>
-            <Button variant="secondary">Add note</Button>
-            <Button variant="outline">Cancel</Button>
-            <Button variant="ghost" className="text-brand">View all</Button>
-            <Button variant="destructive">Delete package</Button>
+            <Button data-testid="design-button-primary" onClick={say('Sample marked delivered')}>Mark delivered</Button>
+            <Button variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
+            <Button variant="outline" onClick={say('Canceled')}>Cancel</Button>
+            <Button variant="ghost" asChild><a href="#ds-list">View all</a></Button>
+            <Button variant="destructive" onClick={() => setSheet('delete')}>Delete sample</Button>
             <Button disabled={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 1500); }}>{saving ? 'Saving…' : 'Save'}</Button>
             <Button disabled>Disabled</Button>
-            <Button variant="secondary" size="icon" aria-label="More actions"><MoreHorizontal /></Button>
+            <Button variant="secondary" size="icon" aria-label="More actions" asChild><a href="#ds-kit"><MoreHorizontal /></a></Button>
           </div>
-          <div className="mt-4 grid max-w-sm grid-cols-1 gap-2">
+          <FieldStack className="mt-4 max-w-sm">
             <Label htmlFor="design-po">P.O. number</Label>
             <Input id="design-po" placeholder="PO-3101" />
             <p className="text-small text-ink-muted">P.O. numbers are PO- and four digits.</p>
-          </div>
+          </FieldStack>
         </Section>
 
-        <Section id="edit" title="Edit and rename" note="Use the same 12px edit icon in buttons, menus and rows. Keep the full button tappable and give icon-only buttons a descriptive label.">
+        <Section id="edit" note="Use the same 12px edit icon in buttons, menus and rows. Keep the full button tappable and give icon-only buttons a descriptive label.">
           <div className="flex flex-wrap items-center gap-4">
             <Button variant="outline" size="sm" onClick={say('Edit package')}><EditIcon /> Edit package</Button>
             <div className="inline-flex items-center gap-1 text-body-strong">
@@ -175,7 +169,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="badges" title="Status badges" note="One to three words. Each colour has one meaning across the app; labels people make up are neutral.">
+        <Section id="badges" note="Use a short status with a consistent meaning. Keep custom labels neutral.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(Object.keys(STATUS_TONE_MEANING) as StatusTone[]).map((tone) => (
               <div key={tone} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
@@ -186,7 +180,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="kit" title="Menus, fields and dialogs" note="Menus, select lists and popovers share one floating surface. Dialogs, alerts and sheets use one pane, a 17px title and a button row that stacks on phones. Standard icons are 16px with a 1.75 stroke. Edit and rename use the 12px filled pencil.">
+        <Section id="kit" note="Menus offer actions. Selectors set a value. Use a popover for a small group of controls or a dialog for a decision.">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Specimen label="Menu, select list and popover">
               <div className="flex flex-wrap items-center gap-2">
@@ -243,8 +237,8 @@ export function DesignPage() {
                     </DialogHeader>
                     <Textarea placeholder="Left at the side door" aria-label="Note" />
                     <DialogFooter>
-                      <Button variant="outline">Cancel</Button>
-                      <Button>Add note</Button>
+                      <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+                      <DialogClose asChild><Button onClick={say('Sample note added')}>Add note</Button></DialogClose>
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
@@ -312,7 +306,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="page-header" title="Page header" note="One display title, a context line, up to three headline numbers that filter the list, and the primary action (a button on desktop, the + button on phones).">
+        <Section id="page-header" note="One display title, a context line, up to three headline numbers that filter the list, and the primary action (a button on desktop, the + button on phones).">
           <div className="rounded-xl border border-line bg-canvas p-4">
             <PageHeader
               title="Packages"
@@ -329,7 +323,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="segmented" title="Segmented control" note="Use two to four options. A blue tint marks the selected view.">
+        <Section id="segmented" note="Use a single sliding highlight for related options that fit on one line. Switch to a section picker for longer lists.">
           <Segmented aria-label="Package status" value={status} onChange={setStatus} testId="design-segmented" options={[
             { value: 'active', label: 'Active', count: 16, testId: 'design-seg-active' },
             { value: 'delivered', label: 'Delivered', count: 41, testId: 'design-seg-delivered' },
@@ -337,7 +331,7 @@ export function DesignPage() {
           ]} />
         </Section>
 
-        <Section id="list" title="List rows" note="Group related records with thin dividers. Use a 14px semibold name, a 12px secondary line and one trailing status or amount.">
+        <Section id="list" note="Group related records with thin dividers. Use a 14px semibold name, a 12px secondary line and one trailing status or amount.">
           <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
             <div>
               <ListGroup title="Arriving today" testId="design-list">
@@ -376,7 +370,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="job" title="Job header and section bands" note="The top of a job on a phone (Jobber's pattern): stage and number, name, customer and total, address with Directions, one primary action with a square “…”, then the seven-stage strip. Bands below hold one topic each; on desktop they become cards in two columns.">
+        <Section id="job" note="The top of a job on a phone (Jobber's pattern): stage and number, name, customer and total, address with Directions, one primary action with a square “…”, then the seven-stage strip. Bands below hold one topic each; on desktop they become cards in two columns.">
           <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface-sunk md:mx-0 md:max-w-none md:border-0 md:bg-transparent">
             <JobHeader
               className="max-md:mx-0"
@@ -427,13 +421,13 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="timeline" title="Timeline" note="Oldest at the top. Done steps are filled, the current one ringed, upcoming ones hollow. Long histories show the last five with “Show all”.">
+        <Section id="timeline" note="Oldest at the top. Done steps are filled, the current one ringed, upcoming ones hollow. Long histories show the last five with “Show all”.">
           <div className="max-w-md rounded-xl border border-line bg-surface p-4">
             <Timeline steps={TRACKING} testId="design-timeline" />
           </div>
         </Section>
 
-        <Section id="empty" title="Empty states" note="What will appear here, how it gets here, and the one action. Filtered to nothing offers Clear filter instead.">
+        <Section id="empty" note="What will appear here, how it gets here, and the one action. Filtered to nothing offers Clear filter instead.">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="rounded-xl border border-line bg-surface">
               <EmptyState
@@ -450,7 +444,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="sheet" title="Bottom sheet" note="Choices and short forms slide up from the bottom on phones and show as a centred dialog on desktop. The confirming action is primary and last.">
+        <Section id="sheet" note="Choices and short forms slide up from the bottom on phones and show as a centred dialog on desktop. The confirming action is primary and last.">
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setSheet('deliver')} data-testid="design-open-sheet">Open “Mark delivered”</Button>
             <Button variant="destructive" onClick={() => setSheet('delete')} data-testid="design-open-delete">Open a delete confirm</Button>
@@ -483,10 +477,10 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" title="App navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Use hybrid glass for navigation and search. Keep actions, menus and results flat.">
+        <Section id="navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Keep the header quiet. Reserve clear glass for search and navigation. Keep buttons, selectors and menus flat. Use 14px text for labels and placeholders on both screen sizes.">
           <div className="flex items-center justify-between gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger className="text-title">{section} ⌄</DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="sm">{section} <ChevronDown /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 {['Packages', 'Returns', 'History'].map(name => <DropdownMenuItem key={name} onSelect={() => setSection(name)} aria-current={section === name ? 'page' : undefined}>{name}</DropdownMenuItem>)}
               </DropdownMenuContent>
@@ -496,14 +490,14 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="writing" title="Writing" note="Sentence case everywhere. Names before codes. Buttons are verbs. Errors say what happened and what to do.">
+        <Section id="writing" note="Sentence case everywhere. Names before codes. Buttons are verbs. Errors say what happened and what to do.">
           <ListGroup>
             <ListRow icon={MapPin} title="“Smith residence”, not “PRJ-2418”" meta="The ID goes in the meta line" chevron={false} />
             <ListRow icon={CheckCircle2} tone="ok" title="“Add package”, not “Submit”" meta="Buttons say what they do" chevron={false} />
             <ListRow icon={TriangleAlert} tone="warn" title="“That P.O. number doesn’t look right.”" meta="“P.O. numbers are PO- and four digits.”" chevron={false} />
           </ListGroup>
         </Section>
-        <p className="mt-10 max-md:mb-20 text-center text-small text-ink-muted" data-testid="design-end">Spec: docs/design-system (README, tokens.json, components.css and one guide per component).</p>
+        <p className="mt-10 max-md:mb-20 text-center text-small text-ink-muted" data-testid="design-end"><a href="#ds-catalog" className="text-brand-ink">Back to component catalog</a></p>
       </div>
     </div>
   );

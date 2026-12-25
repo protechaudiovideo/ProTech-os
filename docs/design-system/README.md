@@ -1,10 +1,10 @@
 # ProTech OS design system
 
-**Current standard · December 24, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
+**Current standard · December 25, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
 
 ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, inventory, time, proposals and money, used mostly on an iPhone in a truck or on a job site, and on a laptop in the office. This system is what makes every screen look and work the same. It replaces the five separate button-and-dialog kits that came over with the old apps, which is why screens look different from module to module today.
 
-**Approved by Ben on December 14, 2026** (system font, Apple-style buttons). Every shared control now has one look in every app (see "Controls" below). It is becoming the one component kit in the app (`client/src/components/ui`): Inventory, Time Clock, Jobs and ProTrack now use it instead of their own copies, and Proposals' buttons match it (before and after: `screens/kit-before-*.png`, `screens/kit-after-*.png`). Screens are redone on it one by one: technicians' screens first (Today, Job, Packages, Inventory, Clock), then sales and money. Each screen is shown before and after.
+Start with the [universal UI plan](universal-ui-plan.md), [route register](surface-coverage.md) and [component inventory](component-inventory.md). The kit lives in `client/src/components/ui` and `client/src/components/ds`. Use its real examples in /design to compare global changes and individual variants. Some modules still have local controls. Check the register before assuming a screen uses a shared primitive.
 
 ## Principles
 
@@ -18,7 +18,7 @@ ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, invento
 ## Colour
 
 - **Grounds:** `canvas` (page), `surface` (cards, lists, bars), `surface-sunk` (bands between sections). Text is `ink`; secondary text is `ink-muted` (5.5:1 or better on every ground, both themes).
-- **Action:** `brand`. It is the logo's sky blue taken darker (#0A6FBE) so white text on it passes 4.5:1; dark mode uses a lighter blue (#4DB2F7) with dark text. `brand-soft` with `brand-ink` marks selection.
+- **Action.** Use `--action-blue` (#0079cc) with `--action-label` (white) for filled actions. This pair measures 4.56:1. Keep the lighter brand blue on accents. Increased contrast uses #096bb4.
 - **Identity:** `sky` (#2BA5F7) and `indigo` (#4362AC) come straight from the logo. They are used for the logo, charts and the cover, never for small text on white.
 - **Status:** `ok`, `warn`, `danger`, each with a `-soft` ground for badges (see the Badge component for exactly what each means).
 - **Edges:** `line` is the hairline between rows (decoration only); `control-border` is the edge of inputs (3:1). Buttons have no outlines.
@@ -34,7 +34,8 @@ One family: **the device's own system font**, which is San Francisco on iPhone, 
 | `title` 20/26 semibold | section and sheet titles |
 | `heading` 16/22 semibold | row and card titles |
 | `body` 15/22 | running text (inputs 16px on phones) |
-| `body-strong` 15/22 semibold | emphasis, button labels |
+| `body-strong` 15/22 semibold | emphasis in content |
+| `--control-text` 14/20 | buttons, menu choices, selectors and search hints |
 | `small` 13/18 | meta lines and help text; nothing smaller in running text |
 | `label` 12/16 medium | badges and tab labels |
 
@@ -43,7 +44,7 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 ## Space, shape, size
 
 - Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
-- Corners: `radius-sm` 6px (badges), `radius-md` 12px (buttons, inputs, lists, cards), `radius-lg` 16px (sheets, bars). Reserve pill shapes for search and the adjacent floating action.
+- Standard cards and groups use the shared surface radius. Buttons, select triggers and search share a capsule shape. Keep text entry fields distinct. Use 14px for menu corners, 8px for choices and 16px for sheets.
 - Use 32px for compact buttons and inline actions, 36px for standard buttons and fields, and 40px for prominent actions. Preserve the 56px header plus safe areas. Use extra invisible hit space only when it cannot overlap neighboring actions. Reserve larger visible controls for a demonstrated need.
 
 ## Controls: one look in every app
@@ -53,11 +54,11 @@ Use sentence case and normal tracking. The compact drawer subtitles and bottom t
 | Control | The look |
 |---|---|
 | Edit and rename | Use the shared `EditIcon` with a filled pencil and an open rounded square. The artwork is **12px** in every control and follows the text colour. Keep the full tap target. |
-| Other icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. One stroke everywhere: **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
-| Buttons | Flat fills, no raised rim, lens, gradient or inner glow. 14px semibold, 12px corners; `sm` 32px (13px), default 36px, `lg` 40px, `icon` 36px square. Standard icons inside are 16px. |
-| Menus, select lists, popovers | One floating surface: 12px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 8px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
-| Fields | `Input`, `Textarea` and the `Select` trigger are one field: 36px, 12px corners, the 3:1 `control-border` edge, see-through ground, 16px text on phones (no zoom) and 14px on desktop, a blue edge with a soft 3px halo on focus. Native `<select>`s get the same chevron and corners. |
-| Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: a solid track with a contrasting thumb. Radios: grey ring, blue when chosen. Native ones are tinted blue. |
+| Other icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. Use **1.8** in the shared button and menu kit, otherwise **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
+| Buttons | Flat capsules, no lens. 14px medium or semibold. Compact 32px, standard 36px, prominent 40px. Icons 16px. The floating mobile action has an opaque fill and the wrapper stays clear. |
+| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 8px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
+| Fields | Use Input and Textarea for text, Select for choices and FieldStack for spacing. Leave 6px from label to field and 4px to supporting copy. Native single selects and kit selects share a filled trigger. Preserve native selection and keyboard behavior. |
+| Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: a solid track with a white thumb in both themes. Radios: grey ring, blue when chosen. Native ones are tinted blue. |
 | Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |
 | Dialog buttons | Always through `DialogFooter` / `AlertDialogFooter` / `SheetFooter` / `DrawerFooter`, written Cancel first, then the action. **Phones:** stacked, full width, 40px, the confirming button last (nearest the thumb), as in the bottom sheet. **Desktop:** one row at the right, the confirming button on the right. |
 | Badges | `Badge`: 12px medium on a soft ground, 6px corners (default soft blue, secondary grey, destructive soft red, outline a hairline). Status uses `StatusBadge` and its five tones. |
@@ -72,8 +73,8 @@ Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) 
 
 - Use the styles in `components/ui/collection-styles.ts` for `ListGroup`, `Group`, `Section` and custom staff directories. Keep related records on one solid surface with 12px corners, a hairline edge and one separator per row. Use 12px horizontal and 8px vertical padding. Keep tables for comparative data and preserve tile views for visual browsing.
 - Start with a 14px semibold name and 12px muted supporting text. Align amounts on the right using tabular figures. Keep statuses readable without relying on color. Allow important names to wrap when space permits. Keep the existing compact sidebar typography.
-- Use `Segmented` or `FilterSwitch` for short filters. Use `Tabs` for tab panels. Use the same flat blue selection on a neutral track with 8px inner corners. Show a check for selected menu options and a dash for partially selected checkboxes.
-- Use flat 12px corners for ordinary buttons, including the desktop primary action. Mobile search keeps its separate rounded action. Confirm that filtering and keyboard focus work at every width and compare the number of visible records before and after.
+- Use `Segmented` for a short choice, filter or sort and `Tabs` for panels. Both share the neutral moving marker. Use `SectionTabs` or `SectionPicker` if a horizontal list crowds content.
+- Use the same control shape across widths. Changing a selection must preserve relevant drafts, sorting, focus and scroll position.
 
 ## App navigation (C3)
 

@@ -103,7 +103,7 @@
 :root:has([data-shell-main]) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"])).rounded-md:not(.fl-root *, [data-kit-off] *) {
   border-radius: var(--radius);
 }
-:root:has([data-shell-main]) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"])).bg-background:not(.fl-root *, [data-kit-off] *, [data-glass-surface] *) {
+:root:has([data-shell-main]) :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"])).bg-background:not(.fl-root *, [data-kit-off] *, [data-glass-surface] *) {
   background-color: transparent;
 }
 

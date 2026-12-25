@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+import { login } from './login';
+
+test('the catalog scopes shared colors, individual variants and disclosure state to live examples', async ({ page, isMobile }) => {
+  await login(page, 'tech@e2e.test');
+  await page.setViewportSize({ width: isMobile ? 393 : 1440, height: 852 });
+  await page.goto('/design');
+
+  const invoice = page.getByTestId('design-sample-invoice');
+  const proposal = page.getByTestId('design-sample-proposal');
+  const outside = page.getByTestId('design-button-primary');
+  const reset = page.getByTestId('design-sample-reset');
+  const contrast = page.getByTestId('design-contrast');
+  const swap = page.getByTestId('design-local-action');
+  const primary = 'rgb(0, 121, 204)';
+  const strong = 'rgb(9, 107, 180)';
+
+  await expect(reset).toBeDisabled();
+  for (const button of [invoice, proposal, outside]) await expect(button).toHaveCSS('background-color', primary);
+  await contrast.click();
+  await expect(contrast).toBeChecked();
+  for (const button of [invoice, proposal]) await expect(button).toHaveCSS('background-color', strong);
+  await expect(outside).toHaveCSS('background-color', primary);
+
+  await swap.click();
+  await page.getByRole('option', { name: 'Neutral', exact: true }).click();
+  await expect(swap).toHaveText('Neutral');
+  await expect(proposal).toHaveAttribute('data-clear-control', 'outline');
+  await expect(proposal).not.toHaveCSS('background-color', strong);
+  await expect(invoice).toHaveCSS('background-color', strong);
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await expect(contrast).not.toBeChecked();
+  await expect(swap).toHaveText('Primary');
+  for (const button of [invoice, proposal]) await expect(button).toHaveCSS('background-color', primary);
+
+  const card = page.getByTestId('design-card-example');
+  const picker = page.getByTestId('design-section-picker');
+  const summary = page.getByTestId('design-disclosure');
+  const detail = card.getByText('Ceiling speakers added to the quote.');
+  await expect(card).toHaveAttribute('data-card-variant', 'standard');
+  await expect(detail).toBeHidden();
+  await summary.click();
+  await expect(detail).toBeVisible();
+  await picker.click();
+  await page.getByRole('menuitemradio', { name: 'Quiet' }).click();
+  await expect(card).toHaveAttribute('data-card-variant', 'quiet');
+  await expect(card).toHaveCSS('border-top-width', '0px');
+  await expect(detail).toBeVisible();
+
+  for (const width of isMobile ? [393, 320] : [1440, 820]) {
+    await page.setViewportSize({ width, height: 852 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    for (const example of [page.getByTestId('design-style-samples'), card]) {
+      expect(await example.evaluate(el => [el, ...el.querySelectorAll('button, summary')].every(node =>
+        node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= innerWidth + 1,
+      ))).toBe(true);
+    }
+  }
+  await summary.press('Enter');
+  await expect(detail).toBeHidden();
+});

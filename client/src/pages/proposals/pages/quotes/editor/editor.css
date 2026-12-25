@@ -48,9 +48,6 @@
 .fl-root .qe-panel {
   min-width: 0;
 }
-@media (max-width: 767px) {
-  .fl-root .qe #tab-engineering { grid-column: 1 / -1; min-height: 44px; }
-}
 .fl-root .qe-panel:focus {
   outline: none;
 }
@@ -401,9 +398,7 @@
     min-height: 52px;
     z-index: 45; /* under the shared kit's dialogs and menus (z-50) */
     padding: 7px 12px;
-    background: hsl(var(--card) / .88);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: hsl(var(--card));
     border: 1px solid var(--fl-line);
     border-radius: 24px;
     box-shadow: var(--fl-shadow-2);
@@ -461,32 +456,48 @@
   .fl-root .qe-ms .qe-ms-actions button:last-child { margin-left: auto; }
 }
 
-/* Keep the active section visible beside the tablet sidebar, including on rotation. */
-@media (min-width: 768px) {
-  .fl-root .qe > .tabs {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-  .fl-root .qe > .tabs .tab {
-    flex: 1 0 auto;
-    justify-content: center;
-  }
+.fl-root .qe-lock {
+  color: var(--fl-ink-3);
+  font-size: var(--fl-text-s);
 }
+.fl-root .qe-lock summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+  min-height: 28px;
+}
+.fl-root .qe-lock summary::-webkit-details-marker { display: none; }
+.fl-root .qe-lock[open] summary svg:last-child { transform: rotate(180deg); }
+.fl-root .qe-lock p {
+  max-width: 74ch;
+  padding-inline-start: 20px;
+  margin-block: 2px 4px;
+}
+.fl-root .qe .qe-preview-actions .present-button { gap: 5px; }
+.fl-root .qe .qe-preview-actions .present-button > button:last-child { border-inline-start: 0; }
 
-@media (max-width: 767px) {
-  .fl-root .qe .qe-preview-actions button { padding-inline: 8px; }
-  /* Seven sections fit in two rows. Let long labels wrap inside a tab. */
-  .fl-root.fl-in-shell .qe > .tabs[aria-label="Proposal sections"] {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-  }
-  .fl-root.fl-in-shell .qe > .tabs[aria-label="Proposal sections"] .tab {
-    flex: 1 0 23%;
-    min-height: 34px;
-    padding: 3px 2px;
-  }
-  .fl-root.fl-in-shell .qe > .tabs:has(> :nth-child(6):last-child) .tab { flex-basis: 31%; }
+/* Keep the section trigger anchored at the left, even as its label changes. */
+.fl-root .qe-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fl-root .qe-section-picker { min-width: 0; }
+.fl-root .qe-section-row .qe-preview-actions { flex: none; flex-wrap: nowrap; }
+@container quote (max-width: 470px) {
+  .fl-root .qe-section-row .qe-preview-actions button { padding-inline: 8px; }
+  .fl-root .qe-section-row .qe-preview-btn { width: 34px; }
+  .fl-root .qe-section-row .qe-preview-btn > span { display: none; }
+}
+@container quote (max-width: 325px) {
+  .fl-root .qe-section-row { gap: 6px; }
+  .fl-root .qe-section-row .qe-section-picker { gap: 4px; padding-inline: 6px; }
+  .fl-root .qe-section-row .qe-preview-actions { gap: 4px; }
+  .fl-root .qe-section-row .present-button button:first-child svg { display: none; }
 }
 
 /* Keep the title, client and draft actions together beside the iPad sidebar. */
@@ -501,9 +512,6 @@
   .fl-root .qe .qe-head-actions > button {padding-inline:8px}
   .fl-root .qe .qe-head .qe-header-save span {display:none}
   .fl-root .qe .qe-head .qe-header-save {width:34px}
-  .fl-root .qe .qe-head .qe-preview-btn > span {display:none}
-  .fl-root .qe .qe-head .qe-preview-btn {width:34px;padding-inline:6px}
-  .fl-root .qe > .tabs .tab {padding-inline:6px; font-size:13px}
 }
 @container quote (max-width:800px) {
   .fl-root.fl-in-shell .qe .qe-head > .grow {flex-basis:230px}
@@ -511,14 +519,11 @@
   .fl-root .qe .qe-head-actions .qe-create svg {display:none}
   .fl-root .qe .qe-head-actions .qe-create {font-size:13px;padding-inline:7px}
   .fl-root .qe .qe-head-actions .qe-jump {font-size:13px;padding:5px}
-  .fl-root .qe .qe-head-actions .present-button button {padding-inline:6px}
 }
 @container quote (max-width:580px) {
   .fl-root .qe .qe-head-actions {max-width:100%;flex-wrap:wrap}
-  .fl-root .qe .qe-head-actions .qe-preview-actions {flex-wrap:nowrap}
   .fl-root .qe .qe-head-actions button {padding-inline:6px}
   .fl-root .qe .qe-head-actions .qe-jump {font-size:13px;padding:5px}
-  .fl-root.fl-in-shell .qe > .tabs[aria-label="Proposal sections"] .tab {flex-basis:23%}
 }
 
 .fl-root .qe-inline-total {display:none}

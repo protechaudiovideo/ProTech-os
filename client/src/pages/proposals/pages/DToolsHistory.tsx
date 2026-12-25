@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, FileText, Paperclip, Search } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, FileText, LockKeyhole, Paperclip, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { formatDToolsScope } from '@shared/projects/dtools-scope-format';
 import { formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
-import { Badge, Button, ErrorState, Input, Loading, PageHeader } from '../components/ui';
+import { SearchSurface } from '@/components/ui/design-surface';
+import { Button as KitButton } from '@/components/ui/button';
+import { rowTitle } from '@/components/ui/collection-styles';
+import { Badge, Button, ErrorState, Loading, PageHeader } from '../components/ui';
+import './dtools-history.css';
 
 type Row = Record<string, unknown>;
 interface HistoryRecord {
@@ -42,18 +46,18 @@ function address(value: unknown) {
 function Facts({ fields }: { fields: Record<string, string> }) {
   const visible = Object.entries(fields).filter(([, value]) => value);
   if (!visible.length) return null;
-  return <dl style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(165px, 100%), 1fr))' }}>
+  return <dl className="history-facts">
     {visible.map(([key, value]) => <div key={key}>
-      <dt className="xs muted">{key}</dt>
-      <dd style={{ margin: 0, fontWeight: 600 }}>{value}</dd>
+      <dt className="small muted">{key}</dt>
+      <dd>{value}</dd>
     </div>)}
   </dl>;
 }
 
 function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return <section className="card" aria-label={title}>
-    <div className="card-head"><h2>{title}</h2>{action}</div>
-    <div className="card-body stack small">{children}</div>
+  return <section className="history-section" aria-label={title}>
+    <div className="history-heading"><h2>{title}</h2>{action}</div>
+    <div className="card history-content stack">{children}</div>
   </section>;
 }
 
@@ -79,21 +83,24 @@ function Items({ data }: { data: Row }) {
   const query = search.trim().toLowerCase();
   const matches = query ? items.filter(i => join(i.name, i.shortName, i.brand, i.model, i.partNumber, i.category, place(i)).toLowerCase().includes(query)) : items;
   return <Section title={`Line items (${items.length})`} action={
-    <div className="input-affix" style={{ maxWidth: '100%' }}>
-      <Search size={15} className="affix" aria-hidden />
-      <Input type="search" aria-label="Search line items" placeholder="Item, model or room" value={search}
+    <SearchSurface>
+      <Search size={16} className="pointer-events-none absolute left-3" aria-hidden />
+      <input type="search" className="pl-9 pr-3" aria-label="Search line items" placeholder="Item, model or room" value={search}
         onChange={e => { setSearch(e.target.value); setLimit(40); }} />
-    </div>}>
-    {query && <span className="muted" role="status">{matches.length} matching items</span>}
-    {matches.slice(0, limit).map((i, n) => <details key={text(i.id) || n} style={{ paddingBlock: 6, borderBottom: '1px solid var(--fl-line)' }}>
-      <summary style={{ cursor: 'pointer' }}>
-        <strong>{text(i.quantity) && `${text(i.quantity)} × `}{text(i.name) || text(i.shortName) || join(i.brand, i.model) || text(i.type)}</strong>
-        {text(i.changeType) && <Badge plain>{text(i.changeType)}</Badge>}
-        <span className="muted" style={{ display: 'block', marginLeft: 16 }}>
-          {join(place(i), i.isOptional && 'Optional', i.isClientSupplied && 'Client supplied', i.isBillable === false ? 'Nonbillable' : dollars(i.unitPrice) && `${dollars(i.unitPrice)} each`)}
+    </SearchSurface>}>
+    {query && <span className="muted small" role="status">{matches.length} matching items</span>}
+    {matches.slice(0, limit).map((i, n) => <details key={text(i.id) || n} className="history-item">
+      <summary>
+        <span className="min-w-0 grow">
+          <strong className={rowTitle}>{text(i.quantity) && `${text(i.quantity)} × `}{text(i.name) || text(i.shortName) || join(i.brand, i.model) || text(i.type)}</strong>
+          {text(i.changeType) && <Badge plain>{text(i.changeType)}</Badge>}
+          <span className="muted small block">
+            {join(place(i), i.isOptional && 'Optional', i.isClientSupplied && 'Client supplied', i.isBillable === false ? 'Nonbillable' : dollars(i.unitPrice) && `${dollars(i.unitPrice)} each`)}
+          </span>
         </span>
+        <ChevronRight className="muted shrink-0" size={16} aria-hidden />
       </summary>
-      <div className="stack" style={{ paddingBlock: 14 }}>
+      <div className="stack pb-3">
         <Facts fields={{
           Brand: text(i.brand), Model: text(i.model), 'Part number': text(i.partNumber), Category: text(i.category),
           Supplier: text(i.supplier), 'Order status': text(i.orderStatus), Installation: text(i.installStatus),
@@ -121,17 +128,25 @@ function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: b
   // D-Tools stores some schedules in fractions and others in whole percentages.
   const fractionalTerms = terms.filter(t => t.isPercent).reduce((sum, t) => sum + (Number(t.percent) || 0), 0) <= 1.01;
   const contacts = [...rows(data.contacts), ...rows(data.resources)];
-  return <div className="stack-l" style={{ overflowWrap: 'anywhere' }} data-testid="dtools-history">
+  const total = dollars(data.total);
+  const reference = join(kinds[kind], record.number, text(data.version) && `v${text(data.version)}`, data.isArchived && 'Archived');
+  return <div className="stack-l history-detail" data-testid="dtools-history">
     {!embedded && <PageHeader title={record.title || record.number || kinds[kind]}
-      sub={<span className="row"><Badge plain>D-Tools history</Badge>
-        {join(kinds[kind], record.number, text(data.version) && `v${text(data.version)}`, status, data.isArchived && 'Archived')}
-      </span>}
-      actions={local && <a className="btn" href={local}>Open in ProTech OS <ArrowUpRight size={15} aria-hidden /></a>} />}
-    <Section title="Overview" action={<span className="xs muted">Read only</span>}>
+      sub={<span className="inline-flex items-center gap-1.5"><LockKeyhole size={13} aria-hidden />D-Tools history · Read only</span>}
+      actions={local && <KitButton variant="outline" asChild><a href={local}>Open in ProTech OS <ArrowUpRight size={15} aria-hidden /></a></KitButton>} />}
+    <section className="card history-content history-overview" aria-label="Overview">
+      <div className="history-reference">
+        <div className="row">
+          <h2>{reference || 'Overview'}</h2>
+          {status && <Badge tone={/^(accepted|won|completed|paid)$/i.test(status) ? 'success' : 'neutral'}>{status}</Badge>}
+        </div>
+        {embedded && <span className="small muted">Read only</span>}
+        {total && <div className="history-total num"><span className="sr-only">Total </span>{total}</div>}
+      </div>
       <Facts fields={{
         Client: join(data.clientName, data.clientNumber), Type: text(data.projectType) || text(data.type),
         Project: join(data.projectName, data.projectNumber), 'Lead source': text(data.leadSource), Priority: text(data.priority),
-        Price: dollars(data.price), Total: dollars(data.total), Budget: dollars(data.budget),
+        Price: dollars(data.price), Budget: dollars(data.budget),
         Service: dollars(data.servicePrice), Subscription: dollars(data.subscriptionPrice),
         'Project manager': text(data.projectManager), Salesperson: text(data.salesperson), Owner: text(data.owner),
         'Billing address': address(data.billingAddress), 'Site address': sites.join(' · '),
@@ -143,7 +158,7 @@ function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: b
         Canceled: date(data.canceledDate), 'Payment due': date(data.paymentDueDate),
         'Lost reason': join(data.lostReason, data.lostDescription),
       }} />
-    </Section>
+    </section>
     {related.length > 0 && <Section title="Related records">
       {related.map(r => <a className="row" key={r.kind + r.id} href={internal(r.href)}>
         <FileText size={16} aria-hidden /><span className="grow">{join(kinds[r.kind], r.number, r.title)}</span><ArrowUpRight size={15} aria-hidden />

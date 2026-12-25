@@ -1,6 +1,5 @@
 // Shared bits for the Purchasing screens (plan 5.4; docs/features/purchasing.md): types, the section tabs,
 // money/date formatting and small badges.
-import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, ClipboardList, Inbox, LayoutGrid, Settings, Wallet } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
@@ -119,9 +118,7 @@ export function StatusPill({ status, label }: { status: string; label: string })
   return <Tag tone={STATUS_TONE[status] ?? 'muted'} testId={`status-${status}`}>{label}</Tag>;
 }
 
-export function Chip({ tone = 'muted', children, testId }: { tone?: 'muted' | 'warn' | 'bad' | 'good'; children: ReactNode; testId?: string }) {
-  return <Tag tone={tone} testId={testId}>{children}</Tag>;
-}
+export { Tag as Chip } from '../clean-kit';
 
 export const SOURCE_LABELS: Record<string, string> = {
   shortage: 'Short on the job', manual: 'Added by hand', technician: 'Flagged in the field', daily_report: 'Daily report', bot: 'From a bot',

@@ -27,7 +27,7 @@
   box-shadow: inset 0 -1px hsl(var(--ink) / .1);
 }
 
-[data-design-search], [data-shell-header] .pilot-sections {
+[data-design-search] {
   --glass-depth: 0 2px 5px rgb(0 0 0 / .06);
   border-radius: 999px;
   background: hsl(var(--surface));
@@ -47,33 +47,21 @@
 }
 [data-design-search] input::placeholder { color: hsl(var(--ink-muted)); opacity: 1; }
 [data-design-search]:focus-within { outline: 1.5px solid hsl(var(--ink) / .53); outline-offset: 1px; }
-[data-design-search] svg.lucide-search { color: hsl(var(--brand)); }
+[data-design-search] svg.lucide-search { color: hsl(var(--ink-muted)); }
 @media (max-width: 767px) {
   .pilot-dock [data-design-search] { --glass-depth: 0 4px 14px rgb(0 0 0 / .15); }
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media screen and (not (prefers-reduced-transparency: reduce)) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
-    :root:not([data-solid-surfaces]) :is([data-shell-header], [data-portal-header], .docframe-bar) {
-      background: transparent;
-    }
-    :root:not([data-solid-surfaces]) :is([data-shell-header], [data-portal-header], .docframe-bar)::before {
-      background: linear-gradient(105deg, hsl(var(--brand) / .065), transparent 65%), hsl(var(--background) / .84);
-      -webkit-backdrop-filter: blur(calc(var(--glass-frost) * 2)) saturate(var(--glass-saturation));
-      backdrop-filter: blur(calc(var(--glass-frost) * 2)) saturate(var(--glass-saturation));
-    }
-    :root:not([data-solid-surfaces]) :is([data-design-search], [data-shell-header] .pilot-sections) {
-      background: linear-gradient(155deg, var(--glass-wash), transparent 80%), hsl(var(--surface) / .8);
-      -webkit-backdrop-filter: blur(calc(var(--glass-frost) * 1.6)) saturate(var(--glass-saturation));
-      backdrop-filter: blur(calc(var(--glass-frost) * 1.6)) saturate(var(--glass-saturation));
-    }
-    :root:not([data-solid-surfaces]) [data-sidebar="menu-button"][data-active="true"] {
-      background-image: linear-gradient(110deg, hsl(var(--brand) / .1), transparent);
-      box-shadow: inset 0 1px hsl(var(--brand) / .18);
+    :root:not([data-solid-surfaces]) [data-design-search] {
+      background: hsl(var(--surface) / .84);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
     }
   }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
-  [data-design-search], [data-shell-header] .pilot-sections { outline: 1px solid CanvasText; }
+  [data-design-search] { outline: 1px solid CanvasText; }
   [data-design-search]:focus-within, .pilot-sections [aria-current] { outline: 2px solid Highlight; }
 }

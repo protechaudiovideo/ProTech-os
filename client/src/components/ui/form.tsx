@@ -14,6 +14,7 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { FieldStack } from "@/components/ui/field-stack"
 
 const Form = FormProvider
 
@@ -80,7 +81,7 @@ const FormItem = React.forwardRef<
 
   return (
     <FormItemContext.Provider value={{ id }}>
-      <div ref={ref} className={cn("space-y-2", className)} {...props} />
+      <FieldStack ref={ref} className={className} {...props} />
     </FormItemContext.Provider>
   )
 })

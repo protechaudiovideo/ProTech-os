@@ -94,7 +94,8 @@ test('Network Planner opens from Engineering, a saved proposal, and its Rack Bui
   await shot('compare');
   await close();
   await page.goto('/proposals/quotes/' + quoteId + '?tab=overview');
-  await page.getByRole('tab', { name: 'Engineering' }).click();
+  await page.getByTestId('proposal-section-picker').click();
+  await page.getByRole('menuitemradio', { name: 'Engineering' }).click();
   await expect(page.getByTestId('engineering-review')).toContainText('All reviews');
   await shot('quote');
   await open();

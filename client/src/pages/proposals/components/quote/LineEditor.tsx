@@ -1,3 +1,5 @@
+import { SearchSurface } from '@/components/ui/design-surface';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -44,7 +46,7 @@ import {
   toggleInSet,
   toggleMany,
 } from '../../lib/quoteView';
-import { Badge, Banner, Button, ConfirmDialog, Input, Menu, ProductThumb, Select } from '../ui';
+import { Badge, Banner, Button, ConfirmDialog, Input, Menu, ProductThumb } from '../ui';
 import { DecimalInput, MoneyInput } from './inputs';
 import { ProductPicker } from './ProductPicker';
 import './quote.css';
@@ -377,27 +379,34 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
               />
             )}
             <h2>{activeGroup?.label ?? 'All Items'}</h2>
-            <Select sizeVariant="s" aria-label="Group lines by" value={group} onChange={(e) => selectGrouping(e.target.value as GroupChoice)}>
-              {Object.entries(groupChoices).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {key==='locationSystem'?'Location → system':key==='systemLocation'?'System → location':label}
-                </option>
-              ))}
+            <Select value={group} onValueChange={key => selectGrouping(key as GroupChoice)}>
+              <SelectTrigger className="le-group-picker" aria-label="Group lines by">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                {Object.entries(groupChoices).map(([key, label]) => (
+                  <SelectItem key={key} value={key}>
+                    {key === 'locationSystem' ? 'Location → system' : key === 'systemLocation' ? 'System → location' : label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
             <Select
-              sizeVariant="s"
-              className="le-mobile-filter"
-              aria-label="Filter group"
-              value={activeGroup ? allGroups.indexOf(activeGroup) : -1}
-              onChange={(e) => chooseGroup(view.groupBy, allGroups[Number(e.target.value)]?.key ?? null)}
+              value={String(activeGroup ? allGroups.indexOf(activeGroup) : -1)}
+              onValueChange={value => chooseGroup(view.groupBy, allGroups[Number(value)]?.key ?? null)}
             >
-              <option value={-1}>All items</option>
-              {view.groupBy !== 'none' &&
-                allGroups.map((g, i) => (
-                  <option value={i} key={g.key}>
-                    {g.label} · {formatCents(withLabor(g.lines))}
-                  </option>
-                ))}
+              <SelectTrigger className="le-group-picker le-mobile-filter" aria-label="Filter group">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="-1">All items</SelectItem>
+                {view.groupBy !== 'none' &&
+                  allGroups.map((g, i) => (
+                    <SelectItem value={String(i)} key={g.key}>
+                      {g.label} · {formatCents(withLabor(g.lines))}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
             </Select>
             {pendingReview}
           </div>
@@ -435,16 +444,21 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                 Sorted
               </Button>
             )}
-            <div className="le-search input-affix">
-              <span className="affix" aria-hidden>
-                <Search size={14} />
-              </span>
-              <Input
-                aria-label="Search lines"
-                placeholder="Search quote items"
-                value={view.query}
-                onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
-              />
+            <div className="le-search">
+              <SearchSurface>
+                <div className="input-affix">
+                  <span className="affix" aria-hidden>
+                    <Search size={16} />
+                  </span>
+                  <Input
+                    type="search"
+                    aria-label="Search lines"
+                    placeholder="Search quote items"
+                    value={view.query}
+                    onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
+                  />
+                </div>
+              </SearchSurface>
             </div>
             {!disabled && (
               <Menu

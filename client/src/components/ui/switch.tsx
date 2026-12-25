@@ -18,7 +18,8 @@ const Switch = React.forwardRef<
     {...props}
   >
     <SwitchPrimitives.Thumb
-      className="pointer-events-none block size-[18px] rounded-full bg-white transition-transform motion-reduce:transition-none data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-primary-foreground"
+      data-slot="switch-thumb"
+      className="pointer-events-none block size-[18px] rounded-full bg-white transition-transform motion-reduce:transition-none data-[state=checked]:translate-x-[18px]"
     />
   </SwitchPrimitives.Root>
 ));

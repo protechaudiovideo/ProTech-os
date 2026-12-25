@@ -2,6 +2,7 @@
 // (Snap AV and Origin), a sortable table on tablet/desktop and stacked cards with sort pills on phones, past-due
 // rows highlighted. Same layout. Changed to make it work (D-33): when the latest refresh failed, the last good list
 // is still shown, under a note saying why and from when (A-BAL-09); money is integer cents (A-BAL-10).
+import { Segmented } from '@/components/ds/segmented';
 import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
@@ -60,29 +61,24 @@ function MobileSortBar({ sortKey, sortDir, onSort }: { sortKey: SortKey; sortDir
     { key: 'invoiceNumber', label: 'Invoice #' },
   ];
   return (
-    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-      <span className="shrink-0 text-xs font-medium text-ink-muted">Sort</span>
-      <div className="flex shrink-0 gap-0.5 rounded-lg bg-surface-sunk p-0.5">
-      {options.map((opt) => {
-        const active = sortKey === opt.key;
-        return (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => onSort(opt.key)}
-            data-testid={`mobile-sort-${opt.key}`}
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-              active ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
-            )}
-          >
-            {opt.label}
-            {active && <span aria-hidden className="text-[10px]">{sortDir === 'asc' ? '↑' : '↓'}</span>}
-          </button>
-        );
-      })}
-      </div>
-    </div>
+    <Segmented
+      aria-label="Sort invoices"
+      value={sortKey}
+      onChange={onSort}
+      size="compact"
+      options={options.map(({ key, label }) => ({
+        value: key,
+        testId: `mobile-sort-${key}`,
+        ariaLabel: sortKey === key ? label + (sortDir === 'asc' ? ', ascending' : ', descending') : label,
+        // Reserve room for the arrow on each segment so sorting never shifts its neighbors.
+        label: (
+          <span className="inline-flex items-center gap-0.5">
+            {label}
+            <span aria-hidden className={cn('text-[11px]', sortKey !== key && 'invisible')}>{sortDir === 'asc' ? '↑' : '↓'}</span>
+          </span>
+        ),
+      }))}
+    />
   );
 }
 
@@ -135,15 +131,15 @@ export default function InvoicesPage() {
             <ArrowLeft className="h-4 w-4" />
             Back to dashboard
           </Link>
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-ink-muted">{ledger ? 'Invoices in the email ledger' : 'Open invoices'}</p>
               <h1 className="text-title text-ink" data-testid="text-site-name">{site?.name ?? siteId}</h1>
             </div>
-            <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-5">
               {site?.data && !error && <div className="text-right">
                 <p className="text-xs text-ink-muted">{ledger ? 'Estimated balance' : 'Total open'}</p>
-                <p className="font-mono text-[22px] font-semibold leading-7 tabular-nums text-ink" data-testid="text-total-open">{ledger ? formatCentsOrDash(site.data.balanceDueCents) : formatCents(totalCents)}</p>
+                <p className="text-[22px] tracking-tight font-semibold leading-7 tabular-nums text-ink" data-testid="text-total-open">{ledger ? formatCentsOrDash(site.data.balanceDueCents) : formatCents(totalCents)}</p>
                 <p className="text-xs text-ink-muted" data-testid="text-invoice-count">{invoices.length} invoice{invoices.length === 1 ? '' : 's'}</p>
               </div>}
               {supportsPay && !error && (
@@ -217,6 +213,7 @@ export default function InvoicesPage() {
           <>
             <div className="flex flex-col gap-2 sm:hidden">
               <MobileSortBar sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
+              <div aria-hidden className="flex justify-between px-3.5 text-xs font-medium text-ink-muted"><span>P.O. name</span><span>Balance</span></div>
               <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="invoice-card-list">
                 {sorted.map((inv) => {
                   const overdue = !ledger && isPastDue(inv.dueDate);
@@ -224,19 +221,19 @@ export default function InvoicesPage() {
                     <li key={inv.invoiceNumber} className={cn('flex flex-col gap-1 px-3.5 py-2.5', overdue && 'bg-destructive/5')} data-testid={`invoice-card-${inv.invoiceNumber}`}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-[11px] leading-[14px] text-ink-muted">P.O. name</p>
-                          <p className="break-words text-[14px] font-medium leading-[19px] text-ink">{inv.reference ?? '—'}</p>
+                          <p className="sr-only">P.O. name</p>
+                          <p className="break-words text-[14px] font-semibold leading-5 text-ink">{inv.reference ?? '—'}</p>
                           <p className={cn('text-xs', overdue ? 'font-medium text-destructive' : 'text-ink-muted')}>
                             Due {formatDate(inv.dueDate)}{overdue && <PastDueTag className="ml-1.5 px-1 py-0 text-[11px]" />}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
-                          <p className="text-[11px] leading-[14px] text-ink-muted">Balance</p>
-                          <p className="font-mono text-[15px] font-semibold leading-5 tabular-nums text-ink">{formatCentsOrDash(inv.balanceCents)}</p>
+                          <p className="sr-only">Balance</p>
+                          <p className="text-[15px] font-semibold leading-5 tabular-nums text-ink">{formatCentsOrDash(inv.balanceCents)}</p>
                         </div>
                       </div>
                       <p className="text-[11px] text-ink-muted">
-                        Invoice # <span className="break-all font-mono">{inv.invoiceNumber}</span> · Issued {formatDate(inv.issueDate)} · Amount <span className="font-mono tabular-nums">{formatCentsOrDash(inv.amountCents)}</span>
+                        <span className="sr-only">Invoice </span><span className="break-all tabular-nums">#{inv.invoiceNumber}</span> · Issued {formatDate(inv.issueDate)} · <span className="tabular-nums">Amount {formatCentsOrDash(inv.amountCents)}</span>
                       </p>
                     </li>
                   );
@@ -244,7 +241,7 @@ export default function InvoicesPage() {
               </ul>
               <div className="flex items-center justify-between px-3.5">
                 <span className="text-small font-semibold text-ink-muted">{ledger ? 'Itemized total' : 'Total'}</span>
-                <span className="font-mono text-[15px] font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</span>
+                <span className="text-[15px] font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</span>
               </div>
             </div>
 
@@ -266,15 +263,15 @@ export default function InvoicesPage() {
                       const overdue = !ledger && isPastDue(inv.dueDate);
                       return (
                         <tr key={inv.invoiceNumber} className={cn('border-b border-border/30 transition-colors last:border-0 hover:bg-muted/20', overdue && 'bg-destructive/5')} data-testid={`invoice-row-${inv.invoiceNumber}`}>
-                          <td className="px-3 py-3 font-mono text-xs text-muted-foreground">{inv.invoiceNumber}</td>
+                          <td className="px-3 py-3 text-xs text-muted-foreground">{inv.invoiceNumber}</td>
                           <td className="break-words px-3 py-3 font-medium text-foreground">{inv.reference ?? '—'}</td>
                           <td className="px-3 py-3 text-xs text-muted-foreground">{formatDate(inv.issueDate)}</td>
                           <td className={cn('px-3 py-3 font-semibold', overdue ? 'text-destructive' : 'text-foreground')}>
                             {formatDate(inv.dueDate)}
                             {overdue && <PastDueTag className="ml-2" />}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-muted-foreground">{formatCentsOrDash(inv.amountCents)}</td>
-                          <td className="px-3 py-3 text-right font-mono text-base font-bold tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</td>
+                          <td className="px-3 py-3 text-right text-xs tabular-nums text-muted-foreground">{formatCentsOrDash(inv.amountCents)}</td>
+                          <td className="px-3 py-3 text-right text-base font-bold tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</td>
                         </tr>
                       );
                     })}
@@ -282,7 +279,7 @@ export default function InvoicesPage() {
                   <tfoot className="border-t border-border/50 bg-muted/30">
                     <tr>
                       <td colSpan={5} className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">{ledger ? 'Itemized total' : 'Total'}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</td>
                     </tr>
                   </tfoot>
                 </table>

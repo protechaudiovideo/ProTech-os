@@ -39,6 +39,11 @@
 .universal-row:has(h1:empty) h1 { display: none; }
 @media (max-width: 767px) {
   .universal-slot:not(:has(.pilot-dock)) + [data-shell-main] { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* Reserve the 26px arrow, its -2px margin and the 8px column gap so
+     a long title never forces the back control onto a line of its own. */
+  .universal-row:has(> [data-app-back]) > .universal-heading {
+    max-width: calc(100% - 32px);
+  }
   /* Let long detail titles wrap between the back arrow and a single link
      or section command. Multi-action toolbars still need a full second line. */
   .universal-row:has(> [data-app-back]):has(

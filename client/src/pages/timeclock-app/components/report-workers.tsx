@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -49,11 +50,11 @@ function useReportWorkers(userId: string, workers: Worker[]) {
 
 function WorkerSearch({ value, onChange }: { value: string; onChange: (search: string) => void }) {
   return (
-    <div className="relative">
+    <SearchSurface variant="inline" className="relative">
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" aria-label="Search workers" placeholder="Search workers" data-testid="report-worker-search"
         className="h-11 pl-9" value={value} onChange={event => onChange(event.target.value)} />
-    </div>
+    </SearchSurface>
   );
 }
 
@@ -87,7 +88,7 @@ export function ReportWorkerPicker({ userId, workers, onChoose }: {
 
   return (
     <Dialog open onOpenChange={open => { if (!open) navigate("/"); }}>
-      <DialogContent data-testid="report-worker-picker" data-glass-off=""
+      <DialogContent data-testid="report-worker-picker"
         onOpenAutoFocus={event => { event.preventDefault(); document.getElementById("report-worker-title")?.focus(); }} onInteractOutside={event => event.preventDefault()}
         className="max-w-sm grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-4 sm:p-5">
         <DialogHeader>

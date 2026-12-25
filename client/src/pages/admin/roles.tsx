@@ -1,3 +1,4 @@
+import { FieldStack } from '@/components/ui/field-stack';
 import { LoadError } from '@/components/load-error';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useState } from 'react';
@@ -69,20 +70,22 @@ export function RolesPage() {
         </div>
       )}
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <div className="px-4 py-3 overflow-x-auto">
+        <div className="px-2 py-1">
           <Table className="max-md:table-fixed max-md:[&_td]:whitespace-normal max-md:[&_th]:whitespace-normal max-md:[overflow-wrap:anywhere]">
             <TableHeader>
               <TableRow>
                 <TableHead className="md:min-w-40">Module</TableHead>
                 {columns.map((r) => (
-                  <TableHead key={r.id} className="w-[46%] md:w-auto md:min-w-32">
-                    <div className="flex items-center gap-1">
-                      <span>{r.name}</span>
+                  <TableHead key={r.id} className="w-[max(46%,8.75rem)] md:w-auto md:min-w-32">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+                        <span className="font-semibold text-ink">{r.name}</span>
+                        <span className="font-normal text-ink-muted">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</span>
+                      </div>
                       {!r.isBuiltIn && (
-                        <Button variant="ghost" size="icon" className="size-10 shrink-0 md:size-8" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
+                        <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
                       )}
                     </div>
-                    <div className="text-xs font-normal text-muted-foreground">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</div>
                   </TableHead>
                 ))}
               </TableRow>
@@ -97,7 +100,7 @@ export function RolesPage() {
                         <span className="text-sm text-muted-foreground">Manage</span>
                       ) : (
                         <Select value={r.permissions[m.key] ?? 'none'} onValueChange={(v) => setLevel(r, m.key, v as AccessLevel)}>
-                          <SelectTrigger aria-label={`${r.name}, ${m.name} access`} className="h-10 w-full min-w-0 md:h-8 md:w-28" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`${r.name}, ${m.name} access`} className="w-full min-w-0 max-md:gap-1 max-md:px-2! md:h-8 md:w-32" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}</SelectContent>
                         </Select>
                       )}
@@ -140,11 +143,11 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
           </DialogHeader>
           <div className="my-4 space-y-3">
             {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="space-y-1.5"><Label htmlFor="role-name">Name</Label><Input id="role-name" required value={name} onChange={(e) => setName(e.target.value)} data-testid="input-role-name" /></div>
-            <div className="space-y-1.5">
-              <Label>Copy access from</Label>
+            <FieldStack><Label htmlFor="role-name">Name</Label><Input id="role-name" required value={name} onChange={(e) => setName(e.target.value)} data-testid="input-role-name" /></FieldStack>
+            <FieldStack>
+              <Label htmlFor="copy-access">Copy access from</Label>
               <Select value={copyFrom} onValueChange={setCopyFrom}>
-                <SelectTrigger aria-label="Copy access from"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="copy-access"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Start with no access</SelectItem>
                   {roles.filter((r) => !r.isAdmin).map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
@@ -154,7 +157,7 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
               {copyFrom !== 'none' && (
                 <p className="text-xs text-muted-foreground">Copies this role’s module permissions. Individual user overrides stay with those users.</p>
               )}
-            </div>
+            </FieldStack>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-create-role">Create role</Button></DialogFooter>
         </form>

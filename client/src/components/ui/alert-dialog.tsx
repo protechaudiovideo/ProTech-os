@@ -115,6 +115,7 @@ const AlertDialogAction = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Action
+    data-clear-control="default"
     ref={ref}
     className={cn(buttonVariants(), className)}
     {...props}
@@ -127,6 +128,7 @@ const AlertDialogCancel = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Cancel>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
+    data-clear-control="outline"
     ref={ref}
     className={cn(
       buttonVariants({ variant: 'outline' }),

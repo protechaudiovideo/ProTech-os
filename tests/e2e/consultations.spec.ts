@@ -101,9 +101,10 @@ test('consultations: list, transcript and draft, the proposal banner, picking th
     await noSidewaysScroll(page);
     await page.getByTestId('link-open-draft').click();
     await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${proposal.body.quoteId}`));
-    await expect(page.locator('#tab-quoting')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('proposal-section-picker')).toHaveAccessibleName(/Quoting/);
     await expect(page.getByTestId('banner-consultation')).toHaveCount(0);
-    await page.locator('#tab-engineering').click();
+    await page.getByTestId('proposal-section-picker').click();
+    await page.getByRole('menuitemradio', { name: 'Engineering' }).click();
     await page.getByTestId('banner-consultation').locator('summary').click();
     await expect(page.getByTestId('banner-consultation')).toContainText('Confirm two access points upstairs.');
   });

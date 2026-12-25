@@ -1,0 +1,80 @@
+# ProTech OS universal UI plan and maintenance guide
+
+December 25, 2026 · Baseline ea9ab827f82a8be9cf506bf23a2c9b98a599fcaa
+
+## What Ben can change
+
+Open [/design](https://os.protechaudiovideo.com/design) with the existing staff permission. The catalog shows production components. In its style preview, change the contrast switch and watch both the invoice and proposal examples. Then choose Neutral for Proposal alone. Reset and compare again. In Cards, choose Standard, Inset or Quiet. These controls change the examples only. They never submit a payment, persist a company setting or change another person's screen.
+
+| Requested change | Place to edit | What changes with it | Verification |
+| --- | --- | --- | --- |
+| Change every standard primary button | --action-blue and --action-label in components/ui/clear-control.css | Default Button and bridged primary actions | Sample invoice and proposal, real authenticated action, customer action, high contrast |
+| Change just a single action | The Button variant at the call site | Only that action, including its interaction states | Check nearby primary, cancel, disabled and destructive actions |
+| Change every ordinary card | cardSurfaces.standard in components/ui/surfaces.ts | Card, listSurface, groupedRows and consumers | Density of a long list, a form and a table, with and without separators |
+| Reduce emphasis on a local group | Card variant="quiet" or "inset" | Only that group | Keep the label, divider and interaction semantics |
+| Change the active sliding pill | choiceTrack, choiceMarker and choiceLabel in components/ui/collection-styles.ts | Segmented filters and TabsList panels | Midflight reversal in Contracts and Accounting, tap sort twice in Snap AV |
+| Change field spacing | components/ui/field-stack.tsx | Migrated label, control, hint and error stacks, including FormItem | Empty and populated forms, validation, focus and dynamic hints |
+| Change status treatment | components/ds/status-badge.tsx and components/ui/badge.tsx | Shared customer and staff status presentations | Short, long and localized labels, color independence and total row height |
+
+Paths in this guide start at client/src unless marked otherwise. The versioned code is the source of truth. The catalog imports that code. No second database holds rendered HTML or arbitrary CSS. Shipping a global change follows the existing release and rollback process. A live theme editor would require separate decisions about permissions, validation, persistence, undo and accessibility.
+
+## Working rules
+
+1. Decide what the control does before choosing its appearance. A filter changes a collection. A tab selects a panel. A menu contains commands. A select changes a value. A disclosure expands content in place. Use the correct underlying keyboard and screen reader behavior even when controls look similar.
+2. Start in the catalog. If an example fits, import the component directly. If the layout needs a second treatment, use a named variant. A new shared variant needs a repeatable use, a catalog example, narrow and wide tests and a description of what stays invariant.
+3. Keep data queries, business permissions, saving, navigation destinations and analytics in the calling page. Give shared controls the current value, allowed choices and callbacks. Preserve stable keys, accessible labels and link semantics. Avoid a second button inside a link.
+4. A page owns arrangement, maximum width and content. It must not silently redefine all descendant buttons or hardcode a private copy of the standard font, motion, menu shadow or radius.
+5. When a workflow requires a specialist interaction, share surrounding chrome and standard actions first. Record why the specialized part exists, where its boundary ends, the input devices it supports and the regression test. Reconsider the exception when its behavior changes.
+
+## Visual contract
+
+- Use the device system font. Standard controls, search hints, trigger labels and options use 14px with a 20px line box. Preserve text input focus at a readable phone editing size. Reserve larger weights and sizes for titles and financial totals. Keep identifiers and intentionally aligned figures distinct.
+- Preserve compact dimensions. Use existing 32, 36 and 40px button sizes. Increase unobstructed hit area separately if required. Review visible row counts, first result position and bottom clearance together.
+- Use one primary action per decision. Keep a white label on blue. The text-bearing action uses #0079cc, measured at 4.56:1. Light blue remains an accent and switch track. White on #4db2f7 measured roughly 2.3:1. Respect stronger contrast preferences, forced colors, visible keyboard focus and reduced motion.
+- Flat buttons, fields, menu sheets and dialogs keep underlying content from competing with labels. Reserve the glass renderer for navigation and search. The bottom search floats over content without a painted strip or shadow across the screen. An adjacent action must obscure records behind its own shape.
+- Put the app name and page title on the left. Keep desktop actions and search together on the right. On mobile make the page picker open from a consistent anchor, keep the back arrow with its heading and expose one route back. Use the existing edge gesture and preserve browser history, sheet dismissal and horizontal canvas interactions.
+- A stack has a persistent label, 6px to the control and 4px to supporting text. Associate errors and help by id. Align row actions to the whole row. A secondary line must not collide with the next divider. Avoid two full rows of section buttons on a phone.
+- For a short choice use Segmented. Choose compact or icon variants only where the interaction warrants them. Tabs has matching travel but distinct tab semantics. SectionTabs adapts a multi-panel form to SectionPicker in a narrow container. Keep a single source for the selected value and unsaved draft. On WebKit release a closed section menu immediately so the next tap can open a fresh one.
+- Keep visible status labels whole. Give them a dedicated space beside a title or their own line. Let secondary metadata wrap first. Never truncate a payable total, due date, required instruction or approval state to make a page pass a width check.
+
+## Implementation checklist
+
+| Workstream | Code or workflow | Acceptance condition |
+| --- | --- | --- |
+| Foundation | UI Button, Select, Switch, dropdown-menu, field-stack, form, card, table and shared CSS | One font scale and interaction treatment, white switch thumb, destructive intent preserved, no backdrop through floating action |
+| Catalog | pages/design.tsx and pages/design/catalog.tsx | Use the same production components for global preview, single replacement, reset, disclosure, selector and card demonstrations |
+| Service and money | Contracts, invoice detail, QuickBooks connection, sync log, balances | Date labels read naturally. Setup guidance stays readable. Filter and sort direction work. Each amount appears once per row. No change to invoice calculation or payment authorization |
+| Admin | Automations, Roles, Users, Integration Health, disclosure summaries and form groups | Role counts clear dividers, role selects clear indicators, switch states work by keyboard, disabled permissions remain disabled |
+| Auto SMS | Settings, Dashboard and Templates | All six sections reachable, draft survives panel changes, configured mode and hint have distinct space, saved notification leaves navigation usable |
+| Sales | Opportunities, historical details, quote editor, quoting fields and section selection | Section switch opens and closes, grouping, editing and keyboard reorder work, filtering preserves totals and drafts |
+| Client surfaces | Pay invoice, portal home, change order and proposal page | Partly paid fits on one line. Company, project and amounts retain their hierarchy. No modification to printed or signed documents |
+| Imported modules | Staging, reservations, Package Track, time clock and jobs | Use common controls where semantics match. Preserve scanning, pull confirmation, package lists, photo review, calendar and job navigation |
+| Specialist tools | Calculator, rack builder and layout inspector | Surrounding controls fit. Leave drag handles, rendering, canvas geometry and calculation engines intact |
+| Route failures | Inventory, time clock, jobs, Auto SMS and Package Track fallback pages | Theme-aware shared empty state with a return path. No internal router instructions |
+| Enforcement | scripts/ui-surface-coverage.mjs, scripts/ui-controls.mjs, npm run check | Fail if the route inventory drifts or a file grows a tracked local control family without review |
+
+## Coverage register and limits
+
+The [route inventory](surface-coverage.md) records 175 staff entries, one editor, two portal entries, 20 standalone entries, 18 nested mounts and 40 redirects. A mount groups child pages. A redirect is tested through its destination. Query strings, role-specific data, runtime errors and arbitrary IDs can produce extra states. The inventory also lists nine unlinked modules. Determine whether each is intentionally retained before removing any code.
+
+The [component inventory](component-inventory.md) counts source locations in 279 files. The first baseline includes 562 native button sites. Some are legitimate rows, canvas affordances or date controls. A count alone cannot tell whether a control should be replaced. It also cannot detect every same-count rewrite. Keep this as a review queue. Do not claim all native sites were migrated.
+
+### How to clear the remaining queue
+
+1. Run `node scripts/ui-surface-coverage.mjs --list-controls`. Group by file, then by control family. For each candidate record the route, role, state, keyboard expectation, duplicate style or special behavior and nearest existing component.
+2. Prioritize shared headers, overlays, finance and public actions, then high-use forms, pickers and ordinary row actions. Inspect specialist controls last. Replace the smallest complete family at once, remove obsolete styles and rerun its behavior checks before moving on.
+3. For a deliberate exception, name the interaction and test it in place. For example, a drag handle needs pointer capture, a heading button may sort a table, and the scanner must retain keyboard focus. A different color alone does not justify a new component.
+4. After review, regenerate the control baseline with `node scripts/ui-surface-coverage.mjs --write-components`. Inspect every changed count. Route changes separately use `--write`. Never regenerate either simply to clear a failing check.
+5. Record outstanding items with the route and state, observed symptom, expected result and evidence still needed. Carry them into the next review even when that page was untouched.
+
+## Verification and release
+
+- Begin with `node scripts/ui-review.mjs <previous-reviewed-production-sha> origin/main` from the repository, a clean baseline and a separate candidate. Save each comparison under the same route key, role, record, theme, viewport and scroll position. Use disposable local records and disable outbound services.
+- The broad visual pass has 246 named states at 393×852 in iPhone WebKit emulation and 1440×900 in desktop Chromium. Each has baseline and candidate frames. These are samples, including dialogs, restricted routes and fallbacks. They do not prove every data branch or physical device was exercised.
+- Compare overflow, clipped text, accidental stacking, hit targets, visible records and the space before the first row. Open flagged images at full size. An intentionally collapsed sidebar, offscreen scroll container or skeleton may produce a misleading metric. Look separately for duplicated labels, awkward wrapping, missing glyphs and obscured content.
+- For interactive changes, test 320 and 820px where controls change layout. Check both themes on representative screens. Exercise keyboard Tab, Enter and Escape, rapid reversal, reduced motion, long strings and disabled access. Static captures cannot establish whether motion or focus works.
+- Run `npm run check`, `node --test scripts/ui-controls.test.mjs`, permission tests and the affected browser specs. Include design-catalog, universal-controls, shared-selection, ui-policy, Auto SMS, quote-grid and the impacted imported workflows. Keep separate databases or distinct records for repeated role fixtures.
+- Recheck the affected pages after a correction. Avoid repeated full cloud builds while choosing visuals. Provide inline, labeled comparisons, the matched gallery, failed checks and unresolved states. Do not record unverified states as passed.
+- Compare the scoped patch against current demo and production. Exclude all unrelated payment, provider, migration and fixture changes. Inspect any overlapping file separately and verify both branch-specific versions. Require the existing demo, release and live revision checks. A local build or successful push alone is insufficient.
+- For rollback, isolate the introduced delta, review intervening changes, revert the affected family and its tests together and run the same scoped pipeline. A local swap should be reverted at its call site. Never replace a whole branch to undo a control.
+- On each daily or requested review, use the last verified production revision as the cursor. Save the new revision only after verifying it and recording unresolved routes. No extra recurring task is required for this migration.

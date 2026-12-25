@@ -25,6 +25,10 @@
   body:has([data-shell-header]) .pt-toast-viewport {
     --toast-top: var(--shell-header-height);
   }
+  /* Keep a save confirmation off the next navigation target. */
+  body:has([data-shell-header]):has(.pilot-row .section-picker) .pt-toast-viewport {
+    --toast-top: calc(var(--shell-header-height) + var(--page-tools-height));
+  }
 }
 @media (min-width: 40rem) {
   .pt-toast-viewport { top: auto; bottom: var(--toast-bottom); }

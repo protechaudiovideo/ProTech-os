@@ -3,6 +3,7 @@
 // switch and options, the item and account mapping, the review list for customers with several possible matches,
 // the sync log (what, when, QuickBooks link, status, the error in plain words, Retry) and the backfill. Admins change
 // things; Account Balances users look. Works on a phone: cards stack, rows wrap, buttons are at least 40px tall.
+import { QuickBooksStatus } from './qbo-status';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { get, post, put } from '@/lib/api';
@@ -18,7 +20,7 @@ import {
 } from '@shared/accounting';
 import { NotFoundPage } from '../main';
 import { Chip, errorText, longDay, nativeSelect, useSeesFinances, usd } from './common';
-import { FilterBar, Pad, Section, StatLine } from '../clean-kit';
+import { Pad, Section, StatLine } from '../clean-kit';
 
 interface Status {
   qbo: { state: 'needs_keys' | 'not_connected' | 'connected'; label: string; lastSyncAt: string | null; lastSyncDetail: string | null };
@@ -89,7 +91,7 @@ function Accounting() {
       {!data.connected && <div className="mb-4"><Connection data={data} /></div>}
       <StatLine className="max-sm:[&_dl>div]:px-2" items={[
         { label: 'Waiting', value: data.counts.waiting, testId: 'stat-waiting' }, { label: 'Review', value: data.counts.review, testId: 'stat-review' },
-        { label: 'Sent', value: data.counts.sent, testId: 'stat-sent' }, { label: 'Failed', value: data.counts.failed, testId: 'stat-failed', tone: data.counts.failed > 0 ? 'bad' : undefined },
+        { label: 'Failed', value: data.counts.failed, testId: 'stat-failed', tone: data.counts.failed > 0 ? 'bad' : undefined }, { label: 'Sent', value: data.counts.sent, testId: 'stat-sent' },
       ]} />
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
@@ -118,7 +120,7 @@ function Connection({ data }: { data: Status }) {
   return (
     <Section title="QuickBooks" testId="card-qbo-connection">
       <Pad className="space-y-2">
-        <Chip tone={data.connected ? 'good' : 'muted'} testId="text-qbo-connection">{data.qbo.label}</Chip>
+        <QuickBooksStatus qbo={data.qbo} testId="text-qbo-connection" />
         {data.lastRunAt && <p className="text-xs text-muted-foreground" data-testid="text-last-run">Last sync {when(data.lastRunAt)}: {data.lastRunDetail}</p>}
         {change && data.qbo.state === 'not_connected' && <Button size="sm" onClick={async () => { const r = await act(() => post<{ url: string }>('/api/money/qbo/connect'), null); if (r) window.location.assign(r.url); }} data-testid="button-accounting-connect">Connect QuickBooks</Button>}
         {change && data.connected && <Button size="sm" variant="ghost" onClick={() => act(() => post('/api/money/qbo/disconnect'), 'Disconnected')} data-testid="button-accounting-disconnect">Disconnect</Button>}
@@ -256,39 +258,53 @@ function SyncLog({ change }: { change: boolean }) {
   return (
     <Section title="Sync log" testId="card-sync-log">
       <Pad>
-        <FilterBar className="mb-0">
-          <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="tablist" aria-label="Show">
+        <Tabs value={filter} onValueChange={(next) => {
+          setFilter(next as typeof filter);
+          setLimit(50);
+        }}>
+          <TabsList aria-label="Show" className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto max-sm:flex max-sm:w-full">
             {FILTERS.map(([k, label]) => (
-              <button key={k} type="button" className={`h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium max-sm:px-1.5 max-[375px]:px-1 max-[375px]:text-xs ${filter === k ? 'bg-surface text-ink shadow-card' : 'text-ink-muted'}`} role="tab" aria-selected={filter === k} onClick={() => { setFilter(k); setLimit(50); }} data-testid={`filter-${k}`}>{label}</button>
+              <TabsTrigger key={k} value={k} className="min-h-7 shrink-0 px-2.5 max-sm:grow max-sm:px-1" data-testid={`filter-${k}`}>
+                {label}
+              </TabsTrigger>
             ))}
-          </div>
-        </FilterBar>
-        {error && <LoadError label="the sync log" error={error} retry={() => void refetch()} />}
-        {isLoading && <p className="text-muted-foreground">Loading…</p>}
-        {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">Nothing here yet. Issued invoices and recorded payments show up here as they happen.</p>}
-        <ul className="-mx-4 divide-y divide-line border-t border-line" data-testid="list-sync-log">
-          {data?.records.map((r) => <LogRow key={r.id} r={r} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
-        </ul>
-        {data?.more && <Button size="sm" variant="outline" className="w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
+          </TabsList>
+          <TabsContent value={filter} className="mt-2 space-y-3">
+            {error && <LoadError label="the sync log" error={error} retry={() => void refetch()} />}
+            {isLoading && <p className="text-muted-foreground">Loading…</p>}
+            {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">Nothing here yet. Issued invoices and recorded payments show up here as they happen.</p>}
+            <ul className="-mx-4 divide-y divide-line border-t border-line" data-testid="list-sync-log">
+              {data?.records.map((r) => <LogRow key={r.id} r={r} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
+            </ul>
+            {data?.more && <Button size="sm" variant="outline" className="w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
+          </TabsContent>
+        </Tabs>
       </Pad>
     </Section>
   );
 }
 
 function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boolean; onRetry: () => void }) {
+  // The queue already appends the invoice or payment amount to its summary.
+  // Keep the amount next to status without dropping other figures (e.g. refunds).
+  const amount = usd(r.amountCents);
+  const suffix = ` · ${amount}`;
+  const includesTotal = r.kind === 'invoice' || r.kind === 'invoice_update' || r.kind === 'payment' || r.kind === 'inbound_payment';
+  const title = includesTotal && r.amountCents != null && r.summary.endsWith(suffix)
+    ? r.summary.slice(0, -suffix.length) : r.summary;
   const note = r.status === 'failed' ? r.lastError : r.status === 'waiting' || r.status === 'pending' || r.status === 'review' ? r.waitingFor : r.detail;
   return (
     <li className="px-4 py-2.5" data-testid={`log-${r.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 max-sm:basis-full">
-          <div className="break-words font-medium">{r.summary}</div>
+          <div className="break-words font-medium">{title}</div>
           <div className="text-xs text-muted-foreground">
             {r.direction === 'in' ? 'From QuickBooks · ' : ''}{RECORD_KIND_LABELS[r.kind]} · {when(r.sentAt ?? r.updatedAt)}
             {r.status === 'failed' && r.nextAttemptAt ? ` · tries again ${when(r.nextAttemptAt)}` : ''}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {r.amountCents != null && <span className="tabular-nums">{usd(r.amountCents)}</span>}
+          {r.amountCents != null && <span className="tabular-nums">{amount}</span>}
           <Chip tone={STATUS_TONE[r.status]} testId={`status-${r.id}`}>{RECORD_STATUS_LABELS[r.status]}</Chip>
         </div>
       </div>

@@ -41,6 +41,7 @@ const TabsList = React.forwardRef<
   return (
     <TabsPrimitive.List
       ref={setNode}
+      data-slot="section-tabs"
       className={cn(
         'relative isolate inline-flex h-9 items-center justify-center text-ink-muted', choiceTrack,
         className,
@@ -63,7 +64,7 @@ const TabsTrigger = React.forwardRef<
       ref={ref}
       value={value}
       className={cn(
-        'relative inline-flex items-center justify-center px-3 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-brand-ink', choiceLabel,
+        'relative inline-flex items-center justify-center px-3 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-ink', choiceLabel,
         className,
       )}
       {...props}

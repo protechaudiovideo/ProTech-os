@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
 import ts from 'typescript';
+import { inspectControls, inventoryFor, renderControls, additions } from './ui-controls.mjs';
 
 const root = 'client/src';
 const target = 'docs/design-system/surface-coverage.md';
@@ -10,6 +11,7 @@ const files = readdirSync(root, { recursive: true }).map(f => f.replaceAll('\\',
 const sources = new Map(files.map(f => [f, readFileSync(join(root, f), 'utf8')]));
 const imports = new Map();
 const inventory = new Map();
+const controls = new Map();
 function add(file, path, screen, mode) {
   if (!inventory.has(file)) inventory.set(file, []);
   inventory.get(file).push({ path, screen, mode });
@@ -84,6 +86,7 @@ function record(file, path, screen) {
 
 for (const [file, text] of sources) {
   const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  controls.set(file, inspectControls(src));
   const deps = new Set();
   imports.set(file, deps);
   function resolve(specifier) {
@@ -159,9 +162,12 @@ for (const [file, hook] of [
     throw new Error('Missing shared surface hook ' + hook + ' in ' + file + ' or design-surface.css');
   }
 }
-if (!sources.get('shell/DrawerCrmSearch.tsx')?.includes('data-design-search="crm"')) throw new Error('Review CRM search');
-for (const file of ['shell/PageTools.tsx', 'shell/PilotHeader.tsx', 'shell/SidebarTools.tsx']) {
-  if (!graph.has(file) || !sources.get(file).includes('<SearchSurface')) throw new Error('Review search surface in ' + file);
+if (!controls.get(provider).forwardsVariant) throw new Error('Check SearchSurface variant forwarding');
+for (const file of ['shell/DrawerCrmSearch.tsx', 'shell/PageTools.tsx', 'shell/PilotHeader.tsx', 'shell/SidebarTools.tsx']) {
+  const searches = controls.get(file)?.searches;
+  if (!graph.has(file) || !searches?.size || (file === 'shell/DrawerCrmSearch.tsx' && !searches.has('crm'))) {
+    throw new Error('Review shared search surface in ' + file);
+  }
 }
 const pages = files.filter(f => f.startsWith('pages/') && f.endsWith('.tsx'));
 const outside = pages.filter(f => !graph.has(f));
@@ -174,6 +180,8 @@ const report = [
   'Run `node scripts/ui-surface-coverage.mjs` to check this inventory. After reviewing route changes, regenerate it with `--write`. Check URL guards and path parsers in the exceptional routes list manually when adding non-declarative routing.',
   '',
   'The route scan reads Wouter declarations, the nested Proposals router, explicit link guards and the Files, Photos and Calculator path parsers. Each path represents a family including its parameter values, query strings and permission variants. A wildcard also covers a module fallback. The same URL can lead to different destinations depending on role or sign-in state.',
+  '',
+  'See the [component inventory](component-inventory.md) for local controls and the separate review step for changing that baseline.',
   '',
   '## Design policy',
   '',
@@ -206,3 +214,18 @@ const markdown = report.join('\n') + '\n';
 if (process.argv.includes('--write')) writeFileSync(target, markdown);
 if (readFileSync(target, 'utf8') !== markdown) throw new Error('Design surface inventory changed. Review the affected pages before updating ' + target);
 console.log('Checked ' + rows.length + ' route, mount and state declarations in ' + inventory.size + ' sources. ' + outside.length + ' unlinked page modules.');
+
+const components = 'docs/design-system/component-inventory.md';
+const entries = inventoryFor(controls, graph);
+if (process.argv.includes('--list-controls')) {
+  for (const [file, sites] of entries) {
+    for (const [family, lines] of sites) console.log(file, family, lines.join(', '));
+  }
+}
+const snapshot = renderControls(entries);
+if (process.argv.includes('--write-components')) writeFileSync(components, snapshot);
+const baseline = readFileSync(components, 'utf8');
+const added = additions(entries, baseline);
+if (added.length) throw new Error('Review these local controls against /design before updating ' + components + ':\n' + added.join('\n'));
+if (snapshot !== baseline) console.warn('Removed or informational sites changed. Review and refresh with --write-components.');
+console.log('Checked local control usage in ' + entries.size + ' files.');

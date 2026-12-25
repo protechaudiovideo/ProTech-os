@@ -4,26 +4,26 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { ChevronRight, CreditCard, Download, FileSignature, FileText, Receipt, Wallet } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
 import { base, day, openPayLink, usd, type CoState, type PortalOverview, type ProposalState } from './api';
 
-export const PROPOSAL_STATE: Record<ProposalState, { label: string; tone: 'default' | 'secondary' | 'outline' }> = {
-  open: { label: 'Ready for you', tone: 'secondary' },
-  signing: { label: 'Waiting for your signature', tone: 'secondary' },
-  accepted: { label: 'Accepted', tone: 'default' },
-  expired: { label: 'Expired', tone: 'outline' },
-  replaced: { label: 'Replaced by a newer version', tone: 'outline' },
-  withdrawn: { label: 'Being updated', tone: 'outline' },
+export const PROPOSAL_STATE: Record<ProposalState, { label: string; tone: StatusTone }> = {
+  open: { label: 'Ready for you', tone: 'info' },
+  signing: { label: 'Waiting for your signature', tone: 'warn' },
+  accepted: { label: 'Accepted', tone: 'ok' },
+  expired: { label: 'Expired', tone: 'neutral' },
+  replaced: { label: 'Replaced by a newer version', tone: 'neutral' },
+  withdrawn: { label: 'Being updated', tone: 'neutral' },
 };
-export const CO_STATE: Record<CoState, { label: string; tone: 'default' | 'secondary' | 'outline' }> = {
-  open: { label: 'Ready for you', tone: 'secondary' },
-  signing: { label: 'Waiting for your signature', tone: 'secondary' },
-  accepted: { label: 'Accepted', tone: 'default' },
-  declined: { label: 'Declined', tone: 'outline' },
-  withdrawn: { label: 'Being updated', tone: 'outline' },
+export const CO_STATE: Record<CoState, { label: string; tone: StatusTone }> = {
+  open: { label: 'Ready for you', tone: 'info' },
+  signing: { label: 'Waiting for your signature', tone: 'warn' },
+  accepted: { label: 'Accepted', tone: 'ok' },
+  declined: { label: 'Declined', tone: 'neutral' },
+  withdrawn: { label: 'Being updated', tone: 'neutral' },
 };
 const METHOD: Record<string, string> = { card: 'Card', ach: 'Bank transfer (ACH)', check: 'Check', cash: 'Cash', wire: 'Wire', other: 'Other' };
 
@@ -38,11 +38,14 @@ export function PortalError({ error }: { error: unknown }) {
 function Row({ href, title, sub, badge }: { href: string; title: string; sub: string; badge: React.ReactNode }) {
   return (
     <Link href={href} className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:bg-muted/50" data-testid={`row-${href.split('/').slice(-2).join('-')}`}>
-      <span className="min-w-0">
-        <span className="block truncate font-medium">{title}</span>
-        <span className="block text-xs text-muted-foreground">{sub}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 flex-[1_1_8rem] [overflow-wrap:anywhere]">
+          <span className="block font-medium">{title}</span>
+          <span className="block text-xs text-muted-foreground">{sub}</span>
+        </span>
+        {badge}
       </span>
-      <span className="flex shrink-0 items-center gap-2">{badge}<ChevronRight className="size-4 text-muted-foreground" /></span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }
@@ -70,7 +73,7 @@ export function PortalHome({ token }: { token: string }) {
   const due = data.invoices.reduce((s, i) => s + (i.state === 'open' || i.state === 'partial' ? i.balanceCents : 0), 0);
   return (
     <div className="space-y-5">
-      <section className="space-y-1">
+      <section className="space-y-1 [overflow-wrap:anywhere]">
         <p className="text-sm text-muted-foreground">Hello{data.customerName ? `, ${data.customerName}` : ''}</p>
         <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-portal-job">{data.job.name}</h1>
         {data.job.address && <p className="text-sm text-muted-foreground">{data.job.address}</p>}
@@ -105,7 +108,7 @@ export function PortalHome({ token }: { token: string }) {
           {!data.proposals.length && <p className="text-muted-foreground">No proposals yet.</p>}
           {data.proposals.map((p) => (
             <Row key={p.id} href={`/portal/${token}/proposals/${p.id}`} title={p.title} sub={`Proposal ${p.number} · version ${p.version} · ${usd(p.totalCents)}`}
-              badge={<Badge variant={PROPOSAL_STATE[p.state].tone}>{PROPOSAL_STATE[p.state].label}</Badge>} />
+              badge={<StatusBadge dot={false} wrap tone={PROPOSAL_STATE[p.state].tone}>{PROPOSAL_STATE[p.state].label}</StatusBadge>} />
           ))}
         </CardContent>
       </Card>
@@ -116,7 +119,7 @@ export function PortalHome({ token }: { token: string }) {
           <CardContent className="space-y-2 text-sm">
             {data.changeOrders.map((c) => (
               <Row key={c.id} href={`/portal/${token}/change-orders/${c.id}`} title={c.title} sub={`${c.totalCents < 0 ? 'Credit' : 'Change'} ${usd(Math.abs(c.totalCents))}${c.paid ? ' · paid' : ''}`}
-                badge={<Badge variant={CO_STATE[c.state].tone}>{CO_STATE[c.state].label}</Badge>} />
+                badge={<StatusBadge dot={false} wrap tone={CO_STATE[c.state].tone}>{CO_STATE[c.state].label}</StatusBadge>} />
             ))}
           </CardContent>
         </Card>
@@ -129,16 +132,16 @@ export function PortalHome({ token }: { token: string }) {
           {payError && <p className="text-destructive" role="alert">{payError}</p>}
           {data.invoices.map((i) => (
             <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3" data-testid={`row-invoice-${i.number}`}>
-              <div className="min-w-0">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="font-medium">{i.label} <span className="font-mono text-xs text-muted-foreground">{i.number}</span></p>
                 <p className="text-xs text-muted-foreground">{usd(i.amountCents)}{i.dueDate && (i.state === 'open' || i.state === 'partial') ? ` · due ${day(i.dueDate)}` : ''}{i.state === 'partial' ? ` · ${usd(i.paidCents)} applied` : ''}</p>
               </div>
               {i.payUrl ? (
                 <Button className="h-11" disabled={paying === i.id} onClick={() => void pay(i.id)} data-testid={`button-pay-invoice-${i.number}`}><CreditCard /> Pay {usd(i.balanceCents)}</Button>
-              ) : i.state === 'paid' ? <Badge>Paid</Badge>
-                : i.state === 'void' ? <Badge variant="secondary">Cancelled</Badge>
-                : i.state === 'processing' ? <Badge variant="secondary">Processing</Badge>
-                : i.state === 'review' ? <Badge variant="secondary">Under review</Badge>
+              ) : i.state === 'paid' ? <StatusBadge dot={false} tone="ok">Paid</StatusBadge>
+                : i.state === 'void' ? <StatusBadge dot={false} tone="neutral">Cancelled</StatusBadge>
+                : i.state === 'processing' ? <StatusBadge dot={false} tone="info">Processing</StatusBadge>
+                : i.state === 'review' ? <StatusBadge dot={false} tone="warn">Under review</StatusBadge>
                 : <span>{usd(i.balanceCents)} due</span>}
             </div>
           ))}

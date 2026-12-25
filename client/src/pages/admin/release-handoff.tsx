@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '@/lib/api';
@@ -65,7 +66,7 @@ export function ReleaseHandoff(){
   const pending=next?.[0]==='documented' ? 'publishing' : next?.[0]==='delivered' ? 'dispatching' : null;
   const remote=pending==='publishing'?d.canPublish:pending==='dispatching'&&d.ready;
   return <details className="rounded-2xl border border-line bg-surface px-4 text-sm">
-    <summary className="cursor-pointer py-3 font-medium">GrokBot handoff · {!d.live?'Preview':next?next[1]:'Acknowledged'}</summary>
+    <DisclosureSummary className="py-2">GrokBot handoff · {!d.live?'Preview':next?next[1]:'Acknowledged'}</DisclosureSummary>
     <div className="space-y-3 pb-4">
       {d.live && <ConnectionCheck/>}
       <p>{d.title} · {d.sha?.slice(0,8)??'Local build'}</p>

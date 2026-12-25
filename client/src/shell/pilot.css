@@ -1,3 +1,4 @@
+:root { --page-tools-height: 56px; }
 [data-slot="sidebar-inset"]:has(> .pilot-slot) { container: pilot / inline-size; }
 .pilot-app { font-size: 15px; font-weight: 600; }
 .pilot-sections { display: none; }
@@ -10,7 +11,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 56px;
+  min-height: var(--page-tools-height);
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   border-bottom: 1px solid hsl(var(--border));
   color: hsl(var(--ink));

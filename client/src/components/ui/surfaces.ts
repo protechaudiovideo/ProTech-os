@@ -1,0 +1,8 @@
+// Shared by Card, grouped rows, and pages that render a native list/table.
+// This module has no React dependency, so layout styles can be used on any tag.
+export const cardSurfaces = {
+  standard: 'rounded-lg border border-line bg-card text-card-foreground',
+  inset: 'rounded-lg bg-surface-sunk text-card-foreground',
+  quiet: 'bg-transparent text-card-foreground',
+} as const;
+export type CardVariant = keyof typeof cardSurfaces;

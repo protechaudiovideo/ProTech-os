@@ -1,21 +1,16 @@
 import * as React from 'react';
+import { cardSurfaces, type CardVariant } from './surfaces';
 import { cn } from '@/lib/utils';
 
-const Card = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn(
-      // Design system: a white card on the grey page, 12px corners like ListGroup and a hairline edge in
-      // both themes. It does not lift on hover: only things that open something do.
-      'rounded-lg border border-line bg-card text-card-foreground',
-      className,
-    )}
-    {...props}
-  />
-));
+export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: CardVariant;
+}
+const Card = React.forwardRef<HTMLDivElement, CardProps>(
+  ({ className, variant = 'standard', ...props }, ref) => (
+    <div ref={ref} data-slot="card" data-card-variant={variant}
+      className={cn(cardSurfaces[variant], className)} {...props} />
+  ),
+);
 Card.displayName = 'Card';
 
 const CardHeader = React.forwardRef<
@@ -24,7 +19,7 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex flex-col space-y-1 p-5', className)}
+    className={cn('flex flex-col space-y-1 p-5 [[data-card-variant=inset]>&]:p-3', className)}
     {...props}
   />
 ));
@@ -36,6 +31,7 @@ const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
+    data-slot="card-title"
     className={cn('text-[16px] font-semibold leading-[22px] tracking-[-0.01em]', className)}
     {...props}
   />
@@ -58,7 +54,7 @@ const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn('p-5 pt-0', className)} {...props} />
+  <div ref={ref} className={cn('p-5 pt-0 [[data-card-variant=inset]>&]:px-3 [[data-card-variant=inset]>&]:pb-3', className)} {...props} />
 ));
 CardContent.displayName = 'CardContent';
 
@@ -68,7 +64,7 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex items-center p-5 pt-0', className)}
+    className={cn('flex items-center p-5 pt-0 [[data-card-variant=inset]>&]:px-3 [[data-card-variant=inset]>&]:pb-3', className)}
     {...props}
   />
 ));

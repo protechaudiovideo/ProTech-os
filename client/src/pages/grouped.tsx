@@ -1,4 +1,5 @@
-import { listSurface, rowDividers, choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { Segmented } from '@/components/ds/segmented';
+import { listSurface, rowDividers } from '@/components/ui/collection-styles';
 // Grouped sections (iOS Settings style) for Today, My day, Inbox, Notifications and the Customers screens: a small
 // muted header above one plain surface with hairlines between rows, instead of a boxed card that carries its own
 // big heading. Same look as the design system's ListGroup, for content that is not a list of ListRows.
@@ -68,26 +69,8 @@ export function FilterSwitch<T extends string>({ value, onChange, options, label
   value: T; onChange: (v: T) => void; options: ReadonlyArray<{ value: T; label: string; testId?: string }>; label: string; testId?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn('flex shrink-0', choiceTrack)} data-testid={testId}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              choiceLabel, 'min-h-8 px-3 focus-visible:outline-2 focus-visible:outline-brand',
-              on ? [choiceMarker, 'text-brand-ink'] : 'text-ink-muted hover:text-ink',
-            )}
-            data-testid={o.testId}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
+    <Segmented aria-label={label} value={value} onChange={onChange} options={options} testId={testId}
+      fill={false} className="flex shrink-0" />
   );
 }
 

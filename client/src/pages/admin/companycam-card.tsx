@@ -1,6 +1,7 @@
 // Admin → Integrations → CompanyCam (docs/features/companycam-move.md CCM-001..CCM-004): paste a CompanyCam access token
 // (tested with one read call, sealed with DATA_ENCRYPTION_KEY, never shown again), see "Connected as <company>",
 // disconnect, and open the move. CompanyCam is only read.
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -77,7 +78,7 @@ export function CompanyCamCard() {
           <p className="text-xs text-muted-foreground">Pasting the token needs DATA_ENCRYPTION_KEY in the settings; until then add COMPANYCAM_ACCESS_TOKEN there.</p>
         ))}
         <details className="rounded-lg bg-surface-sunk/60 px-3 py-2 text-muted-foreground" data-testid="details-companycam-howto">
-          <summary className="cursor-pointer font-medium text-foreground">Where do I get a token?</summary>
+          <DisclosureSummary className="py-0 text-foreground">Where do I get a token?</DisclosureSummary>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Sign in to CompanyCam on the web as an admin or manager.</li>
             <li>Open <span className="break-all font-mono text-xs">app.companycam.com/access_tokens</span> (CompanyCam’s newer screen for this is <span className="break-all font-mono text-xs">app.companycam.com/access-keys</span>, “New Personal Access Token”).</li>

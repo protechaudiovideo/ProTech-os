@@ -133,8 +133,10 @@ test('quote workspace filters and edits real lines by room without changing proj
   await menu('Sort by');
   await page.getByRole('menuitemradio', { name: 'Display order' }).click();
   await expect(page.locator('.le-name').first()).toHaveText('Denon AVR-X2800H');
-  if (phone) await page.getByLabel('Filter group').selectOption('1');
-  else await page.locator('.le-pane-item').filter({ hasText: 'Equipment Closet' }).click();
+  if (phone) {
+    await page.getByRole('combobox', { name: 'Filter group' }).click();
+    await page.getByRole('option', { name: /Equipment Closet/ }).click();
+  } else await page.locator('.le-pane-item').filter({ hasText: 'Equipment Closet' }).click();
   await expect(page.locator('.le-row')).toHaveCount(2);
   await expect(amount).toHaveText(original);
   await page.getByLabel('Search lines').fill('Araknis');
@@ -154,7 +156,8 @@ test('quote workspace filters and edits real lines by room without changing proj
   await expect(page.getByText('All changes saved').first()).toBeAttached();
   await page.reload();
   await expect(page.getByLabel('Quantity for Araknis AN-220')).toHaveValue('3');
-  await page.getByLabel('Group lines by').selectOption('system');
+  await page.getByRole('combobox', { name: 'Group lines by' }).click();
+  await page.getByRole('option', { name: 'System', exact: true }).click();
   await expect(page.locator('.le-group-label')).toHaveText(['Audio & Video', 'Network']);
   await noSidewaysScroll(page);
   await page.getByRole('combobox', { name: 'Find a product to add' }).fill(sku);

@@ -29,7 +29,16 @@ test('an editor checks a saved proposal, records a constraint and finds the revi
     },
   });
   await page.goto('/proposals/quotes/' + quoteId + '?tab=overview');
-  await page.getByRole('tab', { name: 'Engineering' }).click();
+  const sections = page.getByTestId('proposal-section-picker');
+  await expect(sections).toHaveAccessibleName(/Overview/);
+  await sections.press('Enter');
+  await expect(page.getByRole('menuitemradio', { checked: true, name: 'Overview' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sections).toBeFocused();
+  await sections.click();
+  await page.getByRole('menuitemradio', { name: 'Engineering' }).click();
+  await expect(sections).toHaveAccessibleName(/Engineering/);
+  await expect(page).toHaveURL(/tab=engineering/);
   const panel = page.getByTestId('engineering-review');
   await expect(panel).toContainText('Audio transport');
   await expect(panel).toContainText('Pair each TV with its mount');

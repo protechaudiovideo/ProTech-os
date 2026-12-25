@@ -1,3 +1,5 @@
+import { badgeShape } from '@/components/ui/badge';
+import { toneClasses } from '@/components/ds/status-badge';
 import { listSurface, rowDividers, rowPad } from '@/components/ui/collection-styles';
 // Page-level layout pieces for the money, service, purchasing, parking, auto SMS and admin screens: grouped sections
 // in the iOS Settings manner (a small muted title over a plain white group with hairline dividers, no card chrome),
@@ -76,17 +78,17 @@ export const pillSelect = `${pill} cursor-pointer appearance-none pr-6 font-medi
 /** A search input styled as a pill. */
 export const pillInput = `${pill} w-44 min-w-0 font-normal placeholder:text-ink-muted outline-none focus-visible:outline-2 focus-visible:outline-brand`;
 
-/** A toned-down status pill: small, soft, 11px text. */
-export function Tag({ tone = 'muted', children, testId, className, ...rest }: { tone?: 'muted' | 'warn' | 'bad' | 'good' | 'info' | 'violet' | 'indigo' | 'teal'; children: ReactNode; testId?: string; className?: string; 'data-testid'?: string }) {
-  return <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-px text-[11px] font-medium leading-4 [&_svg]:size-3', TAG[tone], className)} data-testid={testId ?? rest['data-testid']}>{children}</span>;
+/** Compact status, category or free-form label within a dense row. */
+export function Tag({ tone = 'muted', children, testId, className, ...rest }: { tone?: keyof typeof TAG; children: ReactNode; testId?: string; className?: string; 'data-testid'?: string }) {
+  return <span data-slot="badge" className={cn(badgeShape({ density: 'compact', wrap: true }), 'shrink-0', TAG[tone], className)} data-testid={testId ?? rest['data-testid']}>{children}</span>;
 }
 
 export const TAG = {
-  muted: 'bg-surface-sunk text-ink-muted',
-  warn: 'bg-warn-soft text-warn',
-  bad: 'bg-danger-soft text-danger',
-  good: 'bg-ok-soft text-ok',
-  info: 'bg-brand-soft text-brand-ink',
+  muted: toneClasses.neutral,
+  warn: toneClasses.warn,
+  bad: toneClasses.danger,
+  good: toneClasses.ok,
+  info: toneClasses.info,
   violet: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
   indigo: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
   teal: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',

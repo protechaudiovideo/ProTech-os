@@ -1,3 +1,5 @@
+import { Segmented } from "@/components/ds/segmented";
+import { groupedRows } from "@/components/ui/collection-styles";
 import { PageTools } from "@/shell/PageTools";
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
@@ -19,7 +21,6 @@ const folderPath = (f: Folder) => `/location/${enc(f.locationSlug || f.locationI
 const jobPath = (id: string) => `~/jobs/projects/${enc(id)}`;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const row = "flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50 active:bg-muted/70";
-const panel = "divide-y divide-border/60 overflow-hidden rounded-xl bg-card";
 const disclosure = row + " cursor-pointer list-none [&::-webkit-details-marker]:hidden";
 const arrow = "ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180";
 
@@ -170,14 +171,19 @@ export function ReservationsPage() {
               </span>
               <ChevronRight className="size-4 text-muted-foreground" />
             </Link>}
-          {data.connected && <div role="group" aria-label="Project stock" className="flex rounded-xl bg-muted p-1">
-            {(["reserved", "pull"] as const).map(key => <button key={key}
-              aria-pressed={key === "pull" ? showPull : !showPull}
-              onClick={() => setTab(key)}
-              className="min-h-10 flex-1 rounded-lg text-sm font-medium text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">
-              {key === "pull" ? "To pull" : "Reserved"} <span className="ml-1 tabular-nums">{count(key === "pull" ? pullUnits : reservedUnits, "unit")}</span>
-            </button>)}
-          </div>}
+          {data.connected && (
+            <Segmented<"reserved" | "pull">
+              aria-label="Project stock"
+              value={showPull ? "pull" : "reserved"}
+              onChange={setTab}
+              size="compact"
+              className="w-full"
+              options={[
+                { value: "reserved", label: <>Reserved <span className="tabular-nums">{count(reservedUnits, "unit")}</span></> },
+                { value: "pull", label: <>To pull <span className="tabular-nums">{count(pullUnits, "unit")}</span></> },
+              ]}
+            />
+          )}
           {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <PageTools search={<div className="relative flex w-full min-w-0 items-center">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
             <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" className="pl-9"/>
@@ -187,7 +193,7 @@ export function ReservationsPage() {
               projectId ? "Only this project’s units are counted. Shared folders may include other items." :
               "Reserved stock is unavailable for other jobs."}
           </p>
-          {!showPull && heldRooms.length > 0 && <div className={panel}>
+          {!showPull && heldRooms.length > 0 && <div className={groupedRows}>
             {heldRooms.map(r=><Link key={r.projectId} href={`/staging?projectId=${enc(r.projectId)}`} className={row}>
               <Boxes className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 break-words font-medium">{r.projectName}</span>
@@ -196,14 +202,14 @@ export function ReservationsPage() {
             </Link>)}
           </div>}
           <AlphabetIndex names={showPull ? waiting.map(lines => lines[0]!.projectName) : held.map(f => f.name)}>
-          <div className={panel}>
+          <div className={groupedRows}>
             {showPull ? <PullList jobs={waiting} /> : <FolderList folders={held} />}
             {!(showPull ? waiting.length : held.length + heldRooms.length) && <p className="p-4 text-sm text-muted-foreground">
               {term ? "No matches in this list." : showPull ? "Nothing waiting to be pulled." : projectId ? "No linked reservations." : "No stock reserved."}
             </p>}
           </div>
           </AlphabetIndex>
-          {!showPull && !!unused.length && <details className={panel + " group"} open={!!term}>
+          {!showPull && !!unused.length && <details className={groupedRows + " group"} open={!!term}>
             <summary className={disclosure}>Empty folders ({unused.length}) <ChevronDown className={arrow} /></summary>
             <FolderList folders={unused} />
           </details>}
@@ -222,7 +228,7 @@ export function ReservationFolderHeading({ folderId }: { folderId: string }) {
   if (!folder || isError) return null;
   const unlinked = folder.lineCount - folder.links.reduce((n, link) => n + link.lineCount, 0);
   return (
-    <section aria-label="Reservation summary" className={panel}>
+    <section aria-label="Reservation summary" className={groupedRows}>
       <div className="px-3 py-2 text-[13px] text-muted-foreground">
         <span className="font-medium text-foreground">{count(folder.unitCount, "unit")} reserved</span> · {count(folder.lineCount, "line")}
         {data?.connected && !!unlinked && <span> · {unlinked} without an active project link</span>}
@@ -249,7 +255,7 @@ export function ReservedByProject({ items }: { items: ItemWithReservation[] }) {
   return (
     <section className="space-y-2" aria-labelledby="reserved-project-items-heading">
       <h2 id="reserved-project-items-heading" className="text-sm font-semibold">Reserved for projects</h2>
-      <div className={panel}>
+      <div className={groupedRows}>
         {Array.from(groups, ([id, lines]) => {
           const first = lines[0]!;
           const units = lines.reduce((sum, line) => sum + (line.reservedQuantity ?? line.quantity ?? 0), 0);

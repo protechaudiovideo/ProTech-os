@@ -11,6 +11,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -147,44 +148,44 @@ function AddEventForm({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <Label>Event Title</Label>
-        <Input
+      <FieldStack>
+        <Label htmlFor="sms-event-title">Event Title</Label>
+        <Input id="sms-event-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder='e.g., "John Smith - Consultation"'
           data-testid="input-event-title"
         />
-      </div>
-      <div className="space-y-2">
-        <Label>Description</Label>
-        <Textarea
+      </FieldStack>
+      <FieldStack>
+        <Label htmlFor="sms-event-description">Description</Label>
+        <Textarea id="sms-event-description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Phone: (202) 555-0108&#10;Notes: Second floor, back entrance"
           rows={4}
           data-testid="input-event-description"
         />
-      </div>
+      </FieldStack>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Event Date & Time</Label>
-          <Input
+        <FieldStack>
+          <Label htmlFor="sms-event-start">Event Date & Time</Label>
+          <Input id="sms-event-start"
             type="datetime-local"
             value={eventStart}
             onChange={(e) => setEventStart(e.target.value)}
             data-testid="input-event-start"
           />
-        </div>
-        <div className="space-y-2">
-          <Label>Location (optional)</Label>
-          <Input
+        </FieldStack>
+        <FieldStack>
+          <Label htmlFor="sms-event-location">Location (optional)</Label>
+          <Input id="sms-event-location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="123 Main St"
             data-testid="input-event-location"
           />
-        </div>
+        </FieldStack>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>

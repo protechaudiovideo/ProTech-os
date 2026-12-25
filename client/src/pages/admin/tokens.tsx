@@ -1,3 +1,5 @@
+import { FieldStack } from '@/components/ui/field-stack';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Tag } from '../clean-kit';
@@ -45,7 +47,7 @@ export function TokensPage() {
                   <p className="text-xs text-muted-foreground">{t.tokenPrefix}… · Acts as {t.userName}</p>
                 </div>
                 {t.revokedAt ? <Tag>Revoked</Tag> : (
-                  <details className="shrink-0"><summary className="cursor-pointer rounded-lg bg-muted px-2 py-3" aria-label={'Actions for ' + t.name}>Actions</summary>
+                  <details className="shrink-0"><DisclosureSummary className="rounded-full bg-muted px-3" aria-label={'Actions for ' + t.name}>Actions</DisclosureSummary>
                   <Button variant="outline" size="sm" className="mt-1 min-h-10 text-destructive"  aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
                 )}
               </div>
@@ -117,15 +119,15 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
           </DialogHeader>
           <div className="my-4 space-y-3">
             {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="space-y-1.5"><Label htmlFor="tok-name">Name</Label><Input id="tok-name" required value={name} onChange={(e) => setName(e.target.value)} /></div>
-            <div className="space-y-1.5">
-              <Label>Acts as</Label>
+            <FieldStack><Label htmlFor="tok-name">Name</Label><Input id="tok-name" required value={name} onChange={(e) => setName(e.target.value)} /></FieldStack>
+            <FieldStack>
+              <Label htmlFor="token-user">Acts as</Label>
               <Select value={userId} onValueChange={setUserId}>
-                <SelectTrigger aria-label="Acts as"><SelectValue placeholder="Pick a user" /></SelectTrigger>
+                <SelectTrigger id="token-user"><SelectValue placeholder="Pick a user" /></SelectTrigger>
                 <SelectContent>{users.filter((u) => u.isActive).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FieldStack>
+            <FieldStack>
               <Label>Scopes</Label>
               <div className="grid gap-1.5">
                 {Array.from(new Set(scopes.map(s => s.split(':')[0]!))).map(key => (
@@ -140,7 +142,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
                   </fieldset>
                 ))}
               </div>
-            </div>
+            </FieldStack>
           </div>
           <DialogFooter><Button type="submit" disabled={!userId || !picked.length}>Create token</Button></DialogFooter>
         </form>

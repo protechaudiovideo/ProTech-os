@@ -1,3 +1,5 @@
+import { FieldStack } from '@/components/ui/field-stack';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,10 +43,10 @@ function UserStatus({ user }: { user: AdminUser }) {
   const method = user.authMethod === 'google' ? 'Google only' : user.authMethod === 'password' ? 'Password only' :
     user.googleLinked ? (user.hasPassword ? 'Google + password' : 'Google') : user.hasPassword ? 'Password' : null;
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <span className="flex flex-wrap items-center gap-1">
       <Tag tone={state === 'Active' ? 'good' : state === 'Pending' || state === 'Expired' ? 'warn' : 'muted'}>{state}</Tag>
       {method && <span className="text-xs text-ink-muted">{method}</span>}
-    </div>
+    </span>
   );
 }
 export function RoleSummary({ role }: { role?: AdminRole }) {
@@ -63,7 +65,7 @@ function InvitePermissions({ role }: { role?: AdminRole }) {
   if (role.isAdmin) return <p role="status" className="text-sm text-warn">Full access to every app, user and setting.</p>;
   return (
     <details key={role.id} className="rounded-lg bg-surface-sunk px-3 text-xs">
-      <summary className="cursor-pointer py-2.5 font-medium">Review access by app</summary>
+      <DisclosureSummary>Review access by app</DisclosureSummary>
       <dl className="space-y-2 pb-3">
         {(['manage', 'edit', 'view', 'none'] as const).map(level => {
           const names = MODULES.filter(m => (role.permissions[m.key] ?? 'none') === level).map(m => m.name);
@@ -139,32 +141,31 @@ export function UsersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead className="max-md:w-[43%]">Role</TableHead>
+                <TableHead className="max-md:w-[46%]">Role</TableHead>
                 <TableHead className="hidden md:table-cell">Status</TableHead>
                 <TableHead className="hidden md:table-cell">Last sign-in</TableHead>
-                <TableHead className="w-12" />
+                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {users.filter(u => u.isActive || showInactive).map((u) => (
                 <TableRow key={u.id} data-testid={`row-user-${u.email}`}>
                   <TableCell>
-                    <div className="hidden md:block"><div className="font-medium">{u.name}</div>
+                    <div className="hidden [overflow-wrap:anywhere] md:block"><div className="font-medium">{u.name}</div>
                       <div className="text-xs text-muted-foreground">{u.email}</div>
                     </div>
                     <details className="text-sm [overflow-wrap:anywhere] md:hidden">
-                      <summary className="cursor-pointer py-2 font-medium">{u.name}</summary>
-                      <div className="space-y-1 pb-2 text-xs text-muted-foreground">
+                      <DisclosureSummary className="py-0" secondary={<UserStatus user={u} />}>{u.name}</DisclosureSummary>
+                      <div className="mt-1 space-y-1 text-xs text-muted-foreground">
                         <p>{u.email}</p>
                         <p>Last sign-in · {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</p>
                       </div>
                     </details>
-                    <div className="md:hidden"><UserStatus user={u} /></div>
                     {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
                   <TableCell>
                     <Select value={u.roleId} disabled={!u.isActive || u.id === me?.id} onValueChange={(roleId) => update.mutate({ id: u.id, roleId })}>
-                      <SelectTrigger aria-label={`Role for ${u.name}`} className="w-full min-w-0 max-md:h-auto max-md:min-h-10 max-md:whitespace-normal max-md:px-2 max-md:[&>span]:line-clamp-none md:w-44" data-testid={`select-role-${u.email}`}><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={`Role for ${u.name}`} className="w-full min-w-0 max-md:h-auto max-md:min-h-9 max-md:px-2! max-md:[&>span]:whitespace-normal max-md:[&>span]:[overflow-wrap:anywhere] md:w-44" data-testid={`select-role-${u.email}`}><SelectValue /></SelectTrigger>
                       <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </TableCell>
@@ -255,16 +256,16 @@ function InviteDialog({ onClose, roles, googleEnabled, onInvited }: {
             <DialogDescription>Access starts when they accept the invitation. The link expires in 7 days.</DialogDescription>
           </DialogHeader>
           <fieldset disabled={invite.isPending} className="my-4 min-w-0 space-y-3">
-            <div className="space-y-1.5"><Label htmlFor="inv-name">Name</Label><Input id="inv-name" required maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} data-testid="input-invite-name" /></div>
-            <div className="space-y-1.5"><Label htmlFor="inv-email">Email</Label><Input id="inv-email" type="email" required maxLength={254} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} data-testid="input-invite-email" /></div>
-            <div className="space-y-1.5">
+            <FieldStack><Label htmlFor="inv-name">Name</Label><Input id="inv-name" required maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} data-testid="input-invite-name" /></FieldStack>
+            <FieldStack><Label htmlFor="inv-email">Email</Label><Input id="inv-email" type="email" required maxLength={254} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} data-testid="input-invite-email" /></FieldStack>
+            <FieldStack>
               <Label htmlFor="inv-role">Role</Label>
               <Select value={form.roleId} onValueChange={roleId => setForm({ ...form, roleId })}>
                 <SelectTrigger id="inv-role" data-testid="select-invite-role"><SelectValue placeholder="Pick a role" /></SelectTrigger>
                 <SelectContent>{roles.map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
               </Select>
               <InvitePermissions role={role} />
-            </div>
+            </FieldStack>
             <fieldset className="space-y-1.5">
               <legend className="text-sm font-medium">Sign-in method</legend>
               <RadioGroup aria-label="Sign-in method" value={authMethod} onValueChange={value => setAuthMethod(value as AuthMethod)}

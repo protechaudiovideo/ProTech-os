@@ -3,12 +3,11 @@
 import { Input } from '@/components/ui/input';
 import { Search } from 'lucide-react';
 import { scrollPageTop } from '@/lib/scroll-page';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/api';
-import { Tag } from '../clean-kit';
 
 export const usd = (cents: number | null | undefined) =>
   cents == null ? '—' : (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
@@ -45,9 +44,7 @@ export function useAct() {
 }
 
 /** A small, soft status pill (the clean-kit Tag). */
-export function Chip({ tone = 'muted', children, testId }: { tone?: 'muted' | 'warn' | 'bad' | 'good' | 'info'; children: ReactNode; testId?: string }) {
-  return <Tag tone={tone} testId={testId}>{children}</Tag>;
-}
+export { Tag as Chip } from '../clean-kit';
 
 export const MILESTONE_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good' | 'info'> = { not_invoiced: 'muted', issued: 'warn', invoiced: 'info', paid: 'good', overdue: 'bad' };
 

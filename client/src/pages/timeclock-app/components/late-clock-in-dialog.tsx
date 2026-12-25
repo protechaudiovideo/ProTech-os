@@ -167,7 +167,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   control={form.control}
                   name="requestedDate"
                   render={({ field }) => (
-                    <FormItem className="space-y-0">
+                    <FormItem className="gap-y-0">
                       <FormLabel className="sr-only">Date</FormLabel>
                       <FormControl>
                         <label className="flex items-center justify-center py-2 px-3 rounded-md border border-input bg-muted/30 cursor-pointer hover-elevate active-elevate-2 relative">
@@ -191,7 +191,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   control={form.control}
                   name="requestedTime"
                   render={({ field }) => (
-                    <FormItem className="space-y-0">
+                    <FormItem className="gap-y-0">
                       <FormLabel className="sr-only">Time</FormLabel>
                       <FormControl>
                         <label className="flex items-center justify-center py-2 px-3 rounded-md border border-input bg-muted/30 cursor-pointer hover-elevate active-elevate-2 relative">

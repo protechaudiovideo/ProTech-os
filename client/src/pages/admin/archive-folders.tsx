@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ export function ArchiveFolders() {
         {undo.error && <p role="alert" className="text-destructive">{errText(undo.error)}</p>}
         {undo.isSuccess && <p role="status">Group returned to unassigned photos.</p>}
         {!!history.length && <details>
-          <summary className="cursor-pointer py-2 font-medium text-primary" data-testid="archive-folder-history">Organized groups ({history.length})</summary>
+          <DisclosureSummary className="text-brand-ink" data-testid="archive-folder-history">Organized groups ({history.length})</DisclosureSummary>
           {history.map(item => (
             <div className="flex flex-wrap items-center gap-2 border-t border-line py-2" key={item.id}>
               <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
@@ -246,7 +247,7 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
   }
   return (
     <details className="min-w-0">
-      <summary className="cursor-pointer py-2 font-medium text-primary" data-testid="archive-album-details">Edit album details</summary>
+      <DisclosureSummary className="text-brand-ink" data-testid="archive-album-details">Edit album details</DisclosureSummary>
       <div className="space-y-3 rounded-lg bg-secondary/40 p-3">
         <label className="block space-y-1">
           <span className="text-xs font-medium">Original folder</span>

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { fieldClass, menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import './menu-surface.css';
 
 const Select = SelectPrimitive.Root;
 
@@ -21,10 +22,11 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     data-kit-select=""
+    data-clear-control="select"
     className={cn(
       // Design system: exactly the inputs' field (kit-styles fieldClass), with the chevron at the right.
       fieldClass,
-      'flex h-9 min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground focus:outline-none data-[state=open]:border-ring data-[state=open]:ring-[3px] data-[state=open]:ring-ring/20 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-4',
+      'flex h-9 min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-4',
       className,
     )}
     {...props}
@@ -78,36 +80,37 @@ const SelectContent = React.forwardRef<
 >(({ className, children, position = 'popper', collisionPadding = 8, sideOffset = 4, style, ...props }, ref) => {
   const layers = useOverlayLayers();
   return (
-  <SelectPrimitive.Portal>
-    <SelectPrimitive.Content
-      ref={ref}
-      className={cn(
-        // Tailwind 4 reads a CSS variable in parentheses (`max-h-[--x]` is no rule at all): the list never grows
-        // past the room Radix measured, so a long list scrolls inside its viewport instead of running off a phone.
-        'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] overflow-y-auto overflow-x-hidden overscroll-contain pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-select-content-transform-origin)]',
-        menuSurfaceClass,
-        layers.menu,
-        className,
-      )}
-      position={position}
-      collisionPadding={collisionPadding}
-      sideOffset={sideOffset}
-      style={{ ...motionStyle('menu'), ...style }}
-      {...props}
-    >
-      <SelectScrollUpButton />
-      <SelectPrimitive.Viewport
+    <SelectPrimitive.Portal>
+      <SelectPrimitive.Content
+        ref={ref}
+        data-clear-menu=""
         className={cn(
-          'p-1',
-          position === 'popper' &&
-            'h-[var(--radix-select-trigger-height)] w-full min-w-[min(var(--radix-select-trigger-width),calc(100vw-18px))]',
+          // Tailwind 4 reads a CSS variable in parentheses (`max-h-[--x]` is no rule at all): the list never grows
+          // past the room Radix measured, so a long list scrolls inside its viewport instead of running off a phone.
+          'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] overflow-clip pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-select-content-transform-origin)]',
+          menuSurfaceClass,
+          layers.menu,
+          className,
         )}
+        position={position}
+        collisionPadding={collisionPadding}
+        sideOffset={sideOffset}
+        style={{ ...motionStyle('menu'), ...style }}
+        {...props}
       >
-        {children}
-      </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
-    </SelectPrimitive.Content>
-  </SelectPrimitive.Portal>
+        <SelectScrollUpButton />
+        <SelectPrimitive.Viewport
+          className={cn(
+            'overscroll-contain p-1',
+            position === 'popper' &&
+              'h-[var(--radix-select-trigger-height)] w-full min-w-[min(calc(var(--radix-select-trigger-width)-2px),calc(100vw-18px))]',
+          )}
+        >
+          {children}
+        </SelectPrimitive.Viewport>
+        <SelectScrollDownButton />
+      </SelectPrimitive.Content>
+    </SelectPrimitive.Portal>
   );
 });
 SelectContent.displayName = SelectPrimitive.Content.displayName;
@@ -132,14 +135,14 @@ const SelectItem = React.forwardRef<
     ref={ref}
     className={cn(
       menuItemClass,
-      'w-full pr-8',
+      'w-full pl-8',
       className,
     )}
     {...props}
   >
-    <span className="absolute right-2.5 flex size-4 items-center justify-center">
+    <span className="absolute left-2.5 flex size-4 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check className="size-4 text-brand" aria-hidden />
+        <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

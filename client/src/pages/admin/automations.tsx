@@ -2,6 +2,8 @@
 // on/off switch, its timing numbers (stored once in the business rules' order timing; edited here or there), when it
 // last ran or fired, and what it did recently. Admins switch rules; project managers can read the page. The server
 // decides who may do what; this page only shows what it is given.
+import { FieldStack } from '@/components/ui/field-stack';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -80,9 +82,9 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
           </div>
         </div>
       </div>
-      <div className="space-y-2.5 px-4 pb-3 text-sm">
-        <details><summary className="cursor-pointer py-2 font-medium">Trigger and action</summary>
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
+      <div className="space-y-1 px-4 pb-2 text-sm">
+        <details><DisclosureSummary>Trigger and action</DisclosureSummary>
+        <div className="grid gap-2 pb-2 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
           <p><span className="font-medium">When </span>{lower(rule.when)}</p>
           <ArrowRight className="hidden size-4 text-muted-foreground sm:mt-0.5 sm:block" aria-hidden />
           <p><span className="font-medium">Then </span>{lower(rule.then)}</p>
@@ -95,7 +97,7 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
             <span>{!view.outboundEnabled ? 'Sending is off (OUTBOUND_ENABLED), so pushes are recorded and held, not sent.' : 'The GrokBot webhook is not set up, so pushes are held.'}</span>
           </p>
         )}
-        <details><summary className="cursor-pointer py-2 font-medium">Recent activity ({rule.activity.length})</summary><Activity rule={rule} /></details>
+        <details><DisclosureSummary>Recent activity ({rule.activity.length})</DisclosureSummary><Activity rule={rule} /></details>
       </div>
     </section>
   );
@@ -131,10 +133,10 @@ function Timing({ rule, canEdit }: { rule: AutomationRuleView; canEdit: boolean 
       </div>
       {t.field && canEdit && (
         <div className="flex items-end gap-2">
-          <div className="grid gap-1">
+          <FieldStack>
             <Label htmlFor={`days-${rule.key}`} className="text-xs">Days before</Label>
             <Input id={`days-${rule.key}`} className="h-8 w-20" type="number" min={0} max={60} inputMode="numeric" placeholder={String(t.days ?? '')} value={days} onChange={(e) => setDays(e.target.value)} data-testid={`input-days-${rule.key}`} />
-          </div>
+          </FieldStack>
           <Button size="sm" variant="outline" disabled={!days.trim() || save.isPending} onClick={() => save.mutate()} data-testid={`button-save-days-${rule.key}`}>Save</Button>
         </div>
       )}

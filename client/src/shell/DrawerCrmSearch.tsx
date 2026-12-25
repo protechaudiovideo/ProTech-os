@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -72,7 +73,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
               <h2 className="text-base font-semibold">Search CRM</h2>
               <button type="button" className="min-h-11! text-sm font-medium text-brand" onClick={() => dialog.current?.close()}>Cancel</button>
             </div>
-            <div data-design-search="crm" className="mb-2 flex h-11 shrink-0 items-center gap-2 px-3">
+            <SearchSurface variant="crm" className="mb-2 flex h-11 shrink-0 items-center gap-2 px-3">
               <Search aria-hidden className="size-4 shrink-0 text-ink-muted" />
               <input
                 ref={input}
@@ -92,7 +93,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
                   }
                 }}
               />
-            </div>
+            </SearchSurface>
             <div className="min-h-0 overflow-y-auto overscroll-contain">
               <p role="status" className="px-1 py-2 text-sm text-ink-muted empty:hidden">{status}</p>
               {ready && isError && <button type="button" className="min-h-11! text-sm text-brand" onClick={() => refetch()}>Try again</button>}

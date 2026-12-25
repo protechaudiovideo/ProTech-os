@@ -1,0 +1,65 @@
+/* Keep the anchor steady while Radix measures the popup. */
+[data-clear-control][aria-expanded="true"]:is([aria-haspopup="menu"], [role="combobox"]) {
+  scale: none !important;
+}
+
+/* An opaque, slightly raised menu keeps text underneath from competing
+   with the choices. Four pixels of inset echo the outer corner radius. */
+[data-clear-menu]:is([role="menu"], [role="listbox"]) {
+  --pt-rest: scale(.98);
+  overflow: clip;
+  isolation: isolate;
+  border-radius: 14px;
+  border-color: hsl(var(--foreground) / .13);
+  background-color: color-mix(in srgb, hsl(var(--popover)), hsl(var(--foreground)) 1%);
+  box-shadow: 0 9px 28px rgb(0 0 0 / .15), 0 2px 6px rgb(0 0 0 / .08);
+  font-family: var(--app-font-sans, system-ui);
+}
+.dark [data-clear-menu]:is([role="menu"], [role="listbox"]) {
+  background-color: #29292c;
+  box-shadow: 0 10px 32px rgb(0 0 0 / .32), 0 2px 6px rgb(0 0 0 / .16);
+}
+[data-clear-menu] > .clear-menu-viewport {
+  max-height: calc(var(--radix-dropdown-menu-content-available-height, 100dvh) - 2px);
+  overscroll-behavior: contain;
+  overflow: hidden auto;
+  padding: 4px;
+}
+[data-clear-menu] [role="separator"] {
+  margin-inline: 7px;
+  background-color: hsl(var(--foreground) / .12);
+}
+[data-clear-menu] :is([role^="menuitem"], [role="option"]) {
+  border-radius: 10px;
+  font-size: var(--control-text, .875rem);
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+[data-clear-menu] :is([role^="menuitem"], [role="option"]):is([data-state="checked"], [data-state="indeterminate"]) {
+  background-color: transparent;
+  color: hsl(var(--foreground));
+}
+[data-clear-menu] :is([role^="menuitem"], [role="option"]):is([data-highlighted], :focus, [aria-current="page"], [data-state="open"]) {
+  background-color: hsl(var(--foreground) / .10);
+  color: hsl(var(--foreground));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-clear-menu] :is([role^="menuitem"], [role="option"]) { transition-duration: 90ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-clear-menu] :is([role^="menuitem"], [role="option"]) { transition: none; }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  [data-clear-menu]:is([role="menu"], [role="listbox"]) { border-color: currentColor; }
+  [data-clear-menu] :is([role^="menuitem"], [role="option"]):is([data-highlighted], :focus) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}
+
+/* A section selection immediately replaces the panel underneath. Release its
+   portal and focus trap together so a second tap can reopen it on WebKit. */
+[data-clear-menu][data-section-menu][data-state="closed"] {
+  animation: none;
+  transition: none;
+}
