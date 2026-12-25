@@ -32,8 +32,8 @@ export function PageRow() {
   );
 }
 
-export function PageTools({ search, action, filters, more }: {
-  search?: ReactNode; action?: ReactNode; filters?: ReactNode; more?: ReactNode;
+export function PageTools({ search, action, secondaryAction, filters, more }: {
+  search?: ReactNode; action?: ReactNode; secondaryAction?: ReactNode; filters?: ReactNode; more?: ReactNode;
 }) {
   const slots = useContext(PageSlots);
   const content = <>
@@ -43,6 +43,9 @@ export function PageTools({ search, action, filters, more }: {
         {action && <div className="pilot-action">{action}</div>}
       </div>
     ) : action && <div className="page-actions">{action}</div>}
+    {/* Keep secondary commands after the primary in DOM and keyboard order,
+        even when permission checks resolve after the search bar mounts. */}
+    {secondaryAction && <div className="page-actions">{secondaryAction}</div>}
     {filters && <div className="pilot-filter">{filters}</div>}
     {more && <div className="pilot-more">{more}</div>}
   </>;
