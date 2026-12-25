@@ -25,7 +25,12 @@ function shippedRows(table: string): InvoiceItem[] {
     if (!match) return [];
     let [, sku, name, quantity] = match;
     table = table.slice(match[0].length).trim();
-    if (sku.endsWith('-')) {
+    // pdf.js reads a wrapped model vertically before the description.
+    const suffix = sku.endsWith('-') && /^([A-Z\d-]{1,20}) (.+)$/.exec(name);
+    if (suffix) {
+      sku += suffix[1];
+      name = suffix[2];
+    } else if (sku.endsWith('-')) {
       const wrap = /^([A-Z\d-]{1,20}) (.{2,120}?)(?= [A-Z0-9./-]{3,60} [A-Za-z]|$)/.exec(table);
       if (!wrap) return [];
       sku += wrap[1];
@@ -38,6 +43,20 @@ function shippedRows(table: string): InvoiceItem[] {
     rows.push(parsed);
   }
   return table ? [] : rows;
+}
+
+// Some readers emit an entire description column before the price columns.
+// Convert only complete priced rows to the same layout as modelRows.
+function verticalModels(table: string) {
+  const result: string[] = [];
+  const pattern = /^(\d{1,4} (?:Non-Inventory Parts for Sale|[\w./-]+)) (.{1,300}?) ((?:(?:ea|each|pr|pair|set|kit|box) )?\$[\d,]+\.\d\d \$[\d,]+\.\d\d)(?: |$)/i;
+  while (table && result.length < 50) {
+    const m = pattern.exec(table);
+    if (!m || m[2].includes('$')) return;
+    result.push(m[1] + ' ' + m[3] + ' ' + m[2]);
+    table = table.slice(m[0].length);
+  }
+  if (!table) return result.join(' ');
 }
 
 function modelRows(table: string): InvoiceItem[] {
@@ -105,10 +124,10 @@ export function invoiceItems(text: string): InvoiceItem[] {
     return flat.slice(match.index + match[0].length).split(/\b(?:if you have questions|(?:order )?subtotal|grand total|amount due|upon receipt|to track your order|keep in mind|ship to|tracking #|box #|please remit|thank you for)(?=\W|\d|$)/i, 1)[0].trim();
   };
 
-  const shipped = section(/\bitem *# *description *qty *units *shipped *back *unit *extension *(?:order *price)? */i);
+  const shipped = section(/\bitem *# *description *qty *units *shipped *back *(?:order *unit *price *extension|unit *extension *(?:order *price)?) */i);
   if (shipped) return shippedRows(shipped);
   const models = section(/\bqty *model *# *u\/m *unit *price *amount */i);
-  if (models) return modelRows(models);
+  if (models) return modelRows(verticalModels(models) ?? models);
 
   const numbered = section(/\b(?:sku|item) (?:qty|quantity) (?:item |product )?description /i);
   if (numbered) {

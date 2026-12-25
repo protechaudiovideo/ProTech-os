@@ -21,6 +21,8 @@ export function productLabel(value: string) {
   if (studio) return 'Apple Mac Studio ' + studio[1].replace(/MAX/i, 'Max').replace(/ULTRA/i, 'Ultra') +
     ' (' + studio[2].replace(/GB/i, ' GB') + ', ' + studio[3].replace(/([GT]B)/i, ' $1') + ')';
   if (codeOnly(title)) return;
+  const speaker = /^([A-Z]+\d+\w*) Seasons On-Wall Series - Outdoor On-Wall Loudspeaker\b/i.exec(title);
+  if (speaker) return speaker[1] + ' Outdoor On-Wall Speaker' + (/\(pair\)$/i.test(title) ? 's (pair)' : '');
   if (/^Triad\b.*\bSA1\b/i.test(title) && /streaming amplifier/i.test(title)) return 'Triad SA1 Streaming Amplifier';
   if (/professional certified network administrator.*\bkit\b.*Araknis/i.test(title)) return 'Araknis PCNA Network Kit';
   const core = title.split(/\s+\|\s+|\s+(?:compatible with|designed for|works with)\s+/i)[0];
