@@ -1,4 +1,4 @@
-import { cleanItemTitle } from '@shared/protrack-titles';
+import { cleanItemTitle, withItemQuantity } from '@shared/protrack-titles';
 
 // An estimate thread may quote an older dispatch. It isn't itself a new shipment.
 export function isFreightQuote(subject: string) {
@@ -20,7 +20,13 @@ export function uniFiItems(body: string) {
   const text = body.slice(0, 256_000).replace(/<[^<>]{0,4096}>|&(?:nbsp|#\d+);/gi, ' ').replace(/\s+/g, ' ');
   const table = text.split(/\border details\s+\d+\s+items?\b/i)[1]?.split(/\b(?:subtotal|track orders|shipping address)\b/i)[0];
   if (!table) return;
-  const names = table.split(/\s+\d+\s+\$[\d,]+\.\d\d/).slice(0, -1).map(name => cleanItemTitle(name))
-    .filter(Boolean).slice(0, 6);
+  const names: string[] = [];
+  let start = 0;
+  for (const row of table.matchAll(/\s+(\d{1,4})\s+\$[\d,]+\.\d\d/g)) {
+    const title = cleanItemTitle(table.slice(start, row.index));
+    if (title) names.push(withItemQuantity(title, Number(row[1])));
+    if (names.length === 6) break;
+    start = row.index! + row[0].length;
+  }
   return [...new Set(names)].join(', ').slice(0, 250) || undefined;
 }

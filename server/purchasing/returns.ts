@@ -1,3 +1,4 @@
+import { withItemQuantity } from '@shared/protrack-titles';
 // Request a return (Ben, Dec 13; docs/features/purchasing.md PUR-130..PUR-147): "type in the name of an item we
 // ordered and request a return. That gets sent to GrokBot and then GrokBot comes back after a few minutes with a
 // return label for you to be able to print."
@@ -495,7 +496,7 @@ export async function ensureReturnPackage(db: Db, r: PurchaseReturn, actorUserId
     const carrier = (['ups', 'fedex', 'usps', 'amazon'].includes(r.carrier ?? '') ? r.carrier : 'other') as Carrier;
     [pkg] = await db.insert(packages).values({
       userId: owner, trackingNumber: r.trackingNumber, carrier, isReturn: true,
-      name: r.quantity > 1 ? `${r.itemName} ×${r.quantity}` : r.itemName,
+      name: withItemQuantity(r.itemName, r.quantity),
       description: `Return to ${r.vendor ?? 'the vendor'}${r.rmaNumber ? ` · RMA ${r.rmaNumber}` : ''}`,
       status: 'pending', poNumber: r.rmaNumber ?? r.poName, deliveryLocation: r.vendor, fromEmail: false,
     }).onConflictDoNothing().returning();

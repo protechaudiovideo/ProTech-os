@@ -454,7 +454,7 @@ describe('PUR-090..096 vendor emails', () => {
     expect(shipment).toMatchObject({ trackingNumber: '1Z999AA10123456784', carrier: 'ups', orderId: order.id, source: 'email' });
     const [pkg] = await db.select().from(packages).where(eq(packages.trackingNumber, '1Z999AA10123456784'));
     // ProTrack rules: item-only name, PO name in the PO field, ship-to as the delivery location, not processed.
-    expect(pkg).toMatchObject({ name: 'Araknis 310 Switch ×2', poNumber: 'Emil Smith', deliveryLocation: 'NextFab', status: 'pending' });
+    expect(pkg).toMatchObject({ name: '(2) Araknis 310 Switch', poNumber: 'Emil Smith', deliveryLocation: 'NextFab', status: 'pending' });
     expect(pkg!.processedLocation).toBeNull();
     const links = await db.select().from(P.packageItemLinks).where(eq(P.packageItemLinks.packageId, pkg!.id));
     expect(links.map((l) => l.projectItemId)).toEqual([j.lines.switch.id]);

@@ -17,7 +17,7 @@ function email(subject: string, lines: string[]) {
 it('matches the original subject before shortening a purchased listing', () => {
   expect(email('Ordered: "67XL Compatible for HP 67..."', [ink])).toBe('HP 67XL Ink (Black & Color)');
   expect(email('Ordered: "HUANCHAIN Indoor Outdoor..." and 1 more item', [lock, cord]))
-    .toBe('2 Combination Locks + 50 ft Extension Cord');
+    .toBe('(2) Combination Locks + 50 ft Extension Cord');
   expect(email('Ordered: "Other Item..."', [lock, cord])).toBe('Other Item');
 });
 
@@ -27,12 +27,12 @@ it('uses the same names for the matching boxes in Amazon reports', () => {
     deliveryStatus: null, expectedDelivery: null,
     packages: [[ink], [lock, cord]].map((titles, i) => ({ packageId: String(i), trackingId: null, carrierName: null, titles })),
   }]);
-  expect(rows.map(row => row.itemName)).toEqual(['HP 67XL Ink (Black & Color)', '2 Combination Locks + 50 ft Extension Cord']);
+  expect(rows.map(row => row.itemName)).toEqual(['HP 67XL Ink (Black & Color)', '(2) Combination Locks + 50 ft Extension Cord']);
 });
 
 it.each([
   ['HP 63XL Ink Cartridge Black', 'HP 63XL Ink (Black)'],
-  ['3-Pack Long Shackle Combination Padlocks', '3 Combination Locks'],
+  ['3-Pack Long Shackle Combination Padlocks', '(3) Combination Locks'],
   ['Outdoor Extension Cord 25 Feet Waterproof', '25 ft Extension Cord'],
   ['2 Pack Bike Combination Lock', '2 Pack Bike Combination Lock'],
   ['HP 67XL Ink Cartridge Refill Kit', 'HP 67XL Ink Cartridge Refill Kit'],

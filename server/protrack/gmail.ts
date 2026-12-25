@@ -9,9 +9,10 @@
 //  - Tests never reach Google: `setGoogleFetch` swaps the transport for a fake.
 //  - Logs carry no senders, subjects or body text (audit A-TRK-13); the Best Buy / Autonomic / Origin debug
 //    blocks are gone.
+import { invoiceItems } from './invoice-items';
 import { codeOnly, productLabel } from './shipment-name';
 import { amazonBoxTitle, amazonItemName } from './amazon-title';
-import { cleanItemTitle } from '@shared/protrack-titles';
+import { cleanItemTitle, withItemQuantity } from '@shared/protrack-titles';
 import { isReturnMail, isFreightQuote, uniFiItems } from './review-evidence';
 import type { DeliveryLocation } from './delivery-location';
 import type { User } from '@shared/schema/protrack';
@@ -517,45 +518,27 @@ function extractADIOrderNumber(subject: string): string | undefined {
   return match ? match[1] : undefined;
 }
 
-function extractADIItemNames(bodyText: string): string[] {
-  const items: string[] = [];
-  // ADI emails list items with full product descriptions
-  // Pattern: product name appears as lines like "JBL Professional CBT 70J-1 Constant..."
-  // They appear after "In This Package" or before "Quantity:" lines
-  const quantityPattern = /([^\n<>]{10,120})\s*(?:<[^>]*>)*\s*(?:[A-Z0-9-]+\s*\|\s*[A-Z0-9-]+(?:-[A-Z0-9]+)*)\s*(?:<[^>]*>)*\s*Quantity:\s*\d+/gi;
-  let match;
-  while ((match = quantityPattern.exec(bodyText)) !== null) {
-    const name = match[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-    if (name && name.length > 5 && !name.includes('Want to see') && !name.includes('Log in')) {
-      items.push(name);
-    }
+function extractADIItemNames(section: string): string[] {
+  const lines = section.split('\n').map(line => line.trim()).filter(Boolean);
+  const items = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const match = /\bQuantity:\s*(\d{1,4})\b/i.exec(lines[i]);
+    if (!match) continue;
+    const inline = lines[i].slice(0, match.index).trim();
+    // A part-number row can sit between the description and its quantity.
+    const candidate = [inline, lines[i - 1], lines[i - 2]].find(line =>
+      line && !/^[\w-]+\s*\|\s*[\w-]+/.test(line));
+    if (!candidate || /Want to see|Log in|1Z[A-Z0-9]{16}/i.test(candidate)) continue;
+    const title = cleanGenericItemCandidate(candidate.replace(/\s+[\w-]+\s*\|\s*[\w-]+$/, ''));
+    if (title) items.add(withItemQuantity(title, Number(match[1])));
   }
-  
-  if (items.length === 0) {
-    // Simpler fallback: look for lines before "Quantity:" 
-    const lines = bodyText.replace(/<[^>]*>/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].match(/^Quantity:\s*\d+/i) && i > 0) {
-        // Walk back to find the product name (skip part number lines like "JF-CBT70J1WH | CBT 70J-1-WH")
-        for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
-          const candidate = lines[j];
-          if (candidate.length > 10 && !candidate.match(/^[A-Z0-9-]+\s*\|\s*[A-Z0-9-]/) && !candidate.includes('Want to see')) {
-            items.push(candidate);
-            break;
-          }
-        }
-      }
-    }
-  }
-  
-  console.log(`[email] ADI item names found: ${items.length} - ${items.map(n => `"${n.substring(0, 40)}"`).join(', ')}`);
-  return items;
+  return [...items];
 }
 
 function extractADITrackingNumbers(bodyText: string, subject: string): { trackingNumber: string; itemName?: string }[] {
   const results: { trackingNumber: string; itemName?: string }[] = [];
   const seen = new Set<string>();
-  const text = bodyText.replace(/<[^>]*>/g, ' ');
+  const text = shipmentStructuredText(bodyText);
   
   // Extract all UPS tracking numbers from the email
   // Pattern 1: "Tracking Number: 1z23x7550301522072" (main package)
@@ -565,9 +548,6 @@ function extractADITrackingNumbers(bodyText: string, subject: string): { trackin
     /UPS\s*#\s*(1[zZ][a-zA-Z0-9]{16,18})/gi,
     /\b(1[zZ][a-zA-Z0-9]{16,18})\b/gi,
   ];
-  
-  // Get item names for matching to tracking numbers
-  const itemNames = extractADIItemNames(bodyText);
   
   // Extract tracking numbers with associated item names
   // The email structure associates items with tracking numbers in sections
@@ -589,20 +569,8 @@ function extractADITrackingNumbers(bodyText: string, subject: string): { trackin
     if (trackingNumber && !seen.has(trackingNumber)) {
       seen.add(trackingNumber);
       
-      // Try to find the item name in this section
-      let sectionItemName: string | undefined;
-      const quantityMatch = section.match(/(.{10,120}?)(?:\s+[A-Z0-9-]+\s*\|\s*[A-Z0-9-]+)?\s*Quantity:\s*\d+/i);
-      if (quantityMatch) {
-        const candidate = quantityMatch[1].replace(/\s+/g, ' ').trim();
-        if (candidate.length > 10 && !candidate.includes('Want to see')) {
-          sectionItemName = candidate;
-        }
-      }
-      
-      results.push({
-        trackingNumber,
-        itemName: sectionItemName,
-      });
+      const products = extractADIItemNames(section.replace(/^.*?1Z[A-Z0-9]{16,18}/i, ''));
+      results.push({ trackingNumber, itemName: products.join(' + ') || undefined });
     }
   }
   
@@ -999,19 +967,26 @@ export function bestAmazonItemName(subject: string, body: string): string | null
   // A single subject can describe a different order in a combined confirmation.
   if (new Set(body.match(/\b\d{3}-\d{7}-\d{7}\b/g)).size > 1) return null;
   const short = cleanItemTitle(extractAmazonItemName(subject));
-  const fallback = short && amazonItemName(short);
-  if (short && !/(?:\.{3}|…)/.test(subject) && !/and \d+ more items?/i.test(subject)) return fallback ?? null;
-  const lines = new Set<string>();
-  for (const match of body.slice(0, 128_000).matchAll(/(?:^|\s)\*\s+([^*<>]{3,512}?)\s+Quantity:\s*\d+\b/gi)) {
+  // Only a count outside the product quotes is a unit quantity. Inside, a
+  // leading number could be a model, wire gauge, dimension or pack size.
+  const normalized = subject.replace(/[\u2066\u2069\u200e\u200f]/g, '');
+  const count = /(?:order of|ordered:|shipped:|delivered:|arriving[^:]*:)\s*(\d{1,4})\s*[x×]?\s*["“]/i.exec(normalized)
+    ?? /order of\s+["“](\d{1,4})["”]\s*x\s+/i.exec(normalized);
+  const lines = new Map<string, number>();
+  for (const match of body.slice(0, 128_000).matchAll(/(?:^|\s)\*\s+([^*<>]{3,512}?)\s+Quantity:\s*(\d{1,4})\b/gi)) {
     const title = cleanItemTitle(match[1]);
-    if (title) lines.add(title);
-    if (lines.size > 4) return fallback ?? null;
+    if (title) lines.set(title, Number(match[2]));
+    if (lines.size > 4) break;
   }
-  // Match the original subject before removing the seller or repeated model.
-  const items = [...lines];
-  if (items.length && (!short || items.some(item => item.toLowerCase().startsWith(short.toLowerCase())))) {
-    const names = items.map(item => amazonItemName(item, short?.length));
-    return amazonBoxTitle(names) ?? fallback ?? null;
+  const matching = [...lines.keys()].filter(item => short && item.toLowerCase().startsWith(short.toLowerCase()));
+  const quantity = count ? Number(count[1]) : matching.length === 1 ? lines.get(matching[0])! : 1;
+  const fallback = short ? amazonItemName(short, 0, quantity) : null;
+  if (short && !/(?:\.{3}|…)/.test(subject) && !/and \d+ more items?/i.test(subject)) return fallback;
+  if (lines.size > 4) return fallback;
+  if (lines.size && (!short || matching.length)) {
+    const names = [...lines].map(([item, qty]) =>
+      amazonItemName(item, short?.length, matching.length === 1 && item === matching[0] ? quantity : qty));
+    return amazonBoxTitle(names) ?? fallback;
   }
   if (fallback) return fallback;
   const bodyName = cleanItemTitle(extractAmazonItemNameFromBody(body));
@@ -1317,10 +1292,15 @@ export function shipmentStructuredText(raw: string): string {
 }
 
 function extractBhPhotoItemNames(raw: string): string | undefined {
-  const names: string[] = [];
-  const addName = (candidate: string) => {
+  const structured = shipmentStructuredText(raw);
+  const rows = /\bItem\s+Qty\s+Item\s+Description/i.test(structured) ? invoiceItems(structured) : [];
+  if (rows.length) {
+    return rows.map(row => withItemQuantity(productLabel(row.name) ?? row.name, row.quantity)).join(', ');
+  }
+  const names = new Map<string, string>();
+  const addName = (candidate: string, qty = 1) => {
     const cleaned = productLabel(cleanGenericItemCandidate(shipmentStructuredText(candidate)) ?? '');
-    if (cleaned && !names.includes(cleaned)) names.push(cleaned);
+    if (cleaned) names.set(cleaned, withItemQuantity(cleaned, qty));
   };
 
   const productLinkPattern = /<a\b[^>]*bhphotovideo\.com\/c\/product[^>]*>([\s\S]*?)<\/a>/gi;
@@ -1329,15 +1309,14 @@ function extractBhPhotoItemNames(raw: string): string | undefined {
     addName(productMatch[1]);
   }
 
-  const structured = shipmentStructuredText(raw);
   const itemTablePattern =
-    /Item\s+Qty\s+Item\s+Description\s+[A-Z0-9][A-Z0-9_-]{3,}\s+\d+\s+([\s\S]+?)(?=\s+(?:Upon receipt|Box\s*#\d+|Tracking\s*#\d+|To Track Your Order|Keep in Mind|$))/gi;
+    /Item\s+Qty\s+Item\s+Description\s+[A-Z0-9][A-Z0-9_-]{3,}\s+(\d+)\s+([\s\S]+?)(?=\s+(?:Upon receipt|Box\s*#\d+|Tracking\s*#\d+|To Track Your Order|Keep in Mind|$))/gi;
   let itemMatch;
   while ((itemMatch = itemTablePattern.exec(structured)) !== null) {
-    addName(itemMatch[1]);
+    addName(itemMatch[2], Number(itemMatch[1]));
   }
 
-  return names.length > 0 ? names.join(', ') : undefined;
+  return names.size > 0 ? [...names.values()].join(', ') : undefined;
 }
 
 function extractBhPhotoPackages(

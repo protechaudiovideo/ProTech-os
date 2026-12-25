@@ -1,3 +1,12 @@
+/** Quantities come from a shipment line, never a leading model or measurement. */
+export function withItemQuantity(name: string, quantity: number) {
+  if (!Number.isSafeInteger(quantity) || quantity <= 1 || !name.trim()) return name;
+  const prefix = '(' + quantity + ') ';
+  if (name.startsWith(prefix)) return name;
+  const suffix = [' ×' + quantity, ' x' + quantity, ' (' + quantity + ')'].find(s => name.endsWith(s));
+  return prefix + (suffix ? name.slice(0, -suffix.length) : name);
+}
+
 type TitleContext = {
   trackingNumber?: string | null;
   poNumber?: string | null;
