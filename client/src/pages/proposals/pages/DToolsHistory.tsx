@@ -8,7 +8,7 @@ import { formatCents } from '@shared/proposals/money';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { Button as KitButton } from '@/components/ui/button';
 import { rowTitle } from '@/components/ui/collection-styles';
-import { Badge, Button, ErrorState, Loading, PageHeader } from '../components/ui';
+import { Badge, Button, ErrorState, Input, Loading, PageHeader } from '../components/ui';
 import './dtools-history.css';
 
 type Row = Record<string, unknown>;
@@ -85,7 +85,7 @@ function Items({ data }: { data: Row }) {
   return <Section title={`Line items (${items.length})`} action={
     <SearchSurface>
       <Search size={16} className="pointer-events-none absolute left-3" aria-hidden />
-      <input type="search" className="pl-9 pr-3" aria-label="Search line items" placeholder="Item, model or room" value={search}
+      <Input type="search" className="pl-9 pr-3" aria-label="Search line items" placeholder="Item, model or room" value={search}
         onChange={e => { setSearch(e.target.value); setLimit(40); }} />
     </SearchSurface>}>
     {query && <span className="muted small" role="status">{matches.length} matching items</span>}

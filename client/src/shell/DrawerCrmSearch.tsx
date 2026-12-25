@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -75,13 +76,13 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
             </div>
             <SearchSurface variant="crm" className="mb-2 flex h-11 shrink-0 items-center gap-2 px-3">
               <Search aria-hidden className="size-4 shrink-0 text-ink-muted" />
-              <input
+              <Input variant="embedded"
                 ref={input}
                 type="search"
                 aria-label="Search clients"
                 placeholder="Search clients"
                 data-testid="input-crm-search"
-                className="h-full min-w-0 flex-1 bg-transparent text-base outline-none! placeholder:text-ink-muted"
+                className="h-full flex-1 outline-none! placeholder:text-ink-muted"
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={100}

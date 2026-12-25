@@ -162,12 +162,18 @@ function TemplateForm({
       <FieldStack>
         <Label htmlFor="sms-tags">Insert a tag</Label>
         <Input type="search" id="sms-tags" value={tagQuery} onChange={e => setTagQuery(e.target.value)} placeholder="Search tags" />
-        <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto [&_button]:min-h-9">
+        {/* Three complete compact rows plus two gaps. On touch the shared button minimum is 34px. */}
+        <div
+          role="group"
+          aria-label="Message tags"
+          className="flex max-h-26 snap-y snap-mandatory flex-wrap gap-1 overflow-y-auto touch:max-h-[calc(3*max(34px,var(--control-leading))+0.5rem)]"
+        >
           {TEMPLATE_TAGS.filter(t => (t.tag + " " + t.desc).toLowerCase().includes(tagQuery.trim().toLowerCase())).map((t) => (
             <Button
               key={t.tag}
               variant="outline"
               size="sm"
+              className="snap-start focus-visible:-outline-offset-2!"
               onClick={() => insertTag(t.tag)}
               data-testid={`button-tag-${t.tag}`}
             >

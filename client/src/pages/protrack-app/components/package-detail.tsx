@@ -731,20 +731,15 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 </p>
               </div>
             )}
-            <div className="flex min-h-11 items-center justify-between gap-3 py-1">
-              <h3 className="text-muted-foreground">Label</h3>
-              <div className="min-w-0">
-                <PackageLabelSelector
-                  packageId={pkg.id}
-                  packageLabels={packageLabels}
-                  packageCarrier={pkg.carrier}
-                  packageName={savedName ?? pkg.name ?? undefined}
-                  nameManuallyEdited={hasManuallyRenamed}
-                  onLabelsChange={() => refetchLabels()}
-                  onPackageNameChange={setSavedName}
-                />
-              </div>
-            </div>
+            <PackageLabelSelector
+              packageId={pkg.id}
+              packageLabels={packageLabels}
+              packageCarrier={pkg.carrier}
+              packageName={savedName ?? pkg.name ?? undefined}
+              nameManuallyEdited={hasManuallyRenamed}
+              onLabelsChange={() => refetchLabels()}
+              onPackageNameChange={setSavedName}
+            />
             {isEditingNotes ? (
               <div className="space-y-2 py-2">
                 <h3 className="text-muted-foreground">Notes</h3>
@@ -902,7 +897,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               setSelectedLocation(val);
               if (val !== '__custom') setCustomLocation('');
             }}>
-              <SelectTrigger data-testid={mobile ? "select-process-location" : "select-location"}>
+              <SelectTrigger aria-label="Storage location" data-testid={mobile ? "select-process-location" : "select-location"}>
                 <SelectValue placeholder="Select a location..." />
               </SelectTrigger>
               <SelectContent className="z-[300]">
@@ -918,6 +913,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 placeholder="Enter location..."
                 value={customLocation}
                 onChange={(e) => setCustomLocation(e.target.value)}
+                aria-label="Custom storage location"
                 data-testid="input-custom-location-mobile"
                 autoFocus
               />

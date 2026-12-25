@@ -9,6 +9,8 @@ import { IntakeStatus } from './intake-status';
 import { InquiriesPage } from './inquiries';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarClock, Check, MoreHorizontal, Plus } from 'lucide-react';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from './light-card';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +29,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
+import { Segmented } from '@/components/ds/segmented';
 import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { FilterSwitch, directoryFilters, filterBar } from '../grouped';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
@@ -263,10 +266,16 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
             {error && <p className="text-sm text-destructive sm:col-span-2" data-testid="text-lead-error">{error}</p>}
             {!customer && (
               <div className="space-y-2 sm:col-span-2">
-                <div className="flex gap-2 max-sm:[&>button]:flex-auto max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-2">
-                  <Button type="button" size="sm" aria-pressed={f.mode === 'existing'} variant={f.mode === 'existing' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'existing' })}>Existing customer</Button>
-                  <Button type="button" size="sm" aria-pressed={f.mode === 'new'} variant={f.mode === 'new' ? 'default' : 'outline'} onClick={() => setF({ ...f, mode: 'new' })} data-testid="button-lead-new-customer">New customer</Button>
-                </div>
+                <Segmented
+                  aria-label="Customer type"
+                  size="compact"
+                  value={f.mode}
+                  onChange={(mode) => setF({ ...f, mode })}
+                  options={[
+                    { value: 'existing', label: 'Existing customer' },
+                    { value: 'new', label: 'New customer', testId: 'button-lead-new-customer' },
+                  ]}
+                />
                 {f.mode === 'existing' ? (
                   f.customerId ? (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-1 text-sm">
@@ -295,31 +304,31 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                 )}
               </div>
             )}
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="l-title">What they want</Label><Input id="l-title" required value={f.title} onChange={set('title')} placeholder="e.g. Whole-home audio" data-testid="input-lead-title" /></div>
-            <div className="space-y-1.5">
+            <FieldStack className="sm:col-span-2"><Label htmlFor="l-title">What they want</Label><Input id="l-title" required value={f.title} onChange={set('title')} placeholder="e.g. Whole-home audio" data-testid="input-lead-title" /></FieldStack>
+            <FieldStack>
               <Label htmlFor="l-stage">Stage</Label>
               <Select value={f.stage} onValueChange={(v) => setF({ ...f, stage: v })}>
                 <SelectTrigger id="l-stage"><SelectValue /></SelectTrigger>
                 <SelectContent>{stages.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="l-owner">Owner</Label>
               <Select value={f.owner || user?.id || ''} onValueChange={(v) => setF({ ...f, owner: v })}>
                 <SelectTrigger id="l-owner"><SelectValue /></SelectTrigger>
                 <SelectContent>{people.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
+            </FieldStack>
             <details className="sm:col-span-2">
-              <summary className="cursor-pointer py-2 text-sm font-medium">Source, value, notes and follow-up
+              <DisclosureSummary>Source, value, notes and follow-up
                 <span className="text-ink-muted">{[f.source, f.value, f.notes, f.followUpOn].some(Boolean) && ' · Details added'}</span>
-              </summary>
+              </DisclosureSummary>
               <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5"><Label htmlFor="l-source">Came from</Label><Input id="l-source" value={f.source} onChange={set('source')} placeholder="Referral, website, phone…" /></div>
-            <div className="space-y-1.5"><Label htmlFor="l-value">Estimated value ($)</Label><Input id="l-value" inputMode="decimal" value={f.value} onChange={set('value')} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="l-notes">Notes</Label><Textarea id="l-notes" value={f.notes} onChange={set('notes')} rows={2} /></div>
-            <div className="space-y-1.5"><Label htmlFor="l-fu">Follow up on</Label><Input id="l-fu" type="date" value={f.followUpOn} onChange={set('followUpOn')} data-testid="input-lead-follow-up" /></div>
-            <div className="space-y-1.5"><Label htmlFor="l-fun">Follow-up note</Label><Input id="l-fun" value={f.followUpNote} onChange={set('followUpNote')} disabled={!f.followUpOn} /></div>
+                <FieldStack><Label htmlFor="l-source">Came from</Label><Input id="l-source" value={f.source} onChange={set('source')} placeholder="Referral, website, phone…" /></FieldStack>
+                <FieldStack><Label htmlFor="l-value">Estimated value ($)</Label><Input id="l-value" inputMode="decimal" value={f.value} onChange={set('value')} /></FieldStack>
+                <FieldStack className="sm:col-span-2"><Label htmlFor="l-notes">Notes</Label><Textarea id="l-notes" value={f.notes} onChange={set('notes')} rows={2} /></FieldStack>
+                <FieldStack><Label htmlFor="l-fu">Follow up on</Label><Input id="l-fu" type="date" value={f.followUpOn} onChange={set('followUpOn')} data-testid="input-lead-follow-up" /></FieldStack>
+                <FieldStack><Label htmlFor="l-fun">Follow-up note</Label><Input id="l-fun" value={f.followUpNote} onChange={set('followUpNote')} disabled={!f.followUpOn} /></FieldStack>
               </div>
             </details>
           </div>
@@ -387,43 +396,45 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
         </DialogHeader>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <fieldset disabled={!editable} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ld-title">Title</Label><Input id="ld-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></div>
-          <div className="space-y-1.5">
-            <Label>Stage</Label>
+          <FieldStack className="sm:col-span-2"><Label htmlFor="ld-title">Title</Label><Input id="ld-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></FieldStack>
+          <FieldStack>
+            <Label htmlFor="ld-stage">Stage</Label>
             <Select value={draft.stage} onValueChange={(v) => setDraft({ ...draft, stage: v })} disabled={!editable}>
-              <SelectTrigger data-testid="select-lead-stage"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="ld-stage" data-testid="select-lead-stage"><SelectValue /></SelectTrigger>
               <SelectContent>{stages.map((s) => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Status</Label>
+          </FieldStack>
+          <FieldStack>
+            <Label htmlFor="ld-status">Status</Label>
             <Select value={draft.status} onValueChange={(v) => setDraft({ ...draft, status: v as Lead['status'] })} disabled={!editable}>
-              <SelectTrigger data-testid="select-lead-status"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="ld-status" data-testid="select-lead-status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem>
                 {(lead.status === 'lost' || lead.lossChoice === 'lost') && <SelectItem value="lost">Lost</SelectItem>}
                 {lead.status === 'open' && lead.lossChoice === 'client_declined' && <SelectItem value="lost" disabled={draft.stage !== lead.stage}>Client declined</SelectItem>}
               </SelectContent>
             </Select>
-          </div>
+          </FieldStack>
           {draft.status !== 'open' && (
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="ld-reason">{clientDecline ? 'How did the client decline?' : 'Why'}</Label>
-              <Input id="ld-reason" maxLength={500} value={draft.closedReason} onChange={(e) => setDraft({ ...draft, closedReason: e.target.value })} />
+              <FieldStack>
+                <Label htmlFor="ld-reason">{clientDecline ? 'How did the client decline?' : 'Why'}</Label>
+                <Input id="ld-reason" maxLength={500} value={draft.closedReason} onChange={(e) => setDraft({ ...draft, closedReason: e.target.value })} />
+              </FieldStack>
               {clientDecline && <label className="flex min-h-11 items-center gap-2 text-sm">
                 <Checkbox checked={confirmed} onCheckedChange={v => setConfirmed(v === true)} />The client confirmed they declined.
               </label>}
             </div>
           )}
-          <div className="space-y-1.5">
-            <Label>Owner</Label>
+          <FieldStack>
+            <Label htmlFor="ld-owner">Owner</Label>
             <Select value={draft.ownerUserId} onValueChange={(v) => setDraft({ ...draft, ownerUserId: v })} disabled={!editable}>
-              <SelectTrigger><SelectValue placeholder="No one" /></SelectTrigger>
+              <SelectTrigger id="ld-owner"><SelectValue placeholder="No one" /></SelectTrigger>
               <SelectContent>{people.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5"><Label htmlFor="ld-value">Estimated value ($)</Label><Input id="ld-value" inputMode="decimal" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} /></div>
-          <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ld-notes">Notes</Label><Textarea id="ld-notes" rows={3} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></div>
+          </FieldStack>
+          <FieldStack><Label htmlFor="ld-value">Estimated value ($)</Label><Input id="ld-value" inputMode="decimal" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} /></FieldStack>
+          <FieldStack className="sm:col-span-2"><Label htmlFor="ld-notes">Notes</Label><Textarea id="ld-notes" rows={3} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></FieldStack>
         </fieldset>
         <div className="space-y-2 border-t pt-3">
           <h3 className="text-sm font-medium">Follow-ups</h3>

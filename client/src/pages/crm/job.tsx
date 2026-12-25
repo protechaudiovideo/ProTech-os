@@ -17,14 +17,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, post } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
 import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
-import { TabStripNav } from '@/components/page-chrome';
 import { StatusBadge } from '@/components/ds';
 import { actionRow, FactRow, Group } from '../grouped';
-import { useIsPhone } from '@/components/ds/use-phone';
-import { ExtraActions, PhoneSections, canManage, useCrmLevel, CrmNav, day, money, type Project } from './common';
+import { ExtraActions, HubSections, canManage, useCrmLevel, CrmNav, day, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
 import { JobPhotosTab } from '../photos/tabs';
@@ -80,7 +77,6 @@ export function JobHubPage({ id }: { id: string }) {
   const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
-  const phone = useIsPhone();
   const photoAccess = usePhotoAccess();
   const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
   // ?tab=change-orders etc. (notifications link straight to a tab).
@@ -162,20 +158,7 @@ export function JobHubPage({ id }: { id: string }) {
       </div>
       <CrmNav />
       {life && tab !== 'kickoff' && <StageBar jobId={id} view={life} />}
-      {phone ? <PhoneSections<Tab> label="Job sections" current={tab} tabs={tabs} choose={setTab} prefix="tab-job-" /> :
-      <TabStripNav activeKey={tab} className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
-        {tabs.filter((t) => t.show).map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === t.key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            aria-current={tab === t.key ? 'page' : undefined}
-            data-testid={`tab-job-${t.key}`}
-          >
-            {t.label}{t.count != null && t.key !== 'overview' ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
-          </button>
-        ))}
-      </TabStripNav>}
+      <HubSections<Tab> label="Job sections" current={tab} tabs={tabs} choose={setTab} prefix="tab-job-" />
       {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}

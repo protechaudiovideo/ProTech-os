@@ -39,12 +39,12 @@
 .fl-root p {
   margin: 0;
 }
-.fl-root a {
+.fl-root a:where(:not([data-clear-control])) {
   color: var(--fl-primary);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
-.fl-root a:hover {
+.fl-root a:where(:not([data-clear-control])):hover {
   color: var(--fl-primary-hover);
 }
 .fl-root img {
@@ -53,8 +53,7 @@
 }
 /* In the base layer (index.css declares it before the utilities), so the shared kit's controls that Proposals now
    renders (components/ui: Button, Dialog, Menu; D-48) keep their own type, colours, corners and focus ring.
-   Unlayered, these element rules would win over every Tailwind class. Fields and links styled by Proposals'
-   own classes are unchanged (their class rules are unlayered). */
+   Unlayered, these element rules would win over every Tailwind class. */
 @layer base {
   .fl-root button,
   .fl-root input,

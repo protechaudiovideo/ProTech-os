@@ -202,10 +202,17 @@ test('service plan preview handles month ends and annual pricing without enrollm
 test('parking filters and reports remain available on small screens', async ({page}) => {
   await page.route('**/api/parking-tickets?*', r => r.fulfill({json: {tickets:[],totals:{byPerson:[],byMonth:[],byVehicle:[]}}}));
   await page.goto('/parking-tickets');
-  if (page.viewportSize()!.width < 768) {
-    await page.getByLabel('Ticket status',{exact:true}).selectOption('needs_review');
-    await expect(page.getByTestId('filter-parking-ready_to_pay')).toBeHidden();
-  } else await page.getByTestId('filter-parking-ready_to_pay').click();
+  const status = page.getByLabel('Ticket status', { exact: true });
+  const ready = page.getByTestId('filter-parking-ready_to_pay');
+  await expect(status).toBeAttached();
+  if (await status.isVisible()) {
+    await expect(ready).toBeHidden();
+    await status.selectOption('needs_review');
+    await expect(status).toHaveValue('needs_review');
+  } else {
+    await ready.click();
+    await expect(ready).toHaveAttribute('aria-pressed', 'true');
+  }
   await expect(page.getByTestId('parking-totals')).toBeHidden();
   await page.locator('summary').filter({hasText:/^Reports$/}).click();
   await expect(page.getByTestId('parking-totals')).toBeVisible();

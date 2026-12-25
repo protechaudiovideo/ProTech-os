@@ -8,6 +8,7 @@ import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { ApiError, post } from '@/lib/api';
 import { Pad, Section } from '../clean-kit';
@@ -117,7 +118,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
           </Link>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
+          <FieldStack>
             <Label htmlFor={key}>What happened?</Label>
             <select
               className={nativeSelect}
@@ -134,9 +135,9 @@ function Call({ call }: { call: ServiceCheckIn }) {
               <option value="call_later">Call later</option>
               <option value="already_spoke">Already spoke recently</option>
             </select>
-          </div>
+          </FieldStack>
           {retry && (
-            <div className="grid min-w-0 gap-1.5">
+            <FieldStack>
               <Label htmlFor={key + '-day'}>Call back on</Label>
               <Input
                 type="date"
@@ -147,7 +148,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
                   setRequestId(crypto.randomUUID());
                 }}
               />
-            </div>
+            </FieldStack>
           )}
         </div>
         <Button variant="secondary" disabled={busy || !choice || (retry && day <= todayYmd())} onClick={save}>

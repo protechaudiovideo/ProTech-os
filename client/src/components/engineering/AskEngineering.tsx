@@ -12,7 +12,9 @@ import {
 import { isFieldUser } from '@shared/lifecycle';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, get, post } from '@/lib/api';
+import { Segmented } from '@/components/ds/segmented';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePhotoAccess, usePhotoList, when } from '@/pages/photos/data';
@@ -245,6 +247,11 @@ function VoiceText({
   );
 }
 
+const outcomeOptions = (Object.keys(fieldOutcomes) as FieldOutcome[]).map(value => ({
+  value,
+  label: fieldOutcomes[value],
+}));
+
 function Resolution({ turn, url, refresh }: { turn: FieldTurn; url: string; refresh: () => void }) {
   const [choice, choose] = useState<FieldOutcome | null>(null);
   const [report, setReport] = useState(false);
@@ -274,20 +281,15 @@ function Resolution({ turn, url, refresh }: { turn: FieldTurn; url: string; refr
   }
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1">
-        {(Object.keys(fieldOutcomes) as FieldOutcome[]).map((key) => (
-          <Button
-            key={key}
-            size="sm"
-            variant={choice === key ? 'default' : 'outline'}
-            aria-pressed={choice === key}
-            disabled={pending || listening}
-            onClick={() => choose(choice === key ? null : key)}
-          >
-            {fieldOutcomes[key]}
-          </Button>
-        ))}
-      </div>
+      <fieldset className="min-w-0 disabled:opacity-50" disabled={pending || listening}>
+        <Segmented<FieldOutcome | ''>
+          aria-label="Outcome"
+          size="compact"
+          options={outcomeOptions}
+          value={choice ?? ''}
+          onChange={(key) => choose(key && key !== choice ? key : null)}
+        />
+      </fieldset>
       {choice && (
         <>
           <VoiceText
@@ -298,8 +300,8 @@ function Resolution({ turn, url, refresh }: { turn: FieldTurn; url: string; refr
             disabled={pending}
             onListening={setListening}
           />
-          <label className="flex gap-2 text-sm">
-            <input type="checkbox" checked={report} onChange={(e) => setReport(e.target.checked)} />
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox className="mt-0.5" checked={report} onCheckedChange={(v) => setReport(v === true)} />
             Attach a summary to today’s daily report
           </label>
           {error && (
@@ -307,7 +309,7 @@ function Resolution({ turn, url, refresh }: { turn: FieldTurn; url: string; refr
               {error}
             </p>
           )}
-          <Button size="sm" disabled={pending || listening} onClick={() => void save()}>
+          <Button size="sm" variant="outline" disabled={pending || listening} onClick={() => void save()}>
             Save outcome
           </Button>
         </>
@@ -576,8 +578,10 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
                   {g.title}
                 </a>
               ))}
-              <button
-                className="font-medium text-brand underline"
+              <Button
+                type="button"
+                variant="link"
+                className="min-h-0 p-0 font-medium underline"
                 disabled={waiting}
                 onClick={(e) => {
                   update({
@@ -588,7 +592,7 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
                 }}
               >
                 Ask a follow-up
-              </button>
+              </Button>
               <Resolution turn={turn} url={url} refresh={refresh} />
             </>
           ) : turn.error ? (

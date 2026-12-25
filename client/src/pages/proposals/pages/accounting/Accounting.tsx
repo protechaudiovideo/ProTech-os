@@ -184,7 +184,7 @@ function SetupGuide({ status }: { status: QboStatus }) {
 function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['rows'] }) {
   if (entity === 'Customer') {
     return (
-      <table className="table">
+      <table className="table qbo-preview" data-phone-cards>
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -203,10 +203,10 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
               <td className="small">
                 {[r.contact, r.email, r.phone].filter(Boolean).join(' · ') || <span className="muted">—</span>}
               </td>
-              <td>
+              <td data-phone="end2">
                 <Badge tone={r.status === 'Active' ? 'success' : 'neutral'}>{r.status}</Badge>
               </td>
-              <td className="r num">
+              <td className="r num" data-phone="end" data-label="Balance">
                 {fmtAmount(r.balanceCents, r.currency)}
                 {!r.currency && r.balanceCents !== null && <div className="xs muted">company currency</div>}
               </td>
@@ -218,7 +218,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
   }
   if (entity === 'Item') {
     return (
-      <table className="table">
+      <table className="table qbo-preview" data-phone-cards>
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -235,10 +235,10 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
                 <div className="xs muted">{[r.type, r.sku].filter(Boolean).join(' · ')}</div>
               </td>
               <td className="small">{r.detail || <span className="muted">—</span>}</td>
-              <td>
+              <td data-phone="end2">
                 <Badge tone={r.status === 'Active' ? 'success' : 'neutral'}>{r.status}</Badge>
               </td>
-              <td className="r num">{fmtAmount(r.unitPriceCents, null)}</td>
+              <td className="r num" data-phone="end" data-label="Unit price">{fmtAmount(r.unitPriceCents, null)}</td>
             </tr>
           ))}
         </tbody>
@@ -246,7 +246,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
     );
   }
   return (
-    <table className="table">
+    <table className="table qbo-preview" data-phone-cards>
       <thead>
         <tr>
           <th scope="col">Invoice</th>
@@ -260,17 +260,17 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
       <tbody>
         {(rows as InvoiceRow[]).map((r) => (
           <tr key={r.id}>
-            <td style={{ fontWeight: 650 }}>{r.number || <span className="muted">(no number)</span>}</td>
+            <td className="qbo-id" style={{ fontWeight: 650 }}>{r.number || <span className="muted">(no number)</span>}</td>
             <td className="small">{r.customer || <span className="muted">—</span>}</td>
             <td>
               <Badge tone={r.status === 'Paid' ? 'success' : r.status === 'Overdue' ? 'danger' : r.status === 'Open' ? 'info' : 'neutral'}>{r.status}</Badge>
             </td>
-            <td className="small num">{r.dueDate || <span className="muted">—</span>}</td>
-            <td className="r num">
+            <td className="small num qbo-due" data-label="Due">{r.dueDate || <span className="muted">—</span>}</td>
+            <td className="r num" data-phone="end" data-label="Total">
               {fmtAmount(r.totalCents, r.currency)}
               {!r.currency && r.totalCents !== null && <div className="xs muted">company currency</div>}
             </td>
-            <td className="r num">{fmtAmount(r.balanceCents, r.currency)}</td>
+            <td className="r num" data-phone="end2" data-label="Balance">{fmtAmount(r.balanceCents, r.currency)}</td>
           </tr>
         ))}
       </tbody>
@@ -316,7 +316,7 @@ function Previews({ enabled }: { enabled: boolean }) {
         </div>
         <Badge tone="test">Sandbox</Badge>
       </div>
-      <div style={{ padding: '0 var(--fl-space-5)' }}>
+      <div className="qbo-preview-tabs">
         <Tabs
           label="QuickBooks entity"
           value={entity}
@@ -329,7 +329,7 @@ function Previews({ enabled }: { enabled: boolean }) {
         />
       </div>
       <div className="qbo-toolbar" role="tabpanel" id={`panel-${entity}`} aria-labelledby={`tab-${entity}`}>
-        <Input sizeVariant="s" type="search" placeholder={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} aria-label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Input sizeVariant="s" type="search" placeholder="Search this page" aria-label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Button size="s" icon={<RefreshCw aria-hidden />} pending={data.isFetching} onClick={() => void data.refetch()}>
           Refresh
         </Button>
@@ -358,7 +358,7 @@ function Previews({ enabled }: { enabled: boolean }) {
       ) : rows.length === 0 ? (
         <EmptyState title="No matches on this page">Search only filters the {data.data.rows.length} records already loaded for page {page}.</EmptyState>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap qbo-preview-wrap">
           <PreviewTable entity={entity} rows={rows} />
         </div>
       )}

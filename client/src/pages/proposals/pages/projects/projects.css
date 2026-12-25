@@ -154,28 +154,11 @@
   color: var(--fl-primary);
   margin-top: 6px;
 }
-.fl-root.fl-in-shell .dir-controls .project-filters {
-  flex-wrap: wrap;
-  overflow: visible;
-}
 @media (max-width: 767px) {
   .fl-root .project-directory .project-meta {
     display: block;
   }
   .fl-root .project-directory .project-identity {
     grid-row: 1 / span 2;
-  }
-  .fl-root.fl-in-shell .dir-controls .project-filters button {
-    padding-inline: 4px;
-  }
-}
-@media (max-width: 470px) {
-  .fl-root.fl-in-shell .project-filters button {
-    flex-shrink: 1;
-    white-space: normal;
-  }
-  .fl-root .project-filters .seg-count {
-    display: block;
-    line-height: 14px;
   }
 }

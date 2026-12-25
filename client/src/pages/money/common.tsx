@@ -1,6 +1,7 @@
 // Small shared pieces for the money and service pages (docs/features/money-service.md): formatting, the action
 // helper (toast + refresh), status chips and the native select style the CRM pages use.
 import { Input } from '@/components/ui/input';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Search } from 'lucide-react';
 import { scrollPageTop } from '@/lib/scroll-page';
 import type { ComponentProps } from 'react';
@@ -18,7 +19,7 @@ export const longDay = (ymd: string | null | undefined) =>
 export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 export const hours = (minutes: number) => `${(minutes / 60).toFixed(minutes % 60 === 0 ? 0 : 2)} h`;
 export const todayYmd = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-export const nativeSelect = 'h-9 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const nativeSelect = nativeSelectClass + ' w-full';
 
 /** Admins and Account Balances users see business finances (MNY-002; the server enforces it). */
 export function useSeesFinances() {

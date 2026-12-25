@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Plus, UsersRound } from 'lucide-react';
 import { taskLabels, type ReportDay, type ReportIssue, type ReportPerson, type ReportSource } from '@shared/daily-reports';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -77,8 +78,8 @@ export function LeadPicker({ day }: { day: ReportDay }) {
         {p.manager && <StatusBadge dot={false}>PM</StatusBadge>}
       </label>)}
     </fieldset>
-    <label className="block space-y-1 text-small font-medium">Report lead
-      <select className="block min-h-11 w-full rounded-xl border border-input bg-background px-3" data-testid="report-lead"
+    <label className={fieldLabelClass}>Report lead
+      <select className={nativeSelectClass + ' block w-full'} data-testid="report-lead"
         value={leadId} disabled={busy} onChange={e => setSelected(e.target.value)}>
         <option value="">Choose someone on site</option>
         {candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -110,7 +111,7 @@ export function CrewNotes({ day }: { day: ReportDay }) {
     </div>)}
     {!adding ? <Button variant="ghost" className="min-h-11" onClick={() => setAdding(true)}><Plus /> Add a crew note</Button>
       : <div className="space-y-2">
-        <label className="block space-y-1 text-small font-medium">Your crew note
+        <label className={fieldLabelClass}>Your crew note
           <Textarea value={text} maxLength={5000} rows={3} data-testid="crew-note" disabled={busy}
             placeholder="What should the lead know?" onChange={e => setText(e.target.value)} />
         </label>
@@ -136,15 +137,15 @@ export function Assignment({ value, people, change, label = 'Follow-up' }: {
       <ChevronDown className="size-4 shrink-0" />
     </summary>
     <div className="grid min-w-0 gap-2 pb-2 sm:grid-cols-2">
-      <label className="block min-w-0 space-y-1">Owner
-        <select className="block min-h-11 w-full rounded-xl border border-input bg-background px-3" value={value.ownerId}
+      <label className={fieldLabelClass}>Owner
+        <select className={nativeSelectClass + ' block w-full'} value={value.ownerId}
           onChange={e => change({ ...value, ownerId: e.target.value })}>
           {!owner && <option value="">Choose owner</option>}
           {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </label>
-      <label className="block min-w-0 space-y-1">Due date
-        <Input type="date" className="min-h-11 min-w-0" required value={value.dueDate} onChange={e => change({ ...value, dueDate: e.target.value })} />
+      <label className={fieldLabelClass}>Due date
+        <Input type="date" className="min-w-0" required value={value.dueDate} onChange={e => change({ ...value, dueDate: e.target.value })} />
       </label>
     </div>
   </details>;
@@ -164,7 +165,7 @@ export function ItemDecision({ day, row, edit }: {
   });
   const selected = row.sourceIds ?? [];
   return <div className="space-y-2">
-    <label className="block space-y-1 text-small">
+    <label className={fieldLabelClass}>
       <span className="font-medium">{row.separate ? 'Why is this separate?' : 'Why is this the same item?'}</span>
       <Textarea rows={2} value={row.reviewReason ?? ''} required maxLength={240}
         placeholder={row.separate ? 'A second screen needs its own mount.' : 'Both notes refer to the living room screen.'}

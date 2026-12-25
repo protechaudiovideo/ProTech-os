@@ -3,12 +3,9 @@
 // then the content and the actions as full-width buttons, the confirming one primary and last (nearest the thumb).
 // On desktop the same content is a centred dialog. Long forms open as a full screen instead, not a sheet.
 // Destructive confirms say what is lost: "Delete 3 packages? Their photos are deleted too."
-//
-// Liquid Glass (D-46): the sheet is the frosted glass surface (components/ui/glass.tsx) while its content fits; a
-// sheet whose content scrolls stays solid. The desktop dialog is the shared Dialog's glass pane.
 import type { ReactNode } from 'react';
 import { Drawer } from 'vaul';
-import { GlassSurfaceLayer, useGlassPane } from '@/components/ui/glass';
+import { DialogButtonScope } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { paneDescriptionClass, paneTitleClass } from '@/components/ui/kit-styles';
@@ -48,15 +45,12 @@ export function BottomSheet(props: BottomSheetProps) {
 }
 
 function PhoneSheet({ open, onOpenChange, title, description, children, footer, trigger, className, testId }: BottomSheetProps) {
-  const glass = useGlassPane<HTMLDivElement>(undefined, className);
   return (
       <Drawer.Root open={open} onOpenChange={onOpenChange}>
         {trigger && <Drawer.Trigger asChild>{trigger}</Drawer.Trigger>}
         <Drawer.Portal>
           <Drawer.Overlay data-covers-bar="" data-glass-skip="" className="fixed inset-0 z-50 bg-black/40" />
           <Drawer.Content
-            ref={glass.ref}
-            {...glass.props}
             className={cn(
               'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl bg-surface text-ink shadow-sheet outline-none',
               'px-4 pt-2 pb-[calc(24px+env(safe-area-inset-bottom))]',
@@ -64,12 +58,13 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
             )}
             data-testid={testId}
           >
-            {glass.on && <GlassSurfaceLayer />}
             <div aria-hidden className="mx-auto mb-3 h-[5px] w-9 shrink-0 rounded-full bg-line" />
             <Drawer.Title className={paneTitleClass}>{title}</Drawer.Title>
             {description ? <Drawer.Description className={cn(paneDescriptionClass, 'mt-1')}>{description}</Drawer.Description> : <Drawer.Description className="sr-only">{title}</Drawer.Description>}
-            {children && <div className="mt-4 min-h-0 overflow-y-auto overscroll-contain">{children}</div>}
-            {footer && <div className="mt-4 flex shrink-0 flex-col gap-2 [&>*]:w-full [&>*]:min-h-10">{footer}</div>}
+            <DialogButtonScope.Provider value>
+              {children && <div className="mt-4 min-h-0 overflow-y-auto overscroll-contain">{children}</div>}
+              {footer && <div className="mt-4 flex shrink-0 flex-col gap-2 [&>*]:w-full [&>*]:min-h-10">{footer}</div>}
+            </DialogButtonScope.Provider>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>

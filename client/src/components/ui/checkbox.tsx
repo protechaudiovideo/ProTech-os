@@ -13,7 +13,7 @@ const Checkbox = React.forwardRef<
     data-kit-choice=""
     className={cn(
       choiceClass,
-      'peer grid size-4 place-content-center rounded-[5px] border border-input text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
+      'peer grid size-4 place-content-center rounded-[5px] border border-input text-[var(--action-label)] data-[state=checked]:border-[var(--action-blue)] data-[state=checked]:bg-[var(--action-blue)] data-[state=indeterminate]:border-[var(--action-blue)] data-[state=indeterminate]:bg-[var(--action-blue)] forced-colors:text-HighlightText',
       className,
     )}
     {...props}

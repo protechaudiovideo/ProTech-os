@@ -14,7 +14,7 @@
   background: var(--fl-surface);
   border-bottom: 1px solid var(--fl-line);
 }
-.fl-root .docframe-bar > .btn { min-height: var(--top-row-height); }
+.fl-root .docframe-bar > a[data-clear-control] { min-height: var(--top-row-height); }
 .fl-root .docframe-label {
   font-size: var(--fl-text-s);
   color: var(--fl-ink-2);

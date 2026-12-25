@@ -1,11 +1,18 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { PageTools } from "@/shell/PageTools";
+import { FieldStack } from "@/components/ui/field-stack";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { nativeSelectClass } from "@/components/ui/kit-styles";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadError } from '@/components/load-error';
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOriginAccess } from "./lib/access";
-import { Volume2, Plus, Search, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Search, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 
 const API = "/api/origin";
@@ -18,7 +25,7 @@ function CatalogTools({ kind, search, onChange, add }: {
     search={
       <div className="relative flex min-w-0 flex-1 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-        <input type="search" value={search} onChange={e => onChange(e.target.value)}
+        <Input type="search" value={search} onChange={e => onChange(e.target.value)}
           aria-label={label} placeholder={label} data-testid={`input-search-${kind}s`} className="min-w-0 pl-9" />
       </div>
     }
@@ -79,7 +86,6 @@ interface AmpSpec {
   notes: string | null;
 }
 
-type Tab = "speakers" | "amplifiers";
 
 function useFetchJson<T>(url: string) {
   const [data, setData] = useState<T | null>(null);
@@ -134,19 +140,19 @@ function FormField({ label, value, onChange, placeholder, type = "text" }: {
   placeholder?: string;
   type?: string;
 }) {
+  const id = useId();
   return (
-    <div>
-      <label className="block text-xs mb-1" style={{ color: "hsl(var(--muted-foreground))" }}>{label}</label>
-      <input
+    <FieldStack>
+      <Label className="text-xs text-muted-foreground" htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
         type={type}
         value={value}
         data-testid={`input-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+$/, "")}`}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 rounded text-[12px]"
-        style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)", color: "hsl(var(--foreground))", outline: "none" }}
       />
-    </div>
+    </FieldStack>
   );
 }
 
@@ -531,7 +537,7 @@ function FormModal({ title, open, onClose, children }: {
           document.querySelector<HTMLButtonElement>('[data-testid="button-add"]')?.focus({ preventScroll: true });
         }}>
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-1 py-1">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain scroll-pb-12 px-1 py-1">{children}</div>
       </DialogContent>
     </Dialog>
   );
@@ -614,39 +620,25 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
       </div>
       <div className="flex flex-wrap items-center gap-x-4 mb-3">
         <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={hasLowZ} onChange={e => setHasLowZ(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
+          <Checkbox checked={hasLowZ} onCheckedChange={checked => setHasLowZ(checked === true)} />
           Lo-Z
         </label>
         <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={hasHiZ} onChange={e => setHasHiZ(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
+          <Checkbox checked={hasHiZ} onCheckedChange={checked => setHasHiZ(checked === true)} />
           Hi-Z
         </label>
         <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={isSubwoofer} onChange={e => setIsSubwoofer(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
+          <Checkbox checked={isSubwoofer} onCheckedChange={checked => setIsSubwoofer(checked === true)} />
           Subwoofer
         </label>
       </div>
       {hasHiZ && (
-        <div className="mb-3 p-3 rounded" style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.06)" }}>
-          <div className="flex items-center justify-between mb-2">
-            <div className="text-[12px] font-medium" style={{ color: "hsl(var(--foreground)/0.85)" }}>Hi-Z Transformer Taps</div>
+        <div className="mb-3 rounded-lg bg-muted p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-medium">Hi-Z transformer taps</div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => addTap("70V")}
-                className="px-2 py-1 rounded text-[11px]"
-                style={{ background: "hsl(var(--o-field))", color: "hsl(var(--foreground)/0.85)", border: "1px solid hsl(var(--foreground)/0.1)" }}
-              >
-                + 70V tap
-              </button>
-              <button
-                type="button"
-                onClick={() => addTap("100V")}
-                className="px-2 py-1 rounded text-[11px]"
-                style={{ background: "hsl(var(--o-field))", color: "hsl(var(--foreground)/0.85)", border: "1px solid hsl(var(--foreground)/0.1)" }}
-              >
-                + 100V tap
-              </button>
+              <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => addTap("70V")}>+ 70V tap</Button>
+              <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => addTap("100V")}>+ 100V tap</Button>
             </div>
           </div>
           {hiZTaps.length === 0 ? (
@@ -655,53 +647,44 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
             <div className="flex flex-col gap-2">
               {hiZTaps.map((t, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <input
+                  <Input
+                    aria-label={`Wattage of tap ${i + 1}`}
                     type="number"
                     step="0.1"
                     value={t.wattage}
                     onChange={e => updateTap(i, "wattage", e.target.value)}
                     placeholder="Watts"
-                    className="px-2 py-1 rounded text-[12px]"
-                    style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)", color: "hsl(var(--foreground))", outline: "none", width: 100 }}
+                    className="w-24 min-w-0"
                   />
-                  <span className="text-[11px]" style={{ color: "hsl(var(--muted-foreground))" }}>W @</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">W @</span>
                   <select
                     value={t.voltage}
                     onChange={e => updateTap(i, "voltage", e.target.value)}
-                    className="px-2 py-1 rounded text-[12px]"
-                    style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)", color: "hsl(var(--foreground))", outline: "none" }}
+                    className={nativeSelectClass}
+                    aria-label={`Voltage of tap ${i + 1}`}
                   >
                     <option value="70V">70V</option>
                     <option value="100V">100V</option>
                   </select>
-                  <button
-                    type="button"
+                  <Button
+                    type="button" size="icon" variant="ghost"
                     onClick={() => removeTap(i)}
-                    className="ml-auto p-1 rounded"
-                    style={{ color: "hsl(var(--o-red)/0.7)" }}
+                    className="ml-auto size-8 shrink-0 text-destructive"
                     aria-label="Remove tap"
                   >
                     <X className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
           )}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={handleSubmit}
-          disabled={saving || !name.trim()}
-          data-testid="button-submit"
-          className="px-4 py-2 rounded text-[12px] font-medium"
-          style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))", opacity: saving || !name.trim() ? 0.5 : 1 }}
-        >
+      <div className={cn("flex flex-wrap items-center justify-end gap-2", !initial && "sticky bottom-0 z-10 bg-surface py-1")}>
+        <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" onClick={handleSubmit} disabled={saving || !name.trim()} data-testid="button-submit">
           {saving ? "Saving..." : initial ? "Update" : "Add Speaker"}
-        </button>
-        <button onClick={onCancel} className="px-4 py-2 rounded text-[12px]" style={{ color: "hsl(var(--muted-foreground))" }}>
-          Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -1071,23 +1054,15 @@ function AmpForm({ initial, onSave, onCancel, saving }: {
       </div>
       <div className="flex flex-wrap items-center gap-x-4 mb-3">
         <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={dante} onChange={e => setDante(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
+          <Checkbox checked={dante} onCheckedChange={checked => setDante(checked === true)} />
           Dante
         </label>
       </div>
-      <div className="flex items-center gap-2">
-        <button
-          onClick={handleSubmit}
-          disabled={saving || !model.trim()}
-          data-testid="button-submit"
-          className="px-4 py-2 rounded text-[12px] font-medium"
-          style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))", opacity: saving || !model.trim() ? 0.5 : 1 }}
-        >
+      <div className={cn("flex flex-wrap items-center justify-end gap-2", !initial && "sticky bottom-0 z-10 bg-surface py-1")}>
+        <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" onClick={handleSubmit} disabled={saving || !model.trim()} data-testid="button-submit">
           {saving ? "Saving..." : initial ? "Update" : "Add Amplifier"}
-        </button>
-        <button onClick={onCancel} className="px-4 py-2 rounded text-[12px]" style={{ color: "hsl(var(--muted-foreground))" }}>
-          Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -1110,38 +1085,14 @@ function Td({ children }: { children: React.ReactNode }) {
 }
 
 export default function DatabasePage() {
-  const [tab, setTab] = useState<Tab>("speakers");
-
   return (
-    <div className="max-w-[1400px] mx-auto">
-      <div className="flex items-center gap-1 mb-4 sm:mb-6 p-1 rounded-lg w-full sm:w-auto" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }}>
-        <button
-          onClick={() => setTab("speakers")}
-          data-testid="tab-speakers"
-          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded text-[13px] font-medium transition-colors"
-          style={{
-            background: tab === "speakers" ? "hsl(var(--primary))" : "transparent",
-            color: tab === "speakers" ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))",
-          }}
-        >
-          <Volume2 className="w-4 h-4" />
-          Speakers
-        </button>
-        <button
-          onClick={() => setTab("amplifiers")}
-          data-testid="tab-amplifiers"
-          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded text-[13px] font-medium transition-colors"
-          style={{
-            background: tab === "amplifiers" ? "hsl(var(--primary))" : "transparent",
-            color: tab === "amplifiers" ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))",
-          }}
-        >
-          <Volume2 className="w-4 h-4" />
-          Amplifiers
-        </button>
-      </div>
-
-      {tab === "speakers" ? <SpeakersTab /> : <AmplifiersTab />}
-    </div>
+    <Tabs defaultValue="speakers" className="mx-auto max-w-[1400px]">
+      <TabsList aria-label="Equipment type" className="w-full sm:w-auto">
+        <TabsTrigger className="flex-1" value="speakers" data-testid="tab-speakers">Speakers</TabsTrigger>
+        <TabsTrigger className="flex-1" value="amplifiers" data-testid="tab-amplifiers">Amplifiers</TabsTrigger>
+      </TabsList>
+      <TabsContent value="speakers"><SpeakersTab /></TabsContent>
+      <TabsContent value="amplifiers"><AmplifiersTab /></TabsContent>
+    </Tabs>
   );
 }

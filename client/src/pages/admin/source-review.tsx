@@ -1,5 +1,7 @@
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { useMutation } from '@tanstack/react-query';
 import { post } from '@/lib/api';
 import type { sourceFreshness } from '@server/datamove/freshness';
@@ -19,10 +21,10 @@ function Source({ name, label }: { name: string; label: string }) {
   });
   const result = check.data;
   return <div className="space-y-1 py-1">
-    <button type="button" className="min-h-10 text-left font-medium text-brand-ink disabled:opacity-50"
+    <Button type="button" variant="secondary"
       disabled={check.isPending} onClick={() => check.mutate()}>
       {check.isPending ? 'Checking' : 'Check'} {label}
-    </button>
+    </Button>
     <div role="status">
       {check.isError && 'Check failed. Try again.'}
       {result && (result.status !== 'checked' ? reasons[result.status] ?? 'Check unavailable.' :
@@ -75,14 +77,14 @@ export function InventoryReview({demo}: {demo:boolean}) {
   return <div className="space-y-2">
     <p>{demo ? 'Read Replit Inventory and active project demand. Paste the comparison code into the same panel on Live.'
       : 'Check current OS stock against the code from Demo. Comparison stays in this browser.'}</p>
-    <button className="min-h-10 font-medium text-brand-ink disabled:opacity-50" type="button"
+    <Button type="button" variant="secondary"
       disabled={check.isPending} onClick={() => check.mutate()}>
       {check.isPending ? 'Checking…' : demo ? 'Check Replit stock' : 'Check OS stock'}
-    </button>
+    </Button>
     {check.isError && <p role="alert">Unable to compare the complete inventory. Try again.</p>}
     {check.data && <>
       <p>Checked {new Date(check.data.checkedAt).toLocaleString()} · {rows.find(r=>r.key==='items')?.rows} items</p>
-      <textarea aria-label="Stock comparison code" className="block w-full rounded-lg border bg-background p-2 text-xs"
+      <Textarea aria-label="Stock comparison code"
         readOnly={demo} rows={3} maxLength={3100000} placeholder="Paste the code from Demo"
         value={demo ? rows.map(g=>g.key+'='+g.digest).join(' ') + '|' + check.data.items.map(it=>it.fingerprint).join(' ') : reference}
         onFocus={e=>{if(demo) e.currentTarget.select()}} onChange={e=>setReference(e.target.value)} />

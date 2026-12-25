@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -162,20 +163,20 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
       <DialogContent className={`max-w-lg ${serviceForm}`}>
         <DialogHeader><DialogTitle>New ticket</DialogTitle><DialogDescription>What the client asked for. Confirm the property and coverage before billing.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="input-customer-search">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} /></div>
+          <FieldStack><Label htmlFor="input-customer-search">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} /></FieldStack>
           {customer&&<SitePicker customer={customer.id} onChange={pick}/>}
-          <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="Kitchen audio cuts out" data-testid="input-ticket-title" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="t-desc">Details</Label><Textarea id="t-desc" rows={3} value={form.description} onChange={set('description')} /></div>
+          <FieldStack><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="Kitchen audio cuts out" data-testid="input-ticket-title" /></FieldStack>
+          <FieldStack><Label htmlFor="t-desc">Details</Label><Textarea id="t-desc" rows={3} value={form.description} onChange={set('description')} /></FieldStack>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="t-channel">How it came in</Label>
-              <select id="t-channel" className={nativeSelect} value={form.channel} onChange={set('channel')}>{TICKET_CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>)}</select></div>
-            <div className="grid gap-1.5"><Label htmlFor="t-priority">Priority</Label>
-              <select id="t-priority" className={nativeSelect} value={form.priority} onChange={set('priority')} data-testid="select-ticket-priority">{TICKET_PRIORITIES.map((c) => <option key={c} value={c}>{PRIORITY_LABELS[c]}</option>)}</select></div>
+            <FieldStack><Label htmlFor="t-channel">How it came in</Label>
+              <select id="t-channel" className={nativeSelect} value={form.channel} onChange={set('channel')}>{TICKET_CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c]}</option>)}</select></FieldStack>
+            <FieldStack><Label htmlFor="t-priority">Priority</Label>
+              <select id="t-priority" className={nativeSelect} value={form.priority} onChange={set('priority')} data-testid="select-ticket-priority">{TICKET_PRIORITIES.map((c) => <option key={c} value={c}>{PRIORITY_LABELS[c]}</option>)}</select></FieldStack>
           </div>
           {!customer && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="t-cname">Caller name</Label><Input id="t-cname" value={form.contactName} onChange={set('contactName')} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="t-cphone">Caller phone</Label><Input id="t-cphone" inputMode="tel" value={form.contactPhone} onChange={set('contactPhone')} /></div>
+              <FieldStack><Label htmlFor="t-cname">Caller name</Label><Input id="t-cname" value={form.contactName} onChange={set('contactName')} /></FieldStack>
+              <FieldStack><Label htmlFor="t-cphone">Caller phone</Label><Input id="t-cphone" inputMode="tel" value={form.contactPhone} onChange={set('contactPhone')} /></FieldStack>
             </div>
           )}
         </div>
@@ -233,19 +234,19 @@ function TicketPage({ id }: { id: string }) {
           <Section>
             <div className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-sm [&>*]:min-w-0">
               {t.description && <p className="col-span-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">{t.description}</p>}
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
-                <select className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
-                  {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Priority</Label>
-                <select className={nativeSelect} value={t.priority} disabled={!perm.works} onChange={(e) => save({ priority: e.target.value })}>
-                  {TICKET_PRIORITIES.map((s) => <option key={s} value={s}>{PRIORITY_LABELS[s]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Assigned to</Label>
-                <select className={nativeSelect} value={t.assignedUserId ?? ''} disabled={!perm.works} onChange={(e) => save({ assignedUserId: e.target.value || null })} data-testid="select-ticket-assignee">
-                  <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Service day (Fridays)</Label>
-                <Input type="date" className="h-9 w-full min-w-0" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
-              <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution · explain what fixed the issue before closing</Label>
-                <Textarea rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></div>
+              <FieldStack><Label htmlFor="ticket-status" className="text-xs text-ink-muted">Status</Label>
+                <select id="ticket-status" className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
+                  {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></FieldStack>
+              <FieldStack><Label htmlFor="ticket-priority" className="text-xs text-ink-muted">Priority</Label>
+                <select id="ticket-priority" className={nativeSelect} value={t.priority} disabled={!perm.works} onChange={(e) => save({ priority: e.target.value })}>
+                  {TICKET_PRIORITIES.map((s) => <option key={s} value={s}>{PRIORITY_LABELS[s]}</option>)}</select></FieldStack>
+              <FieldStack><Label htmlFor="ticket-assignee" className="text-xs text-ink-muted">Assigned to</Label>
+                <select id="ticket-assignee" className={nativeSelect} value={t.assignedUserId ?? ''} disabled={!perm.works} onChange={(e) => save({ assignedUserId: e.target.value || null })} data-testid="select-ticket-assignee">
+                  <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></FieldStack>
+              <FieldStack><Label htmlFor="ticket-service-day" className="text-xs text-ink-muted">Service day (Fridays)</Label>
+                <Input id="ticket-service-day" type="date" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></FieldStack>
+              <FieldStack className="col-span-2"><Label htmlFor="ticket-resolution" className="text-xs text-ink-muted">Resolution · explain what fixed the issue before closing</Label>
+                <Textarea id="ticket-resolution" rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></FieldStack>
             </div>
           </Section>
           <Section title="Work and time">
@@ -273,10 +274,10 @@ function TicketPage({ id }: { id: string }) {
               </div>
               {perm.works && (
                 <div className="grid grid-cols-[1fr_5rem] gap-2 border-t border-line bg-surface-sunk/40 px-4 py-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
-                  <div className="grid gap-1"><Label className="text-xs" htmlFor="log-kind">Work</Label>
-                    <select id="log-kind" className={nativeSelect} value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</select></div>
-                  <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
-                  <div className="grid gap-1"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></div>
+                  <FieldStack><Label className="text-xs" htmlFor="log-kind">Work</Label>
+                    <select id="log-kind" className={nativeSelect} value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</select></FieldStack>
+                  <FieldStack><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></FieldStack>
+                  <FieldStack><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></FieldStack>
                   <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
                     <FilterSwitch
                       label="Work billing"
@@ -297,11 +298,11 @@ function TicketPage({ id }: { id: string }) {
           </Section>
           <Section title="Coverage and returns">
             <div className="grid gap-3 px-4 py-3 text-sm">
-              <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
-                <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
-                  {(['review','covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
-              <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
-                <Input className="h-10 min-w-0 w-full" aria-label="Return / RMA link" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
+              <FieldStack><Label htmlFor="ticket-coverage" className="text-xs text-ink-muted">Covered or billable</Label>
+                <select id="ticket-coverage" className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
+                  {(['review','covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></FieldStack>
+              <FieldStack><Label htmlFor="ticket-rma" className="text-xs text-ink-muted">Return / RMA link</Label>
+                <Input id="ticket-rma" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></FieldStack>
             </div>
             <ReturnWork ticket={t}/>
           </Section>
@@ -333,7 +334,7 @@ function TicketPage({ id }: { id: string }) {
                   </div>
                 )}
                 {perm.finances && t.billingStatus === 'approved' && (
-                  <div className="flex gap-2"><Input className="h-8" placeholder="Invoice number" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
+                  <div className="flex gap-2"><Input className="h-8" aria-label="Invoice number" placeholder="Invoice number" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
                     <Button size="sm" disabled={!invoice.trim()} onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/invoiced`, { invoiceNumber: invoice.trim() }), 'Invoice recorded')}>Save</Button></div>
                 )}
                 <p className="text-xs text-muted-foreground">Billable time rounds up to the quarter hour. The invoice itself is made in QuickBooks.</p>

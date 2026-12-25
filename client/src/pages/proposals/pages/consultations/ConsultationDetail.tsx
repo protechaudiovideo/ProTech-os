@@ -10,7 +10,7 @@ import { Link, useParams } from 'react-router';
 import { formatCents } from '@shared/proposals/money';
 import { NOTES_ONLY } from '@shared/consultations';
 import type { ConsultationDetail as Detail } from '@shared/consultations';
-import { Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader, Textarea } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Dialog, ErrorState, Field, Input, Loading, PageHeader, Textarea } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch, type CustomerHit } from '../../lib/osApi';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, useConsultation, when } from './api';
@@ -62,7 +62,7 @@ export default function ConsultationDetail() {
         actions={
           <>
             {c.quote && <NetworkPlanner proposalId={c.quote.id} disabled={working} />}
-            {c.quote && <Link className="btn btn-primary" to={`/quotes/${c.quote.id}`} data-testid="link-open-draft"><FileText aria-hidden /> Open the draft proposal</Link>}
+            {c.quote && <ButtonLink variant="primary"><Link to={`/quotes/${c.quote.id}`} data-testid="link-open-draft"><FileText aria-hidden /> Open the draft proposal</Link></ButtonLink>}
           </>
         }
       />

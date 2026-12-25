@@ -15,6 +15,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
@@ -80,7 +81,7 @@ function Setup({ source, close }: { source: InquirySource; close: () => void }) 
           <DialogDescription>{intro[channel]}</DialogDescription>
         </DialogHeader>
         {channel !== 'website' && (
-          <div className="space-y-2">
+          <FieldStack>
             <Label htmlFor="source-label">{mail ? 'Gmail label' : 'JustCall business number'}</Label>
             <Input
               id="source-label"
@@ -94,7 +95,7 @@ function Setup({ source, close }: { source: InquirySource; close: () => void }) 
                 save.reset();
               }}
             />
-          </div>
+          </FieldStack>
         )}
         <p className="text-body">
           {enabled

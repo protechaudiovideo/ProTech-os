@@ -383,6 +383,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
               placeholder={`Enter ${activeCategory?.label?.slice(0, -1).toLowerCase()} name`}
               value={newValue}
               onChange={(e) => setNewValue(e.target.value)}
+              aria-label="New option name"
               data-testid="input-new-option-value"
             />
           </div>
@@ -417,6 +418,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                 placeholder="Option value"
                 value={editingOption?.value || ""}
                 onChange={(e) => setEditingOption(editingOption ? { ...editingOption, value: e.target.value } : null)}
+                aria-label="Option value"
                 data-testid="input-edit-option-value"
               />
             </div>

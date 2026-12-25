@@ -28,7 +28,7 @@
 .pilot-dock {
   position: fixed;
   z-index: 19;
-  bottom: max(0px, calc(100dvh - var(--vv-height,100dvh) - var(--vv-top,0px)));
+  bottom: 0;
   inset-inline: 0;
   padding: 20px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
   display: flex;
@@ -55,6 +55,13 @@
     /* Keep the trigger focusable while a closing dialog restores focus. */
   :root:has([data-covers-bar]) .pilot-dock { opacity: 0; }
   :root:has([data-covers-bar]) .pilot-dock * { pointer-events: none; }
+  /* Keep a focused search 8px above the keyboard and restore the safe
+     area immediately on blur, even before WebKit updates visualViewport. */
+  .pilot-dock:has(.pilot-search input:focus) {
+    --search-lift: max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px));
+    bottom: var(--search-lift);
+    padding-bottom: max(8px, max(14px, env(safe-area-inset-bottom)) - var(--search-lift));
+  }
   .pilot-slot:has(.pilot-search input:focus) + [data-shell-main] {
     padding-bottom: calc(92px + env(safe-area-inset-bottom) + max(0px, 100dvh - var(--vv-height, 100dvh) - var(--vv-top, 0px)));
   }

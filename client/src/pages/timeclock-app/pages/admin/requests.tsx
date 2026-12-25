@@ -463,6 +463,7 @@ export default function AdminRequests() {
             onChange={(e) => setRejectionReason(e.target.value)}
             className="resize-none"
             rows={3}
+            aria-label="Reason for rejection (optional)"
             data-testid="input-rejection-reason"
           />
           <DialogFooter className="gap-2">

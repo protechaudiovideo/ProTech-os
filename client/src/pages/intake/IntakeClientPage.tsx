@@ -2,6 +2,7 @@
 // staff-only PM recon section and without staff notes. No login.
 import { useCallback, useEffect, useState } from 'react';
 import { get } from '@/lib/api';
+import { Button } from '@/components/ui/button';
 import { Header, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
 
 interface ClientIntake { name: string; sections: string[]; answers: Answers; secretsEnabled: boolean }
@@ -49,13 +50,13 @@ function ClientQuestionnaire({ token }: { token: string }) {
           open={sidebarOpen} sections={sections} answers={answers} sectionIndex={sectionIndex}
           onClose={compact ? closeSections : undefined}
           onSection={(i) => { goto(i); if (sidebarOpen) closeSections(); }}
-          footer={<button className="btn-action" onClick={() => window.print()}>Print or save as PDF</button>}
+          footer={<Button variant="outline" onClick={() => window.print()}>Print or save as PDF</Button>}
         >
           <div className="project-switcher"><label>Your project</label><div className="customer-link">{data.name}</div></div>
         </Sidebar>
         <main className="main" inert={sidebarOpen}>
-          <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
-            aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
+          <Button type="button" variant="outline" ref={sectionsButton} className="sections-trigger"
+            aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</Button>
           <Header name={data.name} />
           <SectionsView
             sections={sections} sectionIndex={sectionIndex} answers={answers} onSection={goto} notesField="clientNotes" secretsDisabled={!data.secretsEnabled}

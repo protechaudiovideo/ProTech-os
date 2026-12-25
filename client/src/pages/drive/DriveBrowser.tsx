@@ -1,3 +1,4 @@
+import { FieldStack } from '@/components/ui/field-stack';
 import { groupedRows } from '@/components/ui/collection-styles';
 // The Files browser (docs/features/files.md, FIL-040..052): one component for the Files module and the Files tab on
 // a customer's and a job's page. List or grid, sort, breadcrumbs, upload (several files, drag and drop on desktop,
@@ -246,11 +247,11 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
           )}
         </div>
         {folderFilter == null && (data.kind === 'customers' || data.folders.length + data.files.length > 12 || !!filter) && (
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} className="h-8 min-w-0 flex-1 text-base sm:max-w-xs md:text-sm" data-testid="input-drive-filter" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} aria-label={data.kind === 'customers' ? 'Find a client' : 'Filter this folder'} className="h-8 flex-1 sm:max-w-xs" data-testid="input-drive-filter" />
         )}
         <div className={cn('ml-auto shrink-0 items-center gap-1.5', data.folders.length + data.files.length === 0 ? 'hidden' : 'flex')}>
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
-            <SelectTrigger className="h-8 w-[108px] sm:w-[132px] border-0 bg-surface-sunk text-[13px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[108px] sm:w-[132px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="modified">Last changed</SelectItem>
@@ -539,10 +540,10 @@ function NameDialog({ open, title, label, initial, submitLabel, onClose, onSubmi
       <DialogContent className="sm:max-w-md" data-testid={testId}>
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-          <div className="space-y-2">
+          <FieldStack>
             <Label htmlFor={`${testId}-name`}>{label}</Label>
             <Input id={`${testId}-name`} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={200} data-testid="input-drive-name" />
-          </div>
+          </FieldStack>
           {adminsOnlyOption && (
             <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
               <Checkbox id="folder-admin-only" checked={adminsOnly} onCheckedChange={(v) => setAdminsOnly(v === true)} className="mt-0.5" data-testid="checkbox-admins-only" />
@@ -597,7 +598,7 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
             </span>
           ))}
         </nav>
-        {data?.kind === 'customers' && <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a client…" data-testid="input-move-filter" />}
+        {data?.kind === 'customers' && <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a client…" aria-label="Find a client" data-testid="input-move-filter" />}
         <div className="max-h-[45dvh] divide-y overflow-auto rounded-md border">
           {isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
           {!isLoading && !folders.length && <p className="p-3 text-sm text-muted-foreground">No folders here.</p>}

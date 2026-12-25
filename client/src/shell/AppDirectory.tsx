@@ -1,13 +1,12 @@
-// Every app the person can open, grouped as the sidebar groups them, each with its icon, name and one line on what
-// it is for, and the open inbox count (D-51). One component for the phone's two app lists, so they never differ:
-//  - the Apps page (/more, the OS bar's Apps tab), test ids more-*;
-//  - the side panel (AppsPanel.tsx: swipe in from the left edge, or the header's menu button), test ids nav-*.
-// Desktop keeps the sidebar (AppShell.tsx), built from the same model (nav-model.ts buildNav).
+// One permission-aware directory for the left rail, the drawer and the bookmarked Apps page.
+// Desktop keeps compact labels and tooltips. The drawer uses the same sections, links and active state with hints.
+import './navigation.css';
+import { Link, useLocation } from 'wouter';
+import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation } from 'wouter';
 import { Bell, ChevronRight, LogOut, UserCog } from 'lucide-react';
-import { useId, useState, type ComponentType, type ReactNode } from 'react';
-import { ListGroup, ListRow, StatusBadge, toneClasses, type StatusTone } from '@/components/ds';
+import { useId, useState, type ReactNode } from 'react';
+import { ListGroup, ListRow, StatusBadge, toneClasses } from '@/components/ds';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { post } from '@/lib/api';
@@ -15,7 +14,7 @@ import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { DESIGN_SYSTEM_ITEM, SETTINGS_ITEM, buildNav, isNavActive, type NavItem } from './nav-model';
 
-export type AppDirectoryVariant = 'page' | 'panel';
+export type AppDirectoryVariant = 'page' | 'panel' | 'sidebar';
 
 const directoryHints: Record<string, string> = {
   calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
@@ -56,16 +55,26 @@ function NavIcon({ icon, className }: { icon: NavItem['icon']; className?: strin
   return <Icon className={className} />;
 }
 
-/** Only the phone drawer has collapsible sections. Keep unlabelled shortcuts in reach. */
-function DrawerGroup({ title, testId, storageKey, children }: {
-  title?: string; testId: string; storageKey: string; children: ReactNode;
+export function SidebarAvatar({ name }: { name: string }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return <span aria-hidden className="os-avatar flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">{initials}</span>;
+}
+
+export function DesktopDirectory() {
+  const { state } = useSidebar();
+  return <AppDirectory variant="sidebar" rail={state === 'collapsed'} />;
+}
+
+/** The rail always exposes every shortcut. Returning to labels restores each section's preference. */
+function DirectorySection({ title, testId, storageKey, children, rail }: {
+  title?: string; testId: string; storageKey: string; children: ReactNode; rail: boolean;
 }) {
   const listId = useId();
   const [collapsed, setCollapsed] = useState(() => {
     try { return !!title && localStorage.getItem(storageKey) === 'collapsed'; }
     catch { return false; }
   });
-  const expanded = !title || !collapsed;
+  const expanded = rail || !title || !collapsed;
   function toggle() {
     setCollapsed(!collapsed);
     try {
@@ -74,18 +83,19 @@ function DrawerGroup({ title, testId, storageKey, children }: {
     } catch { /* The disclosure still works when storage is unavailable. */ }
   }
   return (
-    <section className="mt-1 min-w-0" data-testid={testId}>
-      {title && (
+    <section className="os-directory-section" data-testid={testId}>
+      {title && !rail && (
         <h2>
           <button
             type="button"
-            className="flex min-h-11! w-full items-center justify-between px-1 text-small font-semibold text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+            className="os-section-button flex w-full items-center gap-2 text-ink-muted"
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={toggle}
           >
             {title}
-            <ChevronRight aria-hidden className={cn('size-4 motion-safe:transition-transform', expanded && 'rotate-90')} />
+            <span aria-hidden className="os-rule h-px flex-1" />
+            <ChevronRight aria-hidden className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-90')} />
           </button>
         </h2>
       )}
@@ -105,8 +115,15 @@ export function useSignOut() {
   };
 }
 
-/** `onPick`: a row was tapped (the panel closes, also when the row is the page you are on). */
-export function AppDirectory({ variant, className, onPick }: { variant: AppDirectoryVariant; className?: string; onPick?: () => void }) {
+const notifications: NavItem = {
+  key: 'notifications', href: '/notifications', label: 'Notifications', icon: Bell, testId: 'nav-notifications',
+  paths: ['/notifications'], description: 'Alerts and preferences',
+};
+
+/** Selecting the current destination also dismisses the drawer. */
+export function AppDirectory({ variant, className, onPick, rail = false }: {
+  variant: AppDirectoryVariant; className?: string; onPick?: () => void; rail?: boolean;
+}) {
   const { user } = useAuth();
   const [location] = useLocation();
   const signOut = useSignOut();
@@ -115,58 +132,83 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   const { data: inbox } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser });
   if (!user) return null;
   const groups = buildNav(user, allModules);
+  const open = inbox?.open ?? 0;
   const id = (testId: string) => directoryTestId(variant, testId);
-  const prefix = variant === 'page' ? 'more' : 'panel';
-  const panel = variant === 'panel';
+  const slug = (key: string) => key.toLowerCase().replace(/[^a-z]+/g, '-');
 
-  const Group = panel ? DrawerGroup : ListGroup;
-  const lead = (Icon: ComponentType<{ className?: string }>, tone: StatusTone = 'info') => (
-    panel ? (
-      <span aria-hidden className="shrink-0 text-brand"><Icon className="size-5" /></span>
-    ) : <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', toneClasses[tone])}><Icon className="size-4" /></span>
-  );
-  const iconOf = (item: NavItem) => (props: { className?: string }) => <NavIcon icon={item.icon} {...props} />;
-  const row = panel ? {
-    compact: true,
-    chevron: false,
-    className: 'px-1 aria-[current=page]:bg-transparent aria-[current=page]:[&_.text-ink]:text-brand-ink',
-  } : { className: 'py-2' };
-  // In the panel the app you are in is marked, and a tap on it only closes the panel (AppShell closes it on navigation).
-  const selected = (item: NavItem) => panel && isNavActive(item, location);
+  // Keep the standalone Apps page's list and account actions. It has no pinned account footer.
+  if (variant === 'page') {
+    const icon = (name: NavItem['icon'], tone: 'neutral' | 'info' | 'danger' = 'info') => (
+      <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', toneClasses[tone])}>
+        <NavIcon icon={name} className="size-4" />
+      </span>
+    );
+    return (
+      <div key={user.id} className={className} data-testid="more-app-directory">
+        {groups.map(g => (
+          <ListGroup key={g.key} title={g.items.length === 1 ? undefined : g.label ?? undefined}
+            className={!g.label ? 'mt-2' : undefined} testId={`more-group-${slug(g.key)}`}>
+            {g.items.filter(item => item.href !== DESIGN_SYSTEM_ITEM.href).map(item => (
+              <ListRow key={item.key} className="py-2" href={item.href} lead={icon(item.icon)} title={item.label}
+                meta={directoryHints[item.key]} testId={id(item.testId)} onClick={onPick}
+                end={item.count === 'inbox' && open > 0 ? <StatusBadge tone="warn" testId="more-inbox-count">{open} open</StatusBadge> : undefined} />
+            ))}
+          </ListGroup>
+        ))}
+        <ListGroup title="You" testId="more-group-you">
+          <ListRow href="/notifications" className="py-2" lead={icon(Bell, 'neutral')} title="Notifications" meta="What ProTech OS told you, and how it reaches you" onClick={onPick} testId={id('nav-notifications')} />
+          <ListRow href="/account" className="py-2" lead={icon(UserCog, 'neutral')} title="My Profile" meta={user.email} onClick={onPick} testId={id('nav-account')} />
+          <ListRow href={DESIGN_SYSTEM_ITEM.href} className="py-2" lead={icon(DESIGN_SYSTEM_ITEM.icon, 'neutral')} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
+          <ListRow onClick={signOut} className="py-2" lead={icon(LogOut, 'danger')} title="Sign out" chevron={false} testId={id('nav-sign-out')} />
+        </ListGroup>
+      </div>
+    );
+  }
+
+  const panel = variant === 'panel';
+  if (panel) groups.push({ key: 'you', label: 'You', items: [notifications, DESIGN_SYSTEM_ITEM] });
   return (
-    <div key={user.id} className={className} data-testid={`${prefix}-app-directory`}>
-      {groups.map((g) => (
-        <Group
-          key={g.key}
-          storageKey={`protech:drawer:${user.id}:${g.key}`}
-          title={g.items.length === 1 && (!panel || g.label === g.items[0].label) ? undefined : g.label ?? undefined}
-          className={!g.label ? 'mt-2' : undefined}
-          testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}
-        >
-          {/* The panel has Settings beside search. The bookmarked Apps page keeps its row. */}
-          {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href && (!panel || item.key !== SETTINGS_ITEM.key)).map((item) => (
-            <ListRow
-              key={item.key}
-              href={item.href}
-              lead={lead(iconOf(item))}
-              {...row}
-              title={item.label}
-              meta={panel ? drawerHints[item.key] ?? item.description ?? allModules.find(m => m.key === item.key)?.description : directoryHints[item.key]}
-              selected={selected(item)}
-              onClick={onPick}
-              end={item.count === 'inbox' && (inbox?.open ?? 0) > 0 ? <StatusBadge tone="warn" testId={`${prefix}-inbox-count`}>{inbox!.open} open</StatusBadge> : undefined}
-              testId={id(item.testId)}
-            />
-          ))}
-        </Group>
-      ))}
-      <Group title="You" storageKey={`protech:drawer:${user.id}:you`} testId={`${prefix}-group-you`}>
-        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} {...row} title="Notifications" meta={panel ? 'Alerts and preferences' : 'What ProTech OS told you, and how it reaches you'} selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
-        {/* In the panel, My account is available through Settings. */}
-        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} {...row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} {...row} title={DESIGN_SYSTEM_ITEM.label} meta={panel ? 'Styles and components' : DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
-        {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} {...row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
-      </Group>
-    </div>
+    <nav key={user.id} className={cn('os-directory', className)} aria-label="Applications"
+      data-layout={rail ? 'rail' : variant} data-testid={`${variant}-app-directory`}>
+      {groups.map(g => {
+        const items = g.items.filter(item => item.key !== SETTINGS_ITEM.key && (g.key === 'you' || item.href !== DESIGN_SYSTEM_ITEM.href));
+        if (!items.length) return null;
+        return (
+          <DirectorySection key={g.key} rail={rail}
+            storageKey={`protech:${panel ? 'drawer' : 'sidebar'}:${user.id}:${g.key}`}
+            title={items.length === 1 && g.label === items[0].label ? undefined : g.label ?? undefined}
+            testId={`${variant}-group-${slug(g.key)}`}>
+            {items.map(item => {
+              const selected = isNavActive(item, location);
+              const count = item.count === 'inbox' ? open : 0;
+              const hint = drawerHints[item.key] ?? item.description ?? allModules.find(m => m.key === item.key)?.description;
+              const link = (
+                <Link href={item.href} className="os-app-link" data-testid={item.testId}
+                  aria-current={selected ? 'page' : undefined} onClick={onPick}>
+                  <span aria-hidden className="os-app-icon"><NavIcon icon={item.icon} /></span>
+                  <span className={rail ? 'sr-only' : 'min-w-0 flex-1'}>
+                    <span className="os-app-name block truncate">{item.label}</span>
+                    {panel && hint && <span className="os-app-hint block truncate">{hint}</span>}
+                  </span>
+                  {count > 0 && <span className={rail ? 'sr-only' : 'os-app-count'}
+                    data-testid={panel ? 'panel-inbox-count' : 'badge-inbox-count'}>
+                    {panel ? `${count} open` : count > 99 ? '99+' : count}
+                  </span>}
+                </Link>
+              );
+              return (
+                <li key={item.key}>
+                  {panel ? link : (
+                    <SidebarMenuButton asChild isActive={selected} tooltip={count > 0 ? `${item.label} (${count})` : item.label}>
+                      {link}
+                    </SidebarMenuButton>
+                  )}
+                </li>
+              );
+            })}
+          </DirectorySection>
+        );
+      })}
+    </nav>
   );
 }

@@ -4,7 +4,6 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
-import { GlassSurfaceLayer, useGlassPane } from '@/components/ui/glass';
 import { paneClass, paneDescriptionClass, paneFooterClass, paneHeaderClass, paneTitleClass } from '@/components/ui/kit-styles';
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -20,7 +19,6 @@ const AlertDialogOverlay = React.forwardRef<
   <AlertDialogPrimitive.Overlay
     data-covers-bar=""
     style={{ ...motionStyle('centered'), ...style }}
-    // The glass of the pane pictures the page as it is, not its dim.
     data-glass-skip=""
     className={cn(
       'fixed inset-0 z-50 bg-black/60 pt-motion-pair',
@@ -38,13 +36,11 @@ const AlertDialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & { overlayClassName?: string }
 >(({ className, overlayClassName, children, style, ...props }, ref) => {
   const layers = useOverlayLayers();
-  // Liquid Glass (D-46): a frosted glass pane while its content fits; one that scrolls stays solid.
-  const glass = useGlassPane<HTMLDivElement>(ref, className, { ...motionStyle('centered'), ...style });
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay className={overlayClassName} />
       <AlertDialogPrimitive.Content
-        ref={glass.ref}
+        ref={ref}
         className={cn(
           // Design system: the same pane as a dialog (kit-styles paneClass), narrower: an alert is a question.
           paneClass,
@@ -52,10 +48,9 @@ const AlertDialogContent = React.forwardRef<
           layers.dialog,
           className,
         )}
-        {...glass.props}
+        style={{ ...motionStyle('centered'), ...style }}
         {...props}
       >
-        {glass.on && <GlassSurfaceLayer />}
         {children}
       </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
@@ -115,6 +110,7 @@ const AlertDialogAction = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Action>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Action
+    tabIndex={0}
     data-clear-control="default"
     ref={ref}
     className={cn(buttonVariants(), className)}
@@ -128,6 +124,7 @@ const AlertDialogCancel = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Cancel>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
+    tabIndex={0}
     data-clear-control="outline"
     ref={ref}
     className={cn(

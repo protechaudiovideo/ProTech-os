@@ -270,3 +270,62 @@ test('phone drawer releases stale keyboard space after CRM search closes', async
   await safeArea();
   await expect.poll(async () => (await trigger.boundingBox())!.y).toBe(original.y);
 });
+
+test('directory highlights the same app, remembers groups and keeps the full icon rail reachable', async ({ page, isMobile }) => {
+  const drawer = await openPhoneDrawer(page, true);
+  await page.locator('[data-apps-panel-root]').evaluate(el => el.style.setProperty('--drawer-bottom-safe', '34px'));
+  const list = page.getByTestId('apps-panel-list');
+  const visibleLinks = (box: typeof list) => box.evaluate(root => {
+    const { top, bottom } = root.getBoundingClientRect();
+    return [...root.querySelectorAll('a')].filter(link => {
+      const r = link.getBoundingClientRect();
+      return r.height > 0 && r.top >= top - 1 && r.bottom <= bottom + 1;
+    }).length;
+  });
+  await expect.poll(() => visibleLinks(list)).toBeGreaterThanOrEqual(11);
+  const close = page.getByRole('button', { name: 'Close menu' });
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(drawer).toHaveCount(0);
+  await page.route('**/api/inbox', route => route.fulfill({ json: { open: 0, groups: [], items: [] } }));
+  await page.goto('/inbox');
+  const toggle = page.getByTestId('button-sidebar-toggle');
+  await toggle.click();
+  await expect(drawer.getByTestId('nav-inbox')).toHaveAttribute('aria-current', 'page');
+  await expect(drawer.locator('a[aria-current=page]')).toHaveCount(1);
+  await close.click();
+  if (isMobile) return;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sidebar = page.getByTestId('sidebar');
+  const content = sidebar.locator('[data-sidebar="content"]');
+  await expect.poll(() => visibleLinks(content)).toBeGreaterThanOrEqual(17);
+  await expect(sidebar.getByTestId('nav-inbox')).toHaveAttribute('aria-current', 'page');
+  const sales = sidebar.getByRole('button', { name: 'Sales', exact: true });
+  const sign = sidebar.getByTestId('nav-module-sign');
+  await sales.press('Enter');
+  await expect(sign).toBeHidden();
+  await page.reload();
+  await expect(sales).toHaveAttribute('aria-expanded', 'false');
+  await expect(sign).toBeHidden();
+
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await toggle.click();
+  await expect(sidebar.getByTestId('button-sidebar-search')).toBeVisible();
+  await expect(sign).toBeVisible();
+  const last = content.getByRole('link').last();
+  await expect(last).not.toBeInViewport();
+  await expect(content).toHaveCSS('overflow-y', 'auto');
+  await content.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(last).toBeInViewport();
+  await content.getByRole('link').first().focus();
+  await expect(content.getByRole('link').first()).toBeInViewport();
+  await last.focus();
+  await expect(last).toBeInViewport();
+  await expect(sidebar.getByTestId('button-user-menu')).toBeInViewport();
+  await toggle.click();
+  await expect(sign).toBeHidden();
+  await sales.press('Space');
+  await expect(sign).toBeVisible();
+});

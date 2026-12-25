@@ -222,7 +222,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
                   placeholder="Package name"
-                  className="h-6 min-w-0 flex-1 text-xs"
+                  className="h-6 min-w-0 flex-1"
+                  aria-label="Package name"
                   data-testid={`input-edit-name-${pkg.id}`}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSaveName();
@@ -314,7 +315,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 value={editedPO}
                 onChange={(e) => setEditedPO(e.target.value)}
                 placeholder="P.O. #"
-                className="h-6 text-xs w-24"
+                className="h-6 w-24"
+                aria-label="Purchase order number"
                 data-testid={`input-edit-po-${pkg.id}`}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSavePO();
@@ -441,7 +443,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Select value={selectedLocation} onValueChange={setSelectedLocation}>
-            <SelectTrigger data-testid="select-location">
+            <SelectTrigger aria-label="Storage location" data-testid="select-location">
               <SelectValue placeholder="Select location..." />
             </SelectTrigger>
             <SelectContent>

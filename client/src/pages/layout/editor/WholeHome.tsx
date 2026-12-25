@@ -1,3 +1,4 @@
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import type { Adjustment, combineSheets } from './homeArea';
 
 const scales = [[4.5, '1/16'], [6.75, '3/32'], [9, '1/8'], [13.5, '3/16'], [18, '1/4'], [27, '3/8'], [36, '1/2']] as const;
@@ -28,7 +29,7 @@ export function WholeHome({ summary, override, reset, change }: {
           </label>
           {include && source && (floor.ptsPerFt ? <span>Calibrated</span> :
             <select aria-label={'Drawing scale for ' + floor.name} value={scale ?? ''}
-              className="h-9 max-w-[48%] rounded-lg border border-line bg-surface px-1 text-ink"
+              className={nativeSelectClass + ' max-w-[48%] text-ink'}
               onChange={e => change(floor.id, { scale: Number(e.target.value) || undefined })}>
               {!scale && <option value="">Scale…</option>}
               {scale && !scales.some(([s]) => s === scale) && <option value={scale}>1∶{+(864 / scale).toFixed(2)}</option>}

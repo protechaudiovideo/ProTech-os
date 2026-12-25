@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ShieldCheck } from 'lucide-react';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -70,11 +72,11 @@ export function TemporaryAccess({ jobId }: { jobId:string }) {
           <p className="text-sm">Expires {when(link.expiresAt)}</p>
         </> : <>
           <Label htmlFor="temporary-kind">Access needed</Label>
-          <select className="min-h-11 w-full" id="temporary-kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>
+          <select className={nativeSelectClass + ' w-full'} id="temporary-kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>
             {Object.entries(kinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select>
           <Label htmlFor="temporary-expiry">Expire after</Label>
-          <select className="min-h-11 w-full" id="temporary-expiry" value={hours} onChange={e=>setHours(Number(e.target.value))}>
+          <select className={nativeSelectClass + ' w-full'} id="temporary-expiry" value={hours} onChange={e=>setHours(Number(e.target.value))}>
             {[4,24,72].map(n => <option key={n} value={n}>{n} hours</option>)}
           </select>
         </>}
@@ -126,10 +128,10 @@ export function PrivateJobAccess() {
       }}>
         <p>{kinds[info.kind]} · Team access expires {when(info.expiresAt)}.</p>
         <p className="text-sm text-muted-foreground">Use temporary details for this visit only. You can also sign in yourself when the team arrives.</p>
-        <div className="space-y-1"><Label htmlFor="temporary-user">{info.kind === 'wifi' ? 'Network name' : 'Username'}</Label>
-          <Input className="min-h-11" id="temporary-user" name="username" maxLength={300} autoComplete="off" required /></div>
-        <div className="space-y-1"><Label htmlFor="temporary-secret">Temporary password</Label>
-          <Input className="min-h-11" id="temporary-secret" name="password" type="password" maxLength={500} autoComplete="new-password" required /></div>
+        <FieldStack><Label htmlFor="temporary-user">{info.kind === 'wifi' ? 'Network name' : 'Username'}</Label>
+          <Input id="temporary-user" name="username" maxLength={300} autoComplete="off" required /></FieldStack>
+        <FieldStack><Label htmlFor="temporary-secret">Temporary password</Label>
+          <Input id="temporary-secret" name="password" type="password" maxLength={500} autoComplete="new-password" required /></FieldStack>
         <Button type="submit" className="min-h-11 w-full" disabled={busy}>{busy ? 'Submitting…' : 'Share with the project team'}</Button>
       </form> : !error && <p>Checking the form…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

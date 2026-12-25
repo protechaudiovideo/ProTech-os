@@ -2,6 +2,7 @@ import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 import { GuideLinks } from '../components/guide-links';
 import { EditIcon } from "@/components/ds/edit-icon";
+import { Segmented, type SegmentedOption } from "@/components/ds/segmented";
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useMemo, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -358,11 +359,11 @@ export default function Manuals() {
   const groups = MANUAL_CATEGORIES
     .map((category) => ({ category, manuals: filteredManuals.filter((m) => categoryOf(m) === category) }))
     .filter((g) => g.manuals.length > 0);
-  const filterOptions: Array<{ value: CategoryFilter; label: string; count: number }> = [
-    { value: "all", label: "All", count: searchedManuals.length },
+  const filterOptions: SegmentedOption<CategoryFilter>[] = [
+    { value: "all", label: "All", count: searchedManuals.length, testId: "filter-manual-category-all" },
     ...MANUAL_CATEGORIES
       .filter((c) => categoryCounts[c] > 0 || c === categoryFilter)
-      .map((c) => ({ value: c as CategoryFilter, label: MANUAL_CATEGORY_LABELS[c], count: categoryCounts[c] })),
+      .map((c) => ({ value: c, label: MANUAL_CATEGORY_LABELS[c], count: categoryCounts[c], testId: `filter-manual-category-${c}` })),
   ];
 
   const formatFileSize = (bytes: number | null) => {
@@ -576,27 +577,16 @@ export default function Manuals() {
       </div>
 
       {manuals.length > 0 && (
-        <div className="no-scrollbar -mx-4 -mt-2 flex items-center gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Manual type" data-testid="filter-manual-category">
-          {filterOptions.map((option) => {
-            const active = categoryFilter === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategoryFilter(option.value)}
-                className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium transition-colors",
-                  active ? "bg-brand-soft text-brand-ink" : "bg-surface-sunk text-ink-muted hover:text-ink",
-                )}
-                data-testid={`filter-manual-category-${option.value}`}
-              >
-                {option.label}
-                <span className={cn("tabular-nums font-normal", active ? "text-brand-ink/80" : "opacity-80")}>{option.count}</span>
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          aria-label="Manual type"
+          testId="filter-manual-category"
+          size="compact"
+          fill={false}
+          className="-mt-3 flex w-fit"
+          value={categoryFilter}
+          onChange={setCategoryFilter}
+          options={filterOptions}
+        />
       )}
 
       {isEditMode && filteredManuals.length > 0 && (
@@ -850,6 +840,7 @@ function ManualRow({
           if (e.key === "Escape") onCancelEditing();
         }}
         className="h-8 text-sm"
+        aria-label="Manual name"
         data-testid={`input-rename-manual-${manual.id}`}
       />
       <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-ok" aria-label="Save manual name" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>

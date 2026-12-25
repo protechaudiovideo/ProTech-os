@@ -11,7 +11,7 @@ import type { DToolsProject } from '@shared/proposals/dtools-projects';
 import { osFetch } from '../../lib/osApi';
 import { ProjectHistory, HistoryStatus, historyPath, projectLabel } from './ProjectHistory';
 import { ProjectStatusBadge } from '../../components/StatusBadges';
-import { Badge, EmptyState, Money, PageHeader, Segmented } from '../../components/ui';
+import { Button, ButtonLink, Badge, EmptyState, Money, PageHeader, Segmented } from '../../components/ui';
 import { nextTask, projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useWs } from '../../lib/workspace';
 import './projects.css';
@@ -83,7 +83,7 @@ export default function Projects() {
       {history.isError && (
         <div role="alert" className="row">
           Couldn’t load D-Tools projects.
-          <button className="btn btn-s" onClick={() => void history.refetch()}>Try again</button>
+          <Button size="s" onClick={() => void history.refetch()}>Try again</Button>
         </div>
       )}
       {selected && (
@@ -95,7 +95,7 @@ export default function Projects() {
       )}
       {projects.length === 0 ? history.isLoading || history.isError ? null : (
         <div className="card">
-          <EmptyState icon={<FolderKanban size={22} />} title="No projects yet" action={<Link className="btn" to="/quotes?status=accepted">View accepted proposals</Link>}>
+          <EmptyState icon={<FolderKanban size={22} />} title="No projects yet" action={<ButtonLink><Link to="/quotes?status=accepted">View accepted proposals</Link></ButtonLink>}>
             A project is created from an Accepted proposal with “Create project”, which also marks the opportunity Won.
           </EmptyState>
         </div>

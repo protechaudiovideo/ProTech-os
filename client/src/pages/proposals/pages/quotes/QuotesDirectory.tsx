@@ -10,7 +10,7 @@ import { QUOTE_STATUSES, QUOTE_STATUS_LABELS, type QuoteStatus } from '@shared/p
 import { formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
-import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select } from '../../components/ui';
+import { ButtonLink, Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { isQuoteExpired, latestVersions, presentedAwaiting, quoteTotal, versionKey } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -198,8 +198,8 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
         <Button icon={<UserRound aria-hidden />} onClick={onCustomer} data-testid="button-new-for-customer">Start from a client</Button>
         <p className="small muted">Or use an existing opportunity</p>
         {open.length === 0 ? (
-          <Banner kind="warn" action={<Link className="btn btn-s" to="/opportunities?new=1" onClick={onClose}>New opportunity</Link>}>
-            Proposals belong to an open opportunity. Won and Lost opportunities cannot get new proposals.
+          <Banner kind="warn" action={<ButtonLink size="s"><Link to="/opportunities?new=1" onClick={onClose}>New opportunity</Link></ButtonLink>}>
+            No open opportunities. Start from a client or create an opportunity.
           </Banner>
         ) : (
           <>

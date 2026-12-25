@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
@@ -134,26 +135,26 @@ function Sending({ data }: { data: Status }) {
   const change = data.permissions.change;
   const save = (body: { sendEnabled?: boolean; config?: Partial<AccountingConfig> }, title: string) => act(() => put('/api/accounting/settings', body), title);
   return (
-    <Section title="Send to QuickBooks" testId="card-sending">
+    <Section title="Sync settings" testId="card-sending">
       <Pad>
-        <label className="flex min-h-10 items-center justify-between gap-3">
+        <label className="flex min-h-9 items-center justify-between gap-3">
           <span className="font-medium">Send to QuickBooks</span>
           <Switch checked={data.sendEnabled} disabled={!change} onCheckedChange={(v) => save({ sendEnabled: v }, v ? 'Sending to QuickBooks is on' : 'Sending to QuickBooks is off')} data-testid="switch-send" aria-label="Send to QuickBooks" />
         </label>
         <p className={`text-xs ${data.writing ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`} data-testid="text-sending">{data.sendingLabel}</p>
         <div className="space-y-3 border-t border-line pt-3">
-          <label className="flex min-h-10 items-center justify-between gap-3">
+          <label className="flex min-h-9 items-center justify-between gap-3">
             <span>Each job is a sub-customer</span>
             <Switch checked={data.config.jobsAsSubCustomers} disabled={!change} onCheckedChange={(v) => save({ config: { jobsAsSubCustomers: v } }, 'Saved')} data-testid="switch-subcustomers" aria-label="Each job is a sub-customer" />
           </label>
-          <div className="grid gap-1.5">
+          <FieldStack>
             <Label htmlFor="acc-lines">Invoice lines</Label>
             <select id="acc-lines" className={nativeSelect} disabled={!change} value={data.config.lineMode} onChange={(e) => save({ config: { lineMode: e.target.value as AccountingConfig['lineMode'] } }, 'Saved')} data-testid="select-line-mode">
               <option value="category">By category (equipment and labor)</option>
               <option value="milestone">One line per milestone</option>
             </select>
-          </div>
-          <label className="flex min-h-10 items-center justify-between gap-3">
+          </FieldStack>
+          <label className="flex min-h-9 items-center justify-between gap-3">
             <span>Record Stripe fees as an expense</span>
             <Switch checked={data.config.feesEnabled} disabled={!change} onCheckedChange={(v) => save({ config: { feesEnabled: v } }, 'Saved')} data-testid="switch-fees" aria-label="Record Stripe fees as an expense" />
           </label>
@@ -174,14 +175,14 @@ function MappingCard({ data }: { data: Status }) {
   const accounts = m?.accounts ?? [];
   const pickRef = (list: Array<{ id: string; name: string }>, id: string) => (id ? { id, name: list.find((x) => x.id === id)?.name ?? id } : null);
   const accountSelect = (key: 'depositAccount' | 'feesAccount' | 'refundAccount', label: string, filter: (a: Mapping['accounts'] extends Array<infer A> | undefined ? A : never) => boolean) => (
-    <div className="grid gap-1.5" key={key}>
+    <FieldStack key={key}>
       <Label htmlFor={`acc-${key}`}>{label}</Label>
       <select id={`acc-${key}`} className={nativeSelect} disabled={!change} value={cfg[key]?.id ?? ''} data-testid={`select-${key}`}
         onChange={(e) => setDraft({ ...(draft ?? {}), [key]: pickRef(accounts, e.target.value) })}>
         <option value="">Default: {m?.defaults?.[key].name}{m?.defaults?.[key].how && m.defaults[key].how !== 'picked' ? ` (${m.defaults[key].how})` : ''}</option>
         {accounts.filter(filter).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
-    </div>
+    </FieldStack>
   );
   return (
     <Section title="Items and accounts" testId="card-mapping">
@@ -199,7 +200,7 @@ function MappingCard({ data }: { data: Status }) {
         ) : error ? <LoadError label="QuickBooks accounts" error={error} retry={() => void refetch()} /> : isLoading || !m?.defaults ? <p className="text-muted-foreground">Reading QuickBooks…</p> : (
           <>
             {ITEM_KEYS.map((k) => (
-              <div className="grid gap-1.5" key={k}>
+              <FieldStack key={k}>
                 <Label htmlFor={`acc-item-${k}`}>{ITEM_LABELS[k].label}</Label>
                 <select id={`acc-item-${k}`} className={nativeSelect} disabled={!change} value={cfg.items[k]?.id ?? ''} data-testid={`select-item-${k}`}
                   onChange={(e) => setDraft({ ...(draft ?? {}), items: { ...(draft?.items ?? {}), [k]: pickRef(m.items ?? [], e.target.value) } })}>
@@ -207,7 +208,7 @@ function MappingCard({ data }: { data: Status }) {
                   {(m.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                 </select>
                 <p className="text-xs text-muted-foreground">{ITEM_LABELS[k].help}</p>
-              </div>
+              </FieldStack>
             ))}
             {accountSelect('depositAccount', 'Deposit payments to', (a) => a.type === 'Bank' || a.subType === 'UndepositedFunds' || a.type === 'Other Current Asset')}
             {accountSelect('feesAccount', 'Stripe fees go to', (a) => a.type === 'Expense' || a.type === 'Other Expense' || a.type === 'Cost of Goods Sold')}

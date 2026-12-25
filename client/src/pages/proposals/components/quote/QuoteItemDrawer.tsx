@@ -10,7 +10,7 @@ import { activeItems } from '@shared/proposals/proposalLibrary';
 import type { QuoteLine } from '@shared/proposals/schemas';
 import { editLineCost, editLineMarkup, editLinePrice, lineMarkupBps, maxLineCostCents, maxMarkupBps } from '../../lib/quoteView';
 import { useWorkspace } from '../../lib/workspace';
-import { Button, Checkbox, Menu, ProductThumb, Select, Textarea } from '../ui';
+import { Button, Checkbox, Input, Menu, ProductThumb, Select, Textarea } from '../ui';
 import { CommitText, DecimalInput, MoneyInput, PercentInput } from './inputs';
 import './quote-item-drawer.css';
 
@@ -277,7 +277,7 @@ export function QuoteItemDrawer({
                         onCommit={(v) => set(editLineMarkup(l, v))}
                       />
                     ) : (
-                      <input className="input input-s" disabled placeholder="Enter cost first" />
+                      <Input sizeVariant="s" disabled placeholder="Enter cost first" />
                     )}
                   </label>
                 )}

@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clipboard, FileText, HelpCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, Clipboard, FileText, HelpCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatInstant } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
 import { isDraftable, type AnalysisItem, type SourceRef, type TranscriptAnalysis } from '@shared/proposals/transcript';
 import { PricingBadge } from '../../components/StatusBadges';
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, ErrorState, IssueList, Loading, PageHeader, ProductThumb, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, ConfirmDialog, EmptyState, ErrorState, IssueList, Loading, PageHeader, ProductThumb, useToast } from '../../components/ui';
 import { apiFetch, errorMessage } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
 import { agentTaskForTranscript, SOURCE_LABELS, STATUS_LABELS, STUDIO_KEY, transcriptKey, useStudio, type TranscriptDetail as Detail } from './studioApi';
@@ -51,9 +51,6 @@ export default function TranscriptDetail() {
 
   return (
     <div className="stack-l">
-      <Link to="/studio" className="small row" style={{ gap: 4 }}>
-        <ArrowLeft size={14} aria-hidden /> Proposal Studio
-      </Link>
       <PageHeader
         eyebrow={`${SOURCE_LABELS[t.sourceKind]}${t.sourceId ? ` · ${t.sourceId}` : ''}`}
         title={t.title}
@@ -66,7 +63,7 @@ export default function TranscriptDetail() {
       />
       {params.get('existing') && <Banner kind="info">This exact transcript was already imported, so the existing record was opened instead of creating a duplicate.</Banner>}
       {t.appliedQuoteId && (
-        <Banner kind="success" title={`Draft ${t.appliedQuoteNumber ?? ''} was created from this transcript`} action={<Link className="btn btn-s" to={`/quotes/${t.appliedQuoteId}`}><FileText aria-hidden /> Open draft</Link>}>
+        <Banner kind="success" title={`Draft ${t.appliedQuoteNumber ?? ''} was created from this transcript`} action={<ButtonLink size="s"><Link to={`/quotes/${t.appliedQuoteId}`}><FileText aria-hidden /> Open draft</Link></ButtonLink>}>
           Each transcript creates at most one linked draft. Edit quantities, rooms and products in the proposal editor.
         </Banner>
       )}

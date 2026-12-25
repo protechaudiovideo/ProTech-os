@@ -19,6 +19,8 @@ import {
   RefreshCw,
   ShieldX,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { darkControlClass } from '@/components/ui/kit-styles';
 import { QuestionCard } from './question-card';
 import { plainLanguage } from '../lib/plain-language';
 import { getColumnCount, packPages } from '../lib/paginate-cards';
@@ -266,7 +268,8 @@ export function TvDashboard(p: TvDashboardProps) {
     return activeItems.slice(0, cols).map((_, i) => i);
   }, [isTv, pages, safePage, activeItems, cols]);
 
-  const dateStr = formatDateNY(now);
+  const compactHeader = viewportWidth < 640;
+  const dateStr = formatDateNY(now, compactHeader ? 'short' : 'long');
   const timeStr = formatTimeNY(now);
   const userLabel = plainLanguage(p.userName);
 
@@ -277,23 +280,23 @@ export function TvDashboard(p: TvDashboardProps) {
     <div
       ref={rootRef}
       data-testid="mission-control"
-      className="mc-root tv-grain flex min-h-[100dvh] flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:h-[100dvh] lg:overflow-hidden"
+      className={cn(darkControlClass, 'mc-root tv-grain flex min-h-[100dvh] flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:h-[100dvh] lg:overflow-hidden')}
     >
       {/* ---------- fixed header ---------- */}
-      <header className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]">
-        <div className="flex items-center gap-4">
+      <header className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-3 py-2.5 min-[360px]:px-5 lg:px-[2.5vw] lg:py-[0.9vh]">
+        <div className="flex items-center gap-1.5 min-[360px]:gap-2 sm:gap-4">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:gap-4">
             <span className="tv-mark font-display font-extrabold tracking-tight" data-testid="text-wordmark">
               Pro<span className="tv-h">Tech</span>
             </span>
             <span className="hidden h-[1.2em] w-px self-center bg-[var(--tv-secondary)]/50 sm:block" />
-            <h1 className="tv-label max-w-full truncate font-mono tv-muted">
-              Mission Control{userLabel ? ` / ${userLabel}` : ''}
+            <h1 className={cn('max-w-full truncate tv-muted', compactHeader ? 'text-xs' : 'tv-label font-mono')}>
+              Mission Control{userLabel && <span className="max-sm:sr-only"> / {userLabel}</span>}
             </h1>
           </div>
           <div className="text-right" data-testid="text-clock">
             <div className="tv-clock font-display font-extrabold leading-none tabular-nums">{timeStr}</div>
-            <div className="tv-label mt-0.5 font-mono tv-muted">{dateStr}</div>
+            <div className={cn('mt-0.5 tv-muted', compactHeader ? 'text-xs' : 'tv-label font-mono')}>{dateStr}</div>
           </div>
           <button
             type="button"
@@ -749,14 +752,14 @@ function Gate({
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--tv-fill)] text-[color:var(--tv-fill-ink)]">{icon}</div>
         <h2 className="mt-4 font-display text-3xl font-extrabold tv-h">{title}</h2>
         <p className="mt-2 tv-muted">{body}</p>
-        <button
+        <Button
           type="button"
           data-testid={action.testId}
           onClick={action.onClick}
-          className="mt-6 h-14 w-full rounded-xl bg-[var(--tv-heading)] font-bold text-[color:var(--tv-ink)] active:scale-[0.99]"
+          className="mt-6 h-14 w-full"
         >
           {action.label}
-        </button>
+        </Button>
       </div>
     </div>
   );

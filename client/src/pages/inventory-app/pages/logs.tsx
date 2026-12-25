@@ -229,7 +229,7 @@ export default function LogsPage() {
 
             {isAdmin && users && (
               <Select value={selectedUser} onValueChange={setSelectedUser}>
-                <SelectTrigger className="w-[180px]" data-testid="select-user-filter">
+                <SelectTrigger className="w-[180px]" aria-label="Filter by user" data-testid="select-user-filter">
                   <SelectValue placeholder="All users" />
                 </SelectTrigger>
                 <SelectContent>

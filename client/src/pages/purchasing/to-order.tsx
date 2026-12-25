@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { patch, post } from '@/lib/api';
@@ -150,7 +151,8 @@ function VendorPicker({ r, vendors }: { r: Request; vendors: string[] }) {
   return (
     <>
       <select ref={select} disabled={saving}
-        className={cn(pillSelect, 'min-w-0 sm:max-w-60 max-sm:flex-1 max-sm:h-9 max-sm:text-base', vendor ? 'bg-surface-sunk' : 'bg-warn-soft text-warn')}
+        className={cn(pillSelect, 'min-w-0 sm:max-w-60 max-sm:flex-1 max-sm:h-9', !vendor && 'text-warn')}
+        data-field-tone={vendor ? undefined : 'attention'}
         value={vendor} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
         onChange={e => {
           if (e.target.value === '__other__') setDraft({ name: '', vendor: r.vendor, requestVersion: r.requestVersion });
@@ -169,16 +171,16 @@ function VendorPicker({ r, vendors }: { r: Request; vendors: string[] }) {
               <DialogDescription className="[overflow-wrap:anywhere]">{r.quantity} × {r.itemName}</DialogDescription>
             </DialogHeader>
             <form className="grid min-w-0 gap-4" onSubmit={e => { e.preventDefault(); void save(draft.name.trim()); }}>
-              <div className="grid min-w-0 gap-1.5">
+              <FieldStack>
                 <Label htmlFor={'vendor-' + r.id}>Vendor name</Label>
-                <Input id={'vendor-' + r.id} className="min-w-0 max-sm:text-base" autoComplete="off"
+                <Input id={'vendor-' + r.id} autoComplete="off"
                   value={draft.name} required disabled={saving || stale}
                   onChange={e => setDraft({ ...draft, name: e.target.value })}
                   aria-invalid={!!warning} aria-describedby={'vendor-hint-' + r.id} />
                 <p id={'vendor-hint-' + r.id} aria-live="polite" className={cn('text-small', warning ? 'text-destructive' : 'text-ink-muted')}>
                   {warning || 'Leave out links, logins and payment details.'}
                 </p>
-              </div>
+              </FieldStack>
               <DialogFooter className="max-sm:[&>button]:min-h-10!">
                 <Button type="button" variant="outline" disabled={saving} onClick={() => setDraft(null)}>Cancel</Button>
                 <Button type="submit" disabled={saving || !!issue}>{saving ? 'Saving…' : 'Save vendor'}</Button>
@@ -426,29 +428,29 @@ function AddRequestDialog({ initialJob, onClose }: { initialJob?: string; onClos
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle>Add an item to order</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5">
+          <FieldStack>
             <Label htmlFor="req-job">Job</Label>
             <select id="req-job" className={nativeSelect} value={form.projectId} onChange={set('projectId')} data-testid="select-request-job">
               <option value="">Not for a job (Business Expenses)</option>
               {jobs?.map((j) => <option key={j.projectId} value={j.projectId}>{j.customerName ? `${j.customerName} · ${j.jobName}` : j.jobName}</option>)}
             </select>
-          </div>
-          <div className="grid gap-1.5"><Label htmlFor="req-item">Item</Label><Input id="req-item" value={form.itemName} onChange={set('itemName')} data-testid="input-request-item" /></div>
+          </FieldStack>
+          <FieldStack><Label htmlFor="req-item">Item</Label><Input id="req-item" value={form.itemName} onChange={set('itemName')} data-testid="input-request-item" /></FieldStack>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="req-part">Part number</Label><Input id="req-part" value={form.partNumber} onChange={set('partNumber')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="req-qty">Quantity</Label><Input id="req-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} data-testid="input-request-qty" /></div>
+            <FieldStack><Label htmlFor="req-part">Part number</Label><Input id="req-part" value={form.partNumber} onChange={set('partNumber')} /></FieldStack>
+            <FieldStack><Label htmlFor="req-qty">Quantity</Label><Input id="req-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} data-testid="input-request-qty" /></FieldStack>
           </div>
           <div className="grid gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="req-cost">Price each ($)</Label><Input id="req-cost" type="number" min={0} step="0.01" value={form.unitCost} onChange={set('unitCost')} data-testid="input-request-cost" /></div>
-            <div className="grid gap-1.5">
+            <FieldStack><Label htmlFor="req-cost">Price each ($)</Label><Input id="req-cost" type="number" min={0} step="0.01" value={form.unitCost} onChange={set('unitCost')} data-testid="input-request-cost" /></FieldStack>
+            <FieldStack>
               <Label htmlFor="req-vendor">Vendor</Label>
               <select id="req-vendor" className={nativeSelect + " w-full min-w-0"} value={form.vendor} onChange={set('vendor')} data-testid="select-request-vendor">
                 <option value="">By the routing rules</option>
                 {meta?.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
-            </div>
+            </FieldStack>
           </div>
-          <div className="grid gap-1.5"><Label htmlFor="req-note">Note</Label><Textarea id="req-note" rows={2} value={form.note} onChange={set('note')} /></div>
+          <FieldStack><Label htmlFor="req-note">Note</Label><Textarea id="req-note" rows={2} value={form.note} onChange={set('note')} /></FieldStack>
         </div>
         <p role="status" className="rounded-xl bg-surface-sunk px-3 py-2 text-sm [overflow-wrap:anywhere]">
           Destination · {form.projectId ? jobs?.find(j => j.projectId === form.projectId)?.jobName ?? "Selected job" : "Business Expenses"}

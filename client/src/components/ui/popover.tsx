@@ -3,7 +3,6 @@ import { motionStyle } from '@/components/ds/motion';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '@/lib/utils';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
-import { GlassSurfaceLayer, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
 import { menuSurfaceClass } from '@/components/ui/kit-styles';
 
 const Popover = PopoverPrimitive.Root;
@@ -14,15 +13,18 @@ const PopoverAnchor = PopoverPrimitive.Anchor;
 
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = 'center', sideOffset = 4, children, style, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> & {
+    /** Keep the popup in its own editing group when that group manages focus. */
+    portalled?: boolean;
+  }
+>(({ portalled = true, className, align = 'center', sideOffset = 4, children, style, ...props }, ref) => {
   const layers = useOverlayLayers();
-  // Liquid Glass (D-46): the popover is the frosted glass surface.
-  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
+  const Wrapper = portalled ? PopoverPrimitive.Portal : React.Fragment;
   return (
-    <PopoverPrimitive.Portal>
+    <Wrapper>
       <PopoverPrimitive.Content
-        ref={setRef}
+        ref={ref}
+        data-clear-menu=""
         align={align}
         sideOffset={sideOffset}
         className={cn(
@@ -32,13 +34,12 @@ const PopoverContent = React.forwardRef<
           layers.menu,
           className,
         )}
-        {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
+        style={{ ...motionStyle('menu'), ...style }}
         {...props}
       >
-        {on && <GlassSurfaceLayer />}
         {children}
       </PopoverPrimitive.Content>
-    </PopoverPrimitive.Portal>
+    </Wrapper>
   );
 });
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;

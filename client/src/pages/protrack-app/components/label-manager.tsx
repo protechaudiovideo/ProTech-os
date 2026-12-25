@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label as FormLabel } from "@/components/ui/label";
 import {
@@ -16,7 +17,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
+import { LabelBadge, LabelColors } from "@/pages/protrack-app/components/label-badge";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { useToast } from "@/hooks/use-toast";
@@ -90,7 +91,7 @@ function LabelForm({ label, onSuccess, onCancel }: LabelFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
+      <FieldStack>
         <FormLabel htmlFor="label-name">Name</FormLabel>
         <Input
           id="label-name"
@@ -99,33 +100,15 @@ function LabelForm({ label, onSuccess, onCancel }: LabelFormProps) {
           placeholder="e.g., Work, Personal, Gift"
           data-testid="input-label-name"
         />
-      </div>
+      </FieldStack>
       
       <div className="space-y-2">
         <FormLabel>Color</FormLabel>
-        <div className="flex flex-wrap gap-2">
-          {PRESET_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`h-8 w-8 rounded-md border-2 transition-all ${
-                color === c ? "border-foreground scale-110" : "border-transparent"
-              }`}
-              style={{ backgroundColor: c }}
-              onClick={() => setColor(c)}
-              data-testid={`button-color-${c.replace("#", "")}`}
-            />
-          ))}
-        </div>
+        <LabelColors colors={PRESET_COLORS} value={color} onChange={setColor} />
       </div>
 
       <div className="flex items-center gap-2 pt-2">
-        <div 
-          className="h-6 px-2 rounded text-sm flex items-center"
-          style={{ backgroundColor: `${color}20`, color }}
-        >
-          {name || "Preview"}
-        </div>
+        <LabelBadge label={{ name: name || "Preview", color }} size="sm" />
       </div>
 
       <DialogFooter className="pt-4">
@@ -366,118 +349,100 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
   });
 
   const label = packageLabels[0];
-  if (label) {
-    return <LabelBadge label={label} size="sm" onRemove={() => removeLabelMutation.mutate(label.id)} />;
+  if (label || !showInlineForm) {
+    return (
+      <div className="flex min-h-11 items-center justify-between gap-3 py-1">
+        <h3 className="shrink-0 text-muted-foreground">Label</h3>
+        {label ? (
+          <LabelBadge label={label} size="sm" onRemove={() => removeLabelMutation.mutate(label.id)} />
+        ) : (
+          <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="h-6 px-2" disabled={addLabelMutation.isPending || createAndAddLabelMutation.isPending} data-testid="button-add-label">
+                <Plus className="h-3 w-3 mr-1" />
+                Add
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56 p-2 z-[150]" align="start">
+              <div className="space-y-1">
+                {allLabels.map((label) => (
+                  <button
+                    key={label.id}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
+                    onClick={() => {
+                      addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
+                      setPopoverOpen(false);
+                    }}
+                    data-testid={`button-select-label-${label.id}`}
+                  >
+                    <div
+                      className="h-3 w-3 rounded-full"
+                      style={{ backgroundColor: label.color }}
+                    />
+                    <span className="text-sm truncate">{label.name}</span>
+                  </button>
+                ))}
+                <button
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left text-muted-foreground"
+                  onClick={() => {
+                    setPopoverOpen(false);
+                    setShowInlineForm(true);
+                  }}
+                  data-testid="button-new-label-inline"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span className="text-sm">Create new label</span>
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex justify-end">
-        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-6 px-2" disabled={addLabelMutation.isPending || createAndAddLabelMutation.isPending} data-testid="button-add-label">
-              <Plus className="h-3 w-3 mr-1" />
-              Add
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-56 p-2 z-[150]" align="start">
-            <div className="space-y-1">
-              {allLabels.map((label) => (
-                <button
-                  key={label.id}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
-                  onClick={() => {
-                    addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
-                    setPopoverOpen(false);
-                  }}
-                  data-testid={`button-select-label-${label.id}`}
-                >
-                  <div 
-                    className="h-3 w-3 rounded-full" 
-                    style={{ backgroundColor: label.color }} 
-                  />
-                  <span className="text-sm truncate">{label.name}</span>
-                </button>
-              ))}
-              <button
-                className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left text-muted-foreground"
-                onClick={() => {
-                  setPopoverOpen(false);
-                  setShowInlineForm(true);
-                }}
-                data-testid="button-new-label-inline"
-              >
-                <Plus className="h-3 w-3" />
-                <span className="text-sm">Create new label</span>
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
-
-      </div>
-
-      {showInlineForm && (
-        <div className="mt-3 p-3 border rounded-md bg-muted/30 space-y-3">
-          <div className="text-sm font-medium">Create New Label</div>
-          <div className="space-y-2">
-            <input
-              id="new-label-name"
-              type="text"
-              inputMode="text"
-              autoComplete="off"
-              enterKeyHint="done"
-              autoFocus
-              value={newLabelName}
-              onChange={(e) => setNewLabelName(e.target.value)}
-              placeholder="Label name (e.g., Work, Gift)"
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              data-testid="input-new-label-name"
-            />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PRESET_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`h-6 w-6 rounded-md border-2 transition-all ${
-                  newLabelColor === c ? "border-foreground scale-110" : "border-transparent"
-                }`}
-                style={{ backgroundColor: c }}
-                onClick={() => setNewLabelColor(c)}
-              />
-            ))}
-          </div>
-          <div className="flex items-center gap-2 justify-between">
-            <div 
-              className="h-6 px-2 rounded text-sm flex items-center"
-              style={{ backgroundColor: `${newLabelColor}20`, color: newLabelColor }}
-            >
-              {newLabelName || "Preview"}
-            </div>
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => {
-                  setShowInlineForm(false);
-                  setNewLabelName("");
-                  setNewLabelColor(PRESET_COLORS[8]);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                disabled={!newLabelName.trim() || createAndAddLabelMutation.isPending}
-                onClick={() => createAndAddLabelMutation.mutate({ name: newLabelName.trim(), color: newLabelColor })}
-                data-testid="button-create-new-label"
-              >
-                Create
-              </Button>
-            </div>
-          </div>
+    <div className="min-w-0 space-y-3 py-3">
+      <FieldStack>
+        <FormLabel htmlFor="new-label-name">Create new label</FormLabel>
+        <Input
+          id="new-label-name"
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          enterKeyHint="done"
+          autoFocus
+          value={newLabelName}
+          onChange={(e) => setNewLabelName(e.target.value)}
+          placeholder="Label name (e.g., Work, Gift)"
+          data-testid="input-new-label-name"
+        />
+      </FieldStack>
+      <LabelColors colors={PRESET_COLORS} value={newLabelColor} onChange={setNewLabelColor} />
+      <div className="flex items-center gap-2 justify-between">
+        <LabelBadge label={{ name: newLabelName || "Preview", color: newLabelColor }} size="sm" />
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setShowInlineForm(false);
+              setNewLabelName("");
+              setNewLabelColor(PRESET_COLORS[8]);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            disabled={!newLabelName.trim() || createAndAddLabelMutation.isPending}
+            onClick={() => createAndAddLabelMutation.mutate({ name: newLabelName.trim(), color: newLabelColor })}
+            data-testid="button-create-new-label"
+          >
+            Create
+          </Button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { AcceptAndSign } from './AcceptAndSign';
@@ -160,8 +161,10 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
                 <Button variant="outline" className="h-11 w-full sm:w-auto" onClick={() => setDeclining(true)} data-testid="button-decline-co">Decline this change order</Button>
               ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="decline-reason">Tell us why, so we can adjust it</Label>
-                  <Textarea id="decline-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} className="text-base" data-testid="input-decline-reason" />
+                  <FieldStack>
+                    <Label htmlFor="decline-reason">Tell us why, so we can adjust it</Label>
+                    <Textarea id="decline-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} data-testid="input-decline-reason" />
+                  </FieldStack>
                   <div className="flex flex-wrap gap-2">
                     <Button variant="destructive" className="h-11" disabled={busy || !reason.trim()} onClick={() => void decline()} data-testid="button-confirm-decline">Decline</Button>
                     <Button variant="ghost" className="h-11" onClick={() => setDeclining(false)}>Cancel</Button>

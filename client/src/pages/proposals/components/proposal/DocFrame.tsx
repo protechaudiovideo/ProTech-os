@@ -2,7 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { CustomerDocument } from '@shared/proposals/document';
-import { Button } from '../ui';
+import { ButtonLink, Button } from '../ui';
 import './docframe.css';
 
 function cssString(s: string): string {
@@ -41,9 +41,9 @@ export function DocFrame({
   @bottom-left { content: ${cssString(doc.proposal.expiresOn ? `Valid through ${doc.proposal.expiresOn}` : '')}; font: 8pt sans-serif; color: #6b7280; } }`}</style>
       )}
       <header className="docframe-bar no-print">
-        <Link to={backTo} className="btn btn-ghost btn-s">
+        <ButtonLink variant="ghost" size="s"><Link to={backTo}>
           <ArrowLeft aria-hidden /> {backLabel}
-        </Link>
+        </Link></ButtonLink>
         <div className="docframe-label grow">{label}</div>
         <div className="row">
           {actions}

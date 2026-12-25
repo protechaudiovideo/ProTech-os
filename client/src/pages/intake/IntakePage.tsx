@@ -1,7 +1,13 @@
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/page-chrome';
 // Intake module, staff side: every intake is on the server (D-04), shared by the team.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { IntakeSite } from '@shared/intake/site';
@@ -11,7 +17,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { del, get, patch, post } from '@/lib/api';
 import { intakeAsText } from '@shared/intake/logic';
 import { atLeast, type AccessLevel } from '@shared/modules';
-import { Modal, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
+import { SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
 
 interface ListEntry { id: string; name: string; customerId: string | null; customerName: string | null; pct: number }
 interface Intake { site?: IntakeSite; id: string; name: string; customerId: string | null; customerName: string | null; version: number; answers: Answers; secretsHidden: boolean; secretsEnabled: boolean; clientUpdatedAt: string | null }
@@ -66,6 +72,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
   const [answers, setAnswers] = useState<Answers>({});
   const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto, sectionsButton, compact, closeSections } = section;
   const [modal, setModal] = useState<ModalState>(null);
+  const modalTrigger = useRef<HTMLElement | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [copyMsg, setCopyMsg] = useState<string | undefined>();
 
@@ -111,7 +118,8 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
     autosave.queue(qid, staff);
   };
 
-  function open(kind: NonNullable<ModalState>['kind']) {
+  function open(kind: NonNullable<ModalState>['kind'], trigger: HTMLElement) {
+    modalTrigger.current = trigger;
     setModal({ kind } as ModalState);
     setModalInput(kind === 'rename' ? intake?.name ?? '' : '');
   }
@@ -189,30 +197,30 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
           onSection={(i) => { goto(i); if (sidebarOpen) closeSections(); }}
           footer={
             <>
-              <button className="btn-action" disabled={!intake} onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</button>
-              <button className="btn-action secondary" onClick={copyAsText} disabled={!intake} data-testid="button-intake-copy">Copy as text</button>
-              {canEdit && (!intake?.site || intake.site.state === 'current') && <button className="btn-action secondary" onClick={() => open('link')} disabled={!intake} data-testid="button-intake-client-link">Client link</button>}
+              <Button variant="outline" size="sm" disabled={!intake} onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</Button>
+              <Button size="sm" variant="outline" onClick={copyAsText} disabled={!intake} data-testid="button-intake-copy">Copy as text</Button>
+              {canEdit && (!intake?.site || intake.site.state === 'current') && <Button size="sm" variant="outline" onClick={(e) => open('link', e.currentTarget)} disabled={!intake} data-testid="button-intake-client-link">Client link</Button>}
             </>
           }
         >
           <div className="project-switcher">
             <label htmlFor="intake-picker">Intake</label>
             <div className="project-row">
-              <select id="intake-picker" disabled={busy} value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
+              <select id="intake-picker" className={cn(nativeSelectClass, 'h-8 flex-1')} disabled={busy} value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
                 {list.length === 0 ? <option value="">No intakes yet</option> : list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
             {canEdit && (
               <div className="project-row">
-                <button onClick={() => open('new')} data-testid="button-intake-new">New</button>
-                <button disabled={!intake || intake.site?.readOnly} onClick={() => open('rename')} data-testid="button-intake-rename">Rename</button>
-                <button disabled={!intake || (!!intake.site && intake.site.state !== 'current')} onClick={() => open('delete')} data-testid="button-intake-delete">Delete</button>
+                <Button variant="outline" size="sm" onClick={(e) => open('new', e.currentTarget)} data-testid="button-intake-new">New</Button>
+                <Button variant="outline" size="sm" disabled={!intake || intake.site?.readOnly} onClick={(e) => open('rename', e.currentTarget)} data-testid="button-intake-rename">Rename</Button>
+                <Button variant="outline" size="sm" disabled={!intake || (!!intake.site && intake.site.state !== 'current')} onClick={(e) => open('delete', e.currentTarget)} data-testid="button-intake-delete">Delete</Button>
               </div>
             )}
             {intake && (
               <div className="customer-link" data-testid="text-intake-customer">
                 {intake.customerId ? <>Customer: <Link href={`/customers/${intake.customerId}`}>{intake.customerName}</Link></> : 'No customer linked'}
-                {canEdit && !intake.site && <> · <a href="#" className="touch:inline-flex touch:items-center" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
+                {canEdit && !intake.site && <> · <a href="#" className="touch:inline-flex touch:items-center" onClick={(e) => { e.preventDefault(); open('customer', e.currentTarget); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
               </div>
             )}
           </div>
@@ -236,7 +244,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
             <div className="empty-state">
               <h2>Start an intake</h2>
               <p>Create your first intake. Name it after the client or the address.</p>
-              {canEdit && compact && <button onClick={() => open('new')} data-testid="button-intake-first">New intake</button>}
+              {canEdit && compact && <Button size="sm" onClick={(e) => open('new', e.currentTarget)} data-testid="button-intake-first">New intake</Button>}
             </div>
           ) : intake ? (
             <SectionsView
@@ -252,78 +260,87 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
       <StatusTags status={autosave.status} message={copyMsg} />
 
       {modal && (
-        <Modal onClose={() => { if (!busy) setModal(null); }}>
-          {modal.kind === 'new' && (
-            <>
-              <h3>New intake</h3>
-              <p>Give this site a name you'll recognize later, usually the client's last name or the property address.</p>
-              <label htmlFor="intake-site-name">Site name</label>
-              <input id="intake-site-name" autoFocus type="text" placeholder="e.g. Dhruv residence, Wynnewood" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
-            </>
-          )}
-          {modal.kind === 'rename' && (
-            <>
-              <h3>Rename intake</h3>
-              <p>Update the name for this site.</p>
-              <input autoFocus type="text" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
-            </>
-          )}
-          {modal.kind === 'delete' && (
-            <>
-              <h3>Delete intake</h3>
-              <p>Permanently remove "{intake?.name}"? This cannot be undone.</p>
-            </>
-          )}
-          {(modal.kind === 'new' || modal.kind === 'rename' || modal.kind === 'delete') && (
-            <div className="modal-actions">
-              <button disabled={busy} onClick={() => setModal(null)}>Cancel</button>
-              <button disabled={busy} className="primary" onClick={() => void confirm()} data-testid="button-intake-confirm">{modal.kind === 'delete' ? 'Delete' : modal.kind === 'new' ? 'Create' : 'Save'}</button>
-            </div>
-          )}
-          {modal.kind === 'customer' && intake && (
-            <CustomerPicker
-              onPick={async (c) => {
-                await patch(`/api/intake/intakes/${intake.id}`, { customerId: c?.id ?? null });
-                setIntake({ ...intake, customerId: c?.id ?? null, customerName: c?.name ?? null });
-                await refreshList();
-                setModal(null);
-              }}
-              onCancel={() => setModal(null)}
-            />
-          )}
-          {modal.kind === 'link' && intake && <ClientLink intakeId={intake.id} clientUpdatedAt={intake.clientUpdatedAt} onClose={() => setModal(null)} />}
-        </Modal>
+        <Dialog open onOpenChange={next => { if (!next && !busy) setModal(null); }}>
+          <DialogContent overlayClassName="modal-backdrop" className="max-w-[460px]"
+            onCloseAutoFocus={e => {
+              if (modalTrigger.current?.isConnected) {
+                e.preventDefault();
+                modalTrigger.current.focus({ preventScroll: true });
+              }
+            }}>
+            {(modal.kind === 'new' || modal.kind === 'rename' || modal.kind === 'delete') && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{modal.kind === 'delete' ? 'Delete intake' : modal.kind === 'new' ? 'New intake' : 'Rename intake'}</DialogTitle>
+                  <DialogDescription>
+                    {modal.kind === 'new' ? "Give this site a name you'll recognize later, usually the client's last name or the property address."
+                      : modal.kind === 'rename' ? 'Update the name for this site.'
+                      : `Permanently remove "${intake?.name}"? This cannot be undone.`}
+                  </DialogDescription>
+                </DialogHeader>
+                {modal.kind !== 'delete' && (
+                  <FieldStack>
+                    <Label htmlFor="intake-site-name">Site name</Label>
+                    <Input id="intake-site-name" autoFocus type="text" placeholder={modal.kind === 'new' ? 'e.g. Dhruv residence, Wynnewood' : undefined}
+                      value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && void confirm()} data-testid="input-intake-name" />
+                  </FieldStack>
+                )}
+                <DialogFooter>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => setModal(null)}>Cancel</Button>
+                  <Button size="sm" variant={modal.kind === 'delete' ? 'destructive' : 'default'} disabled={busy} onClick={() => void confirm()} data-testid="button-intake-confirm">
+                    {modal.kind === 'delete' ? 'Delete' : modal.kind === 'new' ? 'Create' : 'Save'}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+            {modal.kind === 'customer' && intake && (
+              <CustomerPicker
+                linked={!!intake.customerId}
+                onPick={async (c) => {
+                  await patch(`/api/intake/intakes/${intake.id}`, { customerId: c?.id ?? null });
+                  setIntake({ ...intake, customerId: c?.id ?? null, customerName: c?.name ?? null });
+                  await refreshList();
+                  setModal(null);
+                }}
+                onCancel={() => setModal(null)}
+              />
+            )}
+            {modal.kind === 'link' && intake && <ClientLink intakeId={intake.id} clientUpdatedAt={intake.clientUpdatedAt} />}
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
 }
 
-function CustomerPicker({ onPick, onCancel }: { onPick: (c: { id: string; name: string } | null) => void; onCancel: () => void }) {
+function CustomerPicker({ linked, onPick, onCancel }: { linked: boolean; onPick: (c: { id: string; name: string } | null) => void; onCancel: () => void }) {
   const [q, setQ] = useState('');
   const { data } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?active=all&q=${encodeURIComponent(q.trim())}`], enabled: q.trim().length >= 2 });
   return (
     <>
-      <h3>Link a customer</h3>
-      <p>The intake shows on that customer's timeline.</p>
-      <input autoFocus type="text" placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-intake-customer-search" />
-      <div style={{ maxHeight: 220, overflowY: 'auto', marginBottom: 16 }}>
+      <DialogHeader>
+        <DialogTitle>Link a customer</DialogTitle>
+        <DialogDescription>The intake shows on that customer's timeline.</DialogDescription>
+      </DialogHeader>
+      <Input autoFocus type="text" aria-label="Search customers" placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-intake-customer-search" />
+      <div className="max-h-56 overflow-y-auto empty:hidden">
         {(data?.items ?? []).map((c) => (
-          <button key={c.id} className="nav-section" style={{ width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--hairline)', textAlign: 'left', cursor: 'pointer' }} onClick={() => onPick({ id: c.id, name: c.displayName })}>
-            <span className="nav-label">{c.displayName}</span>
-            <span className="nav-check">{c.city ?? ''}</span>
+          <button key={c.id} className="flex w-full items-center justify-between gap-2 border-b border-line p-2 text-left text-sm hover:bg-muted" onClick={() => onPick({ id: c.id, name: c.displayName })}>
+            <span>{c.displayName}</span>
+            <span className="text-xs text-muted-foreground">{c.city ?? ''}</span>
           </button>
         ))}
       </div>
-      <div className="modal-actions">
-        <button onClick={() => onPick(null)}>Unlink</button>
-        <button className="primary" onClick={onCancel}>Close</button>
-      </div>
+      <DialogFooter>
+        <Button variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+        {linked && <Button variant="destructive" size="sm" onClick={() => onPick(null)}>Unlink</Button>}
+      </DialogFooter>
     </>
   );
 }
 
 /** D-15: a private link the client fills in. Shown once; nothing is sent to the client automatically. */
-function ClientLink({ intakeId, clientUpdatedAt, onClose }: { intakeId: string; clientUpdatedAt: string | null; onClose: () => void }) {
+function ClientLink({ intakeId, clientUpdatedAt }: { intakeId: string; clientUpdatedAt: string | null }) {
   const key = `/api/intake/intakes/${intakeId}/link`;
   const { data, refetch } = useQuery<{ active: boolean; createdAt: string | null; lastUsedAt: string | null }>({ queryKey: [key] });
   const [url, setUrl] = useState<string | null>(null);
@@ -332,20 +349,21 @@ function ClientLink({ intakeId, clientUpdatedAt, onClose }: { intakeId: string; 
   const off = () => del(key).then(() => { setUrl(null); void refetch(); }, (e: Error) => setError(e.message));
   return (
     <>
-      <h3>Client link</h3>
-      <p>A private link where the client fills in this intake themselves. They see every section except PM recon, and never see your notes. Nothing is sent to them: copy the link and send it yourself.</p>
-      {error && <p style={{ color: 'var(--warn)' }}>{error}</p>}
-      <p data-testid="text-intake-link-status">
+      <DialogHeader>
+        <DialogTitle>Client link</DialogTitle>
+        <DialogDescription>A private link where the client fills in this intake themselves. They see every section except PM recon, and never see your notes. Nothing is sent to them: copy the link and send it yourself.</DialogDescription>
+      </DialogHeader>
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      <p className="text-sm text-muted-foreground" data-testid="text-intake-link-status">
         {data?.active ? `Active since ${new Date(data.createdAt!).toLocaleDateString()}${data.lastUsedAt ? ` · client last saved ${new Date(data.lastUsedAt).toLocaleString()}` : ''}` : 'No active link.'}
         {!data?.active && clientUpdatedAt ? ` Client last saved ${new Date(clientUpdatedAt).toLocaleString()}.` : ''}
       </p>
-      {url && <input readOnly value={url} onFocus={(e) => e.target.select()} data-testid="input-intake-link" />}
-      <div className="modal-actions">
-        {data?.active && <button onClick={() => void off()} data-testid="button-intake-link-off">Turn off</button>}
-        {url && <button onClick={() => void navigator.clipboard.writeText(url)}>Copy</button>}
-        <button className="primary" onClick={() => void make()} data-testid="button-intake-link-create">{data?.active ? 'Replace link' : 'Create link'}</button>
-        <button onClick={onClose}>Close</button>
-      </div>
+      {url && <Input readOnly aria-label="Client link" value={url} onFocus={(e) => e.target.select()} data-testid="input-intake-link" />}
+      <DialogFooter>
+        {data?.active && <Button size="sm" variant="outline" onClick={() => void off()} data-testid="button-intake-link-off">Turn off</Button>}
+        {url && <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(url)}>Copy</Button>}
+        <Button size="sm" onClick={() => void make()} data-testid="button-intake-link-create">{data?.active ? 'Replace link' : 'Create link'}</Button>
+      </DialogFooter>
     </>
   );
 }

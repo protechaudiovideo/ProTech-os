@@ -8,7 +8,7 @@ import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import type { EngineeringSummary, EngineeringSample, EngineeringUsage, EngineeringAllowance } from '@shared/engineering';
-import { Badge, Banner, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Segmented, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Checkbox, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Segmented, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { indexWorkspace, useWs } from '../../lib/workspace';
@@ -238,7 +238,7 @@ export default function Engineering() {
   return (
     <div className="stack-l eng-directory" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
-        actions={<><NetworkPlanner /><Link to="/quotes" className="btn btn-primary">Browse proposals</Link></>} />
+        actions={<><NetworkPlanner /><ButtonLink variant="primary"><Link to="/quotes">Browse proposals</Link></ButtonLink></>} />
       {q.data.settings && q.data.usage && <ResearchUsage settings={q.data.settings} usage={q.data.usage} allowance={q.data.allowance} />}
       {q.data.settings && (q.data.allowance?.owner === false
         ? <p className="small muted">The administrator who set up research manages the allowance and approves extra reviews.</p>

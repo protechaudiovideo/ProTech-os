@@ -7,6 +7,8 @@ import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, patch, post } from '@/lib/api';
@@ -45,7 +47,7 @@ function Popup({ title, description, busy, close, children }: {
 }
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
-  return <label className="block min-w-0 space-y-1"><span className="block text-xs font-medium text-ink-muted">{title}</span>{children}</label>;
+  return <label className={cn(fieldLabelClass, 'gap-y-1')}><span className="text-xs font-medium text-ink-muted">{title}</span>{children}</label>;
 }
 
 function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {

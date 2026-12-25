@@ -150,6 +150,7 @@ export function AddressAutocomplete({
           aria-controls={showSuggestions ? `${testId || "address"}-suggestions` : undefined}
           placeholder={placeholder}
           className={cn("min-w-0 max-w-full pr-8", className)}
+          aria-label="Address"
           data-testid={testId}
         />
         {isLoading && (

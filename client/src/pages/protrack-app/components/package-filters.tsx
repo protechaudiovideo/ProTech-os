@@ -42,6 +42,7 @@ export function PackageFilters({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           className="pl-9"
+          aria-label="Search packages"
           data-testid="input-search"
         />
       </div>

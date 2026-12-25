@@ -1,8 +1,9 @@
 import { PageTools } from "@/shell/PageTools";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { packageLocationText } from "../lib/package-location";
-import { useState, useMemo, type ComponentType } from "react";
+import { useState, useMemo, useEffect, type ComponentType } from "react";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
+import { apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -57,13 +58,6 @@ interface AuditLog {
   createdAt: string;
   userName?: string;
   userEmail?: string;
-}
-
-interface AdminUser {
-  id: string;
-  firstName?: string | null;
-  lastName?: string | null;
-  email?: string | null;
 }
 
 const actionIcons: Record<string, ComponentType<{ className?: string }>> = {
@@ -166,11 +160,6 @@ const actionFilterGroups: { label: string; actions: string[] }[] = [
   { label: "Gmail & settings", actions: ["gmail_connect", "gmail_disconnect", "settings_update"] },
 ];
 
-function userDisplayName(u: AdminUser): string {
-  const full = `${u.firstName || ""} ${u.lastName || ""}`.trim();
-  return full || u.email || "Unknown user";
-}
-
 function dateGroupLabel(date: Date): string {
   if (isToday(date)) return "Today";
   if (isYesterday(date)) return "Yesterday";
@@ -179,6 +168,12 @@ function dateGroupLabel(date: Date): string {
 
 export default function AuditLogsPage() {
   const { user } = useAuth();
+  const adminId = user?.role === "admin" ? user.id : undefined;
+  // Reset the filters and all previously seen people with the package profile.
+  return <ActivityLog key={adminId} adminId={adminId} />;
+}
+
+function ActivityLog({ adminId }: { adminId?: string }) {
   const [, navigate] = useLocation();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -188,8 +183,7 @@ export default function AuditLogsPage() {
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState<string>("");
 
-  // Build the request URL with filters (single queryKey element so the default
-  // fetcher hits the right URL and the cache is keyed per filter combination).
+  // Keep the account cache key separate from the actual filter parameters.
   const url = useMemo(() => {
     const params = new URLSearchParams();
     if (actionFilter !== "all") {
@@ -206,16 +200,37 @@ export default function AuditLogsPage() {
   }, [actionFilter, userFilter, startDate, endDate, search]);
 
   const { data: logs = [], isLoading, error, refetch, isFetching } = useQuery<AuditLog[]>({
-    queryKey: [url],
-    enabled: user?.role === "admin",
+    queryKey: ["/api/admin/audit-logs", adminId, url],
+    queryFn: async () => (await apiRequest("GET", url)).json(),
+    enabled: !!adminId,
     refetchOnMount: "always",
     staleTime: 0,
   });
 
-  const { data: users = [] } = useQuery<AdminUser[]>({
-    queryKey: ["/api/admin/users"],
-    enabled: user?.role === "admin",
-  });
+  // The authorized feed includes each actor. Retain just these options as
+  // filters change so an empty result cannot erase the selected person's name.
+  const [actors, setActors] = useState(() => new Map<string, { name: string; email?: string }>());
+  useEffect(() => {
+    if (!adminId || !logs.length) return;
+    setActors(previous => {
+      const next = new Map(previous);
+      for (const { userId, userName, userEmail } of logs) {
+        if (!userId) continue;
+        const email = userEmail?.trim() || next.get(userId)?.email;
+        const name = userName?.trim() || email || next.get(userId)?.name || "Unknown user";
+        next.set(userId, { name, email });
+      }
+      return next;
+    });
+  }, [adminId, logs]);
+  const users = useMemo(() => {
+    const counts = new Map<string, number>();
+    actors.forEach(({ name }) => counts.set(name, (counts.get(name) ?? 0) + 1));
+    return [...actors].map(([id, { name, email }]) => ({
+      id,
+      label: counts.get(name) === 1 ? name : `${name} · ${email || id.slice(0, 8)}`,
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [actors]);
 
   const hasActiveFilters =
     actionFilter !== "all" || userFilter !== "all" || !!startDate || !!endDate || !!search.trim();
@@ -244,7 +259,7 @@ export default function AuditLogsPage() {
     return groups;
   }, [logs]);
 
-  if (user?.role !== "admin") {
+  if (!adminId) {
     return (
       <div className="min-h-dvh bg-background flex items-center justify-center p-4">
         <Card className="max-w-md w-full">
@@ -349,7 +364,7 @@ export default function AuditLogsPage() {
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Activity type</Label>
                 <Select value={actionFilter} onValueChange={setActionFilter}>
-                  <SelectTrigger data-testid="select-action-filter">
+                  <SelectTrigger aria-label="Activity type" data-testid="select-action-filter">
                     <SelectValue placeholder="All activity" />
                   </SelectTrigger>
                   <SelectContent>
@@ -366,14 +381,14 @@ export default function AuditLogsPage() {
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Who</Label>
                 <Select value={userFilter} onValueChange={setUserFilter}>
-                  <SelectTrigger data-testid="select-user-filter">
+                  <SelectTrigger aria-label="Who" data-testid="select-user-filter">
                     <SelectValue placeholder="Anyone" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Anyone</SelectItem>
-                    {users.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {userDisplayName(u)}
+                    {users.map(({ id, label }) => (
+                      <SelectItem key={id} value={id}>
+                        {label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -387,6 +402,7 @@ export default function AuditLogsPage() {
                   value={startDate}
                   max={endDate || undefined}
                   onChange={(e) => setStartDate(e.target.value)}
+                  aria-label="From date"
                   data-testid="input-start-date"
                 />
               </div>
@@ -398,6 +414,7 @@ export default function AuditLogsPage() {
                   value={endDate}
                   min={startDate || undefined}
                   onChange={(e) => setEndDate(e.target.value)}
+                  aria-label="To date"
                   data-testid="input-end-date"
                 />
               </div>

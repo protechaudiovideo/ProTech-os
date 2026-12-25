@@ -1,4 +1,5 @@
 import { SearchSurface } from '@/components/ui/design-surface';
+import { Segmented } from '@/components/ds/segmented';
 import { PageHeader } from '@/components/page-chrome';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // The one-screen rack builder (D-42, plan 5.10): left the short device list and "From this job" (Add all); centre the
@@ -395,11 +396,17 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         <aside className="hidden lg:block"><Card className="sticky top-2 max-h-[calc(100dvh-8rem)] overflow-y-auto p-3">{devicePanel}</Card></aside>
         <main className="min-w-0">
           <div className="mx-auto mb-2 flex max-w-[476px] items-center justify-between gap-1 text-sm font-medium">
-            <div className="flex rounded-xl bg-muted p-1" role="group" aria-label="Rack view">
-              {(['front','rear'] as const).map(side => <button key={side} type="button" data-testid={'rack-' + side}
-                aria-pressed={face === side} onClick={() => { setFace(side); setSelected(null); }}
-                className={cn('min-h-9 rounded-lg px-3 capitalize', face === side ? 'bg-background shadow-sm' : 'text-muted-foreground')}>{side}</button>)}
-            </div>
+            <Segmented<'front' | 'rear'>
+              aria-label="Rack view"
+              fill={false}
+              className="[&>button]:min-h-9 [&>button]:px-2.5 min-[336px]:[&>button]:px-3"
+              value={face}
+              onChange={side => { setFace(side); setSelected(null); }}
+              options={[
+                { value: 'front', label: 'Front', testId: 'rack-front' },
+                { value: 'rear', label: 'Rear', testId: 'rack-rear' },
+              ]}
+            />
             <Button variant={labels ? 'secondary' : 'ghost'} className="min-h-11 gap-1.5 px-2" aria-pressed={labels}
               data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags /> Labels</Button>
             <Button className="min-h-11 gap-1.5 px-3" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>

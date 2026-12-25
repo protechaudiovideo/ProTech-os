@@ -46,14 +46,14 @@ export default function Documents() {
       />
       <div className="mb-4 grid grid-cols-2 gap-2 @[38rem]:flex">
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger aria-label="Filter by status" className="h-9 min-w-0 bg-surface text-[13px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by status" className="min-w-0 @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.values(DocumentStatus).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-          <SelectTrigger aria-label="Sort documents" className="h-9 min-w-0 bg-surface text-[13px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-sort">
+          <SelectTrigger aria-label="Sort documents" className="min-w-0 @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-sort">
             <SelectValue>{sort === "updated" ? <><span className="@max-[22rem]:hidden">Recently updated</span><span className="@[22rem]:hidden">Updated</span></> : undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>

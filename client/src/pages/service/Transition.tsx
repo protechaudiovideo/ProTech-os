@@ -7,6 +7,7 @@ import { get, post } from '@/lib/api';
 import { NoGlass } from '@/components/ui/glass';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription } from '@/components/ui/dialog';
 import { Pad, Section, Tag, rowLink, rows } from '../clean-kit';
 import { errorText, longDay, nativeSelect, usd } from '../money/common';
@@ -176,7 +177,6 @@ function TransitionDesk() {
         <>
           <div className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto]">
             <Input
-              className="h-11"
               type="search"
               aria-label="Search transition evidence"
               placeholder="Client, site, source or reference"
@@ -184,7 +184,7 @@ function TransitionDesk() {
               onChange={(e) => setQuery(e.target.value)}
             />
             <select
-              className={nativeSelect + ' min-h-11 min-w-0'}
+              className={nativeSelect}
               aria-label="Disposition"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -372,10 +372,9 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                 setError('');
               }}
             >
-              <label className="block">
+              <label className={fieldLabelClass}>
                 Find a service site for {x.crmNumber}
                 <Input
-                  className="h-11"
                   type="search"
                   placeholder="Search by address"
                   maxLength={100}
@@ -398,10 +397,10 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                   </a>
                 </p>
               ) : (
-                <label className="block">
+                <label className={fieldLabelClass}>
                   Verified property
                   <select
-                    className={nativeSelect + ' min-h-11 min-w-0'}
+                    className={nativeSelect}
                     value={siteId}
                     onChange={(e) => setSiteId(e.target.value)}
                   >
@@ -431,10 +430,9 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                     {site.customerName} · {site.address || 'Verify the physical address in Sites first.'}
                   </p>
                   {monitoring && (
-                    <label className="block">
+                    <label className={fieldLabelClass}>
                       Covered system reference
                       <Input
-                        className="h-11"
                         maxLength={200}
                         value={system}
                         onChange={(e) => setSystem(e.target.value)}
@@ -447,10 +445,9 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                       The source agreement explicitly includes fire monitoring.
                     </label>
                   )}
-                  <label className="block">
+                  <label className={fieldLabelClass}>
                     Document the property match and source evidence
                     <Input
-                      className="h-11"
                       value={proof}
                       maxLength={300}
                       placeholder="Agreement or invoice ID and site evidence"
@@ -560,7 +557,7 @@ function Readiness() {
                 }}
               >
                 <Input
-                  className="h-11 min-w-0 flex-1 basis-56"
+                  className="flex-1 basis-56"
                   required
                   minLength={5}
                   maxLength={300}
@@ -568,7 +565,7 @@ function Readiness() {
                   aria-label={item + ' evidence'}
                   placeholder="Owner, date and evidence reference"
                 />
-                <Button className="min-h-11" variant="outline" disabled={!!busy} type="submit">
+                <Button variant="outline" disabled={!!busy} type="submit">
                   Record evidence
                 </Button>
               </form>
@@ -667,10 +664,10 @@ function LocateProperty({ x, known, done }: { x: Entry; known: Site[]; done: () 
     );
   return (
     <fieldset className="min-w-0 space-y-2" disabled={busy}>
-      <label className="block">
+      <label className={fieldLabelClass}>
         CRM property for {customer.displayName} · {customer.number}
         <select
-          className={nativeSelect + ' min-h-11 min-w-0'}
+          className={nativeSelect}
           value={propertyId}
           onChange={(e) => {
             setPropertyId(e.target.value);

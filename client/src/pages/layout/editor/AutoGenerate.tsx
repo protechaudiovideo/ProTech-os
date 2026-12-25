@@ -1,3 +1,5 @@
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { Input } from '@/components/ui/input';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -259,11 +261,11 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
           <div className="grid min-h-32 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto md:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="min-w-0">
               <div className="mb-2 flex min-w-0 gap-2 text-small text-ink-muted">
-                <label className="min-w-0 flex-1">Floor
+                <label className={fieldLabelClass + ' flex-1'}>Floor
                   <select aria-label="Floor level" value={level} onChange={e => {
                     setChosen(e.target.value as Level);
                     setPattern(''); setCorner(undefined); setWarning('');
-                  }} className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm">
+                  }} className={nativeSelectClass + ' w-full text-ink'}>
                     <option value="unknown">Unspecified</option>
                     <option value="basement">Basement</option>
                     <option value="first">First floor</option>
@@ -271,11 +273,11 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                     <option value="other">Other floor</option>
                   </select>
                 </label>
-                <label className="min-w-0 flex-1">Whole home (sq ft)
-                  <input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
+                <label className={fieldLabelClass + ' flex-1'}>Whole home (sq ft)
+                  <Input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
                     onFocus={e => e.target.select()} onBlur={() => { if (!Number(manual)) setManual(undefined); }}
                     onChange={e => setManual(e.target.value.split('.')[0].replace(/[^0-9]/g, '').slice(0, 7))}
-                    placeholder={measuring ? 'Measuring…' : 'Optional'} className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm" />
+                    placeholder={measuring ? 'Measuring…' : 'Optional'} className="text-ink" />
                 </label>
               </div>
               {measuring ? <p role="status" className="mb-2 text-small text-ink-muted">Measuring sheets · {sheets.length} of {doc.floors.length}</p>
@@ -284,7 +286,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               {level === 'second' && <label className="mb-2 flex items-center justify-between gap-2 text-small text-ink-muted">
                 Camera direction
                 <select aria-label="Camera direction" value={aim} onChange={e => setAim(e.target.value as CameraAim)}
-                  className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm">
+                  className={nativeSelectClass + ' text-ink'}>
                   <option value="outward">Away from house</option>
                   <option value="along">Along walls</option>
                 </select>
@@ -303,7 +305,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               </svg>
               </div>
               <div className="mt-2 flex items-center gap-2">
-                <select aria-label="Mark an area" data-testid="mark-zone" className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm"
+                <select aria-label="Mark an area" data-testid="mark-zone" className={nativeSelectClass + ' flex-1 text-ink'}
                   value={pattern} onChange={e => { setCorner(undefined); setWarning(''); setPattern(e.target.value as Pattern | ''); }}>
                   <option value="">{pattern ? 'Cancel drawing' : 'Mark an area…'}</option>
                   {Object.entries(patterns).map(([k, name]) => <option key={k} value={k}>{name}</option>)}

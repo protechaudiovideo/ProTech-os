@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Cable, ChevronDown, Pencil } from 'lucide-react';
+import { ArrowLeftRight, Cable, Pencil } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { darkControlClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { type AraknisLayout, AraknisDiagram, araknisGrid, WattBoxDiagram, wattBoxTargets } from './RackPanelArt';
@@ -124,7 +127,7 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         <span>{view} · {spares} spare</span>
         <span>{loadSummary(panel)}</span>
       </div>
-      <div className={cn("rounded-xl bg-zinc-900 p-1.5 text-white", rows.length <= 4 && "sticky top-0 z-[1]")}>
+      <div className={cn(darkControlClass, "rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1]")}>
         {diagram
           ? <DeviceMap panel={panel} diagram={diagram} selected={number} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
@@ -147,10 +150,12 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
             e.preventDefault();
             if (draft.trim() && draft.trim() !== socket.label) void save(draft.trim());
           }}>
-            <label className="block text-xs font-semibold text-zinc-300" htmlFor="wiring-label">{name} label</label>
-            <input autoFocus id="wiring-label" data-testid="wiring-label" maxLength={WIRING_LABEL_MAX}
-              className="h-11 w-full rounded-lg border border-blue-400 bg-zinc-800 px-3 text-base text-white" enterKeyHint="done"
-              value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
+            <FieldStack>
+              <label className="text-xs font-semibold text-zinc-300" htmlFor="wiring-label">{name} label</label>
+              <Input autoFocus id="wiring-label" data-testid="wiring-label" maxLength={WIRING_LABEL_MAX}
+                className="text-white" enterKeyHint="done"
+                value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
+            </FieldStack>
             <div className="flex items-center justify-end gap-2">
               {socket.autoLabel != null && <button type="button" className="mr-auto min-h-10 px-1 text-sm text-blue-200"
                 disabled={busy} onClick={() => void save(null)}>Reset label</button>}
@@ -182,7 +187,7 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         )}
         {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
         {selecting && <div className="flex gap-2 p-1">
-          <select className="min-h-10 min-w-0 flex-1 rounded-lg bg-zinc-800 px-2 text-base text-white" disabled={busy} aria-label="Move to" value={destination}
+          <select className={cn(nativeSelectClass, "flex-1 text-white")} disabled={busy} aria-label="Move to" value={destination}
             onChange={e => setDestination(Number(e.target.value))}>
             <option value="0">Move or swap with…</option>
             {panel.sockets.map(s => s.number !== socket.number && !s.reserved &&
@@ -223,13 +228,12 @@ export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
       {plan.panels.length > 1 ? (
         <label className="relative block">
           <select disabled={editing || busy} value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
-            className="h-11 w-full appearance-none truncate rounded-xl border border-border bg-background pl-3 pr-8 text-base font-medium">
+            className={cn(nativeSelectClass, "w-full truncate")}>
             {(['network','power'] as const).map(kind => plan.panels.some(p => p.kind === kind) &&
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
                 {plan.panels.filter(p => p.kind === kind).map(p => <option key={p.deviceId} value={p.deviceId}>{p.name}</option>)}
               </optgroup>)}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-3.5 size-4" />
         </label>
       ) : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
         <div className="space-y-2 py-5 text-center text-sm text-muted-foreground">

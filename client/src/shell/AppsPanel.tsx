@@ -18,12 +18,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
-import { LogOut } from 'lucide-react';
+import { LogOut, PanelLeftClose } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { iosMotion } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { useAppBack } from './AppBack';
-import { AppDirectory, useSignOut } from './AppDirectory';
+import { AppDirectory, SidebarAvatar, useSignOut } from './AppDirectory';
 import { drawerFade } from './BarMotion';
 import { DrawerCrmSearch } from './DrawerCrmSearch';
 import { SidebarSettings } from './SidebarTools';
@@ -326,7 +326,6 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open, onOpenChange]);
 
   if ((!open && !mounted && !dragging) || !user) return null;
-  const initials = user.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const canSearch = (user.access.crm ?? 'none') !== 'none';
   // iOS can show the page behind its translucent keyboard toolbar. Keep both
   // backgrounds full height and lift only the controls above the keyboard.
@@ -354,7 +353,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         aria-label="Apps"
         tabIndex={-1}
         data-full-height=""
-        className="fixed left-0 top-0 z-[301] flex h-dvh max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
+        className="os-drawer fixed left-0 top-0 z-[301] flex h-dvh max-h-none flex-col overflow-hidden bg-canvas text-ink shadow-sheet outline-none"
         style={{
           width: 'min(360px, 88vw)',
           transform: 'translateX(-100%)',
@@ -368,40 +367,42 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         data-state={open ? 'open' : 'closed'}
         data-testid="apps-panel"
       >
-        <button type="button" onClick={() => onOpenChange(false)} className="sr-only focus-visible:not-sr-only focus-visible:p-3">
-          Close menu
-        </button>
-        <Link
-          href="/"
-          onClick={() => onOpenChange(false)}
-          aria-label="ProTech home"
-          className="top-row top-row-divider flex justify-start px-3"
-        >
-          <BrandLogo className="h-9" />
-        </Link>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
+        <div className="top-row flex justify-between pl-3 pr-2">
+          <Link href="/" onClick={() => onOpenChange(false)} aria-label="ProTech home">
+            <BrandLogo className="h-9" />
+          </Link>
+          <button
+            type="button" aria-label="Close menu" onClick={() => onOpenChange(false)}
+            className="os-drawer-close flex size-11 items-center justify-center rounded-full text-ink-muted"
+          >
+            <PanelLeftClose aria-hidden className="size-5" />
+          </button>
+        </div>
+        <div className="os-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
           <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
         </div>
         <div
           data-sidebar-search-area
-          className="relative flex shrink-0 items-center gap-1 border-t border-line bg-surface pl-3 pr-2 pt-2"
+          className="relative shrink-0 px-3 pt-2"
           style={{ paddingBottom: `max(var(--drawer-bottom-safe, env(safe-area-inset-bottom, 0px)), 0.5rem + ${keyboardInset})` }}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
-            <span className="truncate text-sm font-semibold text-ink" title={user.name}>{user.name}</span>
+          <div className="os-profile flex items-center gap-1 px-1">
+            <div className="flex min-w-0 flex-1 items-center gap-2 pl-0.5">
+              <SidebarAvatar name={user.name} />
+              <span className="truncate text-sm font-semibold text-ink" title={user.name}>{user.name}</span>
+            </div>
+            {canSearch && <DrawerCrmSearch onPick={() => onOpenChange(false)} />}
+            <SidebarSettings />
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label="Sign out"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
+              data-testid="panel-sign-out"
+            >
+              <LogOut className="size-5" aria-hidden />
+            </button>
           </div>
-          {canSearch && <DrawerCrmSearch onPick={() => onOpenChange(false)} />}
-          <SidebarSettings />
-          <button
-            type="button"
-            onClick={signOut}
-            aria-label="Sign out"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
-            data-testid="panel-sign-out"
-          >
-            <LogOut className="size-5" aria-hidden />
-          </button>
           <div className="drawer-credit md:hidden pointer-events-none absolute inset-x-0 bottom-0 text-center text-ink-muted">
             <small>© 2026 ProTech Audio &amp; Video</small>
           </div>

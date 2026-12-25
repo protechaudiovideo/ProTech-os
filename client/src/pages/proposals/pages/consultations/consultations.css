@@ -43,13 +43,9 @@
 .fl-root .consultation-mode {
   display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.fl-root .consultation-mode > button { min-height: 44px; justify-content: center; }
-@media (max-width: 20rem) {
-  .fl-root .consultation-mode { grid-template-columns: 1fr; }
-}
 
 .fl-root .cns-preferences { overflow-wrap: anywhere; }
 .fl-root .cns-preferences summary { cursor: pointer; font-size: var(--fl-text-s); }
 .fl-root .cns-preferences > .stack { padding-top: 12px; }
 .fl-root .cns-preferences .row { flex-wrap: wrap; }
-.fl-root .cns-preferences .btn { white-space: normal; height: auto; }
+.fl-root .cns-preferences [data-clear-control] { white-space: normal; height: auto; }

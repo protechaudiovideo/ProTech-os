@@ -6,6 +6,7 @@ import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
@@ -132,14 +133,14 @@ export function CollectionPanel({ subject, id }: { subject: CollectionSubject; i
             <DialogTitle>{DECISIONS[dialog.decision]}</DialogTitle>
             <DialogDescription>This saves an office note. No message goes out and the work schedule stays in place.</DialogDescription>
           </DialogHeader>
-          {dialog.decision === 'sms_permitted' && <div className="grid gap-1.5">
+          {dialog.decision === 'sms_permitted' && <FieldStack>
             <Label htmlFor="permission-mobile">Confirm the client’s mobile number</Label>
             <Input id="permission-mobile" type="tel" value={mobile} onChange={e => setMobile(e.target.value)} maxLength={32} />
-          </div>}
-          <div className="grid gap-1.5">
+          </FieldStack>}
+          <FieldStack>
             <Label htmlFor="follow-up-note">{PROMPTS[dialog.decision]}</Label>
             <Textarea id="follow-up-note" value={note} rows={3} maxLength={500} data-testid="input-review-note" onChange={e => setNote(e.target.value)} />
-          </div>
+          </FieldStack>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDialog(null)}>Cancel</Button>
             <Button disabled={saving || note.trim().length < 5 || (dialog.decision === 'sms_permitted' && !mobile.trim())} onClick={save} data-testid="button-save-collection-review">Save review</Button>

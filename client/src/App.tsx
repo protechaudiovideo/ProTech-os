@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { PrivateJobAccess } from '@/pages/crm/job-access';
 import { IntegrationHealthPage } from '@/pages/admin/health';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
@@ -127,7 +128,7 @@ function SignedInRoutes({ location }: { location: string }) {
         <div className="max-w-sm space-y-2">
           <BrandLogo className="mx-auto mb-4 h-12" />
           <p className="font-medium" data-testid="text-unavailable">ProTech OS is not available right now.</p>
-          <button type="button" className="min-h-11 px-4 text-sm text-primary" onClick={() => void refetch()}>Try again</button>
+          <Button type="button" onClick={() => void refetch()}>Try again</Button>
         </div>
       </div>
     );

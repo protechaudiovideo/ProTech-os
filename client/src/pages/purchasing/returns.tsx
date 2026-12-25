@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
@@ -55,13 +56,13 @@ export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
     <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a label through GrokBot</span>}>
       <div className="space-y-2.5 px-4 py-3">
         <p className="text-[13px] text-muted-foreground">Use this option when a supplier requires a browser.
-          {onManual && !picked && <button type="button" className="ml-1 min-h-10 font-medium text-primary underline" onClick={onManual} data-testid="button-new-return">Record a return manually</button>}
+          {onManual && !picked && <Button type="button" size="sm" variant="link" className="ml-1 px-0 whitespace-normal" onClick={onManual} data-testid="button-new-return">Record a return manually</Button>}
         </p>
         {!picked ? (
           <>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 pl-9" placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
+              <Input className="pl-9" placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
             </div>
             {q.length >= 2 && (
               <div className="space-y-2" data-testid="list-return-results">
@@ -120,48 +121,50 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
   };
   return (
     <div className="space-y-3" data-testid="form-request-return">
-      <div className="rounded-lg bg-surface-sunk/60 px-3 py-2 text-sm">
-        {free ? <span className="text-muted-foreground">Not in the list: type what it is and where it came from.</span> : (
-          <>
+      <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-sunk/60 px-3 py-2 text-sm">
+        {free ? <span className="min-w-0 text-muted-foreground">Enter the item and where it came from.</span> : (
+          <div className="min-w-0">
             <div className="break-words font-medium" data-testid="text-return-picked">{hit.itemName}</div>
             <div className="break-words text-xs text-muted-foreground">{[hit.vendor, hit.orderNumber ? `#${hit.orderNumber}` : hit.orderLabel, hit.orderDate ? day(hit.orderDate) : null, hit.jobName].filter(Boolean).join(' · ')}</div>
-          </>
+          </div>
         )}
-        <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={onBack} data-testid="button-return-change">Change</button>
+        <Button type="button" size="sm" variant="link" className="shrink-0 px-0" onClick={onBack} data-testid="button-return-change">Change</Button>
       </div>
       {free && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="grid gap-1.5"><Label htmlFor="rr-item">Item</Label><Input id="rr-item" className="text-base" value={form.itemName} onChange={set('itemName')} data-testid="input-return-free-item" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="rr-vendor">Vendor</Label>
-            <Input id="rr-vendor" className="text-base" list="rr-vendors" value={form.vendor} onChange={set('vendor')} data-testid="input-return-free-vendor" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+          <FieldStack><Label htmlFor="rr-item">Item</Label><Input id="rr-item" value={form.itemName} onChange={set('itemName')} data-testid="input-return-free-item" /></FieldStack>
+          <FieldStack><Label htmlFor="rr-vendor">Vendor</Label>
+            <Input id="rr-vendor" list="rr-vendors" value={form.vendor} onChange={set('vendor')} data-testid="input-return-free-vendor" />
             <datalist id="rr-vendors">{meta?.vendors.map((v) => <option key={v} value={v} />)}</datalist>
-          </div>
-          <div className="grid gap-1.5"><Label htmlFor="rr-order">Order number (if known)</Label><Input id="rr-order" className="text-base" value={form.orderNumber} onChange={set('orderNumber')} /></div>
+          </FieldStack>
+          <FieldStack><Label htmlFor="rr-order">Order number (if known)</Label><Input id="rr-order" value={form.orderNumber} onChange={set('orderNumber')} /></FieldStack>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="grid gap-1.5"><Label htmlFor="rr-qty">Quantity{free ? '' : ` (of ${max})`}</Label>
-          <Input id="rr-qty" className="text-base" type="number" inputMode="numeric" min={1} max={max} value={form.quantity} onChange={set('quantity')} data-testid="input-return-qty" />
-        </div>
-        <div className="grid gap-1.5"><Label htmlFor="rr-reason">Why</Label>
-          <select id="rr-reason" className={cn(nativeSelect, 'h-10 text-base sm:text-sm')} value={form.reasonKind} onChange={set('reasonKind')} data-testid="select-return-reason">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+        <FieldStack><Label htmlFor="rr-qty">Quantity{free ? '' : ` (of ${max})`}</Label>
+          <Input id="rr-qty" type="number" inputMode="numeric" min={1} max={max} value={form.quantity} onChange={set('quantity')} data-testid="input-return-qty" />
+        </FieldStack>
+        <FieldStack><Label htmlFor="rr-reason">Why</Label>
+          <select id="rr-reason" className={nativeSelect} value={form.reasonKind} onChange={set('reasonKind')} data-testid="select-return-reason">
             {Object.entries(REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-        </div>
-        <div className="grid gap-1.5"><Label htmlFor="rr-method">How it goes back</Label>
-          <select id="rr-method" className={cn(nativeSelect, 'h-10 text-base sm:text-sm')} value={form.preferredMethod} onChange={set('preferredMethod')} data-testid="select-return-method">
+        </FieldStack>
+        <FieldStack><Label htmlFor="rr-method">How it goes back</Label>
+          <select id="rr-method" className={nativeSelect} value={form.preferredMethod} onChange={set('preferredMethod')} data-testid="select-return-method">
             {Object.entries(PREFERRED).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-        </div>
+        </FieldStack>
       </div>
-      <div className="grid gap-1.5"><Label htmlFor="rr-note">{form.reasonKind === 'other' ? 'What is wrong' : 'Note (optional)'}</Label>
-        <Textarea id="rr-note" rows={2} className="text-base sm:text-sm" value={form.reasonNote} onChange={set('reasonNote')} placeholder="e.g. port 3 is dead, box unopened" data-testid="input-return-note" />
-      </div>
+      <FieldStack><Label htmlFor="rr-note">{form.reasonKind === 'other' ? 'What is wrong' : 'Note (optional)'}</Label>
+        <Textarea id="rr-note" rows={2} value={form.reasonNote} onChange={set('reasonNote')} placeholder="e.g. port 3 is dead, box unopened" data-testid="input-return-note" />
+      </FieldStack>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-secondary px-3 text-[13px] font-semibold text-secondary-foreground" data-testid="button-return-photo">
-          <Camera className="size-3.5" /> Add a photo
-          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => void addPhoto(e.target.files?.[0])} />
-        </label>
+        <Button asChild size="sm" variant="outline">
+          <label className="cursor-pointer focus-within:outline-2 focus-within:outline-brand focus-within:outline-offset-2" data-testid="button-return-photo">
+            <Camera /> Add a photo
+            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => void addPhoto(e.target.files?.[0])} />
+          </label>
+        </Button>
         {photos.map((p) => <Chip key={p.id}>{p.filename}</Chip>)}
       </div>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -367,12 +370,12 @@ function ShippedDialog({ id, carrier, tracking, onClose }: { id: string; carrier
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Dropped off / shipped</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="ret-track">Tracking number (if there is one)</Label><Input id="ret-track" className="text-base" value={t} onChange={(e) => setT(e.target.value)} data-testid="input-return-tracking" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="ret-carrier">Carrier</Label>
-            <select id="ret-carrier" className={cn(nativeSelect, 'h-10 text-base sm:text-sm')} value={c} onChange={(e) => setC(e.target.value)}>
+          <FieldStack><Label htmlFor="ret-track">Tracking number (if there is one)</Label><Input id="ret-track" value={t} onChange={(e) => setT(e.target.value)} data-testid="input-return-tracking" /></FieldStack>
+          <FieldStack><Label htmlFor="ret-carrier">Carrier</Label>
+            <select id="ret-carrier" className={nativeSelect} value={c} onChange={(e) => setC(e.target.value)}>
               <option value="">Work it out from the number</option><option value="ups">UPS</option><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="amazon">Amazon</option>
             </select>
-          </div>
+          </FieldStack>
           <p className="text-xs text-muted-foreground">With a tracking number it shows on Package Track → Returns (not in the receiving list), and the return moves to “Waiting for refund” when the carrier delivers it to the vendor.</p>
           {err && <p className="text-sm text-red-600">{err}</p>}
         </div>

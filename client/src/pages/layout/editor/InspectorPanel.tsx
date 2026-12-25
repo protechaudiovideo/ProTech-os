@@ -170,7 +170,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <div className="flex gap-1">
           <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 270) % 360; })} aria-label="Rotate left 90°" data-testid="button-rotate-left"><RotateCcw /> 90°</Button>
           <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 90) % 360; })} aria-label="Rotate right 90°" data-testid="button-rotate-right"><RotateCw /> 90°</Button>
-          <Input className="h-8 w-16 px-2 text-small" type="number" inputMode="numeric" aria-label="Rotation in degrees" value={devices.length === 1 ? Math.round(first.rot) : ''} placeholder="°"
+          <Input className="h-8 w-16 px-2" type="number" inputMode="numeric" aria-label="Rotation in degrees" value={devices.length === 1 ? Math.round(first.rot) : ''} placeholder="°"
             onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && !Number.isNaN(v)) upd((d) => { d.rot = ((v % 360) + 360) % 360; }); }} />
         </div>
       </div>
@@ -306,7 +306,7 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
       </Button>}
       <SearchSurface variant="inline" className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input className={cn('min-w-0 pl-8', onPicked && 'h-11 md:text-base')} placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
+        <Input className={cn('pl-8', onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
       </SearchSurface>
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}

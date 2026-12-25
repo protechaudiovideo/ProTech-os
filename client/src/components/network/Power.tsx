@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { BatteryCharging, Cable, ExternalLink, Gauge, Zap } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { calculatePower, powerSchema, UPS_PROFILES, type PowerInput } from '@shared/network-power';
 import { hardwareFor } from '@shared/network-planner';
 import type { NetworkPlan } from '@shared/network-types';
@@ -19,9 +21,9 @@ export function Power({ plan, stale, visible }: { plan: NetworkPlan; stale: bool
   const [v, set] = useState<Values>({ efficiency: '90', factor: '0.9', volts: '120' });
   if (!visible) return null;
   const field = (key: keyof Values, label: string, placeholder = '', max?: number) => (
-    <label>
+    <label className={fieldLabelClass}>
       {label}
-      <input
+      <Input
         type="number"
         min={key === 'other' ? 0 : 0.01}
         max={max}
@@ -71,9 +73,9 @@ export function Power({ plan, stale, visible }: { plan: NetworkPlan; stale: bool
             <Cable size={16} />
             Connected load
           </h3>
-          <label>
+          <label className={fieldLabelClass}>
             Load source
-            <select value={measured ? 'measured' : 'plan'} onChange={(e) => setMeasured(e.target.value === 'measured')}>
+            <select className={nativeSelectClass} value={measured ? 'measured' : 'plan'} onChange={(e) => setMeasured(e.target.value === 'measured')}>
               <option value="plan">Network plan + other loads</option>
               <option value="measured">Measured UPS output</option>
             </select>
@@ -123,9 +125,9 @@ export function Power({ plan, stale, visible }: { plan: NetworkPlan; stale: bool
             <BatteryCharging size={16} />
             Battery backup
           </h3>
-          <label>
+          <label className={fieldLabelClass}>
             UPS model
-            <select value={ups} onChange={(e) => setUps(e.target.value as PowerInput['ups'])}>
+            <select className={nativeSelectClass} value={ups} onChange={(e) => setUps(e.target.value as PowerInput['ups'])}>
               {Object.entries(UPS_PROFILES).map(([k, m]) => (
                 <option key={k} value={k}>
                   {m.name}

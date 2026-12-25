@@ -7,6 +7,8 @@ import { CALL_LABELS, type CallDetails, type CallOutcome, type CallPage, type Ca
 import { formatPhone } from '@shared/phone';
 import { easternDate, type TodayCard, type TodayCardItem } from '@shared/today';
 import { StatusBadge } from '@/components/ds';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -175,46 +177,46 @@ function CallDialog({ selection, today, close, saved }: {
                 {outcome === choice && <Check />}{CALL_LABELS[choice]}
               </Button>)}
             </fieldset>
-            {retry && <div className="space-y-1">
+            {retry && <FieldStack>
               <Label htmlFor="call-return">Return date</Label>
-              <Input className="h-11 min-w-0" type="date" id="call-return" min={today} required value={outcome === 'no_answer' ? retryOn || today : retryOn} onChange={e => setRetryOn(e.target.value)} />
+              <Input className="min-w-0" type="date" id="call-return" min={today} required value={outcome === 'no_answer' ? retryOn || today : retryOn} onChange={e => setRetryOn(e.target.value)} />
               <p className="text-small text-ink-muted">{outcome === 'no_answer' ? 'The call stays open. Choose a later date to move it out of Today.' : 'The reminder will come back on this date.'}</p>
-            </div>}
-            {outcome === 'booked' && c.opportunities.length > 0 && <div className="min-w-0 space-y-1">
+            </FieldStack>}
+            {outcome === 'booked' && c.opportunities.length > 0 && <FieldStack>
               <Label htmlFor="call-project">Opportunity</Label>
               <Select value={work} onValueChange={setWork} required>
-                <SelectTrigger id="call-project" className="h-11 min-w-0"><SelectValue placeholder="Choose work" /></SelectTrigger>
+                <SelectTrigger id="call-project" className="min-w-0"><SelectValue placeholder="Choose work" /></SelectTrigger>
                 <SelectContent className="max-w-[calc(100vw-2rem)]">
                   {c.opportunities.map(o => <SelectItem key={o.id} value={o.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{o.name}</SelectItem>)}
                   <SelectItem className="min-h-11" value="new">Separate project</SelectItem>
                 </SelectContent>
               </Select>
-            </div>}
-            {outcome === 'booked' && c.sites.length > 0 && <div className="min-w-0 space-y-1">
+            </FieldStack>}
+            {outcome === 'booked' && c.sites.length > 0 && <FieldStack>
               <Label htmlFor="call-site">Project site</Label>
               <Select value={site} onValueChange={setSite}>
-                <SelectTrigger id="call-site" className="h-11 min-w-0"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="call-site" className="min-w-0"><SelectValue /></SelectTrigger>
                 <SelectContent className="max-w-[calc(100vw-2rem)]">
                   {!c.propertyId && <SelectItem className="min-h-11" value="unknown">Site to confirm</SelectItem>}
                   {c.sites.map(s => <SelectItem key={s.id} value={s.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{s.address}</SelectItem>)}
                 </SelectContent>
               </Select>
               {site === 'unknown' && <p className="text-small text-ink-muted">The site will need review in Opportunities.</p>}
-            </div>}
-            {outcome === 'booked' && <div className="space-y-1">
+            </FieldStack>}
+            {outcome === 'booked' && <FieldStack>
               <Label htmlFor="call-visit">Consultation date (optional)</Label>
-              <Input className="h-11 min-w-0" type="date" id="call-visit" value={visitOn} onChange={e => setVisitOn(e.target.value)} />
+              <Input className="min-w-0" type="date" id="call-visit" value={visitOn} onChange={e => setVisitOn(e.target.value)} />
               <p className="text-small text-ink-muted">Records a booking in Opportunities. This does not schedule a visit or send a message.</p>
-            </div>}
+            </FieldStack>}
             {outcome === 'pass' && <p className="text-sm text-danger">This closes the lead and its reminders. The contact and history stay on file.</p>}
             {due.length > 1 && <details className="text-small text-ink-muted">
-              <summary className="h-11 cursor-pointer py-3">Saving resolves {due.length} reminders</summary>
+              <DisclosureSummary>Saving resolves {due.length} reminders</DisclosureSummary>
               {due.map(r => <p className="[overflow-wrap:anywhere]" key={r.id}>{shortDate(r.dueOn)} · {r.note || 'Follow-up'}</p>)}
             </details>}
-            <div className="space-y-1">
+            <FieldStack>
               <Label htmlFor="call-note">Note (optional)</Label>
               <Textarea id="call-note" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
-            </div>
+            </FieldStack>
             {mutation.error && <p role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">{mutation.error instanceof ApiError ? mutation.error.message : 'Could not confirm the save. Check Today or retry this outcome.'}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={close}>Cancel</Button>

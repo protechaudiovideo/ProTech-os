@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCreateDocument, useRequestUploadUrl, getListDocumentsQueryKey, getGetDashboardQueryKey } from "@/pages/sign/lib/api";
 import { FileUp, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/pages/sign/components/states";
@@ -85,18 +86,18 @@ export default function DocumentNew() {
           </div>
         ) : (
           <>
-            <button type="button" disabled={busy} className="mt-3 min-h-11 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground">
+            <Button type="button" disabled={busy} className="mt-3">
               Choose a file
-            </button>
+            </Button>
             <p className="mt-2 hidden text-xs text-ink-muted sm:block">Or drop your file here</p>
             <p className="mt-0.5 text-xs text-ink-muted">.pdf or .docx</p>
           </>
         )}
       </div>
-      <div className="mt-5 space-y-1.5">
+      <FieldStack className="mt-5">
         <Label htmlFor="title">Document title</Label>
-        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Theater installation" className="h-9 bg-surface text-base md:text-sm" data-testid="input-title" />
-      </div>
+        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Theater installation" data-testid="input-title" />
+      </FieldStack>
       {error && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2.5 text-small text-destructive" data-testid="text-error">{error}</p>}
       <div className="mt-5 flex gap-2">
         <Button onClick={submit} disabled={!file || !title.trim() || busy} data-testid="button-upload">

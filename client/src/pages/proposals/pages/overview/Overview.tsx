@@ -6,7 +6,7 @@ import { formatDateOnly, formatInstant, todayIn } from '@shared/proposals/dates'
 import { formatCents } from '@shared/proposals/money';
 import type { Workspace } from '@shared/proposals/schemas';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
-import { Banner, EmptyState, Money, PageHeader } from '../../components/ui';
+import { ButtonLink, Banner, EmptyState, Money, PageHeader } from '../../components/ui';
 import { indexWorkspace, useWs } from '../../lib/workspace';
 import { isQuoteExpired, latestVersions, presentedAwaiting, quoteTotal, versionKey } from '../../lib/metrics';
 import './overview.css';
@@ -111,12 +111,12 @@ export default function Overview() {
             title="Start with a client and an opportunity"
             action={
               <div className="row" style={{ justifyContent: 'center' }}>
-                <Link className="btn btn-primary" to="/clients?new=1">
+                <ButtonLink variant="primary"><Link to="/clients?new=1">
                   Add client
-                </Link>
-                <Link className="btn" to="/catalog">
+                </Link></ButtonLink>
+                <ButtonLink><Link to="/catalog">
                   Set up catalog
-                </Link>
+                </Link></ButtonLink>
               </div>
             }
           >

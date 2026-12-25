@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { fieldClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { get, post } from '@/lib/api';
 import { errText, invalidatePhotos } from '../photos/data';
 
@@ -167,7 +167,7 @@ export function ArchiveFolders() {
               </span>
             </label>
             <div className="min-w-0 space-y-1">
-              {options.length ? <select className={fieldClass + ' h-10 w-full min-w-0 truncate px-2'}
+              {options.length ? <select className={nativeSelectClass + ' w-full truncate'}
                 aria-label={'Destination for ' + g.name + ' #' + g.id} data-testid={'archive-folder-select-' + g.id}
                 value={destination ? keyOf(destination) : ''} disabled={pending} onChange={e => choose(e.target.value, false)}>
                 <option value="">Choose a folder</option>
@@ -218,7 +218,7 @@ function ClientSearch({ group, disabled, onPick }: {
       {lookup.length >= 3 && (results.isFetching ? <p role="status">Searching…</p>
         : results.error ? <p role="alert">{errText(results.error)}</p>
         : !options.length ? <p>No matching clients</p>
-        : <select aria-label={'Search results for ' + group.name} className={fieldClass + ' h-10 w-full min-w-0 truncate px-2'}
+        : <select aria-label={'Search results for ' + group.name} className={nativeSelectClass + ' w-full truncate'}
           value="" data-testid={'archive-folder-options-' + group.id} disabled={disabled} onChange={event => {
             const selected = options.find(d => keyOf(d) === event.target.value);
             if (selected) onPick({ ...selected, lookup });
@@ -249,9 +249,9 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
     <details className="min-w-0">
       <DisclosureSummary className="text-brand-ink" data-testid="archive-album-details">Edit album details</DisclosureSummary>
       <div className="space-y-3 rounded-lg bg-secondary/40 p-3">
-        <label className="block space-y-1">
+        <label className={fieldLabelClass}>
           <span className="text-xs font-medium">Original folder</span>
-          <select className={fieldClass + ' h-10 w-full min-w-0 truncate px-2'} data-testid="archive-album-select"
+          <select className={nativeSelectClass + ' w-full truncate'} data-testid="archive-album-select"
             value={album ? selected : ''} disabled={disabled} onChange={e => { reset(); setDraft(null); setSelected(e.target.value); }}>
             <option value="">Choose a folder</option>
             {[...albums].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id).map(a =>
@@ -270,11 +270,11 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
               <p>{album.address || 'No original address'}</p>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="space-y-1 text-xs font-medium">Display name
+              <label className={fieldLabelClass}>Display name
                 <Input value={edit.title} disabled={disabled} placeholder={album.name} data-testid="archive-album-title"
                   onChange={e => change({ title: e.target.value })} />
               </label>
-              <label className="space-y-1 text-xs font-medium">Site address
+              <label className={fieldLabelClass}>Site address
                 <Input value={edit.site} disabled={disabled} placeholder={album.address || 'Optional'} data-testid="archive-album-site"
                   onChange={e => change({ site: e.target.value })} />
               </label>

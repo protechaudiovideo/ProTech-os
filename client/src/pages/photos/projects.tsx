@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 // Photos organised by project, like CompanyCam (PHO-100..106): Worked with opens first. All lists every folder
@@ -88,9 +90,9 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       <PageTools action={access.take && <TakePhotosDialogButton small />} search={
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <input
+          <Input
             value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="text" inputMode="search" enterKeyHint="search"
-            className="h-9 w-full rounded-xl bg-surface-sunk pl-9 pr-8 text-base text-ink placeholder:text-ink-muted md:text-[14px]"
+            className="pl-9 pr-8"
             aria-label="Search projects" data-testid="input-project-search"
           />
           {text && <button className="absolute right-0.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink" onClick={() => setText('')} aria-label="Clear search" data-testid="button-clear-project-search"><X className="size-3.5" /></button>}
@@ -98,9 +100,9 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       } filters={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-surface-sunk px-2.5 text-[13px] font-medium text-ink" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
+            <Button size="sm" variant="outline" className="h-9 shrink-0 px-2.5" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
               <ArrowUpDown className="size-4 text-ink-muted" /><span className="sm:hidden">{{ name: 'A–Z', recent: 'Recent', count: 'Count' }[sort]}</span><span className="max-sm:hidden">{SORTS.find((s) => s.value === sort)!.label}</span>
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Sort by</DropdownMenuLabel>
@@ -110,17 +112,21 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
           </DropdownMenuContent>
         </DropdownMenu>
       } />
-      <div className="mb-3 flex flex-wrap items-center gap-1 sm:gap-1.5" role="group" aria-label="Which projects">
-        {SCOPES.map((s) => (
-          <button
-            key={s.value} onClick={() => setScope(s.value)} aria-pressed={scope === s.value}
-            className={cn('h-8 min-w-8 shrink-0 rounded-full px-2 max-[390px]:px-1 text-[12px] font-medium sm:px-3 sm:text-[13px]', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
-            data-testid={`filter-scope-${s.value}`}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        aria-label="Which projects"
+        className="mb-3 max-sm:[&>button]:px-1 max-[360px]:[&>button]:px-0.5"
+        size="compact"
+        value={scope}
+        onChange={setScope}
+        options={SCOPES.map(({ value, label }) => ({
+          value,
+          ariaLabel: label,
+          label: value === 'worked' ? <span>Worked<span className="max-[390px]:hidden"> with</span></span>
+            : value === 'consultations' ? <span>Consult<span className="max-[390px]:hidden">ation</span>s</span>
+            : label,
+          testId: `filter-scope-${value}`,
+        }))}
+      />
 
       {first && (scope === 'worked' || scope === 'consultations') && (
         <p className="mb-3 px-1 text-[13px] leading-[18px] text-ink-muted" role="status">

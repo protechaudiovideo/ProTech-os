@@ -9,7 +9,7 @@ import { Link } from 'react-router';
 import type { EngineeringLine, EngineeringReview, EngineeringSource, Finding, FindingStatus, Requirement } from '@shared/engineering';
 import type { Quote } from '@shared/proposals/schemas';
 import { Dictation } from '@/pages/photos/Dictation';
-import { Badge, Banner, Button, Dialog, ErrorState, Field, Loading, Select, Textarea, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Dialog, ErrorState, Field, Loading, Select, Textarea, useToast } from '../../components/ui';
 import { ApiError, errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { when } from '../consultations/api';
@@ -233,7 +233,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
           {context.origin === 'dtools' || quote.importedFrom ? 'D-Tools import' : 'ProTech OS'} · {!review.reviewedAt ? 'Unreviewed' : review.stale ? 'Out of date' : review.design?.review === 'incomplete' ? 'Incomplete review' : reviewStatus[status]}
           {review.reviewedAt && ` · ${when(review.reviewedAt)}`}
         </div>
-        <Link className="btn btn-ghost btn-s" to="/engineering">All reviews</Link>
+        <ButtonLink variant="ghost" size="s"><Link to="/engineering">All reviews</Link></ButtonLink>
         <div className="row eng-actions">
           <NetworkPlanner proposalId={quote.id} disabled={dirty} />
           {canEdit && <Button icon={<PencilLine aria-hidden />} disabled={editingDisabled} onClick={() => openEditor()}>Edit intent</Button>}

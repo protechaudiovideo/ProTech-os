@@ -1,27 +1,31 @@
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { post } from '@/lib/api';
 import { CalendarDays, Download } from 'lucide-react';
 import { Group, GroupNote } from '../grouped';
 import { Segmented } from '@/components/ds/segmented';
-import { fieldClass } from '@/components/ui/kit-styles';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Input } from '@/components/ui/input';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/page-chrome';
 import { ServiceTabs } from './common';
 import { Transition } from './Transition';
 import { PLAN_TIERS, planPriceCents, planTier } from '@shared/service';
 import { monitoringOffers } from '@shared/proposals/service-plans';
-import { usd } from '../money/common';
+import { nativeSelect, usd } from '../money/common';
 
 const url = '/api/service/contracts';
 const path = '/service/contracts';
-const input = fieldClass + ' min-h-9 min-w-0 w-full max-w-full px-3 py-1.5';
 const box = 'min-w-0 rounded-xl border bg-card p-4 space-y-3 [overflow-wrap:anywhere]';
 const link = 'text-brand underline-offset-4 hover:underline inline-flex items-center min-h-10';
-const formGrid = 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] [&>label]:min-w-0 [&>label]:grid [&>label]:content-start [&>label]:gap-1.5 [&>label:has(input[type=checkbox])]:flex [&>label:has(input[type=checkbox])]:items-center [&>label:has(input[type=checkbox])]:min-h-9';
+const formGrid = 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]';
+const checkRow = 'flex min-h-9 min-w-0 items-center gap-1.5';
 const day = (d?: string) =>
   d
     ? new Date(d.slice(0, 10) + 'T12:00Z').toLocaleDateString('en-US', {
@@ -160,10 +164,10 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
         <summary className="cursor-pointer py-2.5 font-medium text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</summary>
         <div className={formGrid}>
           {keys.map((k) => (
-            <label key={k}>
+            <label key={k} className={fieldLabelClass}>
               {fieldLabel(k)}
               <select
-                className={input}
+                className={nativeSelect}
                 value={filters[k] ?? ''}
                 onChange={(e) => set({ ...filters, [k]: e.target.value })}
               >
@@ -375,18 +379,20 @@ function Field({
   required?: boolean;
   defaultValue?: string | number;
 }) {
+  const id = useId();
   return (
-    <label>
-      {title}
-      <input
-        className={type === 'date' || type === 'datetime-local' ? input + ' dark:[color-scheme:dark]' : input}
+    <FieldStack>
+      <Label htmlFor={id}>{title}</Label>
+      <Input
+        id={id}
+        className="min-w-0 max-w-full"
         name={name}
         type={type}
         step={type === 'number' ? 'any' : undefined}
         required={required}
         defaultValue={defaultValue}
       />
-    </label>
+    </FieldStack>
   );
 }
 function Terms() {
@@ -409,9 +415,9 @@ function Terms() {
           <Field key={k} name={k} title={fieldLabel(k)} />
         ),
       )}
-      <label>
+      <label className={fieldLabelClass}>
         Renewal
-        <select name="renewal" className={input}>
+        <select name="renewal" className={nativeSelect}>
           <option value="review">Review</option>
           <option value="automatic">Automatic</option>
           <option value="fixed">Fixed term</option>
@@ -581,9 +587,9 @@ function Enroll({ enabled }: { enabled: boolean }) {
       <h2 className="font-semibold">Standalone agreement</h2>
       {!enabled && <p>Preview only. Enrollment is off.</p>}
       <div className={formGrid}>
-        <label>
+        <label className={fieldLabelClass}>
           Property
-          <select className={input} name="siteId" required>
+          <select className={nativeSelect} name="siteId" required>
             <option value="">Select a site</option>
             {data?.sites.map((s) => (
               <option key={s.id} value={s.id}>
@@ -592,10 +598,10 @@ function Enroll({ enabled }: { enabled: boolean }) {
             ))}
           </select>
         </label>
-        <label>
+        <label className={fieldLabelClass}>
           Offering
           <select
-            className={input}
+            className={nativeSelect}
             value={tier}
             onChange={(e) => {
               choose(e.target.value);
@@ -610,9 +616,9 @@ function Enroll({ enabled }: { enabled: boolean }) {
             <option value="negotiated">Negotiated support</option>
           </select>
         </label>
-        <label>
+        <label className={fieldLabelClass}>
           Cadence
-          <select className={input} value={cadence} onChange={(e) => period(e.target.value)}>
+          <select className={nativeSelect} value={cadence} onChange={(e) => period(e.target.value)}>
             {!alarm && <option value="annual">Annual</option>}
             <option value="monthly">Monthly</option>
             <option value="quarterly">Quarterly</option>
@@ -634,9 +640,9 @@ function Enroll({ enabled }: { enabled: boolean }) {
                   : undefined
           }
         />
-        <label>
+        <label className={fieldLabelClass}>
           Billing owner
-          <select className={input} name="billingOwner">
+          <select className={nativeSelect} name="billingOwner">
             {['manual', 'external', 'complimentary', 'stripe'].map((k) => (
               <option key={k} value={k}>{fieldLabel(k)}</option>
             ))}
@@ -652,16 +658,16 @@ function Enroll({ enabled }: { enabled: boolean }) {
         <Field name="provider" title="Provider" />
         <Field name="systemRef" title="Covered system" />
         {alarm && (
-          <label>
+          <label className={checkRow}>
             <input type="checkbox" name="fire" /> Fire explicitly included
           </label>
         )}
         <Terms />
         <Field name="reason" title="Reason" required />
-        <label>
+        <label className={checkRow}>
           <input type="checkbox" name="accepted" /> Signed evidence verified
         </label>
-        <label>
+        <label className={checkRow}>
           <input type="checkbox" name="covered" /> Activate verified coverage only
         </label>
       </div>
@@ -777,7 +783,7 @@ function Actions({ d }: { d: Details }) {
       <h2 className="font-semibold">Manage agreement</h2>
       <select
         aria-label="Contract action"
-        className={input}
+        className={nativeSelect}
         value={a}
         onChange={(e) => {
           set(e.target.value);
@@ -815,9 +821,9 @@ function Actions({ d }: { d: Details }) {
           {a === 'link' ? (
             <Field name="email" title="Verified contact email" required type="email" />
           ) : a === 'draft' ? (
-            <label>
+            <label className={fieldLabelClass}>
               Template
-              <select name="kind" className={input}>
+              <select name="kind" className={nativeSelect}>
                 {[
                   'confirmation',
                   'upcoming',
@@ -854,9 +860,9 @@ function Actions({ d }: { d: Details }) {
           {a === 'manual' && <Field name="invoiceId" title="Settlement invoice ID" required />}
           {['clear', 'replace'].includes(a) && (
             <>
-              <label>
+              <label className={fieldLabelClass}>
                 Tax decision
-                <select name="tax" required={a === 'clear'} className={input} onChange={(e) => setTax(e.target.value)}>
+                <select name="tax" required={a === 'clear'} className={nativeSelect} onChange={(e) => setTax(e.target.value)}>
                   <option value="">Choose</option>
                   <option value="exempt">Verified exempt</option>
                   <option value="verified">Verified inclusive rate</option>
@@ -867,10 +873,10 @@ function Actions({ d }: { d: Details }) {
                   <Field name="taxRateId" title="Approved inclusive Stripe tax rate ID (txr_…)" required />
                 )}
               <Field type="date" name="priorEnd" title="Prior billing end" />
-              <label>
+              <label className={checkRow}>
                 <input type="checkbox" name="priorStopped" required /> No competing collection
               </label>
-              <label>
+              <label className={checkRow}>
                 <input type="checkbox" name="verifiedCredits" required /> Credits confirmed
               </label>
             </>
@@ -879,15 +885,15 @@ function Actions({ d }: { d: Details }) {
             <>
               <Field name="provider" title="Confirmed monitoring provider" required />
               <Field name="system" title="System and scope" required />
-              <label>
+              <label className={checkRow}>
                 <input type="checkbox" name="fire" /> Fire included and confirmed
               </label>
             </>
           )}
           {a === 'review' && (
-            <label>
+            <label className={fieldLabelClass}>
               Review
-              <select name="reviewId" className={input} required>
+              <select name="reviewId" className={nativeSelect} required>
                 {d.reviews
                   .filter((r) => !r.completed_at)
                   .map((r) => (
@@ -909,9 +915,9 @@ function Actions({ d }: { d: Details }) {
           {['change', 'replace'].includes(a) && (
             <>
               <Field name="tier" title="Amended tier" defaultValue={c.tier} required />
-              <label>
+              <label className={fieldLabelClass}>
                 Cadence
-                <select className={input} name="cadence" defaultValue={c.cadence}>
+                <select className={nativeSelect} name="cadence" defaultValue={c.cadence}>
                   <option value="annual">Annual</option>
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>
@@ -920,7 +926,7 @@ function Actions({ d }: { d: Details }) {
               {a === 'change' && (
                 <>
                   <Field name="proration" title="Immediate proration ($)" type="number" />
-                  <label>
+                  <label className={checkRow}>
                     <input type="checkbox" name="approved" /> Immediate change approved
                   </label>
                 </>
@@ -1058,9 +1064,9 @@ export function ContractDetail({ id }: { id: string }) {
 export function SitePicker({ customer, onChange }: { customer: string; onChange: (id: string) => void }) {
   const { data } = useQuery<{ sites: Site[] }>({ queryKey: ['/api/service/sites'] });
   return (
-    <label>
+    <label className={fieldLabelClass}>
       Property
-      <select className={input} onChange={(e) => onChange(e.target.value)}>
+      <select className={nativeSelect} onChange={(e) => onChange(e.target.value)}>
         <option value="">Check site match</option>
         {data?.sites
           .filter((s) => s.customerId === customer)
@@ -1147,14 +1153,14 @@ export function TicketActions({
         ))}
         {p.works && (
           <form className="space-y-3" onSubmit={submit}>
-            <label>
-              Update without credentials
-              <textarea className={input} name="body" required maxLength={1000} />
-            </label>
+            <FieldStack>
+              <Label htmlFor="ticket-update-body">Update without credentials</Label>
+              <Textarea id="ticket-update-body" name="body" rows={2} required maxLength={1000} className="min-h-14" />
+            </FieldStack>
             <div className={formGrid}>
-              <label>
+              <label className={fieldLabelClass}>
                 Channel
-                <select name="channel" className={input}>
+                <select name="channel" className={nativeSelect}>
                   {['staff', 'phone', 'text', 'email', 'in_person'].map((k) => (
                     <option key={k} value={k}>{fieldLabel(k)}</option>
                   ))}
@@ -1165,9 +1171,9 @@ export function TicketActions({
               ))}
               <Field name="updateBy" title="Next update due" type="datetime-local" />
               {p.runs && (
-                <label>
+                <label className={fieldLabelClass}>
                   Coverage basis
-                  <select name="basis" className={input}>
+                  <select name="basis" className={nativeSelect}>
                     <option value="">Keep current</option>
                     {[
                       'review',
@@ -1187,7 +1193,7 @@ export function TicketActions({
               )}
               {p.runs && p.finances && <Field name="cost" title="Cost ($)" type="number" />}
               {['responded', 'confirmed', 'safety', ...(p.runs ? ['visible'] : [])].map((k, i) => (
-                <label key={k} className="capitalize">
+                <label key={k} className={checkRow + ' capitalize'}>
                   <input type="checkbox" name={k} />
                   {['First response made', 'Customer confirmed', 'Safety escalation', 'Show on customer portal'][i]}
                 </label>

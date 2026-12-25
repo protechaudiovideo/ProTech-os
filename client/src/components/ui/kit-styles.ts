@@ -5,10 +5,21 @@
 // Apple-like and small: 14px text, 16px icons at a 1.75 stroke, hairline separators, concentric corners
 // (a 12px surface with 4px padding holds 8px rows).
 
-/** Every field: Input, Textarea and the Select trigger (and native fields, styles/kit-base.css). 36px tall, 12px
- *  corners, the 3:1 control-border edge, a brand edge with a soft 3px halo on focus. */
+/** One field surface. The stylesheet owns the shape, colors, focus and type.
+ * Keep dimensions separate for compact rows, leading icons and compound fields. */
 export const fieldClass =
-  'rounded-lg border border-input bg-transparent text-base md:text-sm placeholder:text-muted-foreground transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50';
+  'kit-field min-w-0 border border-transparent text-sm font-normal placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50';
+
+/** Editors on permanently dark backgrounds, such as a photo canvas. */
+export const darkControlClass =
+  'text-white [--control-face:rgb(255_255_255/0.095)] [--field-focus:rgb(255_255_255/0.6)]';
+
+/** Native dropdowns keep native options and form submission. Width belongs to the caller. */
+export const nativeSelectClass = fieldClass + ' h-9 px-3';
+
+/** Use a label directly around a single control when a separate FieldStack is unnecessary. */
+export const fieldStackClass = 'grid min-w-0 grid-cols-1 content-start gap-y-1.5';
+export const fieldLabelClass = fieldStackClass + ' text-sm font-medium leading-4';
 
 /** Choice controls share a keyboard focus cue without changing their shape. */
 export const choiceClass =

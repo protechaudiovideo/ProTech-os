@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { isManualDraft, unsafeJobMessage, type JobDraft } from '@shared/job-messages';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -64,31 +66,31 @@ function DraftDialog({ data, path, close, saved }: { data:Messages; path:string;
         <DialogTitle>Draft a project email</DialogTitle>
         <DialogDescription>Check the contact, scope and next step. An administrator reviews delivery separately.</DialogDescription>
       </DialogHeader>
-      <div className="space-y-1">
+      <FieldStack>
         <Label htmlFor="comm-recipient">Recipient</Label>
-        <select id="comm-recipient" className="min-h-11 w-full" value={draft.contactId ?? 'client'} onChange={e=>choose(e.target.value === 'client' ? null : e.target.value,draft.kind)}>
+        <select id="comm-recipient" className={nativeSelectClass + ' w-full'} value={draft.contactId ?? 'client'} onChange={e=>choose(e.target.value === 'client' ? null : e.target.value,draft.kind)}>
           {data.audiences.map(person=><option key={person.id ?? 'client'} value={person.id ?? 'client'}>
             {person.audience === 'client' ? 'Client' : 'Builder'} · {person.name}
           </option>)}
         </select>
         <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{recipient?.email}</p>
-      </div>
-      <div className="space-y-1">
+      </FieldStack>
+      <FieldStack>
         <Label htmlFor="comm-template">Purpose</Label>
-        <select id="comm-template" className="min-h-11 w-full" value={draft.kind} onChange={e=>choose(draft.contactId,e.target.value)}>
+        <select id="comm-template" className={nativeSelectClass + ' w-full'} value={draft.kind} onChange={e=>choose(draft.contactId,e.target.value)}>
           {data.templates.filter(t=>t.contactId===draft.contactId).map(t=><option key={t.kind} value={t.kind}>{t.label}</option>)}
         </select>
-      </div>
-      <div className="space-y-1"><Label htmlFor="comm-subject">Subject</Label>
+      </FieldStack>
+      <FieldStack><Label htmlFor="comm-subject">Subject</Label>
         <Input id="comm-subject" maxLength={200} value={draft.subject} onChange={e=>setDraft({...draft,subject:e.target.value})}/>
-      </div>
-      <div className="space-y-1"><Label htmlFor="comm-content">Message</Label>
+      </FieldStack>
+      <FieldStack><Label htmlFor="comm-content">Message</Label>
         <Textarea id="comm-content" rows={7} maxLength={3000} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/>
         <p className="text-[13px] text-muted-foreground">Use the private form under Logins for temporary access.</p>
-      </div>
-      <div className="min-w-0 space-y-1"><Label htmlFor="comm-due">Requested delivery time</Label>
+      </FieldStack>
+      <FieldStack><Label htmlFor="comm-due">Requested delivery time</Label>
         <Input id="comm-due" className="w-full min-w-0" type="datetime-local" value={whenDue} onChange={e=>setWhenDue(e.target.value)}/>
-      </div>
+      </FieldStack>
       {(error || unsafe) && <p role="alert" className="text-sm text-destructive">{unsafe ? 'Remove credentials or private links from this email.' : error}</p>}
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>

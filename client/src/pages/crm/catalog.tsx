@@ -6,6 +6,7 @@ import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -54,7 +55,7 @@ export function ProjectsPage() {
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
             <select value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
-              className="h-9 min-w-0 max-w-48 rounded-lg border bg-surface px-2 max-md:max-w-none max-md:flex-1">
+              className={nativeSelectClass + ' max-w-48 max-md:max-w-none max-md:flex-1'}>
               <option value="">All ({allCount})</option>
               {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
             </select>
@@ -235,19 +236,19 @@ function RackFieldsDialog({ product, onClose, onSaved }: { product: Product; onC
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           {RACK_INPUTS.map((f) => (
-            <label key={f.key} className="space-y-1 text-sm">
+            <label key={f.key} className={fieldLabelClass}>
               <span className="text-xs text-muted-foreground">{f.label}{f.key === 'name' && ' (required)'}</span>
               <Input type="number" min={0} step={f.int ? '1' : (f.step ?? '1')} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} data-testid={`input-rack-${f.key}`} />
             </label>
           ))}
-          <label className="space-y-1 text-sm">
+          <label className={fieldLabelClass}>
             <span className="text-xs text-muted-foreground">Width</span>
             <Select value={width} onValueChange={setWidth}>
               <SelectTrigger aria-label="Width"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="none">Not set</SelectItem><SelectItem value="full">Full width</SelectItem><SelectItem value="half">Half width</SelectItem></SelectContent>
             </Select>
           </label>
-          <label className="space-y-1 text-sm">
+          <label className={fieldLabelClass}>
             <span className="text-xs text-muted-foreground">Rack-mountable</span>
             <Select value={mountable} onValueChange={setMountable}>
               <SelectTrigger aria-label="Rack-mountable"><SelectValue /></SelectTrigger>
@@ -308,23 +309,23 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <h3 className="text-sm font-medium sm:col-span-2">Product details</h3>
           {TEXT_FIELDS.map((f) => (
-            <label key={f.key} className={f.key === 'name' ? 'space-y-1 text-sm sm:col-span-2' : 'space-y-1 text-sm'}>
+            <label key={f.key} className={fieldLabelClass + (f.key === 'name' ? ' sm:col-span-2' : '')}>
               <span className="text-xs text-muted-foreground">{f.label}</span>
               <Input required={f.key === "name"} value={text[f.key]} onChange={(e) => setText({ ...text, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
             </label>
           ))}
           <h3 className="text-sm font-medium sm:col-span-2">Pricing and labor</h3>
           {MONEY_FIELDS.map((f) => (
-            <label key={f.key} className="space-y-1 text-sm">
+            <label key={f.key} className={fieldLabelClass}>
               <span className="text-xs text-muted-foreground">{f.label}</span>
               <Input type="number" min={0} step="0.01" inputMode="decimal" value={prices[f.key]} onChange={(e) => setPrices({ ...prices, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
             </label>
           ))}
-          <label className="space-y-1 text-sm">
+          <label className={fieldLabelClass}>
             <span className="text-xs text-muted-foreground">Install labor (hours each)</span>
             <Input type="number" min={0} step="0.25" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} data-testid="input-product-laborHours" />
           </label>
-          <label className="space-y-1 text-sm sm:col-span-2">
+          <label className={fieldLabelClass + ' sm:col-span-2'}>
             <span className="text-xs text-muted-foreground">Short description</span>
             <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="input-product-description" />
           </label>

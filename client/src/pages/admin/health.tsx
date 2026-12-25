@@ -9,6 +9,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ApiError, get, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -58,7 +60,6 @@ function serviceLabel(c:ConnectionHealth) {
   return 'Optional';
 }
 const states = {connected:'Activity recorded', configured:'Configured', missing:'Setup needed', paused:'Paused', error:'Check failed'};
-const action = 'inline-flex min-h-10 items-center justify-center rounded-xl bg-brand-soft px-3 text-[13px] font-medium text-brand-ink disabled:opacity-50';
 const stamp = (s: string | null) => s ? new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'None recorded';
 
 function Row({name, subtitle, tag, tone, children}: {
@@ -89,9 +90,9 @@ function PackageCheck({carrier}:{carrier:string}) {
       : 'Comparison unavailable. Check the old tracker connection.';
   }});
   return <>
-    <button type="button" className={action} disabled={check.isPending} onClick={()=>check.mutate()}>
+    <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={check.isPending} onClick={()=>check.mutate()}>
       {check.isPending?'Checking…':carrier==='gmail'?'Compare demo with ProTrack':'Verify recent parcel'}
-    </button>
+    </Button>
     {check.data && <p role="status" className="basis-full">{check.data}</p>}
     {check.isError && <p role="alert" className="basis-full">Check unavailable. Try again.</p>}
   </>;
@@ -115,14 +116,14 @@ function AmazonReports({connection, onStart, onCheck}:{connection:ConnectionHeal
   const busy = connect.isPending || verify.isPending;
   return <>
     <p className="basis-full">Amazon reports are read-only. Email tracking and GrokBot continue independently.</p>
-    {connection.canAuthorize === true && <button type="button" className={action} disabled={busy}
+    {connection.canAuthorize === true && <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={busy}
       onClick={()=>{onStart(); verify.reset(); connect.mutate();}}>
       {connect.isPending?'Opening Amazon…':'Connect Amazon Business'}
-    </button>}
-    {connection.status!=='missing' && connection.status!=='paused' && <button type="button" className={action} disabled={busy}
+    </Button>}
+    {connection.status!=='missing' && connection.status!=='paused' && <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={busy}
       onClick={()=>{onStart(); connect.reset(); verify.mutate();}}>
       {verify.isPending?'Checking reports…':'Verify reports'}
-    </button>}
+    </Button>}
     {connect.isError && <p className="basis-full text-destructive" role="alert">
       {connect.error instanceof ApiError ? connect.error.message : 'Could not open Amazon Business authorization. Try again.'}
     </p>}
@@ -136,7 +137,7 @@ function AmazonReports({connection, onStart, onCheck}:{connection:ConnectionHeal
 function Check({url,label}:{url:string,label:string}) {
   const check = useMutation({mutationFn:()=>get<{ok?:boolean,detail?:string,reason?:string}>(url)});
   return <>
-    <button type="button" className={action} disabled={check.isPending} onClick={()=>check.mutate()}>{check.isPending?'Checking…':label}</button>
+    <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={check.isPending} onClick={()=>check.mutate()}>{check.isPending?'Checking…':label}</Button>
     {check.data && <p className="basis-full" role="status">{check.data.detail ?? check.data.reason}</p>}
     {check.isError && <p className="basis-full text-destructive" role="alert">Check unavailable. Refresh and try again.</p>}
   </>;
@@ -148,7 +149,7 @@ function useStorageReview() {
 function StorageReview({scan}:{scan:ReturnType<typeof useStorageReview>}) {
   return <div className="space-y-2">
     <p>Compare database references across apps with the private store’s file list. No file contents are downloaded or changed.</p>
-    <button className={action} disabled={scan.isPending} onClick={()=>scan.mutate()}>{scan.isPending?'Comparing files…':'Compare file list'}</button>
+    <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={scan.isPending} onClick={()=>scan.mutate()}>{scan.isPending?'Comparing files…':'Compare file list'}</Button>
     {scan.isError && <p role="alert">Could not verify the full storage list. Try again later.</p>}
     {scan.data && <div role="status">
       <p className="font-medium text-foreground">{scan.data.total.toLocaleString()} references · {scan.data.missing.toLocaleString()} unmatched</p>
@@ -186,9 +187,9 @@ export function IntegrationHealthPage() {
   const match=(...fields:string[])=>fields.join(' ').toLowerCase().includes(search.trim().toLowerCase());
   const control = (next:Change, reason:string|null) => <>
     {reason && <p className="flex basis-full items-start gap-1.5"><LockKeyhole className="mt-0.5 size-4 shrink-0" />{reason}</p>}
-    {(!reason || !next.enabled) && <button className={action} disabled={save.isPending || query.isError} onClick={()=>setChange(next)}>
+    {(!reason || !next.enabled) && <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={save.isPending || query.isError} onClick={()=>setChange(next)}>
       {next.enabled?'Enable':'Pause'} {next.group==='jobs'?'schedule':'delivery'}
-    </button>}
+    </Button>}
   </>;
   if (tab==='connections') for(const c of data?.connections ?? []) {
     const label=serviceLabel(c);
@@ -200,7 +201,7 @@ export function IntegrationHealthPage() {
       {c.issue && <p className="text-destructive">{c.issue}</p>}
       <p>Last success · {stamp(c.lastSuccess)}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {c.href && <Link href={c.href} className="inline-flex min-h-10 items-center px-2 text-brand-ink">Open settings</Link>}
+        {c.href && <Button asChild variant="link"><Link href={c.href}>Open settings</Link></Button>}
         {c.id==='amazon-business'
           ? <AmazonReports connection={c} onStart={()=>setAmazon(null)} onCheck={()=>void query.refetch()}/>
           : <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>}
@@ -253,7 +254,7 @@ export function IntegrationHealthPage() {
     results.push(<Row key={'f'+f.id} name={f.name} subtitle={f.attention?'Review needed':f.job?'Queue':'Access & data'}
       tag={f.value?.toLocaleString()??'Unavailable'} tone={f.attention?'warn':undefined}>
       <p>{f.detail}</p>
-      {f.href && <Link className={action} href={f.href}>Open {f.href.startsWith('/admin/')?'settings':'app'}</Link>}
+      {f.href && <Button asChild variant="secondary"><Link href={f.href}>Open {f.href.startsWith('/admin/')?'settings':'app'}</Link></Button>}
     </Row>);
   }
   const info = {
@@ -267,9 +268,9 @@ export function IntegrationHealthPage() {
     <div className="mx-auto max-w-3xl space-y-3 pb-6" data-testid="integration-health">
       <PageHeader title="Integration Health"
         description={<span role="status">{data ? data.environment+' · '+(query.isError?'Last known status ':'Checked ')+stamp(data.checkedAt) : query.isLoading?'Checking services…':'Status unavailable'}</span>}
-        actions={<button aria-label="Refresh health" className="grid size-8 place-items-center rounded-lg hover:bg-muted" disabled={query.isFetching} onClick={()=>query.refetch()}>
+        actions={<Button variant="ghost" size="icon" aria-label="Refresh health" className="size-8" disabled={query.isFetching} onClick={()=>query.refetch()}>
           <RefreshCw className={cn('size-4',query.isFetching&&'motion-safe:animate-spin')}/>
-        </button>}
+        </Button>}
       />
       {query.isError && <p role="alert" className="text-sm text-destructive">Refresh failed. Check your access and try again.</p>}
       {amazon && !query.isLoading && <p role={amazon==='connected' && authorized?'status':'alert'}
@@ -297,13 +298,13 @@ export function IntegrationHealthPage() {
           search={
             <div className="relative flex min-w-0 flex-1 items-center">
               <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-              <input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} className="min-w-0 pl-9" value={search} onChange={e=>setSearch(e.target.value)} />
+              <Input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} className="min-w-0 pl-9" value={search} onChange={e=>setSearch(e.target.value)} />
             </div>
           }
         />
-        {tab!=='delivery' && <button className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-muted px-3 text-xs font-medium aria-pressed:bg-brand-soft aria-pressed:text-brand-ink" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
+        {tab!=='delivery' && <Button variant="outline" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
           <CircleAlert className="size-4"/>Needs review
-        </button>}
+        </Button>}
         {save.isError && <p role="alert" className="text-sm text-destructive">Could not change this control. Refresh to check its current status.</p>}
         {save.isSuccess && !query.isError && <p className="text-sm text-brand-ink" role="status">{save.variables.title} {save.variables.enabled?'enabled':'paused'}.</p>}
         <div className="divide-y divide-line rounded-2xl border border-line bg-surface">

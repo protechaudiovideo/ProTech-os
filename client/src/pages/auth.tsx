@@ -1,6 +1,7 @@
 // Sign in, first-run setup, and the invite / password-reset link page.
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -82,10 +83,10 @@ function useSubmit(action: () => Promise<void>) {
 
 function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<typeof Input>) {
   return (
-    <div className="space-y-1.5">
+    <FieldStack>
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} data-testid={`input-${id}`} {...props} />
-    </div>
+    </FieldStack>
   );
 }
 

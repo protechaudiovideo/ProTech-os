@@ -206,7 +206,7 @@
   --app-font-heading: var(--app-font-sans);
   --app-font-serif: Georgia, serif;
   --app-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
-  --radius: 0.75rem; /* 12px: buttons, inputs, cards (design system radius-md) */
+  --radius: 0.75rem; /* Base corner radius for cards and surfaces. */
   --shadow-sm: 0 1px 2px hsl(0 0% 12% / .08); --shadow: 0 1px 3px hsl(0 0% 12% / .10);
   --shadow-md: 0 1px 2px hsl(0 0% 12% / .06), 0 6px 16px -4px hsl(0 0% 12% / .12); --shadow-lg: 0 2px 4px hsl(0 0% 12% / .06), 0 18px 40px -8px hsl(0 0% 12% / .20);
   --shadow-2xs: none; --shadow-xs: none; --shadow-xl: var(--shadow-lg); --shadow-2xl: var(--shadow-lg);
@@ -310,11 +310,14 @@
     inset: -1px;
   }
 
-  /* Does not work on elements with overflow:hidden! */
-  .hover-elevate:not(.no-default-hover-elevate),
-  .active-elevate:not(.no-default-active-elevate),
-  .hover-elevate-2:not(.no-default-hover-elevate),
-  .active-elevate-2:not(.no-default-active-elevate) {
+  /* The overlay needs a containing block. Give positioning utilities priority
+     for actions placed inside a field, photo or other positioned surface. */
+  :where(
+    .hover-elevate:not(.no-default-hover-elevate),
+    .active-elevate:not(.no-default-active-elevate),
+    .hover-elevate-2:not(.no-default-hover-elevate),
+    .active-elevate-2:not(.no-default-active-elevate)
+  ) {
     position: relative;
     z-index: 0;
   }
@@ -417,7 +420,7 @@ html { background: hsl(var(--background)); }
 .mobile-sheet-right { right: 0; padding-right: env(safe-area-inset-right); animation: panel-in-r var(--pt-results-enter) var(--pt-ease-out); }
 .mobile-sheet > aside { width: 100%; flex: 1 1 auto; border: 0; }
 @media (max-width: 767px) {
-  input:not([type="checkbox"]):not([type="radio"]):not([data-sign-field]), select, textarea { font-size: 16px !important; }
+  input:not([type="checkbox"], [type="radio"], [data-sign-field], .kit-field, .kit-filter-control), select, textarea:not(.kit-field) { font-size: 16px !important; }
   .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .app-main pre { max-width: 100%; overflow-x: auto; }
   /* Centred dialogs fit the visible screen (keyboard open). Not what covers the whole height: side sheets, the side
@@ -568,6 +571,14 @@ html { background: hsl(var(--background)); }
 [data-slot="sidebar-container"] [data-slot="sidebar-inner"] { padding-top: var(--safe-top); }
 :root:has([data-shell-header], [data-portal-header]) { scroll-padding-top: var(--shell-header-height); }
 [data-testid="refresh-progress"] { top: var(--top-row-start); }
+/* Lock the document without turning the body into a new scrolling ancestor.
+   Otherwise sticky headers and lists jump when a dialog opens on a scrolled page. */
+@supports (overflow: clip) {
+  @media (min-width: 768px) {
+    html:has(body[data-scroll-locked]) { overflow: hidden !important; }
+    html body[data-scroll-locked] { overflow: clip !important; }
+  }
+}
 .top-row { padding-top: var(--top-row-start); min-height: var(--shell-header-height); flex-shrink: 0; align-items: center; }
 .top-row-divider { box-shadow: inset 0 -1px hsl(var(--border)); }
 [data-shell-header] { padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }

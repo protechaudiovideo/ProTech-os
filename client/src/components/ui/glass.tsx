@@ -1,7 +1,7 @@
-// Use the library for clear controls, navigation, search and compact popup surfaces.
+// Limit the glass renderer to navigation and search hosts.
 // Preserve solid content and system preferences for contrast and transparency.
 import * as React from 'react';
-import { GlassLayer, type GlassOptics } from '@/components/liquid-glass/glass-layer';
+import { GlassLayer } from '@/components/liquid-glass/glass-layer';
 
 
 export { GlassLayer };
@@ -49,7 +49,7 @@ const SOLID_MEDIA = '(prefers-reduced-transparency: reduce), (forced-colors: act
 // Test the host itself. A button in a navigation bar is still an ordinary button,
 // and the results next to a search input are still an ordinary menu.
 function isGlassSurface(node: Element): boolean {
-  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search], [data-clear-menu]');
+  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search]');
 }
 
 /**
@@ -121,109 +121,4 @@ export function useUnderModal(node: Element | null): boolean {
     return subscribeCover(check);
   }, [node]);
   return covered;
-}
-
-/**
- * The frosted glass of every surface that opens over the page (menus, popovers, selects, dialogs, sheets, toasts):
- * the kit's dialog pane (a 10.25px frost, a bend that stays near the rim, a 0.3px line) with a heavier tint in our
- * own surface colour, so text on it keeps 4.5:1 over anything behind it: 86% of white on a light page, 85% of the
- * dark surface on a dark one (see the "Glass" section of docs/design-system/README.md for the worst cases).
- */
-export const SURFACE_TINT = 0.86;
-export const SURFACE_BLUR = 10.25;
-export const SURFACE_OPTICS: GlassOptics = {
-  bendMode: 'radial',
-  borderColor: '#000000',
-  borderAlpha: 0.08,
-  borderWidth: 0.3,
-  outlineAlpha: 0,
-  frostMix: 0.89,
-  frostEdge: 1.15,
-  saturation: 1.2,
-  refraction: 1,
-  bendDepth: 0.7,
-  bendCurve: 12,
-  dispersion: 0,
-  magnify: 0,
-  light: 0,
-  cursorLight: false,
-  shadow: 0,
-  dark: { tint: 0.85, borderColor: '#ffffff', borderAlpha: 0.22 },
-};
-/** The surface's own CSS: tint colour from the theme, and the line between the glass and an input on it. */
-export const SURFACE_STYLE = { '--glass-tint': 'hsl(var(--surface))' } as React.CSSProperties;
-const SURFACE_SHADOW = '0 10px 30px rgb(0 0 0 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08)';
-
-/**
- * The frosted surface layer: render it as the FIRST child of an element marked `data-glass-host` (and
- * `data-glass-surface`). The element keeps its own solid CSS look until the glass draws, and for good without WebGL2.
- */
-export function GlassSurfaceLayer({ backdrop, shadow = true }: { backdrop?: string; shadow?: boolean }) {
-  return (
-    <>
-      {/* Other glass behind the surface (a button, the + button) is left out of its picture: under a heavy frost it
-          would only show as a smear of its canvas. */}
-      <GlassLayer material="clear" tint={SURFACE_TINT} blur={SURFACE_BLUR} swell={false} pull={false} optics={SURFACE_OPTICS} backdrop={backdrop} except="[data-glass-host]" />
-      {/* The drop shadow, under the glass: the host's own box-shadow goes once the glass draws. */}
-      {shadow && <span aria-hidden data-glass-shadow="" className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ zIndex: -2, boxShadow: SURFACE_SHADOW }} />}
-    </>
-  );
-}
-
-/** The props that make an element a glass surface host (with GlassSurfaceLayer as its first child). */
-export function surfaceHostProps(on: boolean, style?: React.CSSProperties) {
-  return on
-    ? { 'data-glass-host': '', 'data-glass-surface': '', style: { ...SURFACE_STYLE, ...style } }
-    : { style };
-}
-
-/**
- * A surface that scrolls (a dialog with a long form) stays solid: glass is for what floats, and a canvas inside a
- * scrolling box would scroll with it. True while the element's content is taller than its box. The glass canvas and
- * its shadow are left out of the measure (they reach past the box on purpose).
- */
-export function useOverflowing(el: HTMLElement | null, active: boolean): boolean {
-  const [over, setOver] = React.useState(false);
-  React.useLayoutEffect(() => {
-    if (!active || !el) return;
-    const check = () => {
-      const pad = parseFloat(getComputedStyle(el).paddingBottom) || 0;
-      let bottom = 0;
-      for (const child of Array.from(el.children) as HTMLElement[]) {
-        if (child instanceof HTMLCanvasElement || child.hasAttribute('data-glass-shadow') || child.tagName === 'STYLE') continue;
-        const pos = getComputedStyle(child).position;
-        if (pos === 'absolute' || pos === 'fixed') continue;
-        bottom = Math.max(bottom, child.offsetTop + child.offsetHeight);
-      }
-      setOver(bottom + pad > el.clientHeight + 1);
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    for (const child of Array.from(el.children)) ro.observe(child);
-    const mo = new MutationObserver(() => {
-      for (const child of Array.from(el.children)) ro.observe(child);
-      check();
-    });
-    mo.observe(el, { childList: true });
-    return () => {
-      ro.disconnect();
-      mo.disconnect();
-    };
-  }, [el, active]);
-  return active && over;
-}
-
-/**
- * A pane that opens over the page (a dialog, an alert, a bottom sheet): frosted glass while its content fits, solid
- * while it scrolls (a long form). On glass its own scrolling is switched off (the content fits, and a canvas in a
- * scrolling box would scroll with it), unless the call site clips it with `overflow-hidden`. Returns whether it is
- * glass and the props to spread on it (style included: pass the pane's own style in).
- */
-export function useGlassPane<T extends HTMLElement>(forwarded: React.Ref<T> | undefined, className: string | undefined, style?: React.CSSProperties) {
-  const host = useGlassHost<T>(true, forwarded);
-  const over = useOverflowing(host.node, host.on);
-  const on = host.on && !over;
-  const clips = /(^|\s)overflow-hidden(\s|$)/.test(className ?? '');
-  return { on, ref: host.ref, props: surfaceHostProps(on, on && !clips ? { ...style, overflow: 'visible' } : style) };
 }

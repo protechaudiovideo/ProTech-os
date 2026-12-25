@@ -1,60 +1,48 @@
-/* Kit base (docs/design-system/README.md "Controls"): what makes the native controls and the icons that pages use
-   directly look like the shared kit (components/ui, kit-styles.ts), without editing the pages.
-
-   Scope: only the signed-in app, which renders the shell's [data-shell-main]. The client-facing pages (the proposal
-   document, the portal, /pay, /c, /i, a signer's link) never render it, so they keep their own look. Inside the
-   app, the Proposals module (.fl-root) has its own field styles and the proposal document, and anything marked
-   [data-kit-off] is left alone too.
-
-   Imported from main.tsx after index.css, so the cascade layers (base, utilities) are the ones index.css declares. */
-
-/* 1. Icons. One stroke for every lucide icon in the app: 1.75 (Apple's regular weight at 16px), instead of lucide's
-   default 2. An icon given its own stroke (strokeWidth={2.5}, or a stroke-* class) keeps it. Sizes come from the
-   kit: 16px in buttons, menu rows and fields. */
+/* Native controls keep platform behavior. Shared form surfaces and focus are
+   defined alongside the other control tokens in clear-control.css. */
 @layer base {
   :where(:root:has([data-shell-main])) svg.lucide[stroke-width="2"] {
     stroke-width: 1.75;
   }
-}
 
-/* 2. Native fields that pages render without any class: the kit's field (Input, Select trigger). Zero specificity,
-   so any class at all wins. */
-@layer base {
+  /* Unadorned controls in the staff shell are the fallback for legacy forms.
+     Inputs in custom editors and document previews opt in through the kit. */
   :where(:root:has([data-shell-main])) :where(
-    select:not([class]):not([multiple]),
+    select:not([class], [multiple], [size]:not([size="1"])),
     textarea:not([class]),
-    input:not([class]):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])
-  ):where(:not(.fl-root *, [data-kit-off] *)) {
+    input:not([class], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])
+  ):where(:not(.fl-root *, [data-kit-off] *, [data-design-search] *, [data-sign-field])) {
+    min-width: 0;
     min-height: 36px;
-    padding: 4px 12px;
-    border: 1px solid hsl(var(--control-border));
-    border-radius: var(--radius);
-    background-color: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
+    padding: 4px var(--control-inset);
+    border: 1px solid transparent;
+    border-radius: var(--control-pill);
+    background-color: var(--control-face);
+    font-size: var(--control-text);
+    line-height: var(--control-leading);
   }
   :where(:root:has([data-shell-main])) :where(textarea:not([class])):where(:not(.fl-root *, [data-kit-off] *)) {
-    padding: 8px 12px;
+    padding-block: 8px;
+    border-radius: var(--field-multiline-radius);
   }
-
-  /* Native checkboxes, radios and sliders take the brand blue. */
-  :where(:root:has([data-shell-main])) :where(input[type="checkbox"], input[type="radio"], input[type="range"]):where(:not(.fl-root *, [data-kit-off] *)) {
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"]):where(:not([data-kit-off] *)) {
     accent-color: hsl(var(--brand));
   }
-
-  /* The open list of a native select follows the theme (a transparent select would otherwise show light text on the
-     system's white list in dark mode). */
-  :where(:root:has([data-shell-main])) :where(select option, select optgroup) {
+  :where(:root.dark) :where(input[type="checkbox"],input[type="radio"],select):where(:not([data-kit-off] *)) {
+    color-scheme: dark;
+  }
+  :where(select option, select optgroup):where(:not([data-kit-off] *)) {
     background-color: hsl(var(--surface));
     color: hsl(var(--ink));
   }
 }
 
-/* 3. Every native single select in the app: the kit's chevron instead of the browser's arrow (which differs on
-   iPhone, Mac and Windows), with room for it on the right, and the kit's 12px corners. Unlayered on purpose: it must
-   beat the pages' own px-2 and rounded-md utilities. Multi-line selects (multiple, size > 1) keep the native look. */
-:root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), [style*="background"], .fl-root *, [data-kit-off] *) {
+/* Use one indicator for single-choice dropdowns, including public forms.
+   Never paint another chevron over a control in a custom editor. */
+:root select:not([multiple], [size]:not([size="1"]), [style*="background"], [data-kit-off] *):is(
+  .kit-field, [data-kit-native], .kit-filter-control, [data-shell-main] :not(.fl-root *),
+  [data-radix-popper-content-wrapper] select, [role="dialog"] select:not(.fl-root *)
+) {
   -webkit-appearance: none;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -63,52 +51,23 @@
   background-size: 16px 16px;
   padding-right: 32px;
   text-overflow: ellipsis;
-  border-radius: var(--radius);
   cursor: pointer;
 }
-:root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *):disabled {
-  cursor: not-allowed;
-  opacity: .5;
-}
-
-/* Match the kit's keyboard focus cue without adding the browser outline over it.
-   Native multi-select lists and custom editors retain their own treatment. */
-:root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *):focus-visible {
-  outline: 2px solid transparent;
-  border-color: hsl(var(--ring));
-  box-shadow: 0 0 0 3px hsl(var(--ring) / .2);
-}
+:root select:disabled { cursor: not-allowed; }
 :root:has([data-shell-main]) button[data-kit-choice]:focus-visible {
   outline: 2px solid transparent;
 }
-:root:has([data-shell-main]) button[data-kit-choice][role="checkbox"]:focus-visible {
-  border-radius: 5px;
-}
-:root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible {
-  border-radius: 999px;
-}
-:root:has([data-shell-main]) button[data-kit-select]:focus-visible {
-  outline: 2px solid transparent;
-  border-radius: var(--radius);
-}
+:root:has([data-shell-main]) button[data-kit-choice][role="checkbox"]:focus-visible { border-radius: 5px; }
+:root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible { border-radius: 999px; }
 @media (forced-colors: active) {
-  :root:has([data-shell-main]) select:not([multiple], [size]:not([size="1"]), .fl-root *, [data-kit-off] *) {
-    appearance: auto;
-    background-image: none;
-    padding-right: 4px;
+  :root select:not([multiple], [size]:not([size="1"]), [data-kit-off] *) {
+    appearance: auto !important;
+    background-image: none !important;
+    padding-right: 4px !important;
   }
 }
-/* Native fields that copied the kit's old look (rounded-md, the grey page ground): the kit's corners, and the same
-   see-through ground as Input, so a native select next to an Input looks the same on a card and on the page. */
-:root:has([data-shell-main]) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"])).rounded-md:not(.fl-root *, [data-kit-off] *) {
-  border-radius: var(--radius);
-}
-:root:has([data-shell-main]) :is(textarea, input:not([type="checkbox"], [type="radio"], [type="range"])).bg-background:not(.fl-root *, [data-kit-off] *, [data-glass-surface] *) {
-  background-color: transparent;
-}
 
-/* 4. Menu rows and select-list rows show focus with their soft blue highlight, not the page-wide focus ring
-   (index.css :focus-visible, unlayered, which would otherwise draw a thick ring around the chosen row). */
+/* Menu choices indicate focus with the selected row fill. */
 :is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]):focus-visible {
   outline: none;
 }

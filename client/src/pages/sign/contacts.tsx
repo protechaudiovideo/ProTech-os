@@ -8,6 +8,7 @@ import { Loader2, Plus, Search, Trash2, Users } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -119,16 +120,16 @@ export default function Contacts() {
         }}>
           <DialogHeader><DialogTitle ref={dialogTitle} tabIndex={-1} className="outline-none">{form.id ? "Edit contact" : "Add contact"}</DialogTitle><DialogDescription>Used to fill recipient details quickly.</DialogDescription></DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></div>
-            <div className="space-y-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></div>
+            <FieldStack><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></FieldStack>
+            <FieldStack><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></FieldStack>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div className="space-y-2"><Label>Role</Label>
+              <FieldStack><Label htmlFor="c-role">Role</Label>
                 <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as Role })}>
-                  <SelectTrigger aria-label="Role" data-testid="select-contact-role"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="c-role" aria-label="Role" data-testid="select-contact-role"><SelectValue /></SelectTrigger>
                   <SelectContent>{Object.values(ContactInputRole).map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2"><Label htmlFor="c-co">Company</Label><Input id="c-co" value={form.company} maxLength={150} onChange={(e) => setForm({ ...form, company: e.target.value })} data-testid="input-contact-company" /></div>
+              </FieldStack>
+              <FieldStack><Label htmlFor="c-co">Company</Label><Input id="c-co" value={form.company} maxLength={150} onChange={(e) => setForm({ ...form, company: e.target.value })} data-testid="input-contact-company" /></FieldStack>
             </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
           </div>

@@ -1,4 +1,5 @@
 import { SearchSurface } from '@/components/ui/design-surface';
+import { DirectorySearch } from '../DirectoryTools';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -446,18 +447,13 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
             )}
             <div className="le-search">
               <SearchSurface>
-                <div className="input-affix">
-                  <span className="affix" aria-hidden>
-                    <Search size={16} />
-                  </span>
-                  <Input
-                    type="search"
-                    aria-label="Search lines"
-                    placeholder="Search quote items"
-                    value={view.query}
-                    onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
-                  />
-                </div>
+                <DirectorySearch
+                  inline
+                  label="Search lines"
+                  placeholder="Search quote items"
+                  value={view.query}
+                  setValue={query => setView(v => ({ ...v, query }))}
+                />
               </SearchSurface>
             </div>
             {!disabled && (

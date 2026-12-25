@@ -5,7 +5,7 @@ import { ClipboardList, ExternalLink } from 'lucide-react';
 import type { DesignFee, DesignReview, Drawing } from '@shared/engineering-design';
 import { formatCents } from '@shared/proposals/money';
 import { publicationsKey } from '../../components/proposal/api';
-import { Badge, Banner, Button, Dialog, Field, Input, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Dialog, Field, Input, useToast } from '../../components/ui';
 import { osFetch } from '../../lib/osApi';
 import { errorMessage } from '../../lib/api';
 import { LayoutPreview } from './LayoutPreview';
@@ -58,10 +58,10 @@ function Links({ drawings, quoteId }: { drawings: Drawing[] | null; quoteId: str
     <>
       {drawings?.map((item) => (
         <li key={item.url}>
-          <a className="btn btn-ghost" href={item.url} target="_blank" rel="noopener noreferrer">
+          <ButtonLink variant="ghost"><a href={item.url} target="_blank" rel="noopener noreferrer">
             {item.label}
             <ExternalLink size={15} aria-label="Opens in a new tab" />
-          </a>
+          </a></ButtonLink>
           {item.plan && (
             <Button size="s" onClick={() => preview(item.plan?.id)}>
               Preview locations
@@ -208,19 +208,19 @@ export function DesignChecks({ design, disabled }: { design: DesignReview; disab
                   : 'Mock up all locations on available plans. Confirm scale and measure actual cable routes.'}
               </p>
               {design.layoutUrl && (
-                <a className="btn btn-ghost" href={design.layoutUrl}>
+                <ButtonLink variant="ghost"><a href={design.layoutUrl}>
                   Open floor plans
-                </a>
+                </a></ButtonLink>
               )}
               {hasRack && design.rackUrl && (
-                <a className="btn btn-ghost" href={design.rackUrl}>
+                <ButtonLink variant="ghost"><a href={design.rackUrl}>
                   Open Rack Builder
-                </a>
+                </a></ButtonLink>
               )}
               {!design.layoutUrl && layouts !== null && design.editable && (
-                <Link className="btn btn-ghost" to={'/quotes/' + quoteId + '?tab=protech'}>
+                <ButtonLink variant="ghost"><Link to={'/quotes/' + quoteId + '?tab=protech'}>
                   Check the job link in Pricing &amp; client
-                </Link>
+                </Link></ButtonLink>
               )}
             </li>
             <Links drawings={layouts} quoteId={quoteId} />

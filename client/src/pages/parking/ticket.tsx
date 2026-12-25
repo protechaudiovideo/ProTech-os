@@ -1,3 +1,4 @@
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 // One parking ticket (PKT-020..PKT-024, PKT-041, PKT-060): the photos, what Claude read with what to check, the
 // fields to correct (before payment), where it stands (Ben's decision, Penny's claim and report), and its history.
 // Right after the upload this page asks the server to read it and shows "Reading the ticket…" meanwhile.
@@ -141,7 +142,7 @@ export function TicketPage({ id }: { id: string }) {
                       const o = INPUT[f] ?? {};
                       const wide = f === 'violationText' || f === 'location' || f === 'agency';
                       return (
-                        <label key={f} className={cn('block min-w-0 text-sm', wide && 'col-span-2')}>
+                        <label key={f} className={cn(fieldLabelClass, 'text-sm', wide && 'col-span-2')}>
                           <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
                             {TICKET_FIELD_LABELS[f]}
                             {flag === 'low_confidence' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Check this</span>}
@@ -152,7 +153,8 @@ export function TicketPage({ id }: { id: string }) {
                             value={d[f]} type={o.type ?? 'text'} inputMode={o.inputMode} placeholder={o.placeholder} maxLength={o.max}
                             disabled={!t.can.edit || save.isPending}
                             onChange={(e) => setDraft({ ...d, [f]: o.upper ? e.target.value.toUpperCase() : e.target.value })}
-                            className={cn('mt-1 h-9', (flag === 'low_confidence' || flag === 'unreadable') && 'border-amber-500', MONEY_FIELDS.includes(f) && 'font-mono')}
+                            data-field-tone={flag === 'low_confidence' || flag === 'unreadable' ? 'attention' : undefined}
+                            className={MONEY_FIELDS.includes(f) ? 'tabular-nums' : undefined}
                             data-testid={`input-ticket-${f}`}
                           />
                         </label>
@@ -250,9 +252,9 @@ function MarkPaidDialog({ t, onClose, onDone }: { t: ParkingTicketView; onClose:
       <DialogContent className="max-w-md" data-testid="dialog-mark-paid">
         <DialogHeader><DialogTitle>Mark paid</DialogTitle><DialogDescription>Paid outside Penny (at the window, or a ticket from another agency).</DialogDescription></DialogHeader>
         <div className="space-y-3">
-          <label className="block text-sm">Amount paid (dollars)<Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 h-11 text-base" /></label>
-          <label className="block text-sm">Confirmation number<Input value={conf} onChange={(e) => setConf(e.target.value)} className="mt-1 h-11 text-base" /></label>
-          <label className="block text-sm">Note<Input value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 h-11 text-base" /></label>
+          <label className={cn(fieldLabelClass, 'text-sm')}>Amount paid (dollars)<Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+          <label className={cn(fieldLabelClass, 'text-sm')}>Confirmation number<Input value={conf} onChange={(e) => setConf(e.target.value)} /></label>
+          <label className={cn(fieldLabelClass, 'text-sm')}>Note<Input value={note} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>

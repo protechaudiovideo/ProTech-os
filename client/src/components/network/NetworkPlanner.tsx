@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Network } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { get } from '@/lib/api';
 import type { NetworkPlan, NetworkResult } from '@shared/network-types';
@@ -45,6 +46,12 @@ export function NetworkPlanner({ proposalId, projectId, disabled, className }: P
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+  const label = (
+    <>
+      <Network aria-hidden size={16} />
+      Network Planner
+    </>
+  );
   return (
     <Dialog
       open={open}
@@ -52,9 +59,12 @@ export function NetworkPlanner({ proposalId, projectId, disabled, className }: P
         if (!busy) setOpen(v);
       }}
     >
-      <DialogTrigger type="button" disabled={disabled} className={className ?? 'btn'} data-testid="network-launch">
-        <Network aria-hidden size={16} />
-        Network Planner
+      <DialogTrigger asChild type="button" disabled={disabled} data-testid="network-launch">
+        {className ? (
+          <button className={className}>{label}</button>
+        ) : (
+          <Button variant="outline" className="max-[360px]:[&_svg]:hidden">{label}</Button>
+        )}
       </DialogTrigger>
       <DialogContent
         className="w-[calc(100%-1rem)] max-w-[1400px] max-h-[calc(100dvh-1rem)] p-0 gap-0"

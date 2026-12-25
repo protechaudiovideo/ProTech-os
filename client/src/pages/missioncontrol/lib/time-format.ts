@@ -1,4 +1,4 @@
-// Mission Control: the app's `artifacts/mission-control/src/lib/time-format.ts`, copied unchanged.
+// Mission Control keeps New York time on every display, including compact phone dates.
 export const DISPLAY_TIME_ZONE = 'America/New_York';
 
 function nyYmd(d: Date): [number, number, number] {
@@ -44,12 +44,12 @@ export function formatTimeNY(at: string | Date): string {
   });
 }
 
-export function formatDateNY(at: string | Date): string {
+export function formatDateNY(at: string | Date, length: 'long' | 'short' = 'long'): string {
   const d = typeof at === 'string' ? new Date(at) : at;
   return d.toLocaleDateString('en-US', {
     timeZone: DISPLAY_TIME_ZONE,
-    weekday: 'long',
-    month: 'long',
+    weekday: length,
+    month: length,
     day: 'numeric',
   });
 }

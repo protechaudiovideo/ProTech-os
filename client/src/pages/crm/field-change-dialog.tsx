@@ -3,6 +3,7 @@ import { CalendarDays } from 'lucide-react';
 import { ReviewFields, emptyReview, reviewComplete, type ReviewDraft } from './change-review';
 import { FIELD_RATE_CENTS, fieldPrice, needsOwnerReview, type ChangeReview, type FieldChangeInput } from '@shared/field-change';
 import { formatCents, parseUsdToCents } from '@shared/proposals/money';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -128,7 +129,7 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
                 if (value === 'correction') setReview({ ...review, ourMistake: true });
               }} aria-label="Reason for change" className="gap-0 divide-y">
                 {(['addition', 'missed', 'correction', 'courtesy'] as const).map(value => (
-                  <Label key={value} className="flex min-h-11 items-center gap-3">
+                  <Label key={value} className="flex min-h-9 items-center gap-3">
                     <RadioGroupItem value={value} />{fieldKinds[value]}
                     {value === 'courtesy' && <span className="ml-auto text-[13px] font-normal text-muted-foreground">No charge</span>}
                   </Label>
@@ -136,39 +137,41 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
               </RadioGroup>
             )}
             <ReviewFields prefix="field" value={review} set={setReview} correction={kind === 'correction'} />
-            <div className="space-y-1">
+            <FieldStack>
               <Label htmlFor="field-description">{courtesy ? 'Private job note' : 'Scope for the client'}</Label>
               <Textarea id="field-description" maxLength={1500} value={description} onChange={e => setDescription(e.target.value)}
                 placeholder={courtesy ? 'Rebooted the router' : 'Mount and connect the patio TV.'} />
               <p className="text-[13px] text-muted-foreground">
                 {courtesy ? 'A proposed courtesy needs Ben’s decision. It stays private.' : kind === 'addition' ? 'Use standard equipment for client requests.' : parent ? 'Include only the additional work and equipment.' : 'Choose suitable equipment. Request any discount on the next screen.'}
               </p>
-            </div>
+            </FieldStack>
             <FieldEquipment jobId={jobId} items={items} onChange={setItems} />
           </>
         )}
         {step === 'estimate' && (
           <>
             <div className="space-y-1">
-              <Label htmlFor="field-minutes">{parent ? 'Extra crew time (minutes)' : 'Estimated crew time (minutes)'}</Label>
-              <Input id="field-minutes" className="h-11" inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} />
-              {!validTime && <p className="text-[13px] text-destructive">Enter 0 to 60,000 whole minutes.</p>}
-              <Label className="flex min-h-11 items-center gap-2">
+              <FieldStack>
+                <Label htmlFor="field-minutes">{parent ? 'Extra crew time (minutes)' : 'Estimated crew time (minutes)'}</Label>
+                <Input id="field-minutes" inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} />
+                {!validTime && <p className="text-[13px] text-destructive">Enter 0 to 60,000 whole minutes.</p>}
+              </FieldStack>
+              <Label className="flex min-h-9 items-center gap-2">
                 <Checkbox checked={trip} onCheckedChange={v => { setTrip(v === true); setSchedule(''); }} /> Separate trip
                 <span className="ml-auto text-[13px] font-normal text-muted-foreground">{trip ? '1 hr minimum' : '30 min on site'}</span>
               </Label>
               <p className="text-[13px] text-muted-foreground">Crew labor rounds to the nearest half hour at {formatCents(FIELD_RATE_CENTS, { whole: true })}/hr. {trip ? 'The trip minimum also applies to equipment delivery.' : 'Enter 0 for equipment only.'}</p>
             </div>
             <div className="space-y-2">
-              {!courtesy && <>
-              <Label htmlFor="field-discount">Proposed discount ($, optional)</Label>
-              <Input id="field-discount" className="h-11" placeholder="0.00" inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
-              {reduction === null && <p className="text-[13px] text-destructive">Enter a positive dollar amount.</p>}
-              </>}
-              {(courtesy || !!reduction) && <>
+              {!courtesy && <FieldStack>
+                <Label htmlFor="field-discount">Proposed discount ($, optional)</Label>
+                <Input id="field-discount" placeholder="0.00" inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} />
+                {reduction === null && <p className="text-[13px] text-destructive">Enter a positive dollar amount.</p>}
+              </FieldStack>}
+              {(courtesy || !!reduction) && <FieldStack>
                 <Label htmlFor="field-reason" className="block">{courtesy ? 'Reason for courtesy (private)' : 'Reason for discount (private)'}</Label>
-                <Input id="field-reason" className="h-11" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
-              </>}
+                <Input id="field-reason" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
+              </FieldStack>}
             </div>
             {price && (
               <div className="space-y-1 rounded-lg bg-muted p-3 text-sm tabular-nums" aria-live="polite">
@@ -183,9 +186,11 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
             {!courtesy && <div className="space-y-2">
               <p className="flex items-center gap-2 text-sm font-medium"><CalendarDays className="size-4" />Job schedule</p>
               <div className="text-[13px] text-muted-foreground">{calendar}</div>
-              <Label className="block" htmlFor="field-schedule">Timing for the client</Label>
-              <Input id="field-schedule" className="h-11" placeholder={trip ? 'Return Friday afternoon' : 'Today after approval'} maxLength={500} value={schedule} onChange={e => setSchedule(e.target.value)} />
-              <p className="text-[13px] text-muted-foreground">Check <a href="/my-day" target="_blank" rel="noopener noreferrer" className="underline">crew availability</a> first. This does not book a visit.</p>
+              <FieldStack>
+                <Label className="block" htmlFor="field-schedule">Timing for the client</Label>
+                <Input id="field-schedule" placeholder={trip ? 'Return Friday afternoon' : 'Today after approval'} maxLength={500} value={schedule} onChange={e => setSchedule(e.target.value)} />
+                <p className="text-[13px] text-muted-foreground">Check <a href="/my-day" target="_blank" rel="noopener noreferrer" className="underline">crew availability</a> first. This does not book a visit.</p>
+              </FieldStack>
             </div>}
           </>
         )}

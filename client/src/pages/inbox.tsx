@@ -3,10 +3,10 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, HelpCircle, Send, X } from 'lucide-react';
+import { Check, ExternalLink, HelpCircle, X } from 'lucide-react';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ReplyField } from '@/components/ui/reply-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ModuleTabs, PageHeader } from '@/components/page-chrome';
 import { useToast } from '@/hooks/use-toast';
@@ -142,6 +142,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
     onError: (err) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Please try again.', variant: 'destructive' }),
   });
   const approval = item.needsPerson;
+  const bodyId = 'inbox-body-' + item.id;
   const long = (item.body?.length ?? 0) > 280;
   const open = item.status === 'open';
 
@@ -192,7 +193,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
   }
 
   return (
-    <div className={cn('space-y-2.5 px-4 py-3', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
+    <div className={cn('space-y-2.5 px-4 py-3 [overflow-wrap:anywhere]', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-ink-muted">
           <StatusBadge tone={approval && open ? 'warn' : 'neutral'} dot={false}>{item.typeLabel}</StatusBadge>
           {item.job && <Link href={`/projects/${item.job.id}`} className="inline-flex min-h-8 items-center font-medium text-ink underline-offset-2 hover:underline">{item.job.name}</Link>}
@@ -202,15 +203,24 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         <div>
           <p className="break-words text-[15px] font-semibold leading-[21px] text-ink" data-testid={`text-inbox-title-${item.id}`}>{item.title}</p>
           {item.body && (
-            <>
-              <p className={cn('mt-0.5 whitespace-pre-line text-small text-ink-muted', long && !more && 'line-clamp-4')}>{item.body}</p>
-              {long && <button className="inline-flex min-h-8 items-center text-[12px] font-medium text-brand" onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
-            </>
+            <p id={bodyId} className={cn('mt-0.5 whitespace-pre-line text-small text-ink-muted', long && !more && 'line-clamp-4')}>
+              {item.body}
+            </p>
           )}
-          {item.evidenceUrl && (
-            /^https:\/\//i.test(item.evidenceUrl)
-              ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-[12px] font-medium text-brand" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why? <ExternalLink className="size-3" /></a>
-              : <Link href={item.evidenceUrl} className="inline-flex min-h-8 items-center gap-1 text-[12px] font-medium text-brand" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why?</Link>
+          {(long || item.evidenceUrl) && (
+            <div className="flex flex-wrap items-center gap-x-4 text-small font-medium text-brand-ink">
+              {long && (
+                <button type="button" aria-controls={bodyId} aria-expanded={more}
+                  className="inline-flex min-h-8 items-center hover:underline" onClick={() => setMore(!more)}>
+                  {more ? 'Less' : 'More'}
+                </button>
+              )}
+              {item.evidenceUrl && (
+                /^https:\/\//i.test(item.evidenceUrl)
+                  ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 hover:underline" data-testid={`link-inbox-why-${item.id}`}><HelpCircle aria-hidden className="size-3.5" /> Why? <ExternalLink aria-hidden className="size-3" /></a>
+                  : <Link href={item.evidenceUrl} className="inline-flex min-h-8 items-center gap-1 hover:underline" data-testid={`link-inbox-why-${item.id}`}><HelpCircle aria-hidden className="size-3.5" /> Why?</Link>
+              )}
+            </div>
           )}
         </div>
 
@@ -251,10 +261,16 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
                   ))}
                 </div>
               )}
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) answer.mutate({ answer: own.trim() }); }}>
-                <Input value={own} onChange={(e) => setOwn(e.target.value)} placeholder="Or type your own answer" aria-label="Your answer" className="h-9" data-testid={`input-answer-${item.id}`} />
-                <Button type="submit" size="sm" variant="outline" disabled={!own.trim() || answer.isPending} aria-label="Send answer" data-testid={`button-send-${item.id}`}><Send /></Button>
-              </form>
+              <ReplyField
+                label="Your answer"
+                sendLabel="Send answer"
+                value={own}
+                onChange={setOwn}
+                pending={answer.isPending}
+                onSend={answerText => answer.mutate({ answer: answerText })}
+                inputTestId={`input-answer-${item.id}`}
+                sendTestId={`button-send-${item.id}`}
+              />
             </div>
           )
         ) : null}

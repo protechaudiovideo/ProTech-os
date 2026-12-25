@@ -22,16 +22,10 @@
   gap: 10px;
   align-items: end;
 }
-.fl-root .eng-observation :is(select, textarea) {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  border-radius: 8px;
-  padding: 9px;
-  border: 1px solid currentColor;
-  color: inherit;
-  background: transparent;
-  font: inherit;
+.fl-root .eng-observation label:not(.row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--control-gap);
 }
 .fl-root .eng-example {
   border-left: 3px solid var(--accent);
@@ -40,8 +34,5 @@
 @media (max-width: 600px) {
   .fl-root .eng-part {
     grid-template-columns: 1fr;
-  }
-  .fl-root .eng-observation :is(input, select, textarea) {
-    font-size: 16px;
   }
 }

@@ -4,6 +4,10 @@ import { useState, type FormEvent } from 'react';
 import type { EngineeringReview } from '@shared/engineering';
 import type { BenchTask, BenchView, TestEquipment } from '@shared/engineering-tests';
 import { get, post } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import './bench-tests.css';
 
 const endpoint = '/api/engineering/tests';
@@ -45,11 +49,11 @@ function NewTest({ review, save, room }: { review: EngineeringReview; save: Save
       >
         <label>
           Required behavior
-          <input required name="title" maxLength={160} placeholder="Play the Control4 source in the remote room" />
+          <Input required name="title" maxLength={160} placeholder="Play the Control4 source in the remote room" />
         </label>
         <label>
           Due
-          <select name="due">
+          <select data-kit-native="" className={nativeSelectClass} name="due">
             <option value="critical">Before presentation · critical</option>
             <option value="later">On receipt · before installation</option>
           </select>
@@ -69,26 +73,26 @@ function NewTest({ review, save, room }: { review: EngineeringReview; save: Save
           <div className="bench-pair" key={i}>
             <label>
               Step {i + 1}
-              <input name={'step' + i} required />
+              <Input name={'step' + i} required />
             </label>
             <label>
               Expected result
-              <input name={'expect' + i} required />
+              <Input name={'expect' + i} required />
             </label>
           </div>
         ))}
         <div className="bench-actions">
           {steps < 12 && (
-            <button type="button" onClick={() => set(steps + 1)}>
+            <Button type="button" variant="outline" onClick={() => set(steps + 1)}>
               Add step
-            </button>
+            </Button>
           )}
           {steps > 1 && (
-            <button type="button" onClick={() => set(steps - 1)}>
+            <Button type="button" variant="outline" onClick={() => set(steps - 1)}>
               Remove last step
-            </button>
+            </Button>
           )}
-          <button className="bench-primary">Create test</button>
+          <Button type="submit">Create test</Button>
         </div>
       </form>
     </details>
@@ -138,7 +142,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
           >
             <label>
               Confirmed source
-              <select name="stock">
+              <select data-kit-native="" className={nativeSelectClass} name="stock">
                 <option value="">Demo or loaner</option>
                 {line.stock
                   .filter((s) => s.free)
@@ -151,13 +155,13 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
             </label>
             <label>
               Loaner reference or contact
-              <input name="reference" />
+              <Input name="reference" />
             </label>
             <label>
               Quantity on hand
-              <input name="quantity" type="number" min="1" max={need} defaultValue={need} required />
+              <Input name="quantity" type="number" min="1" max={need} defaultValue={need} required />
             </label>
-            <button>Confirm availability</button>
+            <Button type="submit" variant="outline">Confirm availability</Button>
           </form>
           {view.buyer && view.purchaseHold && <p role="status">{view.purchaseHold}</p>}
           {view.buyer && !view.purchaseHold && (
@@ -182,31 +186,31 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
               >
                 <label>
                   Vendor
-                  <input name="vendor" required />
+                  <Input name="vendor" required />
                 </label>
                 <div className="bench-pair">
                   <label>
                     Quantity
-                    <input name="quantity" type="number" min="1" max={need} defaultValue={need} required />
+                    <Input name="quantity" type="number" min="1" max={need} defaultValue={need} required />
                   </label>
                   <label>
                     Total including tax and freight ($)
-                    <input name="total" type="number" step=".01" min=".01" required />
+                    <Input name="total" type="number" step=".01" min=".01" required />
                   </label>
                 </div>
                 <label>
                   Purpose and availability checks
-                  <input name="purpose" required />
+                  <Input name="purpose" required />
                 </label>
                 <label>
                   Payment and return terms
-                  <input name="terms" required />
+                  <Input name="terms" required />
                 </label>
                 <label>
                   Return by
-                  <input name="returnBy" type="date" required />
+                  <Input name="returnBy" type="date" required />
                 </label>
-                <button>Request approval</button>
+                <Button type="submit" variant="outline">Request approval</Button>
               </form>
             </details>
           )}
@@ -234,31 +238,31 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
             ) : null}
             <div className="bench-actions">
               {view.purchaseOwner && o.status === 'requested' && !o.approvalHold && (
-                <button onClick={() => order('approve')}>Approve exact cart</button>
+                <Button type="button" variant="outline" onClick={() => order('approve')}>Approve exact cart</Button>
               )}
               {view.purchaseOwner && ['requested', 'approved', 'claimed'].includes(o.status) && (
-                <button onClick={() => order('decline')}>Decline cart</button>
+                <Button type="button" variant="outline" onClick={() => order('decline')}>Decline cart</Button>
               )}
               {o.status === 'approved' && !o.approvalHold && (
-                <button onClick={() => order('claim')}>Claim for manual ordering</button>
+                <Button type="button" variant="outline" onClick={() => order('claim')}>Claim for manual ordering</Button>
               )}
             </div>
             {o.canRecordPlacement && !o.approvalHold && (
               <form onSubmit={submit((v) => order('placed', { reference: v.get('reference') }))}>
                 <label>
                   Vendor order number
-                  <input required name="reference" />
+                  <Input required name="reference" />
                 </label>
-                <button>Record order placed externally</button>
+                <Button type="submit" variant="outline">Record order placed externally</Button>
               </form>
             )}
             {o.status === 'placed' && (
               <form onSubmit={submit((v) => order('received', { quantity: Number(v.get('quantity')) }))}>
                 <label>
                   Total physically received to date
-                  <input required name="quantity" type="number" min="1" max={o.quantity} />
+                  <Input required name="quantity" type="number" min="1" max={o.quantity} />
                 </label>
-                <button>Record receipt</button>
+                <Button type="submit" variant="outline">Record receipt</Button>
               </form>
             )}
           </details>
@@ -277,9 +281,9 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
             >
               <label>
                 Return or handback reference
-                <input name="reference" required />
+                <Input name="reference" required />
               </label>
-              <button>Record handback</button>
+              <Button type="submit" variant="outline">Record handback</Button>
             </form>
           )}
           {view.inventory && u.source !== 'loaner' && (
@@ -296,7 +300,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
               {u.source === 'order' && (
                 <label>
                   Matching Inventory record
-                  <select name="stock" required>
+                  <select data-kit-native="" className={nativeSelectClass} name="stock" required>
                     <option value="">Choose stock location</option>
                     {line.stock.map((s) => (
                       <option value={s.id} key={s.id}>
@@ -306,17 +310,17 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
                   </select>
                 </label>
               )}
-              <button>Return to stock</button>
+              <Button type="submit" variant="outline">Return to stock</Button>
             </form>
           )}
           {view.owner && u.source !== 'loaner' && line.itemId && task.outcome === 'passed' && !task.stale && (
-            <button
+            <Button type="button" variant="outline"
               onClick={() =>
                 save({ action: 'dispose', unitId: u.id, disposition: 'allocated', destination: line.itemId })
               }
             >
               Approve allocation to job locker
-            </button>
+            </Button>
           )}
         </details>
       ))}
@@ -355,7 +359,7 @@ function Test({ task: t, view, save }: Panel) {
             <a href={'/proposals/quotes/' + encodeURIComponent(t.quoteId) + '?tab=engineering'}>Open proposal</a>
             <label>
               Assigned to
-              <select value={t.assignee ?? ''} onChange={(e) => save({ action: 'assign', assignee: e.target.value })}>
+              <select data-kit-native="" className={nativeSelectClass} value={t.assignee ?? ''} onChange={(e) => save({ action: 'assign', assignee: e.target.value })}>
                 <option disabled value="">
                   Choose a tester
                 </option>
@@ -389,9 +393,9 @@ function Test({ task: t, view, save }: Panel) {
           <form onSubmit={submit((v) => save({ action: 'redesign', note: v.get('note') }))}>
             <label>
               How did you verify that the revised design removes this requirement?
-              <textarea name="note" required minLength={10} />
+              <Textarea rows={2} name="note" required minLength={10} />
             </label>
-            <button>Confirm verified redesign</button>
+            <Button type="submit" variant="outline">Confirm verified redesign</Button>
           </form>
         )}
         {t.canTest && !t.stale && (
@@ -410,23 +414,23 @@ function Test({ task: t, view, save }: Panel) {
             >
               <label>
                 {t.measurement ? 'Site and access conditions' : 'Conditions, firmware and setup'}
-                <textarea name="conditions" required />
+                <Textarea rows={2} name="conditions" required />
               </label>
               {t.steps.map((s, i) => (
                 <label key={i}>
                   {t.measurement ? (i === 0 ? 'Route and measured length with units' : 'Cable type and installation notes') : 'Observed at step ' + (i + 1)}
-                  <textarea name="observation" required placeholder={t.measurement
+                  <Textarea rows={2} name="observation" required placeholder={t.measurement
                     ? (i === 0 ? 'Closet to entry, 65 ft. Enter one measured run per line.' : 'Cat6, label and terminate both ends.')
                     : undefined} />
                 </label>
               ))}
               <label>
                 Private photo or evidence link (optional)
-                <input name="proof" type="url" placeholder="https://" />
+                <Input name="proof" type="url" placeholder="https://" />
               </label>
               <label>
                 Result
-                <select name="outcome" defaultValue="" required>
+                <select data-kit-native="" className={nativeSelectClass} name="outcome" defaultValue="" required>
                   <option disabled value="">
                     Choose outcome
                   </option>
@@ -439,7 +443,7 @@ function Test({ task: t, view, save }: Panel) {
                     ))}
                 </select>
               </label>
-              <button className="bench-primary">Save evidence</button>
+              <Button type="submit">Save evidence</Button>
             </form>
           </details>
         )}
@@ -512,7 +516,7 @@ export function BenchTests({
   if (error)
     return (
       <div className="bench-tests" role="alert">
-        {error.message} <button onClick={() => void refetch()}>Retry tests</button>
+        {error.message} <Button type="button" variant="outline" onClick={() => void refetch()}>Retry tests</Button>
       </div>
     );
   const tasks =
@@ -538,14 +542,14 @@ export function BenchTests({
       {update.error && (
         <p role="alert">
           {update.error.message}{' '}
-          <button
+          <Button type="button" variant="outline"
             onClick={() => {
               update.reset();
               void refetch();
             }}
           >
             Refresh tests
-          </button>
+          </Button>
         </p>
       )}
     </section>

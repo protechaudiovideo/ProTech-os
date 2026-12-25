@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -145,7 +146,7 @@ export function SendToClientDialog({ kind, id, open, onOpenChange, title }: { ki
           <DialogDescription>{title}. They get a private link where they can review it, accept, sign and pay.</DialogDescription>
         </DialogHeader>
         {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-          <div className="space-y-4 text-sm">
+          <div className="space-y-3 text-sm">
             {(emailHold || textHold) && (
               <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200" data-testid="text-held-warning">
                 {emailHold && <p>{emailHold.replace(' Nothing was sent.', '')}</p>}
@@ -153,26 +154,27 @@ export function SendToClientDialog({ kind, id, open, onOpenChange, title }: { ki
                 {!reviews.length && <p className="mt-1">Requests on a paused channel are recorded as held.</p>}
               </div>
             )}
-            <div className="space-y-2">
-              <Label>Who gets it</Label>
+            <FieldStack role="group" aria-labelledby="send-recipients">
+              <span id="send-recipients" className="font-medium leading-4">Who gets it</span>
               {!data.recipients.length && <p className="text-muted-foreground">This customer has no email or mobile number yet.</p>}
               {data.recipients.map((r, n) => (
-                <div key={n} className="rounded-md border p-2">
+                <div key={n} className="min-w-0 rounded-md border p-2 [overflow-wrap:anywhere]">
                   <p className="font-medium">{r.name}</p>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                    {r.email && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={emails.includes(r.email)} onCheckedChange={() => toggle(emails, setEmails, r.email!)} data-testid={`check-email-${n}`} /> <Mail className="size-3.5" /> {r.email}</label>}
+                    {r.email && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={emails.includes(r.email)} onCheckedChange={() => toggle(emails, setEmails, r.email!)} data-testid={`check-email-${n}`} /> <Mail className="size-3.5 shrink-0" /> <span>{r.email}</span></label>}
                     {r.phone && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={phones.includes(r.phone)} onCheckedChange={() => toggle(phones, setPhones, r.phone!)} data-testid={`check-phone-${n}`} /> <MessageSquare className="size-3.5" /> Text {r.phone}</label>}
                   </div>
                 </div>
               ))}
-              <Input type="email" placeholder="Another email address (optional)" value={extra} onChange={(e) => setExtra(e.target.value)} className="h-10" data-testid="input-extra-email" />
-            </div>
-            <div className="space-y-1.5">
+              <Input type="email" aria-label="Another email address (optional)" placeholder="Another email address (optional)"
+                value={extra} onChange={(e) => setExtra(e.target.value)} data-testid="input-extra-email" />
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="send-message">Message</Label>
-              <Textarea id="send-message" rows={reviews.length ? 4 : 8} value={message}
+              <Textarea id="send-message" rows={reviews.length ? 4 : 8} aria-describedby="send-message-help" value={message}
                 onChange={(e) => { setMessage(e.target.value); setReviewed([]); }} data-testid="input-send-message" />
-              <p className="text-xs text-muted-foreground">{'{firstName}'} and {'{title}'} are filled in for you. The link goes under the message.</p>
-            </div>
+              <p id="send-message-help" className="text-xs text-muted-foreground">{'{firstName}'} and {'{title}'} are filled in for you. The link goes under the message.</p>
+            </FieldStack>
             {reviews.map(r => (
               <div key={r.id} className="space-y-2 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
                 <p className="font-medium">{r.channel === 'sms' ? 'Text' : 'Email'} to {r.recipient}</p>
@@ -201,8 +203,8 @@ export function SendToClientDialog({ kind, id, open, onOpenChange, title }: { ki
           </div>
         )}
         <DialogFooter className="gap-2 sm:gap-2">
-          <Button variant="outline" className="h-10" disabled={!!busy || !data} onClick={() => void act('link')} data-testid="button-copy-portal-link"><Copy /> Copy link</Button>
-          <Button className="h-10" disabled={!!busy || !data || blocked || (!emails.length && !phones.length && !extra.trim())} onClick={() => void act('send')} data-testid="button-send-client"><Send /> {busy === 'send' ? 'Sending…' : reviews.length ? 'Send again' : 'Send'}</Button>
+          <Button variant="outline" disabled={!!busy || !data} onClick={() => void act('link')} data-testid="button-copy-portal-link"><Copy /> Copy link</Button>
+          <Button disabled={!!busy || !data || blocked || (!emails.length && !phones.length && !extra.trim())} onClick={() => void act('send')} data-testid="button-send-client"><Send /> {busy === 'send' ? 'Sending…' : reviews.length ? 'Send again' : 'Send'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

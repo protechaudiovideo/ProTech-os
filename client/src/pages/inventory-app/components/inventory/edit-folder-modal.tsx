@@ -22,9 +22,8 @@ import {
 import { Loader2 } from "lucide-react";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/pages/inventory-app/lib/utils";
+import { IconPicker, IconColors } from "./icon-picker";
 import type { Folder as FolderType } from "@shared/schema/inventory";
-import { folderIcons } from "./add-folder-modal";
 
 const editFolderSchema = z.object({
   name: z.string().min(1, "Folder name is required"),
@@ -33,18 +32,6 @@ const editFolderSchema = z.object({
 });
 
 type EditFolderFormData = z.infer<typeof editFolderSchema>;
-
-const iconColorOptions = [
-  { name: "Default", value: null },
-  { name: "Blue", value: "#3b82f6" },
-  { name: "Green", value: "#22c55e" },
-  { name: "Purple", value: "#a855f7" },
-  { name: "Orange", value: "#f97316" },
-  { name: "Red", value: "#ef4444" },
-  { name: "Teal", value: "#14b8a6" },
-  { name: "Pink", value: "#ec4899" },
-  { name: "Indigo", value: "#6366f1" },
-];
 
 interface EditFolderModalProps {
   open: boolean;
@@ -139,30 +126,8 @@ export function EditFolderModal({ open, onOpenChange, folder }: EditFolderModalP
                   <FormItem className="flex-1 min-w-[200px]">
                     <FormLabel>Icon</FormLabel>
                     <FormControl>
-                      <div className="max-h-48 overflow-y-auto rounded-md border p-2">
-                        <div className="grid grid-cols-8 gap-1.5" data-testid="edit-icon-picker">
-                          {folderIcons.map((iconItem) => {
-                            const IconComponent = iconItem.icon;
-                            const isSelected = field.value === iconItem.name;
-                            return (
-                              <button
-                                key={iconItem.name}
-                                type="button"
-                                onClick={() => field.onChange(iconItem.name)}
-                                className={cn(
-                                  "w-8 h-8 rounded-md flex items-center justify-center transition-colors",
-                                  isSelected
-                                    ? "bg-primary text-primary-foreground"
-                                    : "bg-muted hover:bg-muted/80"
-                                )}
-                                data-testid={`edit-icon-option-${iconItem.name}`}
-                              >
-                                <IconComponent className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                      <IconPicker kind="folder" testId="edit-icon-picker" testPrefix="edit-icon-option-"
+                        value={field.value} onPick={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -176,27 +141,8 @@ export function EditFolderModal({ open, onOpenChange, folder }: EditFolderModalP
                   <FormItem>
                     <FormLabel>Icon Color</FormLabel>
                     <FormControl>
-                      <div className="flex flex-wrap gap-1.5">
-                        {iconColorOptions.map((colorOption) => (
-                          <button
-                            key={colorOption.name}
-                            type="button"
-                            onClick={() => field.onChange(colorOption.value)}
-                            className={cn(
-                              "w-8 h-8 rounded-md flex items-center justify-center transition-all border",
-                              (field.value === colorOption.value || (!field.value && !colorOption.value))
-                                ? "ring-2 ring-primary ring-offset-2"
-                                : "hover:scale-110"
-                            )}
-                            style={{
-                              backgroundColor: colorOption.value || "hsl(var(--muted))",
-                              borderColor: colorOption.value ? colorOption.value : "hsl(var(--border))",
-                            }}
-                            data-testid={`edit-folder-icon-color-${colorOption.name.toLowerCase()}`}
-                            title={colorOption.name}
-                          />
-                        ))}
-                      </div>
+                      <IconColors testPrefix="edit-folder-icon-color-"
+                        value={field.value} onPick={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
 import ts from 'typescript';
-import { inspectControls, inventoryFor, renderControls, additions } from './ui-controls.mjs';
+import { inspectControls, inventoryFor, renderControls, additions, unapprovedFields } from './ui-controls.mjs';
 
 const root = 'client/src';
 const target = 'docs/design-system/surface-coverage.md';
@@ -55,7 +55,7 @@ for (const [file, routes] of Object.entries(exceptional)) {
 const bases = new Map();
 const guardScreens = new Set([
   ...exceptional['App.tsx'].map(([, screen]) => screen),
-  'Route', 'SignedInRoutes', 'ProposalsApp', 'Suspense', 'BrandLogo', 'Redirect',
+  'Route', 'SignedInRoutes', 'ProposalsApp', 'Suspense', 'BrandLogo', 'Button', 'Redirect',
 ]);
 for (const text of sources.values()) {
   for (const [, name, value] of text.matchAll(/export const (\w+_BASE) = ['"](\/[^'"]*)['"]/g)) bases.set(name, value);
@@ -222,10 +222,14 @@ if (process.argv.includes('--list-controls')) {
     for (const [family, lines] of sites) console.log(file, family, lines.join(', '));
   }
 }
+const fieldIssues = unapprovedFields(entries);
+if (fieldIssues.length) {
+  throw new Error('Use a shared field or explicitly review the specialist editor.\n' + fieldIssues.join('\n'));
+}
 const snapshot = renderControls(entries);
 if (process.argv.includes('--write-components')) writeFileSync(components, snapshot);
 const baseline = readFileSync(components, 'utf8');
 const added = additions(entries, baseline);
 if (added.length) throw new Error('Review these local controls against /design before updating ' + components + ':\n' + added.join('\n'));
-if (snapshot !== baseline) console.warn('Removed or informational sites changed. Review and refresh with --write-components.');
-console.log('Checked local control usage in ' + entries.size + ' files.');
+if (snapshot !== baseline) console.warn('Removed or informational sites changed. You can refresh the counts with --write-components at the next review.');
+console.log('Checked component usage in ' + entries.size + ' files.');

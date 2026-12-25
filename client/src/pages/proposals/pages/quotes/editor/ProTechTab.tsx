@@ -11,7 +11,7 @@ import { checkPricingRules } from '@shared/proposals/pricing-rules';
 import { currentHandoff, HandoffPanel, useProjectHandoff } from '../../../components/protech/ProjectHandoff';
 import { formatInstant } from '@shared/proposals/dates';
 import type { Opportunity, Project, Quote, Workspace } from '@shared/proposals/schemas';
-import { Badge, Banner, Button, Field, Select, useToast } from '../../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Field, Select, useToast } from '../../../components/ui';
 import { errorMessage } from '../../../lib/api';
 import { WORKSPACE_KEY } from '../../../lib/workspace';
 import { publicationsKey } from '../../../components/proposal/api';
@@ -109,9 +109,9 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
               <ul className="os-issues" data-testid="list-rule-issues">
                 {[...blocking, ...issues.filter(i => !i.blocking)].map((i) => (
                   <li key={i.key} className={i.blocking ? 'is-blocking' : 'is-warning'}>{i.blocking ? <AlertCircle aria-hidden /> : <AlertTriangle aria-hidden />} <span>{i.message}
-                    {i.blocking && <button type="button" className="ml-2 min-h-9 font-medium underline" onClick={() => onFix(i.key)}>
+                    {i.blocking && <Button variant="link" className="ml-2 min-h-9" onClick={() => onFix(i.key)}>
                       {i.key === 'pending_equipment' ? 'Review products' : i.key === 'validity' ? 'Edit validity' : i.key === 'discount' ? 'Edit discount' : i.key === 'service_plan' ? 'Review plans' : 'Review lines'}
-                    </button>}
+                    </Button>}
                   </span></li>
                 ))}
               </ul>
@@ -164,7 +164,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
         <p className="small muted">The rack design belongs to the job. Before acceptance the job waits at the Proposal stage; acceptance creates the equipment list from this proposal.</p>
         <div className="row">
           <Button icon={<Server aria-hidden />} pending={busy === 'job'} onClick={() => void designRacks()} data-testid="button-design-racks">Design racks</Button>
-          {h && handoff.data?.canOpenJob && <a className="btn" href={`/projects/${h.coreProjectId}`} data-testid="link-open-job"><ExternalLink aria-hidden /> Open job</a>}
+          {h && handoff.data?.canOpenJob && <ButtonLink><a href={`/projects/${h.coreProjectId}`} data-testid="link-open-job"><ExternalLink aria-hidden /> Open job</a></ButtonLink>}
         </div>
       </section>
 
@@ -180,7 +180,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
           <>
             <p className="small muted">Sharing marks the proposal Presented and puts this copy on the customer’s private page. They can accept and sign there. You send the link yourself.</p>
             {dirty && <Banner kind="warn">Save your changes before sharing.</Banner>}
-            {blocking.length > 0 && <Banner kind="warn">Resolve {blocking.length} pricing {blocking.length === 1 ? 'issue' : 'issues'} before sharing. <button type="button" className="underline" onClick={() => document.getElementById('os-rules-h')?.scrollIntoView({ block: 'center' })}>Review issues</button></Banner>}
+            {blocking.length > 0 && <Banner kind="warn">Resolve {blocking.length} pricing {blocking.length === 1 ? 'issue' : 'issues'} before sharing. <Button variant="link" data-tap="inline" onClick={() => document.getElementById('os-rules-h')?.scrollIntoView({ block: 'center' })}>Review issues</Button></Banner>}
             <div className="row">
               <Button variant="primary" icon={<Share2 aria-hidden />} pending={busy === 'share'} disabled={pendingProducts || dirty || blocking.length > 0 || (quote.status !== 'open' && quote.status !== 'presented')} onClick={() => void share(false)} data-testid="button-share-client">
                 {latest ? 'Share the current version' : 'Share with the client'}

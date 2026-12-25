@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/ds/segmented";
 import { PageTools } from "@/shell/PageTools";
 // Origin Project Builder (ORG-055..067), inside the "Speaker & amp calculator" page (plan 5.11). The engine and the
 // app's behaviour are unchanged; the fields, cards, buttons and dialogs use the shared ProTech OS look (DES-005), and
@@ -6,6 +7,8 @@ import { JobLink, jobLabel } from "@/components/job-link";
 import { attachDesignToJob, PendingJobField, usePresetJob } from "@/components/design-job";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { fieldClass, menuItemClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { JobRef } from "@shared/job-links";
@@ -37,15 +40,16 @@ const cardHeaderStyle: React.CSSProperties = {
   padding: "8px 14px",
 };
 
-/** The shared field box (components/ui/input): label above, a 36px rounded box with the input border. */
-const fieldBox = "flex h-9 w-full items-center rounded-lg border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
+// Quantity and wattage are compact numeric editors. The wattage field also
+// contains the long-wire switch, so its wrapper owns the single field edge.
+const fieldBox = cn(fieldClass, "kit-filter flex h-9 w-full items-center px-3");
 const fieldLabel = "mb-1.5 block text-sm font-medium leading-none";
 
 function QuasarField({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("q-field flex min-w-0 flex-col", className)}>
+    <div className={cn("flex min-w-0 flex-col", className)}>
       <span className={fieldLabel}>{label}</span>
-      <div className={cn(fieldBox, "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50")}>{children}</div>
+      <div className={fieldBox}>{children}</div>
     </div>
   );
 }
@@ -60,82 +64,93 @@ function QuasarSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  useEffect(() => {
-    if (open && listRef.current) {
-      const active = listRef.current.querySelector('[data-active="true"]');
-      if (active) active.scrollIntoView({ block: "nearest" });
-    }
-    if (open && searchable) {
-      setSearch("");
-      setTimeout(() => inputRef.current?.focus(), 0);
-    }
-  }, [open, searchable]);
-
   const selected = options.find(o => o.value === value);
-  const displayText = selected?.label || placeholder;
-
   const filtered = searchable && search
     ? options.filter(o => o.label.toLowerCase().includes(search.toLowerCase()))
     : options;
 
-  return (
-    <div ref={ref} className={cn("relative min-w-0", className)}>
-      <span className={fieldLabel}>{label}</span>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => !disabled && setOpen(!open)}
-        data-testid={`select-${label.toLowerCase()}`}
-        aria-label={label}
-        aria-expanded={open}
-        className={cn(fieldBox, "justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50", open && "border-ring ring-[3px] ring-ring/50")}
-      >
-        <span className={cn("truncate", selected ? "text-foreground" : "text-muted-foreground")}>
-          {displayText}
-        </span>
-        <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition-transform", open && "rotate-180")} />
-      </button>
+  const choose = (option: QOption) => {
+    if (option.disabled) return;
+    onChange(option.value);
+    setOpen(false);
+    setSearch("");
+  };
 
-      {open && (
-        <div
-          ref={listRef}
-          className="absolute left-0 right-0 z-50 mt-1 flex flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md"
-          style={{ maxHeight: 300, top: "100%" }}
+  return (
+    <div className={cn("min-w-0", className)}>
+      <span className={fieldLabel}>{label}</span>
+      <Popover open={open} onOpenChange={next => { setOpen(next); setSearch(""); }}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button" variant="outline" size="sm"
+            disabled={disabled}
+            data-testid={`select-${label.toLowerCase()}`}
+            aria-label={label}
+            aria-description={selected?.label}
+            title={selected?.label}
+            className={cn("h-9 w-full justify-between gap-1 text-left font-normal", searchable ? "px-2.5" : "px-1.5")}
+          >
+            <span className={cn("truncate", selected ? "text-foreground" : "text-muted-foreground")}>
+              {selected?.label || placeholder}
+            </span>
+            <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition-transform", open && "rotate-180")} />
+          </Button>
+        </PopoverTrigger>
+
+        {/* Keep each picker inside its speaker group. The popover flips and limits
+            its list to the available space above or below the trigger. */}
+        <PopoverContent
+          portalled={false}
+          align="start"
+          collisionPadding={8}
+          aria-label={label}
+          className="flex flex-col overflow-hidden p-1"
+          style={{
+            width: "max(8.5rem, var(--radix-popover-trigger-width))",
+            maxHeight: "min(300px, var(--radix-popover-content-available-height))",
+          }}
+          onOpenAutoFocus={e => {
+            const active = listRef.current?.querySelector<HTMLButtonElement>('[data-active="true"]:enabled');
+            const target = inputRef.current || active;
+            if (target) {
+              e.preventDefault();
+              target.focus({ preventScroll: true });
+              active?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+          onKeyDown={e => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const items = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []);
+            if (!items.length) return;
+            e.preventDefault();
+            const index = items.findIndex(item => item === e.target);
+            if (index === 0 && e.key === "ArrowUp" && inputRef.current) return inputRef.current.focus();
+            const next = e.key === "ArrowDown" ? (index + 1) % items.length : index <= 0 ? items.length - 1 : index - 1;
+            items[next].focus();
+          }}
         >
           {searchable && (
-            <div className="border-b p-1.5">
-              <input
+            <div className="border-b pb-1">
+              <Input
                 ref={inputRef}
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${label.toLowerCase()}...`}
                 data-testid={`input-search-${label.toLowerCase()}`}
-                className="h-8 w-full rounded-sm border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
+                aria-label={`Search ${label.toLowerCase()}`}
+                className="h-8"
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setOpen(false);
-                  if (e.key === "Enter" && filtered.length === 1 && !filtered[0].disabled) {
-                    onChange(filtered[0].value);
-                    setOpen(false);
-                  }
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (filtered.length === 1) choose(filtered[0]);
                 }}
               />
             </div>
           )}
-          <div className="overflow-y-auto" style={{ maxHeight: searchable ? 240 : 260 }}>
+          <div ref={listRef} className="min-h-0 overflow-y-auto overscroll-contain">
             {filtered.length === 0 ? (
               <div className="px-3 py-2 text-sm text-muted-foreground">No results</div>
             ) : (
@@ -146,11 +161,10 @@ function QuasarSelect({
                   data-active={opt.value === value ? "true" : undefined}
                   data-testid="option"
                   disabled={opt.disabled}
-                  onClick={() => {
-                    if (!opt.disabled) { onChange(opt.value); setOpen(false); }
-                  }}
+                  aria-pressed={opt.value === value}
+                  onClick={() => choose(opt)}
                   className={cn(
-                    "w-full rounded-sm px-3 py-1.5 text-left text-sm transition-colors",
+                    menuItemClass, "w-full",
                     opt.value === value
                       ? "bg-accent font-medium text-accent-foreground"
                       : opt.disabled
@@ -163,8 +177,8 @@ function QuasarSelect({
               ))
             )}
           </div>
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -787,12 +801,12 @@ export default function ProjectBuilder() {
             {zoneFields.map((zone, zIndex) => (
               <div key={zone.id} style={cardStyle} data-testid={`card-zone-${zIndex}`}>
                 <div className="flex items-center justify-between" style={cardHeaderStyle}>
-                  <input
+                  <Input
                     {...form.register(`zones.${zIndex}.name`)}
                     placeholder="Zone Name"
                     data-testid={`input-zone-name-${zIndex}`}
                     aria-label="Zone name"
-                    className="h-8 w-48 min-w-0 rounded-md border border-transparent bg-transparent px-2 text-sm font-semibold outline-none transition-colors placeholder:text-muted-foreground hover:border-input focus:border-ring focus:bg-background"
+                    className="h-8 w-48 min-w-0"
                   />
                   <div className="flex items-center gap-1">
                     <button type="button" title="Duplicate zone" onClick={() => {
@@ -804,7 +818,7 @@ export default function ProjectBuilder() {
                     }} className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--primary))] transition-colors p-1" data-testid={`button-duplicate-zone-${zIndex}`}>
                       <Copy className="w-4 h-4" />
                     </button>
-                    <button type="button" onClick={() => removeZone(zIndex)} data-testid={`button-remove-zone-${zIndex}`} className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] transition-colors p-1">
+                    <button type="button" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] transition-colors p-1">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -863,20 +877,22 @@ export default function ProjectBuilder() {
                 <div className="flex items-center justify-between" style={cardHeaderStyle}>
                   <span className="text-sm font-semibold">System rack</span>
                   <div className="flex items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
                       onClick={() => {
                         generateRackPdf(effectiveResult(result, danteSwaps, optimalSwaps), projectName ?? undefined).catch(() => {
                           showToast("Failed to generate PDF");
                         });
                       }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium shadow-xs transition-colors hover:bg-accent"
+                      className="h-9 gap-1.5"
+                      aria-label="Download PDF"
                       title="Download PDF"
                       data-testid="button-download-pdf"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      Download PDF
-                    </button>
+                      <Download />
+                      <span><span className="max-[379px]:hidden">Download </span>PDF</span>
+                    </Button>
                     {(() => {
                       const { count, total } = rackTotals(result, danteSwaps, optimalSwaps);
                       return (
@@ -922,7 +938,7 @@ export default function ProjectBuilder() {
                   {result.amplifierRack.map((rackAmp: any, idx: number) => (
                     <div
                       key={idx}
-                      className="p-4 space-y-3"
+                      className="@container p-4 space-y-3"
                       style={{ borderBottom: "1px solid hsl(var(--foreground)/0.08)" }}
                       data-testid={`card-amp-${idx}`}
                     >
@@ -1071,22 +1087,26 @@ export default function ProjectBuilder() {
                         </div>
                       )}
 
-                      <table className="w-full" style={{ tableLayout: "fixed" }}>
+                      {/* Reserve room for the speaker even when this panel is narrower than the viewport. */}
+                      <table className="w-full table-fixed">
                         <colgroup>
-                          <col style={{ width: "28px" }} />
-                          <col style={{ width: "auto" }} />
-                          <col style={{ width: "44px" }} />
-                          <col style={{ width: "90px" }} />
-                          <col style={{ width: "90px" }} />
-                          <col style={{ width: "44px" }} />
+                          <col className="w-5 @min-[420px]:w-7" />
+                          <col />
+                          <col className="w-10 @min-[420px]:w-12" />
+                          <col className="w-[34px] @min-[310px]:w-[52px] @min-[420px]:w-[90px]" />
+                          <col className="w-14 @min-[310px]:w-[82px] @min-[420px]:w-[90px]" />
+                          <col className="w-11" />
                         </colgroup>
                         <thead>
                           <tr style={{ borderBottom: "1px solid hsl(var(--foreground)/0.06)" }}>
                             <th className="text-left text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5 px-0">Ch</th>
                             <th className="text-left text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">Speaker</th>
                             <th className="text-left text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">Mode</th>
-                            <th className="text-right text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">Impedance</th>
-                            <th className="text-right text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">Load / Cap</th>
+                            <th className="text-right @max-[310px]:text-center text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">
+                              <span className="@max-[420px]:sr-only">Impedance</span>
+                              <span className="@min-[420px]:hidden" aria-hidden="true">Ω/V</span>
+                            </th>
+                            <th className="text-right text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5" aria-label="Load / Capacity">Load/Cap</th>
                             <th className="text-right text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5">Util</th>
                           </tr>
                         </thead>
@@ -1100,14 +1120,14 @@ export default function ProjectBuilder() {
                                 <td className="py-1.5 text-[12px] font-semibold text-[hsl(var(--foreground))]">{chNum}</td>
                                 {ch ? (
                                   <>
-                                    <td className="py-1.5 text-[12px]" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                      <span className="text-[hsl(var(--muted-foreground))]">{ch.zoneName}</span>
-                                      <span className="text-[hsl(var(--muted-foreground)/0.45)] mx-1">/</span>
-                                      <span className="text-[hsl(var(--foreground)/0.8)]">{ch.speakerCount}x {ch.speakerName}</span>
+                                    <td className="truncate py-1.5 pr-1 text-[12px]" title={`${ch.zoneName} / ${ch.speakerCount}x ${ch.speakerName}`}>
+                                      <span className="text-[hsl(var(--muted-foreground))] @max-[420px]:block @max-[420px]:truncate">{ch.zoneName}</span>
+                                      <span className="text-[hsl(var(--muted-foreground)/0.45)] mx-1 @max-[420px]:hidden">/</span>
+                                      <span className="text-[hsl(var(--foreground)/0.8)] @max-[420px]:inline-block @max-[420px]:max-w-full @max-[420px]:truncate @max-[420px]:align-bottom">{ch.speakerCount}x {ch.speakerName}</span>
                                       {(ch.impedanceMode === "hiZ" || ch.btlMode) && <span className="text-[9px] text-[hsl(var(--o-orange))] ml-1">(CH{chNum}+/{chNum + 1}-)</span>}
                                     </td>
                                     <td className="py-1.5 text-[12px]">
-                                      <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider"
+                                      <span className="inline-flex whitespace-nowrap px-1 py-0.5 rounded text-[9px] font-semibold @min-[420px]:px-1.5 @min-[420px]:uppercase @min-[420px]:tracking-wider"
                                         style={ch.btlMode
                                           ? { background: "hsl(var(--o-purple)/0.12)", color: "hsl(var(--o-purple))", border: "1px solid hsl(var(--o-purple)/0.25)" }
                                           : ch.impedanceMode === "hiZ"
@@ -1121,9 +1141,9 @@ export default function ProjectBuilder() {
                                       {ch.impedanceMode === "lowZ" && !ch.btlMode ? (
                                         ch.speakerCount > 1 && ch.loadImpedanceOhms != null ? (
                                           <span className="text-[hsl(var(--foreground)/0.8)]">
-                                            {ch.speakerImpedanceOhms || "—"}&#8486; ea
-                                            <span className="text-[hsl(var(--o-orange))] mx-1">&#x2192;</span>
-                                            <span className="text-[hsl(var(--o-orange))]">{ch.loadImpedanceOhms}&#8486; load</span>
+                                            <span className="@max-[420px]:block">{ch.speakerImpedanceOhms || "—"}&#8486; <span className="@max-[420px]:sr-only">ea</span></span>
+                                            <span className="text-[hsl(var(--o-orange))] @min-[420px]:mx-1">&#x2192;</span>
+                                            <span className="text-[hsl(var(--o-orange))]">{ch.loadImpedanceOhms}&#8486; <span className="@max-[420px]:sr-only">load</span></span>
                                           </span>
                                         ) : (
                                           <span className="text-[hsl(var(--foreground)/0.8)]">{ch.speakerImpedanceOhms || "—"}&#8486;</span>
@@ -1208,7 +1228,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
     return speakers
       .slice()
       .sort((a: any, b: any) => a.name.localeCompare(b.name))
-      .map((s: any) => ({ value: s.id, label: `${s.name}  —  ${s.category}` }));
+      .map((s: any) => ({ value: s.id, label: `${s.name} — ${s.category}` }));
   }, [speakers]);
 
   return (
@@ -1302,20 +1322,20 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
 
             <div className="flex flex-wrap gap-1 items-end w-full sm:contents">
               <QuasarField label="Qty" className="w-14 sm:w-[60px] shrink-0">
-                <input
+                <Input variant="embedded"
                   type="number"
                   min="1"
                   {...register(`zones.${zIndex}.speakerGroups.${gIndex}.quantity`)}
                   data-testid="input-quantity"
                   aria-label="Quantity"
-                  className="h-full w-full border-none bg-transparent p-0 text-sm outline-none"
+                  className="h-full w-full"
                 />
               </QuasarField>
 
               {watchMode === "hiZ" && spk?.hasHiZ ? (
                 <QuasarSelect
                   label="Tap"
-                  className="min-w-[92px] flex-1 sm:w-[110px] sm:min-w-0 sm:flex-none"
+                  className="min-w-[118px] flex-1 sm:w-[124px] sm:min-w-0 sm:flex-none"
                   value={`${watch(`zones.${zIndex}.speakerGroups.${gIndex}.tapWattage`) || ""}|${watch(`zones.${zIndex}.speakerGroups.${gIndex}.tapVoltage`) || ""}`}
                   options={spk.hiZTaps.map((t: any) => ({
                     value: `${t.wattage}|${t.voltage}`,
@@ -1330,7 +1350,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               ) : (
                 <QuasarField label="Watts" className="min-w-[114px] flex-1 sm:w-[122px] sm:flex-none [&>div]:pl-1.5 [&>div]:pr-0.5">
                   <div className="flex w-full min-w-0 items-center gap-1">
-                    <input
+                    <Input variant="embedded"
                       type="number"
                       min="1"
                       max={spk?.powerWatts || 9999}
@@ -1338,7 +1358,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                       {...register(`zones.${zIndex}.speakerGroups.${gIndex}.loZWattage`)}
                       data-testid="input-watts"
                       aria-label="Watts"
-                      className="h-full min-w-0 flex-1 border-none bg-transparent p-0 text-sm outline-none"
+                      className="h-full flex-1"
                     />
                     <button
                       type="button"
@@ -1348,7 +1368,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                       aria-pressed={!!watchLongWire}
                       data-tap="inline"
                       className={cn(
-                        "shrink-0 rounded border px-1 py-0.5 touch:h-8 text-[10px] font-semibold leading-none transition-colors",
+                        "shrink-0 rounded-full border px-1 py-0.5 touch:h-8 text-[10px] font-semibold leading-none transition-colors",
                         watchLongWire ? "border-[hsl(var(--o-rust))] bg-[hsl(var(--o-rust))] text-white" : "border-input text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -1360,34 +1380,17 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
 
               <div className="w-[84px] sm:w-[96px] shrink-0 flex flex-col">
                 <span className={fieldLabel}>Mode</span>
-                <div className="flex h-9 touch:h-10 overflow-hidden rounded-md border border-input shadow-xs">
-                  <button
-                    type="button"
-                    disabled={!!spk && !spk.hasLowZ}
-                    onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.impedanceMode`, "lowZ")}
-                    data-testid="button-mode-lowz"
-                    aria-pressed={watchMode !== "hiZ"}
-                    className={cn(
-                      "flex-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                      watchMode !== "hiZ" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    Lo-Z
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!!spk && !spk.hasHiZ}
-                    onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.impedanceMode`, "hiZ")}
-                    data-testid="button-mode-hiz"
-                    aria-pressed={watchMode === "hiZ"}
-                    className={cn(
-                      "flex-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                      watchMode === "hiZ" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    Hi-Z
-                  </button>
-                </div>
+                <Segmented<"lowZ" | "hiZ">
+                  aria-label="Impedance mode"
+                  size="compact"
+                  value={watchMode === "hiZ" ? "hiZ" : "lowZ"}
+                  onChange={mode => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.impedanceMode`, mode)}
+                  className="w-full [&>button]:px-0.5"
+                  options={[
+                    { value: "lowZ", label: "Lo-Z", disabled: !!spk && !spk.hasLowZ, testId: "button-mode-lowz" },
+                    { value: "hiZ", label: "Hi-Z", disabled: !!spk && !spk.hasHiZ, testId: "button-mode-hiz" },
+                  ]}
+                />
               </div>
 
               <div className="flex h-9 touch:h-10 shrink-0 items-center gap-0">

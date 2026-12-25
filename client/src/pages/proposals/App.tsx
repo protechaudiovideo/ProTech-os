@@ -2,7 +2,7 @@ import { loadApp } from '@/shell/AppOpening';
 import { lazy } from 'react';
 import { Navigate, Link, type RouteObject } from 'react-router';
 import { AppShell, RequireAuth } from './components/AppShell';
-import { EmptyState } from './components/ui';
+import { ButtonLink, EmptyState } from './components/ui';
 
 export const Overview = loadApp(() => import('./pages/overview/Overview'));
 const Studio = lazy(() => import('./pages/studio/Studio'));
@@ -30,7 +30,7 @@ const Engineering = lazy(() => import('./pages/engineering/Engineering'));
 
 function NotFound() {
   return (
-    <EmptyState title="Page not found" action={<Link className="btn btn-primary" to="/overview">Go to Overview</Link>}>
+    <EmptyState title="Page not found" action={<ButtonLink variant="primary"><Link to="/overview">Go to Overview</Link></ButtonLink>}>
       This link does not match a page in Proposals. The record may be in another workspace or the link may be mistyped.
     </EmptyState>
   );

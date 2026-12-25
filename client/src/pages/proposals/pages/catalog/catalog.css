@@ -1,5 +1,9 @@
+/* Split the existing space between the action row, section tabs and panel. */
+.fl-root .tabs[aria-label="Catalog sections"] {
+  margin-top: var(--fl-space-3);
+}
 .fl-root .cat-panel {
-  padding-top: var(--fl-space-5);
+  padding-top: var(--fl-space-3);
 }
 .fl-root .cat-filters {
   display: grid;
@@ -247,13 +251,13 @@
   }
 }
 
-/* Keep full action labels, wrapping only when the three buttons cannot fit. */
-@media (max-width: 479px) {
-  .fl-root .page-head .cat-head-btn:not([aria-busy]) svg {
+/* Keep both action pairs on one line on narrow phones, without hiding their labels or busy state. */
+@media (max-width: 355px) {
+  .fl-root .cat-head-btn:not([aria-busy]) svg {
     display: none;
   }
-  .fl-root .page-head > .row:has(> .cat-head-btn) {
-    flex-wrap: wrap;
+  .fl-root .lib-actions button {
+    padding-inline: 6px;
   }
 }
 

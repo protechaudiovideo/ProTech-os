@@ -5,6 +5,7 @@ import { useLocation, Link } from "wouter";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
 import { Plus, Search, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
 import { jobLabel } from "@/components/job-link";
@@ -117,7 +118,7 @@ export default function Dashboard() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <input type="search" aria-label="Search designs" placeholder="Search designs" value={search}
+            <Input type="search" aria-label="Search designs" placeholder="Search designs" value={search}
               onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9" />
           </div>
         }

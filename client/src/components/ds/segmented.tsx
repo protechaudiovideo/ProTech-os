@@ -9,6 +9,7 @@ export interface SegmentedOption<T extends string = string> {
   /** For icon-only controls or to announce the active sort direction. */
   ariaLabel?: string;
   count?: number;
+  disabled?: boolean;
   testId?: string;
 }
 
@@ -56,11 +57,12 @@ export function Segmented<T extends string = string>({
             aria-pressed={on}
             aria-label={o.ariaLabel}
             title={size === 'icon' ? o.ariaLabel : undefined}
+            disabled={o.disabled}
             onClick={() => onChange(o.value)}
             data-testid={o.testId}
             className={cn(
               'relative inline-flex min-h-8 items-center justify-center py-0', choiceLabel,
-              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
               size === 'icon' ? 'size-10 shrink-0 sm:size-8' : 'flex-auto',
               size === 'default' && 'px-2.5 max-[360px]:px-1.5',
               size === 'compact' && 'px-2 max-[360px]:px-1',

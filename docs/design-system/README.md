@@ -21,30 +21,30 @@ Start with the [universal UI plan](universal-ui-plan.md), [route register](surfa
 - **Action.** Use `--action-blue` (#0079cc) with `--action-label` (white) for filled actions. This pair measures 4.56:1. Keep the lighter brand blue on accents. Increased contrast uses #096bb4.
 - **Identity:** `sky` (#2BA5F7) and `indigo` (#4362AC) come straight from the logo. They are used for the logo, charts and the cover, never for small text on white.
 - **Status:** `ok`, `warn`, `danger`, each with a `-soft` ground for badges (see the Badge component for exactly what each means).
-- **Edges:** `line` is the hairline between rows (decoration only); `control-border` is the edge of inputs (3:1). Buttons have no outlines.
+- **Edges.** Separate rows with the decorative `line` hairline. Standard fields have a neutral fill, a visible focus cue on interaction and a stronger edge in increased contrast mode. Retain native forced-color and validation signals.
 - **Dark mode** is the same system with its own values, chosen so every pair passes contrast. Cards lose their shadow and keep the hairline.
 
 ## Type
 
-One family: **the device's own system font**, which is San Francisco on iPhone, iPad and Mac (Segoe UI on Windows). It is what Apple's own apps use, so ProTech OS reads like a native app, and it loads instantly because nothing is downloaded. The website's Poppins stays on the website. A monospace face is used only for money, quantities and tracking numbers (`figure`). Seven sizes only:
+Use the device system font from `--app-font-sans`. Use tabular figures for amounts, quantities and identifiers. The shared code input may use a monospace face.
 
 | Style | Use |
 |---|---|
 | `display` 28/34 semibold | the page title, once per screen |
 | `title` 20/26 semibold | section and sheet titles |
 | `heading` 16/22 semibold | row and card titles |
-| `body` 15/22 | running text (inputs 16px on phones) |
+| `body` 15/22 | running text |
 | `body-strong` 15/22 semibold | emphasis in content |
-| `--control-text` 14/20 | buttons, menu choices, selectors and search hints |
+| `--control-text` 14/20 | buttons, field text, hints, menu choices and selectors. Focused phone fields use at least 16px to avoid zoom |
 | `small` 13/18 | meta lines and help text; nothing smaller in running text |
 | `label` 12/16 medium | badges and tab labels |
 
-Use sentence case and normal tracking. The compact drawer subtitles and bottom tab labels below are the only smaller type exceptions. Keep paragraphs at body size with comfortable leading. Wrap long names and error messages. Use truncation only when the full text is available in the detail view.
+Use sentence case and normal tracking. Reserve compact 9px supporting lines for the drawer and 11px text for small navigation counts. Keep paragraphs at body size with comfortable leading. Wrap long names and error messages. Use truncation only when the full text is available in the detail view.
 
 ## Space, shape, size
 
 - Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
-- Standard cards and groups use the shared surface radius. Buttons, select triggers and search share a capsule shape. Keep text entry fields distinct. Use 14px for menu corners, 8px for choices and 16px for sheets.
+- Standard cards and groups use the shared surface radius. Single-line fields, buttons, select triggers and search share the same capsule shape. Multiline text areas use 16px corners. Use 14px for menu corners, 8px for choices and 16px for sheets.
 - Use 32px for compact buttons and inline actions, 36px for standard buttons and fields, and 40px for prominent actions. Preserve the 56px header plus safe areas. Use extra invisible hit space only when it cannot overlap neighboring actions. Reserve larger visible controls for a demonstrated need.
 
 ## Controls: one look in every app
@@ -69,6 +69,25 @@ Screens (phone, 393×852 at 2x), before and after: `screens/kit-menu-theme-*.png
 
 Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) renders these components, and its fields, cards and button-links take the same look from `pages/proposals/styles/kit.css`. The client-facing proposal document keeps its own look. Screens: `screens/final-proposals-*-{before,after}.png` (list, quote editor, locked editor, catalog, menu, dialog, and the proposal document, unchanged).
 
+## Field selection and reuse
+
+The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-kit) render the production components. Compare the package name, Where, leave type, Notes and reply in the same theme. The sample send button has no connection to Inbox or a customer.
+
+| Intent | Shared control | Contract |
+| --- | --- | --- |
+| A single value | `Input` | Neutral 36px capsule. Use normal input attributes for type, autocomplete, input mode and validation. |
+| A typed answer with one submit action | `ReplyField` | One standard input with a trailing submit button. Empty, whitespace-only and in-progress sends are disabled. The caller owns retry, pending and draft state. |
+| Several lines | `Textarea` | Position the first and last lines clear of corners. Allow content to grow or scroll. Keep the shared focus treatment. |
+| A pick list | `SelectTrigger`, or `select` with `nativeSelectClass` | One chevron and one focus stop. Preserve the existing browser picker if its behavior matters. |
+| A read-only status | `Input variant="readout"` | Present selectable text without suggesting that someone can edit it. Do not convert an editable value to this variant. |
+| A verification code | `Input variant="code"` | Preserve the surrounding field and use a distinct character face. |
+| A filter, decorated value or search | `Input variant="embedded"` in a shared host | The host paints the outer border, fill and focus. Use `SearchSurface` for search. Avoid a second border inside the host. |
+| A label and instructions | `FieldStack` or `fieldLabelClass` | A 6px label gap and a 4px hint gap. Associate each control with its own name. Link errors using `aria-describedby` and `aria-invalid`. |
+
+Change the definition in `components/ui/kit-styles.ts` and `components/ui/clear-control.css` for a global treatment. For one placement use a named variant. Page code may set width, layout and space for a leading icon. Keep the face, border, radius, font and focus in the kit. Adapt imported modules through the existing exports in the [component inventory](component-inventory.md).
+
+Four specialist editing sites keep native geometry. Three are the material name, quantity and pickup value in the 35px project row. The fourth positions text on a signing document. Each marker is limited to the named source and element. File, range, time, date and color pickers retain their browser behavior. The wall display uses its existing viewing-distance scale. Test these at the point of interaction.
+
 ## Lists and selection
 
 - Use the styles in `components/ui/collection-styles.ts` for `ListGroup`, `Group`, `Section` and custom staff directories. Keep related records on one solid surface with 12px corners, a hairline edge and one separator per row. Use 12px horizontal and 8px vertical padding. Keep tables for comparative data and preserve tile views for visual browsing.
@@ -84,6 +103,16 @@ Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) 
 - Below 768px float list search with one useful flat action above the keyboard or home indicator. Keep the full-width wrapper transparent, with no gradient or blur under the controls. Apply glass only to the search pill. Allow the last row to scroll fully above it. Pages without search need no bottom bar. Preserve scoped editor tools and filters only where they perform distinct tasks.
 - One small back chevron on nested routes. Swiping right from the left edge performs the same action and opens the app drawer at a root. Respect unsaved work, modal ownership and horizontal gestures. Keep the left-aligned logo clear of the safe area and the compact user, search, settings and sign-out footer anchored.
 - Test at 320, 390, 820 and 1440px. Check for duplicate controls, clipped titles, stale actions after navigation, permission leaks, and lost rows. Compare before and after in the same state.
+
+### App directory and account controls
+
+`shell/AppDirectory.tsx` owns both the drawer and desktop rows, their section disclosures, current-page cues and counts. `buildNav` supplies the allowed destinations. Reuse the same navigation data for the Apps page. A role with no access must see neither a shortcut nor its badge. Keep the icon rail scrollable through the last allowed app even if categories are folded in the expanded view.
+
+- Leave the original logo left aligned above the list and below the phone safe area. Keep the account area outside the scrolling list. The active app and the account controls carry the navigation surface. Keep ordinary icons bare and unselected links unboxed.
+- Keep category choices per account and presentation. In icon mode keep all links reachable, including the last item. Restore the saved disclosures when labels return. The current link needs an accessible name, `aria-current` and a visible indication beyond text color.
+- Keep the avatar, name, permitted CRM search, settings and logout on one phone row, with the copyright below. CRM search opens a dialog and restores focus when dismissed. Test opening the keyboard, panning, dismissal and reopening the drawer. The underlying page must stay hidden under the drawer.
+- Keep the floating page search separate from the directory. For an open keyboard use the visual viewport and an 8px gap. Clear this offset on blur so WebKit cannot leave a gap after closing the keyboard. Verify the final item can scroll above search.
+- For a new app, edit the module and permissions model, add the label and hint, and exercise both directory presentations. Changes to size, highlight, motion, section spacing and the account row belong in `shell/navigation.css`.
 
 ## Shared motion
 
@@ -121,6 +150,17 @@ Use Liquid Glass only on navigation and search. [DesignSurfaceProvider](../../cl
 - Keep local CSS for layout and real domain needs such as floor plans, rack editors, proposal documents and print surfaces. Do not copy a button kit, add page-specific body fonts, or override shared colors for a standard form. Preserve specialist canvas interactions and document branding.
 - Group filters by purpose. Wrap the toolbar before labels collide. Use min-width zero in flexible columns. Present stacked, labeled facts on phones and aligned columns on desktop. Keep amounts and states next to the record they describe. Confine necessary horizontal scrolling to a named region.
 - Every field needs a persistent label. Preserve input on recoverable failures. Cover loading, empty, error, permission-limited, long-content and success states. Keep destructive confirmation distinct from routine navigation. Never rely on color alone.
+
+## Evidence required for a completed screen
+
+A route opening proves it can load. Check the controls that appear after selecting a record, expanding a section or entering an edit flow. Keep untouched states pending. A role denial, invalid link, fallback or empty list can verify that state only. Use a separately seeded valid example for the workflow.
+
+1. Compare the shared primitive in the catalog, a populated page and the same control in a dialog or drawer. Include blank, focused, filled, busy and rejected submissions where applicable. A failed submit must preserve a draft.
+2. Record a route, fixture, authorized role, theme, viewport and state for every pair. Inspect the first complete row, final reachable item, visible row count, labels and overflow. Account for sticky overlays and distinguish a clipped row from a fully visible one.
+3. Try the center of a control and the gap to its neighbor with touch. Check if an invisible tap target, lingering notification or closed overlay catches taps. Use real Tab, arrows, Enter and Escape. Verify menu dismissal, focus return and animation reversal.
+4. Compare `node scripts/ui-surface-coverage.mjs --list-controls` to the reviewed snapshot. `npm run check` rejects private text, select, search or textarea markup and local appearance overrides it recognizes, including when regenerating the inventory. Inspect generated CSS, dynamic class values and wrappers separately.
+5. Run `node --test scripts/ui-controls.test.mjs` and the affected browser tests. Include `shared-fields.spec.ts` and `sidebar-tools.spec.ts` when the shared kit, app directory or field defaults change. A source check alone cannot verify appearance.
+6. Preserve matched screenshots. Embed labeled phone and desktop evidence directly in chat. Track missing credentials, unsupported devices and unexercised variants individually. Never infer success for them from another page.
 
 ## Daily and on-demand UI review
 

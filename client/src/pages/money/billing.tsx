@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
@@ -154,16 +155,16 @@ export function NewInvoiceDialog({ jobId, customerId, scheduled, onClose, histor
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>New invoice</DialogTitle><DialogDescription>Numbered by ProTech OS, with a pay link for the client. It goes to Ben before it is emailed.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="ni-kind">Kind</Label>
+          <FieldStack><Label htmlFor="ni-kind">Kind</Label>
             <select id="ni-kind" className={nativeSelect} value={kind} onChange={(e) => setKind(e.target.value as InvoiceKindValue)} data-testid="select-new-invoice-kind">
               {(['service', 'change_order', 'progress', 'deposit', 'final', 'other'] as const).filter(k => !(jobId && k === 'change_order') && (!scheduled || !['deposit', 'progress', 'final'].includes(k))).map((k) => <option key={k} value={k}>{INVOICE_KIND_LABELS[k]}</option>)}
             </select>
-          </div>
+          </FieldStack>
           {jobId && <p className="text-sm text-muted-foreground">Bill changes from the signed change order.{scheduled && ' Use the job’s schedule for deposit, progress and final invoices.'}</p>}
-          <div className="grid gap-1.5"><Label htmlFor="ni-label">What it is for</Label><Input id="ni-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Service call, Friday Dec 18" data-testid="input-new-invoice-label" /></div>
+          <FieldStack><Label htmlFor="ni-label">What it is for</Label><Input id="ni-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Service call, Friday Dec 18" data-testid="input-new-invoice-label" /></FieldStack>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="ni-amount">Amount ($)</Label><Input id="ni-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-new-invoice-amount" /></div>
-            <div className="grid gap-1.5"><Label htmlFor="ni-due">Due</Label><Input id="ni-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+            <FieldStack><Label htmlFor="ni-amount">Amount ($)</Label><Input id="ni-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-new-invoice-amount" /></FieldStack>
+            <FieldStack><Label htmlFor="ni-due">Due</Label><Input id="ni-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></FieldStack>
           </div>
           {history?.needsReconciliation && <ReviewCharge history={history} cents={cents} checked={reviewed}
             onChange={v => setConfirmed(v ? fingerprint : null)} />}
@@ -193,16 +194,16 @@ export function RecordPaymentDialog({ invoice, onClose }: { invoice: Pick<Invoic
         <DialogHeader><DialogTitle>Record a payment</DialogTitle><DialogDescription>{invoice.number}: {usd(open)} open. For checks, cash and wires (online payments record themselves).</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="rp-amount">Amount ($)</Label><Input id="rp-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-payment-amount" /></div>
-            <div className="grid gap-1.5"><Label htmlFor="rp-method">Method</Label>
+            <FieldStack><Label htmlFor="rp-amount">Amount ($)</Label><Input id="rp-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-payment-amount" /></FieldStack>
+            <FieldStack><Label htmlFor="rp-method">Method</Label>
               <select id="rp-method" className={nativeSelect} value={method} onChange={(e) => setMethod(e.target.value as typeof method)} data-testid="select-payment-method">
                 {MANUAL_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
               </select>
-            </div>
+            </FieldStack>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="rp-on">Received</Label><Input id="rp-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="rp-ref">Check / reference</Label><Input id="rp-ref" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="input-payment-ref" /></div>
+            <FieldStack><Label htmlFor="rp-on">Received</Label><Input id="rp-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></FieldStack>
+            <FieldStack><Label htmlFor="rp-ref">Check / reference</Label><Input id="rp-ref" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="input-payment-ref" /></FieldStack>
           </div>
         </div>
         <DialogFooter>

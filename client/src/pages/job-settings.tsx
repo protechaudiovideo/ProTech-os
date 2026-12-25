@@ -4,6 +4,7 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearch } from 'wouter';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -59,10 +60,10 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
         </p>
       </div>
       <div className="px-4 pb-3 space-y-4">
-        <div className="space-y-1">
+        <FieldStack>
           <Label htmlFor="comms-from">Send emails from</Label>
           <Input id="comms-from" value={v.fromEmail} disabled={!canEdit} placeholder="ProTech Audio & Video <hello@example.com>" onChange={(e) => setV({ ...v, fromEmail: e.target.value })} data-testid="input-comms-from" />
-        </div>
+        </FieldStack>
         {COMM_KINDS.map((k) => {
           const s = v.kinds[k.key];
           const visible = expanded[k.key] ?? s.enabled;
@@ -104,11 +105,11 @@ function SundriesSettings({ initial }: { initial: string[] }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-sundries-settings">
       <div className="px-4 pb-2 pt-3">
-        <h2 className="text-[15px] font-semibold leading-5">Van sundries checklist</h2>
+        <h2 id="sundries-title" className="text-[15px] font-semibold leading-5">Van sundries checklist</h2>
         <p className="text-sm text-muted-foreground">One item per line. My Day shows this list. The field team checks each item before the job is ready.</p>
       </div>
       <div className="px-4 pb-3 space-y-3">
-        <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-sundries-template" />
+        <Textarea aria-labelledby="sundries-title" rows={10} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-sundries-template" />
         <Button onClick={save} data-testid="button-save-sundries">Save checklist</Button>
       </div>
     </section>

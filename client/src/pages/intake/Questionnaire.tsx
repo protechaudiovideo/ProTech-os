@@ -1,6 +1,8 @@
-// The intake questionnaire, ported from the Replit app's App.tsx (same markup and class names). Shared by the
-// staff page and the client's link page. Restyled with the ProTech OS look (plan 5.11): sentence case, no
-// "elevate." brand or serif editorial headings, no internal question codes on screen.
+// The staff and client questionnaires share the same labeled controls and compact action rows.
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerText, EARLIER_ANSWER, isAnswered, QUESTIONS, SECTIONS, SENSITIVE_IDS, sectionCompletion, type Answer, type Answers, type Question, type Section } from '@shared/intake/logic';
@@ -119,7 +121,7 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
       {open && onClose && (
         <div className="sections-heading">
           <strong>Sections</strong>
-          <button type="button" autoFocus className="menu-toggle" aria-label="Close sections" onClick={onClose}>Close</button>
+          <Button type="button" autoFocus size="sm" variant="outline" aria-label="Close sections" onClick={onClose}>Close</Button>
         </div>
       )}
       {children}
@@ -127,7 +129,7 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
         <span>{pct}</span>% answered
         <div className="progress-bar"><div className="progress-bar-fill" style={{ width: pct + '%' }} /></div>
       </div>
-      {next != null && <button type="button" className="btn-action" onClick={() => onSection(next)}>Next incomplete section →</button>}
+      {next != null && <Button type="button" size="sm" className="shrink-0 whitespace-normal" onClick={() => onSection(next)}>Next incomplete section →</Button>}
       <ul className="nav">
         {sections.map((sec, i) => {
           const c = sectionCompletion(sec, answers);
@@ -191,8 +193,8 @@ export function SectionsView({ sections, sectionIndex, answers, onAnswer, onSect
         </div>
       ))}
       <div className="nav-buttons">
-        <button disabled={sectionIndex === 0} onClick={() => onSection(Math.max(0, sectionIndex - 1))} data-testid="button-intake-previous">Previous</button>
-        <button disabled={sectionIndex === sections.length - 1} onClick={() => onSection(Math.min(sections.length - 1, sectionIndex + 1))} data-testid="button-intake-next">Next</button>
+        <Button variant="outline" size="sm" disabled={sectionIndex === 0} onClick={() => onSection(Math.max(0, sectionIndex - 1))} data-testid="button-intake-previous">Previous</Button>
+        <Button size="sm" disabled={sectionIndex === sections.length - 1} onClick={() => onSection(Math.min(sections.length - 1, sectionIndex + 1))} data-testid="button-intake-next">Next</Button>
       </div>
     </>
   );
@@ -208,12 +210,20 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
   const earlier = earlierId ? answers[earlierId] : undefined;
   const earlierQ = earlierId ? QUESTIONS.get(earlierId) : undefined;
   const notes = a[notesField] ?? '';
+  const field = {
+    id: 'intake-question-' + q.id,
+    'aria-describedby': q.hint ? 'intake-hint-' + q.id : undefined,
+    value: a.value || '',
+    disabled: readOnly,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => onChange({ value: e.target.value }),
+    'data-testid': 'input-' + q.id,
+  };
   return (
     <div className="question" data-testid={`question-${q.id}`}>
-      <div className="q-label">
-        <span>{q.label}</span>
-      </div>
-      {q.hint && <div className="q-hint">{q.hint}</div>}
+      {q.type === 'multi' || locked
+        ? <div id={field.id} className="q-label">{q.label}</div>
+        : <label htmlFor={field.id} className="q-label">{q.label}</label>}
+      {q.hint && <div id={field['aria-describedby']} className="q-hint">{q.hint}</div>}
       {earlierQ && isAnswered(earlierQ, earlier) && <div className="q-earlier">Asked earlier: {answerText(earlierQ, earlier)}</div>}
 
       {locked ? (
@@ -222,54 +232,46 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
         </div>
       ) : (
         <>
-          {q.type === 'text' && (
-            <input className="q-input" type="text" placeholder={q.placeholder} value={a.value || ''} disabled={readOnly} onChange={(e) => onChange({ value: e.target.value })} data-testid={`input-${q.id}`} />
-          )}
-          {q.type === 'textarea' && (
-            <textarea className="q-textarea" placeholder={q.placeholder} value={a.value || ''} disabled={readOnly} onChange={(e) => onChange({ value: e.target.value })} data-testid={`input-${q.id}`} />
-          )}
+          {q.type === 'text' && <Input {...field} type="text" placeholder={q.placeholder} className="q-input" />}
+          {q.type === 'textarea' && <Textarea {...field} placeholder={q.placeholder} className="resize-y" />}
           {q.type === 'select' && (
-            <>
-              <select className="q-select" value={a.value || ''} disabled={readOnly} onChange={(e) => onChange({ value: e.target.value })} data-testid={`input-${q.id}`}>
-                <option value="">—</option>
-                {q.options?.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                <option value="Other">Other (specify)</option>
-              </select>
-              {isOther && (
-                <div className="q-other">
-                  <div className="q-other-label">Other (specify)</div>
-                  <input className="q-input" type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
-                </div>
-              )}
-            </>
+            <select {...field} className={nativeSelectClass + ' q-select w-full'}>
+              <option value="">—</option>
+              {q.options?.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+              <option value="Other">Other (specify)</option>
+            </select>
           )}
           {q.type === 'multi' && (
-            <>
-              <div className="q-multi">
-                {q.options?.map((opt) => {
-                  const selected = a.values?.includes(opt) ?? false;
-                  return (
-                    <span
-                      key={opt}
-                      className={'q-chip' + (selected ? ' selected' : '')}
-                      role="checkbox"
-                      aria-checked={selected}
-                      onClick={() => {
-                        if (readOnly) return;
-                        const current = a.values || [];
-                        onChange({ values: selected ? current.filter((v) => v !== opt) : [...current, opt] });
-                      }}
-                    >
-                      {opt}
-                    </span>
-                  );
-                })}
-              </div>
-              <div className="q-other">
-                <div className="q-other-label">Other (specify)</div>
-                <input className="q-input" type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
-              </div>
-            </>
+            <div className="q-multi" role="group" aria-labelledby={field.id} aria-describedby={field['aria-describedby']}>
+              {q.options?.map((opt) => {
+                const selected = a.values?.includes(opt) ?? false;
+                return (
+                  <Button
+                    key={opt}
+                    type="button"
+                    size="sm"
+                    variant={selected ? 'default' : 'outline'}
+                    disabled={readOnly}
+                    className="min-h-7 whitespace-normal px-2.5 py-1"
+                    role="checkbox"
+                    aria-checked={selected}
+                    onClick={() => {
+                      if (readOnly) return;
+                      const current = a.values || [];
+                      onChange({ values: selected ? current.filter((v) => v !== opt) : [...current, opt] });
+                    }}
+                  >
+                    {opt}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+          {(q.type === 'multi' || (q.type === 'select' && isOther)) && (
+            <div className="q-other">
+              <label className="mb-1.5 block text-xs text-muted-foreground" htmlFor={field.id + '-other'}>Other (specify)</label>
+              <Input className="q-input" id={field.id + '-other'} aria-label={'Other (specify) for ' + q.label} type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
+            </div>
           )}
         </>
       )}
@@ -279,7 +281,7 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
           {(!readOnly || notes.trim()) && <button className="q-notes-toggle" aria-expanded={notesOpen}
             aria-label={(notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note') + ' for ' + q.label} onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>}
           {notesOpen && (
-            <textarea aria-label={'Note for ' + q.label} className="q-notes-input" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
+            <Textarea aria-label={'Note for ' + q.label} className="q-notes-input mt-1.5 min-h-12 resize-y" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
           )}
           {notes.trim() && <div className="q-notes-print">Notes: {notes}</div>}
           {showClientNotes && a.clientNotes?.trim() && <div className="q-hint" data-testid={`client-notes-${q.id}`}>Client's note: {a.clientNotes}</div>}
@@ -295,19 +297,6 @@ export function StatusTags({ status, message }: { status: 'idle' | 'saved' | 'er
       <div className={'save-indicator' + (status === 'saved' ? ' show' : '')} data-testid="text-intake-saved">{message ?? 'Saved'}</div>
       {status === 'error' && <div className="error-indicator" role="alert" data-testid="text-intake-error">Not saved. Please try again.</div>}
     </>
-  );
-}
-
-export function Modal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div data-covers-bar="" className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog">{children}</div>
-    </div>
   );
 }
 

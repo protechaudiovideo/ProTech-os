@@ -10,6 +10,7 @@ import {
 } from "@/pages/sign/lib/api";
 import { Calendar, CheckSquare, Loader2, MousePointer2, PenLine, Plus, Send, Signature, Trash2, Type, UserRound, X, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -179,14 +180,18 @@ export function FieldEditor({ doc }: { doc: Document }) {
   return (
     <div>
       <div className="sticky top-[var(--shell-header-height)] z-20 -mx-4 mb-6 border-b bg-background px-4 py-3 sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <Input value={draft.title} maxLength={200} onChange={(e) => update((d) => ({ ...d, title: e.target.value }))} className="h-10 min-w-[200px] flex-1 border-transparent bg-transparent px-2 text-lg font-medium shadow-none hover:border-border focus-visible:border-input" data-testid="input-draft-title" aria-label="Document title" />
-          <span className="font-mono text-[11px] text-muted-foreground" data-testid="text-save-state">{saveM.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
-          <Button variant="ghost" onClick={() => setConfirmDelete(true)} className="text-destructive hover:text-destructive" data-testid="button-delete-draft"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
-          <Button variant="outline" onClick={() => save()} disabled={saveM.isPending || !dirty} data-testid="button-save-draft"><Save className="mr-2 h-4 w-4" />Save</Button>
-          <Button onClick={() => setConfirmSend(true)} disabled={problems.length > 0 || actionM.isPending || saveM.isPending} data-testid="button-send">
-            {actionM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send
-          </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-72 items-center gap-2">
+            <Input value={draft.title} maxLength={200} onChange={(e) => update((d) => ({ ...d, title: e.target.value }))} className="min-w-0 flex-1" data-testid="input-draft-title" aria-label="Document title" />
+            <span className="shrink-0 text-xs text-muted-foreground max-[360px]:max-w-20 max-[360px]:text-right" data-testid="text-save-state">{saveM.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
+          </div>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmDelete(true)} className="text-destructive hover:text-destructive" data-testid="button-delete-draft"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
+            <Button variant="outline" onClick={() => save()} disabled={saveM.isPending || !dirty} data-testid="button-save-draft"><Save className="mr-2 h-4 w-4" />Save</Button>
+            <Button onClick={() => setConfirmSend(true)} disabled={problems.length > 0 || actionM.isPending || saveM.isPending} data-testid="button-send">
+              {actionM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send
+            </Button>
+          </div>
         </div>
         {serverError && <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive" data-testid="text-server-error"><span>{serverError}</span><button onClick={() => setServerError(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
       </div>
@@ -237,11 +242,11 @@ export function FieldEditor({ doc }: { doc: Document }) {
                         <span className="text-xs font-medium text-muted-foreground">Recipient {i + 1}</span>
                         <IconButton icon={Trash2} tone="danger" className="ml-auto" onClick={(e) => { e.stopPropagation(); removeRecipient(r.id); }} aria-label="Remove recipient" testId={`button-remove-recipient-${i}`} />
                       </div>
-                      <Input placeholder="Full name" value={r.name} maxLength={150} onChange={(e) => patchRecipient(r.id, { name: e.target.value })} data-testid={`input-recipient-name-${i}`} />
-                      <Input placeholder="Email" type="email" value={r.email} onChange={(e) => patchRecipient(r.id, { email: e.target.value })} data-testid={`input-recipient-email-${i}`} />
+                      <Input placeholder="Full name" value={r.name} maxLength={150} onChange={(e) => patchRecipient(r.id, { name: e.target.value })} aria-label={`Recipient ${i + 1} full name`} data-testid={`input-recipient-name-${i}`} />
+                      <Input placeholder="Email" type="email" value={r.email} onChange={(e) => patchRecipient(r.id, { email: e.target.value })} aria-label={`Recipient ${i + 1} email`} data-testid={`input-recipient-email-${i}`} />
                       <div className="flex gap-2">
                         <Select value={r.role} onValueChange={(v) => patchRecipient(r.id, { role: v as Role })}>
-                          <SelectTrigger className="flex-1" data-testid={`select-recipient-role-${i}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="flex-1" aria-label={`Recipient ${i + 1} role`} data-testid={`select-recipient-role-${i}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{Object.values(RecipientRole).map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
                         </Select>
                         {draft.sequential && <Input type="number" min={1} max={20} value={r.order} onChange={(e) => patchRecipient(r.id, { order: Number(e.target.value) })} className="w-20" aria-label="Signing order" data-testid={`input-recipient-order-${i}`} />}
@@ -256,7 +261,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                 <div className="flex gap-2">
                   <Button variant="outline" className="flex-1" onClick={() => addRecipient()} disabled={draft.recipients.length >= 20} data-testid="button-add-recipient"><Plus className="mr-2 h-4 w-4" />Add recipient</Button>
                   <Select value="" onValueChange={(id) => { const c = contactList.find((x) => x.id === id); if (c) addRecipient({ name: c.name, email: c.email, role: c.role }); }}>
-                    <SelectTrigger className="flex-1" disabled={!contactList.length || draft.recipients.length >= 20} data-testid="select-contact-picker"><SelectValue placeholder={contactList.length ? "From contacts" : "No contacts"} /></SelectTrigger>
+                    <SelectTrigger className="flex-1" disabled={!contactList.length || draft.recipients.length >= 20} aria-label="Add from contacts" data-testid="select-contact-picker"><SelectValue placeholder={contactList.length ? "From contacts" : "No contacts"} /></SelectTrigger>
                     <SelectContent>{contactList.map((c) => <SelectItem key={c.id} value={c.id}>{c.name} · {c.role}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -296,13 +301,13 @@ export function FieldEditor({ doc }: { doc: Document }) {
                   <div className="space-y-3 rounded-lg border bg-card p-4" data-testid="panel-selected-field">
                     <div className="flex items-center justify-between"><span className="text-sm font-medium">{FIELD_LABELS[sel.type]} · page {sel.page}</span>
                       <IconButton icon={Trash2} tone="danger" onClick={() => removeField(sel.id)} aria-label="Delete field" testId="button-delete-field" /></div>
-                    <div className="space-y-1.5"><Label className="text-xs">Assigned to</Label>
+                    <FieldStack><Label htmlFor="field-recipient">Assigned to</Label>
                       <Select value={sel.recipientId} onValueChange={(v) => patchField(sel.id, { recipientId: v })}>
-                        <SelectTrigger data-testid="select-field-recipient"><SelectValue /></SelectTrigger>
+                        <SelectTrigger id="field-recipient" data-testid="select-field-recipient"><SelectValue /></SelectTrigger>
                         <SelectContent>{draft.recipients.map((r, i) => <SelectItem key={r.id} value={r.id}>{r.name || `Recipient ${i + 1}`}</SelectItem>)}</SelectContent>
                       </Select>
-                    </div>
-                    <div className="space-y-1.5"><Label className="text-xs">Label (optional)</Label><Input value={sel.label ?? ""} maxLength={120} onChange={(e) => patchField(sel.id, { label: e.target.value })} data-testid="input-field-label" /></div>
+                    </FieldStack>
+                    <FieldStack><Label htmlFor="field-label">Label (optional)</Label><Input id="field-label" value={sel.label ?? ""} maxLength={120} onChange={(e) => patchField(sel.id, { label: e.target.value })} data-testid="input-field-label" /></FieldStack>
                     <label className="flex items-center justify-between text-sm">Required<Switch checked={sel.required} onCheckedChange={(v) => patchField(sel.id, { required: v })} data-testid="switch-field-required" /></label>
                   </div>
                 )}
@@ -312,8 +317,8 @@ export function FieldEditor({ doc }: { doc: Document }) {
 
             {panel === "message" && (
               <div className="space-y-4">
-                <div className="space-y-2"><Label htmlFor="msg">Message to signers</Label><Textarea id="msg" rows={6} maxLength={5000} value={draft.message} placeholder="Hi — here's the agreement for the install at your property. Let me know if anything looks off." onChange={(e) => update((d) => ({ ...d, message: e.target.value }))} data-testid="input-message" /></div>
-                <div className="space-y-2"><Label htmlFor="exp">Link expires after (days)</Label><Input id="exp" type="number" min={1} max={365} value={draft.expirationDays ?? ""} placeholder="Use default" onChange={(e) => update((d) => ({ ...d, expirationDays: e.target.value ? Number(e.target.value) : undefined }))} data-testid="input-expiration" /></div>
+                <FieldStack><Label htmlFor="msg">Message to signers</Label><Textarea id="msg" rows={6} maxLength={5000} value={draft.message} placeholder="Hi — here's the agreement for the install at your property. Let me know if anything looks off." onChange={(e) => update((d) => ({ ...d, message: e.target.value }))} data-testid="input-message" /></FieldStack>
+                <FieldStack><Label htmlFor="exp">Link expires after (days)</Label><Input id="exp" type="number" min={1} max={365} value={draft.expirationDays ?? ""} placeholder="Use default" onChange={(e) => update((d) => ({ ...d, expirationDays: e.target.value ? Number(e.target.value) : undefined }))} data-testid="input-expiration" /></FieldStack>
               </div>
             )}
 

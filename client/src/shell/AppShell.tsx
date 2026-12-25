@@ -6,9 +6,9 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckSquare, ChevronsUpDown, LogOut, Moon, Sun, UserCog } from 'lucide-react';
+import { Bell, ChevronsUpDown, LogOut, Moon, Sun, UserCog } from 'lucide-react';
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
+  Sidebar, SidebarContent, SidebarFooter, SidebarHeader,
   SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar';
 import {
@@ -21,8 +21,8 @@ import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
-import { ModuleIcon } from './ModuleIcon';
-import { buildNav, currentModule, isNavActive, isOsPage, SETTINGS_ITEM, type NavItem } from './nav-model';
+import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
+import { buildNav, currentModule, isOsPage } from './nav-model';
 import { iosMotion } from '@/components/ds/motion';
 import { AppsPanel } from './AppsPanel';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -95,28 +95,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <SidebarSearch />
           </SidebarHeader>
-          <SidebarContent>
-            {groups.map((g) => (
-              <SidebarGroup key={g.key}>
-                {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {g.items.filter(item => item.key !== SETTINGS_ITEM.key).map((item) => (item.count === 'inbox' ? (
-                      <InboxNav key={item.key} active={isNavActive(item, location)} />
-                    ) : (
-                      <SidebarMenuItem key={item.key}>
-                        <SidebarMenuButton asChild isActive={isNavActive(item, location)} tooltip={item.label}>
-                          <Link href={item.href} data-testid={item.testId}><NavItemIcon icon={item.icon} /><span>{item.label}</span></Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            ))}
+          <SidebarContent className="os-sidebar-scroll">
+            <DesktopDirectory />
           </SidebarContent>
           <SidebarFooter>
-            <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
+            <div className="os-profile flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
               <UserMenu />
               <SidebarSettings />
             </div>
@@ -159,29 +142,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     </FabProvider>
     </AppBackProvider>
     </PilotUser.Provider>
-  );
-}
-
-/** A nav item's icon: a lucide component, or a module's icon name (shell/ModuleIcon). */
-export function NavItemIcon({ icon, className }: { icon: NavItem['icon']; className?: string }) {
-  if (typeof icon === 'string') return <ModuleIcon name={icon} className={className} />;
-  const Icon = icon;
-  return <Icon className={className} />;
-}
-
-function InboxNav({ active }: { active: boolean }) {
-  const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000 });
-  const open = data?.open ?? 0;
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={`Inbox${open ? ` (${open})` : ''}`}>
-        <Link href="/inbox" data-testid="nav-inbox">
-          <CheckSquare />
-          <span>Inbox</span>
-          {open > 0 && <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground" data-testid="badge-inbox-count">{open > 99 ? '99+' : open}</span>}
-        </Link>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
   );
 }
 
@@ -240,7 +200,6 @@ function UserMenu() {
   const qc = useQueryClient();
   const [, navigate] = useLocation();
   if (!user) return null;
-  const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   async function logout() {
     await post('/api/auth/logout');
     qc.clear();
@@ -252,7 +211,7 @@ function UserMenu() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" data-testid="button-user-menu">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
+              <SidebarAvatar name={user.name} />
               <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium" data-testid="text-user-name">{user.name}</span>
                 <span className="truncate text-xs text-muted-foreground" data-testid="text-user-role">{user.role}</span>

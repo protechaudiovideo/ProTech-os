@@ -8,6 +8,7 @@ import { easternDate } from '@shared/today';
 import { StatusBadge } from '@/components/ds';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
@@ -111,7 +112,7 @@ export function DailyReportsTab({ jobId }: { jobId: string; view?: unknown }) {
     <div className="min-w-0 space-y-4 lg:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-small font-medium">Work date
-          <Input className="min-h-11 w-auto max-w-full" type="date" value={date} max={easternDate()} onChange={e => {
+          <Input className="w-auto max-w-full" type="date" value={date} max={easternDate()} onChange={e => {
             if (e.target.value && e.target.value <= easternDate()) { setWriting(false); setDate(e.target.value); }
           }} />
         </label>
@@ -183,7 +184,7 @@ export function ReportOrganizer({ date, jobs, enabled, openJob }: {
         </fieldset>
         {changed && <p className="text-small text-warn" role="alert">Your assignments changed. Save your notes elsewhere, then clear the text to select jobs again.</p>}
         {!changed && !!transcript.trim() && <p className="text-small text-ink-muted">Clear the text to change jobs.</p>}
-        <label className="block space-y-1 text-small">Dictation
+        <label className={fieldLabelClass}>Dictation
           <Textarea rows={5} maxLength={6000} value={transcript} disabled={busy} onChange={e => {
             setTranscript(e.target.value);
             setConsent(false);

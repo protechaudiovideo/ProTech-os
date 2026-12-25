@@ -161,8 +161,8 @@ function ShowTokenDialog({ token, onClose }: { token: string | null; onClose: ()
           <DialogDescription>It is shown only once. Put it in GrokBot’s settings as a Bearer token for {typeof window !== 'undefined' ? `${window.location.origin}/mcp` : '/mcp'}.</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input readOnly value={token ?? ''} className="font-mono" onFocus={(e) => e.target.select()} />
-          <Button variant="outline" size="icon" aria-label="Copy" onClick={() => token && navigator.clipboard.writeText(token).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
+          <Input readOnly aria-label="API token" value={token ?? ''} onFocus={(e) => e.target.select()} />
+          <Button variant="outline" size="icon" className="shrink-0" aria-label="Copy" onClick={() => token && navigator.clipboard.writeText(token).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
         </div>
       </DialogContent>
     </Dialog>

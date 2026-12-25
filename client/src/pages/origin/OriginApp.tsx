@@ -2,7 +2,8 @@
 // routes now sit under /calculator/origin (old /origin addresses redirect there); loaded when first opened (the PDF
 // library is large). The app's "/" sent signed-in people to the Dashboard, so /calculator/origin is it.
 import type { ReactNode } from "react";
-import { Redirect, Route, Switch } from "wouter";
+import { Link, Redirect, Route, Switch } from "wouter";
+import { Button } from "@/components/ui/button";
 import { OriginLayout, OriginPublicLayout } from "./layout";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
@@ -22,7 +23,7 @@ export default function OriginApp({ header }: { header?: ReactNode }) {
         <Route path={originPath("project-builder")} component={ProjectBuilder} />
         {canManage && <Route path={originPath("database")} component={DatabasePage} />}
         <Route>
-          <div className="py-20 text-center text-sm text-muted-foreground" data-testid="text-origin-not-found">Page not found.</div>
+          <MissingCalculatorPage />
         </Route>
       </Switch>
     </OriginLayout>
@@ -34,5 +35,14 @@ export function OriginSharedApp({ token }: { token: string }) {
     <OriginPublicLayout>
       <SharedProject token={token} />
     </OriginPublicLayout>
+  );
+}
+
+function MissingCalculatorPage() {
+  return (
+    <div className="grid justify-items-center gap-3 py-10">
+      <p className="text-sm text-muted-foreground" data-testid="text-origin-not-found">Page not found.</p>
+      <Button asChild size="sm" variant="outline"><Link href={originPath()}>Open calculator</Link></Button>
+    </div>
   );
 }

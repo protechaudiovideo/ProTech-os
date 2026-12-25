@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import type { releaseOverview } from '@server/platform/releases';
 
 type Release = Awaited<ReturnType<typeof releaseOverview>>;
@@ -77,9 +79,10 @@ export function ReleaseHandoff(){
         {pending && done(pending) && <p role="alert">Delivery unconfirmed. Check the destination and record evidence here before continuing. No automatic retry.</p>}
         {pending && !done(pending) && remote && <Button disabled={save.isPending} onClick={()=>save.mutate(pending)}>{pending==='publishing'?'Post to Notion':'Send to GrokBot'}</Button>}
         {next && <form className="space-y-2" onSubmit={e=>{e.preventDefault();save.mutate(next[0]);}}>
-          <label className="block">{next[2]}
-            <input key={next[0]} type={next[0]==='documented'?'url':'text'} required minLength={8} maxLength={500} className="mt-1 block w-full rounded-lg border border-line bg-transparent p-2 text-base" value={proof} onChange={e=>setProof(e.target.value)}/>
-          </label>
+          <FieldStack>
+            <label htmlFor="release-evidence">{next[2]}</label>
+            <Input id="release-evidence" key={next[0]} type={next[0]==='documented'?'url':'text'} required minLength={8} maxLength={500} value={proof} onChange={e=>setProof(e.target.value)}/>
+          </FieldStack>
           <Button variant="secondary" disabled={proof.trim().length<8||save.isPending}>{next[1]}</Button>
         </form>}
         {save.error&&<p role="alert">{save.error.message}</p>}

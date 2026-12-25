@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -165,13 +166,13 @@ function ReviewForm({ view, close, saving, setSaving }: {
     setFinalize(false);
   };
   const amountInput = (key: NumericInput, title: string, reference?: string) => (
-    <div key={key} className="grid min-w-0 content-start gap-1.5">
+    <FieldStack key={key}>
       <Label htmlFor={key}>{title}</Label>
       <Input id={key} inputMode={key === 'repeatVisits' ? 'numeric' : 'decimal'} autoComplete="off" maxLength={12}
         pattern={key === 'repeatVisits' ? '[0-9]+' : '[0-9]+([.][0-9]{1,2})?'} placeholder="Unknown"
         value={fields[key]} onChange={e => update(key, e.target.value)} />
       {reference && <p className="text-small text-ink-muted">{reference}</p>}
-    </div>
+    </FieldStack>
   );
   const submit = async () => {
     if (saving || !editing || refresh) return;
@@ -226,10 +227,10 @@ function ReviewForm({ view, close, saving, setSaving }: {
         </div>
       </section>
       {([['source','Records checked'], ['finding','Why did profit change?'], ['lesson','What to allow for in future estimates']] as const).map(([key, label]) =>
-        <div key={key} className="grid gap-1.5">
+        <FieldStack key={key}>
           <Label htmlFor={'profit-' + key}>{label}</Label>
           <Textarea id={'profit-' + key} maxLength={1200} rows={2} value={fields[key]} onChange={e => update(key, e.target.value)} />
-        </div>)}
+        </FieldStack>)}
       {!!view.lessons.length && <details>
         <summary className="min-h-11 cursor-pointer py-3 text-brand">Lessons from previous reviews</summary>
         {view.lessons.map((note, index) => <p className="py-1" key={index}>{longDay(note.reviewedAt)} · {note.lesson}</p>)}

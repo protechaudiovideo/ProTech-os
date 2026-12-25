@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { portalContainer } from '../lib/portal';
+import { SearchSurface } from '@/components/ui/design-surface';
+import { Button, Input } from './ui';
+import { menuItemClass, menuLabelClass } from '@/components/ui/kit-styles';
 import { FilePlus2, Search, Target, UserPlus, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -108,19 +111,25 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         }}
       >
         <div className="palette-input">
-          {search.isFetching ? <Loader2 className="spin" size={18} aria-hidden /> : <Search size={18} aria-hidden />}
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search Proposals…"
-            aria-label="Search"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-list"
-            aria-activedescendant={flat[active] ? `pi-${active}` : undefined}
-          />
-          <button type="button" className="btn btn-s" onClick={onClose}>Close</button>
+          <SearchSurface className="flex flex-1 items-center" variant="inline">
+            <span aria-hidden className="pointer-events-none absolute left-3 z-10">
+              {search.isFetching ? <Loader2 className="spin" size={16} /> : <Search size={16} />}
+            </span>
+            <Input
+              ref={inputRef}
+              type="search"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search Proposals…"
+              aria-label="Search"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="palette-list"
+              aria-activedescendant={flat[active] ? `pi-${active}` : undefined}
+            />
+          </SearchSurface>
+          <Button size="s" onClick={onClose}>Close</Button>
         </div>
         <div className="palette-results" id="palette-list" role="listbox" aria-label="Results">
           {search.isError && <div className="small muted" style={{ padding: 12 }}>{errorMessage(search.error)}</div>}
@@ -133,19 +142,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             const Icon = 'icon' in it ? it.icon : undefined;
             return (
               <div key={`${it.group}-${it.id}`}>
-                {header && <div className="palette-group">{header}</div>}
+                {header && <div className={menuLabelClass}>{header}</div>}
                 <div
                   id={`pi-${i}`}
                   role="option"
                   aria-selected={i === active}
-                  className="palette-item"
+                  className={menuItemClass}
+                  data-highlighted={i === active ? '' : undefined}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => go(it.href)}
                 >
                   {Icon && <Icon size={16} aria-hidden />}
                   <div className="min-w-0 grow">
-                    <div className="pi-title truncate">{it.title}</div>
-                    {it.subtitle && <div className="pi-sub truncate">{it.subtitle}</div>}
+                    <div className="truncate font-semibold">{it.title}</div>
+                    {it.subtitle && <div className="truncate text-xs text-ink-muted">{it.subtitle}</div>}
                   </div>
                 </div>
               </div>

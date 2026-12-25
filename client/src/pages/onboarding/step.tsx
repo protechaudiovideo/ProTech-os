@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -333,8 +334,10 @@ function PracticeDay({ data, url }: { data: StepData; url: string }) {
       )}
       {s.freeText && (
         <div className="mt-4">
-          <label className="mb-1 block text-body-strong" htmlFor={`note-${s.id}`}>{s.freeText.label}</label>
-          <Textarea id={`note-${s.id}`} value={notes[s.id] ?? ''} disabled={locked} onChange={(e) => setNotes((n) => ({ ...n, [s.id]: e.target.value }))} rows={4} className="text-base md:text-sm" data-testid={`sim-note-${s.id}`} />
+          <FieldStack>
+            <label className="block text-body-strong" htmlFor={`note-${s.id}`}>{s.freeText.label}</label>
+            <Textarea id={`note-${s.id}`} value={notes[s.id] ?? ''} disabled={locked} onChange={(e) => setNotes((n) => ({ ...n, [s.id]: e.target.value }))} rows={4} data-testid={`sim-note-${s.id}`} />
+          </FieldStack>
           <p className="mt-1 text-small text-ink-muted">At least {s.freeText.minLength} characters ({(notes[s.id] ?? '').trim().length} so far).</p>
         </div>
       )}
@@ -374,10 +377,14 @@ function Practical({ data, url }: { data: StepData; url: string }) {
       <p className="mt-4 text-small text-ink-muted">Sending this never signs it off by itself: your mentor observes you and records the result.</p>
       {!v.done && v.status !== 'submitted' && (
         <div className="mt-3 space-y-3 rounded-xl bg-surface p-4 shadow-card">
-          <label className="block text-body-strong" htmlFor="practical-body">What did you do?</label>
-          <Textarea id="practical-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="text-base md:text-sm" placeholder="Where, what you did, anything you weren’t sure about" data-testid="input-practical-body" />
-          <label className="block text-small text-ink-muted" htmlFor="practical-link">Link to Photos or Projects (optional)</label>
-          <Input id="practical-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://" className="h-10 text-base md:text-sm" data-testid="input-practical-link" />
+          <FieldStack>
+            <label className="block text-body-strong" htmlFor="practical-body">What did you do?</label>
+            <Textarea id="practical-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} placeholder="Where, what you did, anything you weren’t sure about" data-testid="input-practical-body" />
+          </FieldStack>
+          <FieldStack>
+            <label className="block text-small text-ink-muted" htmlFor="practical-link">Link to Photos or Projects (optional)</label>
+            <Input id="practical-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://" data-testid="input-practical-link" />
+          </FieldStack>
           <Button onClick={() => send.mutate()} disabled={body.trim().length < 20 || send.isPending} data-testid="button-send-practical">Send to my mentor</Button>
         </div>
       )}

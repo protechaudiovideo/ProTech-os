@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, CheckCircle2, ClipboardCheck, FileText, ScrollText, Shield } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { BottomSheet, Segmented, StatusBadge } from '@/components/ds';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -156,14 +157,14 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-brand md:hidden">Close</button></span>} description="Publishing creates a new training version that needs a fresh review and owner approval. Questions and rubric stay the same."  testId="sheet-edit-content"
       footer={<Button className="w-full sm:w-auto" disabled={note.trim().length < 3 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-revision">Publish</Button>}>
       <div className="space-y-3">
-        <div><label htmlFor="ed-title" className="mb-1 block text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 text-base md:text-sm" /></div>
-        <div><label htmlFor="ed-summary" className="mb-1 block text-small font-medium">Summary</label><Textarea id="ed-summary" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} className="text-base md:text-sm" /></div>
+        <FieldStack><label htmlFor="ed-title" className="text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} /></FieldStack>
+        <FieldStack><label htmlFor="ed-summary" className="text-small font-medium">Summary</label><Textarea id="ed-summary" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} /></FieldStack>
         {blocks.map((b, i) => (b.type === 'text' || b.type === 'callout') ? (
-          <div key={i}><label htmlFor={`ed-b${i}`} className="mb-1 block text-small font-medium">{b.type === 'callout' ? `Note (${b.tone})` : 'Text'}</label><Textarea id={`ed-b${i}`} rows={5} value={b.md} onChange={(e) => setMd(i, e.target.value)} className="text-base md:text-sm" /></div>
+          <FieldStack key={i}><label htmlFor={`ed-b${i}`} className="text-small font-medium">{b.type === 'callout' ? `Note (${b.tone})` : 'Text'}</label><Textarea id={`ed-b${i}`} rows={5} value={b.md} onChange={(e) => setMd(i, e.target.value)} /></FieldStack>
         ) : b.type === 'checklist' ? (
-          <div key={i}><label htmlFor={`ed-b${i}`} className="mb-1 block text-small font-medium">Checklist (one per line)</label><Textarea id={`ed-b${i}`} rows={4} value={b.items.map((x) => x.text).join('\n')} onChange={(e) => setList(i, e.target.value)} className="text-base md:text-sm" /></div>
+          <FieldStack key={i}><label htmlFor={`ed-b${i}`} className="text-small font-medium">Checklist (one per line)</label><Textarea id={`ed-b${i}`} rows={4} value={b.items.map((x) => x.text).join('\n')} onChange={(e) => setList(i, e.target.value)} /></FieldStack>
         ) : null)}
-        <div><label htmlFor="ed-note" className="mb-1 block text-small font-medium">What changed</label><Input id="ed-note" value={note} onChange={(e) => setNote(e.target.value)} className="h-10 text-base md:text-sm" data-testid="input-change-note" /></div>
+        <FieldStack><label htmlFor="ed-note" className="text-small font-medium">What changed</label><Input id="ed-note" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-change-note" /></FieldStack>
         <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={reassign} onCheckedChange={(x) => setReassign(!!x)} className="mt-0.5" /><span>Give everyone who has this step the new version (their earlier completion is kept on record)</span></label>
         <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={confirmSensitive} onCheckedChange={(x) => setConfirm(!!x)} className="mt-0.5" /><span>If it mentions costs, pay or bank terms: I confirm it was written for technicians</span></label>
       </div>
@@ -210,7 +211,7 @@ function PolicySheet({ p, onClose }: { p: PolicyRow; onClose: () => void }) {
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={p.title} description={'New version ' + ((p.version ?? 0) + 1) + ' · Earlier acknowledgments stay on their version.'} testId="sheet-policy"
       footer={<Button className="w-full sm:w-auto" disabled={body.trim().length < 40 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-policy">Publish</Button>}>
       <Segmented aria-label="Policy view" value={view} onChange={setView} fill options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]} />
-      {view === 'edit' ? <Textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Policy text" className="mt-3 text-base md:text-sm" data-testid="input-policy-body" />
+      {view === 'edit' ? <Textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Policy text" className="mt-3" data-testid="input-policy-body" />
         : <div className="mt-3">{body ? <Md>{body}</Md> : 'No text yet.'}</div>}
       {body.trim().length < 40 && <p className="mt-2 text-small text-ink-muted">Enter at least 40 characters to publish.</p>}
     </BottomSheet>

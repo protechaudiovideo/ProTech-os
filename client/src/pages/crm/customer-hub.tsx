@@ -9,9 +9,7 @@ import { ArrowDownLeft, ArrowUpRight, ExternalLink, FileText, LifeBuoy, Plus, Se
 import { formatPhone } from '@shared/phone';
 import { STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { CHANNEL_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS, planTier, type TicketChannel, type TicketPriority, type TicketStatus } from '@shared/service';
-import { PhoneSections } from './common';
-import { useIsPhone } from '@/components/ds/use-phone';
-import { TabStripNav } from '@/components/page-chrome';
+import { HubSections } from './common';
 import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -59,23 +57,7 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
 }
 
 export function HubNav({ tabs, tab, onTab }: { tabs: ReturnType<typeof hubTabs>; tab: HubTab; onTab: (t: HubTab) => void }) {
-  const phone = useIsPhone();
-  if (phone) return <PhoneSections<HubTab> label="Customer sections" current={tab} tabs={tabs} choose={onTab} prefix="tab-" />;
-  return (
-    <TabStripNav activeKey={tab} className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto max-md:grid max-md:grid-cols-3 max-md:[&>button]:whitespace-normal max-md:[&>button]:px-1 max-md:[&>button]:min-h-11! border-b pb-px" aria-label="Customer sections">
-      {tabs.filter((t) => t.show).map((t) => (
-        <button
-          key={t.key}
-          onClick={() => onTab(t.key)}
-          className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === t.key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-          aria-current={tab === t.key ? 'page' : undefined}
-          data-testid={`tab-${t.key}`}
-        >
-          {t.label}{'count' in t && t.count != null ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
-        </button>
-      ))}
-    </TabStripNav>
-  );
+  return <HubSections<HubTab> label="Customer sections" current={tab} tabs={tabs} choose={onTab} prefix="tab-" />;
 }
 
 // ---------- Quick actions ----------

@@ -11,7 +11,8 @@ import { ItemRow } from "@/pages/inventory-app/components/inventory/item-row";
 import { GroupedItemRow } from "@/pages/inventory-app/components/inventory/grouped-item-row";
 import { ReservationFolderHeading, ReservedByProject } from "../components/reservations";
 import { SectionDivider } from "@/pages/inventory-app/components/inventory/section-divider";
-import { AddFolderModal, getFolderIcon, folderIcons } from "@/pages/inventory-app/components/inventory/add-folder-modal";
+import { AddFolderModal } from "@/pages/inventory-app/components/inventory/add-folder-modal";
+import { getFolderIcon, InlineIconPicker } from "@/pages/inventory-app/components/inventory/icon-picker";
 import { EditItemModal } from "@/pages/inventory-app/components/inventory/edit-item-modal";
 import { EditFolderModal } from "@/pages/inventory-app/components/inventory/edit-folder-modal";
 import { AddGroupModal } from "@/pages/inventory-app/components/inventory/add-group-modal";
@@ -1113,68 +1114,16 @@ export default function LocationPage() {
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-3" align="start">
-                      <div className="space-y-3">
-                        <p className="text-sm font-medium">Choose Icon</p>
-                        <div className="grid grid-cols-8 gap-1.5 max-h-32 overflow-y-auto">
-                          {folderIcons.map((iconItem) => {
-                            const IconComponent = iconItem.icon;
-                            const isSelected = currentFolder?.icon === iconItem.name;
-                            return (
-                              <button
-                                key={iconItem.name}
-                                type="button"
-                                onClick={() => {
-                                  updateFolderInlineMutation.mutate({ icon: iconItem.name });
-                                  setFolderIconPickerOpen(false);
-                                }}
-                                className={cn(
-                                  "w-8 h-8 rounded-md flex items-center justify-center transition-colors",
-                                  isSelected ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80"
-                                )}
-                                data-testid={`inline-folder-icon-${iconItem.name}`}
-                              >
-                                <IconComponent className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="border-t pt-3">
-                          <p className="text-sm font-medium mb-2">Color</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { name: "Default", value: null },
-                              { name: "Blue", value: "#3b82f6" },
-                              { name: "Green", value: "#22c55e" },
-                              { name: "Purple", value: "#a855f7" },
-                              { name: "Orange", value: "#f97316" },
-                              { name: "Red", value: "#ef4444" },
-                              { name: "Teal", value: "#14b8a6" },
-                              { name: "Pink", value: "#ec4899" },
-                              { name: "Indigo", value: "#6366f1" },
-                            ].map((colorOption) => (
-                              <button
-                                key={colorOption.name}
-                                type="button"
-                                onClick={() => {
-                                  updateFolderInlineMutation.mutate({ iconColor: colorOption.value });
-                                  setFolderIconPickerOpen(false);
-                                }}
-                                className={cn(
-                                  "w-6 h-6 rounded-md border transition-all",
-                                  (currentFolder?.iconColor === colorOption.value || (!currentFolder?.iconColor && !colorOption.value))
-                                    ? "ring-2 ring-primary ring-offset-1"
-                                    : "hover:scale-110"
-                                )}
-                                style={{
-                                  backgroundColor: colorOption.value || "hsl(var(--muted))",
-                                  borderColor: colorOption.value ? colorOption.value : "hsl(var(--border))",
-                                }}
-                                title={colorOption.name}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                      <InlineIconPicker kind="folder" testPrefix="inline-folder-icon-"
+                        value={currentFolder?.icon || "folder-open"} color={currentFolder?.iconColor}
+                        onPick={icon => {
+                          updateFolderInlineMutation.mutate({ icon });
+                          setFolderIconPickerOpen(false);
+                        }}
+                        onColor={iconColor => {
+                          updateFolderInlineMutation.mutate({ iconColor });
+                          setFolderIconPickerOpen(false);
+                        }} />
                     </PopoverContent>
                   </Popover>
                 ) : (
@@ -1195,68 +1144,16 @@ export default function LocationPage() {
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-3" align="start">
-                      <div className="space-y-3">
-                        <p className="text-sm font-medium">Choose Icon</p>
-                        <div className="grid grid-cols-8 gap-1.5 max-h-32 overflow-y-auto">
-                          {folderIcons.map((iconItem) => {
-                            const IconComponent = iconItem.icon;
-                            const isSelected = location?.type === iconItem.name;
-                            return (
-                              <button
-                                key={iconItem.name}
-                                type="button"
-                                onClick={() => {
-                                  updateLocationInlineMutation.mutate({ type: iconItem.name });
-                                  setLocationIconPickerOpen(false);
-                                }}
-                                className={cn(
-                                  "w-8 h-8 rounded-md flex items-center justify-center transition-colors",
-                                  isSelected ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80"
-                                )}
-                                data-testid={`inline-location-icon-${iconItem.name}`}
-                              >
-                                <IconComponent className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="border-t pt-3">
-                          <p className="text-sm font-medium mb-2">Color</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { name: "Default", value: null },
-                              { name: "Blue", value: "#3b82f6" },
-                              { name: "Green", value: "#22c55e" },
-                              { name: "Purple", value: "#a855f7" },
-                              { name: "Orange", value: "#f97316" },
-                              { name: "Red", value: "#ef4444" },
-                              { name: "Teal", value: "#14b8a6" },
-                              { name: "Pink", value: "#ec4899" },
-                              { name: "Indigo", value: "#6366f1" },
-                            ].map((colorOption) => (
-                              <button
-                                key={colorOption.name}
-                                type="button"
-                                onClick={() => {
-                                  updateLocationInlineMutation.mutate({ iconColor: colorOption.value });
-                                  setLocationIconPickerOpen(false);
-                                }}
-                                className={cn(
-                                  "w-6 h-6 rounded-md border transition-all",
-                                  (location?.iconColor === colorOption.value || (!location?.iconColor && !colorOption.value))
-                                    ? "ring-2 ring-primary ring-offset-1"
-                                    : "hover:scale-110"
-                                )}
-                                style={{
-                                  backgroundColor: colorOption.value || "hsl(var(--muted))",
-                                  borderColor: colorOption.value ? colorOption.value : "hsl(var(--border))",
-                                }}
-                                title={colorOption.name}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                      <InlineIconPicker kind="location" testPrefix="inline-location-icon-"
+                        value={location?.type || "folder"} color={location?.iconColor}
+                        onPick={type => {
+                          updateLocationInlineMutation.mutate({ type });
+                          setLocationIconPickerOpen(false);
+                        }}
+                        onColor={iconColor => {
+                          updateLocationInlineMutation.mutate({ iconColor });
+                          setLocationIconPickerOpen(false);
+                        }} />
                     </PopoverContent>
                   </Popover>
                 )}
@@ -1286,8 +1183,9 @@ export default function LocationPage() {
                             setEditingFolderName(false);
                           }
                         }}
-                        className="text-xl font-semibold h-auto py-1 px-2 -ml-2"
+                        className="h-auto py-1 px-2 -ml-2"
                         autoFocus
+                        aria-label="Folder name"
                         data-testid="input-inline-folder-name"
                       />
                     ) : (
@@ -1331,8 +1229,9 @@ export default function LocationPage() {
                             setEditingLocationName(false);
                           }
                         }}
-                        className="text-xl font-semibold h-auto py-1 px-2 -ml-2"
+                        className="h-auto py-1 px-2 -ml-2"
                         autoFocus
+                        aria-label="Location name"
                         data-testid="input-inline-location-name"
                       />
                     ) : (
@@ -1481,6 +1380,7 @@ export default function LocationPage() {
                                     }
                                   }}
                                   disabled={!organizing}
+                                  aria-label={`Change icon for ${folder.name}`}
                                   data-testid={`button-folder-card-icon-${folder.id}`}
                                 >
                                   {(() => {
@@ -1493,65 +1393,9 @@ export default function LocationPage() {
                                 </button>
                               </PopoverTrigger>
                               <PopoverContent className="w-auto p-3" align="start" onClick={(e) => e.stopPropagation()}>
-                                <div className="space-y-3">
-                                  <p className="text-sm font-medium">Choose Icon</p>
-                                  <div className="grid grid-cols-8 gap-1.5 max-h-32 overflow-y-auto">
-                                    {folderIcons.map((iconItem) => {
-                                      const IconComponent = iconItem.icon;
-                                      const isSelected = folder.icon === iconItem.name;
-                                      return (
-                                        <button
-                                          key={iconItem.name}
-                                          type="button"
-                                          onClick={() => {
-                                            updateFolderCardMutation.mutate({ folderId: folder.id, data: { icon: iconItem.name } });
-                                          }}
-                                          className={cn(
-                                            "w-8 h-8 rounded-md flex items-center justify-center transition-colors",
-                                            isSelected ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80"
-                                          )}
-                                        >
-                                          <IconComponent className="w-4 h-4" />
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                  <div className="border-t pt-3">
-                                    <p className="text-sm font-medium mb-2">Color</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {[
-                                        { name: "Default", value: null },
-                                        { name: "Blue", value: "#3b82f6" },
-                                        { name: "Green", value: "#22c55e" },
-                                        { name: "Purple", value: "#a855f7" },
-                                        { name: "Orange", value: "#f97316" },
-                                        { name: "Red", value: "#ef4444" },
-                                        { name: "Teal", value: "#14b8a6" },
-                                        { name: "Pink", value: "#ec4899" },
-                                        { name: "Indigo", value: "#6366f1" },
-                                      ].map((colorOption) => (
-                                        <button
-                                          key={colorOption.name}
-                                          type="button"
-                                          onClick={() => {
-                                            updateFolderCardMutation.mutate({ folderId: folder.id, data: { iconColor: colorOption.value } });
-                                          }}
-                                          className={cn(
-                                            "w-6 h-6 rounded-md border transition-all",
-                                            (folder.iconColor === colorOption.value || (!folder.iconColor && !colorOption.value))
-                                              ? "ring-2 ring-primary ring-offset-1"
-                                              : "hover:scale-110"
-                                          )}
-                                          style={{
-                                            backgroundColor: colorOption.value || "hsl(var(--muted))",
-                                            borderColor: colorOption.value ? colorOption.value : "hsl(var(--border))",
-                                          }}
-                                          title={colorOption.name}
-                                        />
-                                      ))}
-                                    </div>
-                                  </div>
-                                </div>
+                                <InlineIconPicker kind="folder" value={folder.icon || "folder"} color={folder.iconColor}
+                                  onPick={icon => updateFolderCardMutation.mutate({ folderId: folder.id, data: { icon } })}
+                                  onColor={iconColor => updateFolderCardMutation.mutate({ folderId: folder.id, data: { iconColor } })} />
                               </PopoverContent>
                             </Popover>
                             
@@ -1579,8 +1423,9 @@ export default function LocationPage() {
                                   }
                                 }}
                                 onClick={(e) => e.stopPropagation()}
-                                className="font-medium h-auto py-1 px-2"
+                                className="h-auto py-1 px-2"
                                 autoFocus
+                                aria-label="Folder name"
                                 data-testid={`input-folder-card-name-${folder.id}`}
                               />
                             ) : (
@@ -2279,6 +2124,7 @@ export default function LocationPage() {
                 placeholder="Section name"
                 value={newSectionName}
                 onChange={(e) => setNewSectionName(e.target.value)}
+                aria-label="Section name"
                 data-testid="input-section-name"
               />
             </div>

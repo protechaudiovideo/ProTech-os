@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { KickoffAction, KickoffView } from '@shared/kickoff';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -110,43 +112,43 @@ export function KickoffDialog({ value, dialog, close, saved }: {
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{statement}</DialogDescription>
       </DialogHeader>
-      {kind === 'site' && <div className="min-w-0 space-y-1.5">
+      {kind === 'site' && <FieldStack>
         {v.signedSite && <p className="text-small text-ink-muted">Proposal address · {v.signedSite}</p>}
         <Label htmlFor="ko-site">Installation property</Label>
-        <select id="ko-site" className="min-h-11 w-full min-w-0" value={person} onChange={e => setPerson(e.target.value)}>
+        <select id="ko-site" className={nativeSelectClass + ' w-full'} value={person} onChange={e => setPerson(e.target.value)}>
           <option value="">Choose a property</option>
           {v.sites.map(site => <option key={site.id} value={site.id}>
             {[site.label, site.address].filter(Boolean).join(' · ')}
           </option>)}
         </select>
         {person && <p className="text-sm">{v.sites.find(site => site.id === person)?.address}</p>}
-      </div>}
-      {kind === 'return' && <div className="min-w-0 space-y-1.5">
+      </FieldStack>}
+      {kind === 'return' && <FieldStack>
         <Label htmlFor="ko-area">Affected area</Label>
-        <select id="ko-area" className="min-h-11 w-full min-w-0" value={key} onChange={event => setKey(event.target.value)}>
+        <select id="ko-area" className={nativeSelectClass + ' w-full'} value={key} onChange={event => setKey(event.target.value)}>
           <option value="">Entire job</option>
           {v.rooms.map(r => <option key={r.key} value={r.key}>{r.room}</option>)}
         </select>
-      </div>}
-      {['assign','return','meeting'].includes(kind) && <div className="min-w-0 space-y-1.5">
+      </FieldStack>}
+      {['assign','return','meeting'].includes(kind) && <FieldStack>
         <Label htmlFor="ko-person">{kind === 'assign' ? 'Project manager' : kind === 'meeting' ? 'Reviewed with' : 'Decision owner'}</Label>
-        <select id="ko-person" className="min-h-11 w-full min-w-0" value={person} onChange={event => setPerson(event.target.value)}>
+        <select id="ko-person" className={nativeSelectClass + ' w-full'} value={person} onChange={event => setPerson(event.target.value)}>
           <option value="">Choose a person</option>
           {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         {!choices.length && <p className="text-small text-ink-muted">{kind === 'meeting' && v.meetingRequirement?.issue ||
           'No eligible person is available. Check account access with the office.'}</p>}
-      </div>}
-      {(kind === 'meeting' || kind === 'return') && <div className="min-w-0 space-y-1.5">
+      </FieldStack>}
+      {(kind === 'meeting' || kind === 'return') && <FieldStack>
         <Label htmlFor="ko-date">{kind === 'meeting' ? 'Meeting date' : 'Decision due'}</Label>
-        <Input id="ko-date" type="date" className="min-h-11 w-full min-w-0" value={date}
+        <Input id="ko-date" type="date" className="w-full min-w-0" value={date}
           max={kind === 'meeting' ? v.today : undefined} onChange={e => setDate(e.target.value)} />
-      </div>}
-      {kind === 'return' && <div className="min-w-0 space-y-1.5">
+      </FieldStack>}
+      {kind === 'return' && <FieldStack>
         <Label htmlFor="ko-waiting">Waiting on (optional)</Label>
-        <Input id="ko-waiting" className="min-h-11" maxLength={100} value={waitingOn}
+        <Input id="ko-waiting" maxLength={100} value={waitingOn}
           placeholder="Name or role, such as builder" onChange={e => setWaitingOn(e.target.value)}/>
-      </div>}
+      </FieldStack>}
       {kind === 'review' && <div className="min-w-0 divide-y divide-line">
         {v.rooms.filter(r => v.changedRooms.includes(r.key)).map(r =>
           <label key={r.key} className="flex min-h-11 items-center gap-3 py-2 text-sm">
@@ -158,21 +160,21 @@ export function KickoffDialog({ value, dialog, close, saved }: {
           I checked the scope, applicable drawings and open tests.
         </label>
       </div>}
-      {noteLabel && <div className="min-w-0 space-y-1.5">
+      {noteLabel && <FieldStack>
         <Label htmlFor="ko-note">{noteLabel}</Label>
         <Textarea id="ko-note" rows={3} maxLength={1500} value={note} onChange={e => setNote(e.target.value)} />
-      </div>}
+      </FieldStack>}
       {kind === 'reply' && <p className="text-small text-ink-muted">Use a brief summary without contact details. This brings the question to Today for review. The hold stays in place.</p>}
-      {kind === 'instruction' && <div className="min-w-0 space-y-1.5">
+      {kind === 'instruction' && <FieldStack>
         <Label htmlFor="ko-test">Feature test and expected result</Label>
         <Textarea id="ko-test" rows={3} maxLength={1500} value={test} onChange={e => setTest(e.target.value)} />
-      </div>}
-      {kind === 'instruction' && <div className="min-w-0 space-y-1.5">
+      </FieldStack>}
+      {kind === 'instruction' && <FieldStack>
         <Label htmlFor="ko-addresses">Private IP assignments (optional)</Label>
         <Textarea id="ko-addresses" rows={2} maxLength={12000} value={addresses} onChange={e => setAddresses(e.target.value)}
           placeholder="Patio controller = 192.168.1.20" aria-describedby="ko-address-tip"/>
         <p id="ko-address-tip" className="text-small text-ink-muted">One confirmed device and address per line. Leave out passwords.</p>
-      </div>}
+      </FieldStack>}
       {kind === 'accept' && <p className="text-sm">The site, materials, Engineering tests and purchasing still need their own checks.</p>}
       {!!error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <DialogFooter>

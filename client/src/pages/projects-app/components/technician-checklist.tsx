@@ -6,10 +6,11 @@ import {
   ChevronRight,
   ClipboardList,
   Copy,
-  Pencil,
   Plus,
   TriangleAlert,
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
+import { SectionPicker } from "@/components/ui/section-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "../hooks/use-auth";
@@ -39,8 +41,6 @@ type Source = {
   stale?: boolean;
   pendingExpired?: boolean;
 };
-const small =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50 aria-pressed:bg-foreground aria-pressed:text-background";
 const accent = "text-emerald-700 dark:text-emerald-400";
 const dayDate = (date: string) => new Date(date + "T12:00:00");
 const formatDate = (date: string) =>
@@ -152,6 +152,11 @@ export function TechnicianChecklist({
   const visible = crew.some((t) => t.id === filter)
     ? crew.filter((t) => t.id === filter)
     : crew;
+  const technicianFilter = visible === crew ? "" : filter;
+  const technicianOptions = [
+    { value: "", label: `Everyone ${total.label}` },
+    ...crew.map((t) => ({ value: t.id, label: `${t.name} ${count([t]).label}` })),
+  ];
   function choose(value: string) {
     if (!value || busy) return;
     setSelected(value);
@@ -352,9 +357,9 @@ export function TechnicianChecklist({
           {plans.isLoading ? (
             <p className="py-5">Loading checklist…</p>
           ) : !plans.data?.days ? (
-            <button className={small} onClick={() => plans.refetch()}>
+            <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => plans.refetch()}>
               Retry loading checklist
-            </button>
+            </Button>
           ) : (
             <>
               {onHold && (
@@ -364,47 +369,49 @@ export function TechnicianChecklist({
                 </p>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-1">
-                <button
-                  className={small}
+                <Button
+                  type="button" size="icon" variant="outline" className="size-8"
                   aria-label="Previous day"
                   disabled={!previous || busy}
                   onClick={() => choose(previous!)}
                 >
                   <ChevronLeft size={16} />
-                </button>
-                <label className={"relative " + small}>
-                  <CalendarDays size={15} />
-                  {formatDate(date)}
-                  <input
-                    aria-label="Checklist date"
-                    type="date"
-                    value={date}
-                    disabled={busy}
-                    onChange={(e) => choose(e.target.value)}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full"
-                  />
-                </label>
-                <button
-                  className={small}
+                </Button>
+                <Button asChild size="sm" variant="outline" className="relative px-2 focus-within:ring-2 focus-within:ring-ring">
+                  <label>
+                    <CalendarDays size={15} />
+                    {formatDate(date)}
+                    <input
+                      aria-label="Checklist date"
+                      type="date"
+                      value={date}
+                      disabled={busy}
+                      onChange={(e) => choose(e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full"
+                    />
+                  </label>
+                </Button>
+                <Button
+                  type="button" size="icon" variant="outline" className="size-8"
                   aria-label="Next day"
                   disabled={!next || busy}
                   onClick={() => choose(next!)}
                 >
                   <ChevronRight size={16} />
-                </button>
+                </Button>
                 {date !== today && (
-                  <button
-                    className={small}
+                  <Button
+                    type="button" size="sm" variant="outline" className="px-2"
                     disabled={busy}
                     onClick={() => choose(today)}
                   >
                     Today
-                  </button>
+                  </Button>
                 )}
                 {dates.length > 0 && (
                   <select
                     aria-label="Saved days"
-                    className="max-w-32 bg-transparent text-xs font-medium"
+                    className={nativeSelectClass + " max-w-32"}
                     value=""
                     disabled={busy}
                     onChange={(e) => choose(e.target.value)}
@@ -477,31 +484,18 @@ export function TechnicianChecklist({
                   {total.percent}%
                 </div>
               )}
-              <div
-                className="mt-3 flex flex-wrap gap-1.5"
-                role="group"
-                aria-label="Technicians"
-              >
-                {crew.length > 0 &&
-                  [
-                    { id: "", name: "Everyone", summary: "", tasks: [] },
-                    ...crew,
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      className={small + " rounded-full max-w-full"}
-                      aria-pressed={t.id === (visible === crew ? "" : filter)}
-                      onClick={() => setFilter(t.id)}
-                    >
-                      <span className="truncate">{t.name}</span>
-                      <span className="font-mono opacity-70">
-                        {t.id ? count([t]).label : total.label}
-                      </span>
-                    </button>
-                  ))}
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {crew.length > 0 && (
+                  <SectionPicker
+                    label="Technicians"
+                    value={technicianFilter}
+                    options={technicianOptions}
+                    onValueChange={setFilter}
+                  />
+                )}
                 {editable && (
-                  <button
-                    className={small + " rounded-full border-dashed " + accent}
+                  <Button
+                    type="button" variant="secondary" size="sm"
                     disabled={busy}
                     onClick={() =>
                       setEditor({ id: "", name: "", summary: "", tasks: [] })
@@ -509,21 +503,19 @@ export function TechnicianChecklist({
                   >
                     <Plus size={15} />
                     Technician
-                  </button>
+                  </Button>
                 )}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
                 {crew.length > 0 && (
                   <>
-                    <button
-                      className={small}
+                    <Button
+                      type="button" size="sm" variant={hideDone ? "secondary" : "outline"} className="px-2"
                       aria-pressed={hideDone}
                       onClick={() => setHide(!hideDone)}
                     >
                       Hide completed
-                    </button>
-                    <button
-                      className={small}
+                    </Button>
+                    <Button
+                      type="button" size="sm" variant="outline" className="px-2"
                       onClick={() =>
                         setCollapsed(
                           collapsed.size
@@ -533,31 +525,31 @@ export function TechnicianChecklist({
                       }
                     >
                       {collapsed.size ? "Expand all" : "Collapse all"}
-                    </button>
-                    <button className={small} onClick={copy}>
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="px-2" onClick={copy}>
                       <Copy size={14} />
                       Copy for Slack
-                    </button>
+                    </Button>
                     {editable && (
-                      <button
-                        className={small}
+                      <Button
+                        type="button" size="sm" variant={editing ? "secondary" : "outline"} className="px-2"
                         aria-pressed={editing}
                         onClick={() => setEditing(!editing)}
                       >
                         {editing ? "Done editing" : "Edit"}
-                      </button>
+                      </Button>
                     )}
                   </>
                 )}
                 {editable && (
-                  <button
-                    className={small}
+                  <Button
+                    type="button" size="sm" variant="outline" className="px-2"
                     disabled={busy}
                     onClick={() => setEditor("details")}
                   >
-                    <Pencil size={13} />
+                    <EditIcon />
                     Day details
-                  </button>
+                  </Button>
                 )}
               </div>
               {!crew.length && (
@@ -593,13 +585,13 @@ export function TechnicianChecklist({
                       {t.name}
                     </h3>
                     {canEdit && editing && (
-                      <button
-                        className={small}
+                      <Button
+                        type="button" size="icon" variant="outline" className="size-8"
                         aria-label={"Edit " + t.name}
                         onClick={() => setEditor(t)}
                       >
-                        <Pencil size={14} />
-                      </button>
+                        <EditIcon />
+                      </Button>
                     )}
                     <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
                       {count([t]).label}
@@ -669,9 +661,9 @@ export function TechnicianChecklist({
                 </details>
               )}
               {source.isError && (
-                <button className={small} onClick={() => source.refetch()}>
+                <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => source.refetch()}>
                   Retry loading original checklist
-                </button>
+                </Button>
               )}
               {editor && (
                 <DayEditor
@@ -775,7 +767,7 @@ function DayEditor({
           }}
         >
           {details ? (
-            <label className="block text-sm">
+            <label className={fieldLabelClass + " text-sm"}>
               Critical details
               <Textarea
                 rows={5}
@@ -786,7 +778,7 @@ function DayEditor({
               />
             </label>
           ) : (
-            <label className="block text-sm">
+            <label className={fieldLabelClass + " text-sm"}>
               Technician name
               <Input
                 list="crew-names"
@@ -803,7 +795,7 @@ function DayEditor({
               {duplicate && <span role="alert">Already on this day</span>}
             </label>
           )}
-          <label className="block text-sm">
+          <label className={fieldLabelClass + " text-sm"}>
             {details ? "System intent" : "Responsibilities"}
             <Textarea
               value={second}
@@ -816,20 +808,20 @@ function DayEditor({
               }
             />
           </label>
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {!details &&
               editor.id &&
               !day.crew.find((t) => t.id === editor.id)?.tasks.length && (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
-                  className="mr-auto text-sm text-destructive"
+                  variant="destructive" size="sm" className="mr-auto whitespace-normal"
                   onClick={() =>
                     save({ crew: day.crew.filter((t) => t.id !== editor.id) })
                   }
                 >
                   Remove technician
-                </button>
+                </Button>
               )}
             <Button
               type="button"

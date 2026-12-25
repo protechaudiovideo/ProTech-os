@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { del, patch, post, put } from '@/lib/api';
@@ -100,19 +101,19 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
         </p>}
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-        <div className="grid gap-1.5">
+        <FieldStack>
           <Label htmlFor="inv-terms">Payment terms</Label>
           <select id="inv-terms" className={nativeSelect} disabled={view.sources.proposalHasSchedule} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
             {view.sources.proposalHasSchedule && <option value="proposal">From the accepted proposal</option>}
             <option value="standard">Existing home or other 50/40/10</option>
             <option value="newConstruction">New construction 30/30/30/10</option>
           </select>
-        </div>
-        <div className="grid gap-1.5">
+        </FieldStack>
+        <FieldStack>
           <Label htmlFor="inv-total">Contract total</Label>
           <Input disabled={view.sources.proposalHasSchedule} id="inv-total" type="number" min={0} step="0.01" inputMode="decimal" placeholder={auto ? `${(auto / 100).toFixed(2)} (${view.sources.proposalCents ? 'proposal' : 'job price'})` : 'Type the total'}
             value={total} onChange={(e) => setTotal(e.target.value)} data-testid="input-invoice-total" />
-        </div>
+        </FieldStack>
         <div className="flex items-end gap-2">
           <Button onClick={save} disabled={busy || (!auto && !total.trim())} data-testid="button-save-schedule">Save schedule</Button>
           {view.schedule && <Button variant="ghost" onClick={onDone}>Cancel</Button>}
@@ -238,9 +239,9 @@ function RecordInvoiceDialog({ m, admin, onClose }: { m: Milestone; admin: boole
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Record the invoice</DialogTitle><DialogDescription>{m.label}, {usd(m.amountCents)}. The number from QuickBooks.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="inv-number">Invoice number</Label><Input id="inv-number" value={number} onChange={(e) => setNumber(e.target.value)} data-testid="input-invoice-number" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="inv-url">Link (optional)</Label><Input id="inv-url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
-          {needsOverride && <div className="grid gap-1.5"><Label htmlFor="inv-why">Why record it without the approval step</Label><Input id="inv-why" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="e.g. Sent from QuickBooks last week" data-testid="input-invoice-override" /></div>}
+          <FieldStack><Label htmlFor="inv-number">Invoice number</Label><Input id="inv-number" value={number} onChange={(e) => setNumber(e.target.value)} data-testid="input-invoice-number" /></FieldStack>
+          <FieldStack><Label htmlFor="inv-url">Link (optional)</Label><Input id="inv-url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></FieldStack>
+          {needsOverride && <FieldStack><Label htmlFor="inv-why">Why record it without the approval step</Label><Input id="inv-why" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="e.g. Sent from QuickBooks last week" data-testid="input-invoice-override" /></FieldStack>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -261,8 +262,8 @@ function MarkPaidDialog({ m, onClose }: { m: Milestone; onClose: () => void }) {
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Mark paid</DialogTitle><DialogDescription>{m.label}, {usd(m.amountCents)}. Nothing is charged; this records a payment that came in.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="paid-on">Paid on</Label><Input id="paid-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="paid-ref">Reference (check number, ACH…)</Label><Input id="paid-ref" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="input-payment-ref" /></div>
+          <FieldStack><Label htmlFor="paid-on">Paid on</Label><Input id="paid-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></FieldStack>
+          <FieldStack><Label htmlFor="paid-ref">Reference (check number, ACH…)</Label><Input id="paid-ref" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="input-payment-ref" /></FieldStack>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -282,8 +283,8 @@ function EditMilestoneDialog({ m, signed, onClose }: { m: Milestone; signed: boo
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>{m.label}</DialogTitle><DialogDescription>The schedule says {usd(m.scheduledCents)}. {signed ? 'Use the date in the signed agreement.' : 'Entering a date cannot confirm work on site.'}</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="ms-due">Due date</Label><Input id="ms-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} data-testid="input-milestone-due" /></div>
-          {!signed && <div className="grid gap-1.5"><Label htmlFor="ms-amount">Amount</Label><Input id="ms-amount" type="number" step="0.01" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>}
+          <FieldStack><Label htmlFor="ms-due">Due date</Label><Input id="ms-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} data-testid="input-milestone-due" /></FieldStack>
+          {!signed && <FieldStack><Label htmlFor="ms-amount">Amount</Label><Input id="ms-amount" type="number" step="0.01" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></FieldStack>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -331,7 +332,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
           {data.openEntries > 0 && <p className="text-xs text-muted-foreground">{data.openEntries} clock-in{data.openEntries === 1 ? ' is' : 's are'} still open and not counted yet.</p>}
           {data.budgetHours != null && <p className="text-xs text-muted-foreground" data-testid="text-labor-warnings">Ben and the project managers are told at 80% and at 100% of the budget (Automations).</p>}
           <div className="flex flex-wrap items-end gap-2">
-            <div className="grid gap-1.5"><Label htmlFor="labor-budget">Budgeted hours</Label><Input id="labor-budget" className="w-36" type="number" min={0} step="0.5" placeholder={data.budgetHours != null ? String(data.budgetHours) : 'e.g. 40'} value={budget} onChange={(e) => setBudget(e.target.value)} data-testid="input-labor-budget" /></div>
+            <FieldStack><Label htmlFor="labor-budget">Budgeted hours</Label><Input id="labor-budget" className="w-36" type="number" min={0} step="0.5" placeholder={data.budgetHours != null ? String(data.budgetHours) : 'e.g. 40'} value={budget} onChange={(e) => setBudget(e.target.value)} data-testid="input-labor-budget" /></FieldStack>
             <Button size="sm" disabled={!budget.trim()} onClick={async () => { if (await act(() => put(`/api/money/jobs/${jobId}/labor/budget`, { budgetHours: Number(budget) }), 'Budget saved')) setBudget(''); }} data-testid="button-save-budget">Save</Button>
             {data.budgetSource === 'manual' && data.proposalHours != null && <Button size="sm" variant="ghost" onClick={() => act(() => put(`/api/money/jobs/${jobId}/labor/budget`, { budgetHours: null }), 'Using the proposal hours')}>Use the proposal ({data.proposalHours} h)</Button>}
           </div>
@@ -431,7 +432,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
                   <div className="font-medium">{data.openChangeOrders.length} change order{data.openChangeOrders.length === 1 ? '' : 's'} not sent to the client</div>
                   <a href={`/projects/${jobId}?tab=change-orders`} className="text-xs text-primary hover:underline">Open change orders</a>
-                  <div className="flex flex-wrap gap-2"><Input className="h-8 max-w-xs" placeholder="Or say why that is fine" value={ack} onChange={(e) => setAck(e.target.value)} />
+                  <div className="flex flex-wrap gap-2"><Input className="h-8 max-w-xs" aria-label="Reason for leaving change orders unsent" placeholder="Or say why that is fine" value={ack} onChange={(e) => setAck(e.target.value)} />
                     <Button size="sm" variant="outline" disabled={ack.trim().length < 3} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/change-orders/ack`, { note: ack.trim() }), 'Noted')}>Acknowledge</Button></div>
                 </div>
               )}
@@ -490,14 +491,14 @@ function EnrollDialog({ jobId, onClose }: { jobId: string; onClose: () => void }
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Service plan</DialogTitle><DialogDescription>Annual billing is 10% off. Nothing is charged from ProTech OS: billing stays where it is today.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="plan-tier">Plan</Label>
+          <FieldStack><Label htmlFor="plan-tier">Plan</Label>
             <select id="plan-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-plan-tier">
               {PLAN_TIERS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-            </select></div>
+            </select></FieldStack>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="plan-period">Billing</Label>
-              <select id="plan-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></div>
-            <div className="grid gap-1.5"><Label htmlFor="plan-start">Starts</Label><Input id="plan-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+            <FieldStack><Label htmlFor="plan-period">Billing</Label>
+              <select id="plan-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></FieldStack>
+            <FieldStack><Label htmlFor="plan-start">Starts</Label><Input id="plan-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></FieldStack>
           </div>
         </div>
         <DialogFooter>

@@ -327,7 +327,7 @@ function LibraryPanel() {
         <span className="small muted">
           {selected.size} selected · {available.length} not yet in your catalog
         </span>
-        <div className="row">
+        <div className="row lib-actions">
           <Button size="s" variant="ghost" disabled={!available.length} onClick={() => setSelected(new Set(available.map((e) => e.id)))}>
             Select all available
           </Button>

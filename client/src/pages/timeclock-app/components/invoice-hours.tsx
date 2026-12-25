@@ -3,6 +3,8 @@ import { FileUp, X } from "lucide-react";
 import type { Project } from "@shared/schema/timeclock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
 import {
   Dialog,
   DialogContent,
@@ -37,8 +39,6 @@ type Draft = InvoiceRow & {
   original?: string;
   start: string;
 };
-const field =
-  "w-full h-10 rounded-md border border-line bg-background px-2 text-sm";
 const duration = (minutes: number) =>
   Math.floor(minutes / 60) +
   "h" +
@@ -220,11 +220,11 @@ export function InvoiceHours({
           </DialogHeader>
           <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">
             <div className="grid min-w-0 grid-cols-2 gap-2">
-              <label className="min-w-0 space-y-1">
+              <label className={fieldLabelClass}>
                 <span>Subcontractor</span>
                 <select
                   data-testid="invoice-worker"
-                  className={field}
+                  className={nativeSelectClass + " w-full"}
                   value={userId}
                   disabled={!!rows.length}
                   onChange={(e) => setUserId(e.target.value)}
@@ -237,11 +237,10 @@ export function InvoiceHours({
                   ))}
                 </select>
               </label>
-              <label className="min-w-0 space-y-1">
+              <label className={fieldLabelClass}>
                 <span>Invoice reference</span>
                 <Input
                   maxLength={100}
-                  className="h-10"
                   placeholder="Number or week"
                   value={reference}
                   data-testid="invoice-ref"
@@ -282,10 +281,9 @@ export function InvoiceHours({
                     }}
                   />
                 </label>
-                <label className="block space-y-1">
+                <label className={fieldLabelClass}>
                   Or paste daily hours
-                  <textarea
-                    className="block w-full rounded-lg border border-line bg-background p-3 text-sm"
+                  <Textarea
                     rows={3}
                     value={text}
                     placeholder={"12/14/2026, 7.5\n12/15/2026, 8"}
@@ -381,11 +379,11 @@ export function InvoiceHours({
                           className="w-full"
                         />
                         <div className="grid grid-cols-2 items-end gap-3">
-                          <label className="min-w-0 text-xs">
+                          <label className={fieldLabelClass + " text-xs"}>
                             Start
                             <Input
                               type="time"
-                              className="mt-1 h-10 min-w-0 w-full"
+                              className="min-w-0"
                               data-testid={"invoice-start-" + i}
                               value={row.start}
                               onChange={(e) =>
@@ -393,11 +391,11 @@ export function InvoiceHours({
                               }
                             />
                           </label>
-                          <div className="text-xs">
+                          <div className={fieldLabelClass + " text-xs"}>
                             End
-                            <div className="mt-1 flex h-10 items-center rounded-md bg-muted px-3 text-sm tabular-nums">
+                            <output className="flex h-9 items-center rounded-full bg-muted px-3 text-sm tabular-nums">
                               {finish(row) || "—"}
-                            </div>
+                            </output>
                           </div>
                         </div>
                         <p className="text-xs text-muted-foreground">

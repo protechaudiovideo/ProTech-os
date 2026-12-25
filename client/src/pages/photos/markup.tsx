@@ -14,6 +14,9 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { darkControlClass } from '@/components/ui/kit-styles';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
 import { Dictation } from './Dictation';
 import { toJpeg } from './prepare';
 import { DEVICE_MAP } from '@shared/layout/devices';
@@ -368,7 +371,6 @@ export function MarkupEditor(props: EditorProps) {
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new ApiError(res.status, data.error ?? 'The drawing was not saved.');
-      toast({ title: markupChangesPhoto(markup) ? 'Markup saved' : 'Markup removed' });
       onSaved(data as PhotoView);
     } catch (err) {
       toast({ title: 'Not saved', description: err instanceof Error ? err.message : 'Something went wrong.', variant: 'destructive' });
@@ -493,12 +495,12 @@ export function MarkupEditor(props: EditorProps) {
         <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(var(--top-row-center) - 1.75rem)' }}>
           <div className="mx-auto flex max-w-lg items-start gap-2 rounded-2xl border border-white/20 bg-[#1c1c1e] p-2 pt-[7px] shadow-xl">
             <button className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></button>
-            <textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
+            <Textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
               aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
-              className="min-w-0 flex-1 resize-none select-text rounded-xl bg-white/10 px-3 py-2 text-base text-white outline-none focus:ring-2 focus:ring-brand"
+              className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none select-text")}
               style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - var(--control-top))' }} data-testid="input-markup-text" />
             <Dictation value={text} onChange={setText} maxLength={200} onListeningChange={setListening} onStatus={setSpeechStatus} />
-            <button className={cn(textBtn, 'mt-0.5 bg-brand')} disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</button>
+            <Button type="button" className="mt-0.5 shrink-0" disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</Button>
           </div>
           {speechStatus && <p role="status" className="mx-auto mt-1 max-w-lg rounded-xl bg-black/85 p-2 text-center text-sm">{speechStatus}</p>}
         </div>

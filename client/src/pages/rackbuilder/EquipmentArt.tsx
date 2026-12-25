@@ -1,3 +1,4 @@
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 // Gallery and elevation share the same renderer and SKU lookup. See rack-art.md for sources.
 import { useState } from 'react';
 import type { DeviceSpec } from '@shared/rackbuilder-rules';
@@ -71,7 +72,7 @@ export function EquipmentGallery({ devices = [] }: { devices?: ArtDevice[] }) {
   const face = /\bWB-800-IPVM/i.test(name) ? 'rear' : 'front';
   return <details className="min-w-0 border-t pt-2">
     <summary className="cursor-pointer py-2 text-sm font-medium">Equipment gallery</summary>
-    <select className="mb-2 block h-11 w-full min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-sm"
+    <select className={nativeSelectClass + ' mb-2 block w-full truncate'}
       aria-label="Preview equipment" value={name} onChange={e => setSelection(e.target.value)}>
       {[...options.keys()].map(item => <option key={item}>{item}</option>)}
     </select>

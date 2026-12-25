@@ -3,6 +3,7 @@
 // QuickBooks period, the reminder page, and role access. Runs on desktop and phone.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
+import { openSection, revealSection } from './nav';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { getAnchoredPayrollPeriod } from '../../shared/timeclock/payroll-period';
@@ -25,7 +26,7 @@ async function api(page: Page, method: string, path: string, body?: unknown) {
   }, { method, path, body });
 }
 
-test('a technician clocks in on-site with GPS, takes a break and clocks out', async ({ page }, info) => {
+test('a technician clocks in on-site with GPS, takes a break and clocks out', async ({ page, isMobile }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await fakeStreetLookup(page);
@@ -80,9 +81,9 @@ test('a technician clocks in on-site with GPS, takes a break and clocks out', as
   await expect(page.getByTestId('card-clock-in')).toBeVisible();
 
   // The timesheet week runs Sunday to Saturday (D-12) and lists today's entry.
-  await page.getByTestId('nav-timesheets').click();
+  await openSection(page, 'nav-timesheets');
   await expect(page).toHaveURL(/\/timeclock\/timesheet$/);
-  const timesheet = info.project.name === 'phone' ? page.getByTestId('card-timesheet-mobile') : page.getByTestId('card-timesheet-desktop');
+  const timesheet = isMobile ? page.getByTestId('card-timesheet-mobile') : page.getByTestId('card-timesheet-desktop');
   await expect(timesheet.getByText('Sun').first()).toBeVisible();
   await expect(timesheet.getByText(client).first()).toBeVisible();
   expect(errors).toEqual([]);
@@ -127,7 +128,7 @@ test('roles: the virtual assistant clocks their own time only; project managers 
   await login(page, 'va@e2e.test'); // Timeclock edit → technician
   await page.goto('/timeclock');
   await expect(page.getByTestId('card-clock-in').or(page.getByTestId('card-clock-out'))).toBeVisible();
-  await expect(page.getByTestId('nav-calendar')).toBeVisible();
+  await expect(await revealSection(page, 'nav-calendar')).toBeVisible();
   await expect(page.getByTestId('nav-reports')).toHaveCount(0);
   await page.goto('/timeclock/admin/paychecks');
   await expect(page).toHaveURL(/\/timeclock\/?$/);
@@ -137,7 +138,7 @@ test('roles: the virtual assistant clocks their own time only; project managers 
   await page.context().clearCookies();
   await login(page, 'pm@e2e.test');
   await page.goto('/timeclock');
-  await expect(page.getByTestId('nav-reports')).toBeVisible();
+  await expect(await revealSection(page, 'nav-reports')).toBeVisible();
   expect((await api(page, 'GET', '/admin/time-entries')).status).toBe(200);
   for (const path of ['/admin/paychecks', '/admin/pay-runs', '/admin/pay-settings']) {
     expect((await api(page, 'GET', path)).status).toBe(403);

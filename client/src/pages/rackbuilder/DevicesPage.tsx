@@ -10,6 +10,7 @@ import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -182,10 +183,10 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   });
   const valid = f.manufacturer.trim() && f.model.trim() && f.category && (f.ru === '' || (Number.isInteger(Number(f.ru)) && Number(f.ru) >= 1 && Number(f.ru) <= 60));
   const field = (k: keyof Form, label: string, unit?: string, testId?: string) => (
-    <div>
-      <Label htmlFor={`rb-f-${k}`} className="mb-1.5 block">{label}{unit && <span className="font-normal text-muted-foreground"> ({unit})</span>}</Label>
+    <FieldStack>
+      <Label htmlFor={`rb-f-${k}`}>{label}{unit && <span className="font-normal text-muted-foreground"> ({unit})</span>}</Label>
       <Input id={`rb-f-${k}`} type="number" inputMode="decimal" min={0} step="any" value={f[k] as string} onChange={set(k)} data-testid={testId ?? `input-device-${k}`} />
-    </div>
+    </FieldStack>
   );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -196,24 +197,23 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
         </DialogHeader>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="rb-f-brand" className="mb-1.5 block">Brand</Label>
+            <FieldStack>
+              <Label htmlFor="rb-f-brand">Brand</Label>
               <Input id="rb-f-brand" value={f.manufacturer} onChange={set('manufacturer')} maxLength={120} required data-testid="input-device-brand" />
-            </div>
-            <div>
-              <Label htmlFor="rb-f-model" className="mb-1.5 block">Model</Label>
+            </FieldStack>
+            <FieldStack>
+              <Label htmlFor="rb-f-model">Model</Label>
               <Input id="rb-f-model" value={f.model} onChange={set('model')} maxLength={120} required data-testid="input-device-model" />
-            </div>
+            </FieldStack>
           </div>
-          <div>
-            <Label className="mb-1.5 block">Category</Label>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
+          <FieldStack>
+            <span className="text-sm font-medium leading-4" id="rb-category">Category</span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="rb-category">
               {CATEGORIES.map((c) => (
-                <button key={c.value} type="button" role="radio" aria-checked={f.category === c.value} onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}
-                  className={cn('min-h-9 rounded-full border px-3 text-sm', f.category === c.value ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>{c.label}</button>
+                <Button key={c.value} type="button" size="sm" variant={f.category === c.value ? 'default' : 'outline'} role="radio" aria-checked={f.category === c.value} onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}>{c.label}</Button>
               ))}
             </div>
-          </div>
+          </FieldStack>
           <div className="grid grid-cols-2 gap-3">
             {field('ru', 'Rack units', 'U', 'input-device-ru')}
             {field('depthIn', 'Depth', 'in')}
@@ -286,7 +286,7 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     <div className="flex min-h-12 items-center justify-between gap-2">
       <Label htmlFor={`rb-rule-${key}`} className="leading-5">{label}</Label>
       <Input id={`rb-rule-${key}`} type="number" required inputMode={key === 'heavyThresholdLb' ? 'decimal' : 'numeric'}
-        min={min} max={max} step={key === 'heavyThresholdLb' ? 'any' : 1} className="w-20 shrink-0 text-base"
+        min={min} max={max} step={key === 'heavyThresholdLb' ? 'any' : 1} className="w-20 shrink-0"
         value={Number.isFinite(rules[key]) ? rules[key] : ''} data-testid={testId}
         onChange={e => setDraft({ ...rules, [key]: e.target.valueAsNumber })} />
     </div>

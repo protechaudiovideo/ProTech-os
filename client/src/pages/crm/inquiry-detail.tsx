@@ -7,10 +7,12 @@ import { channelLabel, stateLabel, type InquiryDetail, type InquiryListRow, type
 import { formatPhone } from '@shared/phone';
 import { BandStack, ListGroup, ListRow, PageHeader, SectionBand, StatusBadge } from '@/components/ds';
 import { LoadError } from '@/components/load-error';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { fieldClass } from '@/components/ui/kit-styles';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { dateTime, money, useDebounced, type CustomerRow, type Paged } from './common';
@@ -108,11 +110,11 @@ function RouteInquiry({
     <SectionBand title="Where does this belong?">
       <div className="space-y-4">
         <p className="text-body text-ink-muted">{item.reason}</p>
-        <div className="space-y-1">
+        <FieldStack>
           <Label htmlFor="inquiry-decision">Next step</Label>
           <select
             id="inquiry-decision"
-            className={fieldClass + ' h-11 w-full px-3'}
+            className={nativeSelectClass + ' w-full'}
             value={decision}
             onChange={(e) => {
               setDecision(e.target.value as typeof decision);
@@ -129,23 +131,23 @@ function RouteInquiry({
           {decision === 'service' && (
             <p className="text-small text-ink-muted">Service reuses a matching open ticket or creates a new one.</p>
           )}
-        </div>
+        </FieldStack>
         {decision === 'not_inquiry' ? (
-          <div className="space-y-1">
+          <FieldStack>
             <Label htmlFor="inquiry-reason">Why is it unrelated?</Label>
             <Input id="inquiry-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
             <p className="text-small text-ink-muted">
               The message stays in All inquiries. This does not pass on or close a lead.
             </p>
-          </div>
+          </FieldStack>
         ) : (
           decision && (
             <>
-              <div className="space-y-1">
+              <FieldStack>
                 <Label htmlFor="inquiry-person">Contact</Label>
                 <select
                   id="inquiry-person"
-                  className={fieldClass + ' h-11 w-full px-3'}
+                  className={nativeSelectClass + ' w-full'}
                   value={personId}
                   onChange={(e) => pick(e.target.value)}
                 >
@@ -162,7 +164,7 @@ function RouteInquiry({
                     {[person.name, person.email, formatPhone(person.phone)].filter(Boolean).join(' · ')}
                   </p>
                 )}
-              </div>
+              </FieldStack>
               {decision !== 'project' && person && person.projects.length > 0 && (
                 <ListGroup title="Active projects">
                   {person.projects.map((job) => (
@@ -178,17 +180,19 @@ function RouteInquiry({
                 </ListGroup>
               )}
               <details className="min-w-0">
-                <summary className="min-h-11 cursor-pointer py-3 text-small font-semibold text-brand">
+                <DisclosureSummary className="text-brand-ink">
                   Find another contact
-                </summary>
-                <Label htmlFor="inquiry-search">Search by name, email or phone</Label>
-                <Input
-                  id="inquiry-search"
-                  type="search"
-                  maxLength={100}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                </DisclosureSummary>
+                <FieldStack>
+                  <Label htmlFor="inquiry-search">Search by name, email or phone</Label>
+                  <Input
+                    id="inquiry-search"
+                    type="search"
+                    maxLength={100}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </FieldStack>
                 {query.length >= 2 &&
                   (results.error ? (
                     <LoadError error={results.error} label="contacts" retry={() => void results.refetch()} />
@@ -210,10 +214,10 @@ function RouteInquiry({
                   ))}
               </details>
               {decision === 'attach' && person && (
-                <div className="space-y-1">
+                <FieldStack>
                   <Label htmlFor="inquiry-lead">Open lead</Label>
                   <select
-                    className={fieldClass + ' min-h-11 w-full px-3'}
+                    className={nativeSelectClass + ' w-full'}
                     id="inquiry-lead"
                     value={leadId}
                     onChange={(e) => setLeadId(e.target.value)}
@@ -227,13 +231,13 @@ function RouteInquiry({
                       </option>
                     ))}
                   </select>
-                </div>
+                </FieldStack>
               )}
               {decision === 'project' && person && (
-                <div className="space-y-1">
+                <FieldStack>
                   <Label htmlFor="inquiry-project">Active project</Label>
                   <select
-                    className={fieldClass + ' min-h-11 w-full px-3'}
+                    className={nativeSelectClass + ' w-full'}
                     id="inquiry-project"
                     value={projectId}
                     onChange={(e) => setProjectId(e.target.value)}
@@ -249,13 +253,13 @@ function RouteInquiry({
                       </option>
                     ))}
                   </select>
-                </div>
+                </FieldStack>
               )}
               {decision !== 'attach' && decision !== 'project' && person && person.properties.length > 0 && (
-                <div className="space-y-1">
+                <FieldStack>
                   <Label htmlFor="inquiry-site">Property</Label>
                   <select
-                    className={fieldClass + ' h-11 w-full px-3'}
+                    className={nativeSelectClass + ' w-full'}
                     id="inquiry-site"
                     value={propertyId}
                     onChange={(e) => setPropertyId(e.target.value)}
@@ -271,7 +275,7 @@ function RouteInquiry({
                       </option>
                     ))}
                   </select>
-                </div>
+                </FieldStack>
               )}
             </>
           )

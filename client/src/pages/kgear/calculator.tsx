@@ -46,6 +46,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from '@/components/page-chrome';
 import { Badge } from "@/components/ui/badge";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
@@ -90,7 +91,7 @@ function SpeakerSelect({
 
   return (
     <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className="w-full" data-testid="select-speaker">
+      <SelectTrigger aria-label="Speaker model" data-testid="select-speaker">
         <SelectValue placeholder="Select a speaker..." />
       </SelectTrigger>
       <SelectContent className="max-h-60">
@@ -115,11 +116,13 @@ function SpeakerSelect({
 }
 
 function ApplicationTypeSelect({
+  id,
   value,
   onValueChange,
   applicationTypes,
   applicationTypeOrder,
 }: {
+  id: string;
   value: ApplicationType;
   onValueChange: (v: ApplicationType) => void;
   applicationTypes: Record<string, ApplicationTypeInfo>;
@@ -127,7 +130,7 @@ function ApplicationTypeSelect({
 }) {
   return (
     <Select value={value} onValueChange={(v) => onValueChange(v as ApplicationType)}>
-      <SelectTrigger className="w-full" data-testid="select-app-type">
+      <SelectTrigger id={id} data-testid="select-app-type">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -459,7 +462,8 @@ function ProjectBuilderTab({
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 placeholder="Project name..."
-                className="font-semibold text-base h-9 flex-1"
+                aria-label="Project name"
+                className="flex-1"
                 data-testid="input-project-name"
               />
               <Button variant="outline" size="sm" onClick={handleSave} className="shrink-0" data-testid="button-save">
@@ -531,13 +535,13 @@ function ProjectBuilderTab({
       {zones.map((zone, zoneIdx) => (
         <div key={zone.id} className="rounded-xl border border-line bg-surface p-3 space-y-3 shadow-card" data-testid={`card-zone-${zoneIdx}`}>
           <div className="flex items-start gap-3">
-            <div className="flex-1 space-y-3">
+            <div className="min-w-0 flex-1 space-y-3">
               <div className="flex items-center gap-2">
                 <Input
                   value={zone.name}
                   onChange={(e) => updateZone(zone.id, { name: e.target.value })}
                   placeholder="Zone name..."
-                  className="font-semibold text-base h-9"
+                  aria-label={`Zone ${zoneIdx + 1} name`}
                   data-testid="input-zone-name"
                 />
                 {zones.length > 1 && (
@@ -554,23 +558,24 @@ function ProjectBuilderTab({
                 )}
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Application Type</label>
+              <FieldStack>
+                <label htmlFor={`app-type-${zone.id}`} className="text-xs font-medium text-muted-foreground">Application Type</label>
                 <ApplicationTypeSelect
+                  id={`app-type-${zone.id}`}
                   value={zone.appType}
                   onValueChange={(v) => updateZone(zone.id, { appType: v })}
                   applicationTypes={applicationTypes}
                   applicationTypeOrder={applicationTypeOrder}
                 />
-              </div>
+              </FieldStack>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-muted-foreground">Speakers</label>
+          <div className="space-y-2" role="group" aria-labelledby={`speakers-${zone.id}`}>
+            <p id={`speakers-${zone.id}`} className="text-xs font-medium text-muted-foreground">Speakers</p>
             {zone.speakers.map((entry) => (
               <div key={entry.id} className="flex items-center gap-2" data-testid="row-speaker">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SpeakerSelect
                     value={entry.speakerId}
                     onValueChange={(v) => updateSpeakerEntry(zone.id, entry.id, { speakerId: v })}
@@ -581,6 +586,7 @@ function ProjectBuilderTab({
                   type="number"
                   min={1}
                   placeholder="Qty"
+                  aria-label="Speaker quantity"
                   value={entry.count}
                   onChange={(e) => updateSpeakerEntry(zone.id, entry.id, { count: e.target.value })}
                   className="w-20"

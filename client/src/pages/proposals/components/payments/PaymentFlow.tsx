@@ -161,7 +161,7 @@ function VerifyDialog({ request, onClose, onVerified }: { request: PaymentReques
         )}
         {mode === 'descriptor_code' ? (
           <Field label="6-character code from the statement" hint="Starts with SM, for example SM11AA.">
-            {(p) => <Input {...p} value={code} maxLength={6} autoComplete="off" onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="SM____" style={{ fontFamily: 'var(--fl-font-mono)', letterSpacing: '0.12em' }} />}
+            {(p) => <Input {...p} value={code} maxLength={6} autoComplete="off" onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="SM____" variant="code" />}
           </Field>
         ) : (
           <div className="grid-2">

@@ -583,7 +583,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             return next;
           });
         }}
-        className="max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
+        className="relative max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
         aria-label="Select all filtered items"
         data-testid="checkbox-select-all-items"
       />
@@ -741,6 +741,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               onChange={(e) => setScopeText(e.target.value)}
               placeholder="Enter scope of work details..."
               className="min-h-[120px] text-sm"
+              aria-label="Scope of work"
               data-testid="input-scope-of-work"
             />
             <div className="flex flex-wrap gap-2 justify-end">
@@ -813,7 +814,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className="px-3 pt-2 pb-4 sm:px-6 md:pt-6 md:pb-20 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0" data-testid="project-detail-content">
+        <div className={`px-3 pt-2 pb-4 sm:px-6 md:pt-6 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0 ${
+          isEditMode && itemView === "system" && bulkMenuOpen ? "md:pb-32" : "md:pb-20"
+        }`} data-testid="project-detail-content">
         {/* D-51 (Ben: "the scope of work and the contact and all that stuff ... more organized at the top"): a clean
             header (name, status, address with a map link, the linked job), then the job's summary as grouped rows
             (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}
@@ -836,7 +839,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                     }
                   }}
                   autoFocus
-                  className="text-2xl font-semibold tracking-tight h-auto py-1 max-w-md"
+                  className="h-auto py-1 max-w-md"
+                  aria-label="Project name"
                   data-testid="input-project-name"
                 />
                 <Button
@@ -849,6 +853,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                     }
                     setEditingName(false);
                   }}
+                  aria-label="Save project name"
                   data-testid="button-save-project-name"
                 >
                   <Check className="h-4 w-4" />
@@ -857,6 +862,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   variant="ghost"
                   size="icon"
                   onClick={() => setEditingName(false)}
+                  aria-label="Cancel renaming project"
                   data-testid="button-cancel-project-name"
                 >
                   <X className="h-4 w-4" />
@@ -1240,7 +1246,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                             });
                             setSelectedItems(newSelected);
                           }}
-                          className="max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
+                          className="relative max-md:size-3.5 max-md:after:absolute max-md:after:-inset-3"
                           aria-label={`Select all items in ${location}`}
                           data-testid={`checkbox-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
                         />
@@ -1254,7 +1260,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                               if (e.key === "Enter") submitRename();
                               if (e.key === "Escape") setRenamingGroup(null);
                             }}
-                            className="h-9 min-w-0 flex-1 font-medium md:max-w-48"
+                            className="h-9 min-w-0 flex-1 md:max-w-48"
                             autoFocus
                             placeholder="Location name"
                             aria-label="Location name"
@@ -1327,7 +1333,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                               if (e.key === "Enter") submitRename();
                                               if (e.key === "Escape") setRenamingGroup(null);
                                             }}
-                                            className="h-9 min-w-0 flex-1 font-medium md:max-w-40"
+                                            className="h-9 min-w-0 flex-1 md:max-w-40"
                                             autoFocus
                                             placeholder="System name"
                                             aria-label="System name"
@@ -1413,16 +1419,16 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
 
       {/* Floating action bar for edit mode */}
       {isEditMode && itemView === "system" && createPortal(
-        <div data-floating-bar="" className="fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 bottom-[var(--shell-accessory-bottom)] project-toolbar">
-          {/* Secondary bulk action bubbles */}
-          <div inert={!bulkMenuOpen} className={`flex items-center gap-1.5 px-2 project-bulk-actions ${bulkMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+        <div data-floating-bar="" className="fixed -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 bottom-[var(--shell-accessory-bottom)] project-toolbar">
+          {/* Keep the closed tray outside the main bar’s hit area. */}
+          <div id="project-bulk-actions" inert={!bulkMenuOpen} className={`project-bulk-actions absolute bottom-full left-1/2 mb-2 flex w-max -translate-x-1/2 items-center gap-1.5 rounded-full bg-card px-1 shadow-lg ring-2 ring-card max-[430px]:[&_svg]:hidden ${bulkMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
             {/* Bulk Staged dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  className="h-8 px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-ready-mobile"
                 >
@@ -1469,7 +1475,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  className="h-8 px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-status-mobile"
                 >
@@ -1509,7 +1515,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  className="h-8 px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-pickup-mobile"
                 >
@@ -1549,7 +1555,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  className="h-8 px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-installed-mobile"
                 >
@@ -1606,6 +1612,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               variant={bulkMenuOpen ? "default" : "outline"}
               size="sm"
               className="rounded-full"
+              aria-expanded={bulkMenuOpen}
+              aria-controls="project-bulk-actions"
               onClick={() => setBulkMenuOpen(!bulkMenuOpen)}
               disabled={selectedItems.size === 0}
               data-testid="button-bulk-actions"

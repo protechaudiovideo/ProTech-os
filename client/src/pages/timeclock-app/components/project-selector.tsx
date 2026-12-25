@@ -157,6 +157,7 @@ export function ProjectSelector({
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           placeholder={searchPlaceholder}
           className="pl-9"
+          aria-label="Search projects"
           data-testid={searchTestId || `${testIdPrefix}-search`}
         />
       </div>

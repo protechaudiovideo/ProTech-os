@@ -8,7 +8,7 @@ import { EmptyState, PageHeader, Segmented, StatusBadge, type StatusTone } from 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { fieldClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeclockFetch } from "../../lib/queryClient";
 import {
@@ -189,21 +189,21 @@ export default function AdminPaychecks() {
         </>}
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <Segmented<View> aria-label="Paychecks" value={view}
+        <Segmented<View> aria-label="Paychecks" value={view} className="shrink-0"
           options={[{ value: "upcoming", label: "Upcoming", testId: "tab-upcoming" }, { value: "ledger", label: "Ledger", testId: "tab-ledger" }]}
           onChange={next => { setView(next); setFocus(""); }} />
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 md:w-[24rem]">
-          <label className="min-w-0 space-y-1 text-xs font-medium text-ink-muted">Employee
-            <select className={fieldClass + " block h-10 w-full min-w-0 truncate px-2 text-ink"} value={worker}
+          <label className={fieldLabelClass + " text-xs font-medium text-ink-muted"}>Employee
+            <select className={nativeSelectClass + " w-full truncate text-ink"} value={worker}
               data-testid="filter-pay-worker" onChange={e => { setWorker(e.target.value); setFocus(""); }}>
               <option value="">All employees</option>
               {worker && !selectionArchived && !employees.has(worker) && <option value={worker}>Selected employee</option>}
               {[...employees].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
-          <label className="min-w-0 space-y-1 text-xs font-medium text-ink-muted">Date in period
+          <label className={fieldLabelClass + " text-xs font-medium text-ink-muted"}>Date in period
             <Input type="date" min="2000-01-01" max={today} value={date} data-testid="filter-pay-date"
-              className="block h-10 px-2 text-ink" onChange={e => {
+              className="px-2 text-ink" onChange={e => {
                 if (e.target.validity.valid) { setDate(e.target.value); setFocus(""); }
               }} />
           </label>

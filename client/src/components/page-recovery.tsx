@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Component, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 
@@ -29,9 +30,9 @@ class RecoveryBoundary extends Component<Props, State> {
           Reloading may discard unsaved changes.
         </p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()}>Reload page</button>
-          {this.props.inShell && this.props.path !== '/' && <Link className="inline-flex min-h-11 items-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground" href="/">Today</Link>}
-          {window.history.length > 1 && <button type="button" className="min-h-11 px-3 text-sm font-medium" onClick={() => window.history.back()}>Back</button>}
+          <Button type="button" onClick={() => window.location.reload()}>Reload page</Button>
+          {this.props.inShell && this.props.path !== '/' && <Button variant="outline" asChild><Link href="/">Today</Link></Button>}
+          {window.history.length > 1 && <Button type="button" variant="ghost" onClick={() => window.history.back()}>Back</Button>}
         </div>
       </section>
     );

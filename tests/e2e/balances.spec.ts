@@ -110,8 +110,7 @@ test('a failing site keeps its last good numbers, shows its reason and the diagn
   await expect(page.getByTestId('text-loaded-count')).toHaveText('1 of 3 accounts loaded');
 });
 
-test('invoices page: sorted by due date, past due marked, totals (BAL-034, BAL-035)', async ({ page }, info) => {
-  const phone = info.project.name === 'phone';
+test('invoices page: sorted by due date, past due marked, totals (BAL-034, BAL-035)', async ({ page, isMobile }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/balances');
   await refreshAll(page);
@@ -120,7 +119,7 @@ test('invoices page: sorted by due date, past due marked, totals (BAL-034, BAL-0
   await expect(page.getByTestId('text-site-name')).toHaveText('Snap AV');
   await expect(page.getByTestId('text-total-open')).toHaveText('$12,845.67');
   await expect(page.getByTestId('text-invoice-count')).toHaveText('4 invoices');
-  if (phone) {
+  if (isMobile) {
     const cards = page.getByTestId('invoice-card-list').locator('li');
     await expect(cards).toHaveCount(4);
     await expect(cards.first()).toContainText('IN 1001');

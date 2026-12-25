@@ -54,9 +54,13 @@
 .np svg {
   flex-shrink: 0;
 }
-.np button,
-.np select,
-.np input:not([type='checkbox']) {
+/* Only interactive diagram and assignment rows need a custom hit surface.
+   Form controls and toolbars use the shared field and button styles. */
+.np :where(.np-node, .np-pick, .np-issue, .np-group > button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-width: 0;
   min-height: 36px;
   padding: 6px 10px;
@@ -66,62 +70,30 @@
   color: hsl(var(--foreground));
   font-size: 13px;
   line-height: 1.35;
-}
-.np button {
-  cursor: pointer;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  cursor: pointer;
 }
-.np button:hover:not(:disabled) {
+.np :where(.np-node, .np-pick, .np-issue, .np-group > button):hover:not(:disabled) {
   border-color: var(--np-brand);
   color: var(--np-brand);
 }
-.np button.np-primary,
-.np button.np-primary:hover:not(:disabled) {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  border-color: transparent;
-}
-.np button.np-primary:hover:not(:disabled) {
-  filter: brightness(0.95);
-}
-.np :disabled {
-  cursor: default;
+.np fieldset:disabled {
   opacity: 0.55;
 }
-.np :focus-visible {
+.np :where(.np-node, .np-pick, .np-issue, .np-group > button):focus-visible {
   outline: 2px solid var(--np-brand);
   outline-offset: 2px;
 }
-.np label {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--np-muted);
-}
 .np label.np-check {
   display: flex;
-  flex-direction: row;
   align-items: center;
   min-height: 36px;
   gap: 6px;
-  color: hsl(var(--foreground));
   font-size: 13px;
-}
-.np input[type='checkbox'] {
-  accent-color: var(--np-brand);
-  width: 16px;
-  height: 16px;
+  font-weight: 500;
 }
 .np select {
-  max-width: 100%;
   width: 100%;
-  text-overflow: ellipsis;
 }
 .np summary {
   cursor: pointer;
@@ -139,7 +111,6 @@
 }
 .np-head,
 .np-toolbar,
-.np nav,
 .np-action,
 .np-badge,
 .np-logo,
@@ -196,23 +167,8 @@
   gap: 16px;
   padding-block: 9px;
 }
-.np nav {
-  background: hsl(var(--muted));
-  padding: 3px;
-  border-radius: 11px;
-  gap: 1px;
-}
-.np nav button {
-  background: transparent;
-  border-color: transparent;
-  min-height: 30px;
-  padding-block: 5px;
-  color: var(--np-muted);
-}
-.np nav button[aria-pressed='true'] {
-  color: hsl(var(--foreground));
-  background: var(--np-card);
-  box-shadow: 0 1px 3px #0002;
+.np-action:empty {
+  display: none;
 }
 .np .np-note {
   font-size: 13px;
@@ -246,7 +202,7 @@
 }
 .np-form {
   display: grid;
-  gap: 11px;
+  gap: 9px;
 }
 .np-pair {
   display: grid;
@@ -498,9 +454,6 @@
     display: flex;
     float: right;
     margin-bottom: 8px;
-    min-height: 28px;
-    font-size: 12px;
-    padding: 4px 7px;
   }
   .np-branch {
     clear: both;
@@ -563,32 +516,13 @@
     min-width: 0;
     flex: 1;
   }
-  .np nav button svg {
-    display: none;
-  }
   .np-toolbar {
     gap: 6px;
   }
-  .np nav {
-    flex: 1;
-  }
-  .np nav button {
-    flex: 1;
-    padding-inline: 5px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  .np select,
-  .np input:not([type='checkbox']) {
-    font-size: 16px;
-  }
-  .np button,
-  .np select,
-  .np input:not([type='checkbox']) {
+  .np :where(.np-node, .np-pick, .np-issue, .np-group > button) {
     min-height: 40px;
   }
   .np .np-check {
-    min-height: 40px;
     font-size: 12px;
   }
   .np .np-qty {
@@ -671,14 +605,4 @@
 .np-power-result p {
   border-radius: 8px;
   padding: 10px;
-}
-@media (max-width: 580px) {
-  .np nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    flex-basis: 100%;
-  }
-  .np nav button {
-    white-space: normal;
-  }
 }

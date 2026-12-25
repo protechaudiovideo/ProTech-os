@@ -352,6 +352,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                             setShowCustomGroupInput(false);
                             field.onChange("");
                           }}
+                          aria-label="Cancel new group"
                           data-testid="button-edit-cancel-custom-group"
                         >
                           <X className="w-4 h-4" />
@@ -670,9 +671,10 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     }}
                     placeholder="Add tag"
                     className="flex-1"
+                    aria-label="Add tag"
                     data-testid="input-edit-tag"
                   />
-                  <Button type="button" variant="outline" onClick={handleAddTag} data-testid="button-edit-add-tag">
+                  <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" data-testid="button-edit-add-tag">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
