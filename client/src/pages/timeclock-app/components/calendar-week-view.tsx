@@ -93,10 +93,10 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
         <p role="alert" className="mb-2 text-sm text-destructive" data-testid="card-calendar-error">
           {leave.isError && "Couldn’t load team leave. "}
           {googleConnected && google.isError && "Couldn’t load Google Calendar events. "}
-          <button type="button" className="underline" onClick={() => {
+          <Button type="button" variant="link" size="inline" onClick={() => {
             if (leave.isError) void leave.refetch();
             if (googleConnected && google.isError) void google.refetch();
-          }}>Try again</button>
+          }}>Try again</Button>
         </p>
       )}
       <div className="mb-3 flex items-center justify-between gap-2">

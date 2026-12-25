@@ -107,11 +107,33 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   if (phone()) {
     await checkPhoneTools(page);
     await page.getByTestId('button-phone-add').tap();
-    await page.getByTestId('palette-ceiling_speaker').tap();
+  } else {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 1100, height: size.height });
+    await expect(page.getByTestId('button-layers')).toHaveAccessibleName('Layers');
+    await page.setViewportSize(size);
+  }
+  // Search expands matches, but category toggles still work and do not change the unfiltered palette.
+  const audio = page.getByTestId('device-palette').getByRole('button', { name: 'Audio', exact: true });
+  const search = page.getByTestId('input-device-search');
+  const speaker = page.getByTestId('palette-ceiling_speaker');
+  await audio.click();
+  await expect(audio).toHaveAttribute('aria-expanded', 'false');
+  await search.fill('speaker');
+  await expect(speaker).toBeVisible();
+  await audio.press('Enter');
+  await expect(speaker).toHaveCount(0);
+  await search.fill('ceiling');
+  await expect(speaker).toBeVisible();
+  await search.fill('');
+  await expect(speaker).toHaveCount(0);
+  await audio.click();
+  if (phone()) {
+    await speaker.tap();
     await expect(page.getByTestId('bar-placing')).toContainText('In-Ceiling Speaker');
     await expect(page.getByTestId('sheet-add')).toHaveCount(0);
   } else {
-    await page.getByTestId('palette-ceiling_speaker').click();
+    await speaker.click();
   }
   await tapPlan(page, 0.4, 0.45);
   await tapPlan(page, 0.55, 0.45);
@@ -164,6 +186,14 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
     await page.getByTestId('button-draft-finish').click();
     await expect(page.getByTestId('inspector-room')).toBeVisible();
     await page.getByTestId('floors-panel').getByTestId('input-room-name').fill('Living room');
+    const rooms = page.getByTestId('floors-panel');
+    await expect(rooms.getByText('Not in a room', { exact: true })).toBeVisible();
+    await expect(rooms.getByRole('button', { name: 'Not in a room', exact: true })).toHaveCount(0);
+    await rooms.getByRole('button', { name: 'Collapse Living room' }).click();
+    const expand = rooms.getByRole('button', { name: 'Expand Living room' });
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expand.press('Enter');
+    await expect(rooms.getByRole('button', { name: 'Collapse Living room' })).toHaveAttribute('aria-expanded', 'true');
     await page.getByTestId('tool-calibrate').click();
     await tapPlan(page, 0.3, 0.8);
     await tapPlan(page, 0.6, 0.8);
@@ -175,6 +205,14 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
     await page.getByTestId('button-draft-finish').click();
     await expect(page.getByTestId('text-cable-length')).toContainText(`Length 30'`);
     await page.getByTestId('input-cable-label').fill('Cat6 to rack');
+    const colors = page.getByTestId('inspector-cable').getByRole('radiogroup');
+    await colors.getByRole('radio', { name: 'Sky blue' }).focus();
+    const orange = colors.getByRole('radio', { name: 'Orange' });
+    // The radio group moves focus on the next event loop turn while the key is down.
+    await page.keyboard.down('ArrowRight');
+    await expect(orange).toBeFocused();
+    await page.keyboard.up('ArrowRight');
+    await expect(orange).toBeChecked();
   }
   await saved(page);
 
@@ -188,6 +226,7 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
     expect(tv.size).toBe(1.5);
     expect(after.doc.rooms.map((r: { name: string }) => r.name)).toEqual(['Living room']);
     expect(after.doc.cables[0].label).toBe('Cat6 to rack');
+    expect(after.doc.cables[0].color).toBe('#f97316');
     expect(after.doc.floors[0].ptsPerFt).toBeGreaterThan(0);
   }
 

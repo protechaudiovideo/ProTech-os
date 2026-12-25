@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, ChevronRight, FileUp, Link2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, useDialogTabIndex } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { rowLink } from '../clean-kit';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -185,6 +187,7 @@ function Summary({ row }: { row: Waiting | Client }) {
 
 function Choices<T extends Waiting | Client>({ label, items, select }: { label: string; items: T[]; select: (item: T) => void }) {
   const [search, setSearch] = useState('');
+  const tabIndex = useDialogTabIndex();
   const filtered = items.filter(row => (row.name + ' ' + row.hint + ('kind' in row ? ' ' + row.kind : ''))
     .toLowerCase().includes(search.trim().toLowerCase()));
   return (
@@ -193,8 +196,8 @@ function Choices<T extends Waiting | Client>({ label, items, select }: { label: 
         data-testid="input-archive-search" />
       <div className="max-h-[36dvh] overflow-y-auto overscroll-contain rounded-xl border border-line divide-y divide-line" data-testid="archive-results">
         {filtered.map(row => (
-          <button key={'key' in row ? row.key : row.id} type="button" onClick={() => select(row)}
-            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 hover:bg-surface-sunk focus-visible:bg-surface-sunk">
+          <button key={'key' in row ? row.key : row.id} type="button" tabIndex={tabIndex} onClick={() => select(row)}
+            className={cn(rowLink, 'gap-2 focus-visible:bg-surface-sunk focus-visible:-outline-offset-3!')}>
             <Summary row={row} /><ChevronRight className="size-4 shrink-0 text-ink-muted" />
           </button>
         ))}

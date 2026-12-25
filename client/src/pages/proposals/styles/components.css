@@ -236,8 +236,9 @@
   width: min(380px, calc(100vw - 32px));
 }
 .fl-root .toast {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px 10px;
   align-items: flex-start;
   background: var(--fl-ink);
   color: var(--fl-paper);
@@ -250,21 +251,6 @@
 .fl-root .toast.error {
   background: var(--fl-danger);
   color: #fff;
-}
-.fl-root .toast .toast-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-.fl-root .toast button {
-  background: transparent;
-  border: 1px solid currentColor;
-  color: inherit;
-  border-radius: var(--fl-radius-s);
-  padding: 2px 8px;
-  font-size: var(--fl-text-xs);
-  font-weight: 700;
-  cursor: pointer;
 }
 @keyframes fl-toast-in {
   from {

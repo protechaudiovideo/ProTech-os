@@ -10,6 +10,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Info } from 'lucide
 import type { CustomerDocumentItem } from '@shared/proposals/document';
 import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
+import { moveRadioChoice } from '@/components/ui/radio-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,7 @@ import { PortalError, PROPOSAL_STATE } from './PortalHome';
 function Choice({ selected, disabled, onClick, kind, children, testId }: { selected: boolean; disabled: boolean; onClick: () => void; kind: 'check' | 'radio'; children: React.ReactNode; testId: string }) {
   return (
     <button type="button" role={kind === 'radio' ? 'radio' : 'checkbox'} aria-checked={selected} disabled={disabled} onClick={onClick} data-testid={testId}
-      className="pdoc-choice">
+      tabIndex={kind === 'radio' ? (selected ? 0 : -1) : undefined} className="pdoc-choice">
       <span className={cn('pdoc-indicator', kind)} aria-hidden>{selected && '✓'}</span>
       <span className="min-w-0 flex-1">{children}</span>
     </button>
@@ -167,7 +168,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
               const items = data.choices!.options.filter((o) => o.group === g);
               const picked = items.find((o) => choices?.options.includes(o.key))?.key ?? null;
               return (
-                <div key={g} className="space-y-2" role="radiogroup" aria-label={g}>
+                <div key={g} className="space-y-2" role="radiogroup" aria-label={g} onKeyDown={moveRadioChoice}>
                   <p className="text-sm font-medium">{g}: choose one</p>
                   {items.map((o) => (
                     <Choice key={o.key} kind="radio" selected={picked === o.key} disabled={false} onClick={() => pickAlternate(g, o.key)} testId={`option-${o.key}`}>

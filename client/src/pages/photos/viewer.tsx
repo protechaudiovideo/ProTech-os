@@ -1,5 +1,5 @@
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, DialogButtonScope } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/kit-styles';
 import { Textarea } from '@/components/ui/textarea';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
@@ -31,7 +31,7 @@ interface PhotoDetail extends PhotoView { streetAddress: string | null; markup: 
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos: PhotoView[]; index: number; onIndex: (i: number) => void; onClose: () => void; total?: number }) {
+export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: { opener?: HTMLButtonElement | null; photos: PhotoView[]; index: number; onIndex: (i: number) => void; onClose: () => void; total?: number }) {
   const p = photos[index]!;
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -43,12 +43,33 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const dismissMarkupNotice = useRef<(() => void) | null>(null);
   const [sheet, setSheet] = useState<null | 'info' | 'tag'>(null);
   const [chrome, setChrome] = useState(true);
+  const viewer = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const infoButton = useRef<HTMLButtonElement>(null);
+  const restoreAction = useRef<HTMLButtonElement | null>(null);
+  const openDetails = (kind: 'tag' | 'info', trigger: HTMLButtonElement | null) => {
+    restoreAction.current = trigger;
+    setChrome(true);
+    setSheet(kind);
+  };
+  useLayoutEffect(() => {
+    if (marking || sheet) return;
+    if (!chrome) {
+      // Opacity and pointer-events alone still leave invisible actions in the Tab order.
+      viewer.current?.focus({ preventScroll: true });
+    } else if (restoreAction.current) {
+      const action = restoreAction.current;
+      restoreAction.current = null;
+      (action.isConnected ? action : closeButton.current)?.focus({ preventScroll: true });
+    }
+  }, [chrome, marking, sheet]);
   useEffect(() => { setCurrent(p); if (p.videoType) setChrome(true); setShowOriginal(false); setComparing(false); }, [p]);
   const detail = useQuery<PhotoDetail>({ queryKey: [`/api/photos/${p.id}`] });
   const count = Math.max(total ?? 0, photos.length);
   const go = (d: number) => { const i = index + d; if (i >= 0 && i < photos.length) onIndex(i); };
   const changed = (np: PhotoView) => { setCurrent(np); void invalidatePhotos(qc); };
-  const openMarkup = () => {
+  const openMarkup = (event: React.MouseEvent<HTMLButtonElement>) => {
+    restoreAction.current = event.currentTarget;
     // A quick return to editing can put the previous save notice over the canvas.
     dismissMarkupNotice.current?.();
     dismissMarkupNotice.current = null;
@@ -101,7 +122,9 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const markup = detail.data?.id === current.id ? detail.data.markup : null;
   const sameShape = !!current.urls.annotated && !!markup && !(markup.rotate ?? 0) && !markup.crop;
   const taken = new Date(current.takenAt);
-  const bar = 'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white/95 transition-colors hover:bg-white/15 active:bg-white/25 disabled:opacity-30';
+  const description = [current.jobName || current.customerName, current.takenByName,
+    current.tags.map(tag => '#' + tag).join(' ')].filter(Boolean).join(' · ');
+  const bar = 'size-10 shrink-0 text-white/95 hover:bg-white/15 active:bg-white/25 [&_svg]:size-5';
   const tool = (on?: boolean) => cn('inline-flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[10px] font-medium leading-3 text-white/90 transition-colors hover:bg-white/10 active:bg-white/20 [&_svg]:size-[20px]', on && 'text-[#4DB2F7]');
 
   return (
@@ -113,14 +136,32 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
           data-covers-bar=""
           data-full-height=""
           onEscapeKeyDown={(e) => { if (marking) { e.preventDefault(); return; } if (sheet) { e.preventDefault(); setSheet(null); } }}
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          ref={viewer}
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            viewer.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={event => {
+            if (!opener?.isConnected) return;
+            event.preventDefault();
+            opener.focus({ preventScroll: true });
+          }}
+          onKeyDownCapture={event => {
+            if (event.key === 'Tab' && !chrome && !marking && !sheet) {
+              // A hardware keyboard should recover the controls after a touch hides them.
+              event.preventDefault();
+              restoreAction.current = closeButton.current;
+              setChrome(true);
+            }
+          }}
           className="fixed inset-0 z-[100] flex select-none bg-black text-white outline-none md:flex-row"
           // The phone rule that keeps dialogs inside the screen (index.css) does not apply: this one is the screen.
           style={{ maxHeight: 'none', overflow: 'hidden', overscrollBehavior: 'none' }}
           data-testid="photo-viewer"
         >
+          <DialogButtonScope.Provider value>
           <DialogPrimitive.Title className="sr-only">Photo {index + 1} of {count}</DialogPrimitive.Title>
-          <div className="relative min-w-0 flex-1 overflow-hidden">
+          <div className="relative min-w-0 flex-1 overflow-hidden" inert={marking}>
             {current.videoType ? (
               <video key={current.id} controls playsInline preload="metadata" data-testid="video-photo-full"
                 className="absolute w-full object-contain" poster={current.urls.display} src={current.urls.original}
@@ -128,57 +169,58 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             ) : <Stage
               photos={photos} index={index} current={current} showOriginal={showOriginal} onGo={go} onClose={onClose}
               onTap={() => { if (sheet) setSheet(null); else setChrome((c) => !c); }}
-              onSwipeUp={() => { setChrome(true); setSheet('info'); }}
+              onSwipeUp={() => openDetails('info', infoButton.current)}
             />}
             {comparing && sameShape && <Compare before={current.urls.display} after={current.urls.annotated!} onDone={() => setComparing(false)} />}
 
             {/* Top bar: close, the date and where we are, share and download. */}
             <div
-              className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent pb-6 transition-opacity duration-200', !chrome && 'opacity-0')}
+              inert={!chrome}
+              className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent pb-6 motion-safe:transition-opacity duration-200 focus-within:transition-none', !chrome && 'opacity-0')}
             >
               <div className={cn('top-row flex gap-1 px-2', chrome && 'pointer-events-auto')}>
-                <button className={bar} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X className="size-[22px]" /></button>
+                <Button size="icon" variant="ghost" ref={closeButton} className={cn(bar, '[&_svg]:size-[22px]')} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X aria-hidden /></Button>
                 <div className="min-w-0 flex-1 text-center leading-tight">
                   <div className="truncate text-[15px] font-semibold" data-testid="text-viewer-date">{taken.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</div>
                   <div className="truncate text-[12px] text-white/70">
                     {taken.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · <span data-testid="text-viewer-position">{index + 1} of {count}</span>
                   </div>
                 </div>
-                {canShare && <button className={bar} onClick={share} aria-label="Share" data-testid="button-share-photo"><Share className="size-[20px]" /></button>}
-                <a className={bar} href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} aria-label="Download" title="Download the original" data-testid="button-download-photo"><Download className="size-[20px]" /></a>
+                {canShare && <Button size="icon" variant="ghost" className={bar} onClick={share} aria-label="Share" data-testid="button-share-photo"><Share aria-hidden /></Button>}
+                <Button size="icon" variant="ghost" className={bar} asChild>
+                  <a tabIndex={0} href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} aria-label="Download" title="Download the original" data-testid="button-download-photo"><Download aria-hidden /></a>
+                </Button>
               </div>
             </div>
 
             {/* Keep the swipe gesture discoverable on touch screens. */}
-            <button className={cn(bar, 'absolute left-2 top-1/2 z-10 inline-flex -translate-y-1/2 size-11 bg-black/65 backdrop-blur-sm', (!chrome || index === 0) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
-            <button className={cn(bar, 'absolute right-2 top-1/2 z-10 inline-flex -translate-y-1/2 size-11 bg-black/65 backdrop-blur-sm', (!chrome || index >= photos.length - 1) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
+            <Button variant="media" size="icon" className={cn('absolute left-2 top-1/2 z-10 -translate-y-1/2 size-11 [&_svg]:size-5', (!chrome || index === 0) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></Button>
+            <Button variant="media" size="icon" className={cn('absolute right-2 top-1/2 z-10 -translate-y-1/2 size-11 [&_svg]:size-5', (!chrome || index >= photos.length - 1) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></Button>
 
             {/* Bottom: the caption and project in one or two lines, then the toolbar of small icons. */}
             <div
-              className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent pt-10 transition-opacity duration-200', (!chrome || (sheet && 'md:opacity-100')) && 'opacity-0', sheet && 'max-md:opacity-0')}
+              inert={!chrome || !!sheet}
+              className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent pt-10 motion-safe:transition-opacity duration-200 focus-within:transition-none', (!chrome || sheet) && 'opacity-0')}
               style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
             >
-              <button
+              {(current.caption?.trim() || description) && <button tabIndex={0}
                 className={cn('mx-auto mb-1 block max-w-[min(36rem,calc(100%-2rem))] px-2 text-center', chrome && !sheet && 'pointer-events-auto')}
-                onClick={() => setSheet('info')} data-testid="viewer-caption"
+                onClick={event => openDetails('info', event.currentTarget)} data-testid="viewer-caption"
               >
                 {current.caption && <span className="line-clamp-2 text-[14px] leading-[18px] text-white" data-testid="text-viewer-caption">{current.caption}</span>}
-                <span className="block truncate text-[12px] leading-4 text-white/65">
-                  {[current.jobName ?? current.customerName, current.takenByName].filter(Boolean).join(' · ')}
-                  {current.tags.length ? ` · ${current.tags.map((t) => `#${t}`).join(' ')}` : ''}
-                </span>
-              </button>
+                {description && <span className="block truncate text-[12px] leading-4 text-white/65">{description}</span>}
+              </button>}
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
-                {current.canEdit && !current.videoType && <button className={tool()} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
-                <button className={tool()} onClick={() => setSheet('tag')} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
-                <button className={tool(sheet === 'info')} onClick={() => setSheet((s) => (s === 'info' ? null : 'info'))} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
+                {current.canEdit && !current.videoType && <button tabIndex={0} className={tool()} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
+                <button tabIndex={0} className={tool()} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
+                <button tabIndex={0} ref={infoButton} className={tool(sheet === 'info')} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
                 {current.urls.annotated && (
-                  <button className={tool(showOriginal)} onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original"><Layers /><span>{showOriginal ? 'Markup' : 'Original'}</span></button>
+                  <button tabIndex={0} className={tool(showOriginal)} onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original"><Layers /><span>{showOriginal ? 'Markup' : 'Original'}</span></button>
                 )}
-                {sameShape && <button className={tool(comparing)} onClick={() => setComparing((c) => !c)} aria-pressed={comparing} data-testid="button-compare"><Columns2 /><span>Compare</span></button>}
+                {sameShape && <button tabIndex={0} className={tool(comparing)} onClick={() => setComparing((c) => !c)} aria-pressed={comparing} data-testid="button-compare"><Columns2 /><span>Compare</span></button>}
                 {access.admin && (
-                  <button className={cn(tool(), !current.deletedAt && 'text-red-400')} onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>
+                  <button tabIndex={0} className={cn(tool(), !current.deletedAt && 'text-red-400')} onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>
                     {current.deletedAt ? <><RotateCcw /><span>Restore</span></> : <><Trash2 /><span>Delete</span></>}
                   </button>
                 )}
@@ -188,6 +230,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
 
           {sheet && <InfoSheet photo={current} loading={detail.isPending} detail={detail.data?.id === current.id ? detail.data : undefined} focusTag={sheet === 'tag'} onChanged={changed} onClose={() => setSheet(null)} onNavigate={onClose} />}
           {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={markupSaved} />}
+          </DialogButtonScope.Provider>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -495,7 +538,7 @@ function Compare({ before, after, onDone }: { before: string; after: string; onD
       </div>
       <span className="pointer-events-none absolute left-3 top-24 rounded-full bg-black/55 px-2 py-0.5 text-[11px]">Before</span>
       <span className="pointer-events-none absolute right-3 top-24 rounded-full bg-black/55 px-2 py-0.5 text-[11px]">After</span>
-      <button className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-[13px] font-semibold text-black" onPointerDown={(e) => e.stopPropagation()} onClick={onDone} data-testid="button-compare-done">Done</button>
+      <button tabIndex={0} className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-[13px] font-semibold text-black" onPointerDown={(e) => e.stopPropagation()} onClick={onDone} data-testid="button-compare-done">Done</button>
     </div>
   );
 }
@@ -557,7 +600,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
           <div className="truncate text-[15px] font-semibold" data-testid="text-photo-when">{when(photo.takenAt)}</div>
           <div className="truncate text-[12px] text-ink-muted">{[photo.takenByName, photo.source === 'companycam' ? 'Imported' : null].filter(Boolean).join(' · ') || 'Photo'}</div>
         </div>
-        <button onClick={onClose} onPointerDown={(e) => e.stopPropagation()} className="mt-1 inline-flex size-7 items-center justify-center rounded-full bg-surface-sunk text-ink-muted hover:text-ink" aria-label="Close details" data-testid="button-close-info"><X className="size-4" /></button>
+        <Button size="icon" variant="outline" autoFocus={!focusTag || !photo.canEdit} onClick={onClose} onPointerDown={(e) => e.stopPropagation()} className="mt-1 size-7" aria-label="Close details" data-testid="button-close-info"><X className="size-4" /></Button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">
         {photo.deletedAt && <span className="inline-block rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">Deleted</span>}
@@ -681,7 +724,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
           <span key={t} className={cn(chip, 'bg-brand-soft text-brand-ink', photo.canEdit && 'pr-1')} data-testid={`tag-${t}`}>
             <Tag className="size-3 opacity-70" />{t}
             {photo.canEdit && (
-              <button onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>
+              <button tabIndex={0} onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>
             )}
           </span>
         ))}
@@ -702,7 +745,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
       {photo.canEdit && (focused || text) && suggestions.length > 0 && (
         <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4" data-testid="tag-suggestions">
           {suggestions.map((t) => (
-            <button key={t} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn(chip, 'shrink-0 border border-line text-ink-muted hover:text-ink')} data-testid={`suggest-tag-${t}`}>{t}</button>
+            <button tabIndex={0} key={t} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn(chip, 'shrink-0 border border-line text-ink-muted hover:text-ink')} data-testid={`suggest-tag-${t}`}>{t}</button>
           ))}
         </div>
       )}

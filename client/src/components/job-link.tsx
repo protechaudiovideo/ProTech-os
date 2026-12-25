@@ -1,12 +1,14 @@
 // "Job: <name> · <customer>" on a module's project page (SPN-005): links to the job hub (the CRM project),
 // and lets admins pick or change the job. Self-contained (its own fetches), so it works inside every
 // module app, whatever query client the module uses.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Link2, Search } from 'lucide-react';
+import { Briefcase, Check, Link2, Search } from 'lucide-react';
+import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { menuItemClass } from '@/components/ui/kit-styles';
 import { ApiError, get, put } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -97,19 +99,40 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
 }
 
 export function JobPicker({ current, onClose, onPick }: { current: JobRef | null; onClose: () => void; onPick: (coreProjectId: string | null, job: JobRef | null) => Promise<void> }) {
+  const opener = useRef<HTMLElement | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const [pendingHeight, setPendingHeight] = useState<number>();
   const [q, setQ] = useState('');
-  const [rows, setRows] = useState<JobRow[]>([]);
+  const [term, setTerm] = useState<string | null>(null);
+  const [active, setActive] = useState(-1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => {
-      const params = new URLSearchParams({ status: 'all' });
-      if (q.trim()) params.set('q', q.trim());
-      get<{ items: JobRow[] }>(`/api/crm/projects?${params}`).then((r) => live && setRows(r.items.slice(0, 20))).catch(() => live && setRows([]));
-    }, 200);
-    return () => { live = false; clearTimeout(t); };
+    const t = setTimeout(() => setTerm(q.trim()), 200);
+    return () => clearTimeout(t);
   }, [q]);
+  const waiting = term !== q.trim();
+  const matches = useQuery({
+    queryKey: ['job-picker', term],
+    enabled: !waiting,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: () => {
+      const params = new URLSearchParams({ status: 'all' });
+      if (term) params.set('q', term);
+      return get<{ items: JobRow[] }>(`/api/crm/projects?${params}`);
+    },
+  });
+  // Never allow a click or Enter on the previous query during the debounce.
+  const loading = waiting || matches.isPending;
+  const rows = loading || matches.isError ? [] : matches.data.items.slice(0, 20);
+  const activeId = rows[active] ? `${listId}-${active}` : undefined;
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
   const pick = async (id: string | null) => {
     setBusy(true);
     setError(null);
@@ -119,31 +142,75 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent
+        className="max-w-lg"
+        onOpenAutoFocus={() => {
+          // The picker also opens inside a save dialog, without a DialogTrigger.
+          if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!opener.current?.isConnected) return;
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Link to a job</DialogTitle>
           <DialogDescription>Jobs are the projects in Clients. {current ? `Now: ${jobLabel(current)}.` : ''}</DialogDescription>
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job name, number or customer" className="pl-8" aria-label="Search jobs" data-testid="input-job-search" />
+          <Input
+            ref={input} value={q} placeholder="Job name, number or customer" className="pl-8"
+            aria-label="Search jobs" data-testid="input-job-search" role="combobox" aria-autocomplete="list"
+            aria-expanded={!!rows.length} aria-controls={rows.length ? listId : undefined} aria-activedescendant={activeId}
+            onChange={(e) => {
+              // Keep the centered dialog steady while replacing stale options.
+              if (!loading) setPendingHeight(list.current?.clientHeight);
+              setQ(e.target.value);
+              setActive(-1);
+            }}
+            onBlur={() => setActive(-1)}
+            onKeyDown={(e) => {
+              if (busy || !rows.length || e.nativeEvent.isComposing) return;
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActive(i => e.key === 'ArrowDown' ? (i + 1) % rows.length : (i <= 0 ? rows.length : i) - 1);
+              } else if (e.key === 'Enter' && rows[active]) {
+                e.preventDefault();
+                void pick(rows[active].id);
+              }
+            }}
+          />
         </div>
-        <div className="max-h-72 space-y-1 overflow-y-auto">
-          {rows.map((r) => (
-            <button
-              key={r.id}
-              disabled={busy}
-              onClick={() => pick(r.id)}
-              className={cn('hover-elevate w-full rounded-md border px-3 py-2 text-left text-sm', current?.id === r.id && 'border-primary')}
-              data-testid={`option-job-${r.id}`}
-            >
-              <div className="font-medium [overflow-wrap:anywhere]">{r.name}</div>
-              <div className="text-small text-ink-muted [overflow-wrap:anywhere]">{[r.number, r.customerName, r.status].filter(Boolean).join(' · ')}</div>
-            </button>
-          ))}
-          {rows.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No jobs{q ? ' match' : ''}.</p>}
-        </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {rows.length ? (
+          <div ref={list} id={listId} role="listbox" aria-label="Matching jobs" tabIndex={-1} className="max-h-72 overflow-y-auto">
+            {rows.map((r, i) => (
+              <button
+                key={r.id} id={`${listId}-${i}`} type="button" role="option" tabIndex={-1}
+                aria-selected={current?.id === r.id} data-highlighted={active === i ? '' : undefined}
+                disabled={busy}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(r.id)}
+                className={cn(menuItemClass, 'w-full justify-between hover:bg-accent', active === i && 'ring-1 ring-inset ring-brand')}
+                data-testid={`option-job-${r.id}`}
+              >
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block font-medium">{r.name}</span>
+                  <span className="block text-small text-ink-muted">{[r.number, r.customerName, r.status].filter(Boolean).join(' · ')}</span>
+                </span>
+                {current?.id === r.id && <Check aria-hidden className="shrink-0 text-brand-ink" />}
+              </button>
+            ))}
+          </div>
+        ) : !loading && matches.isError ? (
+          <LoadError label="jobs" error={matches.error} retry={() => { setPendingHeight(undefined); input.current?.focus(); void matches.refetch(); }} />
+        ) : (
+          <p role="status" className="grid place-items-center py-6 text-sm text-muted-foreground" style={{ minHeight: loading ? pendingHeight : undefined }}>
+            {loading ? 'Searching…' : q.trim() ? 'No jobs match.' : 'No jobs.'}
+          </p>
+        )}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
           {current ? <Button variant="outline" className="!min-h-11" disabled={busy} onClick={() => pick(null)} data-testid="button-unlink-job">Remove link</Button> : <span />}
           <Button variant="ghost" className="!min-h-11" onClick={onClose}>Cancel</Button>

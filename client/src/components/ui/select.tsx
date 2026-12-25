@@ -4,6 +4,7 @@ import * as React from 'react';
 import { motionStyle } from '@/components/ds/motion';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { cn } from '@/lib/utils';
+import { useDialogTabIndex } from './button';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { fieldClass, menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
@@ -18,25 +19,29 @@ const SelectValue = SelectPrimitive.Value;
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    data-kit-select=""
-    data-clear-control="select"
-    className={cn(
-      // Design system: exactly the inputs' field (kit-styles fieldClass), with the chevron at the right.
-      fieldClass,
-      'flex h-9 min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-4',
-      className,
-    )}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-));
+>(({ className, children, ...props }, ref) => {
+  const tabIndex = useDialogTabIndex(props.asChild);
+  return (
+    <SelectPrimitive.Trigger
+      ref={ref}
+      tabIndex={tabIndex}
+      data-kit-select=""
+      data-clear-control="select"
+      className={cn(
+        // Design system: exactly the inputs' field (kit-styles fieldClass), with the chevron at the right.
+        fieldClass,
+        'flex h-9 min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-4',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  );
+});
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
 
 const SelectScrollUpButton = React.forwardRef<

@@ -1,4 +1,6 @@
 import { Button } from '@/components/ui/button';
+import { ClientResult } from '@/components/ds/client-result';
+import { rowDividers } from '@/components/ui/collection-styles';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -323,12 +325,10 @@ function CustomerPicker({ linked, onPick, onCancel }: { linked: boolean; onPick:
         <DialogDescription>The intake shows on that customer's timeline.</DialogDescription>
       </DialogHeader>
       <Input autoFocus type="text" aria-label="Search customers" placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-intake-customer-search" />
-      <div className="max-h-56 overflow-y-auto empty:hidden">
+      <div className={cn(rowDividers, 'max-h-56 overflow-y-auto empty:hidden')}>
         {(data?.items ?? []).map((c) => (
-          <button key={c.id} className="flex w-full items-center justify-between gap-2 border-b border-line p-2 text-left text-sm hover:bg-muted" onClick={() => onPick({ id: c.id, name: c.displayName })}>
-            <span>{c.displayName}</span>
-            <span className="text-xs text-muted-foreground">{c.city ?? ''}</span>
-          </button>
+          <ClientResult key={c.id} displayName={c.displayName} detail={c.city} detailPlacement="trailing"
+            onClick={() => onPick({ id: c.id, name: c.displayName })} />
         ))}
       </div>
       <DialogFooter>

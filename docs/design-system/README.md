@@ -92,6 +92,9 @@ Four specialist editing sites keep native geometry. Three are the material name,
 
 ## Lists and selection
 
+- Use `RadioGroup` for a single choice. For cards or printed options that need to keep their existing layout, use `moveRadioChoice` on the group. Keep one enabled Tab stop. Check arrows, Home, End, Space, wrapping, and the first and last enabled items. Repeating the current choice must leave dependent selections such as billing frequency intact.
+- In dialogs and sheets, the kit supplies a WebKit Tab stop for buttons, checkboxes, switches, select triggers and client results. Keep an explicit roving tab index for a composite widget. Custom action rows can call `useDialogTabIndex`. Hide inactive viewer toolbars from the focus order with `inert`. When keyboard use resumes, reveal them before routing focus. Keep Retry reachable during a notification.
+- Distinguish no matches from search failure and offer a retry. Preserve the query on failure. When a control contains a field and actions such as Clear and Save, track focus across the whole editor. Moving between its children must never submit a draft.
 - Name every icon-only action in the shared control or at its call site. Use an action and enough visible context to distinguish rows. Carry the accessible name through pending and retry states. Never expose a private ID as the visible name of a filter. Resolve it from the existing authorized lookup and keep the ID for API requests.
 - Put the action on a keyboard-accessible control. In photo grids use one preview button per image. While selecting, replace it with a single selection target. Confirm that a second Tab never reaches a hidden duplicate and Escape restores focus to the right thumbnail. Toolbars for save conflicts must leave enough reading width for the message. Move the two actions together to the next line when necessary.
 

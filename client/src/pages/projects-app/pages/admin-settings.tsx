@@ -439,6 +439,8 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                     <button
                       key={preset.value}
                       type="button"
+                      aria-label={preset.name}
+                      aria-pressed={editingOption.color === preset.value}
                       onClick={() => setEditingOption(editingOption ? { ...editingOption, color: preset.value } : null)}
                       className={`size-9 rounded-md ${COLOR_CSS_MAP[preset.value]?.swatch || "bg-gray-500"} transition-all ${
                         editingOption.color === preset.value ? "ring-2 ring-offset-2 ring-primary ring-offset-background" : "hover:scale-110"

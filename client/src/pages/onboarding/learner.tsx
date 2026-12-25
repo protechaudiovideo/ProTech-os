@@ -10,6 +10,8 @@ import { EmptyState, Segmented, StatusBadge, type StatusTone } from '@/component
 import { Button } from '@/components/ui/button';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { patch, post } from '@/lib/api';
@@ -197,13 +199,16 @@ export function NewHelpPage() {
       <div className="space-y-4 rounded-xl bg-surface p-4 shadow-card">
         <div>
           <p className="mb-1.5 text-body-strong">What’s it about?</p>
-          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Category">
+          <RadioGroup aria-label="Category" value={category} onValueChange={value => setCategory(value as typeof category)}
+            className="grid-cols-2 gap-1.5 max-[359px]:grid-cols-[2fr_3fr]">
             {HELP_CATEGORIES.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)}
-                className={cn('flex min-h-11 items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-sm [overflow-wrap:anywhere]', category === c ? 'bg-brand-soft text-brand-ink ring-1 ring-inset ring-brand' : 'bg-surface-sunk text-ink hover:bg-surface-sunk/70')}
-                data-testid={`help-cat-${c.split(' ')[0]}`}>{c}{category === c && <CheckCircle2 aria-hidden className="size-4 shrink-0" />}</button>
+              <Label key={c} className={cn('flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2 font-normal leading-5 max-[359px]:px-1.5',
+                category === c ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink hover:bg-surface-sunk/70')}>
+                <RadioGroupItem value={c} data-testid={`help-cat-${c.split(' ')[0]}`} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{c}</span>
+              </Label>
             ))}
-          </div>
+          </RadioGroup>
           {category === 'Private / accommodation' && <p className="mt-1.5 text-small text-ink-muted">Private: only your manager sees it.</p>}
         </div>
         <div>

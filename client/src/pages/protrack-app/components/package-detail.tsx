@@ -82,6 +82,12 @@ interface PackageDetailProps {
   onOpenChange: (open: boolean) => void;
 }
 
+// Radix checks Escape before the inline form receives the key. Let the form
+// cancel its own edit first, leaving the surrounding sheet or dialog open.
+function keepDetailWhileEditing(event: KeyboardEvent) {
+  if (event.target instanceof Element && event.target.closest("[data-package-field]")) event.preventDefault();
+}
+
 function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending }: {
   field: "name" | "tracking" | "po";
   label: string;
@@ -91,8 +97,10 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
   onCancel: () => void;
   pending: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <form
+      data-package-field=""
       className="flex min-w-0 items-center gap-1"
       onSubmit={event => {
         event.preventDefault();
@@ -111,6 +119,7 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
     >
       <div className="relative min-w-0 flex-1">
         <Input
+          ref={input}
           value={value}
           aria-label={label}
           placeholder={label}
@@ -120,16 +129,21 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
           data-testid={field === "name" ? "input-package-name" : `input-${field}-number`}
         />
         {value && (
-          <button
+          <Button
             type="button"
-            className="absolute right-0 top-0 flex size-9 items-center justify-center rounded-lg text-muted-foreground"
+            variant="ghost"
+            size="icon"
+            className="absolute right-0 top-0 text-muted-foreground"
             aria-label={`Clear ${label}`}
             onMouseDown={event => event.preventDefault()}
-            onClick={() => onChange("")}
+            onClick={() => {
+              input.current?.focus();
+              onChange("");
+            }}
             data-testid={`button-clear-${field}`}
           >
             <X className="size-4" />
-          </button>
+          </Button>
         )}
       </div>
       <Button
@@ -595,6 +609,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <StatusSelector
+                  packageName={actionTarget}
                   currentStatus={pkg.status}
                   onStatusChange={value => {
                     if (value === "processed") {
@@ -627,17 +642,17 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   <DetailEditor field="po" label="P.O. number" value={editedPO} onChange={setEditedPO}
                     onSave={handleSavePO} onCancel={handleCancelPOEdit} pending={updatePOMutation.isPending} />
                 ) : (
-                  <button
+                  <Button type="button" variant="ghost" size="inline"
                     onClick={() => {
                       setEditedPO(savedPO ?? pkg.poNumber ?? "");
                       setIsEditingPO(true);
                     }}
-                    className="flex min-h-9 max-w-full items-center gap-1.5 text-left font-medium"
+                    className="min-h-9 max-w-full text-left"
                     data-testid="button-edit-po"
                   >
                     <span>{savedPO ?? pkg.poNumber ?? "Add P.O."}</span>
                     <EditIcon className="text-muted-foreground" />
-                  </button>
+                  </Button>
                 )}
               </div>
               <div className={isEditingPO ? "col-span-2" : "min-w-0"}>
@@ -969,7 +984,7 @@ export function PackageDetail({ pkg, open, onOpenChange }: PackageDetailProps) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="flex max-h-[92dvh] max-w-lg flex-col gap-2 overflow-hidden p-5" data-glass-off
-          onOpenAutoFocus={event => event.preventDefault()} aria-describedby={undefined}>
+          onEscapeKeyDown={keepDetailWhileEditing} onOpenAutoFocus={event => event.preventDefault()} aria-describedby={undefined}>
           <DialogHeader className="sr-only"><DialogTitle>Package details</DialogTitle></DialogHeader>
           {content}
         </DialogContent>
@@ -980,6 +995,7 @@ export function PackageDetail({ pkg, open, onOpenChange }: PackageDetailProps) {
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       {/* The filter menu can return focus to its trigger after the sheet opens. */}
       <SheetContent side="bottom" showOverlay={false} aria-describedby={undefined}
+        onEscapeKeyDown={keepDetailWhileEditing}
         onFocusOutside={event => event.preventDefault()}
         onOpenAutoFocus={event => event.preventDefault()}
         className="flex max-h-[94dvh] flex-col gap-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">

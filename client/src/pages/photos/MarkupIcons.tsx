@@ -5,6 +5,7 @@ import { CATEGORIES, DEVICES, DEVICE_MAP, shapeSize } from '@shared/layout/devic
 import { iconPrims } from '@shared/layout/geometry';
 import type { MarkupShape } from '@shared/photos';
 import { SearchSurface } from '@/components/ui/design-surface';
+import { IconButton } from '@/components/ds/icon-button';
 import { Input } from '@/components/ui/input';
 import { IconPreview } from '../layout/Prims';
 
@@ -27,8 +28,8 @@ export function MarkupIconPicker({ onPick, onClose }: { onPick: (key: string) =>
         <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-2">
           <div className="mb-2 flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">Floor plan icons</Dialog.Title>
-            <Dialog.Close aria-label="Close icons" className="-mr-2 flex size-10 items-center justify-center rounded-full hover:bg-white/10">
-              <X className="size-5" />
+            <Dialog.Close asChild>
+              <IconButton icon={X} tabIndex={0} aria-label="Close icons" className="dark -mr-2 size-10 rounded-full text-white" />
             </Dialog.Close>
           </div>
           <SearchSurface variant="inline" className="dark flex h-10 items-center gap-2 px-3">
@@ -36,8 +37,8 @@ export function MarkupIconPicker({ onPick, onClose }: { onPick: (key: string) =>
             <Input ref={search} type="search" aria-label="Search icons" placeholder="Search name, code or category"
               className="flex-1 px-0 text-white"
               data-testid="input-markup-icon-search" value={query} onChange={e => setQuery(e.target.value)} />
-            {query && <button aria-label="Clear search" className="-mr-2 flex size-10 items-center justify-center text-white/70"
-              onClick={() => { setQuery(''); search.current?.focus(); }}><X className="size-4" /></button>}
+            {query && <IconButton icon={X} tabIndex={0} aria-label="Clear search" className="-mr-2 size-10 rounded-full text-white/70"
+              onClick={() => { setQuery(''); search.current?.focus(); }} />}
           </SearchSurface>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4">
@@ -50,7 +51,7 @@ export function MarkupIconPicker({ onPick, onClose }: { onPick: (key: string) =>
                 <h3 className="mb-2 text-sm font-semibold text-white/75">{category}</h3>
                 <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3 sm:grid-cols-4">
                   {items.map(d => (
-                    <button key={d.type} onClick={() => onPick(d.type)} data-testid={`markup-icon-${d.type}`}
+                    <button type="button" tabIndex={0} key={d.type} onClick={() => onPick(d.type)} data-testid={`markup-icon-${d.type}`}
                       className="flex flex-col items-center gap-1.5 rounded-xl bg-white/[0.07] px-1 py-2 text-center text-xs font-medium leading-4 hover:bg-white/15 active:bg-white/20">
                       <IconPreview def={d} size={36} />
                       <span className="max-w-full wrap-break-word">{d.name}</span>

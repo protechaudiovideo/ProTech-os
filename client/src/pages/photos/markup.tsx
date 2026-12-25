@@ -380,7 +380,7 @@ export function MarkupEditor(props: EditorProps) {
   };
 
   const iconBtn = 'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:bg-white/25 disabled:opacity-35 [&_svg]:size-[20px]';
-  const textBtn = 'inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[15px] font-semibold disabled:opacity-40';
+  const textBtn = 'h-9 shrink-0 text-white/90 hover:bg-white/15 active:bg-white/25';
   return (
     <div ref={editor} data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col overflow-hidden bg-black text-white"
       style={{ height: textAt?.height, top: textAt ? 'var(--vv-top, 0px)' : undefined, paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
@@ -388,19 +388,19 @@ export function MarkupEditor(props: EditorProps) {
       <div className={cn("top-row flex gap-1 px-2", textAt && "invisible")}>
         {cropping ? (
           <>
-            <button className={cn(textBtn, 'text-white/90')} onClick={() => setCropping(null)} data-testid="button-crop-cancel">Cancel</button>
+            <Button type="button" variant="ghost" className={textBtn} onClick={() => setCropping(null)} data-testid="button-crop-cancel">Cancel</Button>
             <div className="flex-1 text-center text-[15px] font-semibold">Crop</div>
-            <button className={cn(textBtn, 'text-[#facc15]')} onClick={doneCrop} data-testid="button-crop-done">Done</button>
+            <Button type="button" variant="ghost" className={cn(textBtn, 'text-[#facc15]')} onClick={doneCrop} data-testid="button-crop-done">Done</Button>
           </>
         ) : (
           <>
-            <button className={cn(textBtn, 'text-white/90')} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</button>
+            <Button type="button" variant="ghost" autoFocus className={textBtn} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</Button>
             <div className="flex flex-1 items-center justify-center gap-1">
-              <button className={iconBtn} disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></button>
-              <button className={iconBtn} disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></button>
-              <button className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></button>
+              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></Button>
+              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></Button>
+              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></Button>
             </div>
-            <button className={cn(textBtn, 'bg-brand text-white')} onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</button>
+            <Button type="button" className="h-9 shrink-0" onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</Button>
           </>
         )}
       </div>
@@ -422,9 +422,9 @@ export function MarkupEditor(props: EditorProps) {
           </div>
         )}
         {!cropping && (zoom !== 1 || !!angle || !!panX || !!panY) && (
-          <button className="absolute bottom-2 left-2 rounded-full border border-white/30 bg-black/75 px-3 py-2 text-xs font-semibold"
+          <Button type="button" size="sm" variant="media" className="absolute bottom-2 left-2 min-h-[34px] px-3"
             onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
-            onClick={nav.reset} aria-label="Reset zoom, rotation and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</button>
+            onClick={nav.reset} aria-label="Reset zoom, rotation and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</Button>
         )}
       </div>
 
@@ -494,7 +494,7 @@ export function MarkupEditor(props: EditorProps) {
       {textAt && (
         <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(var(--top-row-center) - 1.75rem)' }}>
           <div className="mx-auto flex max-w-lg items-start gap-2 rounded-2xl border border-white/20 bg-[#1c1c1e] p-2 pt-[7px] shadow-xl">
-            <button className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></button>
+            <Button type="button" variant="ghost" size="icon" className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></Button>
             <Textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
               aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
               className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none select-text")}

@@ -1,5 +1,7 @@
 import { JobLink } from '@/components/job-link';
-import { CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square, UserRound } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { CalendarPlus, ExternalLink, FileText, FilePlus2, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, QUOTE_STATUS_LABELS, type ProjectStatus } from '@shared/proposals/constants';
@@ -9,7 +11,7 @@ import { formatBps, formatCents } from '@shared/proposals/money';
 import type { ChangeOrder, Project } from '@shared/proposals/schemas';
 import { MilestonePayPanel } from '../../components/payments/MilestonePayPanel';
 import { ButtonLink, Badge, Banner, Button, EmptyState, Field, Input, IssueList, Money, PageHeader, ProductThumb, Select, useToast } from '../../components/ui';
-import { errorMessage } from '../../lib/api';
+import { ApiError, errorMessage } from '../../lib/api';
 import { projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
 import { ChangeOrderEditor, NewChangeOrderDialog } from './ChangeOrders';
@@ -129,6 +131,12 @@ export default function ProjectDetail() {
   );
 }
 
+function notifyProjectError(toast: ReturnType<typeof useToast>, err: unknown) {
+  // useCommand already shows a conflict notice with a Reload latest action.
+  if (err instanceof ApiError && err.code === 'revision_conflict') return;
+  toast.show({ kind: 'error', message: errorMessage(err) });
+}
+
 function StatusControl({ project }: { project: Project }) {
   const { run, pending } = useCommand();
   const toast = useToast();
@@ -147,7 +155,7 @@ function StatusControl({ project }: { project: Project }) {
             await run({ type: 'project.status', projectId: project.id, status });
             toast.show({ kind: 'success', message: `Project ${PROJECT_STATUS_LABELS[status]}` });
           } catch (err) {
-            toast.show({ kind: 'error', message: errorMessage(err) });
+            notifyProjectError(toast, err);
           }
         }}
       >
@@ -201,23 +209,20 @@ function Tasks({ project }: { project: Project }) {
           const overdue = !t.done && t.dueDate && compareDateOnly(t.dueDate, ws.today) < 0;
           return (
             <li key={t.id} className={t.done ? 'done' : ''}>
-              <button
-                type="button"
-                className="task-toggle"
-                role="checkbox"
-                aria-checked={t.done}
-                disabled={locked || pending}
-                onClick={async () => {
-                  try {
-                    await run({ type: 'task.toggle', projectId: project.id, taskId: t.id, done: !t.done });
-                  } catch (err) {
-                    toast.show({ kind: 'error', message: errorMessage(err) });
-                  }
-                }}
-              >
-                {t.done ? <CheckSquare aria-hidden /> : <Square aria-hidden />}
+              <Label className="task-toggle font-normal leading-normal">
+                <Checkbox
+                  checked={t.done}
+                  disabled={locked || pending}
+                  onCheckedChange={async (checked) => {
+                    try {
+                      await run({ type: 'task.toggle', projectId: project.id, taskId: t.id, done: checked === true });
+                    } catch (err) {
+                      notifyProjectError(toast, err);
+                    }
+                  }}
+                />
                 <span className="grow">{t.title}</span>
-              </button>
+              </Label>
               {t.dueDate ? (
                 <Badge plain tone={overdue ? 'danger' : 'neutral'}>
                   {overdue ? 'Overdue · ' : ''}

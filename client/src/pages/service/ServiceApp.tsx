@@ -108,7 +108,7 @@ function TicketsPage() {
         </div>
       )}
       {error ? <LoadError label={summaryError ? "service tickets and totals" : "service tickets"} error={error} retry={() => { void refetch(); if (summaryError) void retrySummary(); }} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <button type="button" className="text-brand underline" onClick={() => setStatus('closed')}>View resolved tickets</button></> : 'No tickets here.'}</p></Section>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <Button type="button" variant="link" size="inline" className="underline" onClick={() => setStatus('closed')}>View resolved tickets</Button></> : 'No tickets here.'}</p></Section>
       ) : (
         <Section>
           <div className="hidden md:block">

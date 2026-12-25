@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { menuItemClass } from "@/components/ui/kit-styles";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label as FormLabel } from "@/components/ui/label";
@@ -368,7 +369,8 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
                 {allLabels.map((label) => (
                   <button
                     key={label.id}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
+                    type="button"
+                    className={`${menuItemClass} w-full hover:bg-accent`}
                     onClick={() => {
                       addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
                       setPopoverOpen(false);
@@ -383,7 +385,8 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
                   </button>
                 ))}
                 <button
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left text-muted-foreground"
+                  type="button"
+                  className={`${menuItemClass} w-full hover:bg-accent text-muted-foreground`}
                   onClick={() => {
                     setPopoverOpen(false);
                     setShowInlineForm(true);

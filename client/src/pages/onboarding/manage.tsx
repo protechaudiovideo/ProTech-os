@@ -33,7 +33,7 @@ export function ContentPage() {
       <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Needs approval' }, { value: 'all', label: 'All', testId: 'seg-content-all' }, { value: 'retired', label: 'Retired' }]} />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
-      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>{show === 'retired' ? 'Nothing retired.' : 'The owner has approved all published training.'} <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
+      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>{show === 'retired' ? 'Nothing retired.' : 'The owner has approved all published training.'} <Button type="button" variant="link" size="inline" onClick={() => setShow('all')}>View all items</Button></> : 'No training content yet.'}</p>}
       {topics.map((t) => (
         <Group key={t} title={t}>
           {rows.filter((r) => (r.topic ?? 'Other') === t).map((c) => (
@@ -154,7 +154,7 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
   const setMd = (i: number, md: string) => setBlocks((bs) => bs.map((b, j) => (j === i && (b.type === 'text' || b.type === 'callout') ? { ...b, md } : b)));
   const setList = (i: number, text: string) => setBlocks((bs) => bs.map((b, j) => (j === i && b.type === 'checklist' ? { ...b, items: text.split('\n').filter((l) => l.trim()).map((l, k) => ({ id: b.items[k]?.id ?? `${preview.item.key}-${k + 1}`, text: l.trim() })) } : b)));
   return (
-    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-brand md:hidden">Close</button></span>} description="Publishing creates a new training version that needs a fresh review and owner approval. Questions and rubric stay the same."  testId="sheet-edit-content"
+    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<Button type="button" variant="link" size="inline" onClick={onClose} className="md:hidden">Close</Button></span>} description="Publishing creates a new training version that needs a fresh review and owner approval. Questions and rubric stay the same."  testId="sheet-edit-content"
       footer={<Button className="w-full sm:w-auto" disabled={note.trim().length < 3 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-revision">Publish</Button>}>
       <div className="space-y-3">
         <FieldStack><label htmlFor="ed-title" className="text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} /></FieldStack>

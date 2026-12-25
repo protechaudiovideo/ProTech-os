@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCreateDocument, useRequestUploadUrl, getListDocumentsQueryKey, getGetDashboardQueryKey } from "@/pages/sign/lib/api";
 import { FileUp, Loader2, X } from "lucide-react";
+import { IconButton } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,12 @@ export default function DocumentNew() {
     if (f.size > MAX) return setError("That file is larger than 20 MB.");
     setFile(f);
     if (!title) setTitle(f.name.replace(/\.(pdf|docx)$/i, "").slice(0, 200));
+  };
+
+  const clearFile = () => {
+    setFile(null);
+    // A second choice of the same file must still fire the native change event.
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   const submit = async () => {
@@ -82,7 +89,7 @@ export default function DocumentNew() {
         {file ? (
           <div className="mt-3 flex min-w-0 max-w-full items-center gap-3 [overflow-wrap:anywhere]">
             <div><div className="break-words text-sm font-medium">{file.name}</div><div className="font-mono text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</div></div>
-            {!busy && <button type="button" onClick={(e) => { e.stopPropagation(); setFile(null); }} aria-label="Remove selected file" className="rounded-full p-3 hover:bg-secondary" data-testid="button-remove-file"><X className="h-4 w-4" /></button>}
+            {!busy && <IconButton icon={X} onClick={(e) => { e.stopPropagation(); clearFile(); }} aria-label="Remove selected file" className="size-10" testId="button-remove-file" />}
           </div>
         ) : (
           <>

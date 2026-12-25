@@ -31,7 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { queryClient, apiRequest, inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useRef, useMemo, useEffect, useId } from "react";
 import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import { useAddItem, type AddItemInitialValues } from "@/pages/inventory-app/lib/add-item-context";
 import type { ItemCategory, ConsumableStatus, ItemCondition, FolderGroup, Location, Folder as FolderType } from "@shared/schema/inventory";
@@ -97,6 +97,8 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
   const [showPhoto, setShowPhoto] = useState(false);
   const [pathPickerExpanded, setPathPickerExpanded] = useState(false);
   const [optionalFieldsOpen, setOptionalFieldsOpen] = useState(false);
+  const pathPanelId = useId();
+  const optionalPanelId = useId();
   const [quantityDraft, setQuantityDraft] = useState("1");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -408,6 +410,9 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                 {/* Compact breadcrumb path, like a file explorer */}
                 <button
                   type="button"
+                  tabIndex={0}
+                  aria-expanded={pathPickerExpanded}
+                  aria-controls={pathPickerExpanded ? pathPanelId : undefined}
                   onClick={() => setPathPickerExpanded((v) => !v)}
                   className="w-full flex items-center gap-1 text-xs text-muted-foreground bg-muted/50 rounded-md px-2 py-1.5 min-w-0"
                   data-testid="button-path-breadcrumb"
@@ -436,7 +441,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                 </button>
 
                 {pathPickerExpanded && (
-                <div className="space-y-4">
+                <div id={pathPanelId} className="space-y-4">
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-muted-foreground" />
@@ -925,22 +930,26 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
 
             {/* Optional Fields Toggles */}
             <div className="space-y-3 border rounded-lg p-3" data-testid="optional-fields-section">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="inline"
+                aria-expanded={optionalFieldsOpen}
+                aria-controls={optionalFieldsOpen ? optionalPanelId : undefined}
                 onClick={() => setOptionalFieldsOpen((v) => !v)}
-                className="w-full flex items-center justify-between"
+                className="flex w-full justify-between text-muted-foreground"
                 data-testid="button-toggle-optional-fields"
               >
-                <p className="text-sm font-medium text-muted-foreground">Optional Fields</p>
+                Optional Fields
                 {optionalFieldsOpen ? (
-                  <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                  <ChevronUp aria-hidden />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  <ChevronDown aria-hidden />
                 )}
-              </button>
+              </Button>
 
               {optionalFieldsOpen && (
-              <>
+              <div id={optionalPanelId} className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label htmlFor="toggle-low-stock" className="text-sm cursor-pointer">Low Stock Alerts</Label>
                 <Switch id="toggle-low-stock" checked={showLowStock} onCheckedChange={setShowLowStock} data-testid="toggle-low-stock" />
@@ -1098,7 +1107,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                   )}
                 </div>
               )}
-              </>
+              </div>
               )}
             </div>
 

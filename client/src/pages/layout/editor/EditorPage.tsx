@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { get } from '@/lib/api';
 import { LoadError } from '@/components/load-error';
+import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { API, useLayoutAccess, type PlanView } from '../api';
 import { ed, getState, useEditor } from './store';
@@ -85,7 +86,9 @@ export default function EditorPage({ planId }: { planId: string }) {
     return (
       <div className="p-6">
         <LoadError label="the plan" retry={() => retry((n) => n + 1)} />
-        <Link href="/" className="mt-2 inline-block text-small text-brand">Back to plans</Link>
+        <Button asChild variant="link" size="inline" className="mt-2">
+          <Link href="/" tabIndex={0}>Back to plans</Link>
+        </Button>
       </div>
     );
   }

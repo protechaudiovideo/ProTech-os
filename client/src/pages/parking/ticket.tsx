@@ -50,6 +50,7 @@ export function TicketPage({ id }: { id: string }) {
   });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const photoOpener = useRef<HTMLButtonElement>(null);
   const [paidOpen, setPaidOpen] = useState(false);
   const started = useRef(false);
   const set = (v: ParkingTicketView) => { qc.setQueryData(key, v); void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/parking-tickets?') || q.queryKey[0] === '/api/today' || String(q.queryKey[0]).startsWith('/api/inbox') }); };
@@ -118,7 +119,8 @@ export function TicketPage({ id }: { id: string }) {
         {t.images.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1" data-testid="ticket-photos">
             {t.images.map((i, n) => (
-              <button key={i.id} onClick={() => setPhoto(i.url)} className="shrink-0 overflow-hidden rounded-lg ring-1 ring-line" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
+              <button key={i.id} type="button" onClick={event => { photoOpener.current = event.currentTarget; setPhoto(i.url); }}
+                className="kit-photo-target relative shrink-0 overflow-hidden rounded-lg ring-1 ring-line" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
                 <img src={i.thumbUrl} alt="" className="h-32 w-24 object-cover" />
               </button>
             ))}
@@ -201,7 +203,8 @@ export function TicketPage({ id }: { id: string }) {
       </div>
 
       <Dialog open={!!photo} onOpenChange={(o) => { if (!o) setPhoto(null); }}>
-        <DialogContent className="max-w-3xl p-2" data-testid="dialog-ticket-photo">
+        <DialogContent className="max-w-3xl p-2" data-testid="dialog-ticket-photo"
+          onCloseAutoFocus={event => { event.preventDefault(); photoOpener.current?.focus(); }}>
           <DialogHeader className="sr-only"><DialogTitle>Ticket photo</DialogTitle><DialogDescription>The photo as it was taken.</DialogDescription></DialogHeader>
           {photo && <img src={photo} alt="Parking ticket" className="max-h-[80dvh] w-full object-contain" />}
         </DialogContent>

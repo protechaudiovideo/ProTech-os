@@ -1,4 +1,5 @@
 import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { moveRadioChoice } from '@/components/ui/radio-group';
 import { feeRows } from '@shared/proposals/project-fees';
 import { useContext, useState, type ReactNode } from 'react';
 import { proposalBreakdown, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
@@ -229,11 +230,17 @@ function ServicePlan({ plan, index, choice }: {
   return (
     <div className={`pdoc-plan ${recommended ? 'is-recommended' : ''} ${active ? 'is-active' : ''}`}
       data-testid={key ? `plan-${key}` : undefined} aria-checked={key ? active : undefined}
-      role={key ? 'radio' : undefined} tabIndex={key ? 0 : undefined}
+      role={key ? 'radio' : undefined} tabIndex={key ? (active ? 0 : -1) : undefined}
       aria-label={key ? `${plan.name}, ${label}, ${plan.annualCents ? formatCents(plan.annualCents) + ' per year or ' : ''}${formatCents(plan.monthlyCents)} per month` : undefined}
-      onClick={key ? () => pick?.(key) : undefined}
-      onKeyDown={key ? e => {
-        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pick?.(key); }
+      onClick={key ? event => {
+        if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('a, button, input, textarea, select, [contenteditable]'))) return;
+        // Re-selecting a plan must not reset the client's monthly billing choice.
+        if (!active) pick?.(key);
+      } : undefined}
+      onKeyDown={key ? event => {
+        if (event.target !== event.currentTarget || event.defaultPrevented || (event.key !== ' ' && event.key !== 'Enter')) return;
+        event.preventDefault();
+        event.currentTarget.click();
       } : undefined}>
       <div className="pdoc-plan-head">
         <div className="pdoc-tier">
@@ -468,9 +475,10 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
             return <div key={title} data-testid={alarm ? 'card-monitoring' : undefined}>
               {alarm && <h3>Alarm monitoring</h3>}
               {accepted && !set.some(({plan}) => plan.clientChoice && plan.selected) && <strong>No {title.toLowerCase()} selected.</strong>}
-              <div className="pdoc-plans" role={planChoice ? 'radiogroup' : undefined} aria-label={title}>
+              <div className="pdoc-plans" role={planChoice ? 'radiogroup' : undefined} aria-label={title}
+                onKeyDown={planChoice ? moveRadioChoice : undefined}>
                 {set.map(({plan, index}) => <ServicePlan key={index} plan={plan} index={index} choice={planChoice} />)}
-                {pick && <button type="button" role="radio" aria-checked={!selected} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
+                {pick && <button type="button" role="radio" aria-checked={!selected} tabIndex={selected ? -1 : 0} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
                   onClick={() => pick(null)}>No {title.toLowerCase()} for now</button>}
               </div>
               {!alarm && planChoice && set.some(({plan,index}) => selected === 'p'+index && plan.annualCents && plan.monthlyCents) &&

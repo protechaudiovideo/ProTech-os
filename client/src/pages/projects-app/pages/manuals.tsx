@@ -856,7 +856,8 @@ function ManualRow({
       {manual.name}
     </button>
   ) : missing ? (
-    <button type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved} aria-disabled="true" data-testid={`text-manual-name-${manual.id}`}>
+    <button type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved}
+      aria-label={`${manual.name} — why this PDF is unavailable`} data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}
     </button>
   ) : (

@@ -80,6 +80,11 @@ test('prepare, send and sign an agreement; the staff page shows it completed', a
 
   await page.goto('/sign/documents/new');
   await page.getByTestId('input-file').setInputFiles(pdfPath);
+  await page.getByRole('button', { name: 'Remove selected file' }).press('Enter');
+  await expect(page.getByTestId('button-remove-file')).toHaveCount(0);
+  await expect(page.getByTestId('input-file')).toHaveValue('');
+  await page.getByTestId('input-file').setInputFiles(pdfPath);
+  await expect(page.getByTestId('button-remove-file')).toBeVisible();
   await page.getByTestId('input-title').fill('Lee service agreement');
   await page.getByTestId('button-upload').click();
   await expect(page).toHaveURL(/\/sign\/documents\/[0-9a-f-]{36}$/);
@@ -175,8 +180,14 @@ test('the editor: recipients, the six field types, moving, resizing, deleting an
 
   // SGN-011, SGN-012: one field of each type for Jo, then a signature for Sam.
   await page.getByTestId('tab-fields').click();
-  await page.getByTestId('chip-recipient-0').click();
+  await page.getByTestId('chip-recipient-0').press('Enter');
+  await expect(page.getByTestId('chip-recipient-0')).toHaveAttribute('aria-pressed', 'true');
   const fields = page.locator('[data-overlay] [data-testid^="field-"]');
+  await page.getByTestId('tool-initials').press('Space');
+  await expect(page.getByTestId('tool-initials')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(page.getByTestId('tool-initials')).toHaveAttribute('aria-pressed', 'false');
+  await expect(fields).toHaveCount(0);
   const types = ['signature', 'initials', 'date', 'text', 'checkbox', 'name'] as const;
   for (const [i, t] of types.entries()) {
     await page.getByTestId(`tool-${t}`).click();
@@ -185,6 +196,8 @@ test('the editor: recipients, the six field types, moving, resizing, deleting an
   }
   await expect(problems).not.toContainText('Jo Lee');
   await page.getByTestId('chip-recipient-1').click();
+  await expect(page.getByTestId('chip-recipient-0')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('chip-recipient-1')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('tool-signature').click();
   await overlay.click({ position: { x: 440, y: 500 } });
   await expect(fields).toHaveCount(7);
@@ -276,6 +289,21 @@ test('a signer sees only their fields, draws a signature, types initials and wat
   await expect(field('date')).toHaveValue(new Date().toISOString().slice(0, 10));
   await expect(field('name')).toHaveValue('Jo Lee');
   await expect(field('name')).toHaveAttribute('readonly', '');
+
+  // Verify the PDF and its targets scale together, even on a wide desktop.
+  const pdf = signer.locator('[data-page="1"]');
+  const width = () => pdf.evaluate(el => el.getBoundingClientRect().width);
+  const baseWidth = await width();
+  const fit = signer.getByRole('button', { name: 'Fit to width' });
+  for (const percent of [150, 200, 250]) {
+    await signer.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(fit).toHaveText(`${percent}%`);
+    await expect.poll(width).toBe(Math.floor(baseWidth * percent / 100));
+    await expect.poll(() => field('signature').evaluate(el => el.getBoundingClientRect().left - el.closest('[data-page]')!.getBoundingClientRect().left))
+      .toBeCloseTo(Math.floor(baseWidth * percent / 100) * 0.1, 1);
+  }
+  await fit.press('Enter');
+  await expect.poll(width).toBe(baseWidth);
 
   // SGN-021: progress and "Go to next field".
   const progress = signer.getByTestId('text-progress');

@@ -223,13 +223,13 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     <div className="flex size-full min-h-0 select-none flex-col bg-black text-white"
       style={{ padding: '0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
       <header className="top-row grid grid-cols-[44px_1fr_44px] gap-3 px-4">
-        <button type="button" className={icon} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></button>
+        <button type="button" tabIndex={0} className={icon} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></button>
         {recording
           ? <div role="status" aria-label="Recording video" data-testid="camera-recording" className="mx-auto flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold tabular-nums">
             <span className="size-2 rounded-full bg-white" />{clock(elapsed)} / {clock(SECONDS)}
           </div>
           : <div className="truncate text-center text-[15px] font-semibold">{label}</div>}
-        <button type="button" className={icon} disabled={busy} onClick={() => { setFront(!front); setNotice(''); }}
+        <button type="button" tabIndex={0} className={icon} disabled={busy} onClick={() => { setFront(!front); setNotice(''); }}
           aria-label={front ? 'Use rear camera' : 'Use front camera'} data-testid="camera-switch"><SwitchCamera /></button>
       </header>
 
@@ -250,9 +250,9 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
       </div>
 
       <footer className="mx-auto w-full max-w-sm px-5 pb-4 pt-1">
-        <div className="flex justify-center gap-2 pb-2">
+        <div role="group" aria-label="Capture mode" className="flex justify-center gap-2 pb-2">
           {(['photo', 'video'] as const).map(value =>
-            <button type="button" key={value} aria-pressed={mode === value} data-testid={`camera-mode-${value}`} disabled={busy}
+            <button type="button" tabIndex={0} key={value} aria-pressed={mode === value} data-testid={`camera-mode-${value}`} disabled={busy}
               onClick={() => { setMode(value); setNotice(''); }}
               className={cn('min-h-10 rounded-full px-5 text-[14px] font-semibold', mode === value ? 'bg-white/15 text-[#facc15]' : 'text-white/75 hover:bg-white/10')}>
               {value === 'photo' ? 'Photo' : 'Video'}
@@ -260,10 +260,10 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center">
           <div>
-            {movie && <button type="button" className={icon} aria-label="Record sound" aria-pressed={sound} disabled={busy}
+            {movie && <button type="button" tabIndex={0} className={icon} aria-label="Record sound" aria-pressed={sound} disabled={busy}
               onClick={() => setSound(!sound)} data-testid="camera-sound">{sound ? <Mic /> : <MicOff />}</button>}
           </div>
-          <button type="button" onClick={shoot} disabled={!ready || (busy && !recording) || (movie && !format)}
+          <button type="button" tabIndex={0} onClick={shoot} disabled={!ready || (busy && !recording) || (movie && !format)}
             className="flex size-[76px] items-center justify-center rounded-full border-4 border-white active:scale-95 disabled:opacity-40"
             aria-label={recording ? 'Stop recording' : movie ? 'Record video' : 'Take photo'} data-testid="camera-shutter">
             {busy && !recording ? <LoaderCircle className="size-7 animate-spin" />

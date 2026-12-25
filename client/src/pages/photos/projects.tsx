@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { IconButton } from '@/components/ds/icon-button';
 import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
@@ -47,6 +48,7 @@ function readSort(): ProjectSort {
 export function ProjectsHome({ header }: { header?: (description: string) => React.ReactNode }) {
   const access = usePhotoAccess();
   const [text, setText] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<ProjectSort>(readSort);
   const [scope, setScope] = useState<(typeof SCOPES)[number]['value']>(SCOPES[0].value);
@@ -90,12 +92,16 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       <PageTools action={access.take && <TakePhotosDialogButton small />} search={
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <Input
+          <Input ref={search}
             value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="text" inputMode="search" enterKeyHint="search"
             className="pl-9 pr-8"
             aria-label="Search projects" data-testid="input-project-search"
           />
-          {text && <button className="absolute right-0.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink" onClick={() => setText('')} aria-label="Clear search" data-testid="button-clear-project-search"><X className="size-3.5" /></button>}
+          {text && <IconButton icon={X} className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded-full"
+            aria-label="Clear search" testId="button-clear-project-search" onClick={event => {
+              setText('');
+              if (event.detail === 0) search.current?.focus({ preventScroll: true });
+            }} />}
         </div>
       } filters={
         <DropdownMenu>
@@ -337,12 +343,11 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
 
 function AlbumChip({ on, onClick, label, count, testId }: { on: boolean; onClick: () => void; label: string; count: number; testId: string }) {
   return (
-    <button
-      onClick={onClick} aria-pressed={on} data-testid={testId}
-      className={cn('inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium', on ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+    <Button type="button" variant="outline" size="sm"
+      onClick={onClick} aria-pressed={on} data-testid={testId} className="shrink-0 focus-visible:-outline-offset-2!"
     >
-      {on && label !== 'All' ? <Check className="size-3.5" /> : null}{label}<span className="tabular-nums opacity-70">{count}</span>
-    </button>
+      {on && label !== 'All' ? <Check aria-hidden /> : null}{label}<span className="tabular-nums opacity-70">{count}</span>
+    </Button>
   );
 }
 

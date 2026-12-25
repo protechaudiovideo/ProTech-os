@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 // Only remember exceptions to the page default. Filtered results start open
 // and never overwrite the person's choices in the full list.
@@ -31,11 +32,11 @@ export function ToggleAllGroups({ keys, groups }: { keys: string[]; groups: Retu
   const open = keys.every(groups.isOpen);
   const Icon = open ? ChevronsDownUp : ChevronsUpDown;
   return (
-    <button type="button" data-testid="button-toggle-all-groups"
-      className="-my-2 inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-medium text-primary hover:bg-muted"
+    <Button type="button" variant="ghost" size="inline" data-testid="button-toggle-all-groups"
+      className="-my-2 min-h-10 shrink-0 px-1 text-primary"
       onClick={() => groups.setOpen(keys, !open)}>
       <Icon className="size-4" aria-hidden />
       {open ? "Collapse all" : "Expand all"}
-    </button>
+    </Button>
   );
 }

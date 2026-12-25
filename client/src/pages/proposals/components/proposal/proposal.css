@@ -116,7 +116,14 @@
 .pdoc [aria-checked=true] .pdoc-indicator { background: var(--accent); border-color: var(--accent); }
 .pdoc [aria-checked] { cursor: pointer; }
 .pdoc [aria-checked]:hover { border-color: var(--accent); }
-.pdoc [aria-checked]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* The indicator is the keyboard target. Keep the focus ring separate from
+   the selected state without drawing a box around a full plan or its text. */
+.pdoc :is(.pdoc-choice, .pdoc-plan, .pdoc-no-plan)[aria-checked]:focus-visible { outline: none; }
+.pdoc .pdoc-choice:focus-visible > .pdoc-indicator,
+.pdoc [role=radio]:is(.pdoc-plan,.pdoc-no-plan):focus-visible::before {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
 .pdoc-choice[aria-checked=true], .pdoc-no-plan[aria-checked=true] { color: var(--accent); border-color: var(--accent); }
 
 /* Pricing and schedules */

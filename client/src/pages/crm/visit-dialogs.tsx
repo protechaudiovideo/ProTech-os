@@ -470,7 +470,7 @@ function Attachments({
               aria-pressed={selected.includes(photo.id)}
               onClick={() => change(toggle(selected, photo.id))}
               className={cn(
-                'relative min-h-11 overflow-hidden rounded-lg border-2',
+                'kit-photo-target relative min-h-11 overflow-hidden rounded-lg border-2',
                 selected.includes(photo.id) ? 'border-brand' : 'border-transparent',
               )}
             >

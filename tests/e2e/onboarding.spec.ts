@@ -118,3 +118,84 @@ test('Onboarding sections follow the access level', async ({ page }) => {
   await page.goto('/onboarding/content');
   await expect(page.getByTestId('text-page-title')).toHaveText('Content');
 });
+
+test.describe('Onboarding keyboard', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('onboarding choices support arrows without submitting or changing multiple answers', async ({ page }) => {
+    await login(page, 'tech@e2e.test');
+    const origin = new URL(page.url()).origin;
+    await page.route('**/*', route => {
+      const request = route.request();
+      return request.method() === 'GET' && new URL(request.url()).origin === origin ? route.continue() : route.abort();
+    });
+    const id = '8ec27e65-b1ba-4022-825f-25638775eca4';
+    const path = '/onboarding/step/' + id;
+    const api = '**/api/onboarding/steps/' + id;
+    const step = { id, title: 'Handoff', actionable: true, done: false, itemKey: 'handoff' };
+    const options = [{ id: 'a', text: 'Start the next job' }, { id: 'b', text: 'Review the work' }];
+    let practice = true;
+    await page.route(api, route => route.fulfill({ json: practice ? {
+      step: { ...step, kind: 'simulation' }, progress: { data: {} },
+      content: { ownerApproved: true, steps: [{ id: 'first', title: 'On site', md: 'Installation is complete.', question: { prompt: 'What comes next?', options } }] },
+    } : {
+      step: { ...step, kind: 'quiz' },
+      questions: [
+        { id: 'handoff', prompt: 'What comes next?', options, multi: false },
+        { id: 'report', prompt: 'What should be recorded?', multi: true, options: [{ id: 'a', text: 'Progress' }, { id: 'b', text: 'Open issues' }] },
+      ],
+    } }));
+    // Keep grading local to this browser and verify the answer IDs the service would receive.
+    const attempts: Record<string, string[]>[] = [];
+    await page.route(api + '/quiz', route => {
+      attempts.push(route.request().postDataJSON().answers);
+      return route.fulfill({ json: { scorePercent: 0, passMark: 80, passed: false, criticalMissed: false, feedback: [
+        { questionId: 'handoff', correct: false, correctOptionIds: ['b'], explanation: 'Review the work together.' },
+        { questionId: 'report', correct: false, correctOptionIds: ['a', 'b'], explanation: 'Include both.' },
+      ] } });
+    });
+    const move = async (key: string, target: string) => {
+      await page.keyboard.down(key);
+      try {
+        await expect(page.getByTestId(target)).toBeFocused();
+        await expect(page.getByTestId(target)).toBeChecked();
+      } finally { await page.keyboard.up(key); }
+    };
+
+    await page.goto('/onboarding/help/new');
+    await page.getByTestId('help-cat-Field').focus();
+    await move('ArrowRight', 'help-cat-Private');
+    await expect(page.getByText('Private: only your manager sees it.')).toBeVisible();
+    await page.goto(path);
+    await page.getByTestId('sim-option-first-a').focus();
+    await move('ArrowDown', 'sim-option-first-b');
+    await noSideScroll(page);
+
+    practice = false;
+    await page.reload();
+    const radio = page.getByRole('radiogroup', { name: 'Question 1' });
+    const submit = page.getByTestId('button-submit-quiz');
+    await expect(radio.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(radio.locator('[tabindex="0"]')).toHaveCount(1);
+    await page.getByTestId('option-0-a').focus();
+    await move('ArrowRight', 'option-0-b');
+    await move('ArrowDown', 'option-0-a');
+    await expect(submit).toBeDisabled();
+    await page.getByText('Progress', { exact: true }).click();
+    await page.getByTestId('option-1-b').press('Space');
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
+    await page.getByTestId('option-1-b').press('Space');
+    await expect(submit).toBeEnabled();
+    expect(attempts).toEqual([]);
+    await submit.click();
+    await expect(page.getByTestId('quiz-result')).toBeVisible();
+    expect(attempts).toEqual([{ handoff: ['a'], report: ['a'] }]);
+    await expect(page.getByTestId('option-0-a')).toHaveAttribute('aria-description', 'Incorrect answer');
+    await expect(page.getByTestId('option-1-b')).toHaveAttribute('aria-description', 'Correct answer');
+    await expect(page.getByTestId('option-1-b')).not.toBeChecked();
+    await page.getByTestId('button-retry').click();
+    await expect(submit).toBeDisabled();
+    await expect(page.getByTestId('option-0-a')).toHaveAttribute('tabindex', '0');
+    await noSideScroll(page);
+  });
+});

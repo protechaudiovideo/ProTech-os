@@ -142,6 +142,40 @@ function unnamedIcon(node, icons) {
   return element.children.some(child => !ts.isJsxText(child)) && element.children.every(child => iconsOnly(child, icons));
 }
 
+// Keep ordinary text commands on Button. Composite controls, such as a
+// presentation's next-slide control with an icon, need a visual review.
+function inlineCommand(node) {
+  if (!ts.isJsxOpeningElement(node)) return false;
+  const children = node.parent.children.filter(c => !ts.isJsxText(c) || c.text.trim());
+  function command(c) {
+    if (!c) return false;
+    if (ts.isJsxExpression(c) || ts.isParenthesizedExpression(c)) return command(c.expression);
+    if (ts.isConditionalExpression(c)) return command(c.whenTrue) && command(c.whenFalse);
+    return (ts.isJsxText(c) || ts.isStringLiteralLike(c)) && /^(?:retry|try again|more|less)$/i.test(c.text.trim());
+  }
+  return children.length === 1 && command(children[0]);
+}
+
+function possibleRole(expr, role) {
+  if (!expr) return false;
+  return ts.isConditionalExpression(expr)
+    ? possibleRole(expr.whenTrue, role) || possibleRole(expr.whenFalse, role)
+    : literal(expr) === role;
+}
+
+// Check the closest group only. Browser radio inputs handle arrow keys
+// themselves. Recognize handling on either the custom choice or its group.
+function missingRadioKeys(node) {
+  if (prop(node, 'onKeyDown') || prop(node, 'onKeyDownCapture')) return false;
+  for (let el = node.parent; el; el = el.parent) {
+    if (!ts.isJsxElement(el)) continue;
+    const tag = el.openingElement;
+    if (prop(tag, 'onKeyDown') || prop(tag, 'onKeyDownCapture')) return false;
+    if (possibleRole(prop(tag, 'role'), 'radiogroup')) return true;
+  }
+  return false;
+}
+
 // Pick up aliased imports and ignore matching strings in comments or documentation.
 export function inspectControls(source) {
   const sites = new Map();
@@ -240,6 +274,9 @@ export function inspectControls(source) {
       const hook = prop(node, 'data-design-search');
       if (hook && refersToVariant(hook)) forwardsVariant = true;
       const role = literal(prop(node, 'role'));
+      if (tag === 'button' && inlineCommand(node)) count('private-inline-command', node);
+      if (tag !== 'input' && /^[a-z]/.test(tag) && possibleRole(prop(node, 'role'), 'radio')
+        && missingRadioKeys(node)) count('unhandled-radio-group', node);
       if (actions.has(tag) || tag.endsWith('.Close') || role === 'button') {
         if (hoverOnly(resolve(prop(node, 'className')))) count('hover-only-action', node);
         if (unnamedIcon(node, icons)) count('unnamed-icon-action', node);
@@ -256,6 +293,7 @@ export function inspectControls(source) {
 }
 
 const informational = new Set(['native', 'styled-select', 'styled-input', 'styled-textarea', 'kit-field', 'adapter-field']);
+const disallowed = /^(?:input|textarea|select|search|hover-only-action|unnamed-icon-action|private-inline-command|unhandled-radio-group)$|^field-/;
 export function inventoryFor(controls, graph) {
   const entries = new Map();
   for (const [file, { sites }] of controls) {
@@ -264,7 +302,7 @@ export function inventoryFor(controls, graph) {
       // Shared primitives define the look. Higher-level wrappers can still
       // accidentally reintroduce a raw input or override the field shape.
       if (/^components\/ui\/(input|textarea|select)\.tsx$/.test(file)) continue;
-      const nested = new Map([...sites].filter(([key]) => /^(input|textarea|select|search|hover-only-action|unnamed-icon-action)$|^field-/.test(key)));
+      const nested = new Map([...sites].filter(([key]) => disallowed.test(key)));
       if (nested.size) entries.set(file, nested);
     } else entries.set(file, sites);
   }
@@ -276,7 +314,7 @@ export function unapprovedControls(entries) {
   const issues = [];
   for (const [file, sites] of entries) {
     for (const [family, lines] of sites) {
-      if (/^(?:input|select|textarea|search|hover-only-action|unnamed-icon-action)$|^field-/.test(family) ||
+      if (disallowed.test(family) ||
           (family.startsWith('editor-') && lines.length > 1)) {
         issues.push(file + ' · ' + family + ' · lines ' + lines.join(', '));
       }
@@ -311,6 +349,7 @@ export function renderControls(entries) {
     '- Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.',
     '- Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
     '- Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.',
+    '- Use Button for text-only Retry, Try again, More and Less commands. Give custom radio groups keyboard handling. The check covers literal command labels and same-file group markup. Exercise dynamic labels, composed groups and actual arrow-key behavior in the browser.',
     '- Specialist interactions such as canvas controls, inventory scanning, package actions and printed tables can require native primitives. Keep their surrounding toolbars, dialogs and labels consistent. No app gets a blanket exemption.',
     '- The scan reads literal classes and inline styles, including direct references to module constants. It can miss dynamic values, CSS rules, wrapper props and replacements with the same counts. Follow the [surface inventory](surface-coverage.md) and inspect rendered controls, motion and alignment in the browser.',
     '',

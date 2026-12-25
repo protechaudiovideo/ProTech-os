@@ -337,7 +337,7 @@ export default function Templates() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{canEdit ? <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => openEdit(template)}>{template.name}</button> : template.name}</h3>
+                            <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{canEdit ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button> : template.name}</h3>
                             <Badge variant="outline" className="capitalize">{template.eventType}</Badge>
                             {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>
@@ -375,7 +375,7 @@ export default function Templates() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm">{canEdit ? <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => openEdit(template)}>{template.name}</button> : template.name}</h3>
+                            <h3 className="font-medium text-sm">{canEdit ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button> : template.name}</h3>
                             <Badge variant="outline" className="capitalize">Reply: {template.replyType}</Badge>
                             {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>

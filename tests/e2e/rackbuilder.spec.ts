@@ -207,7 +207,21 @@ test('device list: 8-field form with a clear duplicate message; technicians look
   await page.getByTestId('button-add-device').click();
   await page.getByTestId('input-device-brand').fill('Triad');
   await page.getByTestId('input-device-model').fill(`PAMP-${t}`);
-  await page.getByTestId('chip-category-amplification').click();
+  const categories = page.getByRole('radiogroup', { name: 'Category' });
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('chip-category-source')).toBeFocused();
+  for (const [key, value] of [
+    ['End', 'accessories'], ['ArrowRight', 'power'], ['ArrowLeft', 'accessories'],
+    ['Home', 'power'], ['ArrowUp', 'accessories'], ['ArrowDown', 'power'], ['ArrowRight', 'amplification'],
+  ] as const) {
+    await page.keyboard.press(key);
+    const choice = page.getByTestId(`chip-category-${value}`);
+    await expect(choice).toBeFocused();
+    await expect(choice).toBeChecked();
+    await expect(categories.locator('[tabindex="0"]')).toHaveCount(1);
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('input-device-ru')).toBeFocused();
   await page.getByTestId('input-device-ru').fill('1');
   await page.getByTestId('input-device-depthIn').fill('14');
   await page.getByTestId('input-device-watts').fill('400');

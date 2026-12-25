@@ -29,7 +29,7 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
       <PageHeader title={job.name} description={[job.number, job.customerName, job.address].filter(Boolean).join(' · ')}
         actions={canEdit ? <Button size="sm" onClick={() => setCreating(true)} data-testid="button-job-new-rack"><Plus /> New rack</Button> : null} />
       <RackNav />
-      <NetworkPlanner projectId={job.id} className="mb-4 flex min-h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-brand" />
+      <NetworkPlanner projectId={job.id} variant="outline" className="mb-4 min-h-10" />
       <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Racks</h2>
       <div className="mb-5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
         {racks.length ? <div className="divide-y divide-line">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>

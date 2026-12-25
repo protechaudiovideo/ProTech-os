@@ -22,7 +22,7 @@ import * as z from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { PowerGauge } from "./components/power-gauge";
 import { StatusBadge } from "./components/status-badge";
-import { Plus, Trash2, Loader2, Save, FolderOpen, X, ChevronDown, Download, Share2, Link2, Unlink, Copy, Search, List, Calendar } from "lucide-react";
+import { Plus, Trash2, Loader2, Save, FolderOpen, X, ChevronDown, Download, Share2, Link2, Unlink, Copy, Search, List, Calendar, ArrowLeftRight, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { generateRackPdf } from "./lib/pdf-export";
 import { SpeakerSpecsPopover } from "./components/speaker-specs-popover";
@@ -325,20 +325,23 @@ function SaveConfigModal({
           {existingConfigs.length > 0 && (
             <div className="grid gap-1.5">
               <Label>Or overwrite a saved design</Label>
-              <div className="max-h-40 space-y-1 overflow-y-auto">
+              <div role="group" aria-label="Saved designs" className="max-h-40 overflow-y-auto">
                 {existingConfigs.map(c => (
                   <button
                     key={c.id}
                     type="button"
+                    tabIndex={0}
+                    aria-pressed={overwriteId === c.id}
+                    data-state={overwriteId === c.id ? "checked" : undefined}
                     onClick={() => { setOverwriteId(c.id); setName(c.name); }}
-                    className={cn(
-                      "w-full rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                      overwriteId === c.id ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                    )}
+                    className={cn(menuItemClass, "w-full justify-between hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand")}
                     data-testid={`button-overwrite-config-${c.id}`}
                   >
-                    {c.name}
-                    {c.job && <span className="block truncate text-xs text-muted-foreground">Job: {jobLabel(c.job)}</span>}
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {c.name}
+                      {c.job && <span className="block text-xs text-muted-foreground">Job: {jobLabel(c.job)}</span>}
+                    </span>
+                    {overwriteId === c.id && <Check aria-hidden className="text-brand-ink" />}
                   </button>
                 ))}
               </div>
@@ -913,38 +916,37 @@ export default function ProjectBuilder() {
                       style={{ borderBottom: "1px solid hsl(var(--foreground)/0.08)" }}
                       data-testid={`card-amp-${idx}`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[13px] font-semibold text-[hsl(var(--foreground))] whitespace-nowrap" data-testid={`text-amp-name-${idx}`}>
-                              {swappedName(rackAmp, idx, danteSwaps, optimalSwaps)}
+                      {/* A narrow rack puts the swap beside the price, leaving the model and status readable. */}
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 @min-[420px]:grid-cols-[minmax(0,1fr)_fit-content(40%)_auto]">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span className="min-w-0 text-[13px] font-semibold text-foreground [overflow-wrap:anywhere]" data-testid={`text-amp-name-${idx}`}>
+                            {swappedName(rackAmp, idx, danteSwaps, optimalSwaps)}
+                          </span>
+                          {(rackAmp.danteVariant || rackAmp.danteAlternative) ? (
+                            <Button
+                              type="button"
+                              variant={danteSwaps[idx] ? "secondary" : "outline"}
+                              size="inline"
+                              aria-pressed={!!danteSwaps[idx]}
+                              onClick={() => setDanteSwaps(prev => ({ ...prev, [idx]: !prev[idx] }))}
+                              className="shrink-0 px-2"
+                              title={danteSwaps[idx] ? "Switch to non-Dante" : "Switch to Dante"}
+                              data-testid={`button-dante-${idx}`}
+                            >
+                              {danteSwaps[idx] ? <Check aria-hidden /> : <ArrowLeftRight aria-hidden />} Dante
+                            </Button>
+                          ) : rackAmp.amplifierDante ? (
+                            <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
+                              style={{ background: "hsl(var(--primary)/0.15)", color: "hsl(var(--primary))", border: "1px solid hsl(var(--primary)/0.3)" }}>
+                              Dante
                             </span>
-                            {(rackAmp.danteVariant || rackAmp.danteAlternative) ? (
-                              <button
-                                type="button"
-                                onClick={() => setDanteSwaps(prev => ({ ...prev, [idx]: !prev[idx] }))}
-                                className="inline-flex items-center justify-center rounded text-[9px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
-                                style={{
-                                  padding: "2px 5px",
-                                  ...(danteSwaps[idx]
-                                    ? { background: "hsl(var(--primary)/0.15)", color: "hsl(var(--primary))", border: "1px solid hsl(var(--primary)/0.3)" }
-                                    : { background: "hsl(var(--foreground)/0.04)", color: "hsl(var(--muted-foreground)/0.7)", border: "1px solid hsl(var(--foreground)/0.1)" })
-                                }}
-                                title={danteSwaps[idx] ? "Switch to non-Dante" : "Switch to Dante"}
-                                data-testid={`button-dante-${idx}`}
-                              >
-                                Dante
-                              </button>
-                            ) : rackAmp.amplifierDante ? (
-                              <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider"
-                                style={{ background: "hsl(var(--primary)/0.15)", color: "hsl(var(--primary))", border: "1px solid hsl(var(--primary)/0.3)" }}>
-                                Dante
-                              </span>
-                            ) : null}
-                            
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-normal">
+                          ) : null}
+                        </div>
+                        <StatusBadge className="col-start-2 row-start-1 shrink-0 justify-self-end whitespace-nowrap @min-[420px]:col-start-3 @min-[420px]:row-span-2"
+                          status={optimalSwaps[idx] && rackAmp.optimalAlternative ? "optimal" : rackAmp.status} />
+                        <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-2 @min-[420px]:contents">
+                          <div className="flex min-w-0 items-center gap-2 @min-[420px]:row-start-2">
+                            <span className="min-w-0 text-[11px] text-[hsl(var(--muted-foreground))] font-normal [overflow-wrap:anywhere]">
                               {optimalSwaps[idx] && rackAmp.optimalAlternative
                                 ? `Optimal alt for ${rackAmp.amplifierName}`
                                 : danteSwaps[idx] && rackAmp.danteAlternative
@@ -956,41 +958,32 @@ export default function ProjectBuilder() {
                               return price != null ? <span className="text-[11px] font-medium text-[hsl(var(--primary))]">${price.toLocaleString()}</span> : null;
                             })()}
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2">
                           {rackAmp.optimalAlternative && !optimalSwaps[idx] && (
-                            <button
+                            <Button
                               type="button"
+                              variant="link"
+                              size="inline"
                               onClick={() => setOptimalSwaps(prev => ({ ...prev, [idx]: true }))}
-                              className="inline-flex items-center gap-1 rounded text-[10px] font-semibold cursor-pointer transition-colors px-2 py-1"
-                              style={{
-                                background: "hsl(var(--o-green)/0.1)",
-                                color: "hsl(var(--o-green))",
-                                border: "1px solid hsl(var(--o-green)/0.3)",
-                              }}
+                              className="max-w-full text-left @min-[420px]:col-start-2 @min-[420px]:row-span-2 @min-[420px]:row-start-1"
                               title={`Switch to ${rackAmp.optimalAlternative.name} ($${rackAmp.optimalAlternative.price?.toLocaleString()}) for ${rackAmp.optimalAlternative.utilization}% utilization`}
                               data-testid={`button-optimal-${idx}`}
                             >
-                              &#x2191; Use {rackAmp.optimalAlternative.name}
-                            </button>
+                              Use {rackAmp.optimalAlternative.name}
+                            </Button>
                           )}
                           {rackAmp.optimalAlternative && optimalSwaps[idx] && (
-                            <button
+                            <Button
                               type="button"
+                              variant="link"
+                              size="inline"
                               onClick={() => setOptimalSwaps(prev => ({ ...prev, [idx]: false }))}
-                              className="inline-flex items-center gap-1 rounded text-[10px] font-semibold cursor-pointer transition-colors px-2 py-1"
-                              style={{
-                                background: "hsl(var(--o-orange)/0.1)",
-                                color: "hsl(var(--o-orange))",
-                                border: "1px solid hsl(var(--o-orange)/0.25)",
-                              }}
+                              className="max-w-full text-left @min-[420px]:col-start-2 @min-[420px]:row-span-2 @min-[420px]:row-start-1"
                               title={`Revert to ${rackAmp.amplifierName}`}
                               data-testid={`button-revert-${idx}`}
                             >
-                              &#x2193; Revert to {rackAmp.amplifierName}
-                            </button>
+                              Revert to {rackAmp.amplifierName}
+                            </Button>
                           )}
-                          <StatusBadge status={optimalSwaps[idx] && rackAmp.optimalAlternative ? "optimal" : rackAmp.status} />
                         </div>
                       </div>
 

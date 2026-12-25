@@ -208,17 +208,19 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
             </p>
           )}
           {(long || item.evidenceUrl) && (
-            <div className="flex flex-wrap items-center gap-x-4 text-small font-medium text-brand-ink">
+            <div className="flex flex-wrap items-center gap-x-4">
               {long && (
-                <button type="button" aria-controls={bodyId} aria-expanded={more}
-                  className="inline-flex min-h-8 items-center hover:underline" onClick={() => setMore(!more)}>
+                <Button type="button" variant="link" size="inline" className="min-h-8"
+                  aria-controls={bodyId} aria-expanded={more} onClick={() => setMore(!more)}>
                   {more ? 'Less' : 'More'}
-                </button>
+                </Button>
               )}
               {item.evidenceUrl && (
-                /^https:\/\//i.test(item.evidenceUrl)
-                  ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 hover:underline" data-testid={`link-inbox-why-${item.id}`}><HelpCircle aria-hidden className="size-3.5" /> Why? <ExternalLink aria-hidden className="size-3" /></a>
-                  : <Link href={item.evidenceUrl} className="inline-flex min-h-8 items-center gap-1 hover:underline" data-testid={`link-inbox-why-${item.id}`}><HelpCircle aria-hidden className="size-3.5" /> Why?</Link>
+                <Button variant="link" size="inline" className="min-h-8" data-testid={`link-inbox-why-${item.id}`} asChild>
+                  {/^https:\/\//i.test(item.evidenceUrl)
+                    ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer"><HelpCircle aria-hidden /> Why? <ExternalLink aria-hidden /></a>
+                    : <Link href={item.evidenceUrl}><HelpCircle aria-hidden /> Why?</Link>}
+                </Button>
               )}
             </div>
           )}

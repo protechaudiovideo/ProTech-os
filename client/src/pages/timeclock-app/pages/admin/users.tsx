@@ -218,6 +218,8 @@ export default function AdminUsers() {
   const technicianCount = activeUsers.filter(u => u.role === "technician").length;
   const managerCount = activeUsers.filter(u => u.role === "manager").length;
   const projectManagerCount = activeUsers.filter(u => u.role === "project_manager").length;
+  const subcontractorCount = activeUsers.filter(isSubcontractor).length;
+  const countLabel = (count: number, role: string) => `${count} ${role}${count === 1 ? "" : "s"}`;
 
   const roleLabel = (role: string | null) => !role ? "No role" : role === "project_manager"
     ? "Project Manager"
@@ -602,22 +604,20 @@ export default function AdminUsers() {
 
       <div className="flex items-center gap-2 flex-wrap">
         <Select value={workerType} onValueChange={setWorkerType}><SelectTrigger aria-label="Worker type" className="w-full sm:w-48" data-testid="select-worker-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent></Select>
-        <div className="flex w-full gap-1.5 text-sm text-muted-foreground flex-wrap">
-          <span className="text-[13px] sm:hidden">{activeUsers.length} active · {activeUsers.filter(isSubcontractor).length} subcontractors</span>
+        <div className="flex w-full items-center gap-1.5 text-sm text-muted-foreground flex-wrap">
+          <span className="text-[13px] sm:hidden">{activeUsers.length} active · {countLabel(subcontractorCount, "subcontractor")}</span>
           <div className="hidden flex-wrap gap-1.5 sm:flex">
-          <Badge variant="secondary">{technicianCount} Technicians</Badge>
-          <Badge variant="secondary">{activeUsers.filter(isSubcontractor).length} Subcontractors</Badge>
-          <Badge variant="secondary">{managerCount} Managers</Badge>
-          <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400">{projectManagerCount} Project Managers</Badge>
-          <Badge variant="secondary" className="bg-primary/15 text-primary">{adminCount} Admins</Badge>
+            <Badge variant="secondary">{countLabel(technicianCount, "Technician")}</Badge>
+            <Badge variant="secondary">{countLabel(subcontractorCount, "Subcontractor")}</Badge>
+            <Badge variant="secondary">{countLabel(managerCount, "Manager")}</Badge>
+            <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400">{countLabel(projectManagerCount, "Project Manager")}</Badge>
+            <Badge variant="secondary" className="bg-primary/15 text-primary">{countLabel(adminCount, "Admin")}</Badge>
           </div>
           {inactiveUsers.length > 0 && (
-            <button
-              onClick={() => setShowInactive(v => !v)}
-              className="text-muted-foreground underline underline-offset-2 text-xs"
-            >
+            <Button type="button" variant="link" size="inline" aria-expanded={showInactive}
+              onClick={() => setShowInactive(v => !v)}>
               {showInactive ? "Hide" : "Show"} {inactiveUsers.length} archived
-            </button>
+            </Button>
           )}
         </div>
       </div>

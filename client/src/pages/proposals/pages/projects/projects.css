@@ -20,9 +20,6 @@
   border-bottom: 0;
 }
 .fl-root .task-toggle {
-  appearance: none;
-  border: 0;
-  background: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -35,20 +32,11 @@
   font-size: var(--fl-text-s);
   border-radius: var(--fl-radius-s);
 }
-.fl-root .task-toggle svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: var(--fl-ink-3);
-}
 .fl-root .tasks li.done .task-toggle {
   color: var(--fl-ink-3);
   text-decoration: line-through;
 }
-.fl-root .tasks li.done .task-toggle svg {
-  color: var(--fl-primary);
-}
-.fl-root .task-toggle:disabled {
+.fl-root .task-toggle:has(:disabled) {
   cursor: not-allowed;
 }
 .fl-root .task-add {

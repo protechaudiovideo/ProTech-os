@@ -146,7 +146,7 @@ export function IntegrationsPage() {
               { failed: company.isError, name: 'CompanyCam', retry: company.refetch },
             ].map(({ failed, name, retry }) => failed && (
               <p key={name} role="alert" className="text-sm text-destructive">{name} unavailable.{' '}
-                <button type="button" className="underline" onClick={() => void retry()}>Retry</button>
+                <Button type="button" variant="link" size="inline" className="underline" onClick={() => void retry()}>Retry</Button>
               </p>
             ))}
             {groups.map(({ title, keys }) => {

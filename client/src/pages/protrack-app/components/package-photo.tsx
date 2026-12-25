@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ImageOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn, photoSrc } from "../lib/utils";
 
 type PhotoProps = {
@@ -29,9 +30,9 @@ export function PackagePhoto({ path, alt, className, enlarged, ...props }: Photo
         <p className="max-w-xs text-sm text-muted-foreground">
           For imported photos, trying again also checks the original ProTrack storage.
         </p>
-        <button type="button" className="min-h-11 px-4 text-sm font-medium text-foreground underline" onClick={() => setFailed(null)}>
+        <Button type="button" variant="link" size="inline" className="min-h-11 px-4 underline" onClick={() => setFailed(null)}>
           Try again
-        </button>
+        </Button>
       </div>
     );
   }

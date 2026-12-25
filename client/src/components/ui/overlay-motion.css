@@ -39,6 +39,12 @@
 .pt-motion-toast { --pt-rest: translateY(-12px); }
 @media (min-width: 40rem) {
   .pt-motion-toast { --pt-rest: translateY(12px); }
+  /* Leave the 20rem photo queue, its right inset and retry controls clear.
+     Preserve the usual position relative to the bottom and the keyboard. */
+  body:has([data-upload-dock]) .pt-toast-viewport {
+    right: 21rem;
+    width: min(420px, 100% - 21rem);
+  }
 }
 .pt-motion-toast[data-state][data-swipe="move"] {
   transition: none;

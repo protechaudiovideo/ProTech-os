@@ -273,14 +273,13 @@ export function TvDashboard(p: TvDashboardProps) {
   const timeStr = formatTimeNY(now);
   const userLabel = plainLanguage(p.userName);
 
-  const iconBtn =
-    'grid h-10 w-10 place-items-center rounded-full border border-[color:var(--tv-secondary)]/40 text-[color:var(--tv-text)] transition-colors hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)] lg:h-[2.6vw] lg:w-[2.6vw] lg:min-h-10 lg:min-w-10';
+  const iconBtn = 'size-10 lg:size-[2.6vw] lg:min-h-10 lg:min-w-10 [&_svg]:size-5';
 
   return (
     <div
       ref={rootRef}
       data-testid="mission-control"
-      className={cn(darkControlClass, 'mc-root tv-grain flex min-h-[100dvh] flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:h-[100dvh] lg:overflow-hidden')}
+      className={cn(darkControlClass, 'dark mc-root tv-grain flex min-h-[100dvh] flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:h-[100dvh] lg:overflow-hidden')}
     >
       {/* ---------- fixed header ---------- */}
       <header className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-3 py-2.5 min-[360px]:px-5 lg:px-[2.5vw] lg:py-[0.9vh]">
@@ -298,8 +297,10 @@ export function TvDashboard(p: TvDashboardProps) {
             <div className="tv-clock font-display font-extrabold leading-none tabular-nums">{timeStr}</div>
             <div className={cn('mt-0.5 tv-muted', compactHeader ? 'text-xs' : 'tv-label font-mono')}>{dateStr}</div>
           </div>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon"
             data-testid="button-refresh"
             aria-label="Sync with Grok"
             title="Sync with Grok"
@@ -308,23 +309,25 @@ export function TvDashboard(p: TvDashboardProps) {
             className={iconBtn}
           >
             <RefreshCw className={cn('h-5 w-5', (p.fetching || p.syncing) && 'animate-spin')} />
-          </button>
+          </Button>
           {full.supported && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               data-testid="button-fullscreen"
               aria-label={full.fs ? 'Exit full screen' : 'Full screen'}
               title={full.fs ? 'Exit full screen' : 'Full screen'}
               onClick={full.toggle}
-              className={cn(iconBtn, 'hidden md:grid')}
+              className={cn(iconBtn, 'hidden md:inline-flex')}
             >
               {full.fs ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
-            </button>
+            </Button>
           )}
           {p.showLogout && (
-            <button type="button" data-testid="button-logout" aria-label="Log out" onClick={p.onLogout} className={iconBtn}>
+            <Button type="button" variant="outline" size="icon" data-testid="button-logout" aria-label="Log out" onClick={p.onLogout} className={iconBtn}>
               <LogOut className="h-5 w-5" />
-            </button>
+            </Button>
           )}
         </div>
         <div className="tv-meta mt-1 flex flex-wrap gap-x-6 gap-y-1 tv-muted">
@@ -341,9 +344,9 @@ export function TvDashboard(p: TvDashboardProps) {
             ) : p.syncState?.kind === 'limited' ? (
               `Sync already requested at ${time(p.syncState.at)}, try again in ${Math.max(0, Math.ceil((p.syncState.until - p.syncNow) / 1000))}s`
             ) : p.syncState?.kind === 'failed' ? (
-              <button type="button" data-testid="button-retry-sync" className="min-h-10 text-left underline" onClick={p.onSync}>
+              <Button type="button" variant="link" size="inline" data-testid="button-retry-sync" className="min-h-10 text-left underline" onClick={p.onSync}>
                 Sync not sent, tap to retry
-              </button>
+              </Button>
             ) : p.syncState?.kind === 'held' ? (
               `Sync request saved at ${time(p.syncState.at)}, it goes to Grok when sending is switched on`
             ) : null}
@@ -402,14 +405,15 @@ export function TvDashboard(p: TvDashboardProps) {
             ) : p.tasksError ? (
               <div className="tv-meta flex items-center gap-4 tv-muted" data-testid="status-tasks-error">
                 Couldn't load tasks.
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   data-testid="button-retry-tasks"
                   onClick={p.onRetryTasks}
-                  className="min-h-10 rounded-lg border border-[color:var(--tv-secondary)]/50 px-4 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)]"
+                  className="min-h-10"
                 >
                   Try again
-                </button>
+                </Button>
               </div>
             ) : top.length === 0 ? (
               <p className="tv-meta py-2 tv-muted" data-testid="status-tasks-empty">
@@ -454,43 +458,40 @@ export function TvDashboard(p: TvDashboardProps) {
                   <span className="tv-meta font-mono tabular-nums tv-muted" data-testid="text-page-indicator">
                     Page {safePage + 1} of {totalPages}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
                     data-testid="button-page-prev"
                     aria-label="Previous page"
                     onClick={() => setPage((prev) => (prev - 1 + totalPages) % totalPages)}
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--tv-secondary)]/45 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)]"
                   >
                     <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
                     data-testid="button-page-next"
                     aria-label="Next page"
                     onClick={() => setPage((prev) => (prev + 1) % totalPages)}
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--tv-secondary)]/45 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)]"
                   >
                     <ChevronRight className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               )}
 
               {/* TV older questions toggle sits in the lower header bar so it never clips */}
               {isTv && older.length > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant={olderOpen ? 'secondary' : 'outline'}
                   data-testid="button-toggle-older"
                   onClick={() => setOlderOpen((o) => !o)}
-                  className={cn(
-                    'tv-meta inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors',
-                    olderOpen
-                      ? 'border-[color:var(--tv-heading)] bg-[var(--tv-heading)]/15 text-[color:var(--tv-heading)]'
-                      : 'border-[color:var(--tv-secondary)]/45 bg-card text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)]/70',
-                  )}
                 >
                   <span>{olderOpen ? 'Back to open' : `Older questions (${older.length})`}</span>
                   <ChevronDown className={cn('h-4 w-4 transition-transform', olderOpen && 'rotate-180')} />
-                </button>
+                </Button>
               )}
             </div>
 
@@ -582,6 +583,7 @@ export function TvDashboard(p: TvDashboardProps) {
                     <button
                       type="button"
                       data-testid="button-toggle-older"
+                      aria-expanded={olderOpen}
                       onClick={() => setOlderOpen((o) => !o)}
                       className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[color:var(--tv-secondary)]/40 bg-card px-5 text-left hover:border-[color:var(--tv-heading)]/60"
                     >

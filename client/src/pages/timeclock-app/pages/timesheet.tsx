@@ -6,6 +6,7 @@ import { TimesheetTable } from "@/pages/timeclock-app/components/timesheet-table
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-chrome";
 import { usePto } from "@/pages/timeclock-app/hooks/use-pto";
@@ -99,10 +100,10 @@ export default function Timesheet({ user }: TimesheetProps) {
       )}
 
       {(first.isError || (firstYear !== lastYear && last.isError)) && (
-        <p role="alert" className="text-sm text-warn">Paid leave couldn’t load. <button className="underline" onClick={() => {
+        <p role="alert" className="text-sm text-warn">Paid leave couldn’t load. <Button type="button" variant="link" size="inline" onClick={() => {
           if (first.isError) first.refetch();
           if (lastYear !== firstYear && last.isError) last.refetch();
-        }}>Try again</button></p>
+        }}>Try again</Button></p>
       )}
 
       {isLoading ? (

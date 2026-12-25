@@ -111,9 +111,9 @@ export function ReviewDialog({ run, today, close, approved }: {
         {profile && <div className="flex flex-wrap items-center justify-between gap-1 text-[13px]">
           <span>{money(profile.amountCents)} per {profile.unit === "biweekly" ? "two weeks" : profile.unit}
             {profile.overtimeRateCents && " · " + money(profile.overtimeRateCents) + "/h OT"}</span>
-          <Link className="inline-flex min-h-8 items-center gap-1 font-medium text-brand" href={settingsPath(run.userId)}>
-            <Settings2 className="size-3.5" /> Pay settings
-          </Link>
+          <Button asChild variant="link" size="inline" className="min-h-8 [&_svg]:size-3.5">
+            <Link href={settingsPath(run.userId)}><Settings2 /> Pay settings</Link>
+          </Button>
         </div>}
         {run.issues.length > 0 && <ul className="space-y-1 rounded-lg bg-warn-soft p-3 text-sm text-warn">
           {run.issues.map(issue => <li key={issue}>{issue}</li>)}

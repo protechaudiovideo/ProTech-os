@@ -64,7 +64,7 @@ export function Dictation({ value, onChange, maxLength, onListeningChange, onSta
   const label = listening ? 'Stop dictation' : 'Start dictation';
   return (
     <>
-      <button type="button" aria-label={label} aria-pressed={listening} title={label} disabled={disabled && !listening}
+      <button type="button" tabIndex={0} aria-label={label} aria-pressed={listening} title={label} disabled={disabled && !listening}
         data-testid="camera-microphone" onClick={toggle}
         className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40',
           listening ? 'bg-red-600' : 'bg-white/10 hover:bg-white/20')}>

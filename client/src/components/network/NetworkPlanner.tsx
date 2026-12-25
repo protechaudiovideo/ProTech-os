@@ -25,9 +25,17 @@ export type Snapshot = {
     sku: string | null;
   };
 };
-type Props = { proposalId?: string; projectId?: string; disabled?: boolean; className?: string };
+type Props = {
+  proposalId?: string;
+  projectId?: string;
+  disabled?: boolean;
+  /** Only a full-width project list row owns the entire hit surface. */
+  rowClassName?: string;
+  variant?: 'outline' | 'link';
+  className?: string;
+};
 
-export function NetworkPlanner({ proposalId, projectId, disabled, className }: Props) {
+export function NetworkPlanner({ proposalId, projectId, disabled, rowClassName, variant = 'outline', className }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const query = useQuery({
@@ -60,10 +68,12 @@ export function NetworkPlanner({ proposalId, projectId, disabled, className }: P
       }}
     >
       <DialogTrigger asChild type="button" disabled={disabled} data-testid="network-launch">
-        {className ? (
-          <button className={className}>{label}</button>
+        {rowClassName ? (
+          <button className={rowClassName}>{label}</button>
         ) : (
-          <Button variant="outline" className="max-[360px]:[&_svg]:hidden">{label}</Button>
+          <Button variant={variant} size={variant === 'link' ? 'inline' : 'default'} className={className ?? 'max-[360px]:[&_svg]:hidden'}>
+            {label}
+          </Button>
         )}
       </DialogTrigger>
       <DialogContent

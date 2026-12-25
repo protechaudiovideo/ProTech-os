@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Camera, Mic, Settings2, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { Button } from '@/components/ui/button';
 
 export function CameraAccess({ disabled }: { disabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -8,10 +9,10 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button type="button" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions"
-          className="flex size-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40">
-          <Settings2 className="size-[22px]" />
-        </button>
+        <Button type="button" variant="outline" size="icon" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions"
+          className="size-11 [&_svg]:size-[22px]">
+          <Settings2 />
+        </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[160] bg-black/60" />
@@ -20,7 +21,9 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
           style={{ maxHeight: '85dvh', paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">Camera &amp; microphone</Dialog.Title>
-            <Dialog.Close aria-label="Close permissions" className="grid size-9 place-items-center rounded-full bg-white/10"><X className="size-4" /></Dialog.Close>
+            <Dialog.Close asChild>
+              <Button type="button" variant="outline" size="icon" className="dark shrink-0" aria-label="Close permissions"><X /></Button>
+            </Dialog.Close>
           </div>
           <Dialog.Description className="mt-2 text-sm leading-5 text-white/75">
             Your browser remembers permissions for each site. To skip repeat prompts, change them for <strong className="break-all text-white">{location.hostname}</strong>.

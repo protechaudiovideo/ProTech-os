@@ -241,3 +241,29 @@ test('icon actions have a name even when the icon or its import changes', () => 
     '<button><svg><title>Remove</title></svg></button>',
   ]) assert.deepEqual(flags(expr), [], expr);
 });
+
+test('text-only commands must use the kit even when refreshing the inventory', () => {
+  for (const content of [' Retry ', '{"Try again"}', '{open ? "Less" : "More"}']) {
+    const kit = 'components/ui/recovery.tsx';
+    const entries = inventoryFor(new Map([[kit, scan('const x = <button>' + content + '</button>')]]), new Set([kit]));
+    assert.deepEqual(additions(entries, renderControls(entries)), []);
+    assert.match(unapprovedControls(entries).join(''), /private-inline-command/);
+  }
+  for (const expr of [
+    '<Button size="inline" variant="link">Retry</Button>', '<button>More <MoveDown /></button>',
+    '<button>More options</button>', '<a href="/details">More</a>',
+  ]) assert.deepEqual(unapprovedControls(single('const x = ' + expr)), []);
+});
+
+test('custom radio options require keyboard handling within their own group', () => {
+  const issues = expr => unapprovedControls(single('const x = ' + expr)).join('');
+  assert.match(issues('<div role="radiogroup"><button role="radio">One</button></div>'), /unhandled-radio-group/);
+  assert.match(issues('<div onKeyDown={page}><div role={multi ? "group" : "radiogroup"}><div role="radio"/></div></div>'),
+    /unhandled-radio-group/);
+  for (const expr of [
+    '<div role="radiogroup"><input type="radio" /></div>',
+    '<div role="radiogroup"><button role="radio" onKeyDown={move} /></div>',
+    '<div role="radiogroup" onKeyDown={move}><button role="radio">One</button></div>',
+    '<div role="radiogroup"><RadioGroupItem value="two" /></div>',
+  ]) assert.equal(issues(expr), '', expr);
+});

@@ -167,10 +167,11 @@ function Photos({
               <button
                 type="button"
                 key={photo.id}
+                tabIndex={0}
                 aria-label={'Attach ' + (photo.caption || 'photo ' + when(photo.takenAt))}
                 aria-pressed={active}
                 className={cn(
-                  'relative aspect-square overflow-hidden rounded-lg disabled:opacity-40',
+                  'kit-photo-target relative aspect-square overflow-hidden rounded-lg disabled:opacity-40',
                   active && 'ring-2 ring-primary ring-offset-1',
                 )}
                 disabled={!active && !capacity}
@@ -443,9 +444,10 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
         {draft.parentId && (
           <div className="flex items-center justify-between gap-1 rounded-lg bg-muted p-2 text-sm">
             <span className="truncate">Following up · {parent?.question ?? 'Earlier answer'}</span>
-            <button disabled={waiting} aria-label="Start a new question" onClick={() => update({ parentId: null })}>
+            <Button type="button" variant="ghost" size="inline" className="shrink-0"
+              disabled={waiting} aria-label="Start a new question" onClick={() => update({ parentId: null })}>
               <X className="size-4" />
-            </button>
+            </Button>
           </div>
         )}
         <VoiceText
@@ -457,9 +459,9 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
           onListening={setListening}
         />
         {!see && draft.photoIds.length > 0 && (
-          <button className="text-sm underline" onClick={() => update({ photoIds: [] })}>
+          <Button type="button" variant="link" size="inline" className="text-left underline" onClick={() => update({ photoIds: [] })}>
             Photo access unavailable. Remove attachments
-          </button>
+          </Button>
         )}
         {see && draft.photoIds.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -467,8 +469,9 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
               <button
                 key={id}
                 type="button"
+                tabIndex={0}
                 aria-label={'Remove photo ' + (i + 1)}
-                className="relative"
+                className="kit-photo-target relative rounded-lg"
                 disabled={waiting}
                 onClick={() => update({ photoIds: draft.photoIds.filter((x) => x !== id) })}
               >
@@ -487,21 +490,28 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
           return (
             <div key={id} role="status" className="flex items-center justify-between gap-2 text-sm">
               {item?.status === 'failed' ? (
-                <button className="underline" onClick={() => retry(id)}>
+                <Button type="button" variant="link" size="inline" className="text-left underline" onClick={() => retry(id)}>
                   Retry upload · {item.error}
-                </button>
+                </Button>
               ) : !item && !lookup.isFetching && online ? (
-                <button className="underline" onClick={() => void lookup.refetch()}>
+                <Button type="button" variant="link" size="inline" className="text-left underline" onClick={() => void lookup.refetch()}>
                   Check pending photo {index + 1}
-                </button>
+                </Button>
               ) : (
                 <span>
                   Photo {index + 1} pending · {item?.status ?? 'checking upload'}
                 </span>
               )}
-              <button className="underline" onClick={() => update({ uploads: draft.uploads.filter((x) => x !== id) })}>
+              <Button
+                type="button"
+                variant="link"
+                size="inline"
+                className="shrink-0 underline"
+                aria-label={'Detach photo ' + (index + 1)}
+                onClick={() => update({ uploads: draft.uploads.filter((x) => x !== id) })}
+              >
                 Detach
-              </button>
+              </Button>
             </div>
           );
         })}
@@ -581,7 +591,8 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
               <Button
                 type="button"
                 variant="link"
-                className="min-h-0 p-0 font-medium underline"
+                size="inline"
+                className="underline"
                 disabled={waiting}
                 onClick={(e) => {
                   update({
@@ -598,7 +609,10 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
           ) : turn.error ? (
             <div role="alert">
               {turn.error}{' '}
-              <button
+              <Button
+                type="button"
+                variant="link"
+                size="inline"
                 className="underline"
                 disabled={waiting || !!draft.question || !!draft.photoIds.length || !!draft.uploads.length}
                 onClick={(e) => {
@@ -607,7 +621,7 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
                 }}
               >
                 Edit and retry
-              </button>
+              </Button>
             </div>
           ) : (
             <p role="status">Answer pending…</p>

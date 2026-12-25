@@ -42,6 +42,11 @@ test('long Inbox decision keeps the evidence link separate and an editable reply
   const send = card.getByRole('button', { name: 'Send answer' });
   await expect(input).toBeVisible();
   await expect(why).toHaveAttribute('href', '/proposals');
+  for (const action of [more, why]) {
+    await expect(action).toHaveAttribute('data-clear-control', 'link');
+    await expect(action).toHaveCSS('font-size', '14px');
+  }
+  await expect(card.locator('a button, button a')).toHaveCount(0);
   const first = (await more.boundingBox())!;
   const second = (await why.boundingBox())!;
   expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(12);

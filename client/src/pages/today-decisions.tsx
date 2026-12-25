@@ -3,6 +3,8 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { rowLink } from './clean-kit';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -112,7 +114,7 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
     <h2 className="mb-2 px-1 text-heading">{card.title} <span className="text-ink-muted">{card.count || ''}</span></h2>
     <div className="divide-y divide-line rounded-xl border border-line bg-surface">
       {rows.map(item=><button type="button" key={item.id} onClick={()=>select(item.id)}
-        className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-sunk">
+        className={cn(rowLink, 'px-4 py-3')}>
         <span className="min-w-0 flex-1 break-words"><span className="block text-body-strong">{item.title}</span>
           <span className="block text-small text-ink-muted">{item.subtitle}</span></span>
         {'badge' in item && item.badge && <span className="text-small text-warn">{item.badge}</span>}

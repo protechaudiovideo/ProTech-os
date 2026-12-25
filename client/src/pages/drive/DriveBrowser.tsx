@@ -266,10 +266,10 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
       </div>
 
       {!!data.linked.length && !filter && (
-        <button type="button" className="mb-2 min-h-10 max-w-full text-left text-sm text-brand [overflow-wrap:anywhere]"
+        <Button type="button" variant="link" size="inline" className="mb-2 flex min-h-10 max-w-full justify-start text-left"
           onClick={() => linked.current?.focus()}>
           Linked documents ({data.linked.length}) · {[...new Set(data.linked.map(d => d.source))].join(', ')} ↓
-        </button>
+        </Button>
       )}
       <UploadPanel uploads={uploads} onClear={() => setUploads((u) => u.filter((r) => r.status === 'uploading' || r.status === 'waiting'))} />
 

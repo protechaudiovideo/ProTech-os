@@ -23,6 +23,8 @@ export function AddressAutocomplete({
 }: AddressAutocompleteProps) {
   const [inputValue, setInputValue] = useState(value);
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [highlight, setHighlight] = useState(-1);
+  const listId = `${testId || "address"}-suggestions`;
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +65,28 @@ export function AddressAutocomplete({
     requestRef.current?.abort();
   }, []);
 
+  // Radix dialogs listen on document capture. Let Escape dismiss the focused
+  // address list before it can dismiss the unsaved time entry behind it.
+  useEffect(() => {
+    if (!showSuggestions) {
+      setHighlight(-1);
+      return;
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Node) ||
+        !containerRef.current?.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setShowSuggestions(false);
+    };
+    window.addEventListener("keydown", dismiss, true);
+    return () => window.removeEventListener("keydown", dismiss, true);
+  }, [showSuggestions]);
+
+  useEffect(() => {
+    if (highlight >= 0) suggestionsRef.current?.children[highlight]?.scrollIntoView({ block: "nearest" });
+  }, [highlight]);
+
   useEffect(() => {
     if (showSuggestions && (suggestions.length > 0 || error)) {
       const frame = requestAnimationFrame(() => suggestionsRef.current?.scrollIntoView({ block: "nearest" }));
@@ -71,6 +95,7 @@ export function AddressAutocomplete({
   }, [showSuggestions, suggestions, error]);
 
   const handleInputChange = (newValue: string, updateValue = true) => {
+    setHighlight(-1);
     inputValueRef.current = newValue;
     setInputValue(newValue);
     if (updateValue) onChange(newValue);
@@ -96,7 +121,6 @@ export function AddressAutocomplete({
           if (sequence !== requestSequenceRef.current) return;
           setSuggestions(results);
           setHasSearched(true);
-          setShowSuggestions(true);
         } catch (searchError) {
           if (controller.signal.aborted || sequence !== requestSequenceRef.current) return;
           setSuggestions([]);
@@ -104,7 +128,6 @@ export function AddressAutocomplete({
           setError(searchError instanceof Error
             ? searchError.message
             : "Address search is temporarily unavailable.");
-          setShowSuggestions(true);
         } finally {
           if (sequence === requestSequenceRef.current) setIsLoading(false);
         }
@@ -137,6 +160,21 @@ export function AddressAutocomplete({
         <Input
           value={inputValue}
           onChange={(e) => handleInputChange(e.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Tab") setShowSuggestions(false);
+            if (!suggestions.length) return;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setShowSuggestions(true);
+              setHighlight(index => event.key === "ArrowDown"
+                ? (index + 1) % suggestions.length
+                : index <= 0 ? suggestions.length - 1 : index - 1);
+            } else if (event.key === "Enter" && showSuggestions && suggestions[highlight]) {
+              event.preventDefault();
+              handleSuggestionClick(suggestions[highlight]);
+            }
+          }}
           onFocus={() => {
             if (inputValue.trim().length >= 3 && (suggestions.length > 0 || hasStatus)) {
               setShowSuggestions(true);
@@ -147,7 +185,8 @@ export function AddressAutocomplete({
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={showSuggestions}
-          aria-controls={showSuggestions ? `${testId || "address"}-suggestions` : undefined}
+          aria-controls={showSuggestions ? listId : undefined}
+          aria-activedescendant={showSuggestions && suggestions[highlight] ? `${listId}-${highlight}` : undefined}
           placeholder={placeholder}
           className={cn("min-w-0 max-w-full pr-8", className)}
           aria-label="Address"
@@ -161,7 +200,7 @@ export function AddressAutocomplete({
       {showSuggestions && (
         <div
           ref={suggestionsRef}
-          id={`${testId || "address"}-suggestions`}
+          id={listId}
           role="listbox"
           className="relative z-10 min-w-0 w-full mt-1 bg-popover text-popover-foreground border rounded-lg shadow-lg max-h-40 sm:max-h-60 overflow-y-auto overscroll-contain"
           data-testid="address-suggestions"
@@ -188,9 +227,12 @@ export function AddressAutocomplete({
               key={suggestion.placeId || `${suggestion.formattedAddress}-${index}`}
               type="button"
               role="option"
+              id={`${listId}-${index}`}
+              aria-selected={highlight === index}
+              tabIndex={-1}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => handleSuggestionClick(suggestion)}
-              className="w-full p-3 text-left hover-elevate flex items-start gap-2 border-b last:border-b-0"
+              className="w-full p-3 text-left hover-elevate flex items-start gap-2 border-b last:border-b-0 aria-selected:bg-brand-soft aria-selected:text-brand-ink"
               data-testid={`suggestion-address-${index}`}
             >
               <MapPin className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />

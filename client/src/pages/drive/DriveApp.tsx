@@ -106,13 +106,13 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
               <button type="button" onClick={() => open(h)} className="flex min-h-10 w-full min-w-0 items-center gap-2.5 text-left">
                 {h.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
-                  <span title={h.name} className="line-clamp-2 min-h-[38px] text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
+                  <span title={h.name} className="line-clamp-2 text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
                   <span className="block text-xs text-ink-muted">{formatSize(h.size)}</span>
                 </span>
               </button>
-              {h.type === 'file' && <button type="button" className="min-h-9 w-full pl-7 text-left text-xs text-brand [overflow-wrap:anywhere]" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">
+              {h.type === 'file' && <Button type="button" variant="link" size="inline" className="flex min-h-9 w-full justify-start pl-7 text-left" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">
                 {h.where?.replace(/^Customers(?= › )/, 'Clients') || 'Show folder'} ›
-              </button>}
+              </Button>}
             </div>
           ))}
         </div>
