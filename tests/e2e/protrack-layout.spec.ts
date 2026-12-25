@@ -44,6 +44,13 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await page.evaluate(() => document.fonts.ready);
   for (const width of [393, 320, 768]) {
     await page.setViewportSize({ width, height: 852 });
+    if (width < 768) {
+      const photo = (await camera.boundingBox())!;
+      const field = (await search.boundingBox())!;
+      expect(photo.width).toBe(photo.height);
+      expect(photo.x).toBeGreaterThan(field.x + field.width);
+      expect(photo.y + photo.height / 2).toBeCloseTo(field.y + field.height / 2, 0);
+    }
     const layout = await cards.evaluateAll(nodes => nodes.map(card => {
       const title = card.querySelector('h3')!;
       const style = getComputedStyle(title);
