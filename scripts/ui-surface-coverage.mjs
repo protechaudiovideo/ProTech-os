@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
 import ts from 'typescript';
-import { inspectControls, inventoryFor, renderControls, additions, unapprovedFields } from './ui-controls.mjs';
+import { inspectControls, inventoryFor, renderControls, additions, unapprovedControls } from './ui-controls.mjs';
 
 const root = 'client/src';
 const target = 'docs/design-system/surface-coverage.md';
@@ -222,9 +222,9 @@ if (process.argv.includes('--list-controls')) {
     for (const [family, lines] of sites) console.log(file, family, lines.join(', '));
   }
 }
-const fieldIssues = unapprovedFields(entries);
-if (fieldIssues.length) {
-  throw new Error('Use a shared field or explicitly review the specialist editor.\n' + fieldIssues.join('\n'));
+const controlIssues = unapprovedControls(entries);
+if (controlIssues.length) {
+  throw new Error('Use a shared field, preserve the common choice accent and keep actions reachable without hover.\n' + controlIssues.join('\n'));
 }
 const snapshot = renderControls(entries);
 if (process.argv.includes('--write-components')) writeFileSync(components, snapshot);

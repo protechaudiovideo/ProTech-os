@@ -37,7 +37,6 @@
 .fl-root .picker-label input {
   width: 18px;
   height: 18px;
-  accent-color: var(--fl-primary);
   flex: none;
 }
 .fl-root .picker-name {
@@ -318,7 +317,6 @@
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: var(--chosen);
 }
 .fl-root .le-hit,
 .fl-root .le-handle {

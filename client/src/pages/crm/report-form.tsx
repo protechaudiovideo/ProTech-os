@@ -6,6 +6,7 @@ import {
   type ReportCheck, type ReportDay, type ReportDecisions, type ReportText,
 } from '@shared/daily-reports';
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ds/segmented';
 import { Checkbox } from '@/components/ui/checkbox';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
@@ -58,15 +59,20 @@ function initial(day: ReportDay, manual = false): Draft {
 function CheckAnswer({ name, title, value, change }: {
   name: ReportCheck; title: string; value?: ReportAnswer; change: (v: ReportAnswer) => void;
 }) {
-  return <fieldset className="space-y-2">
-    <legend className="text-body-strong">{title}</legend>
-    <div className="grid grid-cols-3 gap-1.5">
-      {(['yes','none','unsure'] as const).map(v =>
-        <Button key={v} type="button" aria-pressed={value === v} variant={value === v ? 'secondary' : 'outline'}
-          className="min-h-11 px-2 aria-pressed:ring-1 aria-pressed:ring-brand" onClick={() => change(v)}
-          data-testid={'report-' + name + '-' + v}>{v === 'yes' ? 'Yes' : v === 'none' ? 'None' : 'Unsure'}</Button>)}
-    </div>
-  </fieldset>;
+  return <div className="min-w-0 space-y-1">
+    <p className="text-body-strong">{title}</p>
+    <Segmented<ReportAnswer | ''>
+      aria-label={title}
+      className="flex w-full [&>button]:flex-1"
+      value={value ?? ''}
+      onChange={answer => { if (answer) change(answer); }}
+      options={[
+        { value: 'yes', label: 'Yes', testId: `report-${name}-yes` },
+        { value: 'none', label: 'None', testId: `report-${name}-none` },
+        { value: 'unsure', label: 'Unsure', testId: `report-${name}-unsure` },
+      ]}
+    />
+  </div>;
 }
 
 function matches(day: ReportDay, field: LineField, row: Line) {

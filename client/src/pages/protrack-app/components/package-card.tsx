@@ -364,7 +364,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               onTouchStart={(e) => e.stopPropagation()}
               aria-label={`Select ${displayName}`}
               disabled={actionsDisabled}
-              className="hidden sm:block h-4 w-4 mt-[3px] shrink-0 accent-primary cursor-pointer"
+              className="hidden sm:block h-4 w-4 mt-[3px] shrink-0 cursor-pointer"
               data-testid={`checkbox-package-${pkg.id}`}
             />
           )}

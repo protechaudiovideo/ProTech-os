@@ -229,12 +229,12 @@ function OriginalProjectPicker({ projects, selected, onChange }: {
     <div className="mb-3 flex max-w-md items-center gap-1">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button type="button" data-testid="original-project-picker" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-surface-sunk px-3 text-left text-sm text-ink">
-            <Folder className="size-4 shrink-0 text-brand" />
+          <Button type="button" variant="outline" data-testid="original-project-picker" className="min-h-11 min-w-0 flex-1 text-left">
+            <Folder className="text-brand" />
             <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Original project'}</span>
             <span className="max-w-[35%] truncate text-xs tabular-nums text-ink-muted">{selected ? '#' + selected.id : options.length}</span>
-            <ChevronRight className="size-4 shrink-0 rotate-90 text-ink-muted" />
-          </button>
+            <ChevronRight className="rotate-90 text-ink-muted" />
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] p-1">
           <Command label="Original project" className="h-auto bg-transparent">
@@ -256,8 +256,8 @@ function OriginalProjectPicker({ projects, selected, onChange }: {
           </Command>
         </PopoverContent>
       </Popover>
-      {selected && <button type="button" aria-label="Clear original project" data-testid="clear-original-project"
-        onClick={() => onChange(null)} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-sunk"><X className="size-4" /></button>}
+      {selected && <Button type="button" variant="ghost" size="icon" aria-label="Clear original project" data-testid="clear-original-project"
+        onClick={() => onChange(null)} className="size-11 shrink-0 text-ink-muted"><X /></Button>}
     </div>
   );
 }
@@ -293,10 +293,14 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-2 max-sm:w-full empty:hidden">
           {p.kind === 'job' && (
-            <Link href={`/projects/${p.id}?tab=photos`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-surface-sunk px-3 text-sm font-medium text-ink hover:text-brand" title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink className="size-4" /> Open job</Link>
+            <Button asChild variant="outline" className="min-h-10">
+              <Link href={`/projects/${p.id}?tab=photos`} title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink /> Open job</Link>
+            </Button>
           )}
           {zip && p.count > 0 && p.count <= 500 && (
-            <a href={zip} download className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-surface-sunk px-3 text-sm font-medium text-ink hover:text-brand" title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download className="size-4" /> Download ZIP</a>
+            <Button asChild variant="outline" className="min-h-10">
+              <a href={zip} download title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download /> Download ZIP</a>
+            </Button>
           )}
         </div>
       </div>

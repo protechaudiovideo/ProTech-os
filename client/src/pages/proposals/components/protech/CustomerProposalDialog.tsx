@@ -1,3 +1,4 @@
+import { ClientResult, ClientResults } from '@/components/ds/client-result';
 // "New for a customer" (plan 5.9): pick a CRM customer (no second customer record is made), name the project,
 // choose the crew and payment terms; ProTech OS makes the client link, the opportunity and the proposal with the
 // pricing rules applied.
@@ -9,6 +10,16 @@ import { Banner, Button, Dialog, Field, Input, Select } from '../ui';
 import { errorMessage } from '../../lib/api';
 import { WORKSPACE_KEY } from '../../lib/workspace';
 import { osFetch, type CustomerHit } from '../../lib/osApi';
+
+// The two creation flows use different API keys for the same schedules.
+export function ConstructionOptions({ existing, newBuild }: { existing: string; newBuild: string }) {
+  return (
+    <>
+      <option value={existing} aria-label="Existing home or other (50/40/10)">Existing / other (50/40/10)</option>
+      <option value={newBuild} aria-label="New construction (30/30/30/10)">New build (30/30/30/10)</option>
+    </>
+  );
+}
 
 export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
@@ -62,27 +73,24 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </Field>
-        <ul className="os-hits" role="listbox" aria-label="Clients">
+        <ClientResults role="listbox" aria-label="Clients">
           {(hits.data?.customers ?? []).map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
+            <li key={c.id} role="presentation">
+              <ClientResult
                 role="option"
                 aria-selected={picked?.id === c.id}
-                className={`os-hit ${picked?.id === c.id ? 'is-picked' : ''}`}
+                displayName={c.name}
+                detail={[c.email, c.phone, c.address].filter(Boolean).join(' · ') || 'No contact details'}
                 onClick={() => { setPicked(c); if (!name) setName(`${c.name} project`); }}
                 data-testid={`option-customer-${c.id}`}
-              >
-                <strong>{c.name}</strong>
-                <span className="xs muted">{[c.email, c.phone, c.address].filter(Boolean).join(' · ') || 'No contact details'}</span>
-              </button>
+              />
             </li>
           ))}
           {hits.data && hits.data.customers.length === 0 && <li className="small muted">No matching clients. Add the client in Clients first.</li>}
-        </ul>
+        </ClientResults>
         <Field label="Project name">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} data-testid="input-proposal-name" />}</Field>
-        <div className="os-two">
-          <Field label="Crew (sets the labor rate)">
+        <div className="os-proposal-fields">
+          <Field label="Crew (sets labor rate)">
             {(p) => (
               <Select {...p} value={crew} onChange={(e) => setCrew(e.target.value as typeof crew)} data-testid="select-new-crew">
                 <option value="with_alman">With Alman</option>
@@ -93,8 +101,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
           <Field label="Construction type">
             {(p) => (
               <Select {...p} value={terms} onChange={(e) => setTerms(e.target.value as typeof terms)} data-testid="select-new-terms">
-                <option value="standard">Existing home or other (50/40/10)</option>
-                <option value="newConstruction">New construction (30/30/30/10)</option>
+                <ConstructionOptions existing="standard" newBuild="newConstruction" />
               </Select>
             )}
           </Field>

@@ -94,12 +94,29 @@ function overrides(cls, style) {
   return flags;
 }
 
+// Check the element that receives the action. A decorative edit glyph can
+// fade in on hover as long as the button itself remains discoverable.
+function hasClass(expr, match) {
+  if (!expr) return false;
+  if (ts.isStringLiteralLike(expr) || ts.isTemplateLiteralToken(expr)) {
+    return expr.text.split(/\s+/).some(token => match.test(token));
+  }
+  return !!ts.forEachChild(expr, child => hasClass(child, match) || undefined);
+}
+
+function hoverOnly(expr) {
+  if (!hasClass(expr, /^!?(?:opacity-0|invisible|hidden)!?$/)) return false;
+  return hasClass(expr, /^(?:group-|peer-)?hover(?:\/[^:]+)?:!?(?:opacity-100|visible|block|flex|inline-flex|grid)!?$/)
+    && !hasClass(expr, /^pointer-coarse:!?(?:opacity-100|visible|block|flex|inline-flex|grid)!?$/);
+}
+
 // Pick up aliased imports and ignore matching strings in comments or documentation.
 export function inspectControls(source) {
   const sites = new Map();
   const searches = new Set();
   const searchImports = new Set();
   const fields = new Map();
+  const actions = new Set(['button', 'Button', 'a', 'Link']);
   const fieldStyles = new Set();
   const constants = new Map();
   let forwardsVariant = false;
@@ -117,6 +134,7 @@ export function inspectControls(source) {
       if (item.isTypeOnly) continue;
       const name = (item.propertyName ?? item.name).text;
       const path = stmt.moduleSpecifier.text;
+      if (name === 'Button' || name === 'Link') actions.add(item.name.text);
       if (name === 'SearchSurface' && path.endsWith('/design-surface')) searchImports.add(item.name.text);
       if (!path.startsWith('.') && !path.startsWith('@/')) continue;
       if ((['fieldClass', 'nativeSelectClass'].includes(name) && path.endsWith('/kit-styles'))
@@ -159,6 +177,13 @@ export function inspectControls(source) {
     const cls = resolve(prop(node, 'className'));
     if (nativeOnly(kind)) {
       count('native', node);
+      if (type === 'checkbox' || type === 'radio') {
+        const style = resolve(prop(node, 'style'));
+        if (hasClass(cls, /^(?:[\w-]+:)*!?accent-/)
+          || (style && ts.isObjectLiteralExpression(style) && style.properties.some(p => p.name?.text === 'accentColor'))) {
+          count('field-choice-accent', node);
+        }
+      }
       // A kit date or file input still has the shared field surface.
       if (!fields.has(tag) && !hasBase(cls, fieldStyles)) return;
     } else if (nativeButton.has(type)) return count('button', node);
@@ -181,6 +206,8 @@ export function inspectControls(source) {
       const hook = prop(node, 'data-design-search');
       if (hook && refersToVariant(hook)) forwardsVariant = true;
       const role = literal(prop(node, 'role'));
+      if ((actions.has(tag) || tag.endsWith('.Close') || role === 'button')
+        && hoverOnly(resolve(prop(node, 'className')))) count('hover-only-action', node);
       if (fields.has(tag) || nativeFields.has(tag)) field(node, tag, role);
       else if (roles.has(role)) count(role, node);
       else if (tags.has(tag)) count(tag, node);
@@ -201,19 +228,19 @@ export function inventoryFor(controls, graph) {
       // Shared primitives define the look. Higher-level wrappers can still
       // accidentally reintroduce a raw input or override the field shape.
       if (/^components\/ui\/(input|textarea|select)\.tsx$/.test(file)) continue;
-      const nested = new Map([...sites].filter(([key]) => /^(input|textarea|select|search)$|^field-/.test(key)));
+      const nested = new Map([...sites].filter(([key]) => /^(input|textarea|select|search|hover-only-action)$|^field-/.test(key)));
       if (nested.size) entries.set(file, nested);
     } else entries.set(file, sites);
   }
   return entries;
 }
 
-/** Run before every write so a new local field cannot be grandfathered in. */
-export function unapprovedFields(entries) {
+/** Run before every inventory write so a known defect cannot become the new baseline. */
+export function unapprovedControls(entries) {
   const issues = [];
   for (const [file, sites] of entries) {
     for (const [family, lines] of sites) {
-      if (/^(?:input|select|textarea|search)$|^field-/.test(family) ||
+      if (/^(?:input|select|textarea|search|hover-only-action)$|^field-/.test(family) ||
           (family.startsWith('editor-') && lines.length > 1)) {
         issues.push(file + ' · ' + family + ' · lines ' + lines.join(', '));
       }
@@ -241,12 +268,13 @@ export function renderControls(entries) {
     'Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-controls` for locations. If a family grows in one file, inspect the change and reuse the shared control where possible. For a necessary exception, explain the interaction beside the implementation and test it at phone and desktop widths. After review, run `node scripts/ui-surface-coverage.mjs --write-components` and inspect the diff. Route regeneration with `--write` leaves this baseline alone.',
     '',
     '## Reading the results', '',
-    '- Count reachable JSX sites. The shared ui and ds directories are checked only for raw fields and field overrides outside the three field primitives. Exclude vendored liquid-glass controls and hidden inputs. Count a field’s explicit widget role alongside the field itself.',
+    '- Count reachable JSX sites. Outside the three field primitives, the shared ui and ds directories are checked for raw fields, field overrides and actions that require hovering. Exclude vendored liquid-glass controls and hidden inputs. Count a field’s explicit widget role alongside the field itself.',
     '- Informational counts include `kit-field` for imported Input, Textarea and SelectTrigger, `adapter-field` for fields imported from a local UI index, `styled-*` for native elements using a shared field class, and `native` for browser pickers, ranges, checkboxes, radio buttons and files. Test native keyboard and picker behavior separately.',
     '- Check `field-edge` for private borders and corners, `field-fill` for backgrounds, `field-font` for typography and `field-bare` for removed edges or transparent fills. Each family counts once per field, even inside class helpers. A field may appear in several families. Use `--list-controls` to find the source lines and confirm any intentional inline editor treatment.',
     '- Check the definitions of `nativeSelect`, `formSelect`, `pillSelect`, `pillInput` and `pillControl` once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.',
     '- Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.',
     '- Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
+    '- Keep controls discoverable without a mouse. A button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.',
     '- Specialist interactions such as canvas controls, inventory scanning, package actions and printed tables can require native primitives. Keep their surrounding toolbars, dialogs and labels consistent. No app gets a blanket exemption.',
     '- The scan reads literal classes and inline styles, including direct references to module constants. It can miss dynamic values, CSS rules, wrapper props and replacements with the same counts. Follow the [surface inventory](surface-coverage.md) and inspect rendered controls, motion and alignment in the browser.',
     '',

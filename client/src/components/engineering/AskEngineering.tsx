@@ -156,9 +156,9 @@ function Photos({
         </p>
       )}
       {query.isError ? (
-        <button className="text-sm underline" onClick={() => void query.refetch()}>
+        <Button type="button" variant="link" size="inline" className="underline" onClick={() => void query.refetch()}>
           Retry loading job photos
-        </button>
+        </Button>
       ) : (
         <div className="grid max-h-48 grid-cols-4 gap-2 overflow-y-auto p-1 sm:grid-cols-6">
           {photos.map((photo) => {
@@ -191,9 +191,9 @@ function Photos({
         </div>
       )}
       {query.hasNextPage && (
-        <button className="text-sm underline" onClick={() => void query.fetchNextPage()}>
+        <Button type="button" variant="link" size="inline" className="underline" onClick={() => void query.fetchNextPage()}>
           Older photos
-        </button>
+        </Button>
       )}
     </section>
   );
@@ -558,9 +558,9 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
         )}
       </div>
       {history.isError && (
-        <button className="text-sm underline" onClick={() => void history.refetch()}>
+        <Button type="button" variant="link" size="inline" className="underline" onClick={() => void history.refetch()}>
           Reload recent answers
-        </button>
+        </Button>
       )}
       {entries.map((turn) => (
         <article key={turn.id} className="space-y-3 border-t pt-4 text-sm">

@@ -3,6 +3,7 @@ import { CameraOff, LoaderCircle, Mic, MicOff, SwitchCamera, X } from 'lucide-re
 import { PHOTO_SIZES, VIDEO_MAX_BYTES, VIDEO_SECONDS as SECONDS, VIDEO_TYPES } from '@shared/photos';
 import { acquireMicrophone, openCameraDevices } from './cameraDevices';
 import { CameraAccess } from './CameraAccess';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { scaled, toJpeg } from './prepare';
 
@@ -239,8 +240,8 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
           <div className="relative flex max-h-full max-w-sm flex-col items-center gap-3 overflow-y-auto px-6 py-3 text-center">
             <CameraOff className="size-8 text-white/60" />
             <p role="alert" className="text-[15px] text-white/85">{error}</p>
-            <button type="button" className="rounded-full bg-brand px-5 py-2.5 font-semibold" onClick={() => setRetry(retry + 1)}>Try again</button>
-            <button type="button" className="px-4 py-2 text-sm font-semibold" onClick={onFallback} data-testid="camera-fallback">Use device camera</button>
+            <Button type="button" onClick={() => setRetry(retry + 1)}>Try again</Button>
+            <Button type="button" variant="outline" className="dark" onClick={onFallback} data-testid="camera-fallback">Use device camera</Button>
           </div>
         ) : !ready && (
           <div role="status" className="relative flex flex-col items-center gap-3 text-sm text-white/75"><LoaderCircle className="size-6 animate-spin" />Opening camera…</div>

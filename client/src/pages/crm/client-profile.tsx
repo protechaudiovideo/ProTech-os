@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 type Section = { title: string; items: string[] };
 type Profile = { url: string; updated: string; preferred: string; communication: string; sections: Section[] };
@@ -127,9 +128,9 @@ export function ClientProfile({ customerId, notes, showEmpty }: Props) {
       )}
       {other?.trim() && <p className="whitespace-pre-wrap px-4 py-3 text-ink-muted">{other}</p>}
       {isError && (
-        <div className="flex items-center justify-between gap-2 px-4 text-ink-muted" role="status">
+        <div className="flex items-center justify-between gap-2 px-4 py-1 text-ink-muted" role="status">
           Couldn’t load the full profile.
-          <button type="button" className="min-h-11! shrink-0 font-medium text-brand" onClick={() => refetch()}>Try again</button>
+          <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => refetch()}>Try again</Button>
         </div>
       )}
     </div>

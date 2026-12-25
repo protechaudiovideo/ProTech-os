@@ -928,7 +928,7 @@ export default function Home() {
                   checked={filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id))}
                   onChange={handleSelectAll}
                   disabled={isLoading || filteredPackages.length === 0 || isProcessing}
-                  className="h-4 w-4 accent-primary"
+                  className="h-4 w-4"
                   data-testid="checkbox-select-all-desktop"
                 />
                 Select all shown

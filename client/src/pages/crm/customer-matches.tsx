@@ -1,3 +1,4 @@
+import { ClientResult } from '@/components/ds/client-result';
 import { ListGroup } from '@/components/ds/list';
 
 // The querying page decides what details to expose and which clients are eligible.
@@ -15,11 +16,8 @@ export function CustomerMatches<T extends { id: string; displayName: string }>({
         const meta = details(item);
         return (
           <li key={item.id}>
-            <button type="button" className="block w-full px-3 py-2 text-left text-sm [overflow-wrap:anywhere] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
-              onClick={() => onPick(item)} data-testid={`option-customer-${item.id}`}>
-              <span className="font-medium">{item.displayName}</span>
-              {meta && <span className="block text-xs text-ink-muted">{meta}</span>}
-            </button>
+            <ClientResult displayName={item.displayName} detail={meta}
+              onClick={() => onPick(item)} data-testid={`option-customer-${item.id}`} />
           </li>
         );
       })}

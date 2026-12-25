@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle } from "lucide-react";
+import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,7 +8,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -363,11 +375,12 @@ interface PhotoGalleryProps {
 
 export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGalleryProps) {
   const [deletingPhoto, setDeletingPhoto] = useState<string | null>(null);
-  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<{ index: number; path: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const { toast } = useToast();
 
-  const handleDelete = async (photoUrl: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDelete = async (photoUrl: string) => {
+    if (deletingPhoto) return;
     setDeletingPhoto(photoUrl);
     
     try {
@@ -376,15 +389,16 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
       await queryClient.invalidateQueries({ queryKey: ['/api/packages'] });
       await queryClient.invalidateQueries({ queryKey: ['/api/packages', packageId] });
       
+      setSelectedPhoto(current => current?.path === photoUrl ? null : current);
       onPhotoDeleted?.(photoUrl);
       
       toast({
         title: "Photo removed",
-        description: "Package photo has been deleted.",
+        description: "Removed from this package.",
       });
     } catch (error: any) {
       toast({
-        title: "Failed to delete photo",
+        title: "Failed to remove photo",
         description: error.message || "Please try again",
         variant: "destructive",
       });
@@ -398,48 +412,61 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
   }
 
   return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        {photos.map((photoUrl, index) => (
-          <div
-            key={index}
-            className="relative group w-16 h-16 rounded-md overflow-hidden cursor-pointer"
-            onClick={() => setSelectedPhoto(photoUrl)}
+    <div className="flex flex-wrap gap-2">
+      {photos.map((photoUrl, index) => (
+        <Dialog key={`${index}:${photoUrl}`} open={selectedPhoto?.index === index && selectedPhoto.path === photoUrl}
+          onOpenChange={open => {
+            setConfirming(false);
+            setSelectedPhoto(open ? { index, path: photoUrl } : null);
+          }}>
+          {/* Every pixel opens the preview. A touch must never remove a photo. */}
+          <DialogTrigger
+            type="button"
+            className="size-16 shrink-0 overflow-hidden rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            aria-label={`View package photo ${index + 1} of ${photos.length}`}
             data-testid={`photo-thumbnail-${index}`}
           >
-            <PackagePhoto
-              path={photoUrl}
-              alt={`Package photo ${index + 1}`}
-              className="w-full h-full object-cover"
-            />
-            <button
-              onClick={(e) => handleDelete(photoUrl, e)}
-              className="absolute top-0 right-0 p-0.5 bg-destructive text-destructive-foreground rounded-bl-md opacity-0 group-hover:opacity-100 transition-opacity"
-              disabled={deletingPhoto === photoUrl}
-              data-testid={`button-delete-photo-${index}`}
-            >
-              {deletingPhoto === photoUrl ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <X className="h-3 w-3" />
-              )}
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <Dialog open={!!selectedPhoto} onOpenChange={() => setSelectedPhoto(null)}>
-        <DialogContent className="sm:max-w-2xl p-0 overflow-hidden z-[200] [&~*]:z-[200]" overlayClassName="z-[200]">
-          {selectedPhoto && (
-            <PackagePhoto
-              enlarged
-              path={selectedPhoto}
-              alt="Package photo"
-              className="w-full h-auto max-h-[80dvh] object-contain"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+            <PackagePhoto path={photoUrl} alt={`Package photo ${index + 1}`} className="size-full object-cover" />
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined} className="sm:max-w-2xl gap-0 p-0 z-[200]" overlayClassName="z-[200]"
+            onEscapeKeyDown={event => {
+              // Escape can reach the preview before the alert takes over keyboard events.
+              if (!confirming) return;
+              event.preventDefault();
+              setConfirming(false);
+            }}>
+            <DialogHeader className="px-4 py-3 pr-12">
+              <DialogTitle>Package photo {index + 1} of {photos.length}</DialogTitle>
+            </DialogHeader>
+            <PackagePhoto enlarged path={photoUrl} alt="Package photo"
+              className="w-full h-auto max-h-[min(80dvh,calc(100dvh-9rem))] object-contain" />
+            <DialogFooter className="p-3">
+              <AlertDialog open={confirming} onOpenChange={setConfirming}>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" variant="destructive" size="sm" disabled={!!deletingPhoto}
+                    data-testid={`button-delete-photo-${index}`}>
+                    {deletingPhoto === photoUrl ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+                    Remove photo
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="z-[210]" overlayClassName="z-[210]">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Remove photo {index + 1} from this package?</AlertDialogTitle>
+                    <AlertDialogDescription>The original file will stay in storage.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction className="bg-destructive text-destructive-foreground" disabled={!!deletingPhoto}
+                      onClick={() => handleDelete(photoUrl)} data-testid="button-confirm-remove-photo">
+                      Remove photo
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ))}
+    </div>
   );
 }

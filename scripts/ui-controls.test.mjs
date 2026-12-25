@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { additions, inspectControls, inventoryFor, renderControls, unapprovedFields } from './ui-controls.mjs';
+import { additions, inspectControls, inventoryFor, renderControls, unapprovedControls } from './ui-controls.mjs';
 
 const scan = source => inspectControls(ts.createSourceFile('sample.tsx', source, ts.ScriptTarget.Latest, true));
 const single = source => new Map([['pages/example.tsx', scan(source).sites]]);
@@ -174,15 +174,15 @@ test('a refreshed inventory cannot authorize a private form control or bypass a 
   for (const sample of samples) {
     const entries = single(sample);
     assert.deepEqual(additions(entries, renderControls(entries)), []);
-    assert.ok(unapprovedFields(entries).length, sample);
+    assert.ok(unapprovedControls(entries).length, sample);
   }
-  assert.deepEqual(unapprovedFields(single('import {Input} from "@/components/ui/input"; const x = <Input />;')), []);
-  assert.deepEqual(unapprovedFields(single('const x = <input type="file" />;')), []);
+  assert.deepEqual(unapprovedControls(single('import {Input} from "@/components/ui/input"; const x = <Input />;')), []);
+  assert.deepEqual(unapprovedControls(single('const x = <input type="file" />;')), []);
 });
 
 test('named native editors are limited to a single site of the expected kind', () => {
   const file = 'pages/sign/sign.tsx';
-  const check = text => unapprovedFields(new Map([[file, inspectControls(ts.createSourceFile(
+  const check = text => unapprovedControls(new Map([[file, inspectControls(ts.createSourceFile(
     file, 'const view = <>' + text + '</>', ts.ScriptTarget.Latest, true,
   )).sites]]));
   const editor = '<input data-native-editor="pdf-text" />';
@@ -190,4 +190,34 @@ test('named native editors are limited to a single site of the expected kind', (
   assert.equal(check(editor + editor).length, 1);
   assert.equal(check('<textarea data-native-editor="pdf-text"/>').length, 1);
   assert.equal(check('<input data-native-editor="material-quantity"/>').length, 1);
+});
+
+test('invisible actions are caught even in the kit and before a baseline refresh', () => {
+  for (const example of [
+    'const x = <button className="opacity-0 group-hover:opacity-100">Delete</button>',
+    'import { Button as Remove } from "@/components/ui/button"; const x = <Remove className="hidden group-hover:flex" />',
+    'const x = <Button className={cn("p-2 opacity-0", "hover:opacity-100")}/>',
+    'const x = <Toast.Close className="opacity-0 group-hover:opacity-100 focus:opacity-100"/>',
+    'const name = "invisible group-hover:visible"; const x = <a href="/" className={name}>Help</a>',
+  ]) {
+    const kit = 'components/ui/note.tsx';
+    const entries = inventoryFor(new Map([[kit, scan(example)]]), new Set([kit]));
+    assert.match(unapprovedControls(entries).join(''), /hover-only-action/, example);
+    assert.deepEqual(additions(entries, renderControls(entries)), []);
+  }
+  for (const ok of [
+    'const x = <Button className="hover:opacity-100">Edit</Button>',
+    'const x = <button>Edit<Icon className="opacity-0 group-hover:opacity-100"/></button>',
+    'const x = <button className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"/>',
+    'const x = <button className="hidden sm:flex"/>',
+  ]) assert.deepEqual(unapprovedControls(single(ok)), [], ok);
+});
+
+test('visible native checkbox and radio accents come from the kit, independent of native range inputs', () => {
+  for (const type of ['checkbox', 'radio']) {
+    const tag = '<input type="' + type + '" className="size-4 dark:accent-primary"/>';
+    assert.match(unapprovedControls(single('const el = ' + tag)).join(''), /field-choice-accent/);
+  }
+  assert.match(unapprovedControls(single('const el = <input type="checkbox" style={{accentColor: "teal"}}/>')).join(''), /field-choice-accent/);
+  assert.deepEqual(unapprovedControls(single('const el = <input type="range" className="accent-brand"/>')), []);
 });

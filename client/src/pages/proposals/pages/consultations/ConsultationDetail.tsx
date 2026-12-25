@@ -1,3 +1,4 @@
+import { ClientResult, ClientResults } from '@/components/ds/client-result';
 import { PendingProducts } from '../../components/quote/PendingProducts';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // One consultation (CNS-060..CNS-064): the transcript by speaker, the recorder's summary, the customer (pick or
@@ -169,16 +170,14 @@ function CustomerCard({ c, busy, onPick }: { c: Detail; busy: string | null; onP
       {open && (
         <div className="stack">
           {c.suggestions.filter((s) => s.customerId !== c.customer?.id).length > 0 && (
-            <ul className="os-hits" aria-label="Suggested customers">
+            <ClientResults aria-label="Suggested customers">
               {c.suggestions.filter((s) => s.customerId !== c.customer?.id).map((s) => (
                 <li key={s.customerId}>
-                  <button type="button" className="os-hit" disabled={busy !== null} onClick={() => void onPick(s.customerId)} data-testid={`button-suggested-${s.customerId}`}>
-                    <strong>{s.name}</strong>
-                    <span className="xs muted">{s.why}</span>
-                  </button>
+                  <ClientResult displayName={s.name} detail={s.why} disabled={busy !== null}
+                    onClick={() => void onPick(s.customerId)} data-testid={`button-suggested-${s.customerId}`} />
                 </li>
               ))}
-            </ul>
+            </ClientResults>
           )}
           <Field label="Find a customer">
             {(p) => (
@@ -189,16 +188,15 @@ function CustomerCard({ c, busy, onPick }: { c: Detail; busy: string | null; onP
             )}
           </Field>
           {(hits.data?.customers ?? []).length > 0 && (
-            <ul className="os-hits" aria-label="Customers">
+            <ClientResults aria-label="Customers">
               {hits.data!.customers.map((h) => (
                 <li key={h.id}>
-                  <button type="button" className="os-hit" disabled={busy !== null} onClick={() => void onPick(h.id).then((ok) => ok && setOpen(false))} data-testid={`option-cns-customer-${h.id}`}>
-                    <strong>{h.name}</strong>
-                    <span className="xs muted">{[h.email, h.phone, h.address].filter(Boolean).join(' · ') || 'No contact details'}</span>
-                  </button>
+                  <ClientResult displayName={h.name} disabled={busy !== null}
+                    detail={[h.email, h.phone, h.address].filter(Boolean).join(' · ') || 'No contact details'}
+                    onClick={() => void onPick(h.id).then((ok) => ok && setOpen(false))} data-testid={`option-cns-customer-${h.id}`} />
                 </li>
               ))}
-            </ul>
+            </ClientResults>
           )}
         </div>
       )}

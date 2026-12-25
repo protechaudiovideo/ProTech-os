@@ -110,8 +110,6 @@
 .intake .q-multi { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 
 .intake .q-notes { margin-top: 8px; }
-.intake .q-notes-toggle { font: inherit; font-size: 12px; font-weight: 500; color: hsl(var(--primary)); cursor: pointer; background: none; border: none; padding: 4px 0; }
-.intake .q-notes-toggle:hover { text-decoration: underline; }
 .intake .nav-buttons { display: flex; justify-content: space-between; gap: 8px; margin-top: 24px; }
 
 .intake .save-indicator, .intake .error-indicator {
@@ -207,7 +205,6 @@
 .intake-staff .q-hint { font-size: 12px; margin-bottom: 6px; }
 .intake-staff .q-input, .intake-staff .q-select { height: 34px; }
 .intake-staff .q-notes { margin-top: 4px; }
-.intake-staff .q-notes-toggle { padding: 2px 0; }
 .intake-staff .nav-buttons { margin-top: 16px; }
 .intake-staff .empty-state { border-color: hsl(var(--line)); border-radius: 12px; background: hsl(var(--surface)); padding: 40px 20px; }
 :is(.intake-staff, .intake-client) .sections-trigger { display: none; }

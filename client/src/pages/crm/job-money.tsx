@@ -135,6 +135,18 @@ function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: {
   const failed = (checks ?? []).filter((c) => !c.ok);
   const earned = !!checks?.some(c => c.key === 'evidence' && c.ok);
   const editableDate = ['date', 'mid_project'].includes(m.trigger);
+  const sameNumber = !!(m.invoicedAt && m.invoiceNumber && m.invoiceNumber === issued?.number);
+  const external = m.invoiceUrl && <a href={m.invoiceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-primary hover:underline">open <ExternalLink className="size-3" /></a>;
+  const paid = m.paidAt ? `paid ${longDay(m.paidAt)}${m.paidSource === 'qbo' ? ' (QuickBooks)' : ''}${m.paymentRef ? ` · ${m.paymentRef}` : ''}` : null;
+  const issuedDetails = issued && [
+    sameNumber && paid,
+    issued.status === 'paid' && !(sameNumber && paid) && 'paid',
+    issued.status !== 'paid' && `${usd(issued.balanceCents)} open`,
+    issued.pendingCents > 0 && `${usd(issued.pendingCents)} clearing`,
+    issued.sendState === 'held' && `not emailed${issued.sendDetail ? `: ${issued.sendDetail}` : ''}`,
+    issued.sendState === 'awaiting_approval' && 'waiting for Ben to send',
+    issued.sendState === 'sent' && 'sent',
+  ].filter(Boolean).join(' · ');
   return (
     <Card data-testid={`card-milestone-${m.seq}`}>
       <CardContent className="space-y-3 py-4 text-sm">
@@ -165,18 +177,30 @@ function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: {
         {m.approvalStatus === 'pending' && <div className="text-xs text-amber-700 dark:text-amber-400" data-testid={`text-approval-${m.seq}`}>Waiting for Ben’s approval.</div>}
         {m.approvalStatus === 'approved' && !m.invoicedAt && <div className="text-xs text-green-700 dark:text-green-400" data-testid={`text-approval-${m.seq}`}>{issued ? 'Approved by Ben.' : 'Approved by Ben: issue the invoice here, or record the number of one sent from QuickBooks.'}</div>}
         {m.approvalStatus === 'declined' && <div className="text-xs text-red-700 dark:text-red-400">Sent back{m.approvalNote ? `: ${m.approvalNote}` : ''}.</div>}
-        {m.invoicedAt && (
+        {m.invoicedAt && !sameNumber && (
           <div className="text-xs text-muted-foreground">
-            Invoice <span className="font-medium text-foreground" data-testid={`text-invoice-number-${m.seq}`}>{m.invoiceNumber}</span>
-            {m.invoiceUrl && <a href={m.invoiceUrl} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline">open <ExternalLink className="size-3" /></a>}
-            {m.paidAt ? ` · paid ${longDay(m.paidAt)}${m.paidSource === 'qbo' ? ' (QuickBooks)' : ''}${m.paymentRef ? ` · ${m.paymentRef}` : ''}` : ''}
+            Invoice <span className="font-medium text-foreground" data-testid={`text-invoice-number-${m.seq}`}>{m.invoiceNumber}</span>{' '}
+            {external}
+            {paid && ` · ${paid}`}
           </div>
         )}
         {issued && (
-          <div className="flex flex-wrap items-center gap-2 text-xs" data-testid={`text-protech-invoice-${m.seq}`}>
-            <Link href={`/invoices/${issued.id}`} className="font-medium text-primary hover:underline">Invoice {issued.number}</Link>
-            <span className="text-muted-foreground">{issued.status === 'paid' ? 'paid' : `${usd(issued.balanceCents)} open`}{issued.pendingCents > 0 ? ` · ${usd(issued.pendingCents)} clearing` : ''}{issued.sendState === 'held' ? ` · not emailed${issued.sendDetail ? `: ${issued.sendDetail}` : ''}` : issued.sendState === 'awaiting_approval' ? ' · waiting for Ben to send' : issued.sendState === 'sent' ? ' · sent' : ''}</span>
-            {issued.status !== 'paid' && issued.status !== 'void' && <button type="button" className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline" onClick={() => void copy(issued.payUrl)}><Copy className="size-3" /> pay link</button>}
+          <div className="flex items-center gap-2 text-xs" data-testid={`text-protech-invoice-${m.seq}`}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">
+              <Link href={`/invoices/${issued.id}`} className="inline-flex items-center font-medium text-primary hover:underline">
+                <span>Invoice <span data-testid={sameNumber ? `text-invoice-number-${m.seq}` : undefined}>{issued.number}</span></span>
+              </Link>
+              {sameNumber && external}
+              <span className="text-muted-foreground">{issuedDetails}</span>
+            </div>
+            {issued.status !== 'paid' && issued.status !== 'void' && (
+              <Button type="button" size="sm" variant="ghost" aria-label="Copy pay link"
+                className="shrink-0 max-[360px]:px-1" onClick={() => void copy(issued.payUrl)}>
+                <Copy />
+                <span className="max-[360px]:hidden">Copy pay link</span>
+                <span className="hidden max-[360px]:inline">Pay link</span>
+              </Button>
+            )}
           </div>
         )}
         {!issued && m.invoicedAt && !m.paidAt && <FollowUpControl subject="milestones" id={m.id} hold={m.followUpHold} />}

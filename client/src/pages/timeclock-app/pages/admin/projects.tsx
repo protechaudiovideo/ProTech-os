@@ -276,15 +276,17 @@ export default function AdminProjects() {
       {!isLoading && !isError && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="project-picker-summary">
           <span>{activeCount - reviewCount} in picker</span>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="inline"
             aria-pressed={statusFilter === "review"}
-            className="min-h-9 rounded-lg px-2 font-medium text-primary aria-pressed:bg-accent"
+            className="-mx-1.5 px-2 aria-pressed:bg-accent"
             onClick={() => setStatusFilter(statusFilter === "review" ? "all" : "review")}
             data-testid="button-filter-review"
           >
             {reviewCount} not in picker
-          </button>
+          </Button>
           <Button variant="ghost" size="sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
             {sync.isPending ? "Syncing…" : "Sync accepted jobs"}
           </Button>

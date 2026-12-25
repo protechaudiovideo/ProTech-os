@@ -13,6 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ApiError, patch, post } from '@/lib/api';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { EditIcon } from '@/components/ds/edit-icon';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NotFoundPage, PageHeader } from '../main';
 import { canManage, CrmNav, day, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
@@ -169,13 +171,15 @@ export function ProductsPage() {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
                           {showCost && (
-                            <button className="min-h-10 text-primary hover:underline touch:px-2" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
-                          )}
-                          {showCost && (
-                            <details>
-                              <summary className="cursor-pointer py-3 font-medium text-brand" aria-label={'Rack actions for ' + p.name}>Rack actions</summary>
-                            <button className="min-h-10 text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
-                            </details>
+                            <div className="flex min-w-0 flex-wrap items-start gap-x-2">
+                              <Button type="button" variant="outline" size="sm" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}><EditIcon /> Edit</Button>
+                              <details>
+                                <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack actions</DisclosureSummary>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>
+                                  {rackSummary(p) ? <><EditIcon /> Edit rack size</> : <><Plus /> Add rack size</>}
+                                </Button>
+                              </details>
+                            </div>
                           )}
                           {!p.isActive && <span>Switched off</span>}
                         </div>

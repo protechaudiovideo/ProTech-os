@@ -93,10 +93,10 @@ function InvoiceList({ invoices, copies }: { invoices: ReturnType<typeof describ
         </div>
       ))}
       {matches.length > firstPage && (
-        <button type="button" className="min-h-11! w-full text-sm font-medium text-brand hover:bg-surface-sunk" aria-expanded={expanded}
+        <Button type="button" variant="ghost" size="sm" className="w-full text-brand" aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}>
           {expanded ? 'Show fewer invoices' : `Show all ${matches.length} invoices`}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -154,9 +154,11 @@ export function ClientInvoices({ customerId }: { customerId: string }) {
       {pending && !invoices.length ? <GroupNote>Loading invoices…</GroupNote> :
         invoices.length ? <InvoiceList key={customerId} invoices={invoices} copies={!connected} /> : <GroupNote>{empty}</GroupNote>}
       {failed && (
-        <button type="button" className="min-h-11! w-full text-sm font-medium text-brand" onClick={() => { void live.refetch(); void saved.refetch(); }}>
-          Retry invoice sync
-        </button>
+        <div className="flex justify-center px-3 py-1">
+          <Button type="button" size="sm" variant="outline" className="whitespace-normal" onClick={() => { void live.refetch(); void saved.refetch(); }}>
+            Retry invoice sync
+          </Button>
+        </div>
       )}
     </Group>
   );

@@ -57,7 +57,7 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
   return <div role="group" aria-label={name} className="border-t border-line">
     <div className="flex items-stretch">
       <label className="flex min-h-10 w-9 shrink-0 cursor-pointer items-center justify-center">
-        <input type="checkbox" aria-label={summary ? name + ' · ' + summary : name} className="size-4 cursor-pointer accent-brand"
+        <input type="checkbox" aria-label={summary ? name + ' · ' + summary : name} className="size-4 cursor-pointer"
           ref={input => { if (input) input.indeterminate = count > 0 && count < devices.length; }}
           checked={count === devices.length} onChange={e => toggle(devices, e.target.checked)} />
       </label>
@@ -78,7 +78,7 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
         const title = icon ? room.name : name;
         const label = [name + (detail ? ' ' + ordinal : ''), room.name, detail].filter(Boolean).join(' · ');
         return <label key={device.id} className="flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-small">
-          <input type="checkbox" aria-label={label} className="size-4 shrink-0 accent-brand"
+          <input type="checkbox" aria-label={label} className="size-4 shrink-0"
             checked={!excluded.has(device.id)} onChange={e => toggle([device], e.target.checked)} />
           {!icon && <IconPreview def={DEVICE_MAP[type]!} size={17} />}
           <span className="min-w-0 break-words">{title}

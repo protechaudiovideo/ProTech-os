@@ -23,6 +23,9 @@ const buttonVariants = cva(
       size: {
         default: 'min-h-9 px-3 py-1.5',
         sm: 'min-h-8 rounded-lg px-3 text-[13px]',
+        // Short text actions beside a label or summary. Keep the shared type,
+        // focus and touch behavior without reserving space for a filled button.
+        inline: 'min-w-0 whitespace-normal p-0 [overflow-wrap:anywhere]',
         lg: 'min-h-10 rounded-lg px-4 text-[14px]',
         action: 'min-h-12 whitespace-normal px-4 py-2 text-base [overflow-wrap:anywhere]',
         icon: 'h-9 w-9',

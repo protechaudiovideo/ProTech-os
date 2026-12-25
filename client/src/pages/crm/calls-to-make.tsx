@@ -173,7 +173,7 @@ function CallDialog({ selection, today, close, saved }: {
               {c.allowedOutcomes.map(choice => <Button type="button" key={choice} size="sm"
                 variant={outcome === choice ? 'secondary' : 'outline'} aria-pressed={outcome === choice}
                 onClick={() => { setOutcome(choice); mutation.reset(); }}
-                className="h-11 whitespace-normal">
+                className="max-w-full whitespace-normal [overflow-wrap:anywhere]">
                 {outcome === choice && <Check />}{CALL_LABELS[choice]}
               </Button>)}
             </fieldset>

@@ -31,7 +31,6 @@
   .origin-app input[type="checkbox"] {
     width: 14px;
     height: 14px;
-    accent-color: hsl(var(--primary));
     cursor: pointer;
   }
   .origin-app table {

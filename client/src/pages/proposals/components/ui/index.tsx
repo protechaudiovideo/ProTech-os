@@ -169,6 +169,7 @@ export function Dialog({
   wide,
   focusTitle,
   pinnedHeader,
+  onEscapeKeyDown,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -179,12 +180,14 @@ export function Dialog({
   wide?: boolean;
   focusTitle?: boolean;
   pinnedHeader?: boolean;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   // The shared pane (title, line under it, round close button, the footer's button row). Its body and footer are
   // marked .fl-root so the Proposals content in them (fields, banners, stacks) keeps its scoped styles.
   return (
     <KitDialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn(wide ? 'max-w-[880px]' : 'max-w-[560px]', pinnedHeader && 'max-md:flex max-md:flex-col max-md:overflow-hidden')}
+        onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={event => {
           if (!focusTitle || !window.matchMedia('(max-width: 767px)').matches) return;
           const heading = (event.target as HTMLElement).querySelector<HTMLElement>('[data-dialog-heading]');

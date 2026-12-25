@@ -207,7 +207,7 @@ export function ExtraActions({ children }: { children: React.ReactNode }) {
       <Button asChild variant="outline" className="w-full cursor-pointer [&::-webkit-details-marker]:hidden">
         <summary data-testid="crm-more-actions">Actions <ChevronDown aria-hidden className="motion-safe:transition-transform group-open:rotate-180" /></summary>
       </Button>
-      <div className="mt-1 grid grid-cols-2 gap-2 [&_:is(a,button)]:min-h-11! [&_:is(a,button)]:whitespace-normal">{children}</div>
+      <div className="mt-1 grid grid-cols-2 gap-2 [&_:is(a,button)]:whitespace-normal">{children}</div>
     </details>
   );
 }

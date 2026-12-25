@@ -11,6 +11,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Trash2, UserRound } from 'lucide-react';
 import { DisclosureSummary } from '@/components/ui/disclosure';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
@@ -296,9 +297,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
         {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={justCallHref(c.phone || c.mobile)}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
         {c.email && <a className="flex min-h-10 items-center gap-2 break-all" href={`mailto:${c.email}`}><Mail className="size-4 shrink-0" />{c.email}</a>}
       </div>}
-      <div className={`${actionRow} max-md:grid max-md:grid-cols-2 max-md:[&>*]:min-h-11! max-md:[&>*]:px-1 max-md:[&>*]:whitespace-normal`} data-glass-off="" data-testid="customer-quick-actions">
+      <div className={`${actionRow} max-md:grid max-md:grid-cols-2 max-md:[&>*]:px-1 max-md:[&>*]:whitespace-normal`} data-glass-off="" data-testid="customer-quick-actions">
         {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
-        {canEdit(level) && <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-customer">Edit</Button>}
+        {canEdit(level) && <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-customer"><EditIcon /> Edit</Button>}
         <ExtraActions>
         <QuickActions customerId={id} customerName={c.displayName} />
         {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}

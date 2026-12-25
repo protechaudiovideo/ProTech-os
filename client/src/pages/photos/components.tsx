@@ -193,18 +193,18 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
               <span className="pl-2 text-[13px] font-semibold tabular-nums" role="status" data-testid="text-selected-count">
                 {gathering ? 'Selecting…' : `${ids.length} selected`}
               </span>
-              <button className="ml-auto min-h-10 px-2 text-[13px] font-medium text-brand" disabled={gathering}
+              <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-10 px-2 text-brand" disabled={gathering}
                 data-testid="button-select-all-photos" onClick={() => ids.length === Math.min(total, MAX_SELECTION) ? setSelected(new Set()) : void selectRange()}>
                 {ids.length === Math.min(total, MAX_SELECTION) ? 'Clear' : total > MAX_SELECTION ? 'First 500' : 'Select all'}
-              </button>
+              </Button>
             </>
           ) : <span className="text-[13px] text-ink-muted" data-testid="text-photo-count">{photoCount(total)}</span>}
           {!selecting && toolbar}
           {canSelect && photos.length > 0 && (
-            <button className="min-h-9 rounded-full bg-surface-sunk px-3 text-[13px] font-semibold text-brand"
+            <Button type="button" variant="secondary"
               onClick={() => selecting ? reset() : setSelecting(true)} data-testid="button-select-photos">
               {selecting ? 'Done' : params.noCustomer && params.noJob && permissions?.take ? 'Select to move' : 'Select'}
-            </button>
+            </Button>
           )}
         </div>
         {selecting && (
@@ -221,10 +221,10 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-ink">{g.label} <span className="font-normal text-ink-muted">{g.items.length}</span></h3>
               {selecting && (
-                <button disabled={gathering} className="-my-1 min-h-9 px-1 text-[12px] font-medium text-brand"
+                <Button type="button" variant="ghost" size="sm" disabled={gathering} className="-my-1 min-h-9 px-1 text-brand"
                   onClick={() => void selectRange(g.key)}>
                   {g.items.every(({ p }) => selected.has(p.id)) && !(q.hasNextPage && g === groups[groups.length - 1]) ? 'Clear day' : 'Select day'}
-                </button>
+                </Button>
               )}
             </div>
             <div className={cn('grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8', bleed && '-mx-4')}>

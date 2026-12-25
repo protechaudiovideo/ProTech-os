@@ -9,6 +9,7 @@ import {
   CheckCircle2, CircleAlert, CircleDashed, CircleX, ListChecks, Loader2, Play, PlugZap, ScanSearch, Search, Square, UserPlus, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ClientResult } from '@/components/ds/client-result';
 import { Tag } from '../clean-kit';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -479,14 +480,12 @@ function PickDialog({ project, onClose, onChanged }: { project: ProjectRow; onCl
           {data && !data.items.length && <li className="px-3 py-2 text-muted-foreground">No customer found. Try a name or the street.</li>}
           {data?.items.map((c) => (
             <li key={c.id}>
-              <button
-                type="button" onClick={() => { setChosen(c); setJobId(null); }}
-                className={`flex w-full flex-col items-start px-3 py-2 text-left hover:bg-muted ${chosen?.id === c.id ? 'bg-muted' : ''}`}
+              <ClientResult
+                displayName={c.name} detail={c.address}
+                highlighted={chosen?.id === c.id} aria-pressed={chosen?.id === c.id}
+                onClick={() => { setChosen(c); setJobId(null); }}
                 data-testid={`option-customer-${c.id}`}
-              >
-                <span className="font-medium">{c.name}</span>
-                {c.address && <span className="text-xs text-muted-foreground">{c.address}</span>}
-              </button>
+              />
             </li>
           ))}
         </ul>

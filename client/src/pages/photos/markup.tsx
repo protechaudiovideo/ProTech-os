@@ -500,7 +500,9 @@ export function MarkupEditor(props: EditorProps) {
               className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none select-text")}
               style={{ maxHeight: 'calc(var(--vv-height, 100dvh) - 48px - var(--control-top))' }} data-testid="input-markup-text" />
             <Dictation value={text} onChange={setText} maxLength={200} onListeningChange={setListening} onStatus={setSpeechStatus} />
-            <Button type="button" className="mt-0.5 shrink-0" disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</Button>
+            <div className="flex h-10 shrink-0 items-center">
+              <Button type="button" disabled={listening || !text.trim()} onClick={addText} data-testid="button-markup-text-add">Add</Button>
+            </div>
           </div>
           {speechStatus && <p role="status" className="mx-auto mt-1 max-w-lg rounded-xl bg-black/85 p-2 text-center text-sm">{speechStatus}</p>}
         </div>
