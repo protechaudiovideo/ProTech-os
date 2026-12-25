@@ -38,7 +38,7 @@ test('Business expenses stays available across pages of ten clients and respects
   await expect(page.getByTestId('button-prepare-business')).toBeVisible();
   await expect(search).toHaveCount(0);
   await expect(back).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'All clients' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'All clients', exact: true })).toHaveCount(0);
   await back.click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(rows).toHaveCount(1);

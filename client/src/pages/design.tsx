@@ -1,6 +1,6 @@
 import { SearchSurface } from '@/components/ui/design-surface';
 import { FieldStack } from '@/components/ui/field-stack';
-import { CardPreview, CatalogMenu, Section, StylePreview } from './design/catalog';
+import { BoardPreview, CardPreview, CatalogMenu, Section, StylePreview } from './design/catalog';
 import { useState, type ReactNode } from 'react';
 import {
   Camera, CheckCircle2, ChevronDown, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
@@ -329,6 +329,7 @@ export function DesignPage() {
             { value: 'delivered', label: 'Delivered', count: 41, testId: 'design-seg-delivered' },
             { value: 'returns', label: 'Returns', count: 2, testId: 'design-seg-returns' },
           ]} />
+          <BoardPreview />
         </Section>
 
         <Section id="list" note="Group related records with thin dividers. Use a 14px semibold name, a 12px secondary line and one trailing status or amount.">

@@ -74,6 +74,7 @@ Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) 
 - Use the styles in `components/ui/collection-styles.ts` for `ListGroup`, `Group`, `Section` and custom staff directories. Keep related records on one solid surface with 12px corners, a hairline edge and one separator per row. Use 12px horizontal and 8px vertical padding. Keep tables for comparative data and preserve tile views for visual browsing.
 - Start with a 14px semibold name and 12px muted supporting text. Align amounts on the right using tabular figures. Keep statuses readable without relying on color. Allow important names to wrap when space permits. Keep the existing compact sidebar typography.
 - Use `Segmented` for a short choice, filter or sort and `Tabs` for panels. Both share the neutral moving marker. Use `SectionTabs` or `SectionPicker` if a horizontal list crowds content.
+- Use `BoardStageTabs` for Pipeline and Opportunities when the board shows one column. Keep one keyboard stop, associate each tab with its panel and reveal the focused stage on arrow, Home or End. Keep drag navigation in the compact Opportunities board and allow horizontal scrolling on the expanded strip. Wide boards retain separate named regions. Try the example in [/design](https://os.protechaudiovideo.com/design#ds-segmented).
 - Use the same control shape across widths. Changing a selection must preserve relevant drafts, sorting, focus and scroll position.
 
 ## App navigation (C3)
