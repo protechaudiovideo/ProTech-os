@@ -435,8 +435,9 @@ export default function Dashboard() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <PageHeader title="Dashboard" testId="text-dashboard-title"
-        actions={canEdit && (
+      <PageHeader title="Dashboard" testId="text-dashboard-title" />
+      <PageTools
+        secondaryAction={canEdit && (
           <Button
             variant="outline"
             size="sm"
@@ -448,8 +449,6 @@ export default function Dashboard() {
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>
           </Button>
         )}
-      />
-      <PageTools
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search className="absolute left-3 z-10 pointer-events-none top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

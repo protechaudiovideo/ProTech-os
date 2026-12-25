@@ -29,3 +29,25 @@ test('icon actions stay square when toolbar labels disappear', async ({ page, is
     }
   }
 });
+
+test('Auto SMS keeps its secondary action after Add event across reloads', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/auto-sms');
+  const refresh = page.getByTestId('button-refresh');
+  const add = page.getByTestId('button-add-event');
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) await page.reload();
+    await expect(refresh).toBeVisible();
+    await expect(add).toBeVisible();
+    const a = (await add.boundingBox())!;
+    const b = (await refresh.boundingBox())!;
+    if (isMobile) {
+      expect(b.y + b.height).toBeLessThan(a.y);
+    } else {
+      expect(a.x + a.width).toBeLessThan(b.x);
+      await add.focus();
+      await page.keyboard.press('Tab');
+      await expect(refresh).toBeFocused();
+    }
+  }
+});
