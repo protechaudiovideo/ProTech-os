@@ -187,6 +187,12 @@ A route opening proves it can load. Check the controls that appear after selecti
 5. Run `node --test scripts/ui-controls.test.mjs` and the affected browser tests. Include `shared-fields.spec.ts` and `sidebar-tools.spec.ts` when the shared kit, app directory or field defaults change. A source check alone cannot verify appearance.
 6. Preserve matched screenshots. Embed labeled phone and desktop evidence directly in chat. Track missing credentials, unsupported devices and unexercised variants individually. Never infer success for them from another page.
 
+### Icon button sizing
+
+Use the shared Button. Use `size="icon"` alongside an input. For an icon in a compact action group, use `size="sm" iconOnly="always"`. Use `iconOnly="below-sm"` when the text label hides below 40rem. Keep a visible count or label outside icon-only mode. The floating toolbar derives the diameter from its action height. Never set width and height independently in page CSS.
+
+In the rendered page, measure the **inner button** at 320, 393, 820 and 1440 px. Check each width where the label disappears. Require equal width and height within one CSS pixel for circular buttons and verify the icon is centered. Inspect disabled, loading and selected states. Include forms and opened menus. Track embedded clear actions, split buttons, grip handles and canvas tools separately. Record exceptions with evidence. Check for clipped labels and row loss before accepting fixes. A page-level overflow check alone misses these failures.
+
 ## Daily and on-demand UI review
 
 Run daily in the dedicated Codex conversation or whenever Ben asks for a UI review. A named screen takes priority. Use the last successfully reviewed production SHA from the thread as the cursor. Retain unresolved routes on the next pass. If the cursor is absent, inspect the last 24 hours and any backlog. Never discard changes because a scheduled run was missed.

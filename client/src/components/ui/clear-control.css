@@ -132,6 +132,25 @@
 :root :is(.pilot-more,.pilot-filter) > [data-clear-control]:has(> svg:only-of-type):not(.w-full) {
   min-width:32px;
 }
+/* The height of each button size supplies the icon diameter. Keep visible
+   labels and counts outside this rule, including across responsive changes. */
+:root [data-clear-control][data-icon-layout=always] {
+  padding-inline: 0;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+@media (width < 40rem) {
+  :root [data-clear-control][data-icon-layout=below-sm] {
+    padding-inline: 0;
+    width: auto;
+    aspect-ratio: 1;
+    flex-shrink: 0;
+  }
+}
+:root .pilot-more > [data-clear-control] {
+  padding-inline: 0;
+  min-height: 32px;
+}
 :root [data-kit-select]:focus-visible, :root select:focus-visible{
   outline:2px solid currentColor;
   outline-offset:2px;

@@ -976,7 +976,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       aria-label="Add tag"
                       data-testid="input-tag"
                     />
-                    <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" data-testid="button-add-tag">
+                    <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" size="icon" data-testid="button-add-tag">
                       <Plus className="w-4 h-4" />
                     </Button>
                   </div>

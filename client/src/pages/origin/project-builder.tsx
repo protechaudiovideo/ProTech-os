@@ -653,7 +653,7 @@ export default function ProjectBuilder() {
             variant="outline"
             onClick={() => setLoadModalOpen(true)}
             title="Load a saved design"
-            data-testid="button-load-project"
+            iconOnly={configs.length ? undefined : "below-sm"} data-testid="button-load-project"
             className="relative"
           >
             <FolderOpen />
@@ -668,7 +668,7 @@ export default function ProjectBuilder() {
             type="button"
             onClick={() => setSaveModalOpen(true)}
             title="Save design"
-            data-testid="button-save-project"
+            iconOnly="below-sm" data-testid="button-save-project"
           >
             <Save />
             <span className="hidden sm:inline">Save</span>

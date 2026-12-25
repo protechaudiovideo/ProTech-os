@@ -442,7 +442,7 @@ export default function Dashboard() {
             size="sm"
             onClick={() => refreshMutation.mutate()}
             disabled={refreshMutation.isPending}
-            aria-label="Refresh events" data-testid="button-refresh"
+            aria-label="Refresh events" iconOnly="below-sm" data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>

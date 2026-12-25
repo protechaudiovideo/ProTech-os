@@ -1080,7 +1080,7 @@ export default function LocationPage() {
 
   const addFolder = canEdit && location && !folderId && (
     <Button size="sm" variant={phone ? "ghost" : "default"} aria-label="Add Folder"
-      className="max-md:h-10 max-md:w-11 max-md:shrink-0 max-md:p-0 max-md:text-primary"
+      className="max-md:size-10 max-md:shrink-0 max-md:p-0 max-md:text-primary"
       onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
       <FolderPlus className="size-4 md:mr-1.5" />
       {!phone && "Add Folder"}

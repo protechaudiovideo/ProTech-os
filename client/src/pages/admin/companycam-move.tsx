@@ -473,7 +473,7 @@ function PickDialog({ project, onClose, onChanged }: { project: ProjectRow; onCl
         </DialogHeader>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q); setChosen(null); setJobId(null); }}>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer name or address" aria-label="Find a customer" className="min-w-0 flex-1" data-testid="input-companycam-pick-search" />
-          <Button type="submit" size="sm" variant="outline" aria-label="Search"><Search /></Button>
+          <Button type="submit" variant="outline" size="icon" aria-label="Search"><Search /></Button>
         </form>
         <ul className="max-h-64 divide-y overflow-y-auto rounded-md border text-sm" data-testid="list-companycam-pick">
           {isFetching && !data ? <li className="px-3 py-2 text-muted-foreground">Looking…</li> : null}
