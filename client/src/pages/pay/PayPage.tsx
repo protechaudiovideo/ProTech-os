@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { ArrowLeft, Building2, CheckCircle2, Clock, CreditCard, FileText, Loader2, Printer } from 'lucide-react';
+import { StatusBadge } from '@/components/ds/status-badge';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,11 +65,6 @@ function LoadError({ error }: { error: unknown }) {
       {error instanceof ApiError && error.status === 404 ? 'This payment link is not valid. Please ask ProTech for a new one.' : 'This page could not load. Please try again in a moment.'}
     </CardContent></Card>
   );
-}
-
-function Pill({ tone, children, testId }: { tone: 'good' | 'warn' | 'bad' | 'muted'; children: ReactNode; testId?: string }) {
-  const cls = { good: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300', bad: 'bg-red-500/15 text-red-800 dark:text-red-300', muted: 'bg-muted text-muted-foreground' }[tone];
-  return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', cls)} data-testid={testId}>{children}</span>;
 }
 
 export function PayPage({ token }: { token: string }) {
@@ -136,15 +132,19 @@ export function PayPage({ token }: { token: string }) {
     <Shell>
       <Card data-testid="card-invoice-summary">
         <CardContent className="space-y-3 py-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{inv.kindLabel === 'Invoice' ? 'Invoice' : inv.kindLabel + ' invoice'}</div>
-              <h1 className="text-xl font-semibold" data-testid="text-invoice-number">{inv.number}</h1>
-              <div className="text-sm text-muted-foreground">{data.customer.name}{data.job ? ` · ${data.job.name}` : ''}</div>
+          <div className="[overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <div className="min-w-0 flex-[1_1_8rem]">
+                <div className="text-xs uppercase tracking-wide text-muted-foreground">{inv.kindLabel === 'Invoice' ? 'Invoice' : inv.kindLabel + ' invoice'}</div>
+                <h1 className="text-xl font-semibold" data-testid="text-invoice-number">{inv.number}</h1>
+              </div>
+              <StatusBadge tone={inv.status === 'paid' ? 'ok' : inv.status === 'void' ? 'neutral' : inv.overdue ? 'danger' : 'warn'} dot={false} testId="status-invoice">
+                {inv.overdue && inv.status !== 'paid' ? 'Overdue' : STATUS_TEXT[inv.status] ?? inv.status}
+              </StatusBadge>
             </div>
-            <Pill tone={inv.status === 'paid' ? 'good' : inv.status === 'void' ? 'muted' : inv.overdue ? 'bad' : 'warn'} testId="status-invoice">{inv.overdue && inv.status !== 'paid' ? 'Overdue' : STATUS_TEXT[inv.status] ?? inv.status}</Pill>
+            <div className="text-sm text-muted-foreground">{data.customer.name}{data.job ? ` · ${data.job.name}` : ''}</div>
           </div>
-          <div className="text-sm">{inv.label}</div>
+          <div className="text-sm [overflow-wrap:anywhere]">{inv.label}</div>
           <div className="rounded-lg bg-muted/60 p-4">
             <div className="text-xs text-muted-foreground">{inv.status === 'paid' ? 'Paid in full' : 'Amount due'}</div>
             <div className="text-3xl font-semibold tabular-nums" data-testid="text-amount-due">{money(inv.status === 'paid' ? inv.amountCents : inv.balanceCents)}</div>

@@ -1,3 +1,5 @@
+import { Segmented } from '@/components/ds/segmented';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 import { InventoryReview, SourceReview } from './source-review';
@@ -6,7 +8,7 @@ import { ReleaseHandoff } from "./release-handoff";
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ChevronDown, CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
+import { CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ApiError, get, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -62,8 +64,8 @@ const stamp = (s: string | null) => s ? new Date(s).toLocaleString(undefined,{mo
 function Row({name, subtitle, tag, tone, children}: {
   name:string, subtitle:string, tag:string, tone?:'ok'|'warn'|'bad', children:ReactNode
 }) {
-  return <details className="group">
-    <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 hover:bg-accent [&::-webkit-details-marker]:hidden">
+  return <details>
+    <DisclosureSummary className="min-h-16 px-3.5 py-2.5 hover:bg-accent" contentClassName="flex items-center gap-2">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium leading-5">{name}</span>
         <span className="mt-0.5 block text-xs leading-4 text-ink-muted">{subtitle}</span>
@@ -72,8 +74,7 @@ function Row({name, subtitle, tag, tone, children}: {
         tone === 'ok' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' :
         tone === 'bad' ? 'bg-destructive/10 text-destructive' :
         tone === 'warn' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted text-ink-muted')}>{tag}</span>
-      <ChevronDown className="size-4 shrink-0 text-ink-muted group-open:rotate-180" aria-hidden />
-    </summary>
+    </DisclosureSummary>
     <div className="space-y-2 px-3.5 pb-4 text-[13px] leading-5 text-ink-muted">{children}</div>
   </details>;
 }
@@ -281,10 +282,16 @@ export function IntegrationHealthPage() {
             <div key={name}><span className="mb-1 block text-xl font-semibold tabular-nums text-foreground">{value??'—'}</span>{name}</div>)}
         </div>
         <ReleaseHandoff/>
-        <div className="flex gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Health views">
-          {(Object.keys(tabs) as Tab[]).map(t=><button key={t} className="min-h-10 min-w-0 flex-1 rounded-lg text-[12px] font-medium text-ink-muted aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm sm:text-sm" aria-pressed={tab===t}
-            onClick={()=>{setTab(t);setSearch('');setAttention(false);save.reset();}} disabled={save.isPending}>{tabs[t]}</button>)}
-        </div>
+        <fieldset className="min-w-0" disabled={save.isPending}>
+          <Segmented<Tab>
+            aria-label="Health views"
+            className="flex w-full"
+            size="compact"
+            options={(Object.keys(tabs) as Tab[]).map(value => ({ value, label: tabs[value] }))}
+            value={tab}
+            onChange={next => { setTab(next); setSearch(''); setAttention(false); save.reset(); }}
+          />
+        </fieldset>
         <p className="text-[13px] leading-5 text-ink-muted">{info[tab]}</p>
         <PageTools
           search={

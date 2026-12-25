@@ -7,7 +7,7 @@ import { format, parseISO, isSameDay, addDays, addWeeks, startOfWeek } from "dat
 import { useState } from "react";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
-import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
+import { Segmented } from "@/components/ds/segmented";
 
 interface CalendarEvent {
   id: string;
@@ -75,16 +75,18 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
           <Calendar className="h-4 w-4 shrink-0 text-brand" />
           <h2 className="truncate text-[15px] font-semibold leading-5">{googleConnected ? "Team schedule" : "Team leave"}</h2>
         </div>
-        <Segmented label="Calendar view" className="shrink-0">
-          <Segment active={viewMode === "weekly"} onClick={() => setViewMode("weekly")} data-testid="button-view-weekly">
-            <CalendarDays />
-            Week
-          </Segment>
-          <Segment active={viewMode === "daily"} onClick={() => setViewMode("daily")} data-testid="button-view-daily">
-            <CalendarClock />
-            Day
-          </Segment>
-        </Segmented>
+        <Segmented<ViewMode>
+          aria-label="Calendar view"
+          value={viewMode}
+          onChange={setViewMode}
+          fill={false}
+          size="compact"
+          className="shrink-0"
+          options={[
+            { value: "weekly", label: <><CalendarDays aria-hidden />Week</>, testId: "button-view-weekly" },
+            { value: "daily", label: <><CalendarClock aria-hidden />Day</>, testId: "button-view-daily" },
+          ]}
+        />
       </div>
 
       {(leave.isError || (googleConnected && google.isError)) && (

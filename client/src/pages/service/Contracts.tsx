@@ -32,6 +32,13 @@ const day = (d?: string) =>
     : 'Unconfirmed';
 const label = (s: string) =>
   planTier(s)?.name ?? monitoringOffers.find((o) => o.key === s)?.name ?? s?.replaceAll('_', ' ');
+// Keep form names and option values stable while presenting sentence-case labels.
+function fieldLabel(key: string) {
+  return key.replaceAll('_', ' ')
+    .replace(/[a-z][A-Z]/g, (pair) => pair[0] + ' ' + pair[1].toLowerCase())
+    .replace(/\bid\b/g, 'ID')
+    .replace(/^./, (initial) => initial.toUpperCase());
+}
 type Contract = {
   id: string;
   number: number;
@@ -153,8 +160,8 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
         <summary className="cursor-pointer py-2.5 font-medium text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</summary>
         <div className={formGrid}>
           {keys.map((k) => (
-            <label key={k} className="capitalize">
-              {label(k)}
+            <label key={k}>
+              {fieldLabel(k)}
               <select
                 className={input}
                 value={filters[k] ?? ''}
@@ -330,7 +337,6 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
           {d.admin && (
             <Segmented
               aria-label="Contract view"
-              className="max-md:[&>button]:flex-auto max-md:[&>button>span]:px-2"
               options={[
                 { value: 'list', label: 'Agreements' },
                 { value: 'Transition', label: 'Transition' },
@@ -373,7 +379,7 @@ function Field({
     <label>
       {title}
       <input
-        className={input}
+        className={type === 'date' || type === 'datetime-local' ? input + ' dark:[color-scheme:dark]' : input}
         name={name}
         type={type}
         step={type === 'number' ? 'any' : undefined}
@@ -397,10 +403,10 @@ function Terms() {
       <Field name="responseMinutes" type="number" title="Response minutes" />
       <Field name="urgentDays" type="number" title="Urgent visit days" />
       <Field name="hours" title="Support hours" />
-      <Field name="staffed" title="Staffed weekdays and hours (0–6, e.g. 1–5 9–17)" />
+      <Field name="staffed" title="Staffing (days 0–6, e.g. 1–5 9–17)" />
       {['channels', 'supportOwner', 'authorizationOwner', 'labor', 'tripFee', 'monitoring', 'priority', 'updates'].map(
         (k) => (
-          <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1')} />
+          <Field key={k} name={k} title={fieldLabel(k)} />
         ),
       )}
       <label>
@@ -607,9 +613,9 @@ function Enroll({ enabled }: { enabled: boolean }) {
         <label>
           Cadence
           <select className={input} value={cadence} onChange={(e) => period(e.target.value)}>
-            {!alarm && <option>annual</option>}
-            <option>monthly</option>
-            <option>quarterly</option>
+            {!alarm && <option value="annual">Annual</option>}
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
           </select>
         </label>
         <Field
@@ -632,7 +638,7 @@ function Enroll({ enabled }: { enabled: boolean }) {
           Billing owner
           <select className={input} name="billingOwner">
             {['manual', 'external', 'complimentary', 'stripe'].map((k) => (
-              <option key={k}>{k}</option>
+              <option key={k} value={k}>{fieldLabel(k)}</option>
             ))}
           </select>
         </label>
@@ -640,7 +646,7 @@ function Enroll({ enabled }: { enabled: boolean }) {
         <Field name="proposalRef" title="Proposal reference" />
         <Field name="jobId" title="Linked project ID" />
         {['starts', 'ends', 'paidThrough', 'freeUntil', 'nextBill'].map((k) => (
-          <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1')} type="date" />
+          <Field key={k} name={k} title={fieldLabel(k)} type="date" />
         ))}
         <Field name="credit" title="Remaining credit ($)" type="number" />
         <Field name="provider" title="Provider" />
@@ -683,9 +689,7 @@ function Facts({ data }: { data: Record<string, unknown> }) {
         .filter(([, v]) => v != null && v !== '')
         .map(([k, v]) => (
           <div className="min-w-0" key={k}>
-            <dt className="text-xs capitalize text-muted-foreground">
-              {k.replaceAll('_', ' ').replace(/([A-Z])/g, ' $1')}
-            </dt>
+            <dt className="text-xs text-muted-foreground">{fieldLabel(k)}</dt>
             <dd className="whitespace-pre-wrap">
               {typeof v === 'object' ? (
                 Array.isArray(v) ? (
@@ -824,7 +828,7 @@ function Actions({ d }: { d: Details }) {
                   'cancellation',
                   'handoff',
                 ].map((k) => (
-                  <option key={k}>{k}</option>
+                  <option key={k} value={k}>{fieldLabel(k)}</option>
                 ))}
               </select>
             </label>
@@ -842,7 +846,7 @@ function Actions({ d }: { d: Details }) {
           {a === 'handoff' && (
             <>
               {['contact', 'network', 'documentation', 'punchList', 'responsibilities'].map((k) => (
-                <Field key={k} name={k} title={k.replace(/([A-Z])/g, ' $1') + ' (no credentials)'} required />
+                <Field key={k} name={k} title={fieldLabel(k) + ' (no credentials)'} required />
               ))}
               <Field type="date" name="estimate" title="Estimated Day 1" />
             </>
@@ -908,9 +912,9 @@ function Actions({ d }: { d: Details }) {
               <label>
                 Cadence
                 <select className={input} name="cadence" defaultValue={c.cadence}>
-                  <option>annual</option>
-                  <option>monthly</option>
-                  <option>quarterly</option>
+                  <option value="annual">Annual</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
                 </select>
               </label>
               {a === 'change' && (
@@ -1152,12 +1156,12 @@ export function TicketActions({
                 Channel
                 <select name="channel" className={input}>
                   {['staff', 'phone', 'text', 'email', 'in_person'].map((k) => (
-                    <option key={k}>{k}</option>
+                    <option key={k} value={k}>{fieldLabel(k)}</option>
                   ))}
                 </select>
               </label>
               {['sourceRef', 'system', 'nextAction', 'waiting', 'escalation', 'parts', 'photoRef'].map((k) => (
-                <Field key={k} title={k.replace(/([A-Z])/g, ' $1')} name={k} />
+                <Field key={k} title={fieldLabel(k)} name={k} />
               ))}
               <Field name="updateBy" title="Next update due" type="datetime-local" />
               {p.runs && (
@@ -1176,7 +1180,7 @@ export function TicketActions({
                       'monitoring',
                       'billable',
                     ].map((k) => (
-                      <option key={k}>{k}</option>
+                      <option key={k} value={k}>{fieldLabel(k)}</option>
                     ))}
                   </select>
                 </label>

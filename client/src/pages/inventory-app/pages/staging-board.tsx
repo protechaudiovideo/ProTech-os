@@ -1,3 +1,4 @@
+import { formSelect } from '@/pages/clean-kit';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -241,7 +242,7 @@ export function StagingBoard({
           {dialog === 'project' ? (
             <select
               aria-label="Materials list"
-              className="min-w-0 w-full"
+              className={formSelect + ' min-w-0'}
               value=""
               onChange={(e) => {
                 if (e.target.value) go('/staging?projectId=' + encodeURIComponent(e.target.value));

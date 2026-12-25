@@ -1,6 +1,7 @@
 // Admin → Data move (Phase 6, docs/phase-6-plan.md): copy each Replit app's production data into
 // ProTech OS. Sources are only read. The worker copies in the background (every minute, ~4 minutes at
 // a time) and this page shows progress, the checks and who or what could not be matched.
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Tag } from '../clean-kit';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -114,7 +115,7 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
           <div>
             <h2 className="text-[15px] font-semibold leading-5">{app.label}</h2>
             <details className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
-              <summary className="cursor-pointer py-1">{app.configured ? 'Source configured' : 'Connection required'}</summary>
+              <DisclosureSummary className="py-1">{app.configured ? 'Source configured' : 'Connection required'}</DisclosureSummary>
               {app.configured ? (
                 <span className="inline-flex items-center gap-1.5" data-testid={`text-configured-${app.key}`}><CheckCircle2 className="size-3.5 text-primary" /> <code className="text-xs">{app.envVar}</code> is set.</span>
               ) : (
@@ -189,7 +190,7 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
         )}
         {Object.keys(app.notCopied).length > 0 && (
           <details className="text-muted-foreground">
-            <summary className="cursor-pointer">Not copied on purpose</summary>
+            <DisclosureSummary className="py-0">Not copied on purpose</DisclosureSummary>
             <ul className="mt-1 list-disc pl-5">{Object.entries(app.notCopied).map(([t, why]) => <li key={t}><code className="text-xs">{t}</code>: {why}</li>)}</ul>
           </details>
         )}

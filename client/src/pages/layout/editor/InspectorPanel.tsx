@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 // The editor's right panel (ported from the standalone RightPanel): what is selected (devices, a room, a cable run,
 // the legend) or the plan's details, and the device palette (LAY-11 to LAY-20, LAY-31, LAY-33, LAY-35, LAY-15).
 import { useMemo, useState, type ReactNode } from 'react';
@@ -303,10 +304,10 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
       {floorId && onGenerate && <Button variant="secondary" className="mb-2 w-full" data-testid="button-auto-generate" onClick={onGenerate}>
         <Sparkles className="size-4" /> Auto-generate
       </Button>}
-      <div className="relative mb-2">
+      <SearchSurface variant="inline" className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input className={cn('min-w-0 pl-8', onPicked && 'h-11 md:text-base')} placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
-      </div>
+      </SearchSurface>
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
       {CATEGORIES.map((cat) => {

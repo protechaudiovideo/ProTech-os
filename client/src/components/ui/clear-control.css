@@ -1,0 +1,193 @@
+/* A single system-font scale for controls. A form's reading text, amounts and
+   headings continue to use the content hierarchy. Never stretch the row. */
+:root {
+  --control-text: .875rem;
+  --control-leading: 1.25rem;
+  --control-gap: .375rem;
+  --control-inset: .75rem;
+  --control-pill: 999px;
+  --action-blue: #0079cc;
+  --action-label: #fff;
+  --control-face: hsl(var(--foreground) / .07);
+  --control-shine: inset 0 1px 1px rgb(255 255 255 / .18), inset 0 0 0 1px hsl(var(--foreground) / .12);
+}
+:root :is([data-clear-control], [data-design-search] input, input[type=search], .fl-root .btn,
+    select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [role=combobox], [role^=menuitem], [role=option],
+    button[aria-haspopup=menu]:not(.pilot-trigger), [data-clear-menu] [role^=menuitem] > span) {
+  font-family:var(--app-font-sans) !important;
+  font-size:var(--control-text) !important;
+  line-height:var(--control-leading);
+  letter-spacing:-.01em;
+}
+:root :is(input:not([type=file]),textarea)::placeholder {
+  font-family:var(--app-font-sans);
+  font-size:var(--control-text) !important;
+  letter-spacing:-.01em;
+}
+:root :is([data-clear-control], .fl-root .btn, [data-design-search], input[type=search],
+  select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [data-kit-select]) {
+  border-radius:var(--control-pill) !important;
+}
+:root :is([data-clear-control], .fl-root .btn) {
+  gap:var(--control-gap);
+  isolation:isolate;
+  font-weight:500;
+}
+/* Native calendar indicators need to follow the app theme, even when the device differs. */
+:root.dark input:is([type=date], [type=time], [type=datetime-local]) { color-scheme: dark; }
+@media (max-width: 767px) {
+  /* Only the floating action is opaque. Never paint a strip behind the search. */
+  :root .pilot-dock .pilot-action [data-clear-control]:is([data-clear-control=outline],[data-clear-control=secondary],[data-clear-control=ghost]) {
+    background-color:color-mix(in srgb, hsl(var(--surface)) 92%, hsl(var(--foreground)));
+    box-shadow: 0 2px 8px rgb(0 0 0 / .14);
+  }
+}
+/* Quiet secondary controls. Glass is reserved for search and navigation. */
+
+:root.dark { --control-face: rgb(255 255 255 / .095); }
+:root :is([data-clear-control], .fl-root .btn, .btn-primary) {
+  border-color: transparent;
+  box-shadow: none;
+  transition: background-color 130ms ease, color 130ms ease, filter 130ms ease, scale 140ms ease;
+}
+:root :is([data-clear-control=outline],[data-clear-control=select],.fl-root .btn:not(.btn-primary,.btn-danger,.btn-signal)) {
+  background: var(--control-face);
+  color: hsl(var(--foreground));
+}
+:root [data-clear-control=secondary]:not(.text-destructive) {
+  color: hsl(var(--brand-ink));
+  background: hsl(var(--brand) / .11);
+}
+:root :is(.pilot-more,.pilot-filter) > [data-clear-control] {
+  background-color:var(--control-face);
+  color:hsl(var(--foreground));
+}
+:root [data-clear-control=link] {color:hsl(var(--brand-ink))}
+:root :is([data-clear-control=default],.fl-root .btn-primary,.btn-primary):not(.bg-destructive,.text-destructive) {
+  background:var(--action-blue);
+  color:var(--action-label);
+  font-weight:600;
+  text-shadow:0 1px 2px rgb(0 65 112 / .28);
+}
+:root :is([data-clear-control=default],.btn-primary) svg { color:inherit; }
+:root :is([data-clear-control], [data-clear-menu]) svg.lucide {stroke-width:1.8}
+:root :is([data-clear-control],.btn-primary):focus-visible {outline:2px solid hsl(var(--brand-ink)); outline-offset:2px}
+@media (hover:hover) {
+  :root :is([data-clear-control=ghost],[data-clear-control=outline],[data-clear-control=select]):hover:not(:disabled) {
+    background-color:hsl(var(--foreground) / .15);
+  }
+  :root [data-clear-control=default]:hover:not(:disabled) {filter:brightness(.95)}
+}
+:root [data-sidebar=content] [data-sidebar=menu-button] > svg:first-child {
+  color:hsl(var(--brand-ink));
+  width:17px;height:17px;stroke-width:1.85;
+}
+:root [data-sidebar=content] [data-sidebar=menu-button] {
+  border-radius:10px;
+  gap:10px;
+}
+:root [data-sidebar=content] [data-sidebar=menu-button]:is(:hover,[data-active=true]) {
+  background-color:var(--control-face);
+  color:hsl(var(--foreground));
+}
+:root [data-sidebar=content] [data-sidebar=menu-button][data-active=true] {font-weight:600}
+:root.dark [data-slot=sidebar-inner], :root.dark [data-testid=apps-panel] {
+  background-color:#1c1c20;
+}
+:root.dark [data-slot=sidebar-inner] [data-sidebar=content] {background:transparent}
+:root :is([data-sidebar=header],[data-sidebar=footer]) {background-color:transparent}
+:root [data-sidebar=group-label] {font-weight:600;color:hsl(var(--ink-muted))}
+:root [data-shell-main] :is(label,h1,h2,h3,button,[role=tab],input,textarea):not(.font-mono,[data-proposal-document] *,[contenteditable] *) {
+  font-family:var(--app-font-sans);
+}
+:root [data-clear-control=select] {
+  padding-inline:var(--control-inset) .625rem;
+  font-weight:400;
+}
+:root select:not([multiple],[size]:not([size="1"]),[data-kit-off] *) {
+  padding-inline:var(--control-inset) 2rem;
+  border-color:transparent;
+  background-color:var(--control-face);
+  box-shadow:none;
+}
+:root :is([data-design-search], input[type=search]:not([data-design-search] *)) {
+  box-shadow:var(--control-shine);
+}
+:root [data-design-search]:focus-within {
+  outline:1px solid hsl(var(--foreground) / .48);
+  outline-offset:1px;
+}
+:root [data-design-search] input {
+  background:transparent;
+  border-color:transparent;
+  box-shadow:none;
+}
+:root :is(.pilot-filter,.pilot-more) > [data-clear-control] {
+  padding-inline:10px;
+}
+:root :is(.pilot-more,.pilot-filter) > [data-clear-control]:has(> svg:only-of-type):not(.w-full) {
+  min-width:32px;
+}
+:root [data-kit-select]:focus-visible, :root select:focus-visible{
+  outline:2px solid currentColor;
+  outline-offset:2px;
+}
+@media (pointer:coarse) {
+  /* Keep the resting labels aligned. Use the iOS editing size on focus. */
+  :root input:is([type=search],[type=text],[type=email],[type=tel]):focus, :root [data-design-search] input:focus {
+    font-size:max(16px,1rem) !important;
+  }
+}
+@media (forced-colors:active), (prefers-contrast:more), (prefers-reduced-transparency:reduce) {
+  :root :is([data-clear-control],[data-design-search],.fl-root .btn,select){
+    background:Canvas;
+    color:CanvasText;
+    outline:1px solid CanvasText;
+    box-shadow:none;
+  }
+}
+
+:root [data-clear-control] :is(.text-xs,.text-sm,.text-base):not([role=status], [data-slot=badge]),
+:root [data-clear-control] > span:only-child:not(.sr-only),
+:root :is(button.btn, a.btn, button[role=tab]:not(.board-pick-chip), .seg > button, .tb-btn, button.nav-pill) {
+  font-size:var(--control-text) !important;
+}
+:root .pilot-dock :is([data-design-search] input, [data-clear-control]) {
+  font-size:var(--control-text) !important;
+}
+@media (pointer:coarse) {
+  :root .pilot-dock [data-design-search] input:focus {font-size:max(16px,1rem)!important}
+}
+:root [data-design-search] [type=search]::placeholder {opacity:1;color:hsl(var(--ink-muted))}
+:root [data-clear-control]:not([data-clear-control=default])[aria-pressed=true] { color:hsl(var(--brand-ink,var(--primary))); }
+:root [data-clear-control]:not([data-clear-control=default]):is([aria-pressed=true],[data-state=open]) {
+  background:hsl(var(--foreground) / .14);
+}
+:root input:not([type=search], [type=range], [type=color], [type=file], [type=checkbox], [type=radio], [aria-invalid=true]).border-input:not(:focus),
+:root textarea.border-input:not(:focus,[aria-invalid=true]) {
+  background-color:hsl(var(--foreground) / .045);
+  border-color:hsl(var(--foreground) / .23);
+}
+:root [role=group] > button[aria-pressed]:not([data-clear-control]) {
+  font-size:var(--control-text);
+}
+:root[data-solid-surfaces] :is([data-clear-control], [data-design-search]) { box-shadow:none; }
+
+@media (prefers-reduced-motion:no-preference) {
+  :root :is(select,.fl-root .btn,[data-clear-control]):not([aria-expanded=true]):active:not(:disabled){scale:.985}
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :root [data-clear-control] {transition:none}
+}
+@media (prefers-contrast:more) {
+  :root {--action-blue:#096bb4}
+  :root :is([data-clear-control=default],.btn-primary):not(.bg-destructive,.text-destructive) {background:var(--action-blue);color:white;}
+}
+@media (forced-colors:active) {
+  :root [data-clear-control] {text-shadow:none;outline:1px solid ButtonText}
+}
+
+/* A destructive confirmation must not inherit the standard action fill. */
+:root [data-clear-control].text-destructive { color:hsl(var(--destructive)); }
+:root [data-clear-control].bg-destructive { background:hsl(var(--destructive)); color:hsl(var(--destructive-foreground)); }

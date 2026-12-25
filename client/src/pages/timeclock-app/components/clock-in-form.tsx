@@ -169,7 +169,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               control={form.control}
               name="locationType"
               render={({ field }) => (
-                <FormItem className="space-y-0">
+                <FormItem className="gap-y-0">
                   <FormLabel className="mb-1.5 block text-[12px] font-medium leading-4 text-ink-muted">
                     Location Type <span className="text-destructive">*</span>
                   </FormLabel>
@@ -200,7 +200,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                 control={form.control}
                 name="projectId"
                 render={({ field }) => (
-                  <FormItem className="space-y-0">
+                  <FormItem className="gap-y-0">
                     <FormLabel className="mb-1.5 block text-[12px] font-medium leading-4 text-ink-muted">
                       Select Project/Job {requiresProject && <span className="text-destructive">*</span>}
                     </FormLabel>
@@ -235,7 +235,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                 control={form.control}
                 name="notes"
                 render={({ field }) => (
-                  <FormItem className="space-y-1">
+                  <FormItem className="gap-y-1">
                     <FormLabel className="sr-only">Notes (optional)</FormLabel>
                     <FormControl>
                       <Textarea

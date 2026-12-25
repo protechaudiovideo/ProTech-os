@@ -47,7 +47,7 @@ function InvoiceDetail({ id }: { id: string }) {
     <div className="mx-auto max-w-4xl space-y-3">
       <PageHeader title={`Invoice ${i.number}`} description={`${i.kindLabel} · ${i.label}`} testId="text-invoice-title"
         actions={<InvoiceChip inv={i} />} className="mb-2" />
-      <StatLine className="mb-0" items={[['Amount', usd(i.amountCents)], ['Paid', usd(i.paidCents)], ['Balance', usd(i.balanceCents)], ['Due', i.dueDate ? shortDay(i.dueDate) : '—']].map(([k, v]) => ({ label: k, value: v, testId: `text-invoice-${k.toLowerCase()}` }))} />
+      <StatLine className="mb-2 max-sm:[&_dl]:w-full max-sm:[&_dl]:flex-wrap max-sm:[&_dl>div]:flex-auto max-sm:[&_dl>div]:min-w-max max-sm:[&_dl>div]:px-1.5" items={[['Amount', usd(i.amountCents)], ['Paid', usd(i.paidCents)], ['Balance', usd(i.balanceCents)], ['Due', i.dueDate ? shortDay(i.dueDate) : '—']].map(([k, v]) => ({ label: k, value: v, testId: `text-invoice-${k.toLowerCase()}` }))} />
       <div className="grid gap-5 md:grid-cols-3">
         <div className="space-y-4 md:col-span-2">
           <Section>
@@ -80,14 +80,14 @@ function InvoiceDetail({ id }: { id: string }) {
               {open && i.sentAt && <FollowUpControl subject="invoices" id={i.id} hold={i.followUpHold} pending={i.pendingCents > 0} />}
               {!inFlight && !i.sentAt && i.sendState !== 'awaiting_approval' && !i.pendingCents && (
                 <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/invoices/${i.id}/send`), data.permissions.admin ? 'Check the delivery status on this invoice' : 'Sent to Ben for approval')} data-testid="button-send-invoice">
-                  <Send /> {data.permissions.admin ? 'Email it now' : 'Ask Ben to send it'}
+                  <Send /> {data.permissions.admin ? 'Email now' : 'Ask Ben to send it'}
                 </Button>
               )}
-              {!i.sentAt && !inFlight && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/invoices/${i.id}/mark-sent`), 'Marked as sent')} data-testid="button-mark-sent">I sent the link myself</Button>}
+              {!i.sentAt && !inFlight && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/invoices/${i.id}/mark-sent`), 'Marked as sent')} title="I sent the link myself" data-testid="button-mark-sent">Mark as sent</Button>}
               <Button size="sm" onClick={() => setPaying(true)} data-testid="button-record-payment"><Wallet /> Record a payment</Button>
               {data.permissions.admin && !inFlight && !i.pendingCents && (i.paidCents === 0 || (i.sentAt && data.customer?.email)) && (
-                <details>
-                  <summary className="cursor-pointer px-2 py-2 text-sm">Invoice actions</summary>
+                <details className="open:w-full">
+                  <summary className="cursor-pointer px-2 py-1.5 text-sm">Invoice actions</summary>
                   {i.sentAt && data.customer?.email && data.delivery && <InvoiceDelivery id={i.id} number={i.number}
                     delivery={data.delivery} balance={i.balanceCents} email={data.customer.email} review={false} />}
                   {i.paidCents === 0 && <Button size="sm" variant="ghost" className="text-destructive" data-testid="button-void-invoice"

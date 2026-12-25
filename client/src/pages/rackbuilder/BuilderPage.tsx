@@ -1,3 +1,4 @@
+import { SearchSurface } from '@/components/ui/design-surface';
 import { PageHeader } from '@/components/page-chrome';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 // The one-screen rack builder (D-42, plan 5.10): left the short device list and "From this job" (Add all); centre the
@@ -558,10 +559,10 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
       )}
       <section>
         <h2 className="mb-1.5 text-sm font-semibold">Devices</h2>
-        <div className="relative mb-2">
+        <SearchSurface variant="inline" className="relative mb-2">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" className="pl-8" aria-label="Search devices" data-testid="input-device-search" />
-        </div>
+        </SearchSurface>
         <ul className="space-y-1">
           {shown.map((d) => (
             <li key={d.id}>

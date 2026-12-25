@@ -142,7 +142,7 @@ export default function Opportunities() {
             title="No opportunities yet"
             action={
               !ws.clients.length && (
-                <Link className="btn btn-primary" to="/clients?new=1">
+                <Link className="btn" to="/clients?new=1">
                   Add a client first
                 </Link>
               )

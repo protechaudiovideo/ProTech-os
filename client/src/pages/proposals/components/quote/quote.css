@@ -238,16 +238,11 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.fl-root .le .le-title .select {
+.fl-root .le .le-title .le-group-picker {
   width: auto;
   max-width: 202px;
-  font-size: 12px;
-  background-color: transparent;
-  color: var(--quiet);
-  border-color: transparent;
-}
-.fl-root .le .le-title .select:hover {
-  border-color: var(--rule);
+  height: 32px;
+  gap: 4px;
 }
 .fl-root .le .le-mobile-filter {
   display: none;
@@ -279,13 +274,18 @@
   width: clamp(175px, 30%, 275px);
   margin-left: auto;
 }
-.fl-root .le .le-search input {
-  border-radius: 30px;
-  font-size: 13px;
+.fl-root .le-search .input-affix {
+  width: 100%;
+  min-width: 0;
+}
+.fl-root .le .le-search .input-affix > .input,
+.fl-root .le .le-search .input-affix > .input:focus {
   min-height: 34px;
   height: 34px;
   background: transparent;
-  border: 1px solid var(--fl-line-strong);
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
 }
 .fl-root .le-catalog {
   position: relative;
@@ -661,13 +661,11 @@
   .fl-root .le-title h2 {
     display: none;
   }
-  .fl-root .le .le-title .select {
-    display: block;
+  .fl-root .le .le-title .le-group-picker {
+    display: flex;
     min-width: 0;
     max-width: none;
-    border: 1px solid var(--rule);
     flex: 1;
-    color: var(--fl-ink);
   }
   .fl-root .le-main {
     padding: 12px;
@@ -872,12 +870,10 @@
     flex-wrap: nowrap;
   }
   .fl-root .le .le-search input {
-    font-size: 12px;
     padding-right: 2px;
   }
-  .fl-root .le .le-title .select {
-    padding-left: 7px;
-    padding-right: 24px;
+  .fl-root .le .le-title .le-group-picker {
+    padding-inline: 8px;
   }
   .fl-root .le .le-catalog input {
     font-size: 12px;
@@ -954,7 +950,7 @@
   .fl-root .le .le-search input {
     text-overflow: ellipsis;
   }
-  .fl-root .le .le-title .select {
+  .fl-root .le .le-title .le-group-picker {
     max-width: calc(50% - 4px);
   }
 }
@@ -984,12 +980,10 @@
     width: 30px;
     padding-inline: 4px;
   }
-  .fl-root .le .le-search input,
   .fl-root .le .le-catalog input {
     font-size: 16px;
   }
-  .fl-root .le .le-catalog input::placeholder,
-  .fl-root .le .le-search input::placeholder {
+  .fl-root .le .le-catalog input::placeholder {
     font-size: 12px;
   }
 }

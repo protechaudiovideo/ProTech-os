@@ -1,17 +1,5 @@
-// Liquid Glass in ProTech OS (D-46, docs/design-system/README.md "Glass"). The look comes from the vendored kit
-// (components/liquid-glass, bilalgursen/liquid-glass, MIT); this file is the one place the shared components take it
-// from, so the rule for where glass goes lives here:
-//
-// - Only navigation strips, the navigation pill and the search field may draw glass. Action buttons,
-//   form controls, menus, search results, toasts, dialogs and sheets use their solid CSS presentation.
-//   A device preference can enable the renderer for testing but cannot expand that list.
-// - Content stays solid: list rows, cards with data, tables, inputs, long forms, page backgrounds and the
-//   client-facing proposal document. Nothing inside a table row, a ListRow or an element marked `data-glass-off`
-//   (or wrapped in <NoGlass>) is drawn as glass, so a long list never carries a glass layer per row.
-// - Without WebGL2 (or with only a software renderer), before the first frame, and with "reduce transparency" on,
-//   every control keeps its plain CSS look.
-//   The kit freezes its motion under prefers-reduced-motion.
-// - Every glass canvas is aria-hidden and pointer-events: none, so it never takes a tap.
+// Use the library for clear controls, navigation, search and compact popup surfaces.
+// Preserve solid content and system preferences for contrast and transparency.
 import * as React from 'react';
 import { GlassLayer, type GlassOptics } from '@/components/liquid-glass/glass-layer';
 
@@ -61,7 +49,7 @@ const SOLID_MEDIA = '(prefers-reduced-transparency: reduce), (forced-colors: act
 // Test the host itself. A button in a navigation bar is still an ordinary button,
 // and the results next to a search input are still an ordinary menu.
 function isGlassSurface(node: Element): boolean {
-  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search]');
+  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search], [data-clear-menu]');
 }
 
 /**

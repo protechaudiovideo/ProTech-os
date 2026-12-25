@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
@@ -61,7 +62,7 @@ function Activity({ run, expanded }: { run: RouterRun; expanded?: boolean }) {
   const { result, model } = run;
   return (
     <details open={expanded} className="min-w-0 py-2 [overflow-wrap:anywhere]">
-      <summary className="cursor-pointer text-sm">
+      <DisclosureSummary className="py-0">
         <span className="font-medium">{run.query}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-muted">
           {modelLabel(model)}
@@ -69,7 +70,7 @@ function Activity({ run, expanded }: { run: RouterRun; expanded?: boolean }) {
           <Tag tone={run.status === 'failed' ? 'warn' : 'muted'}>{run.status}</Tag>
           {run.costMicros !== null && <span className="ml-auto font-mono">{usage(run.costMicros)}</span>}
         </span>
-      </summary>
+      </DisclosureSummary>
       {run.error && <p className="mt-2 text-destructive">{run.error}</p>}
       {result && (
         <div className="mt-2 space-y-1 rounded-lg bg-surface-sunk p-3 text-[13px]">
@@ -203,7 +204,7 @@ export function OpenRouterCard({ router, connection }: { router: Connection; con
             </dl>
           )}
           <details className="text-sm">
-            <summary className="cursor-pointer text-brand-ink">{data.connected ? 'Manage API key' : 'Enter an API key instead'}</summary>
+            <DisclosureSummary className="py-0 text-brand-ink">{data.connected ? 'Manage API key' : 'Enter an API key instead'}</DisclosureSummary>
             <div className="mt-2 space-y-2">
               <Input aria-label="OpenRouter API key" type="password" autoComplete="new-password" spellCheck={false} value={key}
                 onChange={event => setKey(event.target.value)} placeholder="sk-or-…" />

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FieldStack } from "@/components/ui/field-stack";
+import { DisclosureSummary } from "@/components/ui/disclosure";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -115,19 +117,19 @@ function TemplateForm({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Template Name</Label>
-          <Input
+        <FieldStack>
+          <Label htmlFor="sms-template-name">Template Name</Label>
+          <Input id="sms-template-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g., Consultation Reminder"
             data-testid="input-template-name"
           />
-        </div>
-        <div className="space-y-2">
-          <Label>Event Type</Label>
+        </FieldStack>
+        <FieldStack>
+          <Label htmlFor="sms-event-type">Event Type</Label>
           <Select value={eventType} onValueChange={(value) => setEventType(value as typeof eventType)}>
-            <SelectTrigger data-testid="select-event-type">
+            <SelectTrigger id="sms-event-type" data-testid="select-event-type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -138,26 +140,26 @@ function TemplateForm({
               <SelectItem value="unknown">Any Type</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FieldStack>
       </div>
 
-      <div className="space-y-2">
+      <FieldStack>
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <Label>Message Body</Label>
+          <Label htmlFor="sms-body">Message Body</Label>
           <span className="text-xs text-muted-foreground">
             {charCount} chars / {smsCount} SMS
           </span>
         </div>
-        <Textarea
+        <Textarea id="sms-body"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={5}
           placeholder="Hi {first_name}, this is {sender_name} from {company_name}..."
           data-testid="input-template-body"
         />
-      </div>
+      </FieldStack>
 
-      <div className="space-y-2">
+      <FieldStack>
         <Label htmlFor="sms-tags">Insert a tag</Label>
         <Input type="search" id="sms-tags" value={tagQuery} onChange={e => setTagQuery(e.target.value)} placeholder="Search tags" />
         <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto [&_button]:min-h-9">
@@ -173,24 +175,24 @@ function TemplateForm({
             </Button>
           ))}
         </div>
-      </div>
+      </FieldStack>
 
       <div className="flex items-center gap-6 flex-wrap">
         <div className="flex items-center gap-2">
-          <Switch checked={isActive} onCheckedChange={setIsActive} data-testid="switch-active" />
-          <Label>Active</Label>
+          <Switch id="sms-template-active" checked={isActive} onCheckedChange={setIsActive} data-testid="switch-active" />
+          <Label htmlFor="sms-template-active">Active</Label>
         </div>
         <div className="flex items-center gap-2">
-          <Switch checked={isReplyTemplate} onCheckedChange={setIsReplyTemplate} data-testid="switch-reply-template" />
-          <Label>Reply Template</Label>
+          <Switch id="sms-template-reply" checked={isReplyTemplate} onCheckedChange={setIsReplyTemplate} data-testid="switch-reply-template" />
+          <Label htmlFor="sms-template-reply">Reply Template</Label>
         </div>
       </div>
 
       {isReplyTemplate && (
-        <div className="space-y-2">
-          <Label>Reply Type</Label>
+        <FieldStack>
+          <Label htmlFor="sms-reply-type">Reply Type</Label>
           <Select value={replyType} onValueChange={setReplyType}>
-            <SelectTrigger data-testid="select-reply-type">
+            <SelectTrigger id="sms-reply-type" data-testid="select-reply-type">
               <SelectValue placeholder="Select reply type" />
             </SelectTrigger>
             <SelectContent>
@@ -200,18 +202,18 @@ function TemplateForm({
               <SelectItem value="unknown">Unknown Reply</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FieldStack>
       )}
 
-      <div className="space-y-2">
-        <Label>Priority (higher = preferred)</Label>
-        <Input
+      <FieldStack>
+        <Label htmlFor="sms-priority">Priority (higher = preferred)</Label>
+        <Input id="sms-priority"
           type="number"
           value={priority}
           onChange={(e) => setPriority(parseInt(e.target.value) || 0)}
           data-testid="input-priority"
         />
-      </div>
+      </FieldStack>
 
       {showPreview ? (
         <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
@@ -343,7 +345,7 @@ export default function Templates() {
                             <EditIcon /> Edit
                           </Button>
                           <details>
-                            <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>
+                            <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
                           <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>
@@ -378,7 +380,7 @@ export default function Templates() {
                             <EditIcon /> Edit
                           </Button>
                           <details>
-                            <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>
+                            <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
                           <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>

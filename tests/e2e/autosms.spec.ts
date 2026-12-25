@@ -8,6 +8,18 @@ import { openSection } from './nav';
 
 test.use({ timezoneId: 'America/Los_Angeles' });
 
+async function chooseSettingsSection(page: Page, value: string) {
+  const menu = page.getByTestId('section-picker-autosms');
+  const tab = page.getByTestId('tab-' + value);
+  await expect(menu.filter({visible:true}).or(tab.filter({visible:true})).first()).toBeVisible();
+  if (await menu.isVisible()) {
+    await menu.click();
+    await page.getByTestId('section-option-' + value).click();
+  } else {
+    await tab.click();
+  }
+}
+
 const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).first()).toBeVisible();
 
 async function addEvent(page: Page, title: string, description: string, start: string) {
@@ -151,20 +163,20 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await openSection(page, 'link-settings');
   await expect(page.getByTestId('text-settings-title')).toHaveText('Settings');
   await expect(page.getByTestId('text-notifications')).toContainText('ProTech OS notification');
-  await page.getByTestId('tab-clicksend').click();
+  await chooseSettingsSection(page, 'clicksend');
   await page.getByTestId('provider-details').click();
   await expect(page.getByTestId('input-clicksend-apikey')).toHaveValue('Not set');
   await expect(page.getByTestId('text-outbound-state')).toContainText('Texting is off in ProTech OS');
-  await page.getByTestId('tab-scheduling').click();
+  await chooseSettingsSection(page, 'scheduling');
   await expect(page.getByText('Reminders delayed by more than an hour are marked Missed.')).toBeVisible();
-  await page.getByTestId('tab-calendar').click();
+  await chooseSettingsSection(page, 'calendar');
   await expect(page.getByTestId('text-calendar-status')).toHaveText('Not Connected');
   await expect(page.getByTestId('text-calendar-message')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
   await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations?section=google_calendar');
   await expect(page.getByTestId('button-sync-calendar')).toHaveCount(0);
 
   // SMS-056: rules.
-  await page.getByTestId('tab-rules').click();
+  await chooseSettingsSection(page, 'rules');
   await page.getByTestId('button-new-rule').click();
   await pick(page, 'select-rule-event-type', 'Project');
   await page.getByTestId('input-offset-hours').fill('3');
@@ -175,7 +187,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByText('3h 15m before event').first()).toBeVisible();
 
   // SMS-049: opt-outs (stored normalized, A-SMS-05).
-  await page.getByTestId('tab-optouts').click();
+  await chooseSettingsSection(page, 'optouts');
   await page.getByTestId('input-new-optout').fill(suffix === 'P' ? '215 555 0298' : '215.555.0198');
   await page.getByTestId('button-add-optout').click();
   const shown = suffix === 'P' ? '(215) 555-0298' : '(215) 555-0198';
@@ -184,7 +196,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByText(shown)).toHaveCount(0);
 
   // SMS-035 / SMS-055 / SMS-058: Auto Send, switch on, save; the indicator follows.
-  await page.getByTestId('tab-general').click();
+  await chooseSettingsSection(page, 'general');
   await page.getByTestId('switch-global-send').click();
   await pick(page, 'select-send-mode', 'Auto Send (sends automatically)');
   await page.getByTestId('button-save-settings').click();
@@ -224,9 +236,9 @@ test('role access: virtual assistants work events but not settings; technicians 
   await openSection(page, 'link-settings');
   await expect(page.getByTestId('button-save-settings')).toBeDisabled();
   await expect(page.getByTestId('input-company-name')).toBeDisabled();
-  await page.getByTestId('tab-rules').click();
+  await chooseSettingsSection(page, 'rules');
   await expect(page.getByTestId('button-new-rule')).toHaveCount(0);
-  await page.getByTestId('tab-optouts').click();
+  await chooseSettingsSection(page, 'optouts');
   await expect(page.getByTestId('input-new-optout')).toBeEnabled();
   expect((await page.request.patch('/api/autosms/settings', { data: { companyName: 'x' } })).status()).toBe(403);
 

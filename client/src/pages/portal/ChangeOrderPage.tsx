@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, XCircle } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -65,7 +65,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
       <section className="overflow-hidden rounded-xl border bg-background">
         <div className="h-2 bg-primary" />
         <div className="space-y-2 p-5">
-          <div className="flex flex-wrap items-center gap-2"><Badge variant={state.tone} data-testid="badge-co-state">{state.label}</Badge><span className="text-xs text-muted-foreground">{data.jobName}</span></div>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge tone={state.tone} dot={false} wrap testId="badge-co-state">{state.label}</StatusBadge><span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{data.jobName}</span></div>
           <h1 className="text-2xl font-semibold leading-tight tracking-tight" data-testid="text-co-title">{data.title}</h1>
           <p className="text-3xl font-semibold tabular-nums" data-testid="text-co-total">{usdSigned(data.totalCents)}</p>
           <p className="text-sm text-muted-foreground">{scope ? 'Fixed price for this change.' : data.totalCents < 0 ? 'A credit on your project.' : 'Added to your project.'}</p>

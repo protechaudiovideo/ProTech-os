@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { fieldClass } from '@/components/ui/kit-styles';
+import { formSelect } from '@/pages/clean-kit';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { queryClient as appCache } from '@/lib/queryClient';
@@ -197,7 +197,7 @@ export function ProductCheckDialog({ edit, board, close, path }: {
                       required
                       name="kind"
                       defaultValue=""
-                      className={fieldClass + ' h-9 min-w-0 px-3'}
+                      className={formSelect + ' min-w-0'}
                     >
                       <option value="">Choose a detail</option>
                       <option value="model">Model</option>

@@ -72,8 +72,8 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      // Design system: small grey column titles (12px medium), sentence case.
-      'h-8 px-2 text-left align-middle text-label text-ink-muted [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+      // Single lines stay 32px high. Wrapped labels retain space above and below the text.
+      'h-8 px-2 py-1.5 text-left align-middle text-label text-ink-muted [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
       className,
     )}
     {...props}

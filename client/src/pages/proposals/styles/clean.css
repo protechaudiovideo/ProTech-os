@@ -276,14 +276,14 @@
 }
 
 @media (max-width: 767px) {
-  .fl-root.fl-in-shell .tabs:is([aria-label="Proposal sections"], [aria-label="Catalog sections"]) {
+  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     overflow: visible;
     mask-image: none;
     gap: 4px;
   }
-  .fl-root.fl-in-shell .tabs:is([aria-label="Proposal sections"], [aria-label="Catalog sections"]) .tab {
+  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab {
     white-space: normal;
     justify-content: center;
     padding: 6px 3px;

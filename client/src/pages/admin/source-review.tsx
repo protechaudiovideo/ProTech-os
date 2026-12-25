@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { post } from '@/lib/api';
@@ -91,14 +92,14 @@ export function InventoryReview({demo}: {demo:boolean}) {
           : 'All checked stock and reservation fields match.'}
       </div>}
       {!demo && valid && mismatch.length>0 && details!==undefined && <details>
-        <summary className="cursor-pointer py-2">Item differences · {changes.length + prior.size}</summary>
+        <DisclosureSummary>Item differences · {changes.length + prior.size}</DisclosureSummary>
         {prior.size>0 && <p>{prior.size} only in Replit</p>}
         <ul className="max-h-64 space-y-1 overflow-auto break-words">
           {changes.map((change,i)=><li key={i}>{change}</li>)}
         </ul>
       </details>}
       <details>
-        <summary className="cursor-pointer py-2">Checked fields</summary>
+        <DisclosureSummary>Checked fields</DisclosureSummary>
         {rows.map(g => <p key={g.key}>{g.label} · {g.rows} {g.rows===1?'row':'rows'}</p>)}
       </details>
       <p>Checks include active demand before deductions. Files, prices, audit history and connector activity require separate review.</p>

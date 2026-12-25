@@ -10,8 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // ProTech OS design system (D-45): Apple-style buttons. One solid blue primary per screen; secondary actions are
-        // tinted (soft blue, or soft grey for neutral ones) with no outline; destructive is soft red. Corners are 12px
-        // (rounded-lg is var(--radius)).
+        // tinted (soft blue, or soft grey for neutral ones) with no outline; destructive is soft red. Buttons have capsule ends.
         default: 'btn-primary',
         destructive: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
         // Neutral secondary (Cancel, filters, toolbar actions): soft grey fill, no outline.
@@ -36,7 +35,7 @@ const buttonVariants = cva(
   },
 );
 
-/** Action buttons always use solid design tokens, including links rendered through Slot. */
+/** Keep a single focusable target for buttons and links. */
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
@@ -44,9 +43,14 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
     const Comp = asChild ? Slot : 'button';
-    return <Comp ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+    return (
+      <Comp ref={ref} data-clear-control={variant ?? 'default'}
+        className={cn(buttonVariants({ variant, size }), className)} {...props}>
+        {children}
+      </Comp>
+    );
   },
 );
 Button.displayName = 'Button';

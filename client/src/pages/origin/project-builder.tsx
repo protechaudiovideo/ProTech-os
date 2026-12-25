@@ -1300,7 +1300,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               </>
             )}
 
-            <div className="flex flex-wrap gap-2 items-end w-full sm:contents">
+            <div className="flex flex-wrap gap-1 items-end w-full sm:contents">
               <QuasarField label="Qty" className="w-14 sm:w-[60px] shrink-0">
                 <input
                   type="number"
@@ -1328,8 +1328,8 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                   }}
                 />
               ) : (
-                <QuasarField label="Watts" className="min-w-[92px] flex-1 sm:w-[110px] sm:min-w-0 sm:flex-none">
-                  <div className="flex items-center gap-1 max-sm:w-full max-sm:min-w-0">
+                <QuasarField label="Watts" className="min-w-[114px] flex-1 sm:w-[122px] sm:flex-none [&>div]:pl-1.5 [&>div]:pr-0.5">
+                  <div className="flex w-full min-w-0 items-center gap-1">
                     <input
                       type="number"
                       min="1"
@@ -1348,7 +1348,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                       aria-pressed={!!watchLongWire}
                       data-tap="inline"
                       className={cn(
-                        "shrink-0 rounded border px-1.5 py-0.5 touch:h-8 touch:px-2 text-[10px] font-semibold leading-none transition-colors",
+                        "shrink-0 rounded border px-1 py-0.5 touch:h-8 text-[10px] font-semibold leading-none transition-colors",
                         watchLongWire ? "border-[hsl(var(--o-rust))] bg-[hsl(var(--o-rust))] text-white" : "border-input text-muted-foreground hover:text-foreground",
                       )}
                     >

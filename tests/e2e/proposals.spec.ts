@@ -169,7 +169,8 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page, browser, baseURL 
   });
 
   await test.step('4. keyboard reorder with explicit move controls', async () => {
-    await page.getByLabel('Group lines by').selectOption('none');
+    await page.getByRole('combobox', { name: 'Group lines by' }).click();
+    await page.getByRole('option', { name: 'Ungrouped', exact: true }).click();
     await page.getByRole('button', { name: `Show all fields for ${ids.ampName}` }).click();
     await page.getByRole('button', {name:'Item actions'}).click();
     await page.getByRole('menuitem',{name:'Move down'}).click();

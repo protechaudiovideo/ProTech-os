@@ -1,4 +1,4 @@
-import { choiceTrack, listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
+import { listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
@@ -9,7 +9,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { StatusBadge, type StatusTone, useIsPhone } from "@/components/ds";
+import { Segmented, StatusBadge, type StatusTone, useIsPhone } from "@/components/ds";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -218,23 +218,19 @@ export default function Dashboard() {
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <div role="group" aria-label="Project view" className={cn('flex', choiceTrack)}>
-                {views.map(({ id, label, Icon }) => (
-                  <Button
-                    key={id}
-                    size="icon"
-                    variant="ghost"
-                    aria-label={label}
-                    title={label}
-                    aria-pressed={view === id}
-                    data-testid={`button-projects-${id}-view`}
-                    className={cn("size-10 rounded-sm sm:size-8", view === id ? "bg-brand-soft text-brand-ink hover:bg-brand-soft" : "text-ink-muted")}
-                    onClick={() => changeView(id)}
-                  >
-                    <Icon aria-hidden />
-                  </Button>
-                ))}
-              </div>
+              <Segmented
+                aria-label="Project view"
+                size="icon"
+                fill={false}
+                value={view}
+                onChange={changeView}
+                options={views.map(({ id, label, Icon }) => ({
+                  value: id,
+                  ariaLabel: label,
+                  label: <Icon aria-hidden />,
+                  testId: `button-projects-${id}-view`,
+                }))}
+              />
             </div>
           </div>
 

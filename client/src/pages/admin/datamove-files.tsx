@@ -1,5 +1,6 @@
 // Admin → Data move → Files (Phase 6, docs/phase-6-plan.md "Files"): per app, a one-time import code and the
 // one-line command a person pastes into that Replit app's Shell; what arrived; and the checks.
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Tag } from '../clean-kit';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -97,7 +98,7 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
                   {c.message}
                   {!!c.examples?.length && (
                     <details className="text-xs text-muted-foreground">
-                      <summary className="cursor-pointer">Show {c.examples.length}</summary>
+                      <DisclosureSummary className="py-0">Show {c.examples.length}</DisclosureSummary>
                       <ul className="mt-1 list-disc break-all pl-5">{c.examples.map((e) => <li key={e}>{e}</li>)}</ul>
                     </details>
                   )}
@@ -108,7 +109,7 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
         )}
         {app.codes.length > 0 && (
           <details>
-            <summary className="cursor-pointer text-muted-foreground">Import codes ({app.codes.length})</summary>
+            <DisclosureSummary className="py-0 text-muted-foreground">Import codes ({app.codes.length})</DisclosureSummary>
             <ul className="mt-2 divide-y divide-line rounded-lg border border-line" data-testid={`list-codes-${app.key}`}>
               {app.codes.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">

@@ -1,6 +1,7 @@
 // Admin → Integrations → Client portal (CLP-001): the email and text switches for sending proposals and change orders
 // to clients (both off by default; OUTBOUND_ENABLED must be on too), the send-from address, reminders (off by
 // default) and the default messages. Saved changes are audited.
+import { FieldStack } from '@/components/ui/field-stack';
 import { Link } from 'wouter';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -70,19 +71,19 @@ export function ClientPortalCard() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <h3 className="col-span-full text-sm font-semibold">Sender identity</h3>
-            <div className="space-y-1"><Label htmlFor="cp-from">Send from (verified address)</Label><Input id="cp-from" type="email" value={form.fromEmail} onChange={(e) => set('fromEmail', e.target.value)} placeholder="ben@protechaudiovideo.com" data-testid="input-client-from" /></div>
-            <div className="space-y-1"><Label htmlFor="cp-name">From name</Label><Input id="cp-name" value={form.fromName} onChange={(e) => set('fromName', e.target.value)} /></div>
-            <div className="space-y-1"><Label htmlFor="cp-reply">Replies go to (optional)</Label><Input id="cp-reply" type="email" value={form.replyTo} onChange={(e) => set('replyTo', e.target.value)} /></div>
-            <div className="space-y-1">
+            <FieldStack><Label htmlFor="cp-from">Send from (verified address)</Label><Input id="cp-from" type="email" value={form.fromEmail} onChange={(e) => set('fromEmail', e.target.value)} placeholder="ben@protechaudiovideo.com" data-testid="input-client-from" /></FieldStack>
+            <FieldStack><Label htmlFor="cp-name">From name</Label><Input id="cp-name" value={form.fromName} onChange={(e) => set('fromName', e.target.value)} /></FieldStack>
+            <FieldStack><Label htmlFor="cp-reply">Replies go to (optional)</Label><Input id="cp-reply" type="email" value={form.replyTo} onChange={(e) => set('replyTo', e.target.value)} /></FieldStack>
+            <FieldStack>
               <Label htmlFor="cp-remind">Internal proposal review (days, blank for off)</Label>
               <Input id="cp-remind" inputMode="numeric" value={form.remindAfterDays ?? ''} onChange={(e) => set('remindAfterDays', e.target.value.trim() ? Math.max(1, Math.min(60, Number(e.target.value) || 1)) : null)} data-testid="input-client-remind" />
               <p className="text-xs text-muted-foreground">Up to {form.remindMax} private checks before the owner records a conversation. No messages are sent automatically.</p>
-            </div>
+            </FieldStack>
           </div>
         </div>
         <div className="space-y-3">
-          <div className="space-y-1"><Label htmlFor="cp-pmsg">Proposal message</Label><Textarea id="cp-pmsg" rows={6} value={form.proposalMessage} onChange={(e) => set('proposalMessage', e.target.value)} /></div>
-          <div className="space-y-1"><Label htmlFor="cp-cmsg">Change-order message</Label><Textarea id="cp-cmsg" rows={4} value={form.changeOrderMessage} onChange={(e) => set('changeOrderMessage', e.target.value)} /></div>
+          <FieldStack><Label htmlFor="cp-pmsg">Proposal message</Label><Textarea id="cp-pmsg" rows={6} value={form.proposalMessage} onChange={(e) => set('proposalMessage', e.target.value)} /></FieldStack>
+          <FieldStack><Label htmlFor="cp-cmsg">Change-order message</Label><Textarea id="cp-cmsg" rows={4} value={form.changeOrderMessage} onChange={(e) => set('changeOrderMessage', e.target.value)} /></FieldStack>
           <p className="text-xs text-muted-foreground">{'{firstName}'}, {'{title}'} and {'{number}'} are filled in. The person sending can change the message each time.</p>
         </div>
         <div className="md:col-span-2">

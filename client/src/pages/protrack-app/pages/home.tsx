@@ -1,3 +1,4 @@
+import { Segmented } from "@/components/ds/segmented";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { PageTools } from "@/shell/PageTools";
 import { PackageActionsDialog } from "../components/package-actions-dialog";
@@ -610,19 +611,18 @@ export default function Home() {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 sm:justify-end">
                 {!selectionMode && (
-                  <div className="flex min-w-0 items-center rounded-lg bg-surface-sunk p-0.5 sm:hidden" role="group" aria-label="Package view">
-                    {(["all", "processed"] as const).map(status => {
-                      const active = status === "all" ? statusFilter !== "processed" && statusFilter !== "canceled" : statusFilter === status;
-                      return (
-                        <button key={status} type="button" aria-pressed={active} onClick={() => setStatusFilter(status)}
-                          data-testid={status === "all" ? "button-view-active" : "button-view-processed"}
-                          className={cn("h-8 rounded-sm px-3 text-[13px] font-medium max-[350px]:px-2",
-                            active ? "bg-brand-soft text-brand-ink" : "text-muted-foreground")}>
-                          {status === "all" ? "Active" : "Processed"}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <Segmented<PackageStatus | "all">
+                    aria-label="Package view"
+                    size="compact"
+                    fill={false}
+                    className="min-w-0 sm:hidden"
+                    value={statusFilter === "processed" || statusFilter === "canceled" ? statusFilter : "all"}
+                    onChange={setStatusFilter}
+                    options={[
+                      { value: "all", label: "Active", testId: "button-view-active" },
+                      { value: "processed", label: "Processed", testId: "button-view-processed" },
+                    ]}
+                  />
                 )}
 
                 <div className="flex items-center gap-1">
@@ -639,31 +639,18 @@ export default function Home() {
                     </Button>
                   )}
                   
-                  {/* View toggle (phones too, plan 5.11) */}
-                  <div className="flex items-center rounded-lg bg-surface-sunk">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={`h-8 w-8 rounded-sm [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft' : 'text-muted-foreground'}`}
-                      onClick={() => setViewMode('grid')}
-                      aria-pressed={viewMode === 'grid'}
-                      data-testid="button-view-grid"
-                      title="Grid view"
-                    >
-                      <LayoutGrid />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={`h-8 w-8 rounded-sm [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-brand-soft text-brand-ink hover:bg-brand-soft' : 'text-muted-foreground'}`}
-                      onClick={() => setViewMode('list')}
-                      aria-pressed={viewMode === 'list'}
-                      data-testid="button-view-list"
-                      title="List view"
-                    >
-                      <List />
-                    </Button>
-                  </div>
+                  <Segmented<"grid" | "list">
+                    aria-label="Package layout"
+                    size="icon"
+                    fill={false}
+                    className="[&>button]:size-8"
+                    value={viewMode}
+                    onChange={setViewMode}
+                    options={[
+                      { value: "grid", label: <LayoutGrid />, ariaLabel: "Grid view", testId: "button-view-grid" },
+                      { value: "list", label: <List />, ariaLabel: "List view", testId: "button-view-list" },
+                    ]}
+                  />
                   
                   <Button
                     variant="outline"

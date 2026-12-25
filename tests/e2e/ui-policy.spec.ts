@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { login } from './login';
 
-test('glass is reserved for navigation and search even on capable devices', async ({ page, isMobile }) => {
+test('buttons, menu choices and dialogs stay solid beside glass search', async ({ page, isMobile }) => {
   await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
   await login(page, 'admin@e2e.test');
   await page.goto('/design');
@@ -10,15 +10,23 @@ test('glass is reserved for navigation and search even on capable devices', asyn
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('[data-glass-host] > #global-search-input')).toBeAttached();
   await expect(page.locator('[data-design-search] > [aria-label="Sample search"]')).toBeVisible();
-  const unexpected = page.locator('[data-glass-host]:not([role="tablist"], [data-design-search]:has(input))');
-  await expect(unexpected).toHaveCount(0);
-  await expect(primary.locator('canvas')).toHaveCount(0);
+  await expect(primary.locator(':scope > canvas')).toHaveCount(0);
+  await expect(primary).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(primary).toHaveCSS('background-color','rgb(0, 121, 204)');
+  await expect(primary).toHaveCSS('font-size', '14px');
+  await expect(page.locator('[data-clear-control=outline] canvas')).toHaveCount(0);
+  const sample = page.getByLabel('Sample search');
+  expect(await sample.evaluate(el => getComputedStyle(el, '::placeholder').fontSize)).toBe('14px');
   for (const [key, role] of [['menu', 'menu'], ['select', 'listbox'], ['dialog', 'dialog']] as const) {
     await page.getByTestId('design-kit-' + key).click();
     const surface = page.getByRole(role).last();
     await expect(surface).toBeVisible();
-    await expect(unexpected).toHaveCount(0);
-    await expect(surface.locator('canvas')).toHaveCount(0);
+    if (role === 'dialog') {
+      await expect(surface.locator(':scope > canvas')).toHaveCount(0);
+    } else {
+      await expect(surface.locator(':scope > canvas')).toHaveCount(0);
+      await expect(surface.getByRole(role === 'menu' ? 'menuitem' : 'option').first()).toHaveCSS('font-size', '14px');
+    }
     await page.keyboard.press('Escape');
     await expect(surface).toBeHidden();
   }
@@ -105,11 +113,11 @@ test('status controls fit on narrow phones and document titles have space beside
   await expect(page.getByTestId('select-sort')).toBeInViewport({ ratio: 0.99 });
 });
 
-test('the shared kit keeps flat actions, selectable controls and directory rows consistent', async ({ page }) => {
+test('the shared kit keeps clear actions, selectable controls and directory rows consistent', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/design');
   const primary = page.getByTestId('design-button-primary');
-  await expect(primary).toHaveCSS('border-radius', '12px');
+  await expect(primary).toHaveCSS('border-radius', '999px');
   await expect(primary).toHaveCSS('background-image', 'none');
   const rows = page.getByTestId('design-list').locator('ul');
   await expect(rows).toHaveCSS('border-radius', '12px');
@@ -132,8 +140,8 @@ test('the shared kit keeps flat actions, selectable controls and directory rows 
     const trigger = page.getByTestId('design-kit-' + key);
     await trigger.click();
     const popup = page.getByRole(role).last();
-    await expect(popup).toHaveCSS('border-radius', '12px');
-    await expect(popup.getByRole(key === 'select' ? 'option' : 'menuitem').first()).toHaveCSS('border-radius', '8px');
+    await expect(popup).toHaveCSS('border-radius', '14px');
+    await expect(popup.getByRole(key === 'select' ? 'option' : 'menuitem').first()).toHaveCSS('border-radius', '10px');
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
   }
@@ -152,7 +160,7 @@ test('shared search stays usable with the renderer enabled and with solid surfac
   await expect(canvas).toHaveCSS('pointer-events', 'none');
   await input.fill('Smith');
   await expect(input).toBeFocused();
-  await expect(page.locator('[data-shell-main] [data-glass-host], .pilot-action canvas')).toHaveCount(0);
+  await expect(page.locator('[data-shell-main] [data-glass-host]:not([data-clear-control],[data-design-search],[role=tablist])')).toHaveCount(0);
   await page.emulateMedia({ forcedColors: 'active' });
   if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
     await expect(canvas).toHaveCount(0);

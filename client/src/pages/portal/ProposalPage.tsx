@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Info } from 'lucide-react';
 import type { CustomerDocumentItem } from '@shared/proposals/document';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
@@ -222,7 +222,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       <ProposalDocument document={customerView} optionsSlot={options} priceStatus={priceStatus} accepted={data.state === 'accepted'}
         toolbar={<div className="proposal-toolbar">
           <button onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft size={16} /> Your project</button>
-          <Badge variant={state.tone} data-testid="badge-proposal-state">{state.label}</Badge>
+          <StatusBadge tone={state.tone} dot={false} wrap testId="badge-proposal-state">{state.label}</StatusBadge>
         </div>}
         planChoice={live && data.choices && current ? {
           selected: current.plan, cadence: current.cadence ?? 'annual',

@@ -24,7 +24,7 @@ import { Plus, Archive, Download, Search, FolderKanban, Clock as ClockIcon, Tras
 import { EditIcon } from "@/components/ds/edit-icon";
 import { insertProjectSchema, type Project, type InsertProject, type TimeEntryWithProject } from "@shared/schema/timeclock";
 import { z } from "zod";
-import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
+import { Segmented } from "@/components/ds/segmented";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
 const outsidePicker = (project: TimeclockJob) => project.status === "active" && !canSelect(project);
@@ -294,20 +294,18 @@ export default function AdminProjects() {
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap">
-        <Segmented label="Project status" className="w-full sm:w-auto">
-          {(["all", "active", "archived"] as const).map((status) => (
-            <Segment
-              key={status}
-              active={statusFilter === status}
-              onClick={() => setStatusFilter(status)}
-              data-testid={`button-filter-${status}`}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-              {status === "active" && ` (${activeCount})`}
-              {status === "archived" && ` (${archivedCount})`}
-            </Segment>
-          ))}
-        </Segmented>
+        <Segmented
+          aria-label="Project status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          className="w-full sm:w-auto"
+          size="compact"
+          options={[
+            { value: "all", label: "All", testId: "button-filter-all" },
+            { value: "active", label: `Active (${activeCount})`, testId: "button-filter-active" },
+            { value: "archived", label: `Archived (${archivedCount})`, testId: "button-filter-archived" },
+          ]}
+        />
       </div>
 
       {isLoading ? (

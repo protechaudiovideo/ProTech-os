@@ -4,9 +4,10 @@ import * as React from 'react';
 import { motionStyle } from '@/components/ds/motion';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/lib/utils';
-import { Check, ChevronRight, Circle, Minus } from 'lucide-react';
+import { Check, ChevronRight, Minus } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import './menu-surface.css';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 
@@ -50,8 +51,10 @@ const DropdownMenuSubContent = React.forwardRef<
   return (
     <DropdownMenuPrimitive.SubContent
       ref={ref}
+      collisionPadding={8}
+      data-clear-menu=""
       className={cn(
-        'z-50 min-w-[10rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overflow-x-hidden overscroll-contain p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
+        'z-50 min-w-[10rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-clip pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
         menuSurfaceClass,
         useOverlayLayers().menu,
         className,
@@ -59,7 +62,7 @@ const DropdownMenuSubContent = React.forwardRef<
       style={{ ...motionStyle('menu'), ...style }}
       {...props}
     >
-      {children}
+      <div className="clear-menu-viewport">{children}</div>
     </DropdownMenuPrimitive.SubContent>
   );
 });
@@ -74,9 +77,11 @@ const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         ref={ref}
+        data-clear-menu=""
         sideOffset={sideOffset}
+        collisionPadding={8}
         className={cn(
-          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden overscroll-contain p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
+          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-clip pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
           menuSurfaceClass,
           useOverlayLayers().menu,
           className,
@@ -84,7 +89,7 @@ const DropdownMenuContent = React.forwardRef<
         style={{ ...motionStyle('menu'), ...style }}
         {...props}
       >
-        {children}
+        <div className="clear-menu-viewport">{children}</div>
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   );
@@ -125,7 +130,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex size-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        {checked === 'indeterminate' ? <Minus className="size-4 text-brand" aria-hidden /> : <Check className="size-4 text-brand" aria-hidden />}
+        {checked === 'indeterminate' ? <Minus className="size-3.5" strokeWidth={2.4} aria-hidden /> : <Check className="size-3.5" strokeWidth={2.4} aria-hidden />}
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
@@ -149,7 +154,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   >
     <span className="absolute left-2.5 flex size-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Circle className="size-2 fill-current text-brand" aria-hidden />
+        <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}

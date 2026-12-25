@@ -1,3 +1,5 @@
+import { groupedRows } from '@/components/ui/collection-styles';
+import { formSelect } from '@/pages/clean-kit';
 import { SerialField } from './serial-field';
 import { StagingBoard } from './staging-board';
 import { useState, type FormEvent } from 'react';
@@ -44,8 +46,6 @@ import {
 
 const path = '/api/inventory/staging';
 const heldActions = new Set<WarehouseAction>(['reserve', 'pull', 'inspect', 'bench', 'stage', 'load', 'install']);
-const select = 'h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base sm:text-sm';
-const section = 'divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-line/70';
 const shortDate = (date: string | null) =>
   date ? new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'No date';
 const titles: Record<WarehouseAction, string> = {
@@ -187,7 +187,7 @@ export default function StagingPage() {
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="staging-project">Materials list</Label>
             <select
-              className={select}
+              className={formSelect + ' min-w-0'}
               id="staging-project"
               value={projectId}
               onChange={(e) => {
@@ -233,7 +233,7 @@ export default function StagingPage() {
                 </p>
               )}
               {rows.map((item) => (
-                <article key={item.itemId} className={section}>
+                <article key={item.itemId} className={groupedRows}>
                   <div className="space-y-2 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -567,7 +567,7 @@ function EditDialog({
               {!!visits.length && (
                 <label className="grid min-w-0 gap-1.5">
                   Visit
-                  <select name="visit" value={visit} className={select} onChange={(e) => setVisit(e.target.value)}>
+                  <select name="visit" value={visit} className={formSelect + ' min-w-0'} onChange={(e) => setVisit(e.target.value)}>
                     <option value="">Use the project date</option>
                     {visits.map((v) => (
                       <option key={v.visitId} value={v.visitId}>
@@ -585,7 +585,7 @@ function EditDialog({
                   </label>
                   <label className="grid min-w-0 gap-1.5">
                     Phase
-                    <select name="phase" className={select} defaultValue={room?.phase ?? 'install'}>
+                    <select name="phase" className={formSelect + ' min-w-0'} defaultValue={room?.phase ?? 'install'}>
                       {phases.map((p) => (
                         <option key={p} value={p}>
                           {phaseLabel(p)}
@@ -600,7 +600,7 @@ function EditDialog({
           {['reserve', 'restock'].includes(action) && (
             <label className="grid min-w-0 gap-1.5">
               Stock location
-              <select name="inventoryId" className={select} required>
+              <select name="inventoryId" className={formSelect + ' min-w-0'} required>
                 {stocks.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.location} · {s.folder} · {s.available} free
@@ -613,7 +613,7 @@ function EditDialog({
           {['pickup', 'receive'].includes(action) && (!!item.orders.length || !!permitted.length) && (
             <label className="grid gap-1.5">
               Source
-              <select className={select} name="source" required={!!item.orders.length}>
+              <select className={formSelect + ' min-w-0'} name="source" required={!!item.orders.length}>
                 <option value="">{item.orders.length ? 'Choose a delivery' : 'External delivery'}</option>
                 {item.orders
                   .filter((o) => o.pending > 0)
@@ -739,7 +739,7 @@ function EditDialog({
           {action === 'bench' && (
             <label>
               Test result
-              <select className={select} name="result" required defaultValue="">
+              <select className={formSelect + ' min-w-0'} name="result" required defaultValue="">
                 <option value="">Choose a result</option>
                 <option value="passed">Passed</option>
                 <option value="failed">Failed</option>

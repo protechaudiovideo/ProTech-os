@@ -3,6 +3,7 @@ import { DToolsArchive } from './dtools-archive';
 // The Invoices overview (plan 5.7; MNY-060..063), for admins and Account Balances users only (business finances,
 // D-39): what is due or overdue, every job's schedule (invoiced, paid, outstanding), recent payments, QuickBooks
 // (read only, off without keys), Stripe (prepared only), labor variance and untagged hours, and the reminder settings.
+import { QuickBooksStatus } from './qbo-status';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
@@ -174,9 +175,9 @@ function Invoices() {
           <div id="invoice-archive" className="scroll-mt-32"><DToolsArchive initial="invoice" /></div>
           <Section title="QuickBooks" testId="card-qbo">
             <Pad>
-              <Chip tone={data.qbo.state === 'connected' ? 'good' : 'muted'} testId="text-qbo-state">{data.qbo.label}</Chip>
+              <QuickBooksStatus qbo={data.qbo} testId="text-qbo-state" />
               {data.qbo.lastSyncAt && <p className="text-xs text-muted-foreground">Last read {longDay(data.qbo.lastSyncAt)}: {data.qbo.lastSyncDetail}</p>}
-              <p className="text-xs text-muted-foreground">Marks a milestone paid when its QuickBooks invoice has no balance. Manage the connection, mappings and sending in <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
+              <p className="text-xs text-muted-foreground">A milestone is paid when its QuickBooks invoice reaches zero. Manage sync in <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
               {admin && data.qbo.state === 'connected' && (
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => act(() => post('/api/money/qbo/sync'), 'Read from QuickBooks')}><RefreshCw /> Read now</Button>

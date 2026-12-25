@@ -16,11 +16,14 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { FieldStack } from "@/components/ui/field-stack";
+import { DisclosureSummary } from "@/components/ui/disclosure";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SectionTabs } from "@/components/ui/section-picker";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Settings as SettingsIcon,
@@ -56,6 +59,14 @@ import { useAuth } from "@/hooks/use-auth";
 import { useSmsAccess } from "./lib/access";
 
 const TIMEZONES = SMS_TIMEZONES;
+const sections = [
+  { value: "general", label: "General", icon: SettingsIcon, testId: "tab-general" },
+  { value: "clicksend", label: "SMS", icon: MessageSquare, testId: "tab-clicksend" },
+  { value: "scheduling", label: "Schedule", icon: Clock, testId: "tab-scheduling" },
+  { value: "rules", label: "Rules", icon: Filter, testId: "tab-rules" },
+  { value: "calendar", label: "Calendar", icon: Calendar, testId: "tab-calendar" },
+  { value: "optouts", label: "Opt-Outs", icon: Shield, testId: "tab-optouts" },
+];
 
 export default function SettingsPage() {
   const { toast } = useToast();
@@ -175,14 +186,13 @@ export default function SettingsPage() {
       />
 
       <Tabs value={section} onValueChange={setSection}>
-        <TabsList aria-label="SMS settings" className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-6 [&_[role=tab]]:min-h-10">
-          <TabsTrigger value="general" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-general">General</TabsTrigger>
-          <TabsTrigger value="clicksend" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-clicksend">SMS</TabsTrigger>
-          <TabsTrigger value="scheduling" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-scheduling">Schedule</TabsTrigger>
-          <TabsTrigger value="rules" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-rules">Rules</TabsTrigger>
-          <TabsTrigger value="calendar" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="optouts" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-optouts">Opt-Outs</TabsTrigger>
-        </TabsList>
+        <SectionTabs
+          label="SMS settings"
+          options={sections}
+          value={section}
+          onValueChange={setSection}
+          testId="section-picker-autosms"
+        />
 
         <TabsContent value="general" className="mt-4">
           <fieldset disabled={!canManage} className="min-w-0 space-y-4">
@@ -195,30 +205,30 @@ export default function SettingsPage() {
             </div>
             <div className="px-4 pb-3 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Company Name</Label>
-                  <Input
+                <FieldStack>
+                  <Label htmlFor="sms-company-name">Company Name</Label>
+                  <Input id="sms-company-name"
                     value={form.companyName || ""}
                     onChange={(e) => updateField("companyName", e.target.value)}
                     data-testid="input-company-name"
                   />
-                </div>
-                <div className="space-y-2">
-                  <Label>Sender Name</Label>
-                  <Input
+                </FieldStack>
+                <FieldStack>
+                  <Label htmlFor="sms-sender-name">Sender Name</Label>
+                  <Input id="sms-sender-name"
                     value={form.senderName || ""}
                     onChange={(e) => updateField("senderName", e.target.value)}
                     data-testid="input-sender-name"
                   />
-                </div>
+                </FieldStack>
               </div>
-              <div className="space-y-2">
-                <Label>Default Timezone</Label>
+              <FieldStack>
+                <Label htmlFor="sms-timezone">Default Timezone</Label>
                 <Select
                   value={form.defaultTimezone || "America/New_York"}
                   onValueChange={(v) => updateField("defaultTimezone", v)}
                 >
-                  <SelectTrigger data-testid="select-timezone">
+                  <SelectTrigger id="sms-timezone" data-testid="select-timezone">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -229,7 +239,7 @@ export default function SettingsPage() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </FieldStack>
             </div>
           </div>
 
@@ -253,13 +263,13 @@ export default function SettingsPage() {
                 />
               </div>
               <Separator />
-              <div className="space-y-2">
+              <FieldStack>
                 <Label htmlFor="sms-mode">Configured mode</Label>
                 <Select
                   value={form.sendMode || "dry_run"}
                   onValueChange={(v) => updateField("sendMode", v)}
                 >
-                  <SelectTrigger id="sms-mode" data-testid="select-send-mode">
+                  <SelectTrigger id="sms-mode" aria-describedby="sms-delivery-help" data-testid="select-send-mode">
                     <SelectValue>{form.sendMode === "auto" ? "Auto Send" : form.sendMode === "manual_approval" ? "Manual approval" : "Dry run"}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -268,13 +278,13 @@ export default function SettingsPage() {
                     <SelectItem value="dry_run">Dry Run (log only, no SMS sent)</SelectItem>
                   </SelectContent>
                 </Select>
-                {settings && <p className="text-sm" role="status">
+                {settings && <p id="sms-delivery-help" className="text-sm" role="status">
                   Current delivery · <strong>{delivery(settings).status}</strong>
                   {delivery(settings).status === "Held" && " — no texts will be sent."}
                   {delivery(settings).status === "Paused" && " — automatic reminders are off."}
                   {delivery(settings).status === "Log only" && " — messages are recorded without sending."}
                 </p>}
-              </div>
+              </FieldStack>
             </div>
           </div>
 
@@ -318,37 +328,37 @@ export default function SettingsPage() {
                 </div>
               </div>
               <details className="rounded-xl bg-surface-sunk px-3">
-                <summary data-testid="provider-details" className="min-h-11 cursor-pointer py-3 text-sm font-medium">Provider details</summary>
+                <DisclosureSummary data-testid="provider-details" className="py-2">Provider details</DisclosureSummary>
                 <div className="space-y-3 pb-3">
                   <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
                     ProTech OS manages this connection. Contact your administrator to change provider credentials.
                   </p>
-                  <div className="space-y-2">
+                  <FieldStack>
                     <Label htmlFor="sms-username">ClickSend Username</Label>
                     <Input id="sms-username" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
-                  </div>
-                  <div className="space-y-2">
+                  </FieldStack>
+                  <FieldStack>
                     <Label htmlFor="sms-apikey">ClickSend API Key</Label>
                     <Input id="sms-apikey" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
-                  </div>
-                  <div className="space-y-2">
+                  </FieldStack>
+                  <FieldStack>
                     <Label htmlFor="sms-from">From Phone Number</Label>
                     <Input id="sms-from" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
-                  </div>
+                  </FieldStack>
                 </div>
               </details>
               <Separator />
-              <fieldset disabled={!canManage} className="min-w-0 space-y-2">
-                <Label>Send Test SMS</Label>
+              <fieldset disabled={!canManage} className="min-w-0 grid grid-cols-1 gap-y-1.5">
+                <Label htmlFor="sms-test-phone">Send Test SMS</Label>
                 <p className="text-xs text-muted-foreground">
                   {settings && delivery(settings).reason} Tests can send a real text even in dry run or when reminders are paused.
                 </p>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <Input
+                  <Input id="sms-test-phone"
                     value={testPhone}
                     onChange={(e) => setTestPhone(e.target.value)}
                     placeholder="+12155551234"
-                    className="flex-1"
+                    className="sm:flex-1"
                     data-testid="input-test-phone"
                   />
                   <Button
@@ -380,13 +390,13 @@ export default function SettingsPage() {
                 <span className="mt-1 block text-xs">Reminders delayed by more than an hour are marked Missed.</span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Don't Send After (PM)</Label>
+                <FieldStack>
+                  <Label htmlFor="sms-quiet-start">Don't Send After (PM)</Label>
                   <Select
                     value={String(form.quietHoursStart ?? 21)}
                     onValueChange={(v) => updateField("quietHoursStart", parseInt(v))}
                   >
-                    <SelectTrigger data-testid="select-quiet-start">
+                    <SelectTrigger id="sms-quiet-start" data-testid="select-quiet-start">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -397,14 +407,14 @@ export default function SettingsPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Don't Send Before (AM)</Label>
+                </FieldStack>
+                <FieldStack>
+                  <Label htmlFor="sms-quiet-end">Don't Send Before (AM)</Label>
                   <Select
                     value={String(form.quietHoursEnd ?? 8)}
                     onValueChange={(v) => updateField("quietHoursEnd", parseInt(v))}
                   >
-                    <SelectTrigger data-testid="select-quiet-end">
+                    <SelectTrigger id="sms-quiet-end" data-testid="select-quiet-end">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -415,18 +425,15 @@ export default function SettingsPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </FieldStack>
               </div>
-              <div className="space-y-2">
-                <Label>Early-Send Window (minutes)</Label>
-                <p className="text-xs text-muted-foreground">
-                  The background job runs every 10 minutes. A reminder may go out up to this many minutes before its send time.
-                </p>
+              <FieldStack>
+                <Label htmlFor="sms-job-interval">Early-Send Window (minutes)</Label>
                 <Select
                   value={String(form.jobIntervalMinutes ?? 10)}
                   onValueChange={(v) => updateField("jobIntervalMinutes", parseInt(v))}
                 >
-                  <SelectTrigger data-testid="select-job-interval">
+                  <SelectTrigger id="sms-job-interval" aria-describedby="sms-window-help" data-testid="select-job-interval">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -435,7 +442,10 @@ export default function SettingsPage() {
                     <SelectItem value="15">15 minutes</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+                <p id="sms-window-help" className="text-xs text-muted-foreground">
+                  The background job runs every 10 minutes. A reminder may go out up to this many minutes before its send time.
+                </p>
+              </FieldStack>
             </div>
           </div>
           </fieldset>
@@ -474,7 +484,7 @@ export default function SettingsPage() {
                   value={newOptOut}
                   onChange={(e) => setNewOptOut(e.target.value)}
                   placeholder="Phone number to block"
-                  className="flex-1"
+                  className="sm:flex-1"
                   data-testid="input-new-optout"
                 />
                 <Button
@@ -655,6 +665,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               </p>
             </div>
             <Switch
+              aria-label="Auto-Sync"
               checked={form.calendarSyncEnabled || false}
               onCheckedChange={(v) => updateField("calendarSyncEnabled", v)}
               disabled={!calStatus?.connected}
@@ -744,13 +755,13 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             Only import events that match your keywords. Leave empty to import all events. Save settings after making changes.
           </p>
 
-          <div className="space-y-2">
-            <Label>Filter Mode</Label>
+          <FieldStack>
+            <Label htmlFor="sms-filter-mode">Filter Mode</Label>
             <Select
               value={form.calendarFilterMode || "include"}
               onValueChange={(v) => updateField("calendarFilterMode", v)}
             >
-              <SelectTrigger data-testid="select-filter-mode">
+              <SelectTrigger id="sms-filter-mode" data-testid="select-filter-mode">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -758,7 +769,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 <SelectItem value="exclude">Exclude events matching keywords</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </FieldStack>
 
           <FilterKeywordManager
             filters={form.calendarFilters || []}
@@ -774,13 +785,13 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             Sync Window
           </h2>
         </div>
-        <div className="px-4 pb-3 space-y-2">
-          <Label>Import events for the next</Label>
+        <FieldStack className="px-4 pb-3">
+          <Label htmlFor="sms-sync-window">Import events for the next</Label>
           <Select
             value={String(form.syncWindowDays ?? 14)}
             onValueChange={(v) => updateField("syncWindowDays", parseInt(v))}
           >
-            <SelectTrigger data-testid="select-sync-window">
+            <SelectTrigger id="sms-sync-window" data-testid="select-sync-window">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -790,7 +801,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               <SelectItem value="30">30 days</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FieldStack>
       </div>
     </>
   );
@@ -838,10 +849,10 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <Label>Event Type</Label>
+      <FieldStack>
+        <Label htmlFor="sms-rule-event-type">Event Type</Label>
         <Select value={eventType} onValueChange={setEventType}>
-          <SelectTrigger data-testid="select-rule-event-type">
+          <SelectTrigger id="sms-rule-event-type" data-testid="select-rule-event-type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -852,35 +863,35 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
             <SelectItem value="unknown">All Types</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </FieldStack>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>Hours Before Event</Label>
-          <Input
+        <FieldStack>
+          <Label htmlFor="sms-rule-hours">Hours Before Event</Label>
+          <Input id="sms-rule-hours"
             inputMode="numeric"
             pattern="[0-9]*"
             value={offsetHoursStr}
             onChange={(e) => setOffsetHoursStr(e.target.value.replace(/[^0-9]/g, ""))}
             data-testid="input-offset-hours"
           />
-        </div>
-        <div className="space-y-2">
-          <Label>Minutes Before Event</Label>
-          <Input
+        </FieldStack>
+        <FieldStack>
+          <Label htmlFor="sms-rule-minutes">Minutes Before Event</Label>
+          <Input id="sms-rule-minutes"
             inputMode="numeric"
             pattern="[0-9]*"
             value={offsetMinutesStr}
             onChange={(e) => setOffsetMinutesStr(e.target.value.replace(/[^0-9]/g, ""))}
             data-testid="input-offset-minutes"
           />
-        </div>
+        </FieldStack>
       </div>
 
-      <div className="space-y-2">
-        <Label>Template (optional)</Label>
+      <FieldStack>
+        <Label htmlFor="sms-rule-template">Template (optional)</Label>
         <Select value={templateId} onValueChange={setTemplateId}>
-          <SelectTrigger data-testid="select-rule-template">
+          <SelectTrigger id="sms-rule-template" data-testid="select-rule-template">
             <SelectValue placeholder="Use default for event type" />
           </SelectTrigger>
           <SelectContent>
@@ -892,11 +903,11 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </FieldStack>
 
       <div className="flex items-center gap-2">
-        <Switch checked={isActive} onCheckedChange={setIsActive} data-testid="switch-rule-active" />
-        <Label>Active</Label>
+        <Switch id="sms-rule-active" checked={isActive} onCheckedChange={setIsActive} data-testid="switch-rule-active" />
+        <Label htmlFor="sms-rule-active">Active</Label>
       </div>
 
       <DialogFooter>
@@ -1060,14 +1071,14 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
   };
 
   return (
-    <div className="space-y-3">
-      <Label>Keywords</Label>
+    <FieldStack>
+      <Label htmlFor="sms-keywords">Keywords</Label>
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <Input
+        <Input id="sms-keywords"
           value={newKeyword}
           onChange={(e) => setNewKeyword(e.target.value)}
           placeholder="e.g. consultation, project, meeting"
-          className="flex-1"
+          className="sm:flex-1"
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -1106,6 +1117,6 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
       ) : (
         <p className="text-xs text-muted-foreground">No filters set — all events will be imported</p>
       )}
-    </div>
+    </FieldStack>
   );
 }
