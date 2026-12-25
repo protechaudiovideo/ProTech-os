@@ -1,0 +1,53 @@
+// Only for individual Amazon listing lines at intake. Never rewrite a person's
+// edit or parse a combined shipment name as if it were a single product.
+function productName(title: string): string {
+  const lead = title.split(/,\s*|\s+\|\s+|:\s+/)[0];
+  const pack = lead.match(/^(\d{1,3})[ -]pack\b/i)?.[1];
+  const ink = lead.match(/\bHP\s*(\d{2,4}(?:XL)?)\b/i);
+  if (ink && /\bink cartridges?\b/i.test(lead) &&
+      !/\b(?:refill|kit|holder|organizer|cyan|magenta|yellow|gray|photo black)\b/i.test(lead)) {
+    const models = [...lead.matchAll(/\b(?:HP\s*)?(\d{2,4})(XL)?\b/gi)];
+    const family = ink[1].replace(/xl$/i, '');
+    if (models.every(m => m[1] === family)) {
+      const model = family + (models.some(m => m[2]) ? 'XL' : '');
+      const colors = [/\bblack\b/i.test(lead) && 'Black', /\b(?:tri[- ]?)?colou?r\b/i.test(lead) && 'Color'].filter(Boolean);
+      return 'HP ' + model + ' Ink' + (colors.length ? ' (' + colors.join(' & ') + ')' : '') + (pack ? ' ×' + pack : '');
+    }
+  }
+
+  if (pack && /\bcombination (?:pad)?locks?$/i.test(lead) && !/\b(?:bike|cable|door|luggage)\b/i.test(lead)) {
+    return Number(pack) > 1 ? pack + ' Combination Locks' : 'Combination Lock';
+  }
+  const cord = lead.match(/\bextension cord\s+(\d+(?:\.\d+)?)\s*(?:ft|foot|feet)\b/i);
+  if (cord && /\b(?:outdoor|waterproof)\b/i.test(lead) && !/\b(?:reel|cover|holder|splitter)\b/i.test(lead)) {
+    return cord[1] + ' ft Extension Cord' + (pack ? ' ×' + pack : '');
+  }
+
+  // Strip advertising and compatibility lists only after a useful product
+  // phrase. Keep short titles, model numbers and unfamiliar item types intact.
+  const core = title.split(/\s+\|\s+|\s+(?:works with|compatible with|designed for)\s+/i)[0];
+  return core.length >= 12 ? core : title;
+}
+
+export function amazonItemName(title: string, subjectLength = 0): string {
+  const product = productName(title);
+  const first = product.split(/,\s*|:\s+/)[0];
+  const name = first.length >= Math.max(12, subjectLength + 8) ? first : product;
+  return atWordBoundary(name, 95);
+}
+
+function atWordBoundary(name: string, limit: number) {
+  if (name.length <= limit) return name;
+  const space = name.lastIndexOf(' ', limit);
+  return name.slice(0, space > 0 ? space : limit).trim();
+}
+
+export function amazonBoxTitle(names: string[]): string | undefined {
+  if (!names.length) return;
+  // Reserve space for later items instead of losing them to a long first title.
+  const items = names.slice(0, 4);
+  const suffix = names.length > items.length ? ' +' + (names.length - items.length) + ' more' : '';
+  const budget = 180 - suffix.length - (items.length - 1) * 3;
+  const limit = Math.floor(budget / items.length);
+  return items.map(name => atWordBoundary(name, limit)).join(' + ') + suffix;
+}

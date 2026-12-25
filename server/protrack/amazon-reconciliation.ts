@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { eq, or } from 'drizzle-orm';
 import { packages, type Package } from '@shared/schema/protrack';
+import { cleanItemTitle } from '@shared/protrack-titles';
+import { amazonBoxTitle, amazonItemName } from './amazon-title';
 import type { AmazonShipment } from './amazon-reports';
 import type { ExtractedPackage } from './gmail';
 import { db } from './db';
@@ -33,7 +35,10 @@ export function amazonReportPackages(rows: AmazonShipment[]): ExtractedPackage[]
     if (row.shipmentStatus !== 'SHIPPED' && (row.shipmentStatus || !row.shippedAt)) continue;
     const boxes = row.packages.length ? row.packages : [null];
     for (const box of boxes) {
-      const titles = box?.titles.join(', ').slice(0, 180);
+      const titles = amazonBoxTitle((box?.titles ?? []).flatMap(raw => {
+        const title = cleanItemTitle(raw);
+        return title ? [amazonItemName(title)] : [];
+      }));
       result.push({
         amazonReport: true,
         amazonMultipleBoxes: boxes.length > 1,

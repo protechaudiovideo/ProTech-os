@@ -9,6 +9,7 @@
 //  - Tests never reach Google: `setGoogleFetch` swaps the transport for a fake.
 //  - Logs carry no senders, subjects or body text (audit A-TRK-13); the Best Buy / Autonomic / Origin debug
 //    blocks are gone.
+import { amazonBoxTitle, amazonItemName } from './amazon-title';
 import { cleanItemTitle } from '@shared/protrack-titles';
 import { isReturnMail, isFreightQuote, uniFiItems } from './review-evidence';
 import type { DeliveryLocation } from './delivery-location';
@@ -995,24 +996,23 @@ function extractAmazonItemNameFromBody(rawHtml: string): string | null {
 // alternative lists the purchased items as "* title ... Quantity: N".
 function bestAmazonItemName(subject: string, body: string): string | null {
   const short = cleanItemTitle(extractAmazonItemName(subject));
-  if (short && !/(?:\.{3}|…)/.test(subject)) return short;
-  const names = new Set<string>();
+  const fallback = short && amazonItemName(short);
+  if (short && !/(?:\.{3}|…)/.test(subject) && !/and \d+ more items?/i.test(subject)) return fallback ?? null;
+  const lines = new Set<string>();
   for (const match of body.slice(0, 128_000).matchAll(/(?:^|\s)\*\s+([^*<>]{3,512}?)\s+Quantity:\s*\d+\b/gi)) {
     const title = cleanItemTitle(match[1]);
-    if (!title) continue;
-    const first = title.split(/,\s*|\s+\|\s+|:\s+/)[0];
-    // Keep reading if the first comma follows the truncated phrase closely.
-    const name = first.length >= Math.max(12, (short?.length ?? 0) + 8) ? first : title.split(/\s+with\s+|\s+\|\s+/i)[0];
-    const concise = name.length > 95 ? name.slice(0, 96).replace(/\s+\S*$/, '') : name;
-    names.add(concise);
-    if (names.size > 4) return short ?? null;
+    if (title) lines.add(title);
+    if (lines.size > 4) return fallback ?? null;
   }
-  const items = [...names];
+  // Match the original subject before removing the seller or repeated model.
+  const items = [...lines];
   if (items.length && (!short || items.some(item => item.toLowerCase().startsWith(short.toLowerCase())))) {
-    const combined = items.join(', ');
-    if (combined.length <= 180) return combined;
+    const names = items.map(item => amazonItemName(item, short?.length));
+    return amazonBoxTitle(names) ?? fallback ?? null;
   }
-  return short ?? cleanItemTitle(extractAmazonItemNameFromBody(body)) ?? null;
+  if (fallback) return fallback;
+  const bodyName = cleanItemTitle(extractAmazonItemNameFromBody(body));
+  return bodyName ? amazonItemName(bodyName) : null;
 }
 
 // Rank a package name by quality so a better name always replaces a worse one:
