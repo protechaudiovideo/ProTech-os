@@ -276,6 +276,8 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
               <div key={userId} className="border rounded-md" data-testid={`tech-locations-${userId}`}>
                 <button
                   className="w-full flex items-center justify-between p-2.5 text-left hover:bg-muted/50 transition-colors rounded-md"
+                  type="button"
+                  aria-expanded={isExpanded}
                   onClick={() => setExpandedUser(isExpanded ? null : userId)}
                   data-testid={`button-expand-locations-${userId}`}
                 >
@@ -862,7 +864,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           </div>
         </div>
         
-        {currentUser.role === "admin" && <Link href="/admin/paychecks" className="text-sm font-medium text-primary hover:underline">Review payroll in Paychecks</Link>}
+        {currentUser.role === "admin" && <Button asChild variant="link" size="inline" className="inline"><Link href="/admin/paychecks">Review payroll in Paychecks</Link></Button>}
         <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
             <Button 
@@ -1040,7 +1042,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
           <span className="text-ink-muted">{[selectedUser === 'all' ? 'All workers' : activeWorkers.filter(u => includesWorker(u.id)).map(workerLabel).join(', '), workerType !== 'all' && workerType, selectedLocationType !== 'all' && selectedLocationType, selectedProject !== 'all' && 'Project filtered'].filter(Boolean).join(' · ')}</span>
-          {stats.slice(2).some(stat => stat.value === formatHours(0)) && <button className="min-h-10 text-brand" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>{showEmpty ? 'Hide empty categories' : 'Show all categories'}</button>}
+          {stats.slice(2).some(stat => stat.value === formatHours(0)) && <Button type="button" variant="link" size="inline" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>{showEmpty ? 'Hide empty categories' : 'Show all categories'}</Button>}
         </div>
         </>
       )}

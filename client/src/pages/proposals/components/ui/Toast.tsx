@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export interface ToastInput {
   kind?: 'info' | 'success' | 'error';
@@ -34,22 +35,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`} role={t.kind === 'error' ? 'alert' : 'status'}>
             {t.kind === 'error' ? <AlertTriangle size={18} aria-hidden /> : t.kind === 'success' ? <CheckCircle2 size={18} aria-hidden /> : <Info size={18} aria-hidden />}
             <span className="grow">{t.message}</span>
-            <span className="toast-actions">
-              {t.action && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    t.action!.onClick();
-                    dismiss(t.id);
-                  }}
-                >
-                  {t.action.label}
-                </button>
-              )}
-              <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(t.id)} style={{ border: 0, padding: 2 }}>
-                <X size={14} aria-hidden />
-              </button>
-            </span>
+            {t.action && (
+              <Button
+                type="button"
+                variant="outline"
+                size="inline"
+                className="col-start-2 row-start-2 justify-self-start px-2.5 py-0.5"
+                onClick={() => {
+                  t.action!.onClick();
+                  dismiss(t.id);
+                }}
+              >
+                {t.action.label}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="inline" className="col-start-3 row-start-1 p-0.5"
+              aria-label="Dismiss notification" onClick={() => dismiss(t.id)}>
+              <X aria-hidden />
+            </Button>
           </div>
         ))}
       </div>

@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PdfPages } from "@/pages/sign/components/pdf-pages";
+import { DEFAULT_PDF_MAX_WIDTH, PdfPages } from "@/pages/sign/components/pdf-pages";
 import { SignatureDialog } from "@/pages/sign/components/signature-dialog";
 import { FIELD_LABELS, errorMessage, errorStatus } from "@/pages/sign/lib/helpers";
 import { cn } from "@/lib/utils";
@@ -119,12 +119,12 @@ export default function SignPage() {
         </div>
         <div className="mb-2 flex items-center justify-end gap-2" role="group" aria-label="Document zoom">
           <Button size="sm" variant="outline" className="size-11" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(zoom - 50)}>−</Button>
-          <button type="button" className="min-h-11 min-w-16 text-sm" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</button>
+          <Button type="button" variant="ghost" className="min-h-11 w-16 px-0 tabular-nums" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</Button>
           <Button size="sm" variant="outline" className="size-11" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(zoom + 50)}>+</Button>
         </div>
         <div className="overflow-x-auto">
           <div style={{width: zoom + '%'}}>
-        <PdfPages url={s.pdfUrl} overlay={(page) => s.fields.filter((f) => f.page === page).map((f) => {
+        <PdfPages url={s.pdfUrl} maxWidth={DEFAULT_PDF_MAX_WIDTH * zoom / 100} overlay={(page) => s.fields.filter((f) => f.page === page).map((f) => {
           const v = values[f.id] ?? "";
           const filled = f.type === "checkbox" ? v === "true" : !!v;
           const box = cn("light absolute rounded-[3px] border text-[clamp(9px,1.4vw,13px)]", filled ? "border-primary/30 bg-primary/[0.04]" : "border-primary bg-primary/10");
@@ -148,7 +148,7 @@ export default function SignPage() {
         <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="font-medium" aria-live="polite" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
-            {missing.length > 0 && <button onClick={jumpToNext} className="min-h-11 text-primary underline-offset-2 hover:underline" data-testid="button-next-field">Go to next field</button>}
+            {missing.length > 0 && <Button type="button" variant="link" size="inline" className="min-h-11" onClick={jumpToNext} data-testid="button-next-field">Go to next field</Button>}
           </div>
           {missing[0] && (missing[0].type === "signature" || missing[0].type === "initials") && (
             <Button className="h-11 w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>

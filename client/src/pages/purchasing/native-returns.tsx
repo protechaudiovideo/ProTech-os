@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { ChevronRight, ExternalLink, FileUp, Plus, Printer, Search } from 'lucide-react';
 import { LoadError } from '@/components/load-error';
-import { Button } from '@/components/ui/button';
+import { Button, useDialogTabIndex } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
@@ -52,6 +52,7 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
 
 function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {
   const [value, setValue] = useState('');
+  const tabIndex = useDialogTabIndex();
   const [q, setQ] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setQ(value.trim()), 225);
@@ -71,7 +72,8 @@ function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {
       {isFetching || q !== value.trim() ? <p className="p-3">Searching…</p> :
         error ? <p className="p-3 text-destructive">{errorText(error)}</p> :
         !data?.items.length ? <p className="p-3">No matching purchases. You can enter the item below.</p> :
-        data.items.map(line => <button key={line.id} type="button" className="block w-full px-3 py-2.5 text-left hover:bg-accent" onClick={() => onPick(line)}>
+        data.items.map(line => <button key={line.id} type="button" tabIndex={tabIndex}
+          className={cn(rowLink, 'block py-2.5 text-xs [overflow-wrap:anywhere] focus-visible:-outline-offset-3!')} onClick={() => onPick(line)}>
           <strong className="block text-[13px]">{line.item}</strong>
           <span className="text-ink-muted">{[line.vendor, line.orderNumber, line.sku, line.date && day(line.date), line.qty && '×' + line.qty].filter(Boolean).join(' · ')}</span>
         </button>)}

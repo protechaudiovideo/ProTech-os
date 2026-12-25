@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { paneCloseClass } from "@/components/ui/kit-styles";
 import {
   Dialog,
   DialogContent,
@@ -248,11 +249,13 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
       <Dialog open={showTakeAnotherDialog} onOpenChange={setShowTakeAnotherDialog}>
         <DialogContent className="max-w-[340px] sm:max-w-sm [&>button:last-child]:hidden">
           <button
+            type="button"
+            tabIndex={0}
             onClick={handleDone}
-            className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            className={paneCloseClass}
             data-testid="button-photo-close"
           >
-            <X className="h-4 w-4" />
+            <X strokeWidth={2.25} />
             <span className="sr-only">Close</span>
           </button>
           <DialogHeader>
@@ -262,34 +265,34 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-center gap-5 pt-2">
-            <button
+            <Button type="button"
               onClick={handleTakeAnother}
-              className="flex flex-col items-center justify-center gap-1.5 w-20 h-20 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
               data-testid="button-take-another"
             >
               <Camera className="h-6 w-6" />
-              <span className="text-xs font-medium">Camera</span>
-            </button>
-            <button
+              <span>Camera</span>
+            </Button>
+            <Button type="button" variant="outline"
               onClick={handleUploadAnother}
-              className="flex flex-col items-center justify-center gap-1.5 w-20 h-20 rounded-xl bg-muted text-foreground hover:bg-muted/80 transition-colors"
+              className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
               data-testid="button-upload-another"
             >
               <ImagePlus className="h-6 w-6" />
-              <span className="text-xs font-medium">Gallery</span>
-            </button>
+              <span>Gallery</span>
+            </Button>
             {onProcess && packageStatus && packageStatus !== 'processed' && (
-              <button
+              <Button type="button" variant="secondary"
                 onClick={() => {
                   setShowTakeAnotherDialog(false);
                   setTimeout(() => onProcess(), 150);
                 }}
-                className="flex flex-col items-center justify-center gap-1.5 w-20 h-20 rounded-xl bg-green-500 text-white hover:bg-green-600 transition-colors"
+                className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
                 data-testid="button-photo-process"
               >
                 <CheckCircle className="h-6 w-6" />
-                <span className="text-xs font-medium">Process</span>
-              </button>
+                <span>Process</span>
+              </Button>
             )}
           </div>
         </DialogContent>

@@ -53,7 +53,7 @@ export function TemporaryAccess({ jobId }: { jobId:string }) {
       <Button variant="outline" className="min-h-11" onClick={() => setOpen(true)}>Create private form</Button>
     </div>
     <p className="text-[13px] text-muted-foreground">The client can enter temporary access once. Confirm the recipient and share the link privately.</p>
-    {query.error && <p role="alert" className="text-sm text-destructive">Could not check existing forms. <button type="button" className="underline" onClick={() => void query.refetch()}>Try again</button></p>}
+    {query.error && <p role="alert" className="text-sm text-destructive">Could not check existing forms. <Button type="button" variant="link" size="inline" className="underline" onClick={() => void query.refetch()}>Try again</Button></p>}
     {query.data?.forms.map(form => <div className="flex flex-wrap items-center justify-between gap-2 border-t py-1 text-sm" key={form.id}>
       <div><p>{kinds[form.kind]} · {form.status}</p><p className="text-[13px] text-muted-foreground">Expires {when(form.expiresAt)}</p></div>
       {['waiting','received','invalid'].includes(form.status) && <Button variant="ghost" className="min-h-11" onClick={() => setRevoking(form)}>Revoke</Button>}

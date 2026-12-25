@@ -158,9 +158,9 @@ function TransitionDesk() {
           {contracts.error && (
             <p role="alert">
               Unable to verify existing links.{' '}
-              <button className="text-brand underline" onClick={() => void contracts.refetch()}>
+              <Button type="button" variant="link" size="inline" className="underline" onClick={() => void contracts.refetch()}>
                 Retry
-              </button>
+              </Button>
             </p>
           )}
           {!!data.length && (
@@ -525,9 +525,9 @@ function Readiness() {
       {state.error && (
         <Pad>
           Unable to load readiness evidence.{' '}
-          <button className="text-brand underline" onClick={() => void state.refetch()}>
+          <Button type="button" variant="link" size="inline" className="underline" onClick={() => void state.refetch()}>
             Retry
-          </button>
+          </Button>
         </Pad>
       )}
       {error && (

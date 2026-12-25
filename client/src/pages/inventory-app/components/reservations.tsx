@@ -10,6 +10,7 @@ import type { ReservationOverview } from "@shared/inventory/reservation-overview
 import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 import type { Location } from "@shared/schema/inventory";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { queryClient } from "../lib/queryClient";
 import { useShellUser } from "./project-connection";
 import { ReservedItemRow } from "./inventory/reserved-item-row";
@@ -151,7 +152,7 @@ export function ReservationsPage() {
       {projectName && <Link href={jobPath(projectId!)} className="inline-flex items-center gap-1 text-sm text-primary">
         {projectName} <ArrowUpRight className="size-4" />
       </Link>}
-      {isError ? <button className="min-h-11 text-sm text-primary" onClick={() => void refetch()}>Couldn’t load reservations. Retry</button>
+      {isError ? <Button type="button" variant="link" size="inline" className="min-h-11" onClick={() => void refetch()}>Couldn’t load reservations. Retry</Button>
         : !data ? <p role="status" className="text-sm text-muted-foreground">Checking reservations…</p>
         : <>
           {data.conflict && <div role="status" className="rounded-xl bg-card px-3 py-2 text-sm">

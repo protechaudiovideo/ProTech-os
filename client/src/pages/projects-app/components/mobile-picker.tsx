@@ -59,6 +59,8 @@ export function MobilePicker({
             return (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={isSelected}
                 disabled={closing}
                 ref={isSelected ? centerOption : undefined}
                 className={`w-full flex items-center gap-3 px-6 py-3.5 text-left active:bg-muted/80 transition-colors ${

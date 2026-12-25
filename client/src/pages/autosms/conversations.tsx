@@ -4,6 +4,7 @@ import { LoadError } from '@/components/load-error';
 import { smsOutcome } from "@shared/autosms/delivery";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRef, useState } from "react";
 import {
@@ -115,11 +116,11 @@ export default function Conversations() {
           </div>
 
           <div className={selectedThread ? "min-w-0 lg:col-span-2" : "hidden lg:col-span-2 lg:block"}>
-            {selectedThread && <button id="back-to-conversations" type="button" className="min-h-11 text-sm font-medium text-primary lg:hidden"
+            {selectedThread && <Button id="back-to-conversations" type="button" variant="link" size="inline" className="min-h-11 lg:hidden"
               onClick={() => {
                 setSelectedPhone(null);
                 requestAnimationFrame(() => previous.current?.focus());
-              }}>← All conversations</button>}
+              }}>← All conversations</Button>}
             {selectedThread ? (
               <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="p-4 border-b">

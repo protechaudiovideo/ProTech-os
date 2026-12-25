@@ -84,6 +84,24 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   const vbox = (await viewer.boundingBox())!;
   expect(vbox.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+  // Hidden viewer actions must not receive a keystroke after a tap.
+  const closeViewer = viewer.getByTestId('button-close-viewer');
+  const infoButton = viewer.getByTestId('button-photo-info');
+  await viewer.getByTestId('photo-viewer-stage').click();
+  await expect(closeViewer.locator('xpath=ancestor::*[@inert]')).toHaveCount(1);
+  await expect(infoButton.locator('xpath=ancestor::*[@inert]')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(closeViewer).toBeFocused();
+  await expect(infoButton.locator('xpath=ancestor::*[@inert]')).toHaveCount(0);
+  await closeViewer.press('Tab');
+  await expect(viewer.locator('button:focus, a:focus')).toHaveCount(1);
+  await expect(closeViewer).not.toBeFocused();
+  await infoButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(viewer.getByTestId('button-close-info')).toBeFocused();
+  await expect(infoButton.locator('xpath=ancestor::*[@inert]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(infoButton).toBeFocused();
   // The info sheet: caption, tags as small chips with an add-a-tag chip, the map link from GPS.
   await viewer.getByTestId('button-photo-info').click();
   const sheet = viewer.getByTestId('photo-details');

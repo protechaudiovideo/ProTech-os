@@ -66,9 +66,9 @@ export default function ReminderAction() {
           {!result && !error && buttons.some(b => !b.token) && (
             <p className="text-center text-xs text-muted-foreground">Open the original reminder to use its available actions.</p>
           )}
-          <Link href="/">
-            <Button variant="ghost" className="w-full" data-testid="button-reminder-home">Back to Clock-In</Button>
-          </Link>
+          <Button asChild variant="ghost" className="w-full">
+            <Link href="/" data-testid="button-reminder-home">Back to Clock-In</Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

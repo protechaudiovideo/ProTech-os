@@ -34,6 +34,38 @@ test('a project manager opens Inventory and adds an item to the van', async ({ p
   expect(errors.filter((e) => !/favicon|ResizeObserver/.test(e))).toEqual([]);
 });
 
+test('Add Item exposes both disclosures and keeps their controls in the keyboard order', async ({ page, isMobile }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/inventory');
+  await page.getByTestId(isMobile ? 'button-add-new' : 'button-add-new-desktop').click();
+  const path = page.getByTestId('button-path-breadcrumb');
+  const optional = page.getByTestId('button-toggle-optional-fields');
+
+  for (const [toggle, first] of [[path, 'select-add-location'], [optional, 'toggle-low-stock']] as const) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId(first)).toBeHidden();
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId(first)).toBeEnabled();
+    const panel = await toggle.getAttribute('aria-controls');
+    expect(panel).toBeTruthy();
+    await expect(page.locator(`[id="${panel}"]`).getByTestId(first)).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(first)).toBeFocused();
+    await toggle.press('Space');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId(first)).toBeHidden();
+  }
+
+  await path.focus();
+  for (const next of ['input-item-name', 'select-category', 'input-quantity', 'select-condition', 'button-toggle-optional-fields']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(next)).toBeFocused();
+  }
+  await page.keyboard.press('Escape');
+  await expect(path).toBeHidden();
+});
+
 test('roles: a technician can work in Inventory; a virtual assistant only looks', async ({ page }) => {
   await login(page, 'tech@e2e.test'); // inventory: edit
   await page.goto('/inventory');
@@ -179,7 +211,8 @@ test('INV-021/041: A–Z or manual order per folder, remembered after a reload, 
   await page.getByTestId('input-folder-search').fill('brav');
   await expect(names).toHaveCount(1);
   await expect(names).toContainText([`Bravo Bracket ${RUN}`]);
-  await page.getByTestId('button-clear-folder-search').click();
+  await page.getByTestId('button-clear-folder-search').press('Enter');
+  await expect(page.getByTestId('input-folder-search')).toBeFocused();
   await expect(names).toHaveCount(3);
   await page.getByTestId('button-sort-toggle').click(); // back to manual for this folder
   await expect(page.getByTestId('button-sort-toggle')).toContainText('Manual');

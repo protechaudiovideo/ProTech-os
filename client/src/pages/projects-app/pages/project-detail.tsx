@@ -977,7 +977,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 </span>
               </div>
             ))}
-            {photoJob && <NetworkPlanner projectId={photoJob} className="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-medium min-h-10 md:gap-3 md:px-4 md:text-[15px] md:min-h-11 hover:bg-muted/40" />}
+            {photoJob && <NetworkPlanner projectId={photoJob} rowClassName="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-medium min-h-10 md:gap-3 md:px-4 md:text-[15px] md:min-h-11 hover:bg-muted/40" />}
             <TechnicianChecklist key={`checklist-${id}`} projectName={project.name} projectId={id}
               photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />
@@ -994,6 +994,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           {stats.map((stat) => (
             <button
               key={stat.label}
+              type="button"
+              aria-pressed={activeFilter === stat.filter}
               onClick={() => handleFilterClick(stat.filter)}
               className={`flex flex-col items-center px-1 py-1.5 md:items-start md:px-3 md:py-2 text-left transition-colors first:rounded-l-xl last:rounded-r-xl ${
                 activeFilter === stat.filter 

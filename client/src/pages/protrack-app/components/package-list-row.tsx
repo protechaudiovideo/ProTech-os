@@ -1,3 +1,4 @@
+import { packageEditHandlers } from "../lib/inline-edit";
 import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { DeliveryLocation } from "./delivery-location";
 import { useState, useEffect } from "react";
@@ -15,6 +16,7 @@ import { EditIcon } from "@/components/ds/edit-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { menuItemClass } from "@/components/ui/kit-styles";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -154,6 +156,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
   });
 
   const handleSaveName = () => {
+    if (updateNameMutation.isPending) return;
     const trimmedName = editedName.trim();
     if (trimmedName !== (pkg.name || "")) {
       updateNameMutation.mutate(trimmedName);
@@ -163,6 +166,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
   };
 
   const handleSavePO = () => {
+    if (updatePOMutation.isPending) return;
     const trimmedPO = editedPO.trim();
     if (trimmedPO !== (pkg.poNumber || "")) {
       updatePOMutation.mutate(trimmedPO || null);
@@ -218,7 +222,10 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
         <div className="min-w-0 flex-1">
           <div className="flex min-h-8 min-w-0 items-start gap-1">
             {isEditingName ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex min-w-0 flex-1 items-center gap-1" {...packageEditHandlers(handleSaveName, () => {
+                setIsEditingName(false);
+                setEditedName(pkg.name || "");
+              })}>
                 <Input
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
@@ -226,19 +233,9 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   className="h-6 min-w-0 flex-1"
                   aria-label="Package name"
                   data-testid={`input-edit-name-${pkg.id}`}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveName();
-                    if (e.key === 'Escape') {
-                      setIsEditingName(false);
-                      setEditedName(pkg.name || "");
-                    }
-                  }}
-                  onBlur={() => {
-                    setTimeout(() => handleSaveName(), 150);
-                  }}
                   autoFocus
                 />
-                <Button size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label={`Save name for ${actionTarget}`} onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
+                <Button type="button" tabIndex={0} size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label={`Save name for ${actionTarget}`} onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -254,14 +251,14 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] text-sm [overflow-wrap:anywhere]">{displayName}</PopoverContent>
                 </Popover>
                 {hasPhotos && <Camera className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
-                <button
-                  className="-my-1.5 ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                <Button type="button" variant="ghost" size="icon"
+                  className="-my-1.5 ml-auto size-8 shrink-0 text-muted-foreground hover:text-foreground"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
                 >
                   <EditIcon />
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -311,7 +308,10 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
 
         <div className="hidden @min-[36rem]:flex items-center justify-start shrink-0 w-[132px]">
           {isEditingPO ? (
-            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1" {...packageEditHandlers(handleSavePO, () => {
+              setIsEditingPO(false);
+              setEditedPO(pkg.poNumber || "");
+            })}>
               <Input
                 value={editedPO}
                 onChange={(e) => setEditedPO(e.target.value)}
@@ -319,19 +319,9 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 className="h-6 w-24"
                 aria-label="Purchase order number"
                 data-testid={`input-edit-po-${pkg.id}`}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSavePO();
-                  if (e.key === 'Escape') {
-                    setIsEditingPO(false);
-                    setEditedPO(pkg.poNumber || "");
-                  }
-                }}
-                onBlur={() => {
-                  setTimeout(() => handleSavePO(), 150);
-                }}
                 autoFocus
               />
-              <Button size="icon" variant="ghost" className="h-5 w-5" aria-label={`Save purchase order number for ${actionTarget}`}
+              <Button type="button" tabIndex={0} size="icon" variant="ghost" className="h-5 w-5" aria-label={`Save purchase order number for ${actionTarget}`}
                 onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
@@ -385,7 +375,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   {allLabels.map((label) => (
                     <button
                       key={label.id}
-                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover-elevate text-left"
+                      type="button"
+                      className={`${menuItemClass} w-full hover:bg-accent`}
                       onClick={(e) => {
                         e.stopPropagation();
                         addLabelMutation.mutate({ labelId: label.id });
@@ -427,6 +418,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           <StatusSelector
             className="max-w-full"
             badgeClassName="!h-auto min-h-5 !shrink !whitespace-normal py-0.5 !leading-3"
+            packageName={actionTarget}
             currentStatus={pkg.status}
             onStatusChange={handleStatusChange}
             disabled={updateStatusMutation.isPending}

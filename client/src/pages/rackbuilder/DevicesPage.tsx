@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { moveRadioChoice } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -78,10 +79,9 @@ export default function DevicesPage() {
               {shown.map((d) => (
                 <TableRow key={d.id} data-testid={`row-device-${d.id}`}>
                   <TableCell>
-                    <button type="button" disabled={!canEdit} onClick={() => favorite.mutate(d)} aria-label={d.favorite ? 'Remove favorite' : 'Add favorite'} aria-pressed={d.favorite} data-testid={`button-favorite-${d.id}`}
-                      className="flex size-8 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50">
+                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={!canEdit} onClick={() => favorite.mutate(d)} aria-label={d.favorite ? 'Remove favorite' : 'Add favorite'} aria-pressed={d.favorite} data-testid={`button-favorite-${d.id}`}>
                       <Star className={cn('size-4', d.favorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
-                    </button>
+                    </Button>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
@@ -160,6 +160,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   const qc = useQueryClient();
   const { toast } = useToast();
   const [f, setF] = useState<Form>(() => toForm(device));
+  const categoryTabStop = Math.max(0, CATEGORIES.findIndex(c => c.value === f.category));
   const [more, setMore] = useState(() => !!device && (device.networkPorts != null || device.poeBudgetW != null || device.powerCapacityW != null || device.outletCount != null || device.width === 'half'));
   const [image, setImage] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -208,9 +209,11 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
           </div>
           <FieldStack>
             <span className="text-sm font-medium leading-4" id="rb-category">Category</span>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="rb-category">
-              {CATEGORIES.map((c) => (
-                <Button key={c.value} type="button" size="sm" variant={f.category === c.value ? 'default' : 'outline'} role="radio" aria-checked={f.category === c.value} onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}>{c.label}</Button>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="rb-category" onKeyDown={moveRadioChoice}>
+              {CATEGORIES.map((c, i) => (
+                <Button key={c.value} type="button" size="sm" variant={f.category === c.value ? 'default' : 'outline'}
+                  role="radio" aria-checked={f.category === c.value} tabIndex={i === categoryTabStop ? 0 : -1}
+                  onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}>{c.label}</Button>
               ))}
             </div>
           </FieldStack>
@@ -220,9 +223,9 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
             {field('watts', 'Power', 'W')}
             {field('weightLb', 'Weight', 'lb')}
           </div>
-          <button type="button" onClick={() => setMore((m) => !m)} className="flex min-h-11 items-center gap-1 text-sm font-medium text-primary" aria-expanded={more} data-testid="button-device-more">
+          <Button type="button" variant="link" size="inline" onClick={() => setMore((m) => !m)} className="flex min-h-11" aria-expanded={more} data-testid="button-device-more">
             <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> Additional specifications
-          </button>
+          </Button>
           {more && (
             <div className="space-y-3 rounded-md border p-3">
               <div className="grid grid-cols-2 gap-3">

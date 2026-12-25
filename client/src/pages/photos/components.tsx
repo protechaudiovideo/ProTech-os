@@ -1,7 +1,7 @@
 // Photos UI pieces shared by the job tab, the customer tab and the Photos page (docs/features/photos.md):
 // the timeline (grouped by day, newest first), selection with saving and move, the "Take photos" button with
 // its job picker, and the upload queue dock. The full-screen viewer is in viewer.tsx, the data hooks in data.ts.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { InAppCamera } from './Camera';
 import type { CaptureDetails } from './prepare';
 import { SavePhotos } from './SavePhotos';
@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { PhotoView } from '@shared/photos';
 import { Button } from '@/components/ui/button';
+import { ClientResult } from '@/components/ds/client-result';
+import { menuItemClass } from '@/components/ui/kit-styles';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -56,6 +58,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
   const photos = useMemo(() => q.data?.pages.flatMap((p) => p.photos) ?? [], [q.data]);
   const total = q.data?.pages[0]?.total ?? 0;
   const [open, setOpen] = useState<number | null>(null);
+  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const groups = useMemo(() => {
@@ -231,7 +234,10 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
               {g.items.map(({ p, index }) => (
                 <PhotoTile key={p.id} p={p} showJob={showJob} selecting={selecting} selected={selected.has(p.id)}
                   onHold={canSelect && !selecting ? () => toggle(p.id) : undefined}
-                  onClick={() => (selecting ? toggle(p.id) : setOpen(index))} />
+                  onClick={trigger => {
+                    if (selecting) toggle(p.id);
+                    else { viewerTrigger.current = trigger; setOpen(index); }
+                  }} />
               ))}
             </div>
           </section>
@@ -264,14 +270,14 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
         </AlertDialogContent>
       </AlertDialog>
       {open !== null && photos[open] && (
-        <PhotoViewer photos={photos} index={open} total={total} onIndex={(i) => { setOpen(i); if (i >= photos.length - 3 && q.hasNextPage) void q.fetchNextPage(); }} onClose={() => setOpen(null)} />
+        <PhotoViewer opener={viewerTrigger.current} photos={photos} index={open} total={total} onIndex={(i) => { setOpen(i); if (i >= photos.length - 3 && q.hasNextPage) void q.fetchNextPage(); }} onClose={() => setOpen(null)} />
       )}
     </div>
   );
 }
 
 function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
-  p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: () => void; onHold?: () => void;
+  p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: (trigger: HTMLButtonElement) => void; onHold?: () => void;
 }) {
   const seconds = Math.ceil((p.durationMs ?? 0) / 1000);
   const label = showJob ? p.jobName ?? p.customerName ?? (!p.jobId && !p.customerId ? 'Unassigned' : null) : null;
@@ -284,7 +290,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
   useEffect(() => cancel, [p.id, selecting]);
   return (
     <button
-      type="button" title={p.caption ?? undefined} aria-label={p.caption ?? `Photo ${when(p.takenAt)}`}
+      type="button" title={p.caption || undefined} aria-label={p.caption?.trim() || `Photo ${when(p.takenAt)}`} aria-haspopup={selecting ? undefined : "dialog"}
       aria-pressed={selecting ? selected : undefined}
       style={{ WebkitTouchCallout: 'none' }}
       onContextMenu={e => { if (onHold || selecting) e.preventDefault(); }}
@@ -309,7 +315,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
       }}
       onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onKeyDown={() => { skipClick.current = false; }}
-      onClick={() => { if (!skipClick.current) onClick(); }}
+      onClick={event => { if (!skipClick.current) onClick(event.currentTarget); }}
       className={cn('group relative aspect-square touch-manipulation select-none overflow-hidden bg-surface-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:rounded-[3px]', selected && 'after:absolute after:inset-0 after:bg-white/25')}
       data-testid={`photo-tile-${p.id}`} data-selected={selected || undefined}
     >
@@ -466,12 +472,11 @@ function JobChooser({ customer, onPick }: { customer?: { id: string; name: strin
         {isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>}
         {error && <p className="py-4 text-center text-sm text-muted-foreground">{errText(error)}</p>}
         {customer && (
-          <button onClick={() => onPick(null)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid="pick-no-job">
-            <span><span className="font-medium">{customer.name}</span><span className="block text-xs text-muted-foreground">No job (the customer)</span></span>
-          </button>
+          <ClientResult onClick={() => onPick(null)} displayName={customer.name} detail="No job (the customer)" data-testid="pick-no-job" />
         )}
         {jobs.map((j) => (
-          <button key={j.id} onClick={() => onPick({ ...j, address: addresses.get(j.id) })} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
+          <button type="button" tabIndex={0} key={j.id} onClick={() => onPick({ ...j, address: addresses.get(j.id) })}
+            className={cn(menuItemClass, 'w-full justify-between hover:bg-accent hover:text-accent-foreground')} data-testid={`pick-job-${j.id}`}>
             <span className="min-w-0">
               <span className="block break-words font-medium">{j.name}</span>
               <span className="block break-words text-xs text-muted-foreground">{[j.customerName, j.number, addresses.get(j.id)].filter(Boolean).join(' · ')}</span>
@@ -604,6 +609,7 @@ const STATUS: Record<QueueItem['status'], string> = { preparing: 'Preparing…',
 /** A small floating dock while photos are waiting or uploading; opens the list with progress, retry and remove. */
 export function UploadDock() {
   const items = useUploadQueue();
+  const queueId = useId();
   const [open, setOpen] = useState(false);
   useEffect(() => { startQueue(); }, []);
   if (!items.length) return null;
@@ -612,9 +618,9 @@ export function UploadDock() {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const summary = failed ? `${failed} not uploaded` : offline ? `${items.length} waiting for signal` : uploading ? `Uploading ${items.length} photo${items.length === 1 ? '' : 's'} · ${Math.round(uploading.progress * 100)}%` : `${items.length} photo${items.length === 1 ? '' : 's'} to upload`;
   return (
-    <div className="fixed right-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2" style={{ bottom: 'max(0.75rem, calc(var(--shell-bottom-inset) + 0.5rem))' }} data-testid="upload-dock">
+    <div className="fixed right-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2" style={{ bottom: 'max(0.75rem, calc(var(--shell-bottom-inset) + 0.5rem))' }} data-upload-dock="" data-testid="upload-dock">
       {open && (
-        <Card className="w-80 max-w-full shadow-lg" data-testid="upload-queue">
+        <Card id={queueId} className="w-80 max-w-full shadow-lg" data-testid="upload-queue">
           <CardContent className="space-y-2 p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">Photo uploads</span>
@@ -637,7 +643,8 @@ export function UploadDock() {
           </CardContent>
         </Card>
       )}
-      <button onClick={() => setOpen((o) => !o)} className={cn('flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-lg', failed ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground')} data-testid="button-upload-dock">
+      <button type="button" aria-expanded={open} aria-controls={open ? queueId : undefined} onClick={() => setOpen((o) => !o)}
+        className={cn('flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-lg', failed ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground')} data-testid="button-upload-dock">
         <CloudUpload className="size-4" /> <span data-testid="text-upload-summary">{summary}</span>
       </button>
     </div>

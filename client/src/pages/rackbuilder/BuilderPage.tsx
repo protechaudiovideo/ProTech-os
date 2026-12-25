@@ -447,7 +447,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
           </SheetHeader>
-          {server.job && <NetworkPlanner projectId={server.job.id} className="mb-3 flex min-h-10 items-center gap-2 text-sm font-medium text-brand" />}
+          {server.job && <NetworkPlanner projectId={server.job.id} variant="link" className="mb-3 min-h-10" />}
           {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
@@ -499,7 +499,11 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 function SaveStatus({ state, readOnly, locked, onRetry }: { state: SaveState; readOnly: boolean; locked: boolean; onRetry: () => void }) {
   if (locked) return <span>Locked: changes need a manager to unlock</span>;
   if (readOnly) return <span>View only</span>;
-  if (state === 'error') return <button type="button" className="font-medium text-destructive underline" onClick={onRetry} data-testid="text-save-state">Not saved, tap to retry</button>;
+  if (state === 'error') return (
+    <Button type="button" variant="link" size="inline" onClick={onRetry} data-testid="text-save-state">
+      <span className="text-destructive underline">Not saved, tap to retry</span>
+    </Button>
+  );
   return <span data-testid="text-save-state" data-state={state}>{state === 'saved' ? 'Saved' : 'Saving…'}</span>;
 }
 

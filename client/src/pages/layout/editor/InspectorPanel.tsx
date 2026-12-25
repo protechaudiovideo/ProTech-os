@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Copy, RotateCcw, RotateCw, Ruler, Search, Sp
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,7 +21,10 @@ import { API, plural } from '../api';
 import { ed, getState, useEditor } from './store';
 import { sectionTitle } from './FloorsPanel';
 
-const CABLE_COLORS = ['#0ea5e9', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#64748b'];
+const CABLE_COLORS = [
+  ['#0ea5e9', 'Sky blue'], ['#f97316', 'Orange'], ['#22c55e', 'Green'],
+  ['#a855f7', 'Purple'], ['#ef4444', 'Red'], ['#64748b', 'Slate'],
+] as const;
 const field = 'mb-3';
 const fieldLabel = 'mb-1 block text-small text-ink-muted';
 const range = 'h-6 w-full accent-[hsl(var(--brand))]';
@@ -87,13 +91,13 @@ export function Inspector() {
               <Input id="cable-label" placeholder="e.g. Cat6 to rack" value={c.label || ''} data-testid="input-cable-label"
                 onChange={(e) => ed.mutate((p) => { const x = p.cables.find((y) => y.id === c.id); if (x) x.label = e.target.value; })} />
             </div>
-            <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Cable colour">
-              {CABLE_COLORS.map((col) => (
-                <button key={col} type="button" role="radio" aria-checked={c.color === col} aria-label={`Colour ${col}`}
-                  className={cn('size-7 rounded-full ring-offset-2 ring-offset-surface', c.color === col && 'ring-2 ring-ink')} style={{ background: col }}
-                  onClick={() => ed.change((p) => { const x = p.cables.find((y) => y.id === c.id); if (x) x.color = col; })} />
+            <RadioGroup className="mb-3 flex flex-wrap gap-2" aria-label="Cable colour" value={c.color}
+              onValueChange={(color) => ed.change((p) => { const x = p.cables.find((y) => y.id === c.id); if (x) x.color = color; })}>
+              {CABLE_COLORS.map(([color, name]) => (
+                <RadioGroupItem key={color} value={color} aria-label={name} title={name} style={{ background: color }}
+                  className="size-7 border-0 text-white ring-offset-2 ring-offset-surface data-[state=checked]:ring-2 data-[state=checked]:ring-ink focus-visible:ring-ink" />
               ))}
-            </div>
+            </RadioGroup>
             <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-cable"><Trash2 /> Delete cable</Button>
           </>
         )}
@@ -295,7 +299,9 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
   const floorId = useEditor((s) => s.floorId);
   const readOnly = useEditor((s) => s.readOnly);
   const [q, setQ] = useState('');
+  // Each search starts expanded without changing the unfiltered palette.
   const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [searchClosed, setSearchClosed] = useState<Record<string, boolean>>({});
   const list = useMemo(() => DEVICES.filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.code.toLowerCase() === q.toLowerCase()), [q]);
   if (readOnly) return null;
   return (
@@ -306,17 +312,19 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
       </Button>}
       <SearchSurface variant="inline" className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input className={cn('pl-8', onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
+        <Input className={cn('pl-8', onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => { setQ(e.target.value); setSearchClosed({}); }} aria-label="Search devices" data-testid="input-device-search" />
       </SearchSurface>
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
       {CATEGORIES.map((cat) => {
         const items = list.filter((d) => d.category === cat);
         if (!items.length) return null;
-        const isClosed = closed[cat] && !q;
+        const isClosed = q ? searchClosed[cat] : closed[cat];
+        const setCategoryClosed = q ? setSearchClosed : setClosed;
         return (
           <div key={cat} className="mb-1">
-            <button type="button" className="flex min-h-8 w-full items-center gap-1 text-left text-small font-semibold text-ink-muted" onClick={() => setClosed({ ...closed, [cat]: !closed[cat] })}>
+            <button type="button" className="flex min-h-8 w-full items-center gap-1 text-left text-small font-semibold text-ink-muted"
+              aria-expanded={!isClosed} onClick={() => setCategoryClosed((prev) => ({ ...prev, [cat]: !prev[cat] }))}>
               {isClosed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />} {cat}
             </button>
             {!isClosed && (

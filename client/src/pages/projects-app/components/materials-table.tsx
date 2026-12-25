@@ -362,6 +362,14 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
         {items.map((item) => {
           const isSelected = selectedItems.has(item.id);
           const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
+          const canStage = !NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase());
+          const readyBadge = getReadyStatusBadge(canStage ? item.inBinReady : "N/A");
+          const orderBadge = getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1));
+          const installedClass = "flex items-center gap-1 px-1.5 py-0.5 rounded-md";
+          const installedBadge = <>
+            {getInstalledBadge(item.installed)}
+            <span className="text-xs text-muted-foreground">Installed</span>
+          </>;
           return (
             <div
               key={item.id}
@@ -509,46 +517,39 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
 
                 {/* Status & Actions row - grid for consistent column alignment */}
                 <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
-                    {/* Ready status - toggle cycle: No → Yes → Taken → No */}
-                    <button
+                  {/* Only editable statuses should be in the tab order. */}
+                  {isEditMode && canStage ? (
+                    <button type="button" className="cursor-pointer" data-testid={`button-ready-toggle-${item.id}`}
                       onClick={() => {
-                        if (!isEditMode) return;
-                        if (NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase())) return;
                         const current = item.inBinReady || "No";
                         const next = current === "No" ? "Yes" : current === "Yes" ? "Taken" : "No";
                         updateReadyStatus(item.id, next);
-                      }}
-                      className={isEditMode && !NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? "cursor-pointer" : "cursor-default"}
-                      data-testid={`button-ready-toggle-${item.id}`}
-                    >
-                      {getReadyStatusBadge(NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? "N/A" : item.inBinReady)}
+                      }}>
+                      {readyBadge}
                     </button>
-                    {/* Status */}
-                    <div className="flex items-center justify-center min-w-0">
-                      <button 
-                        className={`flex items-center gap-1 min-w-0 ${isEditMode ? "cursor-pointer" : "cursor-default"}`} 
+                  ) : <div data-testid={`button-ready-toggle-${item.id}`}>{readyBadge}</div>}
+                  <div className="flex items-center justify-center min-w-0">
+                    {isEditMode ? (
+                      <button type="button" className="flex min-w-0 cursor-pointer items-center gap-1"
+                        aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
                         data-testid={`button-status-${item.id}`}
-                        onClick={() => {
-                          if (!isEditMode) return;
-                          setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 });
-                        }}
-                      >
-                        {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
+                        onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
+                        {orderBadge}
                       </button>
-                    </div>
-                    {/* Installed - toggle: No → Yes → No */}
-                    <button
-                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md ${isEditMode ? "cursor-pointer" : "cursor-default"}`}
-                      onClick={() => {
-                        if (!isEditMode) return;
-                        const next = item.installed === "Yes" ? "No" : "Yes";
-                        updateInstalledStatus(item.id, next);
-                      }}
+                    ) : <div className="flex min-w-0" data-testid={`button-status-${item.id}`}>{orderBadge}</div>}
+                  </div>
+                  {isEditMode ? (
+                    <button type="button" className={`${installedClass} cursor-pointer`} aria-pressed={item.installed === "Yes"}
                       data-testid={`button-toggle-installed-${item.id}`}
-                    >
-                      {getInstalledBadge(item.installed)}
-                      <span className="text-xs text-muted-foreground">Installed</span>
+                      onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
+                      {installedBadge}
                     </button>
+                  ) : (
+                    <div className={installedClass} data-testid={`button-toggle-installed-${item.id}`}>
+                      {installedBadge}
+                      <span className="sr-only">{item.installed || "Unknown"}</span>
+                    </div>
+                  )}
                 </div>
                 <LaborLine items={[item]} product planned={planned} />
               </div>
@@ -776,6 +777,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                       <button
                         className={desktopEditable ? "cursor-pointer" : "cursor-default"}
                         onClick={(e) => !desktopEditable && e.preventDefault()}
+                        aria-label={`Installation status, ${item.installed || "unknown"}`}
                         data-testid={`button-toggle-installed-${item.id}`}
                       >
                         {getInstalledBadge(item.installed)}

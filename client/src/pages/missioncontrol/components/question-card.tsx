@@ -144,34 +144,40 @@ export function QuestionCard({
             {cleanedClient}
           </div>
         )}
-        <div
-          className="tv-qname truncate font-bold text-[color:var(--tv-text)]"
-          data-testid={tid(`text-name-${id}`)}
-        >
-          {cleanedName}
-        </div>
-
-        <p
-          ref={textRef}
-          className={cn(
-            'tv-qtext mt-1 whitespace-pre-wrap break-words text-[color:var(--tv-text)]/95',
-            !expanded && 'line-clamp-3',
-          )}
-          data-testid={tid(`text-q-${id}`)}
-        >
-          {cleanedQ}
-        </p>
-
-        {!measuring && (clamped || expanded) && (
-          <button
-            type="button"
-            data-testid={tid(`button-more-${id}`)}
-            onClick={() => setExpanded((e) => !e)}
-            className="tv-meta mt-1 font-medium text-[color:var(--tv-heading)] underline-offset-4 hover:underline"
+        {/* TV pagination measures the collapsed card before truncation is known.
+            Keep More on the title line so it cannot push a reply off screen. */}
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div
+            className="tv-qname truncate font-bold text-[color:var(--tv-text)]"
+            data-testid={tid(`text-name-${id}`)}
+            title={cleanedName}
           >
-            {expanded ? 'Less' : 'More'}
-          </button>
-        )}
+            {cleanedName}
+          </div>
+          <p
+            ref={textRef}
+            className={cn(
+              'tv-qtext mt-1 whitespace-pre-wrap break-words text-[color:var(--tv-text)]/95 lg:col-span-2',
+              !expanded && 'line-clamp-3',
+            )}
+            data-testid={tid(`text-q-${id}`)}
+          >
+            {cleanedQ}
+          </p>
+          {!measuring && (clamped || expanded) && (
+            <Button
+              type="button"
+              variant="link"
+              size="inline"
+              data-testid={tid(`button-more-${id}`)}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((e) => !e)}
+              className="mt-1 lg:col-start-2 lg:row-start-1 lg:ml-2 lg:mt-0 lg:self-center"
+            >
+              {expanded ? 'Less' : 'More'}
+            </Button>
+          )}
+        </div>
 
         {done ? (
           <div
@@ -202,17 +208,18 @@ export function QuestionCard({
               </div>
             )}
             {phase === 'failed' && (
-              <button
+              <Button
                 type="button"
+                variant="destructive"
                 data-testid={tid(`button-retry-${id}`)}
                 onClick={() => fire(answer)}
-                className="tv-meta mt-2.5 flex min-h-10 w-full items-center gap-2 rounded-lg bg-destructive px-3 py-1.5 text-left font-bold text-destructive-foreground active:scale-[0.99]"
+                className="mt-2.5 min-h-10 w-full justify-start text-left text-danger"
               >
                 <RotateCw className="h-4 w-4 shrink-0" />
                 <span className="min-w-0 truncate">
-                  Not sent, tap to retry{shownAnswer ? `: ${shownAnswer}` : ''}
+                  Not sent, <span className="max-[360px]:sr-only">tap to </span>retry{shownAnswer ? `: ${shownAnswer}` : ''}
                 </span>
-              </button>
+              </Button>
             )}
 
             <fieldset

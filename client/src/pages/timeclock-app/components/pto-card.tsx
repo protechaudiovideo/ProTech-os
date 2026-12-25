@@ -123,10 +123,10 @@ function RequestDays({ today, balances, records, pending, onSubmit, error }: {
       {dates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {dates.map(key => (
-            <button type="button" className="flex items-center gap-1 rounded-lg bg-brand-soft px-2.5 py-2 text-xs font-medium text-brand-ink"
+            <Button type="button" size="sm" variant="secondary" className="px-2.5 [&_svg]:size-3.5"
               key={key} disabled={pending} aria-label={`Remove ${ptoDate(key)}`} onClick={() => setDates(dates.filter(k => k !== key))}>
               {format(parseISO(key), "EEE, MMM d")} <X className="size-3.5" />
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -249,7 +249,7 @@ export function PtoDialog({ userId, canRequestLeave = false, isAdmin = false, op
           </>
         )}
         {!current.isError && view !== "sick" && next.isError && <div role="alert" className="text-xs text-ink-muted">
-          Couldn’t load {year + 1} leave. <button className="text-brand underline" onClick={() => next.refetch()}>Try again</button>
+          Couldn’t load {year + 1} leave. <Button type="button" variant="link" size="inline" onClick={() => next.refetch()}>Try again</Button>
         </div>}
       </DialogContent>
     </Dialog>

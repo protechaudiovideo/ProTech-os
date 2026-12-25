@@ -44,6 +44,11 @@ const buttonVariants = cva(
 // the surrounding app on the user's system defaults and preserve roving tabIndex.
 export const DialogButtonScope = React.createContext(false);
 
+export function useDialogTabIndex(asChild?: boolean) {
+  const inDialog = React.useContext(DialogButtonScope);
+  return inDialog && !asChild ? 0 : undefined;
+}
+
 /** Keep a single focusable target for buttons and links. */
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -53,10 +58,10 @@ export interface ButtonProps
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, children, ...props }, ref) => {
-    const inDialog = React.useContext(DialogButtonScope);
+    const tabIndex = useDialogTabIndex(asChild);
     const Comp = asChild ? Slot : 'button';
     return (
-      <Comp ref={ref} tabIndex={inDialog && !asChild ? 0 : undefined} data-clear-control={variant ?? 'default'}
+      <Comp ref={ref} tabIndex={tabIndex} data-clear-control={variant ?? 'default'}
         className={cn(buttonVariants({ variant, size }), className)} {...props}>
         {children}
       </Comp>

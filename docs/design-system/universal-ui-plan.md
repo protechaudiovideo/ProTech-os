@@ -82,6 +82,15 @@ The remaining native buttons include row links, custom icon grids, canvas contro
 
 Run the source check before refreshing any counts. It rejects known private field overrides, checkbox or radio accent overrides, detected hover-only actions and unnamed icon buttons, including those in shared wrappers. A class built at runtime, parent CSS, spread props, contracted labels on wrappers and alternate render branches can still escape the scan. Use live examples, populated records, empty or restricted states and the checks above. Record the observed behavior separately from counts.
 
+### Verify a shared action in context
+
+1. **Trace the rendered control.** Start from the role, accessible name, active state and enclosing panel. Record the page, data needed to reveal it and component path. Inspect the shared definition and computed styles. The shared component can itself be out of date. A shared import alone earns no visual pass.
+2. **Choose the common control.** Use an inline Button for ordinary text actions, a standard Button for form commands, ClientResult for client suggestions, or a one-stop RadioGroup for a single choice. Domain rows keep their data. A visible name and its status belong in the same hit area when they trigger the same action. Keep independent commands separate.
+3. **Prove what remained unchanged.** Fill the editor, Tab to Clear, press Escape and leave the whole editor. Count attempted writes in each case. Repeat with a pointer and a keyboard. Check disabled, pending and locked states. A canceled action produces zero writes. An accepted action runs once. A revision conflict shows one recovery action and never replays a command automatically.
+4. **Test transient controls.** Exercise a delayed job search, a query with no matches and a failed request. A stale result cannot replace a newer query. Dismiss the innermost overlay first. Hide the photo toolbar, resume with Tab and confirm that keyboard focus stays visible. With an upload failure and notification open together, verify the center of every retry and remove button is reachable.
+5. **Preserve custom geometry.** Test a placed signing field against the page coordinates at every offered zoom. Verify the next required field scrolls into view and no surrounding page begins scrolling sideways. Keep camera hit targets, floor plan gestures, camera permission states, wall display density and inventory scanning separately testable.
+6. **Keep proof attached to the decision.** Save matched images and measured row counts for the same route, state, theme and width. Re-run the field and control inventory. Plain Retry, Try again, More and Less commands must use the shared component. Custom radio groups need keyboard handling. The static check cannot prove runtime behavior or find every composed control. Test the actual interactions and review the exceptions by source location.
+
 ### How to clear the remaining queue
 
 1. Run `node scripts/ui-surface-coverage.mjs --list-controls`. Group by file, then by control family. For each candidate record the route, role, state, keyboard expectation, duplicate style or special behavior and nearest existing component.

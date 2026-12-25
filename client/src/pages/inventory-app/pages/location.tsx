@@ -111,6 +111,7 @@ export default function LocationPage() {
   const [sortAlphabetically, setSortAlphabeticallyState] = useState(false);
   const folderSlot = useContext(FolderSearchSlot);
   const [folderSearch, setFolderSearch] = useState("");
+  const folderSearchRef = useRef<HTMLInputElement>(null);
   const filtering = !!folderSearch.trim() || selectedTags.size > 0;
   const filterKey = filtering ? JSON.stringify([folderSearch.trim(), ...selectedTags]) : undefined;
   const [dragSourceItem, setDragSourceItem] = useState<Item | null>(null);
@@ -1035,6 +1036,7 @@ export default function LocationPage() {
     <div className="relative flex items-center">
       <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
       <Input
+        ref={folderSearchRef}
         aria-label="Search this folder"
         placeholder="Search this folder"
         value={folderSearch}
@@ -1043,11 +1045,16 @@ export default function LocationPage() {
         data-testid="input-folder-search"
       />
       {folderSearch && (
-        <button type="button" onClick={() => setFolderSearch("")}
-          aria-label="Clear folder search" className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-full text-muted-foreground"
+        <Button type="button" variant="ghost" size="icon"
+          onClick={(event) => {
+            setFolderSearch("");
+            // The clear button disappears. Return keyboard users to the field without opening a touch keyboard.
+            if (event.detail === 0) folderSearchRef.current?.focus({ preventScroll: true });
+          }}
+          aria-label="Clear folder search" className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground"
           data-testid="button-clear-folder-search">
-          <X className="size-4" />
-        </button>
+          <X aria-hidden />
+        </Button>
       )}
     </div>
   );

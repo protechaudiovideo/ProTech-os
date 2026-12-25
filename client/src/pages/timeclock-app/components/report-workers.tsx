@@ -116,10 +116,11 @@ export function ReportWorkerPicker({ userId, workers, onChoose }: {
           </>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <Link href="/settings?section=reports" data-testid="link-report-favorites"
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand hover:underline">
-            <Star aria-hidden className="size-4" />Edit favorites
-          </Link>
+          <Button asChild variant="link" size="inline" className="min-h-11">
+            <Link href="/settings?section=reports" data-testid="link-report-favorites">
+              <Star aria-hidden className="size-4" />Edit favorites
+            </Link>
+          </Button>
           <Button type="button" variant="outline" data-testid="report-all-workers" className="min-h-11 px-3" onClick={() => onChoose("all")}>
             <Users />All workers
           </Button>
@@ -144,7 +145,7 @@ function FavoriteList({ userId }: { userId: string }) {
   if (roster.isLoading || query.isLoading) return <p role="status" className="text-sm text-muted-foreground">Loading workers…</p>;
   if (roster.isError || query.isError) return (
     <p role="alert" className="text-sm">Couldn’t load report favorites.{" "}
-      <button type="button" className="underline" onClick={() => { void roster.refetch(); void query.refetch(); }}>Try again</button>
+      <Button type="button" variant="link" size="inline" onClick={() => { void roster.refetch(); void query.refetch(); }}>Try again</Button>
     </p>
   );
   if (!active.length) return <p className="text-sm text-muted-foreground">No active workers.</p>;
@@ -179,9 +180,9 @@ function FavoriteList({ userId }: { userId: string }) {
         <span role="status" className="text-muted-foreground">
           {save.isPending ? "Saving…" : `${selected.size} ${selected.size === 1 ? "favorite" : "favorites"}`}
         </span>
-        <Link href="/admin/reports" className="inline-flex min-h-10 items-center gap-1 font-medium text-brand hover:underline">
-          Open Reports<ChevronRight aria-hidden className="size-4" />
-        </Link>
+        <Button asChild variant="link" size="inline" className="min-h-10">
+          <Link href="/admin/reports">Open Reports<ChevronRight aria-hidden className="size-4" /></Link>
+        </Button>
       </div>
     </div>
   );

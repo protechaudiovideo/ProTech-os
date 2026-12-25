@@ -124,6 +124,9 @@
   color: hsl(var(--primary));
 }
 .fl-root .toast.error {
+  /* Keep the shared controls legible on both the light and dark error surfaces. */
+  --foreground: var(--destructive-foreground);
+  --control-face: rgb(0 0 0 / .08);
   border-color: transparent;
   background: hsl(var(--destructive));
   color: hsl(var(--destructive-foreground));
@@ -131,15 +134,11 @@
 .fl-root .toast.error > svg {
   color: inherit;
 }
-.fl-root .toast button {
-  border-color: transparent;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+.fl-root .toast.error [data-clear-control]:focus-visible {
+  outline-color: currentColor;
 }
-.fl-root .toast .toast-actions > button:not([aria-label]) {
-  background: hsl(var(--secondary));
-}
-.fl-root .toast.error .toast-actions > button:not([aria-label]) {
-  background: hsl(0 0% 100% / 0.18);
+@media (hover: hover) {
+  .fl-root .toast.error [data-clear-control]:hover {
+    background-color: rgb(0 0 0 / .12);
+  }
 }

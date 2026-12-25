@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/page-chrome';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
+import { IconButton } from "@/components/ds/icon-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -201,7 +202,7 @@ function McpActivityCard() {
               </p>
             ) : isError ? (
               <p role="alert" className="text-sm text-muted-foreground">
-                Couldn’t load activity. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button>
+                Couldn’t load activity. <Button type="button" variant="link" size="inline" onClick={() => void refetch()}>Try again</Button>
               </p>
             ) : audit.length === 0 ? (
               <p className="text-sm text-muted-foreground">No MCP activity recorded yet.</p>
@@ -541,7 +542,9 @@ export default function Settings({ user }: SettingsProps) {
           <CardDescription>
             Time Clock admins can view the company’s shared calendars.{" "}
             {status?.canConfigure && (
-              <a href={status.managedIn ?? "/admin/integrations?section=google_calendar"} className="underline" data-testid="link-calendar-admin">Manage shared calendars</a>
+              <Button asChild variant="link" size="inline" className="inline">
+                <a href={status.managedIn ?? "/admin/integrations?section=google_calendar"} data-testid="link-calendar-admin">Manage shared calendars</a>
+              </Button>
             )}
           </CardDescription>
         </CardHeader>
@@ -586,7 +589,7 @@ export default function Settings({ user }: SettingsProps) {
               </p>
               {excludedError ? (
                 <p role="alert" className="text-sm text-muted-foreground">
-                  Couldn’t load your list. <button type="button" className="underline" onClick={() => void reloadExclusions()}>Try again</button>
+                  Couldn’t load your list. <Button type="button" variant="link" size="inline" onClick={() => void reloadExclusions()}>Try again</Button>
                 </p>
               ) : (
                 <form className="flex max-w-md items-center gap-2" onSubmit={(event) => { event.preventDefault(); addEmail(); }}>
@@ -614,16 +617,13 @@ export default function Settings({ user }: SettingsProps) {
                   {excludedEmails.map((email) => (
                     <Badge key={email} variant="secondary" className="max-w-full pr-0.5" data-testid={`badge-excluded-email-${email}`}>
                       <span className="whitespace-normal [overflow-wrap:anywhere]">{email}</span>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={X}
                         aria-label={`Remove ${email}`}
                         onClick={() => removeEmail(email)}
                         disabled={updateExcludedMutation.isPending}
-                        className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-muted"
-                        data-testid={`button-remove-email-${email}`}
-                      >
-                        <X />
-                      </button>
+                        testId={`button-remove-email-${email}`}
+                      />
                     </Badge>
                   ))}
                 </div>

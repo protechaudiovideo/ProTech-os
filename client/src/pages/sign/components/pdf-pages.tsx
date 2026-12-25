@@ -40,8 +40,10 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
   );
 }
 
+export const DEFAULT_PDF_MAX_WIDTH = 860;
+
 /** `withCredentials: false` for addresses that may redirect to a signed storage URL on another host (Files). */
-export function PdfPages({ url, overlay, maxWidth = 860, withCredentials = true }: { url: string; overlay?: (page: number) => ReactNode; maxWidth?: number; withCredentials?: boolean }) {
+export function PdfPages({ url, overlay, maxWidth = DEFAULT_PDF_MAX_WIDTH, withCredentials = true }: { url: string; overlay?: (page: number) => ReactNode; maxWidth?: number; withCredentials?: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [pdf, setPdf] = useState<PdfDoc | null>(null);

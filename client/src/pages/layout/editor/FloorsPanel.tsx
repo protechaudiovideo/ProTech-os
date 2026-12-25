@@ -199,15 +199,18 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
   return (
     <li className={cn('py-1', selected && 'bg-brand-soft/50')} data-testid="room-item">
       <div className="flex min-h-8 items-center gap-1">
-        <button type="button" className="inline-flex size-6 items-center justify-center text-ink-muted" onClick={() => setOpen(!open)} aria-label={open ? 'Collapse' : 'Expand'}>
+        <button type="button" className="inline-flex size-6 items-center justify-center text-ink-muted disabled:invisible"
+          disabled={!devices.length} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name.trim() || 'room'}`}>
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         {id && !readOnly ? (
           <Input className="h-8 flex-1 px-2" value={name} autoFocus={autoFocus} aria-label="Room name"
             onFocus={(e) => { ed.setSel({ room: id }); if (autoFocus) e.target.select(); }}
             onChange={(e) => ed.mutate((p) => { const r = p.rooms.find((x) => x.id === id); if (r) r.name = e.target.value; })} data-testid="input-room-name" />
+        ) : id ? (
+          <button type="button" className="min-w-0 flex-1 truncate text-left text-[14px] font-semibold" onClick={() => ed.setSel({ room: id })}>{name}</button>
         ) : (
-          <button type="button" className={cn('min-w-0 flex-1 truncate text-left text-[14px] font-semibold', !id && 'text-ink-muted')} onClick={() => id && ed.setSel({ room: id })}>{name}</button>
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink-muted">{name}</span>
         )}
         <span className="shrink-0 pr-1 text-label tabular-nums text-ink-muted">{devices.length}</span>
       </div>

@@ -290,7 +290,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <IconBtn label="Fit the plan (F)" icon={Scan} onClick={fitPlan} testId="button-fit" />
         <IconBtn label="Zoom in" icon={Plus} onClick={() => zoomPlan(1.25)} />
         {layersMenu(
-          <button type="button" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-ink hover:bg-surface-sunk" data-testid="button-layers">
+          <button type="button" aria-label="Layers" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-ink hover:bg-surface-sunk" data-testid="button-layers">
             <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
           </button>,
         )}

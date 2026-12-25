@@ -36,9 +36,9 @@ export default function Calendar({ user }: { user: User }) {
             <p className="text-sm text-muted-foreground" data-testid="text-calendar-not-connected">
               Google Calendar is disconnected. Team leave still appears here.{" "}
               {status?.canConfigure && status.managedIn && (
-                <Link href={`~${status.managedIn}`} className="text-brand underline" data-testid="button-go-to-settings">
-                  Calendar settings
-                </Link>
+                <Button asChild variant="link" size="inline" className="inline">
+                  <Link href={`~${status.managedIn}`} data-testid="button-go-to-settings">Calendar settings</Link>
+                </Button>
               )}
             </p>
           )}

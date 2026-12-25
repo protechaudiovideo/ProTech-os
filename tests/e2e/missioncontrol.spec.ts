@@ -292,6 +292,43 @@ test('TV layout: whole-card pages, page buttons and the 20-second auto-advance t
   await expect(indicator).toHaveText(/^Page 3 of|^Page 1 of/);
 });
 
+test('TV long questions keep the reply and retry actions readable on compact displays', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 680 } : { width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const user = { kind: 'device', name: 'Team room', id: 'display', isAdmin: false, access: { missioncontrol: 'read' } };
+  const qs = Array.from({ length: 12 }, (_, i) => ({
+    question_id: 'item-' + i,
+    name: i === 2 ? 'Arrange a final walkthrough with the installation team before work starts' : 'Equipment delivery',
+    q: i % 2 ? 'Ready to review?' : 'Confirm when the crew can access the side entrance for the delivery. '.repeat(4),
+    opts: i % 2 ? ['Yes', 'No'] : ['Tuesday', 'Thursday'],
+    ...(i === 0 && { last_attempt: { status: 'failed', answer: 'Thursday' } }),
+  }));
+  await page.route('**/api/auth/state', r => r.fulfill({ json: { user, challenge: null, needsSetup: false } }));
+  await page.route('**/api/missioncontrol/questions', r => r.fulfill({
+    json: { open: [{ client: 'Team room', qs }], older: [], last_push_at: null },
+  }));
+  await page.route('**/api/missioncontrol/tasks', r => r.fulfill({ status: 422, json: { error: 'Unavailable' } }));
+  await page.route('**/api/missioncontrol/sync-request', r => r.fulfill({ status: 502, json: { error: 'Unavailable' } }));
+  await page.goto('/mission-control');
+  await page.getByTestId('button-refresh').click();
+  await expect(page.getByTestId('button-retry-sync')).toBeVisible();
+  await expect(page.getByTestId('button-retry-tasks')).toBeVisible();
+  const retry = page.getByTestId('button-retry-item-0');
+  await expect(retry).toHaveAccessibleName('Not sent, tap to retry: Thursday');
+  if (isMobile) {
+    // The button itself can fit even when its label cuts off the answer being retried.
+    const label = retry.locator('span').first();
+    expect(await label.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    return;
+  }
+  // Check before clicking. A test click can scroll a clipped control into view.
+  await expect(page.getByTestId('button-more-item-2')).toBeVisible();
+  const reply = page.getByTestId('button-type-own-item-2');
+  await expect(reply).toBeInViewport({ ratio: 1 });
+  await reply.click();
+  await expect(page.getByTestId('input-own-item-2')).toBeVisible();
+});
+
 test('a TV gets a device link: Mission Control only, listed with last use, revoked at once (D-30b)', async ({ page, browser }, info) => {
   const name = `${info.project.name} wall TV`;
   await login(page, 'admin@e2e.test');

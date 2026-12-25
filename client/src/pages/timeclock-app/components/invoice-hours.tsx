@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FileUp, X } from "lucide-react";
 import type { Project } from "@shared/schema/timeclock";
+import { IconButton } from "@/components/ds/icon-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -342,17 +343,16 @@ export function InvoiceHours({
                       <strong>
                         {row.date} · {duration(row.minutes)}
                       </strong>
-                      <button
-                        className="p-1.5"
+                      <IconButton
+                        icon={X}
+                        className="size-7 max-md:size-[34px] [&_svg]:size-4"
                         aria-label={"Remove " + row.date}
                         onClick={() => {
                           setRows(rows.filter((_, j) => i !== j));
                           setReviewed(false);
                           setError("");
                         }}
-                      >
-                        <X className="size-4" />
-                      </button>
+                      />
                     </div>
                     {row.hint.conflict ? (
                       <p className="text-destructive">

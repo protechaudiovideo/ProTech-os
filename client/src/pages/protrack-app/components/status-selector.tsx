@@ -1,12 +1,18 @@
-import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { getStatusLabel, StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import type { PackageStatus } from "@shared/schema/protrack";
 
 const ALL_STATUSES: PackageStatus[] = ['pending', 'in_transit', 'out_for_delivery', 'delivered', 'picked_up', 'processed', 'exception'];
 
 interface StatusSelectorProps {
+  packageName: string;
   currentStatus: PackageStatus;
   onStatusChange: (status: PackageStatus) => void;
   disabled?: boolean;
@@ -14,13 +20,13 @@ interface StatusSelectorProps {
   badgeClassName?: string;
 }
 
-export function StatusSelector({ currentStatus, onStatusChange, disabled, className = "", badgeClassName = "" }: StatusSelectorProps) {
-  const [open, setOpen] = useState(false);
-
+export function StatusSelector({ packageName, currentStatus, onStatusChange, disabled, className = "", badgeClassName = "" }: StatusSelectorProps) {
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild disabled={disabled}>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild disabled={disabled}>
         <button
+          type="button"
+          aria-label={`Change status for ${packageName}, ${getStatusLabel(currentStatus)}`}
           className={`-my-1 inline-flex h-8 items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
           data-testid="select-status"
           onClick={(e) => e.stopPropagation()}
@@ -31,25 +37,28 @@ export function StatusSelector({ currentStatus, onStatusChange, disabled, classN
           <StatusBadge status={currentStatus} size="sm" className={badgeClassName} />
           <ChevronDown aria-hidden className="h-3 w-3 opacity-50 flex-shrink-0" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-1 z-[200]" align="end">
-        <div className="flex flex-col gap-1">
-          {ALL_STATUSES.map((status) => (
-            <button
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="z-[200]"
+        onClick={event => event.stopPropagation()}
+        onMouseDown={event => event.stopPropagation()}
+        onTouchStart={event => event.stopPropagation()}
+      >
+        <DropdownMenuRadioGroup value={currentStatus}>
+          {ALL_STATUSES.map(status => (
+            <DropdownMenuRadioItem
               key={status}
-              className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-accent ${currentStatus === status ? 'bg-accent' : ''}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onStatusChange(status);
-                setOpen(false);
-              }}
+              value={status}
+              textValue={getStatusLabel(status)}
+              onSelect={() => onStatusChange(status)}
               data-testid={`option-status-${status}`}
             >
               <StatusBadge status={status} size="sm" />
-            </button>
+            </DropdownMenuRadioItem>
           ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 import { vendorNameIssue } from '@shared/purchasing-vendor';
 import { productCheckHold } from '@shared/product-checks';
 import { Chip, day, money, nativeSelect, PurchasingTabs, ownerSetupMessage, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
-import { pillSelect, Section } from '../clean-kit';
+import { pillSelect, rowLink, Section } from '../clean-kit';
 
 interface ToOrder { jobs: JobBlock[]; other: Request[] }
 const expenseLabel = 'Business expenses';
@@ -95,7 +95,7 @@ export function ToOrderPage() {
           {(matches.length > 0 || !showExpenses) && <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             {matches.slice(current * pageSize, (current + 1) * pageSize).map(c => (
               <button key={c.id} type="button" onClick={() => setSelected(c.id)}
-                className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium hover:bg-surface-sunk focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                className={cn(rowLink, 'min-h-12 px-4 py-3 font-medium focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary')}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </button>

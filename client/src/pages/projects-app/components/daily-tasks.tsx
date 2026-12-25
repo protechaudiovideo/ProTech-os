@@ -2,11 +2,12 @@ import { useRef, useState, type ReactNode, type Dispatch, type SetStateAction } 
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Check, ChevronDown, GripVertical, MessageSquare, Minus, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, GripVertical, MessageSquare, Plus, Trash2 } from "lucide-react";
 import type { Tech, Task, Step } from "@shared/projects/daily-checklist";
 import { cn } from "@/lib/utils";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
@@ -121,14 +122,11 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
               <GripVertical size={16}/>
             </button>
           )}
-          <button type="button" role="checkbox" aria-label={item.text} aria-checked={partial ? "mixed" : checked}
-            data-testid={`daily-check-${item.id}`} disabled={!canEdit || onHold} onClick={onCheck}
-            className="grid h-10 w-9 shrink-0 place-items-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
-            <span className={cn("grid size-5 place-items-center rounded-md border-2 border-muted-foreground/60",
-              task && "size-6", (checked || partial) && "border-emerald-600 bg-emerald-600 text-white")}>
-              {partial ? <Minus size={14}/> : checked && <Check size={15} strokeWidth={3}/>}
-            </span>
-          </button>
+          <label className="grid h-10 w-9 shrink-0 place-items-center">
+            <Checkbox aria-label={item.text} checked={partial ? "indeterminate" : checked}
+              data-testid={`daily-check-${item.id}`} disabled={!canEdit || onHold} onCheckedChange={onCheck}
+              className={task ? "size-6" : "size-5"} />
+          </label>
           {task && <span className="hidden sm:block mr-2 text-xs font-mono text-muted-foreground">{number}</span>}
           <button type="button" className={cn("min-w-0 flex-1 py-2 px-1 text-left [overflow-wrap:anywhere] whitespace-pre-wrap",
             task && "font-semibold", checked && "text-muted-foreground line-through")}
@@ -141,19 +139,19 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
           )}
           {onExpand && <button type="button" aria-expanded={expanded} aria-label={`Show steps for ${item.text}`}
             className={cn(icon, "w-7")} onClick={onExpand}><ChevronDown size={16} className={expanded ? "" : "-rotate-90"}/></button>}
-          <button type="button" className={cn(icon, "relative mr-1", comments && "text-emerald-700 dark:text-emerald-400")}
+          <Button type="button" variant="ghost" size="icon" className={cn("relative mr-1 shrink-0", comments ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}
             aria-label={`Notes for ${item.text}`} data-testid={`daily-notes-${item.id}`} onClick={onNotes}>
             <MessageSquare size={17}/>
             {!!comments && <span className="absolute top-0 right-0 rounded-full bg-emerald-700 text-white text-[10px] px-1">{comments}</span>}
-          </button>
+          </Button>
         </div>
       </div>
       {canEdit && editing && (
-        <div className="flex items-center justify-end gap-1 px-2 pb-1 text-xs">
-          <button type="button" className={cn(icon, "flex gap-1 w-auto px-2")} data-testid={`daily-edit-${item.id}`}
-            aria-label={`Edit ${item.text}`} onClick={onEdit}><EditIcon />Edit</button>
-          <button type="button" className={cn(icon, "flex gap-1 w-auto px-2 text-destructive")} data-testid={`daily-delete-${item.id}`}
-            aria-label={`Delete ${item.text}`} onClick={onDelete}><Trash2 size={14}/>Delete</button>
+        <div className="flex items-center justify-end gap-1 px-2 pb-1">
+          <Button type="button" variant="ghost" className="px-2 text-muted-foreground" data-testid={`daily-edit-${item.id}`}
+            aria-label={`Edit ${item.text}`} onClick={onEdit}><EditIcon />Edit</Button>
+          <Button type="button" variant="destructive" className="px-2" data-testid={`daily-delete-${item.id}`}
+            aria-label={`Delete ${item.text}`} onClick={onDelete}><Trash2 />Delete</Button>
         </div>
       )}
       {children}

@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { moveRadioChoice, RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { post } from '@/lib/api';
@@ -235,26 +237,42 @@ function Quiz({ data, url }: { data: StepData; url: string }) {
               {q.scenario && <p className="mb-2 rounded-lg bg-surface-sunk px-3 py-2 text-small text-ink">{q.scenario}</p>}
               <p className="text-body-strong text-ink">{qi + 1}. {q.prompt}{q.critical && <StatusBadge tone="danger" className="ml-2 align-middle" dot={false}>Safety-critical</StatusBadge>}</p>
               {q.multi && <p className="text-small text-ink-muted">Choose every answer that applies.</p>}
-              <div className="mt-2 space-y-1.5" role={q.multi ? 'group' : 'radiogroup'} aria-label={`Question ${qi + 1}`}>
+              <div className="mt-2 space-y-1.5" role={q.multi ? 'group' : 'radiogroup'} aria-label={`Question ${qi + 1}`}
+                onKeyDown={q.multi ? undefined : moveRadioChoice}>
                 {q.options.map((o) => {
                   const on = picked.includes(o.id);
                   const right = f?.correctOptionIds.includes(o.id);
+                  const feedback = right ? 'Correct answer' : f && on ? 'Incorrect answer' : undefined;
+                  const row = cn('flex min-h-11 w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-normal leading-5 transition-colors',
+                    f ? (right ? 'bg-ok-soft text-ink' : on ? 'bg-danger-soft text-ink' : 'bg-surface-sunk/60 text-ink-muted') : on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 text-ink hover:bg-surface-sunk');
+                  if (q.multi) return (
+                    <Label key={o.id} className={cn(row, canAnswer && 'cursor-pointer')}>
+                      <Checkbox className="mt-0.5" checked={on} disabled={!canAnswer} aria-description={feedback}
+                        onCheckedChange={checked => setAnswers(a => ({ ...a, [q.id]: checked ? [...picked, o.id] : picked.filter(x => x !== o.id) }))}
+                        data-testid={`option-${qi}-${o.id}`} />
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.text}</span>
+                      {right ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" /> : f && on && <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />}
+                    </Label>
+                  );
+                  // Keep the full scored radio row. A check marks the correct
+                  // answer even when the trainee chose a different option.
                   return (
                     <button
                       key={o.id}
                       type="button"
-                      role={q.multi ? 'checkbox' : 'radio'}
+                      role="radio"
                       aria-checked={on}
+                      aria-description={feedback}
+                      tabIndex={canAnswer && (picked[0] ?? q.options[0]?.id) === o.id ? 0 : -1}
                       disabled={!canAnswer}
-                      onClick={() => setAnswers((a) => ({ ...a, [q.id]: q.multi ? (on ? picked.filter((x) => x !== o.id) : [...picked, o.id]) : [o.id] }))}
-                      className={cn('flex min-h-11 w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-[15px] transition-colors',
-                        f ? (right ? 'bg-ok-soft text-ink' : on ? 'bg-danger-soft text-ink' : 'bg-surface-sunk/60 text-ink-muted') : on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 text-ink hover:bg-surface-sunk')}
+                      onClick={() => setAnswers(a => ({ ...a, [q.id]: [o.id] }))}
+                      className={row}
                       data-testid={`option-${qi}-${o.id}`}
                     >
-                      <span aria-hidden className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center border', q.multi ? 'rounded-md' : 'rounded-full', on ? 'border-current' : 'border-control-border')}>
+                      <span aria-hidden className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border', on ? 'border-current' : 'border-control-border')}>
                         {f ? (right ? <Check className="size-3.5" /> : on ? <X className="size-3.5" /> : null) : on && <span className="size-2.5 rounded-full bg-current" />}
                       </span>
-                      <span className="min-w-0">{o.text}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{o.text}</span>
                     </button>
                   );
                 })}
@@ -320,16 +338,18 @@ function PracticeDay({ data, url }: { data: StepData; url: string }) {
         </dl>
       )}
       {s.question && (
-        <div className="mt-4" role="radiogroup" aria-label={s.question.prompt}>
+        <div className="mt-4">
           <p className="mb-2 text-body-strong">{s.question.prompt}</p>
-          <div className="space-y-1.5">
+          <RadioGroup key={s.id} aria-label={s.question.prompt} disabled={locked} value={answers[s.id] ?? ''}
+            onValueChange={value => setAnswers(a => ({ ...a, [s.id]: value }))} className="gap-1.5">
             {s.question.options.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={answers[s.id] === o.id} disabled={locked}
-                onClick={() => setAnswers((a) => ({ ...a, [s.id]: o.id }))}
-                className={cn('flex min-h-11 w-full items-start rounded-lg px-3 py-2 text-left text-[15px]', answers[s.id] === o.id ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 hover:bg-surface-sunk')}
-                data-testid={`sim-option-${s.id}-${o.id}`}>{o.text}</button>
+              <Label key={o.id} className={cn('flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 py-2 font-normal leading-5',
+                !locked && 'cursor-pointer', answers[s.id] === o.id ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 hover:bg-surface-sunk')}>
+                <RadioGroupItem value={o.id} data-testid={`sim-option-${s.id}-${o.id}`} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{o.text}</span>
+              </Label>
             ))}
-          </div>
+          </RadioGroup>
         </div>
       )}
       {s.freeText && (

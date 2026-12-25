@@ -3,7 +3,7 @@ import { login } from './login';
 test.use({ serviceWorkers: 'block' });
 
 // Mixed directory, including a published history record and an unlinked materials list.
-async function projectFixtures(page: Page) {
+async function projectFixtures(page: Page, tasks: { id: string; title: string; done: boolean; dueDate: string }[] = []) {
   const jobs = [
     ['Blair Kelly', 'Whole-home audio', 'in_progress'],
     ['Chandler Wright', 'Home theater', 'planning'],
@@ -28,7 +28,7 @@ async function projectFixtures(page: Page) {
     const client = { id: 'cl-a', name: 'Alex Morgan' };
     const project = {
       id: 'native', clientId: client.id, opportunityId: 'opp-a', quoteId: 'q-a2', name: 'Network installation', status: 'planning',
-      number: 'P-128', contractCents: 540000, baseContractCents: 540000, tasks: [], bom: [], paymentSchedule: [], appliedChangeOrderIds: [],
+      number: 'P-128', contractCents: 540000, baseContractCents: 540000, tasks, bom: [], paymentSchedule: [], appliedChangeOrderIds: [],
       accepted: { quoteNumber: 'Q-114', quoteVersion: 2, client, publicationId: 'pub-1' },
     };
     const quotes = ['a', '0'].flatMap(key => [1, 2].map(version => ({
@@ -108,4 +108,48 @@ test('Projects opens linked proposals and keeps D-Tools records separate from ac
   await page.getByText('Other proposals and versions', { exact: false }).click();
   await expect(page.getByRole('link', { name: /Q-114.*Version 1/ })).toHaveAttribute('href', '/proposals/quotes/q-a1');
   await expect(page.getByRole('link', { name: /Q-113/ })).toHaveCount(0);
+});
+
+test('a project conflict shows one reload action without replaying a task or status edit', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const task = { id: 'rack', title: 'Confirm rack location', done: false, dueDate: '' };
+  await projectFixtures(page, [task]);
+  const commands: unknown[] = [];
+  let reads = 0;
+  await page.route('**/api/proposals/workspace', route => {
+    if (route.request().method() === 'GET') {
+      reads++;
+      return route.fallback();
+    }
+    // No edits reach the fixture workspace. A denied edit must still show its own message.
+    commands.push(route.request().postDataJSON().command);
+    return commands.length < 3
+      ? route.fulfill({ status: 409, json: { error: { code: 'revision_conflict', message: 'The project has changed.' } } })
+      : route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'You cannot edit this project.' } } });
+  });
+  await page.goto('/proposals/projects/native');
+  const checkbox = page.getByRole('checkbox', { name: task.title });
+  const notices = page.getByRole('region', { name: 'Notifications', exact: true }).getByRole('alert');
+  const reload = notices.getByRole('button', { name: 'Reload latest' });
+  const close = notices.getByRole('button', { name: 'Dismiss notification' });
+  await page.getByText(task.title, { exact: true }).click();
+  await expect(notices).toHaveCount(1);
+  await expect(checkbox).not.toBeChecked();
+  const previousReads = reads;
+  await reload.press('Enter');
+  await expect.poll(() => reads).toBe(previousReads + 1);
+  await expect(notices).toHaveCount(0);
+  expect(commands).toEqual([{ type: 'task.toggle', projectId: 'native', taskId: task.id, done: true }]);
+  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('in_progress');
+  await expect(reload).toBeVisible();
+  await expect(notices).toHaveCount(1);
+  await close.click();
+  await expect(notices).toHaveCount(0);
+  await checkbox.press('Space');
+  await expect(notices).toHaveText('You cannot edit this project.');
+  await expect(reload).toHaveCount(0);
+  await close.press('Space');
+  await expect(notices).toHaveCount(0);
+  await expect(checkbox).not.toBeChecked();
+  expect(commands).toHaveLength(3);
 });

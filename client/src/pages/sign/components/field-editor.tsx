@@ -193,12 +193,12 @@ export function FieldEditor({ doc }: { doc: Document }) {
             </Button>
           </div>
         </div>
-        {serverError && <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive" data-testid="text-server-error"><span>{serverError}</span><button onClick={() => setServerError(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
+        {serverError && <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive" data-testid="text-server-error"><span>{serverError}</span><Button type="button" variant="ghost" size="inline" className="shrink-0" onClick={() => setServerError(null)} aria-label="Dismiss"><X className="h-4 w-4" /></Button></div>}
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_340px]">
         <div className="order-2 min-w-0 lg:order-1">
-          {tool && <div className="mb-4 rounded-md border border-primary/40 bg-primary/5 px-4 py-2.5 text-sm">Click on the page to place a <strong>{FIELD_LABELS[tool]}</strong> field for <strong>{draft.recipients.find((r) => r.id === activeRid)?.name || "this recipient"}</strong>. <button className="ml-2 underline" onClick={() => setTool(null)}>Cancel</button></div>}
+          {tool && <div className="mb-4 rounded-md border border-primary/40 bg-primary/5 px-4 py-2.5 text-sm">Select where to place the <strong>{FIELD_LABELS[tool]}</strong> field for <strong>{draft.recipients.find((r) => r.id === activeRid)?.name || "this recipient"}</strong>. <Button type="button" variant="link" size="inline" className="ml-2" onClick={() => setTool(null)}>Cancel</Button></div>}
           <PdfPages url={doc.pdfUrl} overlay={(page) => (
             <div data-overlay className={cn("absolute inset-0", tool && "cursor-crosshair")} onClick={(e) => placeField(page, e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
               {draft.fields.filter((f) => f.page === page).map((f) => {
@@ -278,9 +278,9 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       <Label className="text-xs text-muted-foreground">Placing fields for</Label>
                       <div className="flex flex-wrap gap-2">
                         {draft.recipients.map((r, i) => (
-                          <button key={r.id} onClick={() => setActiveRid(r.id)} className={cn("flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm", activeRid === r.id ? "border-primary bg-card font-medium" : "text-muted-foreground")} data-testid={`chip-recipient-${i}`}>
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorFor(i).border }} />{r.name || `Recipient ${i + 1}`}
-                          </button>
+                          <Button key={r.id} type="button" variant={activeRid === r.id ? "secondary" : "outline"} aria-pressed={activeRid === r.id} onClick={() => setActiveRid(r.id)} className="min-h-[34px] min-w-0 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]" data-testid={`chip-recipient-${i}`}>
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(i).border }} />{r.name || `Recipient ${i + 1}`}
+                          </Button>
                         ))}
                       </div>
                     </div>
@@ -288,9 +288,9 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       {Object.values(DocumentFieldType).map((t) => {
                         const Icon = TOOL_ICONS[t];
                         return (
-                          <button key={t} onClick={() => setTool(tool === t ? null : t)} className={cn("flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-sm hover:border-primary/40", tool === t && "border-primary bg-primary/5 text-primary")} data-testid={`tool-${t}`}>
+                          <Button key={t} type="button" variant={tool === t ? "secondary" : "outline"} aria-pressed={tool === t} onClick={() => setTool(tool === t ? null : t)} className="min-h-[42px] justify-start gap-2" data-testid={`tool-${t}`}>
                             <Icon className="h-4 w-4" />{FIELD_LABELS[t]}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -311,7 +311,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                     <label className="flex items-center justify-between text-sm">Required<Switch checked={sel.required} onCheckedChange={(v) => patchField(sel.id, { required: v })} data-testid="switch-field-required" /></label>
                   </div>
                 )}
-                <div className="text-xs text-muted-foreground">{draft.fields.length} fields placed</div>
+                <div className="text-xs text-muted-foreground">{draft.fields.length} {draft.fields.length === 1 ? "field" : "fields"} placed</div>
               </div>
             )}
 

@@ -108,6 +108,7 @@ export function ProjectSelector({
       {allowClear && (
         <button
           type="button"
+          aria-pressed={!value}
           onClick={() => {
             onValueChange("");
             setSearch("");

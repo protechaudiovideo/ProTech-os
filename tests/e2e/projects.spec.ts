@@ -251,10 +251,13 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; stat butto
     ['installed', 'installed', [camera]],
   ] as const) {
     await expect(page.getByTestId(`text-stat-${stat}`)).toHaveText(String(ids.length));
-    await page.getByTestId(`button-filter-${filter}`).click();
+    const toggle = page.getByTestId(`button-filter-${filter}`);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(rows).toHaveCount(ids.length);
     for (const item of ids) await expect(visible(page, `row-item-${item.id}`)).toHaveCount(1);
-    await page.getByTestId(`button-filter-${filter}`).click(); // off again
+    await toggle.click(); // off again
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   }
 
   // PRJ-042: search (name, system, vendor, pickup, exact status word) and the one-status filter.
@@ -313,6 +316,7 @@ test('PRJ-044/046/056: the desktop table edits inline without Edit mode; status 
     await expect.poll(async () => (await readItem(page, tv.id)).inBinReady).toBe('Yes');
     await pick(page, `button-toggle-installed-${tv.id}`, `menu-installed-${tv.id}-yes`);
     await expect.poll(async () => (await readItem(page, tv.id)).installed).toBe('Yes');
+    await expect(visible(page, `button-toggle-installed-${tv.id}`)).toHaveAccessibleName('Installation status, Yes');
 
     // PRJ-046: an admin-chosen colour wins; otherwise a built-in colour by keyword.
     await pick(page, `button-status-${tv.id}`, `menu-status-${tv.id}-${status}`);
@@ -340,12 +344,18 @@ test('PRJ-045/062: phone cards change only in Edit mode; bulk edit sets staging 
   const b = await makeItem(page, project.id, { itemName: 'E2E Phone B', inBinReady: 'No' });
   await openProject(page, project);
 
-  await visible(page, `button-ready-toggle-${a.id}`).click();
-  await page.waitForTimeout(500);
+  const badges = ['button-ready-toggle', 'button-status', 'button-toggle-installed'].map(id => visible(page, `${id}-${a.id}`));
+  for (const badge of badges) {
+    await expect(badge).toBeVisible();
+    await expect(badge).not.toHaveRole('button');
+    await expect(badge).toHaveJSProperty('tabIndex', -1);
+  }
+  await badges[0].click();
   expect((await readItem(page, a.id)).inBinReady).toBe('No'); // not in Edit mode: nothing changes
 
   await page.getByTestId('button-toggle-edit-mode').click();
-  await visible(page, `button-ready-toggle-${a.id}`).click(); // No → Staged
+  for (const badge of badges) await expect(badge).toHaveRole('button');
+  await badges[0].click(); // No → Staged
   await expect.poll(async () => (await readItem(page, a.id)).inBinReady).toBe('Yes');
 
   await visible(page, `checkbox-item-${a.id}`).click();
@@ -549,6 +559,11 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   await expect(missingRow).toHaveAttribute('data-file-status', 'missing');
   await expect(page.getByTestId(`text-manual-not-moved-${missingId}`)).toHaveText('File not moved yet');
   await expect(missingRow.locator('a[href]')).toHaveCount(0);
+  const explanation = page.getByTestId(`text-manual-name-${missingId}`);
+  await expect(explanation).toBeEnabled();
+  await expect(explanation).toHaveAccessibleName(/why this PDF is unavailable/);
+  await explanation.press('Enter');
+  await expect(page.getByText(/PDF is still in the old Projects app/).first()).toBeVisible();
   await page.getByTestId(`button-manual-menu-${missingId}`).click();
   await expect(page.getByTestId(`button-view-manual-${missingId}`)).toHaveAttribute('data-disabled', '');
   // Admins (and managers) move a manual to another type from the same menu.

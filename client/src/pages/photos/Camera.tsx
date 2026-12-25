@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Camera, Captions, PencilLine } from 'lucide-react';
 import type { Markup } from '@shared/photos';
 import { cn } from '@/lib/utils';
+import { Button, DialogButtonScope } from '@/components/ui/button';
 import { darkControlClass } from '@/components/ui/kit-styles';
 import { Textarea } from '@/components/ui/textarea';
 import { CameraCapture, type CameraShot } from './CameraCapture';
@@ -25,18 +26,20 @@ export function InAppCamera({ label, onFallback, onClose, onSave }: Props) {
     <Dialog.Root open>
       <Dialog.Portal>
         <Dialog.Content data-covers-bar="" data-full-height="" data-testid="in-app-camera" aria-describedby={undefined}
-          className="fixed inset-0 z-[150] flex flex-col bg-black text-white outline-none"
+          className="dark fixed inset-0 z-[150] flex flex-col bg-black text-white outline-none"
           style={{ maxHeight: 'none', overflow: 'hidden', overscrollBehavior: 'none' }}
           onOpenAutoFocus={e => e.preventDefault()} onEscapeKeyDown={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}>
           <Dialog.Title className="sr-only">Camera for {label}</Dialog.Title>
-          <CameraCapture paused={!!shot} label={label} onClose={() => onClose(added)} onFallback={onFallback} onCapture={setShot} />
-          {shot && (
-            <Review shot={shot} label={label} onRetake={() => setShot(undefined)} onSave={(details, again) => {
-              onSave(shot.file, details);
-              if (again) { setAdded(true); setShot(undefined); }
-              else onClose(true);
-            }} />
-          )}
+          <DialogButtonScope.Provider value>
+            <CameraCapture paused={!!shot} label={label} onClose={() => onClose(added)} onFallback={onFallback} onCapture={setShot} />
+            {shot && (
+              <Review shot={shot} label={label} onRetake={() => setShot(undefined)} onSave={(details, again) => {
+                onSave(shot.file, details);
+                if (again) { setAdded(true); setShot(undefined); }
+                else onClose(true);
+              }} />
+            )}
+          </DialogButtonScope.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -85,10 +88,10 @@ function Review({ shot, label, onRetake, onSave }: {
     <div data-testid="camera-review" className="absolute inset-x-0 flex flex-col overflow-y-auto bg-black"
       style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)', padding: '0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
       <header className="top-row grid grid-cols-[auto_1fr_auto] gap-4 px-4 text-[15px] font-semibold">
-        <button type="button" className="h-11 px-1" onClick={onRetake} data-testid="camera-retake">Retake</button>
+        <Button type="button" variant="media" size="inline" className="h-11 px-1" onClick={onRetake} data-testid="camera-retake">Retake</Button>
         <span className="truncate text-center">{label}</span>
-        <button type="button" disabled={disabled} onClick={() => save(false)} data-testid="camera-save"
-          className="h-10 rounded-full bg-brand px-5 text-white disabled:opacity-40">Save</button>
+        <Button type="button" size="lg" disabled={disabled} onClick={() => save(false)} data-testid="camera-save"
+          className="h-10 px-5">Save</Button>
       </header>
       <div className="relative flex min-h-20 flex-1 items-center justify-center">
         {movie && url && <video ref={clip} controls playsInline src={url} onError={() => setError(true)}
@@ -99,14 +102,12 @@ function Review({ shot, label, onRetake, onSave }: {
       <div className="mx-auto w-full max-w-lg space-y-3 px-4 py-3">
         {movie ? <p className="font-semibold">Description</p> :
           <div className="grid grid-cols-2 gap-2 text-sm font-medium">
-            <button type="button" onClick={() => description.current?.focus()} data-testid="camera-description"
-              className="flex h-11 items-center justify-center gap-2 rounded-full bg-white text-black">
+            <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => description.current?.focus()} data-testid="camera-description">
               <Captions className="size-4" />Description
-            </button>
-            <button type="button" disabled={disabled} onClick={() => { setStatus(''); setEditing(true); }} data-testid="camera-markup"
-              className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/15 text-white active:bg-white/25 disabled:opacity-40">
+            </Button>
+            <Button type="button" variant="outline" size="lg" className="h-11" disabled={disabled} onClick={() => { setStatus(''); setEditing(true); }} data-testid="camera-markup">
               <PencilLine className="size-4" />{markup ? 'Edit markup' : 'Markup'}
-            </button>
+            </Button>
           </div>}
         <div className="flex items-center gap-2">
           <Textarea ref={description} value={caption} onChange={e => setCaption(e.target.value)} rows={2}
@@ -120,10 +121,10 @@ function Review({ shot, label, onRetake, onSave }: {
           <span>{status || (movie ? 'Saved below the video.' : 'Saved below the photo.')}</span>
           <span className="ml-auto text-xs tabular-nums text-white/70">{caption.length}/2000</span>
         </div>
-        <button type="button" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black disabled:opacity-40">
-          <Camera className="size-5" />Save &amp; take another
-        </button>
+        <Button type="button" variant="outline" size="action" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
+          className="h-12 w-full [&_svg]:size-5">
+          <Camera />Save &amp; take another
+        </Button>
       </div>
     </div>
   );

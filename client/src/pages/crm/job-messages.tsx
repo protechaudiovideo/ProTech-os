@@ -126,7 +126,7 @@ export function CommsCard({jobId}:{jobId:string}) {
     </CardHeader>
     <CardContent className="space-y-3 text-sm">
       {!data && !error && <p>Checking messages…</p>}
-      {error && <p role="alert">Could not load messages. <button type="button" className="underline" onClick={()=>void refetch()}>Try again</button></p>}
+      {error && <p role="alert">Could not load messages. <Button type="button" variant="link" size="inline" className="underline" onClick={()=>void refetch()}>Try again</Button></p>}
       {data && <>
         <p className="text-[13px] text-muted-foreground">Every message needs a recipient check and an administrator’s review.</p>
         <div className="flex flex-wrap gap-2">

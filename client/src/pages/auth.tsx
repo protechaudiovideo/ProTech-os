@@ -339,7 +339,7 @@ function MfaForm({ challenge, onEnrolled, onExpired }: {
           <>
             <p className="text-sm">You’ll need a code from your authenticator app each time you sign in with your ProTech OS password.</p>
             {secret ? <SetupKey secret={secret} issuer={issuer} email={email} /> : keyFailed ? (
-              <p role="alert" className="text-sm text-destructive">Couldn’t load your key. <button className="underline" type="button" onClick={resumeSignIn}>Try again</button></p>
+              <p role="alert" className="text-sm text-destructive">Couldn’t load your key. <Button type="button" variant="link" size="inline" className="underline" onClick={resumeSignIn}>Try again</Button></p>
             ) : <p role="status" className="text-sm">Loading setup key…</p>}
           </>
         )}

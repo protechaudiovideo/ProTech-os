@@ -14,6 +14,8 @@ import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { rowLink } from '../clean-kit';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -316,7 +318,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 {data.leads.map((l) => {
                   const next = l.followUps?.find((f) => !f.doneAt);
                   return (
-                    <button key={l.id} onClick={() => setLead(l)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`lead-${l.id}`}>
+                    <button type="button" key={l.id} onClick={() => setLead(l)} className={cn(rowLink, 'px-4 py-2.5')} data-testid={`lead-${l.id}`}>
                       <span className="min-w-0">
                         <span className="block break-words text-[15px] font-medium leading-[22px]">{l.title}</span>
                         <span className="block text-small text-ink-muted">{stageLabel(l.stage)}{l.ownerName ? ` · ${l.ownerName}` : ''}{next ? ` · follow up ${day(next.dueOn)}` : ''}</span>

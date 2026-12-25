@@ -35,3 +35,32 @@ const RadioGroupItem = React.forwardRef<
 RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName;
 
 export { RadioGroup, RadioGroupItem };
+
+/**
+ * Let an existing card, swatch or full option keep its own content. The selected
+ * option (or the first available one) is the group's single Tab stop. Activate
+ * with the same click path as a pointer, without claiming keys on nested inputs.
+ */
+export function moveRadioChoice(event: React.KeyboardEvent<HTMLElement>) {
+  const { currentTarget: group, target, key } = event;
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) ||
+      !(target instanceof HTMLElement) || target.getAttribute('role') !== 'radio' ||
+      target.closest('[role="radiogroup"]') !== group) return;
+
+  const choices = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).filter(item =>
+    item.closest('[role="radiogroup"]') === group && !item.matches(':disabled, [aria-disabled="true"]') &&
+    !item.closest('[inert], [hidden]') && item.getClientRects().length && getComputedStyle(item).visibility === 'visible');
+  const current = choices.indexOf(target);
+  if (current === -1) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  const rtl = getComputedStyle(group).direction === 'rtl';
+  const back = key === 'ArrowUp' || key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+  const next = key === 'Home' ? 0 : key === 'End' ? choices.length - 1
+    : (current + (back ? -1 : 1) + choices.length) % choices.length;
+  const item = choices[next]!;
+  item.focus();
+  if (item.getAttribute('aria-checked') !== 'true') item.click();
+}

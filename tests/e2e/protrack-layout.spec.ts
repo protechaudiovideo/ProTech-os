@@ -80,6 +80,57 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await expect(page.getByTestId('link-audit-logs')).toBeVisible();
 });
 
+test('Package Track keeps Clear inside the rename editor and only saves a confirmed status', async ({ page }) => {
+  const user = { id: 'tech', name: 'Tech', email: 'tech@example.test', access: { protrack: 'manage' } };
+  const pkg = { id: 'speaker', name: 'Ceiling speaker', trackingNumber: '55000000345', carrier: 'ups',
+    status: 'in_transit', photos: [], isArchived: false, labels: [] };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user }, '/api/protrack/auth/user': { ...user, role: 'admin' },
+    '/api/protrack/packages/active': [pkg], '/api/protrack/packages': [pkg],
+    '/api/protrack/packages/counts': { deployed: 1, processed: 0, canceled: 0 },
+    '/api/protrack/packages/returns': { packages: [], canOpenReturn: false, canEdit: true },
+  };
+  const writes: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PATCH') {
+      const body = request.postDataJSON();
+      writes.push({ path, body });
+      Object.assign(pkg, body);
+      return route.fulfill({ json: pkg });
+    }
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  await page.goto('/protrack');
+  const card = page.getByTestId('card-package-speaker');
+  await card.getByRole('button', { name: 'Rename' }).click();
+  const name = card.getByRole('textbox', { name: 'Package name' });
+  for (const key of ['Enter', 'Space']) {
+    await name.fill('Uncommitted name');
+    await card.getByRole('button', { name: 'Clear package name' }).press(key);
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('');
+  }
+  await name.press('Escape');
+  await expect(card.getByTestId('text-package-name-speaker')).toHaveText('Ceiling speaker');
+
+  const status = card.getByTestId('select-status');
+  await expect(status).toHaveAccessibleName('Change status for Ceiling speaker, In Transit');
+  await status.press('Enter');
+  await expect(page.getByRole('menuitemradio', { name: 'In Transit' })).toBeChecked();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menuitemradio', { name: 'Exception' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(status).toBeFocused();
+  expect(writes).toEqual([]);
+  await status.press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Delivered' }).press('Enter');
+  await expect(status).toHaveText('Delivered');
+  expect(writes).toEqual([{ path: '/api/protrack/packages/speaker/status', body: { status: 'delivered' } }]);
+});
+
 test('Package Track separates reviews, cleans item names and filters incoming destinations', async ({ page }) => {
   const user = { id: 'manager', name: 'Manager', email: 'manager@example.test', access: { protrack: 'manage' } };
   const box = { name: 'Ceiling speaker · Order #123-1234567-1234567', id: 'speaker', trackingNumber: '123456789110',
