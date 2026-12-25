@@ -260,6 +260,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     size="icon"
                     className="absolute top-2 right-2"
                     onClick={handleRemovePhoto}
+                    aria-label="Remove item photo"
                     data-testid="button-edit-remove-photo"
                   >
                     <X className="w-4 h-4" />
@@ -683,7 +684,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     {tags.map((tag) => (
                       <Badge key={tag} variant="secondary" className="gap-1">
                         {tag}
-                        <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1">
+                        <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1" aria-label={`Remove tag ${tag}`}>
                           <X className="w-3 h-3" />
                         </button>
                       </Badge>

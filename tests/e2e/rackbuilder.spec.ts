@@ -10,7 +10,7 @@ import { login } from './login';
 
 const API = '/api/rackbuilder';
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
-const phone = () => test.info().project.name === 'phone';
+const phone = () => test.info().project.use.isMobile === true;
 
 async function device(page: Page, fields: Record<string, unknown>) {
   const res = await page.request.post(`${API}/devices`, { data: { category: 'source', ru: 1, depthIn: 12, watts: 20, weightLb: 5, ...fields } });

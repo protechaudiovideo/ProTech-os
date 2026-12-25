@@ -1461,6 +1461,7 @@ export default function LocationPage() {
                                 size="icon"
                                 className="text-muted-foreground hover:text-destructive"
                                 onClick={(e) => handleDeleteFolder(e, folder)}
+                                aria-label={`Delete folder ${folder.name}`}
                                 data-testid={`button-delete-folder-${folder.id}`}
                               >
                                 <Trash2 className="w-4 h-4" />

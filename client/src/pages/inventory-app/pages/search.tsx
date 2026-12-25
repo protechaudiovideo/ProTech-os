@@ -308,6 +308,7 @@ export default function SearchPage() {
   ), [groupedResults]);
 
   const locationIcons = new Map(locations.map(loc => [loc.id, loc]));
+  const selectedLocationName = locationIcons.get(location)?.name;
   const locationIcon = (id: string) => {
     const loc = locationIcons.get(id);
     const Icon = loc ? getFolderIcon(loc.type) : MapPin;
@@ -448,15 +449,15 @@ export default function SearchPage() {
                 {category !== "all" && (
                   <Badge variant="secondary" className="gap-1 capitalize">
                     {category}
-                    <button onClick={() => setCategory("all")}>
+                    <button onClick={() => setCategory("all")} aria-label={`Remove category filter: ${category}`}>
                       <X className="w-3 h-3" />
                     </button>
                   </Badge>
                 )}
                 {location !== "all" && (
-                  <Badge variant="secondary" className="gap-1 capitalize">
-                    {location}
-                    <button onClick={() => setLocation("all")}>
+                  <Badge variant="secondary" wrap>
+                    {selectedLocationName || "Location"}
+                    <button onClick={() => setLocation("all")} aria-label={selectedLocationName ? `Remove location filter: ${selectedLocationName}` : "Remove location filter"}>
                       <X className="w-3 h-3" />
                     </button>
                   </Badge>

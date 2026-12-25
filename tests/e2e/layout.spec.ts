@@ -11,7 +11,7 @@ import { login } from './login';
 
 const API = '/api/layout';
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
-const phone = () => test.info().project.name === 'phone';
+const phone = () => test.info().project.use.isMobile === true;
 
 /** A job as the D-Tools import leaves it, at the Smith residence's address. */
 async function job(t: string) {
@@ -367,7 +367,6 @@ test('technicians open plans read-only; virtual assistants have no Layout', asyn
 });
 
 test('a save that meets a newer save shows the conflict bar; Keep mine saves on top', async ({ page }) => {
-  test.skip(phone(), 'Same bar on phones; checked once on desktop.');
   const t = tag();
   const j = await job(t);
   await login(page, 'pm@e2e.test');
@@ -378,10 +377,30 @@ test('a save that meets a newer save shows the conflict bar; Keep mine saves on 
   // Someone else saves meanwhile.
   const now = await (await page.request.get(`${API}/plans/${planId}`)).json();
   expect((await page.request.put(`${API}/plans/${planId}`, { data: { expectedVersion: now.version, doc: { ...now.doc, designer: 'Someone else' } } })).status()).toBe(200);
-  await page.getByTestId('palette-doorbell').click();
+  if (phone()) {
+    await page.getByTestId('button-phone-add').tap();
+    await page.getByTestId('palette-doorbell').tap();
+    await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+  } else {
+    await page.getByTestId('palette-doorbell').click();
+  }
   await tapPlan(page, 0.5, 0.5);
-  await expect(page.getByTestId('bar-conflict')).toContainText('saved this plan since you opened it');
-  await page.getByTestId('button-conflict-keep').click();
+  const bar = page.getByTestId('bar-conflict');
+  await expect(bar).toContainText('saved this plan since you opened it');
+  if (phone()) await page.setViewportSize({ width: 320, height: 568 });
+  const reload = page.getByTestId('button-conflict-reload');
+  const keep = page.getByTestId('button-conflict-keep');
+  await expect(reload).toBeInViewport({ ratio: 1 });
+  await expect(keep).toBeInViewport({ ratio: 1 });
+  // Keep both choices together. On a narrow phone the message needs its own line
+  // so it cannot collapse to a column taller than the remaining plan.
+  const message = (await bar.locator('span').first().boundingBox())!;
+  const actions = (await reload.boundingBox())!;
+  expect(actions.y).toBeCloseTo((await keep.boundingBox())!.y, 0);
+  if (phone()) expect(actions.y).toBeGreaterThanOrEqual(message.y + message.height);
+  else expect(actions.x).toBeGreaterThanOrEqual(message.x + message.width);
+  expect((await bar.boundingBox())!.height).toBeLessThan((await page.getByTestId('plan-canvas').boundingBox())!.height);
+  await keep.click();
   await saved(page);
   const after = await (await page.request.get(`${API}/plans/${planId}`)).json();
   expect(after.doc.devices.map((d: { type: string }) => d.type)).toEqual(['doorbell']);

@@ -156,7 +156,8 @@ export function EditLocationModal({ open, onOpenChange, location, onDelete }: Ed
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={updateMutation.isPending} data-testid="button-save-location">
+                <Button type="submit" disabled={updateMutation.isPending} data-testid="button-save-location"
+                  aria-label={updateMutation.isPending ? "Saving location" : undefined}>
                   {updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
                 </Button>
               </div>

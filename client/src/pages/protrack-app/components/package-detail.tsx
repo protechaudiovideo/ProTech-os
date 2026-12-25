@@ -1,7 +1,7 @@
 import { PackageActionsDialog } from "./package-actions-dialog";
 import { usePhotoDialog } from "../contexts/photo-dialog-context";
 import { REVIEW_URL } from "./tracking-review";
-import { packageTitle } from "../lib/package-title";
+import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { DeliveryLocation } from "./delivery-location";
 import { motionStyle } from "@/components/ds/motion";
 import {
@@ -495,6 +495,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
   const selectedDay = estimateCalendarDay(estimatedDelivery);
   const today = getEasternToday();
   const displayTracking = savedTracking ?? pkg.trackingNumber;
+  const displayName = packageTitle(pkg, savedName ?? pkg.name);
+  const actionTarget = packageActionTarget(displayName, displayTracking);
   const trackingUrl = getCarrierTrackingUrl(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
   const notes = savedNotes ?? pkg.description ?? "";
 
@@ -517,7 +519,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               ) : (
                 <div className="flex items-center gap-1">
                   <h2 className="min-w-0 font-heading text-[17px] font-semibold leading-snug" data-testid="text-detail-name">
-                    {packageTitle(pkg, savedName ?? pkg.name)}
+                    {displayName}
                   </h2>
                   <Button
                     variant="ghost"
@@ -795,6 +797,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 <h3 className="text-muted-foreground">Photos{pkg.photos?.length ? ` (${pkg.photos.length})` : ""}</h3>
                 <CameraCapture
                   packageId={pkg.id}
+                  packageName={actionTarget}
                   packageStatus={pkg.status}
                   onProcess={() => {
                     setSelectedLocation("locker");
@@ -872,7 +875,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </Button>
             )}
           </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Package actions" title="Archive, order canceled or delete"
+          <Button type="button" variant="ghost" size="icon" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
             data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
             onClick={() => setActionsOpen(true)}
             className="bg-surface border border-line size-11 shrink-0 rounded-full text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">

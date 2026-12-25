@@ -386,9 +386,11 @@ function SaveBadge({ state, readOnly, compact }: { state: SaveState; readOnly: b
 function ConflictBar({ message, onReload, onKeepMine }: { message: string; onReload: () => void; onKeepMine: () => void }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-3 py-2 text-small text-ink" role="alert" data-testid="bar-conflict">
-      <span className="min-w-0 flex-1">{message} Your latest changes are not saved yet.</span>
-      <Button size="sm" variant="outline" onClick={onReload} data-testid="button-conflict-reload">Load their version</Button>
-      <Button size="sm" variant="secondary" onClick={onKeepMine} data-testid="button-conflict-keep">Keep mine</Button>
+      <span className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">{message} Your latest changes are not saved yet.</span>
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={onReload} data-testid="button-conflict-reload">Load their version</Button>
+        <Button size="sm" variant="secondary" onClick={onKeepMine} data-testid="button-conflict-keep">Keep mine</Button>
+      </div>
     </div>
   );
 }

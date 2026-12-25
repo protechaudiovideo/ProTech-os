@@ -465,6 +465,7 @@ export default function AdminProjects() {
                         size="icon"
                         className="h-7 w-7"
                         onClick={() => setHoursProject(project)}
+                        aria-label={`View logged hours for ${project.clientName || project.name}`}
                         data-testid={`button-hours-${project.id}`}
                         title="View logged hours"
                       >
@@ -487,6 +488,7 @@ export default function AdminProjects() {
                               variant="ghost" 
                               size="icon"
                               className="h-7 w-7"
+                              aria-label={`Archive project for ${project.clientName || project.name}`}
                               data-testid={`button-archive-${project.id}`}
                             >
                               <Archive className="h-3.5 w-3.5" />

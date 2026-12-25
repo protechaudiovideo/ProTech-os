@@ -217,7 +217,7 @@ export default function LowStockLocationPage() {
                   >
                     <div className="px-3 py-2.5">
                       <div className="flex items-start gap-2.5">
-                        <Link href={itemLink} className="pt-0.5" data-testid={`link-low-stock-item-${item.id}`}>
+                        <Link href={itemLink} className="pt-0.5" aria-label={`Show ${item.name} in ${item.folderName}`} data-testid={`link-low-stock-item-${item.id}`}>
                           <Package className={cn(
                             "w-4 h-4 flex-shrink-0",
                             isCritical ? "text-danger" : "text-warn"

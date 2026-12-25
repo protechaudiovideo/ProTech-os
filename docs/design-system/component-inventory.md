@@ -6,13 +6,13 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 
 ## Reading the results
 
-- Count reachable JSX sites. Outside the three field primitives, the shared ui and ds directories are checked for raw fields, field overrides and actions that require hovering. Exclude vendored liquid-glass controls and hidden inputs. Count a field’s explicit widget role alongside the field itself.
+- Count reachable JSX sites. Outside the three field primitives, the shared ui and ds directories are checked for raw fields, field overrides, unnamed icons and actions that require hovering. Exclude vendored liquid-glass controls and hidden inputs. Count a field’s explicit widget role alongside the field itself.
 - Informational counts include `kit-field` for imported Input, Textarea and SelectTrigger, `adapter-field` for fields imported from a local UI index, `styled-*` for native elements using a shared field class, and `native` for browser pickers, ranges, checkboxes, radio buttons and files. Test native keyboard and picker behavior separately.
 - Check `field-edge` for private borders and corners, `field-fill` for backgrounds, `field-font` for typography and `field-bare` for removed edges or transparent fills. Each family counts once per field, even inside class helpers. A field may appear in several families. Use `--list-controls` to find the source lines and confirm any intentional inline editor treatment.
 - Check the definitions of `nativeSelect`, `formSelect`, `pillSelect`, `pillInput` and `pillControl` once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.
 - Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.
 - Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.
-- Keep controls discoverable without a mouse. A button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.
+- Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.
 - Specialist interactions such as canvas controls, inventory scanning, package actions and printed tables can require native primitives. Keep their surrounding toolbars, dialogs and labels consistent. No app gets a blanket exemption.
 - The scan reads literal classes and inline styles, including direct references to module constants. It can miss dynamic values, CSS rules, wrapper props and replacements with the same counts. Follow the [surface inventory](surface-coverage.md) and inspect rendered controls, motion and alignment in the browser.
 
@@ -305,7 +305,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/protrack-app/components/package-card.tsx](../../client/src/pages/protrack-app/components/package-card.tsx) | button 5, kit-field 5, native 1 |
 | [pages/protrack-app/components/package-detail.tsx](../../client/src/pages/protrack-app/components/package-detail.tsx) | button 4, kit-field 5 |
 | [pages/protrack-app/components/package-list-row.tsx](../../client/src/pages/protrack-app/components/package-list-row.tsx) | button 4, kit-field 3 |
-| [pages/protrack-app/components/package-photo.tsx](../../client/src/pages/protrack-app/components/package-photo.tsx) | button 2 |
+| [pages/protrack-app/components/package-photo.tsx](../../client/src/pages/protrack-app/components/package-photo.tsx) | button 1 |
 | [pages/protrack-app/components/photo-match.tsx](../../client/src/pages/protrack-app/components/photo-match.tsx) | button 1, kit-field 1 |
 | [pages/protrack-app/components/status-badge.tsx](../../client/src/pages/protrack-app/components/status-badge.tsx) | local-StatusBadge 1 |
 | [pages/protrack-app/components/status-selector.tsx](../../client/src/pages/protrack-app/components/status-selector.tsx) | button 2 |
@@ -313,7 +313,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/protrack-app/pages/audit-logs.tsx](../../client/src/pages/protrack-app/pages/audit-logs.tsx) | button 1, kit-field 5, native 2 |
 | [pages/protrack-app/pages/home.tsx](../../client/src/pages/protrack-app/pages/home.tsx) | kit-field 3, native 2 |
 | [pages/protrack-app/pages/returns.tsx](../../client/src/pages/protrack-app/pages/returns.tsx) | button 1, kit-field 1 |
-| [pages/protrack-app/pages/unassigned-photos.tsx](../../client/src/pages/protrack-app/pages/unassigned-photos.tsx) | button 1, native 2 |
+| [pages/protrack-app/pages/unassigned-photos.tsx](../../client/src/pages/protrack-app/pages/unassigned-photos.tsx) | button 2, native 2 |
 | [pages/purchasing/ledger.tsx](../../client/src/pages/purchasing/ledger.tsx) | kit-field 2, native 1, styled-select 1, summary 2 |
 | [pages/purchasing/more.tsx](../../client/src/pages/purchasing/more.tsx) | kit-field 8, native 1, styled-select 6, summary 3 |
 | [pages/purchasing/native-returns.tsx](../../client/src/pages/purchasing/native-returns.tsx) | button 2, kit-field 19, local-Field 1, native 1, styled-select 1, summary 1 |

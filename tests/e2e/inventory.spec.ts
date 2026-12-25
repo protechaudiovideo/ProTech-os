@@ -278,6 +278,31 @@ test('INV-038: search finds items, filters by category, and keeps the query afte
   await expect(page.getByTestId('page-toolbar').getByTestId('input-search')).toHaveValue(token);
 });
 
+test('Inventory search keeps the location ID in the request and the location name in the filter', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  await login(page, 'tech@e2e.test');
+  await page.goto('/inventory');
+  await page.getByTestId('button-filters').click();
+  await page.getByTestId('select-filter-location').click();
+  const filtered = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/inventory/items/search' && url.searchParams.has('locationId');
+  });
+  await page.getByRole('option', { name: 'Warehouse', exact: true }).click();
+  const locationId = new URL((await filtered).url()).searchParams.get('locationId');
+  await page.getByTestId('button-show-results').click();
+  const clear = page.getByRole('button', { name: 'Remove location filter: Warehouse' });
+  const chip = page.locator('[data-slot="badge"]').filter({ has: clear });
+  await expect(chip).toHaveText('Warehouse');
+  await expect(chip).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => sessionStorage.getItem('search:location'))).toBe(locationId);
+  await page.reload();
+  await expect(chip).toHaveText('Warehouse');
+  await clear.press('Enter');
+  await expect(chip).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('search:location'))).toBe('all');
+});
+
 // INV-006/INV-088 (changed): ProTech OS replaces the app's user admin and MCP tokens, so Settings links there.
 // Cut list A1/A2/A3/A9 (Dec 14 2026) also took out the Slack, SMS, Product Catalog and Lock Timeout cards.
 test('INV-006/088 (changed): Settings offers no user, MCP-token, Slack, SMS, catalog or lock controls', async ({ page }, info) => {

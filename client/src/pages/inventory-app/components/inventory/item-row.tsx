@@ -512,6 +512,8 @@ export const ItemRow = memo(function ItemRow({
                 }}
                 disabled={!canEdit}
                 className={valueButtonClass}
+                aria-label={isUpdating ? `Length in feet for ${item.name}` : undefined}
+                aria-busy={isUpdating}
                 data-testid={`text-length-${item.id}`}
               >
                 <span className={valueChipClass}>
@@ -592,6 +594,7 @@ export const ItemRow = memo(function ItemRow({
             <AlertDialogAction
               onClick={() => deleteMutation.mutate()}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              aria-label={deleteMutation.isPending ? `Deleting ${item.name}` : undefined}
               data-testid="button-confirm-delete"
             >
               {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete"}

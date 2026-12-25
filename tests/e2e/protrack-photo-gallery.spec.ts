@@ -6,7 +6,7 @@ test('a package photo opens across the whole thumbnail and requires confirmation
   const first = '/objects/uploads/box-one';
   const second = '/objects/uploads/box-two';
   const pkg = {
-    id: 'gallery', name: 'Test package', trackingNumber: '55551000345', carrier: 'ups', status: 'in_transit',
+    id: 'gallery', name: 'Ceiling speaker', trackingNumber: '55551000345', carrier: 'ups', status: 'in_transit',
     photos: [first, second, first], labels: [], isArchived: false,
   };
   const removals: unknown[] = [];
@@ -32,7 +32,16 @@ test('a package photo opens across the whole thumbnail and requires confirmation
   });
   await page.evaluate(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.goto('/protrack');
+  const cameraName = 'Take a photo for Ceiling speaker';
+  const galleryName = 'Choose a photo for Ceiling speaker';
+  await expect(page.getByTestId('button-camera-capture-gallery')).toHaveAccessibleName(cameraName);
+  await expect(page.getByTestId('button-gallery-upload-gallery')).toHaveAccessibleName(galleryName);
+  if (!isMobile) await expect(page.getByTestId('button-delete-package-gallery')).toHaveAccessibleName('Package actions for Ceiling speaker');
   await page.getByTestId('text-package-name-gallery').click();
+  await expect(page.getByTestId('button-camera-capture')).toHaveAccessibleName(cameraName);
+  await expect(page.getByTestId('button-gallery-upload')).toHaveAccessibleName(galleryName);
+  await expect(page.getByTestId('detail-footer').getByTestId(isMobile ? 'button-detail-delete' : 'button-desktop-delete'))
+    .toHaveAccessibleName('Package actions for Ceiling speaker');
   const thumb = page.getByRole('button', { name: 'View package photo 1 of 3' });
   await expect(thumb).toHaveCSS('width', '64px');
   await expect(thumb).toHaveCSS('height', '64px');

@@ -224,7 +224,7 @@ if (process.argv.includes('--list-controls')) {
 }
 const controlIssues = unapprovedControls(entries);
 if (controlIssues.length) {
-  throw new Error('Use a shared field, preserve the common choice accent and keep actions reachable without hover.\n' + controlIssues.join('\n'));
+  throw new Error('Use a shared field, preserve the common choice accent, name icon actions and keep them reachable without hover.\n' + controlIssues.join('\n'));
 }
 const snapshot = renderControls(entries);
 if (process.argv.includes('--write-components')) writeFileSync(components, snapshot);

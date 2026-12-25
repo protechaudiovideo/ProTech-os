@@ -160,6 +160,7 @@ test('speaker specs popover and Lo-Z controls (ORG-045, ORG-006, ORG-009)', asyn
   await g.getByTestId('button-speaker-specs').click();
   await expect(page.getByText('Director 6 Series', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Impedance').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Close specifications for .*D65/i })).toBeVisible();
   await page.getByTestId('input-zone-name-0').click(); // a click outside closes the popover
   await expect(page.getByText('Director 6 Series', { exact: true })).toHaveCount(0);
   // Technician (view): calculator yes, saving no (D-14)

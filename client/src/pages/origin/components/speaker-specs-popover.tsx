@@ -105,7 +105,7 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
             style={{ background: "hsl(var(--muted))", borderBottom: "1px solid hsl(var(--foreground)/0.06)" }}
           >
             <span className="text-[13px] font-semibold text-[hsl(var(--foreground))] truncate pr-2">{speakerName}</span>
-            <button onClick={() => setOpen(false)} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))] shrink-0">
+            <button type="button" aria-label={`Close specifications for ${speakerName}`} onClick={() => setOpen(false)} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))] shrink-0">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>

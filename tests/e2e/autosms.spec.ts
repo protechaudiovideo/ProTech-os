@@ -185,6 +185,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await toast(page, 'Rule created');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('3h 15m before event').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Delete scheduling rule for .*, 3h 15m before event/ }).first()).toBeVisible();
 
   // SMS-049: opt-outs (stored normalized, A-SMS-05).
   await chooseSettingsSection(page, 'optouts');
@@ -192,7 +193,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await page.getByTestId('button-add-optout').click();
   const shown = suffix === 'P' ? '(215) 555-0298' : '(215) 555-0198';
   await expect(page.getByText(shown)).toBeVisible();
-  await page.getByText(shown).locator('xpath=..').locator('xpath=..').locator('[data-testid^="button-remove-optout-"]').click();
+  await page.getByRole('button', { name: `Remove opt-out for ${shown}` }).click();
   await expect(page.getByText(shown)).toHaveCount(0);
 
   // SMS-035 / SMS-055 / SMS-058: Auto Send, switch on, save; the indicator follows.

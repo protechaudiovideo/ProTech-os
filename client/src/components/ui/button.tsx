@@ -17,6 +17,8 @@ const buttonVariants = cva(
         outline: 'bg-secondary text-secondary-foreground',
         // Secondary next to a primary: soft blue fill, blue text.
         secondary: 'bg-accent text-accent-foreground',
+        // Keep photo controls legible over pale and dark images in either theme.
+        media: 'bg-black/70 text-white hover:bg-black/80',
         ghost: 'bg-transparent hover:bg-surface-sunk',
         link: 'text-primary underline-offset-4 hover:underline',
       },

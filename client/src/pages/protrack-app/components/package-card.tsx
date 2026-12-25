@@ -1,4 +1,4 @@
-import { packageTitle } from "../lib/package-title";
+import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { packageLocationText } from "../lib/package-location";
 import { DeliveryLocation } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
@@ -174,6 +174,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   const [newLabelColor, setNewLabelColor] = useState(LABEL_COLORS[0]);
   
   const displayName = packageTitle(pkg);
+  const actionTarget = packageActionTarget(displayName, pkg.trackingNumber);
   const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
   const packageLabel = pkg.labels?.[0];
 
@@ -323,7 +324,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   // One CameraCapture for both the "Est. delivery" and the "Delivered" footer.
   const camera = (
     <CameraCapture
-      packageId={pkg.id} variant="card" photoCount={pkg.photos?.length || 0}
+      packageId={pkg.id} packageName={actionTarget} variant="card" photoCount={pkg.photos?.length || 0}
       packageStatus={pkg.status}
       onProcess={() => {
         setSelectedLocation('locker');
@@ -409,7 +410,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     </button>
                   )}
                 </div>
-                <Button size="icon" variant="ghost" className="h-8 w-8 flex-shrink-0" onClick={handleSaveName} disabled={updateNameMutation.isPending}>
+                <Button size="icon" variant="ghost" className="h-8 w-8 flex-shrink-0" aria-label={`Save name for ${actionTarget}`}
+                  onClick={handleSaveName} disabled={updateNameMutation.isPending}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -610,7 +612,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 }}
                 autoFocus
               />
-              <Button size="icon" variant="ghost" className="-my-1 h-8 w-8" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
+              <Button size="icon" variant="ghost" className="-my-1 h-8 w-8" aria-label={`Save purchase order number for ${actionTarget}`}
+                onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
             </div>
@@ -699,7 +702,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             {onDelete && (
               <Button size="icon" variant="ghost" className="hidden size-9 rounded-full border border-border text-destructive sm:inline-flex"
                 onClick={event => { event.stopPropagation(); onDelete(); }} disabled={actionsDisabled}
-                aria-label={`Package actions for ${displayName}`} title="Package actions" data-testid={`button-delete-package-${pkg.id}`}>
+                aria-label={`Package actions for ${actionTarget}`} title="Package actions" data-testid={`button-delete-package-${pkg.id}`}>
                 <Trash2 />
               </Button>
             )}

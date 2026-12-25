@@ -363,7 +363,7 @@ export default function LowStockPage() {
                           >
                             <CardContent className="p-4">
                               <div className="flex items-start gap-4">
-                                <Link href={itemLink} data-testid={`link-low-stock-item-${item.id}`}>
+                                <Link href={itemLink} aria-label={`Show ${item.name} in ${item.folderName}`} data-testid={`link-low-stock-item-${item.id}`}>
                                   <div className="w-5 h-5 flex items-center justify-center flex-shrink-0">
                                     <Package className={cn(
                                       "w-4 h-4",
