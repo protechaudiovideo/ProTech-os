@@ -148,3 +148,25 @@ it('retains size and quantity and never applies one Amazon subject to two orders
   expect(bestAmazonItemName('Shipped: "HiLIFE Steamer for Clothes..."', 'Order #' + a +
     '\n* HiLIFE Steamer for Clothes, Portable Handheld Clothing Steamer, 240ml Big Capacity, 700W\nQuantity: 1')).toBe('HiLIFE Handheld Clothes Steamer (240 mL)');
 });
+
+it('recognizes pdf.js column order and keeps billing numbers out of shipment matching', async () => {
+  const mail = message('See attachment', 'billing.test', 'Invoice');
+  const payload = { ...mail.payload, parts:[{ mimeType:'application/pdf', body:{attachmentId:'pdf'} }] };
+  const rows = [
+    ['ITEM # DESCRIPTION QTY UNITS SHIPPED BACK\nORDER\nUNIT\nPRICE\nEXTENSION\n' +
+      'TS-SA1-200 Triad Ryff-Enabled 200W X 2 Streaming Amplifier SA1 2.000000\tEach 2.000000 0.000000 $100.00 $200.00',
+    'Triad SA1 Streaming Amplifier ×2'],
+    ['ITEM # DESCRIPTION QTY UNITS SHIPPED BACK ORDER UNIT PRICE EXTENSION\nPCNA-AN-\nKIT\n' +
+      'Professional Certified Network Administrator Network\nKit, Araknis\n1.000000 Each 1.000000 0.000000 $20.00 $20.00',
+    'Araknis PCNA Network Kit'],
+    ['Qty Model # U/M Unit Price Amount\n1 OS60B\nSeasons On-Wall Series - Outdoor On-Wall Loudspeaker\n' +
+      'with Aluminum Dome Tweeter\npr $30.00 $30.00\n1 Non-Inventory Parts for Sale\n2x hats\n$0.00 $0.00',
+    'OS60B Outdoor On-Wall Speakers (pair) + hats ×2'],
+  ];
+  for (const [table, name] of rows) {
+    const text = 'Ground ' + trackingNumber + '\n' + table + '\nSubtotal\nAccount Number: ' + number2;
+    const docs = await messageDocuments({payload},new Set([trackingNumber,number2]), async () => Buffer.from('%PDF-1.5'), async () => ({ text }));
+    expect(matchName(parcel,docs)).toEqual({ name, source:'invoice' });
+    expect(matchName({ trackingNumber:number2 },docs)).toBeUndefined();
+  }
+});

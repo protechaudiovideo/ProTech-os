@@ -17,8 +17,9 @@ const numbers = /\b(?:1Z[A-Z0-9]{16}|TBA\d{9,15}|[A-Z]{2}\d{9}US|\d{12,24})\b/gi
 
 function document(text: string, domain: string, keys: Set<string>, source: NameDocument['source']): NameDocument {
   const visible = text.replace(/https?:\/\/\S+/gi, ' ');
-  const tracking = new Set((visible.match(numbers) ?? []).map(n => n.toUpperCase()));
-  for (const token of visible.toUpperCase().match(/[A-Z0-9-]{9,36}/g) ?? []) {
+  const shipmentText = visible.replace(/\b(?:customer |vendor )?(?:account|acct|invoice)\s*(?:number|no\.?|#|id)\s*[:#]?\s*\d{12,24}\b/gi, ' ');
+  const tracking = new Set((shipmentText.match(numbers) ?? []).map(n => n.toUpperCase()));
+  for (const token of shipmentText.toUpperCase().match(/[A-Z0-9-]{9,36}/g) ?? []) {
     if (keys.has(token) && !token.includes('-')) tracking.add(token);
   }
   const orders = new Set(visible.match(orderRef) ?? []);
