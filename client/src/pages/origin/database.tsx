@@ -174,28 +174,28 @@ function AdminActions({ editing, deleting, saving, onEdit, onDelete, onConfirmDe
   onCancelDelete: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+    <div className="flex shrink-0 items-center gap-1" onClick={e => e.stopPropagation()}>
       {deleting ? (
         <>
-          <button onClick={onConfirmDelete} disabled={saving} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Confirm delete" data-testid="button-confirm-delete">
-            <Check className="w-3.5 h-3.5" style={{ color: "hsl(var(--o-red))" }} />
-          </button>
-          <button onClick={onCancelDelete} className="p-1 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Cancel">
-            <X className="w-3.5 h-3.5" style={{ color: "hsl(var(--muted-foreground))" }} />
-          </button>
+          <Button type="button" variant="destructive" size="icon" className="size-8"
+            onClick={onConfirmDelete} disabled={saving} title="Confirm delete" aria-label="Confirm delete" data-testid="button-confirm-delete">
+            <Check />
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="size-8 text-ink-muted"
+            onClick={onCancelDelete} title="Cancel" aria-label="Cancel">
+            <X />
+          </Button>
         </>
+      ) : editing ? (
+        <Button type="button" variant="ghost" size="icon" className="size-8 text-ink-muted hover:text-destructive"
+          onClick={onDelete} title="Delete" aria-label="Delete" data-testid="button-delete">
+          <Trash2 />
+        </Button>
       ) : (
-        <>
-          {!editing ? (
-            <button onClick={onEdit} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Edit" data-testid="button-edit">
-            <EditIcon className="text-primary" />
-          </button>
-          ) : (
-            <button onClick={onDelete} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Delete" data-testid="button-delete">
-            <Trash2 className="w-3.5 h-3.5" style={{ color: "hsl(var(--muted-foreground))" }} />
-          </button>
-          )}
-        </>
+        <Button type="button" variant="ghost" size="icon" className="size-8 text-primary"
+          onClick={onEdit} title="Edit" aria-label="Edit" data-testid="button-edit">
+          <EditIcon />
+        </Button>
       )}
     </div>
   );

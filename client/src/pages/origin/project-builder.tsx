@@ -1,3 +1,5 @@
+import { SavedDesignActions } from "./components/saved-design-actions";
+import { groupedRows, rowMeta, rowTitle } from "@/components/ui/collection-styles";
 import { Segmented } from "@/components/ds/segmented";
 import { PageTools } from "@/shell/PageTools";
 // Origin Project Builder (ORG-055..067), inside the "Speaker & amp calculator" page (plan 5.11). The engine and the
@@ -11,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { fieldClass, menuItemClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/hooks/use-toast";
 import type { JobRef } from "@shared/job-links";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useForm, useFieldArray, type Resolver } from "react-hook-form";
@@ -19,7 +22,7 @@ import * as z from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { PowerGauge } from "./components/power-gauge";
 import { StatusBadge } from "./components/status-badge";
-import { Plus, Trash2, Loader2, Save, FolderOpen, X, ChevronDown, Download, Share2, Link2, Unlink, Copy, Search, List } from "lucide-react";
+import { Plus, Trash2, Loader2, Save, FolderOpen, X, ChevronDown, Download, Share2, Link2, Unlink, Copy, Search, List, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { generateRackPdf } from "./lib/pdf-export";
 import { SpeakerSpecsPopover } from "./components/speaker-specs-popover";
@@ -372,12 +375,15 @@ function LoadConfigModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (!open) setConfirmDeleteId(null);
+  }, [open]);
+
   if (!open) return null;
 
   const handleDuplicate = async (id: number) => {
     setDuplicatingId(id);
-    await onDuplicate(id);
-    setDuplicatingId(null);
+    try { await onDuplicate(id); } finally { setDuplicatingId(null); }
   };
 
   return (
@@ -394,7 +400,7 @@ function LoadConfigModal({
               <p className="text-[hsl(var(--muted-foreground)/0.7)] text-[12px] mt-1">Save your current setup to recall it later.</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <ul className={groupedRows}>
               {configs.map(c => {
                 const cfg = c.config as ProjectFormValues;
                 const zoneCount = cfg.zones?.length || 0;
@@ -402,67 +408,27 @@ function LoadConfigModal({
                 const isDuplicating = duplicatingId === c.id;
 
                 return (
-                  <div
-                    key={c.id}
-                    className="flex items-center gap-3 p-3 rounded transition-colors hover:bg-[hsl(var(--accent))] group"
-                    style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.06)" }}
-                  >
-                    <button
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => onLoad(c)}
-                      data-testid={`button-load-config-${c.id}`}
-                    >
-                      <div className="text-[13px] font-medium text-[hsl(var(--foreground))]">{c.name}</div>
-                      <div className="text-[11px] text-[hsl(var(--muted-foreground)/0.85)] mt-0.5">
-                        {zoneCount} zone{zoneCount !== 1 ? "s" : ""} · {speakerCount} speaker{speakerCount !== 1 ? "s" : ""}
-                        {" · "}saved {new Date(c.updatedAt).toLocaleDateString()}
-                      </div>
-                      {c.job && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">Job: {jobLabel(c.job)}</div>}
+                  <li key={c.id} className="flex items-center gap-2 py-2 pl-3 pr-2">
+                    <button type="button" className="min-w-0 flex-1 text-left"
+                      onClick={() => onLoad(c)} data-testid={`button-load-config-${c.id}`}>
+                      <span className={cn(rowTitle, "block [overflow-wrap:anywhere]")}>{c.name}</span>
+                      <span className={cn(rowMeta, "mt-0.5 flex flex-wrap items-center gap-x-2")}>
+                        <span>{zoneCount} zone{zoneCount !== 1 ? "s" : ""} · {speakerCount} speaker{speakerCount !== 1 ? "s" : ""}</span>
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <Calendar aria-hidden className="size-3 shrink-0" />
+                          <time dateTime={c.updatedAt} className="[overflow-wrap:anywhere]"><span className="sr-only">Saved </span>{new Date(c.updatedAt).toLocaleDateString()}</time>
+                        </span>
+                      </span>
+                      {c.job && <span className={cn(rowMeta, "mt-0.5 block truncate")}>Job: {jobLabel(c.job)}</span>}
                     </button>
-                    <div className="flex items-center gap-1">
-                      {!canEdit ? null : confirmDeleteId === c.id ? (
-                        <>
-                          <button
-                            onClick={() => { onDelete(c.id); setConfirmDeleteId(null); }}
-                            data-testid={`button-confirm-delete-config-${c.id}`}
-                            className="text-[11px] px-2 py-1 rounded font-medium"
-                            style={{ background: "hsl(var(--o-red)/0.15)", color: "hsl(var(--o-red))", border: "1px solid hsl(var(--o-red)/0.3)" }}
-                          >
-                            Delete
-                          </button>
-                          <button
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="text-[11px] px-2 py-1 rounded text-[hsl(var(--muted-foreground)/0.85)]"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => handleDuplicate(c.id)}
-                            disabled={isDuplicating}
-                            className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--primary))] transition-colors opacity-0 group-hover:opacity-100 p-1 disabled:opacity-40"
-                            title="Duplicate"
-                            data-testid={`button-duplicate-config-${c.id}`}
-                          >
-                            {isDuplicating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            onClick={() => setConfirmDeleteId(c.id)}
-                            className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] transition-colors opacity-0 group-hover:opacity-100 p-1"
-                            title="Delete"
-                            data-testid={`button-delete-config-${c.id}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                    <SavedDesignActions id={c.id} name={c.name} canEdit={canEdit}
+                      confirming={confirmDeleteId === c.id} duplicating={isDuplicating}
+                      onDuplicate={() => handleDuplicate(c.id)} onConfirmChange={setConfirmDeleteId}
+                      onDelete={() => { onDelete(c.id); setConfirmDeleteId(null); }} />
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
       </DialogContent>
@@ -611,8 +577,13 @@ export default function ProjectBuilder() {
   };
 
   const handleDelete = async (id: number) => {
-    await deleteConfig(id);
-    showToast("Configuration deleted");
+    const deleted = await deleteConfig(id).catch(() => false);
+    if (deleted) {
+      showToast("Configuration deleted");
+    } else {
+      setToastMessage(null);
+      toast({ title: "Could not delete the design", description: "Try again in a moment.", variant: "destructive" });
+    }
   };
 
   const currentConfig = currentConfigId ? configs.find(c => c.id === currentConfigId) : null;
@@ -809,18 +780,18 @@ export default function ProjectBuilder() {
                     className="h-8 w-48 min-w-0"
                   />
                   <div className="flex items-center gap-1">
-                    <button type="button" title="Duplicate zone" onClick={() => {
+                    <Button type="button" variant="ghost" size="icon" title="Duplicate zone" aria-label="Duplicate zone" onClick={() => {
                       const zoneData = form.getValues(`zones.${zIndex}`);
                       appendZone({
                         name: `${zoneData.name} (Copy)`,
                         speakerGroups: zoneData.speakerGroups.map((sg) => ({ ...sg }))
                       });
-                    }} className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--primary))] transition-colors p-1" data-testid={`button-duplicate-zone-${zIndex}`}>
-                      <Copy className="w-4 h-4" />
-                    </button>
-                    <button type="button" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} className="text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] transition-colors p-1">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    }} className="size-8 text-ink-muted" data-testid={`button-duplicate-zone-${zIndex}`}>
+                      <Copy />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} className="size-8 text-ink-muted hover:text-destructive">
+                      <Trash2 />
+                    </Button>
                   </div>
                 </div>
 
@@ -1269,19 +1240,16 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
           >
             <input type="hidden" {...register(`zones.${zIndex}.speakerGroups.${gIndex}.speakerId`)} />
 
-            <button
-              type="button"
+            <Button
+              type="button" variant="outline" size="icon"
               title={isSearchMode ? "Switch to browse by series" : "Switch to search all models"}
               data-testid="button-picker-mode"
-              onClick={() => setSearchModeMap((prev) => ({ ...prev, [field.id]: !prev[field.id] }))}
+              onClick={() => setSearchModeMap((prev) => ({ ...prev, [field.id]: !(prev[field.id] ?? true) }))}
               aria-label={isSearchMode ? "Browse by series" : "Search all models"}
-              className="hidden size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-xs transition-colors hover:bg-accent sm:flex"
+              className="hidden shrink-0 sm:inline-flex"
             >
-              {isSearchMode
-                ? <List className="w-4 h-4 text-[hsl(var(--primary))]" />
-                : <Search className="w-4 h-4 text-[hsl(var(--muted-foreground)/0.9)]" />
-              }
-            </button>
+              {isSearchMode ? <List /> : <Search />}
+            </Button>
 
             {isSearchMode ? (
               <QuasarSelect
@@ -1397,29 +1365,29 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                 {watchSpeakerId && (
                   <SpeakerSpecsPopover speakerId={watchSpeakerId} speakerName={spk?.name || ""} />
                 )}
-                <button
-                  type="button"
+                <Button
+                  type="button" variant="ghost" size="icon"
                   onClick={() => remove(gIndex)}
                   data-testid="button-remove-group"
                   aria-label="Remove speakers"
-                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  className="size-7 text-ink-muted hover:text-destructive"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                  <Trash2 />
+                </Button>
               </div>
             </div>
           </div>
         );
       })}
 
-      <button
-        type="button"
+      <Button
+        type="button" variant="link" size="inline"
         onClick={() => append({ speakerId: "", quantity: 1, impedanceMode: "lowZ", tapWattage: null, tapVoltage: null })}
         data-testid={`button-add-speakers-${zIndex}`}
-        className="flex items-center gap-1.5 py-1 text-sm font-medium text-primary transition-colors hover:underline"
+        className="flex py-1"
       >
-        <Plus className="w-3.5 h-3.5" /> Add speakers
-      </button>
+        <Plus /> Add speakers
+      </Button>
     </div>
   );
 }

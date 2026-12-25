@@ -321,7 +321,6 @@
 }
 .fl-root .qe-radio input {
   margin-top: 3px;
-  accent-color: var(--fl-primary);
 }
 .fl-root .qe-radio.is-disabled {
   opacity: 0.6;

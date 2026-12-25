@@ -2,7 +2,7 @@ import { DirectoryTools } from '../../components/DirectoryTools';
 import { matchesOpportunity, opportunityRows } from '@shared/proposals/opportunities';
 import { HistoryLink } from '../ProposalHistory';
 import { FileText, UserRound } from 'lucide-react';
-import { CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
+import { ConstructionOptions, CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
 import '../../components/protech/protech-os.css';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -223,8 +223,7 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
         {!templateId && <Field label="Construction type">
           {p => <Select {...p} value={constructionType} data-testid="select-blank-construction"
             onChange={e => setConstructionType(e.target.value as typeof constructionType)}>
-            <option value="existing">Existing home or other (50/40/10)</option>
-            <option value="new_construction">New construction (30/30/30/10)</option>
+            <ConstructionOptions existing="existing" newBuild="new_construction" />
           </Select>}
         </Field>}
         <Field label="Start from" hint={ws.templates.length ? undefined : 'Save a template from any proposal’s menu to reuse it here.'}>

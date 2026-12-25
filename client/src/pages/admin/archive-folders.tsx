@@ -158,7 +158,7 @@ export function ArchiveFolders() {
           <div key={g.id} className="grid min-w-0 grid-cols-1 gap-2 border-t border-line px-4 py-3 [overflow-wrap:anywhere] md:grid-cols-2 md:items-center"
             data-testid={'archive-folder-row-' + g.id}>
             <label className="flex min-h-11 min-w-0 items-center gap-3">
-              <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={checked} disabled={!destination || pending}
+              <input type="checkbox" className="size-5 shrink-0" checked={checked} disabled={!destination || pending}
                 onChange={e => destination && choose(keyOf(destination), e.target.checked)} data-testid={'archive-folder-check-' + g.id} />
               <span className="min-w-0">
                 <span className="font-semibold">{g.name}</span>
@@ -174,11 +174,11 @@ export function ArchiveFolders() {
                 {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
               </select> : <p className="text-muted-foreground">No suggested folder</p>}
               {destination && <p className="text-xs text-muted-foreground">{describe(destination)}</p>}
-              <button className="min-h-8 text-xs font-medium text-primary" type="button" disabled={pending}
+              <Button variant="secondary" size="sm" type="button" disabled={pending}
                 aria-expanded={searchId === g.id} data-testid={'archive-folder-find-' + g.id}
                 onClick={() => setSearchId(searchId === g.id ? null : g.id)}>
                 {searchId === g.id ? 'Close search' : 'Find a client or job'}
-              </button>
+              </Button>
               {searchId === g.id && <ClientSearch key={g.revision} group={g} disabled={pending} onPick={d => {
                 setChoices(prev => ({ ...prev, [g.id]: { revision: g.revision, key: keyOf(d), checked: false, manual: d } }));
                 setSearchId(null);
@@ -282,7 +282,7 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
             <p className="text-xs text-muted-foreground">Leave a field blank to use the original value.</p>
             {album.client === null && (
               <label className="flex min-h-10 items-center gap-2">
-                <input type="checkbox" className="size-5 accent-primary" data-testid="archive-album-company"
+                <input type="checkbox" className="size-5" data-testid="archive-album-company"
                   checked={edit.company} disabled={disabled} onChange={e => change({ company: e.target.checked })} />
                 Company collection
               </label>

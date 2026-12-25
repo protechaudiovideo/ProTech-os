@@ -60,3 +60,23 @@ test('the catalog scopes shared colors, individual variants and disclosure state
   await summary.press('Enter');
   await expect(detail).toBeHidden();
 });
+
+test('catalog actions can dismiss a notification and follow an inline link without hovering', async ({ page, isMobile }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/design#ds-buttons');
+  const link = page.getByTestId('design-inline-link');
+  await expect(link).toHaveAccessibleName('View all');
+  await expect(link).toHaveAttribute('data-clear-control', 'link');
+  await expect(link).toHaveCSS('font-size', '14px');
+  await page.getByTestId('design-button-primary').click();
+  const close = page.getByRole('button', { name: 'Dismiss notification' });
+  await expect(close).toBeInViewport();
+  await expect(close).toHaveCSS('opacity', '1');
+  if (isMobile) await close.tap();
+  else await close.press('Enter');
+  await expect(close).toBeHidden();
+  await link.focus();
+  await expect(link).toBeFocused();
+  await link.press('Enter');
+  await expect(page).toHaveURL(/#ds-list$/);
+});

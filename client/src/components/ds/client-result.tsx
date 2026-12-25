@@ -1,0 +1,34 @@
+import type { ComponentPropsWithoutRef } from 'react';
+import { rowDividers, rowMeta } from '@/components/ui/collection-styles';
+import { menuItemClass } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/utils';
+
+// The unlayered Proposals document reset restores native list markers and margins.
+// Limit the override to picker lists so authored documents retain their numbering.
+export function ClientResults(props: Omit<ComponentPropsWithoutRef<'ul'>, 'className'>) {
+  return <ul role="list" {...props} className={cn(rowDividers, 'm-0! max-h-[220px] min-w-0 list-none! overflow-y-auto p-0!')} />;
+}
+
+type ClientResultProps = Omit<ComponentPropsWithoutRef<'button'>, 'type' | 'className' | 'children'> & {
+  displayName: string;
+  detail?: string | null;
+  highlighted?: boolean;
+};
+
+/** One client row for search results, suggestions and pickers. The owner handles
+ * listbox selection or a direct action, and chooses which details to expose. */
+export function ClientResult({ displayName, detail, highlighted, ...props }: ClientResultProps) {
+  const selected = props['aria-selected'] === true || props['aria-selected'] === 'true';
+  return (
+    <button
+      {...props}
+      type="button"
+      data-highlighted={highlighted ? '' : undefined}
+      data-state={selected ? 'checked' : undefined}
+      className={cn(menuItemClass, 'w-full flex-col items-stretch gap-0 [overflow-wrap:anywhere] enabled:hover:bg-accent enabled:hover:text-accent-foreground focus-visible:-outline-offset-3! disabled:cursor-not-allowed disabled:opacity-50')}
+    >
+      <span className="font-medium">{displayName}</span>
+      {detail && <span className={rowMeta}>{detail}</span>}
+    </button>
+  );
+}

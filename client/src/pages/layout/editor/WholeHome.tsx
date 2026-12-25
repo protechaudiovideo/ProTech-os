@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { nativeSelectClass } from '@/components/ui/kit-styles';
 import type { Adjustment, combineSheets } from './homeArea';
 
@@ -38,7 +39,7 @@ export function WholeHome({ summary, override, reset, change }: {
         </div>;
       })}
       <p className="py-2">Include each floor once. Check drawing scales against a known length. Use Scale or draw a room named Footprint on unclear plans.</p>
-      {override && <button className="pb-2 font-medium text-brand" type="button" onClick={reset}>Use automatic size</button>}
+      {override && <Button type="button" variant="link" size="inline" onClick={reset}>Use automatic size</Button>}
     </div>
   </details>;
 }

@@ -1,10 +1,11 @@
+import { SavedDesignActions } from "./components/saved-design-actions";
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from "@/shell/PageTools";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, Link } from "wouter";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
-import { Plus, Search, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { Plus, Search, Loader2, FolderOpen, Calendar, Briefcase } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
@@ -149,24 +150,21 @@ export default function Dashboard() {
       ) : matches.length === 0 ? (
         <p role="status" className="text-sm text-ink-muted">No matching designs.</p>
       ) : (
-        /* One grouped list: the design (name, job, zones · speakers · date) opens on tap; Open, Duplicate and Delete sit
-           small at the right (wrapping under it on narrow phones). */
         <ul className={groupedRows}>
           {matches.map((config) => {
             const { zoneCount, speakerCount } = config;
             const updatedDate = new Date(config.updatedAt);
             const isDeleting = confirmDeleteId === config.id;
             const isDuplicating = duplicatingId === config.id;
-            const action = "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-sunk hover:text-ink disabled:opacity-40";
 
             return (
               <li
                 key={config.id}
                 data-testid={`card-project-${config.id}`}
-                className="group flex flex-wrap items-center gap-x-2 gap-y-1 py-2 pl-3.5 pr-2"
+                className="flex items-center gap-2 py-2 pl-3.5 pr-2"
               >
                 <button
-                  className="min-w-0 flex-1 basis-56 text-left"
+                  className="min-w-0 flex-1 text-left"
                   onClick={() => handleOpen(config)}
                 >
                   <div className="break-words text-[14px] font-medium leading-[19px] text-ink">
@@ -182,7 +180,6 @@ export default function Dashboard() {
                     <span>{zoneCount} zone{zoneCount !== 1 ? "s" : ""}</span>
                     <span aria-hidden>·</span>
                     <span>{speakerCount} speaker{speakerCount !== 1 ? "s" : ""}</span>
-                    <span aria-hidden>·</span>
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="size-3" />
                       {updatedDate.toLocaleDateString("en-US", {
@@ -194,55 +191,10 @@ export default function Dashboard() {
                   </div>
                 </button>
 
-                <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                  <button
-                    onClick={() => handleOpen(config)}
-                    data-testid={`button-open-project-${config.id}`}
-                    className={action}
-                  >
-                    <FolderOpen className="size-3.5" />
-                    Open
-                  </button>
-                  {canEdit && <button
-                    onClick={() => handleDuplicate(config.id)}
-                    data-testid={`button-duplicate-project-${config.id}`}
-                    disabled={isDuplicating}
-                    className={action}
-                  >
-                    {isDuplicating ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Copy className="size-3.5" />
-                    )}
-                    Duplicate
-                  </button>}
-                  {!canEdit ? null : isDeleting ? (
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => handleDelete(config.id)}
-                        data-testid={`button-confirm-delete-project-${config.id}`}
-                        className="rounded-md bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive"
-                      >
-                        Delete
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-md px-2 py-1 text-xs text-ink-muted"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmDeleteId(config.id)}
-                      data-testid={`button-delete-project-${config.id}`}
-                      aria-label="Delete"
-                      className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-destructive/10 hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  )}
-                </div>
+                <SavedDesignActions id={config.id} name={config.name} canEdit={canEdit}
+                  confirming={isDeleting} duplicating={isDuplicating}
+                  onOpen={() => handleOpen(config)} onDuplicate={() => handleDuplicate(config.id)}
+                  onConfirmChange={setConfirmDeleteId} onDelete={() => handleDelete(config.id)} />
               </li>
             );
           })}

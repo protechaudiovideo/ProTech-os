@@ -150,7 +150,7 @@ export function DesignPage() {
             <Button data-testid="design-button-primary" onClick={say('Sample marked delivered')}>Mark delivered</Button>
             <Button variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
             <Button variant="outline" onClick={say('Canceled')}>Cancel</Button>
-            <Button variant="ghost" asChild><a href="#ds-list">View all</a></Button>
+            <Button variant="link" size="inline" data-testid="design-inline-link" asChild><a href="#ds-list">View all</a></Button>
             <Button variant="destructive" onClick={() => setSheet('delete')}>Delete sample</Button>
             <Button disabled={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 1500); }}>{saving ? 'Saving…' : 'Save'}</Button>
             <Button disabled>Disabled</Button>

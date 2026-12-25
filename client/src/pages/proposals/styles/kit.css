@@ -27,7 +27,6 @@
 .fl-root .check input {
   width: 16px;
   height: 16px;
-  accent-color: hsl(var(--brand));
 }
 
 /* ---------- Cards: the kit's Card (white, hairline, the one card shadow, 16px corners, 20px inside, 16px titles) ---------- */

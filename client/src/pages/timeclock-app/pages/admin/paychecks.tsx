@@ -227,7 +227,7 @@ export default function AdminPaychecks() {
               ? unresolved.length + " awaiting confirmation or review"
               : ready.length + " ready for review · " + money(ready.reduce((sum, run) => sum + run.grossCents, 0)) + " gross"}
             </p>
-            {filtered && <button className="shrink-0 font-medium text-brand" type="button" onClick={reset}>Clear filters</button>}
+            {filtered && <Button variant="link" size="inline" className="shrink-0" type="button" onClick={reset}>Clear filters</Button>}
           </div>
           {ledger ? periods(entries).map(([key, group]) => (
             <section className="space-y-2" key={key}>

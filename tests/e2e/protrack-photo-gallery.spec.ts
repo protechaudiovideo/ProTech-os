@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+import { login } from './login';
+
+test('a package photo opens across the whole thumbnail and requires confirmation before unlinking', async ({ page, isMobile }) => {
+  await login(page, 'tech@e2e.test');
+  const first = '/objects/uploads/box-one';
+  const second = '/objects/uploads/box-two';
+  const pkg = {
+    id: 'gallery', name: 'Test package', trackingNumber: '55551000345', carrier: 'ups', status: 'in_transit',
+    photos: [first, second, first], labels: [], isArchived: false,
+  };
+  const removals: unknown[] = [];
+  // No package records are created. Every Package Track request, including DELETE, stays in this fixture.
+  await page.route('**/api/protrack/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice('/api/protrack'.length);
+    if (path === '/packages/gallery/photos' && request.method() === 'DELETE') {
+      const payload = request.postDataJSON();
+      removals.push(payload);
+      pkg.photos = pkg.photos.filter(url => url !== payload.photoUrl);
+      return route.fulfill({ json: pkg });
+    }
+    if (path === first || path === second) {
+      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="tan"/></svg>' });
+    }
+    if (path === '/auth/user') return route.fulfill({ json: { id: 'tech', role: 'technician', name: 'Tech' } });
+    if (path === '/packages/active' || path === '/packages') return route.fulfill({ json: [pkg] });
+    if (path === '/packages/gallery') return route.fulfill({ json: pkg });
+    if (path === '/packages/returns') return route.fulfill({ json: { packages: [], canEdit: true } });
+    if (path === '/packages/counts') return route.fulfill({ json: { deployed: 1, processed: 0, canceled: 0 } });
+    return route.fulfill({ json: [] });
+  });
+  await page.evaluate(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  await page.goto('/protrack');
+  await page.getByTestId('text-package-name-gallery').click();
+  const thumb = page.getByRole('button', { name: 'View package photo 1 of 3' });
+  await expect(thumb).toHaveCSS('width', '64px');
+  await expect(thumb).toHaveCSS('height', '64px');
+  // The old delete button occupied this spot even at opacity zero on touch screens.
+  const corner = { position: { x: 58, y: 6 } };
+  if (isMobile) await thumb.tap(corner);
+  else await thumb.click(corner);
+  const preview = page.getByRole('dialog', { name: /Package photo/ });
+  await expect(preview).toHaveAccessibleName('Package photo 1 of 3');
+  const remove = preview.getByRole('button', { name: 'Remove photo' });
+  await remove.click();
+  const alert = page.getByRole('alertdialog');
+  const cancel = alert.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(remove).toBeFocused();
+  // Escape immediately after reopening must dismiss only the confirmation.
+  await remove.click();
+  await page.keyboard.press('Escape');
+  await expect(alert).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(thumb).toBeFocused();
+  expect(removals).toEqual([]);
+
+  const next = page.getByRole('button', { name: 'View package photo 2 of 3' });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await remove.click();
+  await alert.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /View package photo .* of 2/ })).toHaveCount(2);
+  expect(removals).toEqual([{ photoUrl: second }]);
+});

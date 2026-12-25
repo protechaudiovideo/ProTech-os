@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { useEffect, useRef, useState } from 'react';
@@ -70,9 +71,9 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
           onClose={() => { setValue(''); setQuery(''); }}
         >
           <div className="flex max-h-[inherit] flex-col px-4 pb-3 pt-1">
-            <div className="flex shrink-0 items-center justify-between">
+            <div className="mb-1 flex shrink-0 items-center justify-between">
               <h2 className="text-base font-semibold">Search CRM</h2>
-              <button type="button" className="min-h-11! text-sm font-medium text-brand" onClick={() => dialog.current?.close()}>Cancel</button>
+              <Button type="button" variant="link" size="inline" onClick={() => dialog.current?.close()}>Cancel</Button>
             </div>
             <SearchSurface variant="crm" className="mb-2 flex h-11 shrink-0 items-center gap-2 px-3">
               <Search aria-hidden className="size-4 shrink-0 text-ink-muted" />
@@ -97,7 +98,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
             </SearchSurface>
             <div className="min-h-0 overflow-y-auto overscroll-contain">
               <p role="status" className="px-1 py-2 text-sm text-ink-muted empty:hidden">{status}</p>
-              {ready && isError && <button type="button" className="min-h-11! text-sm text-brand" onClick={() => refetch()}>Try again</button>}
+              {ready && isError && <Button type="button" variant="link" size="inline" onClick={() => refetch()}>Try again</Button>}
               <ul className="divide-y divide-line">
                 {items.map(client => (
                   <li key={client.id}>

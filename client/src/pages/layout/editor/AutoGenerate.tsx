@@ -329,9 +329,9 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               {groups.length ? <>
                 <div className="flex shrink-0 items-center justify-between text-small font-semibold">
                   <span>Include in draft</span>
-                  <button className="px-1 py-2 text-brand" type="button" onClick={() => toggle(devices, !selected.length)}>
+                  <Button variant="link" size="inline" className="min-h-8" type="button" onClick={() => toggle(devices, !selected.length)}>
                     {selected.length ? 'Clear all' : 'Select all'}
-                  </button>
+                  </Button>
                 </div>
                 <DraftSelection rooms={rooms} excluded={excluded} toggle={toggle}
                   changeWall={(id, wall) => setTvWalls(prev => ({ ...prev, [id]: wall }))} />

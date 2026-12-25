@@ -297,7 +297,6 @@
 .fl-root.fl-in-shell .quote-controls .dir-versions input {
   width: 17px;
   height: 17px;
-  accent-color: var(--fl-primary);
 }
 
 /* Compact tablet directories keep all six fields available beside the sidebar. */

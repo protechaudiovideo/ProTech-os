@@ -1,10 +1,11 @@
 import { Input } from '@/components/ui/input';
+import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 import { ModuleTabs, PageHeader } from '@/components/page-chrome';
 import { useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import {
-  Bell, Boxes, Building2, Check, ChevronRight, CircleDollarSign, HardDrive,
+  Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
   MessagesSquare, MonitorSmartphone, PencilRuler, Search, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -107,12 +108,12 @@ function Appearance() {
   const { choice, setChoice } = useTheme();
   return <div className="px-3.5 py-3">
     <p className="mb-2 text-sm font-medium">Appearance <span className="text-xs font-normal text-ink-muted">· This device</span></p>
-    <div className="flex gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Appearance">
-      {(['light', 'dark', 'system'] as const).map((mode, i) => (
-        <button key={mode} type="button" className="flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg text-[13px] font-medium aria-pressed:bg-surface aria-pressed:shadow-sm"
-          aria-pressed={choice === mode} onClick={() => setChoice(mode)}>{choice === mode && <Check aria-hidden className="size-3.5 shrink-0" />}{['Light','Dark','Match device'][i]}</button>
-      ))}
-    </div>
+    <Segmented aria-label="Appearance" size="compact" className="w-full" value={choice} onChange={setChoice}
+      options={[
+        { value: 'light', label: 'Light' },
+        { value: 'dark', label: 'Dark' },
+        { value: 'system', label: 'Match device' },
+      ]} />
   </div>;
 }
 

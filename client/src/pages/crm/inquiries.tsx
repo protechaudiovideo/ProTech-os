@@ -182,7 +182,7 @@ function Capture({ close }: { close: () => void }) {
               </FieldStack>
             </div>
             <Label htmlFor="manual-plans" className="flex min-h-11 items-center gap-2">
-              <input id="manual-plans" type="checkbox" name="plans" className="size-5 accent-brand" /> Plans attached
+              <input id="manual-plans" type="checkbox" name="plans" className="size-5" /> Plans attached
             </Label>
           </details>
           {save.error && (

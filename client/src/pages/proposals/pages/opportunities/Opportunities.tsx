@@ -1,3 +1,4 @@
+import { ClientResult } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { PilotHeader } from '@/shell/PilotHeader';
 import { Button as KitButton } from '@/components/ui/button';
@@ -370,6 +371,12 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
   const needle = search.trim().toLowerCase();
   const matches = sortedClients.filter(c => [c.name, c.email, c.contact, c.phone].some(value => value?.toLowerCase().includes(needle)));
   const selectedClient = sortedClients.find(c => c.id === form.clientId);
+  const openClients = () => {
+    // Choosing clears the filter. Resolve the current client in the reopened list
+    // so pressing Enter again cannot silently replace it with the first match.
+    if (!choosing) setHighlight(Math.max(0, matches.findIndex(c => c.id === form.clientId)));
+    setChoosing(true);
+  };
   const choose = (id: string) => {
     setForm(f => ({ ...f, clientId: id }));
     setSearch('');
@@ -396,6 +403,12 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
       onOpenChange={onOpenChange}
       pinnedHeader
       focusTitle
+      onEscapeKeyDown={event => {
+        if (choosing) {
+          event.preventDefault();
+          setChoosing(false);
+        }
+      }}
       title="New opportunity"
       description="Creating a proposal moves this opportunity to Quoting."
       footer={
@@ -427,8 +440,8 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
                   aria-activedescendant={choosing && matches[highlight] ? 'opp-client-' + highlight : undefined}
                   placeholder="Name, contact, email or phone"
                   value={selectedClient?.name ?? search}
-                  onFocus={e => { e.currentTarget.select(); setChoosing(true); }}
-                  onClick={() => setChoosing(true)}
+                  onFocus={e => { e.currentTarget.select(); openClients(); }}
+                  onClick={openClients}
                   onChange={e => {
                     setSearch(e.target.value);
                     setForm({ ...form, clientId: '' });
@@ -436,12 +449,10 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
                     setChoosing(true);
                   }}
                   onKeyDown={e => {
-                    if (e.key === 'Escape' && choosing) {
-                      e.preventDefault(); e.stopPropagation(); setChoosing(false);
-                    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                       e.preventDefault();
-                      setChoosing(true);
-                      setHighlight(i => Math.max(0, Math.min(matches.length - 1, choosing ? i + (e.key === 'ArrowDown' ? 1 : -1) : 0)));
+                      if (!choosing) openClients();
+                      else setHighlight(i => Math.max(0, Math.min(matches.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))));
                     } else if (e.key === 'Enter' && choosing && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       const match = matches[highlight];
@@ -451,12 +462,9 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
               </Field>
               {choosing && <div id="opp-clients" aria-label="Matching clients" role="listbox" style={{maxHeight:'min(28dvh,240px)', overflowY:'auto'}}>
                 {matches.map((c,i) => (
-                  <button key={c.id} type="button" role="option" aria-selected={c.id === form.clientId}
-                    id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)}
-                    style={{width:'100%', padding:'8px 12px', minHeight:44, textAlign:'left', borderRadius:8, background:i === highlight ? 'var(--fl-primary-soft)' : undefined}}>
-                    <span>{c.name}</span>
-                    <span className="xs muted block">{c.email || c.phone || c.contact}</span>
-                  </button>
+                  <ClientResult key={c.id} role="option" aria-selected={c.id === form.clientId}
+                    displayName={c.name} detail={c.email || c.phone || c.contact} highlighted={i === highlight}
+                    id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)} />
                 ))}
               </div>}
             </div>

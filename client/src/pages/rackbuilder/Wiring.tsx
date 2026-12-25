@@ -127,7 +127,7 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         <span>{view} · {spares} spare</span>
         <span>{loadSummary(panel)}</span>
       </div>
-      <div className={cn(darkControlClass, "rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1]")}>
+      <div className={cn(darkControlClass, "dark rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1]")}>
         {diagram
           ? <DeviceMap panel={panel} diagram={diagram} selected={number} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
@@ -157,10 +157,10 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
                 value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
             </FieldStack>
             <div className="flex items-center justify-end gap-2">
-              {socket.autoLabel != null && <button type="button" className="mr-auto min-h-10 px-1 text-sm text-blue-200"
-                disabled={busy} onClick={() => void save(null)}>Reset label</button>}
-              <button type="button" className="min-h-10 px-2 text-sm" disabled={busy}
-                onClick={() => { setEditing(false); setError(''); }}>Cancel</button>
+              {socket.autoLabel != null && <Button type="button" variant="ghost" size="sm" className="mr-auto min-h-10 px-1 text-brand"
+                disabled={busy} onClick={() => void save(null)}>Reset label</Button>}
+              <Button type="button" variant="ghost" size="sm" className="min-h-10 px-2" disabled={busy}
+                onClick={() => { setEditing(false); setError(''); }}>Cancel</Button>
               <Button type="submit" size="sm" className="min-h-10" disabled={busy || !draft.trim() || draft.trim() === socket.label}>
                 {busy ? 'Saving…' : 'Save'}
               </Button>
@@ -172,15 +172,15 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
               <span className="mr-auto font-semibold text-zinc-300">
                 {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
               </span>
-              {onUpdate && !selecting && <button type="button" disabled={busy} data-testid="edit-wiring-label"
-                aria-label={'Edit label for ' + name} className="flex min-h-10 items-center gap-1 text-blue-200"
+              {onUpdate && !selecting && <Button type="button" variant="ghost" size="sm" disabled={busy} data-testid="edit-wiring-label"
+                aria-label={'Edit label for ' + name} className="min-h-10 px-1 text-brand"
                 onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
-                <Pencil className="size-4" />Edit
-              </button>}
-              {canMove && <button type="button" disabled={busy} className="flex min-h-10 items-center gap-1 text-blue-200"
+                <Pencil />Edit
+              </Button>}
+              {canMove && <Button type="button" variant="ghost" size="sm" disabled={busy} className="min-h-10 px-1 text-brand"
                 aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
-                <ArrowLeftRight className="size-4" />{moving ? 'Cancel' : 'Move'}
-              </button>}
+                <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
+              </Button>}
             </div>
             <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>
           </div>

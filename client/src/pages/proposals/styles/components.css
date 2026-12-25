@@ -59,7 +59,6 @@
 .fl-root .check input {
   width: 18px;
   height: 18px;
-  accent-color: var(--fl-primary);
   margin: 0;
 }
 

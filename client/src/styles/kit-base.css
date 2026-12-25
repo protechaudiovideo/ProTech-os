@@ -25,7 +25,13 @@
     padding-block: 8px;
     border-radius: var(--field-multiline-radius);
   }
-  :where(input[type="checkbox"], input[type="radio"], input[type="range"]):where(:not([data-kit-off] *)) {
+  /* A native choice preserves form submission, checked and mixed states, and
+     the user's high contrast settings. Give its checkmark the same contrast
+     as a kit Checkbox. Range controls are separate from binary choices. */
+  :where(input[type="checkbox"], input[type="radio"]):where(:not([data-kit-off] *)) {
+    accent-color: var(--action-blue);
+  }
+  :where(input[type="range"]):where(:not([data-kit-off] *)) {
     accent-color: hsl(var(--brand));
   }
   :where(:root.dark) :where(input[type="checkbox"],input[type="radio"],select):where(:not([data-kit-off] *)) {

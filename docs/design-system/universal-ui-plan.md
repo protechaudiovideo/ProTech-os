@@ -66,6 +66,20 @@ The [component inventory](component-inventory.md) is generated from the live ent
 
 The remaining native buttons include row links, custom icon grids, canvas controls, table headings and editing gestures. An individual native button is not a page. A source count does not prove visual consistency or whether an overlay can receive a tap. Test layer order and motion with the rendered app, then identify any confirmed mismatch by route and state.
 
+### Acceptance checks for actions, fields and pickers
+
+| Family | Exercise | Expected result |
+| --- | --- | --- |
+| `Input`, `ReplyField`, `Textarea` | Enter a draft, expand a long item, collapse it, simulate a rejected answer and retry. | Standard single-line capsule stays aligned to Send. Whitespace alone cannot send. A failed send keeps the draft. Long notes and code fields retain their named variants. |
+| Inline actions | Compare the link on `/design#ds-buttons` with the actions in Inbox, Photos, Timeclock and CRM. Use Enter and test a long label. | One target, 14px shared type and visible focus. Text can wrap without clipping. A secondary action must never cover its neighbor. |
+| Client suggestions | Search by a partial name. Select the second record, reopen, press Enter, then reopen and use Escape twice. | The selection sticks, the first Escape closes results, and the second closes the dialog. Role-specific detail stays local to the caller. |
+| Native choices | Test unchecked, checked and indeterminate states in a room selection and in bulk editing. Test a disabled row and Space. | The active choice uses the kit accent. A mixed state cannot be mistaken for a completed selection. Leave the browser in control of forced colors. |
+| Saved designs | Open, cancel deletion, retry after an isolated 409, confirm and reopen. Test read-only permissions and double taps. | The record survives the error. Cancel sits under the initial trash icon during confirmation. Only the successful request removes the row. |
+| Package photos | Try the top corner on touch, Cancel, immediate Escape and explicit confirmation on sample photos. | The thumbnail always previews. Escape dismisses just the confirmation. Detaching a photo keeps the underlying file. |
+| Alerts and recovery | Deny camera permission in a fixture and try Retry. Dismiss a sample toast without hovering. | The relevant action remains visible, has an accessible name and works by touch or keyboard. |
+
+Run the source check before refreshing any counts. It rejects known private field overrides, checkbox or radio accent overrides and detected hover-only actions, including those in shared wrappers. A class built at runtime, parent CSS or an alternate render branch can still escape the scan. Use live examples, populated records, empty or restricted states and the checks above. Record the observed behavior separately from counts.
+
 ### How to clear the remaining queue
 
 1. Run `node scripts/ui-surface-coverage.mjs --list-controls`. Group by file, then by control family. For each candidate record the route, role, state, keyboard expectation, duplicate style or special behavior and nearest existing component.
@@ -80,7 +94,7 @@ The remaining native buttons include row links, custom icon grids, canvas contro
 - The broad visual pass has 246 named states at 393×852 in iPhone WebKit emulation and 1440×900 in desktop Chromium. Each has baseline and candidate frames. These are samples, including dialogs, restricted routes and fallbacks. They do not prove every data branch or physical device was exercised.
 - Compare overflow, clipped text, accidental stacking, hit targets, visible records and the space before the first row. Open flagged images at full size. An intentionally collapsed sidebar, offscreen scroll container or skeleton may produce a misleading metric. Look separately for duplicated labels, awkward wrapping, missing glyphs and obscured content.
 - For interactive changes, test 320 and 820px where controls change layout. Check both themes on representative screens. Exercise keyboard Tab, Enter and Escape, rapid reversal, reduced motion, long strings and disabled access. Static captures cannot establish whether motion or focus works.
-- Run `npm run check`, `node --test scripts/ui-controls.test.mjs`, permission tests and the affected browser specs. Include design-catalog, shared-fields, sidebar-tools, imported-staff-controls, intake-dialog-focus, universal-controls, shared-selection, ui-policy, Auto SMS, quote-grid and the impacted imported workflows. Keep separate databases or distinct records for repeated role fixtures.
+- Run `npm run check`, `node --test scripts/ui-controls.test.mjs`, permission tests and the affected browser specs. Include design-catalog, shared-fields, sidebar-tools, opportunity-picker, origin-saved-designs, protrack-photo-gallery, imported-staff-controls, intake-dialog-focus, universal-controls, shared-selection, ui-policy, Auto SMS, quote-grid and the impacted imported workflows. Keep separate databases or distinct records for repeated role fixtures.
 - Recheck the affected pages after a correction. Avoid repeated full cloud builds while choosing visuals. Provide inline, labeled comparisons, the matched gallery, failed checks and unresolved states. Do not record unverified states as passed.
 - Compare the scoped patch against current demo and production. Exclude all unrelated payment, provider, migration and fixture changes. Inspect any overlapping file separately and verify both branch-specific versions. Require the existing demo, release and live revision checks. A local build or successful push alone is insufficient.
 - For rollback, isolate the introduced delta, review intervening changes, revert the affected family and its tests together and run the same scoped pipeline. A local swap should be reverted at its call site. Never replace a whole branch to undo a control.

@@ -1,11 +1,8 @@
 /* ProTech OS additions to Proposals (plan 5.9): pricing rules, client link, job hand-off. Scoped like the rest. */
-.fl-root .os-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
-.fl-root .os-hit {
-  display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--fl-radius-s, 6px);
-  border: 1px solid var(--fl-line, #e4e1da); background: var(--fl-surface, transparent); color: inherit; cursor: pointer;
-}
-.fl-root .os-hit:hover { border-color: var(--fl-primary, #1d5c4f); }
-.fl-root .os-hit.is-picked { border-color: var(--fl-primary, #1d5c4f); box-shadow: 0 0 0 1px var(--fl-primary, #1d5c4f); }
+/* Keep the same 372px wrap point as .os-two, with more room for the payment split. */
+.fl-root .os-proposal-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.fl-root .os-proposal-fields > .field:first-child { flex: 1 1 144px; }
+.fl-root .os-proposal-fields > .field:last-child { flex: 1 1 216px; }
 .fl-root .os-two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .fl-root .os-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 .fl-root .os-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

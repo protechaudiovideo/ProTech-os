@@ -249,8 +249,8 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   return (
-    <button
-      type="button" disabled={busy} className="mt-1 text-xs font-medium text-primary hover:underline disabled:opacity-50" data-testid={`button-flag-needed-${itemId}`}
+    <Button
+      type="button" size="sm" variant="link" disabled={busy} className="px-0" data-testid={`button-flag-needed-${itemId}`}
       aria-label={`Flag ${name} as needed`}
       onClick={async () => {
         setBusy(true);
@@ -265,7 +265,7 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
       }}
     >
       Flag as needed
-    </button>
+    </Button>
   );
 }
 
@@ -307,8 +307,10 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
               <TableRow key={i.id} data-testid={`row-equipment-${i.id}`}>
                 <TableCell>
                   <div className="font-medium">{i.itemName || i.modelPartSku || '—'}</div>
-                  <div className="text-xs text-muted-foreground">{[i.location, i.system].filter(Boolean).join(' · ')}</div>
-                  {canFlag && <FlagNeeded itemId={i.id} name={i.itemName || i.modelPartSku || 'this item'} />}
+                  <div className="flex flex-wrap items-center gap-x-3">
+                    <span className="text-xs text-muted-foreground">{[i.location, i.system].filter(Boolean).join(' · ')}</span>
+                    {canFlag && <FlagNeeded itemId={i.id} name={i.itemName || i.modelPartSku || 'this item'} />}
+                  </div>
                 </TableCell>
                 <TableCell className="text-sm">{i.statusLabel || '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{qty(i.qtyRequired)}</TableCell>
