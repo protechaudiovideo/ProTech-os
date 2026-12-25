@@ -3,7 +3,7 @@ import { PackageActionsDialog } from "./package-actions-dialog";
 import { usePhotoDialog } from "../contexts/photo-dialog-context";
 import { REVIEW_URL } from "./tracking-review";
 import { packageActionTarget, packageTitle } from "../lib/package-title";
-import { DeliveryLocation } from "./delivery-location";
+import { DeliveryLocationEditor } from "./delivery-location";
 import { motionStyle } from "@/components/ds/motion";
 import {
   Dialog,
@@ -659,11 +659,12 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   </Button>
                 )}
               </div>
-              <div className={isEditingPO ? "col-span-2" : "min-w-0"}>
-                <h3 className="mb-0.5 text-xs text-muted-foreground">Delivery location</h3>
-                {pkg.isReturn ? <p className="flex min-h-9 items-center">{packageLocationText(pkg.deliveryLocation || "Not set")}</p>
-                  : <DeliveryLocation pkg={pkg} view="detail" />}
-              </div>
+              {pkg.isReturn ? (
+                <div className={isEditingPO ? "col-span-2" : "min-w-0"}>
+                  <h3 className="mb-0.5 text-xs text-muted-foreground">Delivery location</h3>
+                  <p className="flex min-h-9 items-center">{packageLocationText(pkg.deliveryLocation || "Not set")}</p>
+                </div>
+              ) : <DeliveryLocationEditor key={pkg.id} pkg={pkg} />}
             </div>
             {pkg.status !== "delivered" && (
               <div className="flex min-h-10 items-center justify-between gap-2">
