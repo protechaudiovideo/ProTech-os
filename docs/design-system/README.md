@@ -79,6 +79,8 @@ The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-k
 | --- | --- | --- |
 | A single value | `Input` | Neutral 36px capsule. Use normal input attributes for type, autocomplete, input mode and validation. |
 | A typed answer with one submit action | `ReplyField` | One standard input with a trailing submit button. Empty, whitespace-only and in-progress sends are disabled. The caller owns retry, pending and draft state. |
+| A searchable list of options | `Command` with a label and `CommandInput` | Delegate typeahead to `Input variant="embedded"` in one shared filter shell. Keep the list scrollable, the query visible and the active option announced. |
+| A short answer inside a dialog | `TextActionDialog` | Use a visible label and an explicit submit action. A blank optional note can be confirmed. Dismissal must discard the draft without invoking the action. Use read-only mode for a copy fallback. |
 | Several lines | `Textarea` | Position the first and last lines clear of corners. Allow content to grow or scroll. Keep the shared focus treatment. |
 | A pick list | `SelectTrigger`, or `select` with `nativeSelectClass` | One chevron and one focus stop. Preserve the existing browser picker if its behavior matters. |
 | A read-only status | `Input variant="readout"` | Present selectable text without suggesting that someone can edit it. Do not convert an editable value to this variant. |
@@ -92,6 +94,9 @@ Four specialist editing sites keep native geometry. Three are the material name,
 
 ## Lists and selection
 
+- Preview the searchable room filter and short note at [/design#ds-kit](/design#ds-kit). Try each with Escape, Enter, Tab and a pointer. Menu callers control the dialog from the surrounding page so closing the menu does not unmount the form.
+- Use `DisclosureButton` when a heading expands a section. Keep a separate enable switch outside the heading button. The chevron follows the expanded state and stays beside wrapped text. Give each repeated switch a name containing the item and the channel.
+- On a missing module route use `ModuleNotFound`. Supply the app name and test its return link in the actual shell, where legacy navigation rules can hide duplicate links.
 - Use `RadioGroup` for a single choice. For cards or printed options that need to keep their existing layout, use `moveRadioChoice` on the group. Keep one enabled Tab stop. Check arrows, Home, End, Space, wrapping, and the first and last enabled items. Repeating the current choice must leave dependent selections such as billing frequency intact.
 - In dialogs and sheets, the kit supplies a WebKit Tab stop for buttons, checkboxes, switches, select triggers and client results. Keep an explicit roving tab index for a composite widget. Custom action rows can call `useDialogTabIndex`. Hide inactive viewer toolbars from the focus order with `inert`. When keyboard use resumes, reveal them before routing focus. Keep Retry reachable during a notification.
 - Distinguish no matches from search failure and offer a retry. Preserve the query on failure. When a control contains a field and actions such as Clear and Save, track focus across the whole editor. Moving between its children must never submit a draft.

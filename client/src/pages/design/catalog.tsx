@@ -1,6 +1,6 @@
 import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, FileText, Receipt, RotateCcw } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, FileText, Filter, Receipt, RotateCcw } from 'lucide-react';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -12,6 +12,8 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useToast } from '@/hooks/use-toast';
 
 // One index provides the menu, stable link targets and display names. Sections
@@ -214,5 +216,32 @@ export function BoardPreview() {
         </div>
       ))}
     </div>
+  );
+}
+
+// A local selection demonstrates the same searchable picker used for project rooms.
+export function RoomPickerPreview() {
+  const [open, setOpen] = useState(false);
+  const [room, setRoom] = useState('');
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" data-testid="design-room-filter"><Filter />{room || 'Filter'}</Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={12} className="w-56 max-w-[calc(100vw-24px)] p-1">
+        <Command label="Room">
+          <CommandInput placeholder="Find a room" />
+          <CommandList>
+            <CommandEmpty>No matching rooms.</CommandEmpty>
+            {['', 'Kitchen', 'Media room', 'Office'].map(choice => (
+              <CommandItem key={choice} onSelect={() => { setRoom(choice); setOpen(false); }}>
+                {choice || 'All rooms'}
+                {choice === room && <Check className="ml-auto" aria-hidden />}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

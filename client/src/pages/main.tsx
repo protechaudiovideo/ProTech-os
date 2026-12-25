@@ -158,17 +158,17 @@ function PreferencesCard() {
         {data.categories.map((c) => (
           <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5" data-testid={`row-pref-${c.category}`}>
             <div className="min-w-0 flex-1 basis-48">
-              <p className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
+              <p id={`pref-category-${c.category}`} className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
               <p className="text-[12px] leading-4 text-ink-muted">{c.description}</p>
             </div>
             <div className="flex items-center gap-4">
               <label className="flex items-center gap-2 text-small text-ink">
-                <Switch checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
-                In the app
+                <Switch aria-labelledby={`pref-category-${c.category} pref-app-${c.category}`} checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
+                <span id={`pref-app-${c.category}`}>In the app</span>
               </label>
               <label className="flex items-center gap-2 text-small text-ink">
-                <Switch checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
-                Phone
+                <Switch aria-labelledby={`pref-category-${c.category} pref-push-${c.category}`} checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
+                <span id={`pref-push-${c.category}`}>Phone</span>
               </label>
             </div>
           </div>

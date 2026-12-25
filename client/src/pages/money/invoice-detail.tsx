@@ -1,6 +1,7 @@
 // One invoice issued by ProTech OS (docs/features/payments.md PAY-001..PAY-012), for the office: amount, balance,
 // the client's pay link (copy, open), sending (Ben sends; others ask Ben), mark sent, record a payment, void (admins),
 // the printable invoice, its payments and the job's payment schedule.
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -13,7 +14,7 @@ import { NotFoundPage } from '../main';
 import { InvoiceDelivery, type Delivery } from './invoice-delivery';
 import { CollectionPanel } from './collection-review';
 import { FollowUpControl } from './follow-up';
-import { InvoiceChip, payPath, PaymentChip, RecordPaymentDialog, useCopy, type InvoiceRow, type PaymentRow } from './billing';
+import { InvoiceChip, payPath, PaymentChip, RecordPaymentDialog, CopyPayLink, type InvoiceRow, type PaymentRow } from './billing';
 import { longDay, shortDay, useAct, useSeesFinances, usd } from './common';
 import { row, rowLink, rows, Section, StatLine } from '../clean-kit';
 
@@ -35,7 +36,6 @@ export function InvoiceDetailPage({ id }: { id: string }) {
 
 function InvoiceDetail({ id }: { id: string }) {
   const act = useAct();
-  const copy = useCopy();
   const { data, isLoading, error, refetch } = useQuery<Detail>({ queryKey: [`/api/money/invoices/${id}`] });
   const [paying, setPaying] = useState(false);
   if (error) return <LoadError label="this invoice" error={error} retry={() => void refetch()} />;
@@ -62,7 +62,7 @@ function InvoiceDetail({ id }: { id: string }) {
             </div>
           </Section>
           <div className="flex flex-wrap gap-2">
-            {open && !inFlight && <Button size="sm" variant="outline" onClick={() => void copy(i.payUrl)} data-testid="button-copy-pay-link"><Copy /> Copy pay link</Button>}
+            {open && !inFlight && <CopyPayLink link={i.payUrl} size="sm" variant="outline" data-testid="button-copy-pay-link"><Copy /> Copy pay link</CopyPayLink>}
             <Button size="sm" variant="outline" asChild><a href={payPath(i.payUrl)} target="_blank" rel="noreferrer" data-testid="link-client-view"><ExternalLink /> Client view</a></Button>
             <Button size="sm" variant="outline" asChild><a href={`${payPath(i.payUrl)}/invoice`} target="_blank" rel="noreferrer" data-testid="link-invoice-pdf"><FileText /> Printable / PDF</a></Button>
           </div>
@@ -90,8 +90,15 @@ function InvoiceDetail({ id }: { id: string }) {
                   <summary className="cursor-pointer px-2 py-1.5 text-sm">Invoice actions</summary>
                   {i.sentAt && data.customer?.email && data.delivery && <InvoiceDelivery id={i.id} number={i.number}
                     delivery={data.delivery} balance={i.balanceCents} email={data.customer.email} review={false} />}
-                  {i.paidCents === 0 && <Button size="sm" variant="ghost" className="text-destructive" data-testid="button-void-invoice"
-                  onClick={() => { const reason = window.prompt('Void this invoice? Enter a reason of at least 3 characters to confirm.'); if (reason && reason.trim().length >= 3) void act(() => post(`/api/money/invoices/${i.id}/void`, { reason: reason.trim() }), 'Invoice voided'); }}>Void</Button>}
+                  {i.paidCents === 0 && (
+                    <TextActionDialog
+                      title={`Void invoice ${i.number}?`} label="Reason" description="Enter at least 3 characters to confirm."
+                      submitLabel="Void invoice" minLength={3} destructive
+                      onConfirm={reason => void act(() => post(`/api/money/invoices/${i.id}/void`, { reason: reason.trim() }), 'Invoice voided')}
+                    >
+                      <Button size="sm" variant="ghost" className="text-destructive" data-testid="button-void-invoice">Void</Button>
+                    </TextActionDialog>
+                  )}
                 </details>
               )}
             </div>

@@ -99,9 +99,9 @@ export function LocationCombobox({ projectId, value, onValueChange, "data-testid
         </Button>
       }
     >
-      <Command>
+      <Command label="Room">
         <CommandInput
-          placeholder="Search or type a new room..."
+          placeholder="Find or add a room"
           value={search}
           onValueChange={setSearch}
           onKeyDown={(event) => {

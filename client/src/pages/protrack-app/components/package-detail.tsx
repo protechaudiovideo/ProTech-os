@@ -1,3 +1,4 @@
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { PackageActionsDialog } from "./package-actions-dialog";
 import { usePhotoDialog } from "../contexts/photo-dialog-context";
 import { REVIEW_URL } from "./tracking-review";
@@ -201,6 +202,9 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
   const [editedNotes, setEditedNotes] = useState(pkg.description || '');
   const [savedNotes, setSavedNotes] = useState<string | null>(null);
   const [showLocationDialog, setShowLocationDialog] = useState(false);
+  const [editingStorage, setEditingStorage] = useState(false);
+  const stored = pkg.processedLocation;
+  const customStorage = stored && !['locker', 'on_site', 'van', "Ben's House"].includes(stored) ? stored : '';
   const [selectedLocation, setSelectedLocation] = useState('locker');
   const [customLocation, setCustomLocation] = useState('');
   const [showAllEvents, setShowAllEvents] = useState(false);
@@ -710,13 +714,11 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               <div className="flex min-h-10 items-center justify-between gap-2 py-1">
                 <h3 className="shrink-0 text-muted-foreground">Stored at</h3>
                 <Select
-                  value={['locker', 'on_site', 'van', "Ben's House"].includes(pkg.processedLocation) ? pkg.processedLocation : '__custom'}
+                  // The stored value and the Custom command must differ so it can be chosen again.
+                  value={customStorage ? '__stored' : pkg.processedLocation}
                   onValueChange={(val) => {
                     if (val === '__custom') {
-                      const loc = prompt('Enter storage location:');
-                      if (loc && loc.trim()) {
-                        updateLocationMutation.mutate(loc.trim());
-                      }
+                      setEditingStorage(true);
                     } else {
                       updateLocationMutation.mutate(val);
                     }
@@ -902,6 +904,13 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
         onComplete={() => { setActionsOpen(false); onClose(); }} />}
 
       {/* Location Selection Dialog */}
+      <TextActionDialog
+        open={editingStorage} onOpenChange={setEditingStorage}
+        title="Change storage location" label="Storage location" initialValue={customStorage}
+        minLength={1} submitLabel="Save location"
+        onConfirm={location => updateLocationMutation.mutate(location.trim())}
+      />
+
       <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>
         <AlertDialogContent className="z-[200]" overlayClassName="z-[200]">
           <AlertDialogHeader>

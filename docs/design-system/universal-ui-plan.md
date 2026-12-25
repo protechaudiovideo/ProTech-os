@@ -99,6 +99,17 @@ Run the source check before refreshing any counts. It rejects known private fiel
 4. After review, regenerate the control baseline with `node scripts/ui-surface-coverage.mjs --write-components`. Inspect every changed count. Route changes separately use `--write`. Never regenerate either simply to clear a failing check.
 5. Record outstanding items with the route and state, observed symptom, expected result and evidence still needed. Carry them into the next review even when that page was untouched.
 
+### Find fields that arrive indirectly
+
+1. Start with the source graph. Check raw HTML, library-rendered fields, editable areas, scripts that create controls, and browser prompts. Check imports and aliases too. A count of `Input` imports cannot identify each of these. Keep the guard tests for browser prompts and the actual shared child of `CommandPrimitive.Input` in `scripts/ui-controls.test.mjs`.
+2. Open the control in context. In Projects, test room, pickup and delivery choices after reopening an item. In Photos, try a name, a numeric ID and an empty result. Confirm the active option, clear it and verify the original results return. Keep the popover anchored to the filter row when Clear appears. Check the closing animation on WebKit.
+3. For short answers, try the local example in the design library, then the real action with intercepted writes. A note can be optional, but confirming it is always intentional. In the change order, milestone and service plan dialogs, exercise Cancel, Escape, close and outside dismissal with a draft. Expect zero submissions. Confirm a blank and a filled note separately, expecting exactly one request per confirmation. Never run this test against customer data.
+4. In Package Track, save a custom storage location, choose Custom again, change the text, cancel, and reopen. The last saved value should remain. Reopen KGEAR Save As from the menu. Test an invoice void with two and three trimmed characters and a clipboard failure on both pay-link buttons. A selected, read-only URL is the copy fallback.
+5. Include invalid and role-limited routes in the real signed-in shell. Follow the recovery link, then verify that a normal invoice page has no duplicate back links. In Job settings open a wrapped heading, close it and operate its separate switch. Check announcement names and disabled dependencies on Notifications.
+6. Keep a matched view of the old trigger when the operating system owns the previous prompt. Label the state change. A native browser dialog is outside a page screenshot. Compare row density in equivalent states and test focus in the open overlay.
+
+The focused browser regressions live in `shared-fields`, `project-materials`, `decline-dialog`, `service-guide`, `protrack-layout`, `kgear`, `module-recovery` and `today` under `tests/e2e`. Preserve existing permissions, approval rules, server-side validation and MCP operations when changing presentation.
+
 ### Regression cases for compact layouts
 
 | Screen | Reproduce the state | Pass condition |

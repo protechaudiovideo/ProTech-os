@@ -182,6 +182,9 @@ export function inspectControls(source) {
   const searches = new Set();
   const searchImports = new Set();
   const fields = new Map();
+  const inputs = new Set();
+  const commandPrimitives = new Set();
+  const commandFields = new Set();
   const icons = new Set(['EditIcon']);
   const actions = new Set(['button', 'Button', 'a', 'Link']);
   const fieldStyles = new Set();
@@ -196,17 +199,30 @@ export function inspectControls(source) {
     }
     if (!ts.isImportDeclaration(stmt) || stmt.importClause?.isTypeOnly) continue;
     const names = stmt.importClause?.namedBindings;
+    if (stmt.moduleSpecifier.text === 'cmdk' && names && ts.isNamespaceImport(names)) {
+      commandPrimitives.add(names.name.text + '.Command.Input');
+      commandPrimitives.add(names.name.text + '.CommandInput');
+    }
     if (!names || !ts.isNamedImports(names)) continue;
     for (const item of names.elements) {
       if (item.isTypeOnly) continue;
       const name = (item.propertyName ?? item.name).text;
       const path = stmt.moduleSpecifier.text;
+      if (path === 'cmdk') {
+        if (name === 'Command') commandPrimitives.add(item.name.text + '.Input');
+        if (name === 'CommandInput') commandPrimitives.add(item.name.text);
+      }
       if (path === 'lucide-react') icons.add(item.name.text);
       if (name === 'Button' || name === 'Link') actions.add(item.name.text);
       if (name === 'SearchSurface' && path.endsWith('/design-surface')) searchImports.add(item.name.text);
       if (!path.startsWith('.') && !path.startsWith('@/')) continue;
       if ((['fieldClass', 'nativeSelectClass'].includes(name) && path.endsWith('/kit-styles'))
         || (styleAdapters.has(name) && /\/(common|clean-kit)$/.test(path))) fieldStyles.add(item.name.text);
+      if (name === 'Input' && path.endsWith('/input')) inputs.add(item.name.text);
+      if (name === 'CommandInput' && path.endsWith('/command')) {
+        fields.set(item.name.text, 'kit-field');
+        commandFields.add(item.name.text);
+      }
       if (['Input', 'Textarea', 'SelectTrigger'].includes(name) && /\/(input|textarea|select)$/.test(path)) {
         fields.set(item.name.text, 'kit-field');
       }
@@ -262,7 +278,28 @@ export function inspectControls(source) {
     for (const flag of overrides(cls, resolve(prop(node, 'style')))) count(flag, node);
   }
 
+  // cmdk creates a native input unless it actually delegates to the kit Input.
+  // A wrapper alone cannot guarantee the field's type, surface or focus behavior.
+  function delegatesToInput(node) {
+    if (!ts.isJsxOpeningElement(node)) return false;
+    const childMode = node.attributes.properties.some(a => ts.isJsxAttribute(a) && a.name.text === 'asChild'
+      && (!a.initializer || prop(node, 'asChild')?.kind === ts.SyntaxKind.TrueKeyword));
+    const children = node.parent.children.filter(c => !ts.isJsxText(c) && !(ts.isJsxExpression(c) && !c.expression));
+    if (!childMode || children.length !== 1) return false;
+    const child = children[0];
+    const tag = ts.isJsxElement(child) ? child.openingElement : child;
+    return (ts.isJsxSelfClosingElement(tag) || ts.isJsxOpeningElement(tag)) && inputs.has(tag.tagName.getText(source));
+  }
+
   function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const fn = node.expression;
+      if ((ts.isIdentifier(fn) && fn.text === 'prompt') ||
+          (ts.isPropertyAccessExpression(fn) && fn.name.text === 'prompt' &&
+           ts.isIdentifier(fn.expression) && ['window', 'globalThis'].includes(fn.expression.text))) {
+        count('field-browser-prompt', node);
+      }
+    }
     // A local adapter is often legitimate. Flag its name for inspection separately.
     if ((ts.isFunctionDeclaration(node) && node.body || ts.isVariableDeclaration(node) && node.initializer)
       && node.name && localNames.has(node.name.text) && source.fileName.endsWith('.tsx')) {
@@ -270,6 +307,12 @@ export function inspectControls(source) {
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(source);
+      if (commandPrimitives.has(tag) && !delegatesToInput(node)) count('field-command-input', node);
+      const classes = resolve(prop(node, 'className'));
+      if (hasClass(classes, /\[cmdk-input(?:-wrapper)?\]/) ||
+          (commandFields.has(tag) && hasClass(classes, /(?:^|:)!?(?:outline|ring)(?:-|!|$)/))) {
+        count('field-command-override', node);
+      }
       if (searchImports.has(tag)) searches.add(literal(prop(node, 'variant')) ?? 'default');
       const hook = prop(node, 'data-design-search');
       if (hook && refersToVariant(hook)) forwardsVariant = true;
@@ -347,6 +390,7 @@ export function renderControls(entries) {
     '- Check `field-edge` for private borders and corners, `field-fill` for backgrounds, `field-font` for typography and `field-bare` for removed edges or transparent fills. Each family counts once per field, even inside class helpers. A field may appear in several families. Use `--list-controls` to find the source lines and confirm any intentional inline editor treatment.',
     '- Check the definitions of `nativeSelect`, `formSelect`, `pillSelect`, `pillInput` and `pillControl` once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.',
     '- Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.',
+    '- Picker searches use CommandInput and the shared embedded Input. Keep cmdk selection logic and give Command a descriptive label. Browser text prompts must use TextActionDialog so Cancel can never submit a blank answer.',
     '- Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
     '- Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.',
     '- Use Button for text-only Retry, Try again, More and Less commands. Give custom radio groups keyboard handling. The check covers literal command labels and same-file group markup. Exercise dynamic labels, composed groups and actual arrow-key behavior in the browser.',

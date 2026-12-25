@@ -403,3 +403,60 @@ test('a saved photo can be matched by scrolling on a small phone and retried if 
   await expect(page.getByTestId('photo-match-dialog')).toBeHidden();
   expect(attempts).toEqual(['box17', 'box17']);
 });
+
+test('a custom storage location can be reopened, dismissed and edited again', async ({ page }) => {
+  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' }, role: 'admin' };
+  const pkg = {
+    id: 'amp', name: 'Dining room amplifier', trackingNumber: '55551000345', carrier: 'ups', status: 'delivered',
+    poNumber: 'PO-2317', deliveryLocation: 'Warehouse', currentLocation: 'City, PA', estimatedDelivery: null,
+    actualDelivery: '2026-12-20T17:30:00Z', photos: [], isArchived: false, processedLocation: 'van', labels: [],
+  };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/protrack/auth/user': user,
+    '/api/protrack/packages/active': [pkg],
+    '/api/protrack/packages': [pkg],
+    '/api/protrack/packages/amp': pkg,
+    '/api/protrack/packages/counts': { deployed: 1, processed: 0, canceled: 0 },
+    '/api/protrack/packages/returns': { packages: [], canOpenReturn: false, canEdit: true },
+    '/api/protrack/email/settings': { lastEmailScan: null },
+    '/api/purchasing/native-returns': { items: [] },
+  };
+  const changes: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === 'PATCH' && path === '/api/protrack/packages/amp') {
+      const body = req.postDataJSON();
+      changes.push(body);
+      Object.assign(pkg, body);
+    }
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  await page.goto('/protrack');
+  await page.getByTestId('text-package-name-amp').click();
+  const select = page.getByTestId('select-storage-location');
+  const field = page.getByRole('dialog').getByRole('textbox', { name: 'Storage location' });
+  async function custom() {
+    await select.click();
+    await page.getByRole('option', { name: /^Custom/ }).click();
+    await expect(field).toBeVisible();
+  }
+  await custom();
+  await field.fill(' Shelf 4 ');
+  await field.press('Enter');
+  await expect(select).toHaveText('Shelf 4');
+  await custom();
+  await expect(field).toHaveValue('Shelf 4');
+  await field.fill('Discard this');
+  await field.press('Escape');
+  await expect(field).toBeHidden();
+  expect(changes).toEqual([{ processedLocation: 'Shelf 4' }]);
+  await custom();
+  await expect(field).toHaveValue('Shelf 4');
+  await field.fill('Shelf 5');
+  await page.getByRole('button', { name: 'Save location' }).click();
+  await expect(select).toHaveText('Shelf 5');
+  expect(changes).toEqual([{ processedLocation: 'Shelf 4' }, { processedLocation: 'Shelf 5' }]);
+});

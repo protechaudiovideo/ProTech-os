@@ -266,6 +266,9 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
     await trigger.tap();
     const search = page.locator('[cmdk-input]');
     await expect(search).toBeVisible();
+    await expect(search).toHaveAccessibleName(id === 'input-location' ? 'Room' : id === 'select-pickup-location-1' ? 'Pickup location' : 'Delivery status');
+    await expect(search).toHaveAttribute('data-field-variant', 'embedded');
+    await expect(page.locator('[cmdk-input-wrapper]')).toHaveCSS('border-radius', '999px');
     await expect(search).not.toBeFocused();
     await search.tap();
     await expect(search).toBeFocused();
