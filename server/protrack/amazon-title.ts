@@ -2,6 +2,11 @@
 // edit or parse a combined shipment name as if it were a single product.
 function productName(title: string): string {
   const lead = title.split(/,\s*|\s+\|\s+|:\s+/)[0];
+  // Keep size and pack information when the next phrase is listing copy.
+  const bin = /^(.{2,45}?\bstorage bins?)\b.*?(\d+(?:\.\d+)?)"L\s*x\s*(\d+(?:\.\d+)?)"W\s*x\s*(\d+(?:\.\d+)?)"H\s+(\d+)[ -]pack\b/i.exec(lead);
+  if (bin) return bin[1] + ' (' + bin.slice(2,5).join(' × ') + ' in, ' + bin[5] + '-pack)';
+  const steamer = /^(.{2,26}) steamer for clothes,.*?handheld.*?\b(\d+)\s*ml\b/i.exec(title);
+  if (steamer) return steamer[1] + ' Handheld Clothes Steamer (' + steamer[2] + ' mL)';
   const pack = lead.match(/^(\d{1,3})[ -]pack\b/i)?.[1];
   const ink = lead.match(/\bHP\s*(\d{2,4}(?:XL)?)\b/i);
   if (ink && /\bink cartridges?\b/i.test(lead) &&
@@ -32,7 +37,9 @@ function productName(title: string): string {
 export function amazonItemName(title: string, subjectLength = 0): string {
   const product = productName(title);
   const first = product.split(/,\s*|:\s+/)[0];
-  const name = first.length >= Math.max(12, subjectLength + 8) ? first : product;
+  // Commas inside dimensions or model options do not end a product name.
+  const name = first.length >= Math.max(12, subjectLength + 8) &&
+    !/[(][^)]*$/.test(first) ? first : product;
   return atWordBoundary(name, 95);
 }
 

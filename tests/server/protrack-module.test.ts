@@ -1147,8 +1147,8 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     const { mint } = await botTokens('GrokBot', 'admin');
     const both = await mint(['protrack:read', 'protrack:write']);
     const names = await list(both);
-    expect(names).toHaveLength(33);
-    for (const n of ['get_app_overview', 'list_packages', 'process_package', 'archive_package', 'scan_email', 'update_settings', 'list_audit_logs', 'get_connection_status']) expect(names).toContain(`protrack_${n}`);
+    expect(names).toHaveLength(34);
+    for (const n of ['get_app_overview', 'list_packages', 'process_package', 'archive_package', 'scan_email', 'reconcile_names', 'update_settings', 'list_audit_logs', 'get_connection_status']) expect(names).toContain(`protrack_${n}`);
     for (const n of ['list_users', 'update_user', 'set_user_role', 'delete_user']) expect(names).not.toContain(`protrack_${n}`);
     const read = await mint(['protrack:read']);
     expect((await list(read))).not.toContain('protrack_create_package');

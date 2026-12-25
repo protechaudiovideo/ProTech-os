@@ -9,6 +9,7 @@
 //  - Tests never reach Google: `setGoogleFetch` swaps the transport for a fake.
 //  - Logs carry no senders, subjects or body text (audit A-TRK-13); the Best Buy / Autonomic / Origin debug
 //    blocks are gone.
+import { codeOnly, productLabel } from './shipment-name';
 import { amazonBoxTitle, amazonItemName } from './amazon-title';
 import { cleanItemTitle } from '@shared/protrack-titles';
 import { isReturnMail, isFreightQuote, uniFiItems } from './review-evidence';
@@ -33,7 +34,7 @@ import {
 
 // PDF parsing for Origin Acoustics invoices
 // pdf-parse v2 uses a class-based API: new PDFParse({ data }) then getText()
-const pdfParse = async (buffer: Buffer): Promise<{ text: string }> => {
+export const pdfParse = async (buffer: Buffer): Promise<{ text: string }> => {
   // Loaded on first use through ProTech OS's loader (pdf.js needs packages Vercel's bundler cannot see).
   const pdfParseModule = await loadPdfParse() as any;
   const PDFParseClass = pdfParseModule.PDFParse || pdfParseModule.default?.PDFParse;
@@ -994,7 +995,9 @@ function extractAmazonItemNameFromBody(rawHtml: string): string | null {
 
 // Amazon can cut the subject off before the product noun. Its plain-text
 // alternative lists the purchased items as "* title ... Quantity: N".
-function bestAmazonItemName(subject: string, body: string): string | null {
+export function bestAmazonItemName(subject: string, body: string): string | null {
+  // A single subject can describe a different order in a combined confirmation.
+  if (new Set(body.match(/\b\d{3}-\d{7}-\d{7}\b/g)).size > 1) return null;
   const short = cleanItemTitle(extractAmazonItemName(subject));
   const fallback = short && amazonItemName(short);
   if (short && !/(?:\.{3}|…)/.test(subject) && !/and \d+ more items?/i.test(subject)) return fallback ?? null;
@@ -1286,7 +1289,7 @@ function amazonAddress(fromAddress: string) {
   return (fromAddress.match(/^[^<>]*<([^<>]+)>\s*$/)?.[1] ?? fromAddress).trim().toLowerCase();
 }
 
-function isAmazonOrderEmail(fromAddress: string): boolean {
+export function isAmazonOrderEmail(fromAddress: string): boolean {
   return AMAZON_ORDER_SENDERS.includes(amazonAddress(fromAddress));
 }
 
@@ -1295,7 +1298,7 @@ function isBhPhotoEmail(fromAddress: string): boolean {
   return /^[^@\s<>]+@(?:[a-z0-9-]+\.)*(?:bhphoto|bhphotovideo)\.com$/i.test(address);
 }
 
-function shipmentStructuredText(raw: string): string {
+export function shipmentStructuredText(raw: string): string {
   return raw
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -1316,7 +1319,7 @@ function shipmentStructuredText(raw: string): string {
 function extractBhPhotoItemNames(raw: string): string | undefined {
   const names: string[] = [];
   const addName = (candidate: string) => {
-    const cleaned = cleanGenericItemCandidate(shipmentStructuredText(candidate));
+    const cleaned = productLabel(cleanGenericItemCandidate(shipmentStructuredText(candidate)) ?? '');
     if (cleaned && !names.includes(cleaned)) names.push(cleaned);
   };
 
@@ -1764,7 +1767,7 @@ function extractTrackingNumbers(text: string, subject: string, fromAddress?: str
     }
   }
   
-  // For Snap One emails (from FedEx tracking), extract department number as package name
+  // A readable department can describe contents. A numeric prefix and SKU cannot.
   if (isSnapOneEmail(text)) {
     console.log(`[email] Processing Snap One email: "${subject}"`);
     const department = extractSnapOneDepartment(text);
@@ -1775,8 +1778,7 @@ function extractTrackingNumbers(text: string, subject: string, fromAddress?: str
       // Mark as Snap One package for auto-labeling as "Snap AV"
       pkg.isSnapOne = true;
       
-      // Use department number as the package name
-      if (department && !pkg.itemName) {
+      if (department && !codeOnly(department) && !pkg.itemName) {
         pkg.itemName = department;
         console.log(`[email] Snap One package ${pkg.trackingNumber} named: "${department}"`);
       }
@@ -1842,7 +1844,7 @@ function extractTrackingNumbers(text: string, subject: string, fromAddress?: str
   }
 
   const genericItemName = extractGenericShipmentItemNames(text);
-  if (genericItemName) {
+  if (genericItemName && !codeOnly(genericItemName)) {
     for (const pkg of found) {
       if (!pkg.itemName) {
         pkg.itemName = genericItemName;
