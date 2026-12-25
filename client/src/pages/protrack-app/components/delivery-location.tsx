@@ -1,5 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useToast } from "@/hooks/use-toast";
 import type { Package } from "@shared/schema/protrack";
 import { apiRequest, queryClient } from "../lib/queryClient";
@@ -15,35 +18,64 @@ export function destination(value: string | null) {
   return packageLocationText(label);
 }
 
+type LocationPackage = Pick<Package, "id" | "deliveryLocation">;
+
 export function DeliveryLocation({ pkg, view }: {
-  pkg: Pick<Package, "id" | "deliveryLocation">;
+  pkg: LocationPackage;
   view: "card" | "list" | "detail";
 }) {
+  const label = destination(pkg.deliveryLocation);
+  const testId = view === "detail" ? "detail" : (view === "card" ? "card-" : "") + pkg.id;
+  return (
+    <Badge
+      variant="outline"
+      className="h-6 min-w-0 max-w-[min(100%,130px)] shrink bg-surface-sunk px-1.5 py-0 text-ink"
+      title={pkg.deliveryLocation ? label : "NextFab (default)"}
+      data-testid={`badge-delivery-location-${testId}`}
+    >
+      <span className="truncate">{label}</span>
+    </Badge>
+  );
+}
+
+export function DeliveryLocationEditor({ pkg }: { pkg: LocationPackage }) {
+  const [editing, setEditing] = useState(false);
   const { toast } = useToast();
   const update = useMutation({
     mutationFn: (deliveryLocation: string) => apiRequest("PATCH", `/api/packages/${pkg.id}`, { deliveryLocation }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/packages"] }),
+    onSuccess: () => {
+      setEditing(false);
+      return queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+    },
     onError: () => toast({ title: "Couldn’t update delivery location", variant: "destructive" }),
   });
-  const label = destination(pkg.deliveryLocation);
-  const detail = view === "detail";
-  const testId = detail ? "detail" : (view === "card" ? "card-" : "") + pkg.id;
   return (
-    <div className={detail ? "min-w-0" : "shrink-0"} onClick={event => event.stopPropagation()}>
-      {/* Leave the implicit default unselected so choosing NextFab explicitly still saves it. */}
-      <Select value={pkg.deliveryLocation ? label : ""} onValueChange={value => update.mutate(value)} disabled={update.isPending}>
-        <SelectTrigger
-          className={detail ? "md:h-8" : "-my-1 h-8 w-auto max-w-[130px] data-[placeholder]:text-foreground [&>svg]:size-3"}
-          aria-label={`Delivery location, ${label}`}
-          title={pkg.deliveryLocation ? label : "NextFab (default)"}
-          data-testid={`select-delivery-location-${testId}`}
-        >
-          <SelectValue placeholder={label}>{label}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {DESTINATIONS.map(location => <SelectItem key={location} value={location}>{location}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
+    <>
+      <div className="min-w-0">
+        <h3 className="mb-0.5 text-xs text-muted-foreground">Delivery location</h3>
+        <div className="flex min-h-9 items-center gap-1">
+          <DeliveryLocation pkg={pkg} view="detail" />
+          <Button type="button" size="inline" variant="ghost" className="size-7 shrink-0 text-muted-foreground"
+            aria-label="Edit delivery location" aria-expanded={editing} disabled={update.isPending}
+            onClick={() => setEditing(!editing)}>
+            <EditIcon />
+          </Button>
+        </div>
+      </div>
+      {editing && (
+        <div className="col-span-2 flex flex-wrap gap-1" role="group" aria-label="Choose delivery location">
+          {DESTINATIONS.map(location => {
+            const selected = !!pkg.deliveryLocation && destination(pkg.deliveryLocation) === location;
+            return (
+              <Button key={location} type="button" size="sm" className="flex-1 px-2"
+                variant={selected ? "secondary" : "outline"} aria-pressed={selected}
+                disabled={update.isPending} onClick={() => update.mutate(location)}>
+                {location}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

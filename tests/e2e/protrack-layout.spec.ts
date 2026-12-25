@@ -55,7 +55,7 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       const title = card.querySelector('h3')!;
       const style = getComputedStyle(title);
       const tracking = card.querySelector('[data-testid^="button-copy-tracking-"]')!;
-      const destination = card.querySelector('[data-testid^="select-delivery-location-card-"]')!.getBoundingClientRect();
+      const destination = card.querySelector('[data-testid^="badge-delivery-location-card-"]')!.getBoundingClientRect();
       const status = card.querySelector('[data-testid="select-status"]')!.getBoundingClientRect();
       const po = card.querySelector('[data-testid^="badge-po-"], [data-testid^="button-add-po-"]')!.getBoundingClientRect();
       return {
@@ -151,6 +151,8 @@ test('Package Track separates reviews, cleans item names and filters incoming de
     '/api/auth/state': { user },
     '/api/protrack/auth/user': { ...user, role: 'admin', gmailEmail: user.email },
     '/api/protrack/packages/active': [box, site, returned],
+    '/api/protrack/packages': [box, site, returned],
+    '/api/protrack/packages/speaker': box,
     '/api/protrack/packages/counts': { deployed: 2, processed: 0, canceled: 0 },
     '/api/protrack/packages/returns': { packages: [returned], canOpenReturn: false, canEdit: true },
     '/api/protrack/email/settings': { lastEmailScan: null },
@@ -167,7 +169,17 @@ test('Package Track separates reviews, cleans item names and filters incoming de
       ],
     },
   };
-  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  const changes: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/protrack/packages/speaker' && request.method() === 'PATCH') {
+      const change = request.postDataJSON();
+      changes.push(change);
+      Object.assign(box, change);
+    }
+    return route.fulfill({ json: fixtures[path] ?? [] });
+  });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/protrack');
@@ -181,8 +193,9 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   for (const width of [320, 768, 1280, 393]) {
     await page.setViewportSize({ width, height: 852 });
     const [badge, location, link, po] = await Promise.all([
-      'badge-label-amazon', 'select-delivery-location-card-wire', 'link-tracking-wire', 'badge-po-wire',
+      'badge-label-amazon', 'badge-delivery-location-card-wire', 'link-tracking-wire', 'badge-po-wire',
     ].map(id => amazon.getByTestId(id).boundingBox()));
+    expect(badge!.height).toEqual(location!.height);
     expect(badge!.y + badge!.height).toBeLessThanOrEqual(location!.y);
     expect(badge!.x + badge!.width).toBeCloseTo(location!.x + location!.width, 0);
     expect(badge!.y + badge!.height / 2).toBeCloseTo(link!.y + link!.height / 2, 0);
@@ -200,13 +213,24 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   await expect(page.getByText(/123-1234567-1234567/)).toHaveCount(0);
   await page.getByLabel('Filter tracking review').fill('hub');
   await expect(page.getByText('Past estimated delivery')).toHaveCount(0);
-  const location = page.getByTestId('select-delivery-location-card-speaker');
+  const location = page.getByTestId('badge-delivery-location-card-speaker');
   await expect(location).toHaveText('NextFab');
-  await location.click();
-  await expect(page.getByRole('option')).toHaveText(['NextFab', 'On site', "Ben's house"]);
-  const manual = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/packages/speaker'));
-  await page.getByRole('option', { name: 'NextFab' }).click();
-  expect((await manual).postDataJSON()).toEqual({ deliveryLocation: 'NextFab' });
+  const interactive = 'button, select, [role=button], [role=combobox], [tabindex="0"]';
+  expect(await location.evaluate((el, selector) => !!el.closest(selector) || !!el.querySelector(selector), interactive)).toBe(false);
+  await expect(page.getByRole('combobox', { name: /delivery location/i })).toHaveCount(0);
+  await page.getByTestId('text-package-name-speaker').click();
+  const summary = page.getByTestId('package-detail-summary');
+  await summary.getByRole('button', { name: 'Edit delivery location' }).click();
+  await expect(summary.getByRole('combobox', { name: /delivery location/i })).toHaveCount(0);
+  for (const name of ['NextFab', 'On site', "Ben's house"]) {
+    await expect(summary.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  expect(changes).toEqual([]);
+  await summary.getByRole('button', { name: 'NextFab', exact: true }).click();
+  await expect.poll(() => changes).toEqual([{ deliveryLocation: 'NextFab' }]);
+  await expect(summary.getByRole('button', { name: 'NextFab', exact: true })).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(summary).toBeHidden();
   await page.getByTestId('button-carrier-filter').click();
   const siteFilter = page.getByRole('menuitem', { name: 'On site' });
   await siteFilter.scrollIntoViewIfNeeded();
@@ -214,7 +238,10 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   await expect(page.getByTestId('stat-total-packages')).toHaveText('1');
   await expect(page.getByTestId('card-package-speaker')).toHaveCount(0);
   await page.getByTestId('button-view-list').click();
-  await expect(page.getByTestId('select-delivery-location-wire')).toHaveText('On site');
+  const listLocation = page.getByTestId('badge-delivery-location-wire');
+  await expect(listLocation).toHaveText('On site');
+  expect(await listLocation.evaluate((el, selector) => !!el.closest(selector) || !!el.querySelector(selector), interactive)).toBe(false);
+  await expect(page.getByRole('combobox', { name: /delivery location/i })).toHaveCount(0);
   await expect(page.getByTestId('link-tracking-wire')).toHaveText('View order');
   if (await page.getByTestId('section-picker').isVisible()) await page.getByTestId('section-picker').click();
   await page.getByTestId('tab-returns').filter({ visible: true }).click();
