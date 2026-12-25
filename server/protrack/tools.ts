@@ -25,6 +25,7 @@ import { packageSearch, storage } from "./storage";
 import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
 import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
+import { reconcileNames } from "./name-repair";
 import { requestScan } from "./scan";
 import { storedGmailTokens } from "./gmail";
 import { sendPackageStatusNotification, sendNewPackageNotification, sendPickupNotification, sendProcessedNotification, sendPickedUpStatusNotification } from "./notify";
@@ -97,7 +98,10 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["restore_package", "write", "Restore an archived, processed, picked-up or canceled package to active. Canceled defaults to pending; other completed packages default to delivered.", { id, status: z.enum(["pending", "in_transit", "out_for_delivery", "delivered"]).optional() }],
   ["delete_package", "write", "Permanently delete a shared package and dependent records and block its reimport. Confirmation must equal its ID.", { id, confirmId: id }],
   ["refresh_tracking", "write", "Refresh carrier tracking. Preserve delivered, processed, canceled, picked-up and archived packages.", { id }],
-  ["scan_email", "write", "Request the existing email scan for the issuing user only. Requires connected Gmail and scanning enabled; returns accepted, not completion.", {}],
+  ["reconcile_names", "admin", "Preview item names for up to 8 shared packages from the caller's authenticated shipping emails and invoice PDFs. Pass only ids to preview. To apply reviewed suggestions, repeat each id with expectedName and proposedName. Manual edits and returns are protected. Never changes lifecycle or sends alerts.", {
+    items: z.array(z.union([z.object({ id }).strict(), z.object({ id, expectedName: z.string().max(1024).nullable(), proposedName: text }).strict()])).min(1).max(8),
+  }],
+  ["scan_email", "write", "Request email scanning and automatic shipment name lookup for the issuing user only. Requires connected Gmail and scanning enabled; returns accepted, not completion.", {}],
   ["list_labels", "read", "Paginated shared labels.", page],
   ["create_label", "write", "Create a shared label as the issuing user.", { name: text, color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1") }],
   ["update_label", "write", "Edit only a label's name or color.", { id, changes: z.object({ name: text.optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }).strict().refine(nonempty) }],
@@ -117,7 +121,7 @@ export const protrackToolNames = [...definitions.map(d => d[0]), testDelivery];
 // path, query, SQL, credential, owner ID or arbitrary update object is accepted.
 const packageFields = {
   id: packages.id, userId: packages.userId, trackingNumber: packages.trackingNumber,
-  carrier: packages.carrier, name: packages.name, status: packages.status,
+  carrier: packages.carrier, name: packages.name, nameManuallyEdited: packages.nameManuallyEdited, status: packages.status,
   estimatedDelivery: packages.estimatedDelivery, actualDelivery: packages.actualDelivery,
   currentLocation: packages.currentLocation, poNumber: packages.poNumber,
   deliveryLocation: packages.deliveryLocation, isArchived: packages.isArchived, isReturn: packages.isReturn,
@@ -335,6 +339,12 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
     case "refresh_tracking": {
       const result = await refresh(actor, args.id); await audit(actor, "refresh", "package", args.id); return result;
     }
+    case "reconcile_names": {
+      const user = await storage.getUser(actor);
+      if (!user || !storedGmailTokens(user).accessToken) throw new McpFailure("Connect Gmail first");
+      if (new Set(args.items.map((r: {id:string}) => r.id)).size !== args.items.length) throw new McpFailure("Duplicate package");
+      return { items: await reconcileNames(user, args.items) };
+    }
     case "scan_email": {
       const user = await storage.getUser(actor);
       const tokens = user ? storedGmailTokens(user) : { accessToken: null, refreshToken: null };
@@ -434,7 +444,7 @@ for (const [name, scope, description, shape] of definitions) {
     access: scope === "read" ? "read" : scope === "write" ? "write" : name === "list_audit_logs" || name === "get_connection_status" ? "read" : "write",
     description: scope === "admin" ? `${description} Requires ProTrack manage.` : description,
     input: shape,
-    strictInput: name === "set_package_return",
+    strictInput: name === "set_package_return" || name === "reconcile_names",
     handler: (args, ctx) => runTool(name, scope, args, ctx),
   });
 }

@@ -251,6 +251,10 @@ In `money_job_closeout`, an outstanding item with `productCheckOpen` keeps its r
 
 ### Deliveries and receiving
 
+Package Track looks for product descriptions in authenticated shipping emails and text-based PDF invoices during email scans. Later scans retry weak titles on open deliveries. Carrier refresh alone checks tracking status.
+
+Use `protrack_reconcile_names` with `protrack:write`, Package Track manage access and the caller’s connected Gmail. Send `{"items":[{"id":"<package UUID>"}]}` for a preview of up to eight shared shipments, including processed or archived records. Review each proposed title against the items in the box. To save an approved match, send its `id`, `expectedName` (the preview’s `currentName`, including null) and `proposedName` in the same item. The server checks the mailbox again before writing. It skips manual edits and returns. Ambiguous shipments remain unresolved. No status changes, delivery alerts, new imports, raw email or PDF content. For an independently verified correction, `protrack_update_package` marks the name as manually edited.
+
 `protrack_list_packages` accepts a partial `search` across name, tracking number, PO and carrier. For an exact purchase order use `poNumber`, which ignores case and outer spaces and treats punctuation literally. Verify the PO against the original order, since a supplier’s sales order can have a different number. Follow every page for split shipments and look for returns separately. A carrier scan cannot verify what was inside a box.
 
 For the `packages` card, `core_today` requires `core:read` and `protrack:read`. The arrival count covers all unprocessed inbound packages expected today, out for delivery or delivered today. The carrier problem count can overlap. The eight-row preview lists exceptions first and each parcel once. Use `protrack_list_packages` for detail and page separately with `isReturn=true` for returns. Keep delivery status separate from a warehouse check-in, inspection, installation and any return credit.

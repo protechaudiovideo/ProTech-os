@@ -36,6 +36,8 @@ import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carr
 import { sendPackageStatusNotification, sendNewPackageNotification } from "./notify";
 import { applyVendorLabel, getVendorLabelNames } from "./vendor-labels";
 import { isScanProtectedStatus, shouldRefreshStoredPackage, wasCancelledInScan } from "./package-reconciliation";
+import { enrichScanNames } from './name-repair';
+import { codeOnly, needsItemName } from './shipment-name';
 import { privateConsole as console } from "./log";
 
 export const SCAN_INTERVALS: Record<string, number> = {
@@ -483,8 +485,9 @@ export async function reconcileScanResults(
       };
       
       // Check if this email carries a better-quality name than what we have
-      const hasNewItemName = extracted.itemName && !existing.nameManuallyEdited && (
+      const hasNewItemName = extracted.itemName && !existing.isReturn && !existing.nameManuallyEdited && (
         amazonNameRank(extracted.itemName) > amazonNameRank(existing.name) ||
+        (codeOnly(existing.name) && !needsItemName(extracted.itemName)) ||
         (!cleanItemTitle(existing.name, existing) && !!cleanItemTitle(extracted.itemName, extracted)) ||
         (extracted.isHomeDepot && shouldUpgradeHomeDepotName(existing.name, extracted.itemName))
       );
@@ -507,7 +510,7 @@ export async function reconcileScanResults(
         const changed = await storage.updatePackage(existing.id, {
           ...fillLocation,
           status: shouldUpdateStatus ? newStatus : existing.status,
-          name: newName,
+          ...(hasNewItemName ? { name: newName } : {}),
           estimatedDelivery: extracted.estimatedDelivery || existing.estimatedDelivery,
           actualDelivery: (shouldUpdateStatus && newStatus === 'delivered') ? extracted.emailDate : existing.actualDelivery,
           poNumber: hasNewPoNumber ? extracted.poNumber : existing.poNumber, // Only replace P.O. when it passes the quality gate
@@ -576,8 +579,9 @@ export async function reconcileScanResults(
       }
       
       // Update name if the email carries a better-quality name
-      if (extracted.itemName && !existing.nameManuallyEdited && (
+      if (extracted.itemName && !existing.isReturn && !existing.nameManuallyEdited && (
         amazonNameRank(extracted.itemName) > amazonNameRank(existing.name) ||
+        (codeOnly(existing.name) && !needsItemName(extracted.itemName)) ||
         (!cleanItemTitle(existing.name, existing) && !!cleanItemTitle(extracted.itemName, extracted)) ||
         (extracted.isHomeDepot && shouldUpgradeHomeDepotName(existing.name, extracted.itemName))
       )) {
@@ -652,6 +656,11 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
         await recordCheck(db,'reports:amazon','amazon-business',error instanceof AmazonReportError ? error.code : 'unavailable',15)
           .catch(() => console.warn('[amazon] Report health unavailable.'));
       }
+    }
+    const nameBudget = Math.min(16_000, started + (opts.deadlineMs ?? SCAN_DEADLINE_MS) - Date.now() - 30_000);
+    if (nameBudget > 1_000) {
+      await enrichScanNames(user, result.packages, nameBudget)
+        .catch(() => console.warn('[email] Item lookup incomplete. Continue normal reconciliation.'));
     }
     const packagesFound = await reconcileScanResults(user.id, result);
     let checkpoint = true;

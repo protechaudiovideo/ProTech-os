@@ -256,11 +256,12 @@ export class DatabaseStorage {
     return created;
   }
 
-  async updatePackage(id: string, updates: Partial<Package>, expected?: Pick<Package, 'status'|'isArchived'|'trackingNumber'|'carrier'>): Promise<Package | undefined> {
+  async updatePackage(id: string, updates: Partial<Package>, expected?: Pick<Package, 'status'|'isArchived'|'trackingNumber'|'carrier'> & Partial<Pick<Package,'name'>>): Promise<Package | undefined> {
     const [updated] = await db
       .update(packages)
       .set({ ...(isReturnName(updates.name) ? { isReturn: true } : {}), ...updates, lastUpdated: new Date() })
       .where(and(eq(packages.id, id), expected ? and(
+        updates.name !== undefined && 'name' in expected ? sql`${packages.name} is not distinct from ${expected.name} and ${packages.nameManuallyEdited} is not true` : undefined,
         eq(packages.status, expected.status),
         eq(packages.trackingNumber, expected.trackingNumber),
         eq(packages.carrier, expected.carrier),
